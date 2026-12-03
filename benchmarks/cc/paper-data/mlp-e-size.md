@@ -91,6 +91,11 @@ read at another thread count.
 
 ## Shakedown: six rows, one run each (build host, not a paper reading)
 
+**The table below is stale: it was taken while the program rebuilt its gradient graph on every
+step (the transform was written inside the step). The program now builds the transform once
+(`let g = with_grad(loss)`, `g<m>(x)` in the step), so the rows of this table are not readings of
+this file any more and are kept only as the record of what that window saw.**
+
 **These six rows are not a citable reading.** They were taken on the build host at one run per row
 while the host's load average went from 19 to 53, and — the part that matters for a comparison — the
 thread count was not written down with them. The numbers are consistent with one thread on each

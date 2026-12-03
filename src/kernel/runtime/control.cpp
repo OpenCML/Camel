@@ -20,7 +20,7 @@ constexpr size_t kMaxControlSweeps = 8;
 bool isBoundary(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft = transaction.graph();
     const auto *h = draft.header(id);
-    return !h || h->kind == GCNodeKind::Brch || h->kind == GCNodeKind::Join;
+    return !h || h->kind == GCNodeKind::Brch;
 }
 
 bool controlPath(
@@ -110,8 +110,8 @@ bool appendControlDependency(
     // one needs no control input at all, and nothing here appends one for its sake. The owner of these
     // rules is the finished graph, executed by the seal check at commit, not the draft's writers.
     const auto *source = draft.header(predecessor);
-    if (h && source && source->kind != GCNodeKind::Brch && h->kind != GCNodeKind::Loop &&
-        h->kind != GCNodeKind::Func && h->kind != GCNodeKind::Call && !isBoundary(transaction, user) &&
+    if (h && source && h->kind != GCNodeKind::Loop && h->kind != GCNodeKind::Func &&
+        h->kind != GCNodeKind::Call && !isBoundary(transaction, user) &&
         (h->kind != GCNodeKind::Gate || !existing.empty() || !draft.syncInputsOf(user).empty())) {
         for (auto inputs : {draft.normInputsOf(user), draft.withInputsOf(user)}) {
             for (auto input : inputs) {
@@ -178,14 +178,15 @@ size_t reduceControlDependencies(camel::runtime::GraphTransaction &transaction, 
     maxWork = std::min(maxWork, 8 * (slots + edges));
     // Epochs avoid clearing graph-sized scratch arrays for every target. Mandatory value inputs
     // seed the walk directly; the other control inputs seed only their parents, so a control edge
-    // cannot prove itself. JOIN arm values are alternatives, never mandatory predecessors: a walk
-    // may reach a completed JOIN/LOOP as its endpoint but cannot walk through it. The owner of these
-    // rules is the finished graph, executed by the seal check at commit, not the draft's writers.
+    // cannot prove itself. merge arm values are alternatives, never mandatory predecessors: a walk
+    // may reach a completed merge/LOOP as its endpoint but cannot walk through it. The owner of
+    // these rules is the finished graph, executed by the seal check at commit, not the draft's
+    // writers.
     //
-    // The sweep runs twice, for two readings of the graph. The first is the value-path reduction the
-    // pass has always made. The second reads the sync edge as an ordering of its own: it is the edge
-    // a statement of a `sync` block waits through, and it carries "used" with that order, so the
-    // control edge the builder writes beside it says nothing more
+    // The sweep runs twice, for two readings of the graph. The first is the value-path reduction
+    // the pass has always made. The second reads the sync edge as an ordering of its own: it is the
+    // edge a statement of a `sync` block waits through, and it carries "used" with that order, so
+    // the control edge the builder writes beside it says nothing more
     // (docs/design/effects/edges.cn.md 1.5). The kinds that still read the control kind themselves
     // keep theirs -- the GATE, whose wait it is, and the call, whose predecessors the inline splice
     // hands to the body through it -- until those paths are on the sync edge too.
@@ -270,8 +271,7 @@ size_t reduceControlDependencies(camel::runtime::GraphTransaction &transaction, 
                     seen[node]    = thisEpoch;
                     const auto *h = draft.header(node);
                     const bool completedBoundary =
-                        h &&
-                        (h->kind == GCNodeKind::Join || h->kind == GCNodeKind::Loop);
+                        h && (h->kind == GCNodeKind::Brch || h->kind == GCNodeKind::Loop);
                     if (candidate[node] == thisEpoch &&
                         (!protectedNode[node] || completedBoundary)) {
                         redundant[node] = thisEpoch;

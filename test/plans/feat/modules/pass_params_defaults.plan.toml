@@ -1,0 +1,125 @@
+id = "modules.pass_params_defaults"
+order = 1015
+tier = "fast"
+tags = ["feat", "modules", "pass", "cli", "diagnostics"]
+desc = "A pass the entry program declares: the command line binds its `with` parameters by the same rule as a program call, and a parameter left out takes the default the declaration writes"
+
+# A pass's parameters are its declaration's `with` list, and that is one model for the passes of the
+# standard library and for a pass a program declares (design principles 9.3). The command line and a
+# call inside the program are two entries to that one model, so an omitted parameter takes the
+# declaration's default on both -- and the declaration is the module's own `.cml` file, found the way
+# the loader finds it (design principles 10.2: the entry program's own directory, then the module
+# roots, then the standard library).
+#
+# The defect these entries pin: a pass declared in the entry program was read from the kernel's
+# registration of it instead of from its declaration, because the declaration lookup searched the
+# module roots only -- and the entry program's directory is not one of them. The registration carries
+# a parameter's name and type and no default, so every parameter of every program-declared pass read
+# as required, and `camel entry_pass.cml entry_pass::myopt std::nvm` answered
+# `SemanticDiag::ParamArgumentMissing` for a parameter the declaration writes a default for.
+#
+# The program's pass prints the budget it was handed, so "the default was taken" is a printed value
+# and not the absence of an error: the same declaration's default, 4096, is what the first entry and
+# the program call print, and a written word is what it is.
+
+[[tests]]
+name = "entry_pass_parameter_default_from_the_command_line"
+desc = "entry_pass::myopt with no parameter: the declaration's default 4096 is handed to the pass, which prints it and runs the library pass with it. Before the fix this was ParamArgumentMissing ('it has no default')."
+kind = "behavior"
+case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
+args = ["${case}", "entry_pass::myopt", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[budget] 4096\n[budget] 4096\n3\n"
+expect_output_not_contains = ["ParamArgumentMissing", "it has no default"]
+normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The word is the other half of the same rule: what is written is what the pass is handed, and the
+# program's own call in the same run still takes the default -- the two entries do not disagree
+# about the declaration, they read it.
+
+[[tests]]
+name = "entry_pass_parameter_written_on_the_command_line"
+desc = "entry_pass::myopt budget=7: the word is handed to the pass (printed 7), and the program's own call in the same run still takes the declaration's default (printed 4096)."
+kind = "behavior"
+case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
+args = ["${case}", "entry_pass::myopt", "budget=7", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[budget] 7\n[budget] 4096\n3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The control that makes the two entries above about the command line and not about the program: the
+# call written in the program takes the same default and printed it before the fix too.
+
+[[tests]]
+name = "entry_pass_default_in_a_program_call"
+desc = "no pass on the command line: the program's own call g->myopt prints the declaration's default 4096. This is the same default the first entry pins from the command line."
+kind = "behavior"
+case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[budget] 4096\n3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The library pass keeps what it had: `opt::inline` on the command line with `growth_budget` left
+# out. Its declaration is in the standard library, which the lookup already found; the entry program's
+# own file is added to what that lookup reads, it is not put in front of it.
+
+[[tests]]
+name = "library_pass_named_on_the_command_line_keeps_its_default"
+desc = "opt::inline on the command line with growth_budget omitted: the library declaration's default is taken, the program runs and prints 3; the entry program's pass is not involved."
+kind = "behavior"
+case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
+args = ["${case}", "opt::inline", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[budget] 4096\n3\n"
+expect_output_not_contains = ["ParamArgumentMissing"]
+normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
+timeout_ms = 20000
+
+# A bare word is the core's (`std`): `myopt` names no pass, and `std` declares none of that name. The
+# name is right and the module is the entry program's own, so the list of every pass would not tell
+# the reader what to write. The diagnostic names the module, which is the one word the reader is
+# missing.
+
+[[tests]]
+name = "entry_pass_written_without_its_module"
+desc = "myopt on the command line: the entry program's module declares that pass, and a bare word names no module, so the diagnostic says to write entry_pass::myopt (and that the declaration must be exported) instead of listing every pass."
+kind = "negative"
+case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
+args = ["${case}", "myopt", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["PassNameNeedsItsModule", "is declared by the entry program's module 'entry_pass'", "Write 'entry_pass::myopt'", "must be exported"]
+expect_output_not_contains = ["available passes are", "not found"]
+normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
+timeout_ms = 10000
+
+# The same answer read from the JSON form, where the envelope is pinned rather than the terminal's
+# wrapping: a command-line diagnostic has no file, so both location fields are empty and `stage`
+# names the word that was written.
+
+[[tests]]
+name = "json_data_of_a_pass_written_without_its_module"
+tier = "slow"
+desc = "myopt with --diag-format json: one diagnostic, code 0x040001B7, stage pass:myopt, both location fields empty, and the message naming the entry module and the word to write."
+kind = "behavior"
+case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
+args = ["--diag-format", "json", "${case}", "myopt", "std::nvm"]
+expect_exit = 1
+verify_script = """
+const diags = JSON.parse(input.stdout)
+assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
+const d = diags[0]
+assert(d.code === '0x040001B7', 'code: ' + d.code)
+assert(d.data.name === 'RuntimeDiag::PassNameNeedsItsModule', 'name: ' + d.data.name)
+assert(d.data.stage === 'pass:myopt', 'stage names the word: ' + d.data.stage)
+assert(d.data.moduleName === '' && d.data.modulePath === '',
+    'a command-line diagnostic has no file: ' + JSON.stringify(d.data))
+assert(d.message.includes("declared by the entry program's module 'entry_pass'"), 'message: ' + d.message)
+assert(typeof d.data.suggestion === 'string' && d.data.suggestion.includes("entry_pass::myopt"),
+    'the help names the word to write: ' + JSON.stringify(d.data.suggestion))
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 10000

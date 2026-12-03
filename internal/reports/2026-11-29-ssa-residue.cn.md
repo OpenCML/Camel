@@ -27,7 +27,7 @@
 
 1. **`--lowering` 的退场条件挂 S7**：`config.cpp` 的选项说明与 `lowering_mode.h` 自己写着"两种降法对比期才存在、旧路一没就走"。S7 不做，它就一直挂着 —— 它是**迁移期装置**，不是残留。
 2. **`ssa_lowering.arm_nested.legacy` 是一条 `known_fail`**，`known_fail_owner` 的原话是"the cell lowering's reading … the default path, which the SSA lowering replaces"，`known_fail_reason` 说三个调用给出 `0 -1 -1` 而程序文本是 `0 1 2`。这是**默认路径上的一条真红**，被 known 钉着等 SSA 取代：任何"残留清零"的账**必须点名它**，否则会被读成"legacy 全绿"。
-3. **`docs/technical/63_what_the_348_units_are.md` 的 348 是"一次测量"**：它带着 `list_sha`、口径是 `scripts/check-capture-census.mjs`，但之后未复测，分母会随 S3b/S4b 漂。读它之前先按当天的口径重测，别把 348 当现值（页面上已如此标注）。
+3. **已删除的普查页 的 348 是"一次测量"**：它带着 `list_sha`、口径是 已删除的捕获普查脚本，但之后未复测，分母会随 S3b/S4b 漂。读它之前先按当天的口径重测，别把 348 当现值（页面上已如此标注）。
 4. **`docs/cli.md` 里 "the direct-SSA plan's S3b" 引的是计划页的步骤号**：`check-doc-links` 只查路径与符号，不查步骤号，步骤改名会静默悬空。页面已加一句"步骤号随计划页变、引用前核"。
 
 ## 防误删：`:var/get` 与 `:op/assn*` 是活算子

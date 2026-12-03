@@ -17,10 +17,8 @@ namespace {
 constexpr std::pair<GCNodeKind, const char *> kNodeKinds[] = {
     {GCNodeKind::Data, "Data"},
     {GCNodeKind::Port, "Port"},
-    {GCNodeKind::Fill, "Fill"},
-    {GCNodeKind::Accs, "Accs"},
+    {GCNodeKind::Bind, "Bind"},
     {GCNodeKind::Brch, "Brch"},
-    {GCNodeKind::Join, "Join"},
     {GCNodeKind::Call, "Call"},
     {GCNodeKind::Func, "Func"},
     {GCNodeKind::Oper, "Oper"},
@@ -46,15 +44,12 @@ EnumType *nodeKindType() {
 
 std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     switch (kind) {
-    case GCNodeKind::Bind:
     case GCNodeKind::Dead:
         return std::nullopt;
     case GCNodeKind::Data:
     case GCNodeKind::Port:
-    case GCNodeKind::Fill:
-    case GCNodeKind::Accs:
+    case GCNodeKind::Bind:
     case GCNodeKind::Brch:
-    case GCNodeKind::Join:
     case GCNodeKind::Call:
     case GCNodeKind::Func:
     case GCNodeKind::Oper:

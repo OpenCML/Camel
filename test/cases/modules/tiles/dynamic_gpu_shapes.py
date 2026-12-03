@@ -42,7 +42,7 @@ def check_graph():
         assert re.search(fr'label="tensor:{op}"[^\n]*value_type="f32\[\.\.\.\]"', graph), op
     assert '(__tiles_input_0__: f32[...], __tiles_input_1__: f32[...]) => f32[...]' in graph
     assert re.search(r'label="tensor:tanh"[^\n]*tiles\.placement=\\"cpu\\"', graph)
-    assert re.search(r'label="tiles:run_preferred_resident"[^\n]*Device<f32\[\.\.\.\]>', graph)
+    assert re.search(r'label="tiles:exec_block"[^\n]*value_type="f32\[\.\.\.\]"', graph)
 
 
 def library_matmul_available():

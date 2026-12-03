@@ -1,0 +1,28 @@
+/**
+ * What a call in the body is answered with: `g` calls `f`, and the family holds no rule filed under
+ * `f`, so `f` is a function of the program that is batched itself -- `reinterp<vmap>` of the callee,
+ * once, and the call becomes a call of that graph with the batch of its argument (design 4.1,
+ * `modules/transforms/vmap.cpp`). `rulesets.vmap` is *asked* first, by the key a call already has
+ * (the callee's name and its argument count), and the answer "no rule" is what sends the call to the
+ * callee: the ask is not a hole, so `g` reads `asked=2 found=2` (the `*` in `f` and the `+` in `g`).
+ *
+ * The batched answer is the row-by-row answer, which prints first: `[3.0, 5.0, 7.0]` for `[1, 2, 3]`
+ * doubled plus one.
+ */
+import { vmap as row_vmap } from array
+import rulesets.vmap
+import { vmap } from transforms
+
+func f(x: float) => float {
+    return x * 2.0
+}
+
+func g(x: float) => float {
+    return f(x) + 1.0
+}
+
+func main() sync {
+    let xs: float[3] = [1.0, 2.0, 3.0]
+    println(row_vmap(g)(xs))
+    println(vmap(g)(xs))
+}

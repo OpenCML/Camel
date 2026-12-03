@@ -1,0 +1,40 @@
+# Fixture of test/tools/run-tests-gate.test.mjs: the test-time cap. One quick case runs, the slow
+# one is still running when the cap fires and is ended, and the two behind it never start (the
+# test runs this at width 1). Every case that did run is green, so the run exits 0.
+id = "selftest.cap_green"
+order = 5
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "../timeout/sleep_ms.mjs"
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "cap.quick"
+desc = "Finishes at once, before the cap."
+args = ["${case}", "0"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "cap.slow"
+desc = "Still running when the cap fires."
+args = ["${case}", "15000"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "cap.after_one"
+desc = "Never started."
+args = ["${case}", "0"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "cap.after_two"
+desc = "Never started."
+args = ["${case}", "0"]
+timeout_ms = 20000
+expect_exit = 0

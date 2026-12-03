@@ -210,6 +210,10 @@ struct WalkContext {
     /// What the walk forwarded for each source node, by the source node's own index; a node the
     /// cotangent path does not carry has no entry. A zero's shape is read from here.
     const std::vector<gc_node_ref_t> *forwardOf = nullptr;
+    /// The value of a source node computed again in the member being built, on demand: the walk's
+    /// own forward, handed to the places that need a shape the table does not hold yet (the zero
+    /// of a member of a call's answer nobody read). Empty until the walk has made it.
+    std::function<gc_node_ref_t(gc_node_ref_t)> forwardValue;
     /// Whether some cotangent in this member could not be summed at all: a space with no addition,
     /// or a member of an aggregate that has one but no way to write it. It is a fact about the
     /// member and not a refusal -- the walk reads it at the end and refuses by name
@@ -484,6 +488,23 @@ gc_node_ref_t unitMemberOf(WalkContext &ctx, Type *unitType);
 /// all.
 std::optional<size_t> unstatedParameterOfAnyInput(
     const WalkContext &ctx, std::span<const gc_node_ref_t> inputs,
+    const std::vector<size_t> &portParameter);
+
+/// Whether **every** law filed under `uri` at `operandCount` operands has one parameter its left
+/// side does not bind: the extents of an operand's **type**, which the walk states as an `int[]`
+/// and hands over as the law's last port (`extent_of`). The fact is the law's declaration -- its
+/// parameter list against the names its left side binds (`append_t`'s `<value>` is bound,
+/// `idx_arr_t`'s `at` is not) -- and nothing about the operator's name.
+bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount);
+
+/// The declaration to edit when the step's laws need the extents of an operand's type and no
+/// operand's type states any: the laws take the extents as a port (`lawsTakeStatedExtents`), no
+/// operand of the step writes its shape down, and one is an array whose type leaves it open. The
+/// walk then has nothing to hand the port, and the repair is the declaration, so the refusal names
+/// it (`parameter-shape`) instead of counting a law's type parameters. Answers the parameter the
+/// open type came from, or nothing.
+std::optional<size_t> unstatedParameterForExtentsLaw(
+    const WalkContext &ctx, std::string_view uri, std::span<const gc_node_ref_t> operands,
     const std::vector<size_t> &portParameter);
 
 /// Builds the transposed member of one function into state's group and answers whether it did.

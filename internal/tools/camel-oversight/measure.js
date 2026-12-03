@@ -10,6 +10,7 @@
 // "could not read the tree" and "the tree has nothing" are different facts.
 
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
@@ -304,6 +305,19 @@ async function buildPanelOf(repo, stateDir) {
         unfinished: open.length,
         abandoned,
         total: runs.length,
+        // The recent runs the owner has to hear about whether or not they are still going: an approved
+        // full-tier or stress run, and a run the test-time cap ended.
+        flagged: runs
+            .filter((row) => (row.approvedBy || row.capped === true) && Date.now() - touched(row) < 6 * 60 * 60_000)
+            .map((row) => ({
+                runId: row.runId ?? null,
+                worktree: row.worktree ?? null,
+                branch: row.branch ?? null,
+                kind: row.kind ?? null,
+                approvedBy: row.approvedBy ?? null,
+                capped: row.capped === true,
+                cappedUnrun: row.cappedUnrun ?? 0,
+            })),
         // Each run still going: where it is, which slot it holds, and how long it has waited for one.
         // A queue that is long, or two runs whose phases overlap, is read here rather than assumed.
         running: open.map((row) => ({
@@ -318,7 +332,20 @@ async function buildPanelOf(repo, stateDir) {
             jobs: row.jobs ?? null,
             jobsRequested: row.jobsRequested ?? null,
             buildJobs: row.buildJobs ?? null,
+            // merge | promote | lane (see camel-remote.ps1 -Kind); null in a row that predates the field.
+            kind: row.kind ?? null,
+            runId: row.runId ?? null,
             queuedAt: row.queuedAt ?? null,
+            buildStartedAt: row.buildStartedAt ?? null,
+            buildFinishedAt: row.buildFinishedAt ?? null,
+            // The test phase alone: seconds since the plan began, or null before it began. The build,
+            // the merge and the queue are not in it.
+            planStartedAt: row.planStartedAt ?? null,
+            testSeconds: row.planStartedAt ? Math.max(0, Math.round((Date.now() - Date.parse(row.planStartedAt)) / 1000)) : null,
+            // What the build took, for context beside the test time.
+            buildSeconds: row.buildStartedAt
+                ? Math.max(0, Math.round(((Date.parse(row.buildFinishedAt || row.planStartedAt || '') || Date.now()) - Date.parse(row.buildStartedAt)) / 1000))
+                : null,
             queueSeconds: row.queueSeconds ?? (row.queuedAt && !row.buildStartedAt ? Math.round((Date.now() - Date.parse(row.queuedAt)) / 1000) : null),
             startedAt: row.startedAt ?? null,
         })),
@@ -331,6 +358,42 @@ async function buildHostOf(host, probe) {
     const [loadavg = '', cores = '', jobs = ''] = out.split('\n')
     const [one, five, fifteen] = loadavg.split(' ').map(Number)
     return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs) }
+}
+
+/// The token pool as the host's installed `host-tokens.sh` reports it: how many tickets a waiting run
+/// could be given right now, and how long the oldest one has waited. One of the free tokens is kept
+/// for the merge seat, so "open" is free minus that one -- the same arithmetic the tool's own alarm
+/// uses; counting every free token told the coordinator the pool was refusing work
+/// when the only unused token was the seat's.
+async function tokenPoolOf(host) {
+    const out = await run(
+        'ssh',
+        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'bash ~/camel-work/bin/host-tokens.sh show 2>/dev/null | tail -n 60'],
+        { timeout: 20_000 },
+    )
+    const free = /\bfree=(\d+)/.exec(out)
+    if (!free) return { unreadable: 'the pool printed no free count' }
+    const waits = [...out.matchAll(/waited=(\d+)s/g)].map((one) => Number(one[1]))
+    return {
+        open: Math.max(0, Number(free[1]) - 1),
+        free: Number(free[1]),
+        oldestWaitSeconds: waits.length ? Math.max(...waits) : 0,
+    }
+}
+
+/// Whether the tip's `host-tokens.sh` is the one the host installs. A tree whose copy differs from the
+/// installed one is what made the pool report every token free while every build waited:
+/// the digests are the criterion, and installing from the tip is what reconciles them.
+async function toolVersionOf(host, git, repo) {
+    const installed = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'sha256sum ~/camel-work/bin/host-tokens.sh 2>/dev/null'], { timeout: 20_000 })
+    const match = /^([0-9a-f]{64})/m.exec(installed)
+    if (!match) return { unreadable: 'the host printed no digest for the installed host-tokens.sh' }
+    const blob = (await git(['rev-parse', 'origin/integration:internal/tools/host-tokens.sh'])).trim()
+    // Bytes, not a decoded string: hashing a re-encoded string would agree with the host for the wrong
+    // reason (or disagree for one).
+    const bytes = await run('git', ['-C', repo, 'cat-file', 'blob', blob], { encoding: 'buffer' })
+    const tree = createHash('sha256').update(bytes).digest('hex')
+    return { file: 'internal/tools/host-tokens.sh', installed: match[1], tree }
 }
 
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
@@ -366,6 +429,63 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 head: await git(['rev-parse', '--short=9', 'origin/integration']),
                 ageMinutes: Math.round((Date.now() / 1000 - Number(await git(['log', '-1', '--format=%ct', 'origin/integration']))) / 60),
                 developBehind: Number(await git(['rev-list', '--count', 'origin/develop..origin/integration'])),
+            }
+        }),
+        // The newest commit on integration that changed the owner's rules, and whether it says which
+        // order changed them: those two files are his constraints, and the line is where he says so.
+        ownerRuleChange: await remote(async () => {
+            const paths = ['internal/collab/owner-rules.md', 'test/tools/owner-rules.test.mjs']
+            const log = await git(['log', '-1', '--format=%H%x1f%ct%x1f%B', 'origin/integration', '--', ...paths])
+            if (!log) return { none: true }
+            const parts = log.split('\x1f')
+            if (parts.length < 3) return { unreadable: 'the log of the owner-rule files came back in a shape this reader does not know' }
+            const sha = parts[0].trim()
+            const at = Number(parts[1])
+            const body = parts.slice(2).join('\x1f')
+            return {
+                sha,
+                ageMinutes: Number.isFinite(at) ? Math.round((Date.now() / 1000 - at) / 60) : null,
+                marked: /^Owner-Rule-Change:[ \t]*\S/m.test(body),
+                subject: body.split('\n')[0],
+            }
+        }),
+        // The reds the newest promotion added to the table, and how long they have stood. A red the
+        // promotion found is either fixed or the merge that brought it is reverted; until one of the
+        // two happens it holds the line, so the age is the clock the rule watches. Read from the
+        // pushed line, like everything else here: a workspace on another branch cannot answer for it.
+        newReds: await remote(async () => {
+            const dir = 'internal/reports'
+            const listing = (await git(['ls-tree', '--name-only', 'origin/integration', `${dir}/`])).split('\n').filter(Boolean)
+            const found = listing
+                .map((one) => /-promotion-(\d+)\.record\.json$/.exec(one))
+                .filter(Boolean)
+                .map((one) => ({ n: Number(one[1]), name: one[0] }))
+                .sort((a, b) => b.n - a.n)
+            if (found.length < 2) return { unreadable: 'integration holds fewer than two promotion records' }
+            const [newest, previous] = found
+            const tableOf = async (one) => {
+                const name = `${dir}/${one.name.replace(/\.record\.json$/, '-reds.tsv')}`
+                if (!listing.includes(name)) return null
+                const text = await git(['show', `origin/integration:${name}`])
+                return new Set(
+                    text
+                        .split(/\r?\n/)
+                        .filter((line) => line.trim() && !line.startsWith('#'))
+                        .map((line) => line.split('\t').slice(0, 2).join('\t')),
+                )
+            }
+            const now = await tableOf(newest)
+            const before = await tableOf(previous)
+            if (!now || !before) return { unreadable: `a promotion table of ${newest.n} or ${previous.n} is not on integration` }
+            const added = [...now].filter((key) => !before.has(key)).map((key) => key.split('\t'))
+            const at = Number(await git(['log', '-1', '--format=%ct', 'origin/integration', '--', `${dir}/${newest.name}`]))
+            return {
+                promotion: newest.n,
+                reds: added,
+                sinceMinutes: at ? Math.round((Date.now() / 1000 - at) / 60) : null,
+                // The merges landed since that record: the range a bisect splits, when no bisect
+                // result names the one commit yet.
+                mergesSince: Number(await git(['rev-list', '--count', '--merges', `--since=${at}`, 'origin/integration'])),
             }
         }),
         // The newest whole-tree reading (every layer, the slow one included), by the commit that
@@ -412,5 +532,10 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         items: itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true },
         panel: await attempt(() => buildPanelOf(repo, stateDir)),
         host: buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true },
+        // The pool and the tool digest: two readings whose mismatch made the pool look idle
+        // while every build waited. Both come from the host and neither decides anything -- the
+        // plugin only tells the coordinator what it sees.
+        tokenPool: buildHost ? await attempt(() => tokenPoolOf(buildHost)) : { unconfigured: true },
+        toolVersion: buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true },
     }
 }

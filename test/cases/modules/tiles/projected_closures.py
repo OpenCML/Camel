@@ -23,8 +23,7 @@ def check_graph():
         return {n['label'] for n in graph['nodes'] if n['kind'] == 'OPER'}
 
     def captured_functions(factory):
-        return [by_id[n['function']['graph']] for n in factory['nodes']
-                if n.get('function', {}).get('tupleSlots', 0) > 0]
+        return [by_id[n['callee']] for n in factory['nodes'] if n['kind'] == 'BIND']
 
     pullback, = captured_functions(by_name['product.fwd'])
     assert 'tiles:exec_block' in ops(pullback), pullback['name']

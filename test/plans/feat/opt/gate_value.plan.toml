@@ -284,10 +284,12 @@ args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
- const join=g.nodes.find(n=>n.kind==='JOIN');
- assert(join&&g.nodes.some(n=>n.kind==='BRCH'),'runtime branch disappeared');
- const arms=g.edges.filter(e=>e.target===join.id&&e.kind==='context');
+ const brch=g.nodes.find(n=>n.kind==='BRCH');
+ assert(brch,'runtime branch disappeared');
+ const arms=g.edges.filter(e=>e.target===brch.id&&e.kind==='normal'&&e.targetIndex>=1);
  assert(arms.length===2&&arms.every(e=>g.nodes.find(n=>n.id===e.source).kind==='GATE'),'branch exit gates lost');
- assert(!g.edges.some(e=>e.target===join.id&&e.kind==='control'),'conditional wait made unconditional');
+ const armWaits=new Set(g.edges.filter(e=>e.kind==='control'&&arms.some(a=>a.source===e.target)).map(e=>e.source));
+ assert(armWaits.size>0,'the arms lost their waits');
+ assert(!g.edges.some(e=>e.target===brch.id&&e.kind==='control'&&armWaits.has(e.source)),'conditional wait made unconditional');
 }
 '''

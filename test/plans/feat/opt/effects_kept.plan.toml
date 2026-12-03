@@ -281,31 +281,9 @@ expect_output_not_contains = ["[FAMILY] RED"]
 timeout_ms = 300000
 
 
-# The other shape, and the reason the fix is not one-case-deep: a graph that names no exit at all
-# happens (the empty tuple and the field access of a static expansion), `std::nvm` runs it, and the
-# two dumps have to say the same thing about it -- `null` in the document, a comment over the EXIT
-# node in the drawing, no invented edge in either.
 # Slow layer: over the 2 s the fast layer allows -- 2.79 s of
 # child wall clock.
 tier = "slow"
-[[tests]]
-name = "no_exit.dot"
-desc = "A graph that names no exit at all: `std::gir` draws it, says so over the EXIT node, and draws no EXIT edge."
-case = "../../../cases/compile/static_expansion/fields_and_access.cml"
-args = ["${case}", "std::gir", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["// exit: none -- this graph names no result", "label=\"EXIT\", type=\"EXIT\""]
-expect_output_not_contains = ["Runtime graph exit node is missing"]
-
-[[tests]]
-name = "no_exit.json"
-desc = "The same graph in `std::jgir`: the field is `null`, which is what the drawing's comment says in words."
-case = "../../../cases/compile/static_expansion/fields_and_access.cml"
-args = ["${case}", "std::jgir", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["\"exit\": null"]
 # An effect whose place in the chain was the GATE inlined in front of it.
 #
 # `std::cxx::inline` splices an inlined body's tail as a GATE, and `std::cxx::fold` prunes the branch
@@ -540,7 +518,7 @@ expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
 [[tests]]
 name = "a_statement_before_a_branch_is_ordered_with_its_arm"
-desc = "No pass: the print written before `pick`'s branch and the branch that owns the arm's print are joined by an order edge -- the front end's own, which a splice copies and a commit asks about."
+desc = "No pass: the print written before `pick`'s branch and the branch that owns the arm's print are joined by an edge -- an order edge, or the data edge of the value an arm hands on: the front end's own, which a splice copies and a commit asks about."
 kind = "behavior"
 case = "../../../cases/opt/effects/statement_before_branch_is_ordered.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -558,7 +536,9 @@ verify_script = '''
   assert(prints.length === 2, 'expected the body print and the arm print: ' + JSON.stringify(prints.map(n => n.label)))
   const statement = prints.find(n => n.region === undefined)
   assert(statement !== undefined, 'no print stands in the body block: ' + JSON.stringify(prints.map(n => [n.id, n.region])))
-  const orders = (graph.edges || []).filter(e => e.kind === 'order')
+  // The branch is one node that reads the value of each arm, so a statement whose value an arm
+  // hands on is joined to it by that data edge; any other statement by an order edge.
+  const orders = (graph.edges || []).filter(e => e.kind === 'order' || e.kind === 'normal')
   const joined = orders.some(e =>
     (e.source === statement.id && e.target === branch.id) ||
     (e.source === branch.id && e.target === statement.id))

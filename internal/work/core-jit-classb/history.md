@@ -20,3 +20,6 @@
 - `dm/core-jit-classb@79ad383de7` 是**决策者自己的枝**（他的开发子代理在做），**协调者不派车道、不建 task 卡占用开发位**；事项阶段记 `已分派`。
 - 顺序要求：**先合 integration 再读**（`D-1202-256`），所以它排在合并位队列里 `prl-timed-cpu` 之后；落完我才叫读数车道按四条判据读。
 - 这一条也是"插件点名没有归属的 `dm/core-jit-classb`"的处置：**收进本事项**，不再挂在 `cc-eval-readings` 的 `branches` 下。
+
+- 2026-12-03 05:50（协调者） **决策者 `D-1202-412` 把这条枝交我们接手**：`dm/core-jit-classb`（7 笔 jit 改进：无机器码时 `jit:exec` 调原图、带帧代码就地调无帧被调者、整转浮与开方成机器指令）——**换底当尖、逐笔判去留、解冲突、按 jit 后端路径表读快层+慢层、排车**；作者已不在，冲突按当尖语义解，被尖上改动取代的那笔丢掉并写明。只在远端（`origin/dm/core-jit-classb`，tip `3abf79865b`、12-02 13:34 UTC，对尖 491 落后/7 领先）。派 `task-682` → `lane-parked-rebase`；**只在本地做副本 `lane/core-jit-classb-rebase`，远端 `dm/` 枝不动**。7 笔里的性能声明构建机不量（铁律 22）。
+- 归属修正（`D-1202-414`）：`dm/core-macro-transforms-2` 归 `core-editblocks` 事项，不进本条。

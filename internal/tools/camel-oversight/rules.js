@@ -328,20 +328,64 @@ export const RULES = [
         },
     },
     {
-        // The slow layer has no table of its own beyond the whole-tree reading, so a day without
-        // one is a day a slow case can turn red unseen.
-        id: 'daily-all-due',
-        level: 'quiet',
+        // A red the newest promotion added: fixed, or the merge that brought it reverted. Until one of
+        // the two happens nothing else on the line is judged against a clean table, so the clock is
+        // the point of the reminder -- and two hours of it is the emergency, not a nudge.
+        id: 'unfixed-new-red',
+        level: 'urgent',
         hold: 0,
-        cooldown: 180,
+        cooldown: 60,
         check: ({ m, limits }) => {
-            const a = readable(m.dailyAll) && m.dailyAll
-            if (!a || (!a.none && a.ageMinutes <= limits.dailyAllMinutes)) return null
+            const read = m.newReds
+            if (!read) return null
+            if (read.unreadable) {
+                return {
+                    key: 'unreadable',
+                    text: `晋级新红读不出来（${read.unreadable}）：要么补读数，要么查清为什么 integration 上没有两张可比的晋级表。`,
+                }
+            }
+            if (!read.reds || read.reds.length === 0) return null
+            if (read.sinceMinutes === null) {
+                return {
+                    key: `p${read.promotion}`,
+                    text: `晋级 ${read.promotion} 新增红 ${read.reds.length} 条，但那张表落进 integration 的时刻读不出来：查一下它是什么时候落的。`,
+                }
+            }
+            if (read.sinceMinutes <= limits.unfixedRedMinutes) return null
+            const names = read.reds
+                .slice(0, 5)
+                .map((row) => `${row[0]}\t${row[1]}`)
+                .join('；')
             return {
-                key: a.none ? 'none' : `age:${Math.floor(a.ageMinutes / limits.dailyAllMinutes)}`,
-                text: a.none
-                    ? '还没有一份全量读数（-Tier all）发布在 internal/reports/：慢层的红没有任何表在看。挑负载低的窗口跑一次，红表与 record 照晋级的格式发布（*-daily-all-reds.tsv、*-daily-all.record.json）。'
-                    : `上一份全量读数（-Tier all）发布在 ${Math.round(a.ageMinutes / 60)} 小时前：今天的还没跑。挑负载低的窗口跑一次，照晋级的格式发布，并与上一份逐名比，新增的才是甲。`,
+                key: `p${read.promotion}-${read.reds.length}`,
+                text:
+                    `晋级 ${read.promotion} 出的新红已经站了 ${read.sinceMinutes} 分钟（起算：那张表落进 integration 的时刻），` +
+                    `${read.reds.length} 条：${names}。两小时内既没修好也没撤回，就报决策者：` +
+                    `用 scripts/bisect-merge.mjs 在那 ${read.mergesSince} 笔合并里二分出那一笔，报它的 sha、红名和起算时刻；` +
+                    '修不动就 revert -m 1 那一笔。',
+            }
+        },
+    },
+    {
+        // The owner's rules change when he says so, and the commit that changes them names the order.
+        // A change without the line is a lane editing the constraints on itself, which nobody ordered.
+        id: 'owner-rule-change',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 60,
+        check: ({ m, limits }) => {
+            const read = readable(m.ownerRuleChange) && m.ownerRuleChange
+            if (!read || read.none) return null
+            if (read.unreadable) {
+                return { key: 'unreadable', text: `owner-rules 的最新改动读不出来（${read.unreadable}）：补一次读数。` }
+            }
+            if (read.marked) return null
+            if (read.ageMinutes === null || read.ageMinutes > limits.ownerRuleMinutes) return null
+            return {
+                key: read.sha,
+                text:
+                    `integration 上 ${read.sha.slice(0, 12)}（${read.ageMinutes} 分钟前，${read.subject}）改了 owner-rules，` +
+                    '提交里却没有 "Owner-Rule-Change: <派工号>" 行：这是主人的规矩，改它要在提交里写明是哪张派工单让改的。',
             }
         },
     },
@@ -466,6 +510,62 @@ export const RULES = [
         },
     },
     {
+        // Pure test time only: the build, the merge and the queue are not counted, only the seconds since
+        // the plan began (the runner's own test phase). Each run is also written once to the tell
+        // stream, keyed by its run id (see `tells`).
+        id: 'test-time-over',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 24 * 60,
+        check: ({ m, limits }) => {
+            const p = readable(m.panel) && m.panel
+            if (!p || !p.running) return null
+            const limitOf = { merge: limits.mergeTestMinutes, promote: limits.promoteTestMinutes }
+            const kindName = { merge: '合并', promote: '晋级' }
+            const over = p.running.filter(
+                (run) => limitOf[run.kind] && run.testSeconds !== null && run.testSeconds > limitOf[run.kind] * 60,
+            )
+            if (over.length === 0) return null
+            const line = (run) => {
+                const context = [
+                    run.buildSeconds !== null && run.buildSeconds !== undefined ? `构建 ${run.buildSeconds} 秒` : null,
+                    run.queueSeconds !== null && run.queueSeconds !== undefined ? `排队 ${run.queueSeconds} 秒` : null,
+                ].filter(Boolean)
+                const name = [run.worktree, run.branch].filter(Boolean).join(' / ') || run.runId
+                return `${kindName[run.kind]}读数 ${name} 的纯测试已跑 ${Math.round(run.testSeconds / 60)} 分钟，超过 ${limitOf[run.kind]} 分钟的上限${context.length ? `（供参考：${context.join('，')}，都不计入测试时间）` : ''}`
+            }
+            return {
+                key: over.map((run) => run.runId || run.worktree).sort().join(','),
+                text: `${over.map(line).join('；')}。看它卡在哪个计划、是不是该截断或另行安排。`,
+                tells: over.map((run) => ({ key: run.runId || run.worktree, text: `${line(run)}。` })),
+            }
+        },
+    },
+    {
+        // The runner ended a run at its test-time cap, or a full-tier or stress run was started on
+        // approval: either way it is written to the tell stream, once per run.
+        id: 'run-flagged',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 24 * 60,
+        check: ({ m, limits }) => {
+            const p = readable(m.panel) && m.panel
+            if (!p || !Array.isArray(p.flagged) || p.flagged.length === 0) return null
+            const tells = []
+            for (const run of p.flagged) {
+                const name = [run.worktree, run.branch].filter(Boolean).join(' / ') || run.runId
+                if (run.capped) {
+                    tells.push({ key: `${run.runId}:capped`, text: `测试运行超过 ${limits.testCapMinutes} 分钟已截断：${name}，未跑 ${run.cappedUnrun} 项` })
+                }
+                if (run.approvedBy) {
+                    tells.push({ key: `${run.runId}:approved`, text: `经批准的全量层或压力测试运行已开始：${name}（${run.approvedBy}）` })
+                }
+            }
+            if (tells.length === 0) return null
+            return { key: tells.map((t) => t.key).sort().join(','), text: tells.map((t) => t.text).join('；') + '。', tells }
+        },
+    },
+    {
         id: 'index-lock',
         level: 'wake',
         hold: 0,
@@ -574,6 +674,40 @@ export const RULES = [
             }
         },
     },
+{
+        // Two things the coordinator cannot see for itself: the token pool on the build host, and whether
+        // a lane's tool copy matches the installed one. Both are the criterion the tools' own self-check
+        // uses; the plugin only reports them -- it does not decide what a run does.
+        // A pool that reported every token free while every build on the host was queued went
+        // unnoticed for half an hour, and the cause was trees carrying several versions of
+        // `host-tokens.sh` against one installed copy.
+        id: 'token-pool-idle',
+        level: 'wake',
+        hold: 0,
+        cooldown: 120,
+        check: ({ m }) => {
+            const p = readable(m.tokenPool) && m.tokenPool
+            if (!p || !(p.open > 0) || !(p.oldestWaitSeconds > 30)) return null
+            return {
+                key: 'idle',
+                text: `令牌池有空票而票据在等：可发的空位 ${p.open} 个、最老一张已等 ${Math.round(p.oldestWaitSeconds)} s（${p.pool || '池'}）。多半是"树里副本与已装版本不同"（\`D-1202-579\`）：让合并位按尖 \`camel-run.sh install\` 一次，或让车道合到同一尖。`,
+            }
+        },
+    },
+    {
+        id: 'tool-version-skew',
+        level: 'wake',
+        hold: 0,
+        cooldown: 300,
+        check: ({ m }) => {
+            const v = readable(m.toolVersion) && m.toolVersion
+            if (!v || !v.tree || !v.installed || v.tree === v.installed) return null
+            return {
+                key: String(v.tree).slice(0, 12),
+                text: `树里的 ${v.file || 'host-tokens.sh'} 与已装版本不同：树 ${String(v.tree).slice(0, 12)}、已装 ${String(v.installed).slice(0, 12)}（\`D-1202-579\`）。run 会照样用已装那份并打一行说明；让合并位按尖 install，或让车道合到安装那一尖。`,
+            }
+        },
+    },
 ]
 
 export const DEFAULT_LIMITS = {
@@ -585,10 +719,19 @@ export const DEFAULT_LIMITS = {
     mergedLocal: 20,
     developStallMinutes: 25,
     staleMinutes: 120,
-    promotionMinutes: 180,
-    dailyAllMinutes: 26 * 60,
+    promotionMinutes: 120,
+    // How long a red the newest promotion found may stay unfixed before it is an emergency: two hours.
+    unfixedRedMinutes: 120,
+    // How long a change to the owner's rules without the order line is still worth an emergency: a
+    // change older than half a day is history, and the reminder would be about nothing anybody can fix.
+    ownerRuleMinutes: 720,
     staleShown: 5,
     slotWaitMinutes: 30,
+    // Pure test-phase minutes a merge reading and a promotion reading may run before the alert, and
+    // the cap the runner itself enforces (test/tools/run-tests.mjs, TEST_CAP_MINUTES).
+    mergeTestMinutes: 15,
+    promoteTestMinutes: 30,
+    testCapMinutes: 45,
     dmOfflineMinutes: 60,
     stuckMinutes: 15,
     dayEndMinutes: 23 * 60 + 30,

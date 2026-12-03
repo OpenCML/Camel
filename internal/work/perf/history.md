@@ -407,3 +407,15 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 - 与 15:39 那五格**不是同一口径**：树 `0e3ba5a957` / tree `279ed91da6`，merge-base `c7671e64`，本树 99 笔、那树 2 笔 ⇒ **是换基、不是回退，只可比量级与形状，不可比 ±%**（`monte_carlo 8.19 vs 7.87`、`mandelbrot 63.60 vs 66.16`、`kfold 7.99 vs 8.06`，两条 1.0001 级）。
 - 本窗标 `prelim-not-quiet`（19 个别的车道 node 存活、13%→7%）；**静窗内的三遍判据在 23:25 之后另跑**（`markov`/`fib` 偏 1.0 ≤1%、`mandelbrot_rows`/`kfold` 散布 ≤5%）。
 - 产物留 `D:\Temp`（`perf-bounds-2006.csv` / `perf-bounds-spans-2006.csv` / `perf-bounds-meta-2006.json`），**不进车道分支**（铁律 31）。
+## 并行格一律用 0xFFFF5555（2026-12-03 决策者定，`D-1202-400`）
+
+- 这台工作站：**28 个逻辑处理器 = 8 个带超线程的性能核（逻辑 0–15）+ 12 个能效核（16–27）= 20 个物理核**。
+- `0xfffff` 只覆盖逻辑 0–19 = 8 个性能核的两个超线程 + 4 个能效核 = **12 个物理核** ⇒ 20 线程必然超订（e-size 那次 PyTorch `n=1024` 读到 589.6/614.9 s，对 16 线程 `6.5 s`；Lang 三档 20 线程同样作废）。
+- **候选掩码  x0FFF5555**（不是  xFFFF5555——它的 28–31 位指向不存在的逻辑处理器，Windows 会拒）：每个性能核取一个逻辑处理器 + 全部能效核 = 20 个物理核。**用前必须实测**：在工作站上用 GetLogicalProcessorInformationEx（或 Win32_Processor + coreinfo）列出每个逻辑处理器所属的物理核与 EfficiencyClass，**按实测算掩码**，映射表进读数 meta；实测与"8 P 核 + 12 E 核"不符时以实测为准。今后所有"并行格"（Lang -t N、PyTorch set_num_threads(N)）都用它，**线程数 ≤ 掩码内物理核数**。
+- **论文引用判据**：凡掩码不是"20 个物理核各一"的并行读数（含  xfffff、 xffff、绑 2,3、不绑核），引用前在实测掩码上重取。
+- 读数 meta 必写：掩码原文、掩码内每个逻辑处理器的物理核与 sibling、物理核数、两侧线程数与理由、`OMP_*`/`MKL_*`/`KMP_*` 实际生效值、BLAS 后端与版本、窗口起止与 `load` 序列、外来进程与 PID、电源计划。先各一轮小样确认量级，再正式 3 轮取中位。
+## 掩码拓扑实测（2026-12-03 05:12，工作站 `GetLogicalProcessorInformationEx(RelationProcessorCore)`）
+
+- **20 个物理核**：8 个性能核（`EfficiencyClass=1`，每核成对 SMT：逻辑 0/1、2/3、4/5、6/7、8/9、10/11、12/13、14/15）+ 12 个能效核（`EfficiencyClass=0`，单线程，逻辑 16…27，每个一位）。
+- **每核取一个逻辑处理器的掩码 = `0x0FFF5555`**（`0x5555` = 8 个性能核各取偶数号；`0x0FFF0000` = 12 个能效核），掩码内物理核数正好 20。`0xFFFF5555` 的 28–31 位指向不存在的处理器，Windows 会拒。
+- **由此作废两批**：`0xffff`（逻辑 0–15 = **8 个物理核**）上跑的 16 线程读数、`0xfffff`（逻辑 0–19 = **12 个物理核**）上跑的 20 线程读数，都是超订 ⇒ 全部按 `0x0FFF5555` 重取（Lang 两侧线程 20、PyTorch `set_num_threads(20)` + `set_num_interop_threads(1)`，先小样再 3 轮）。

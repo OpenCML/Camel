@@ -1,0 +1,6 @@
+// A unit with a function and no top-level value: nothing of it is a node of any graph but its
+// functions'.
+
+export func twice(x: int) => int {
+    return x * 2
+}

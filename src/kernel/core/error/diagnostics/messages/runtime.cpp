@@ -342,6 +342,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::PassNameNeedsItsModule,
+            {
+                "PassNameNeedsItsModule",
+                "The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's.",
+                "Write '{1}::{0}'. The declaration there must be exported, `export func {0}::<F>(f: F): F! when is_function::<F>()`, because a pass of a module is a declaration that module exports.",
+            },
+        },
+        {
             RuntimeDiag::DeviceUnavailable,
             {
                 "DeviceUnavailable",

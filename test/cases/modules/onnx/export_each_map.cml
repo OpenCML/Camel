@@ -1,0 +1,28 @@
+/**
+ * A comprehension lowered to one EACH node (`--comprehension each`): the rounds are the elements of
+ * `xs` and one round is `x * 2.0`. This is the shape `map` has once the array kernels are gone, and
+ * the EACH node's body is a region of the graph rather than the `filter`-then-`map` call pair the
+ * default lowering writes -- so the export has to emit the rounds itself.
+ *
+ * The array states its length (`xs: f32[4]`), so the rounds are known when the model is written and
+ * the export emits each of them once, on its own element, into a static subgraph: no `Loop`.
+ */
+import { get_env } from env
+import { export_model } from onnx
+import { reshape } from tensor
+
+func doubled(xs: f32[4]) => f32[...] {
+    return [x * 2.0 for x in xs]
+}
+
+func main() => string! sync {
+    let xs = reshape<[4]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    println(doubled(xs))
+    return match export_model<out: get_env('ONNX_OUT') ?? ''>(
+        func (xs: f32[4]) => f32[...] { doubled(xs) }, xs) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}

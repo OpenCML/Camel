@@ -11,9 +11,9 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/attrs.h"
-#include "src/stdlib/transforms/node_operator.h"
 #include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
@@ -106,8 +106,7 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
     for (auto ref : nodes) {
         const auto *node = source.node(ref);
         require(
-            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Accs ||
-                node->kind == rt::GCNodeKind::Fill || node->kind == rt::GCNodeKind::Port ||
+            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Port ||
                 node->kind == rt::GCNodeKind::Gate,
             "unsupported node in a loop");
         auto *type = typeOf(source, ref);
@@ -227,14 +226,13 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
         const auto ref   = static_cast<rt::gc_node_ref_t>(id);
         const auto *node = source.node(ref);
         require(
-            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Loop ||
-                node->kind == rt::GCNodeKind::Accs,
+            node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Loop,
             "unsupported region member");
         // The enclosing call takes the segment's place in the outer block. Waits between
         // members still order their computations, including which fault is observed first.
         require(
             node->kind == rt::GCNodeKind::Loop || rt::kernelArgumentsOf(source, ref).with.empty() ||
-                transforms::memberReadOf(source, ref).has_value(),
+                rt::memberReadOf(source, ref).has_value(),
             "context arguments in region");
         std::vector<rt::gc_node_ref_t> inputs;
         for (auto input : source.normInputsOf(ref))

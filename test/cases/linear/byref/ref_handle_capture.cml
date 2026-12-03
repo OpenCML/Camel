@@ -1,19 +1,19 @@
 /**
- * A local holding a `state::Ref` is a holder, and the cell that used to stand for it is gone: a
- * closure that reads or writes the name captures the handle (`Ref<int>` is a value), so the graph
- * builds no `:var/new` for either declaration. The cell that used to stand here was released too
- * early, and a read or a write through the closure answered `InvalidArgument`.
+ * A local holding a `state::Ref` is a holder, and nothing else stands for it: a closure that
+ * reads or writes the name captures the handle (`Ref<int>` is a value), so the graph builds no
+ * node for the declaration itself. A read or a write through the closure must reach the box, not
+ * answer `InvalidArgument`.
  *
  *   read_through_closure()    the closure reads the handle: `let read = () => state::get(box)`.
  *   write_through_closure()   the closure writes it: `let bump = () => state::set(box, 9)`.
  *
- * One plan entry per fact, so a change that quietly builds the cell again turns one of them red and
- * not merely a shape:
+ * One plan entry per fact, so a change that quietly stops capturing the handle turns one of them
+ * red and not merely a shape:
  *
- *   ref_handle_capture.graph  neither graph holds a `:var/new` node (nor a `:var/new/empty`), and
- *                             the port the closure captures carries a value and not a cell: the
- *                             handle is what crosses the boundary, and the cell it used to need
- *                             does not exist;
+ *   ref_handle_capture.graph  neither graph holds a node for the variable itself, and the port
+ *                             the closure captures carries a value, the handle: the handle is
+ *                             what crosses the boundary, and nothing stands behind it that a
+ *                             closure could outlive;
  *   ref_handle_capture.runs   the two reads answer `5` and `9`: one handle, one box, read and
  *                             written across the closure.
  */

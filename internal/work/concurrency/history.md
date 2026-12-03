@@ -16,7 +16,8 @@
 
 （原事项 `find-race-lowering`：each 家族：find/race 降级与写法）
 
-决策者每日审查 R1：**EACH 各轮冲突的三处判定要合一**（oundsConflict 当前**无调用点**）（出处 `internal/plans/2026-11-30-daily-review.cn.md`，`fsh-dev b5343dac3c`；位置与改法在那一页）。这条与 lane/each-family 同源——那条枝等 lane/find-race-lowering-1 落尖才能建，所以 R1 并进**同一笔交接**，不单独开枝。
+决策者每日审查 R1：**EACH 各轮冲突的三处判定要合一**（
+oundsConflict 当前**无调用点**）（出处 `internal/plans/2026-11-30-daily-review.cn.md`，`fsh-dev b5343dac3c`；位置与改法在那一页）。这条与 lane/each-family 同源——那条枝等 lane/find-race-lowering-1 落尖才能建，所以 R1 并进**同一笔交接**，不单独开枝。
 
 ## 2026-11-30T19:25+08:00 决策者：换底中
 
@@ -93,3 +94,12 @@ each 家族的降级与写法，原子块与控制台、文件的整条写出。
 **正确性**：`std::prl` 在 `--gc-check poison` 下**算错值**。原程序在树里：`test/cases/stress/handoff_prl_poison.cml`（`main` 一句 `println(drive(0, 6, 1))`），计划 `test/plans/stress/para/handoff_prl_poison.plan.toml`。冻结干净产物（`revision 5c4aba744d`、`dirty:false`）、每次新进程、3 组 × 20 次：`poison` + 默认宽度（32 线程）**7/20 错**（含 2 次 `rc=139` SIGSEGV）、`poison` + `-t 8` 2/20、`poison` + `-t 1` **0/20**、无 poison + `-t 8` 0/20、`std::nvm` + poison 0/10 ⇒ 合计 **10/60 = 16.7%**。两种形态：静默错值（`105313 / 784730 / 786407 / 88413 / 698085 / 783707 / 732681`，正确 `786497`）与 poison 断言中止（`a pointer to a Camel object was used after a safepoint moved the object`）。**缺陷随线程宽度上升**；**不开 poison 的"全等"不能否定它**。
 
 **性能**：`merge_sort_pure`（当尖，`--arg n=1000000 --arg block=16`，清窗）：`fvm -t 1` 8.452 s / `prl -t 8` **29.244 s**、cpu/wall **2.96**、**`offered=0 taken=0`** ⇒ 递归重调用没被 fork，并行路径**烧 3 个核还慢 3.46 倍**（不是安静退回串行）。修法目标（决策者 `D-1201-088 (b)`）：两个彼此没路径的递归调用必须同时跑，不可分叉形状上不得比串行慢。
+
+## 00:48 送测 `dm/core-each-concurrency@ab4bfe8372`（`D-1202-331`）
+
+- 内容：each 并发编译侧——轮间重叠的判定不再存进图（`GCEachRef`/`GCEachBody` 的 overlap 字节删除、`reserved1` 归还），改为 `runtime::roundsOverlap(program, graph, owner)` 在用处按 `sem::accessesConflict`（带修饰词）推出，与 `roundsConflict` 共用一个读者；含 node-kinds。
+- 读法：默认后端 + 按改动选计划；改动碰 `GCEachRef` 布局与执行计划 ⇒ 按后端所属路径表对相关计划全后端。
+- 作者自报：`comprehension`、`comprehension_fallback_reason`、`each_node`、`region_effects_each`、`feat/effects` 全过——读数要复现或否证。
+- 队列位置：`core-no-publish-2` 之后、批 B 之前。
+- **未完结**：只收值原子操作（`fetch_add`、`set_if_null`、`compare_and_set`）不算冲突那一笔作者在同枝接着做，到时再送一次。
+

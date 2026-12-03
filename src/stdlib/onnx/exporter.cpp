@@ -15,6 +15,7 @@
 #include "../tensor/ops/support.h"
 #include "../tensor/tensor.h"
 #include "../tensor/type.h"
+#include "../transforms/reduce_loop.h"
 #include "capability.h"
 #include "emitter.h"
 #include "lowering.h"
@@ -44,10 +45,12 @@
 #include "camel/passes/opt/config.h"
 #include "camel/passes/opt/generic.h"
 #include "camel/passes/trans/dot/graphviz.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
@@ -291,12 +294,10 @@ class Evaluator {
     /// model-dependent number, refused otherwise.
     Value evalCast(Activation &act, gc_node_ref_t ref, Value src);
     Value evalOper(Activation &act, gc_node_ref_t ref);
-    Value evalVariableRead(Activation &act, gc_node_ref_t ref);
-    Value variableValueAt(Activation &act, gc_node_ref_t cell, gc_node_ref_t at);
     Value applyOper(
         Activation &act, const std::string &uri, std::vector<Value> norm, type::Type *resultType,
         std::vector<Value> with = {});
-    Value evalJoin(Activation &act, gc_node_ref_t ref);
+    Value evalBranch(Activation &act, gc_node_ref_t ref);
     /// A construction: the constant aggregate `templ` (the node's first ordinary input) with the
     /// values it computes filling `slots`. The two forms a graph writes a construction in state
     /// the same two facts differently -- a FILL node's body carries the slot table, an operator
@@ -305,6 +306,9 @@ class Evaluator {
     Value evalFill(
         Activation &act, gc_node_ref_t ref, const Value &templ,
         std::span<const gc_slot_idx_t> slots, std::span<const gc_node_ref_t> values);
+    /// A bind: the function of its target graph closed over the values it binds, kept as a closure
+    /// until it is called -- or deferred, when nothing on the export path calls it.
+    Value evalBind(Activation &act, gc_node_ref_t ref);
     Value symbolicFloatArray(
         Activation &act, gc_node_ref_t ref, const Value &source,
         std::span<const gc_slot_idx_t> slots, std::span<const Value> values);
@@ -316,7 +320,7 @@ class Evaluator {
     /// Refuses a branch on a model-dependent condition whose arms yield functions (of type
     /// `functionType`, when known); eval() locates it at the branch.
     [[noreturn]] void refuseFunctionBranch(Activation &act, type::Type *functionType);
-    /// A branch on a model-dependent condition whose JOIN is tuple/struct-typed: the arms
+    /// A branch on a model-dependent condition whose merge is tuple/struct-typed: the arms
     /// yield aggregates, so the If gets one output per leaf value.
     Value evalSymbolicAggregateBranch(
         Activation &act, const std::string &condName, std::span<const gc_node_ref_t> arms);
@@ -429,6 +433,10 @@ class Evaluator {
     /// emitLoopScanning: the state is what the Loop carries, the sequence is the trip count, and
     /// the values the rounds are collected into are its scan outputs (see evalLoopNode).
     Value evalLoopNode(Activation &act, gc_node_ref_t ref);
+    /// The source's EACH node, whose rounds are the elements of the array it walks (a
+    /// comprehension): every round's body is emitted once, on its own element, and the array that
+    /// value is written into. See evalEachNode.
+    Value evalEachNode(Activation &act, gc_node_ref_t ref);
     Value translateLinear(Activation &act, GCGraph *fn, std::vector<Value> args);
     Value
     linearBody(const LinearFrame &f, std::span<const Value> state, size_t arm, const Value *hole);
@@ -533,50 +541,6 @@ core::OperId operIdOf(const graph::GraphView &g, graph::NodeRef ref) {
     return g.operatorOf(ref);
 }
 
-/// Reading a variable (`:var/get`) or storing into one (`=`, `+=`, ...).
-bool readsOrAssignsVariable(core::OperId id) {
-    // `:var/take` hands the variable's own value to an in-place form: reading it, in the same
-    // sense as `:var/get`, and subject to the same rule (only a local variable's content can be
-    // exported).
-    return id == core::oper::VarTake || core::oper::isVariableRead(id) ||
-           core::OperatorTable::instance().isAssignment(id);
-}
-
-/// The `:var/new` that declared the variable a version names. A read takes the version its last
-/// writer produced -- the write's own result, which is the cell -- so the chain of versions is
-/// followed through the writes down to the declaration: a write stores into the cell it was
-/// handed and holds it as its first normal input. `camel::runtime::kInvalidNodeRef` when the
-/// version is not a version of a variable of `g` itself: a `var` parameter is a port, a captured
-/// cell belongs to the closure's own graph, and what a branch's writes meet at is not a write.
-gc_node_ref_t declaringCellOf(const graph::GraphView &g, graph::NodeRef version) {
-    while (version != camel::runtime::kInvalidNodeRef) {
-        const core::OperId id = operIdOf(g, version);
-        if (id == core::oper::VarNew) {
-            return version;
-        }
-        if (!core::OperatorTable::instance().isAssignment(id)) {
-            return camel::runtime::kInvalidNodeRef;
-        }
-        const auto inputs = g.inputs(version, graph::PortGroup::Normal);
-        if (inputs.empty()) {
-            return camel::runtime::kInvalidNodeRef;
-        }
-        version = inputs.front();
-    }
-    return camel::runtime::kInvalidNodeRef;
-}
-
-/// A variable declared in `g` itself (`var v = e` is the operator `:var/new`): its content
-/// never leaves the function, so reads and assignments of it are not effects of the model. A
-/// read names the version its writer gave rather than the cell, so the version chain is walked
-/// back to the declaration.
-/// The in-place append a compound assignment to a local array writes: the table gives it a
-/// well-known id (`oper::AppendInPlace`), so a node is recognised by that id and the URI is left to
-/// the places that show a program what it wrote.
-camel::core::OperId appendInPlaceOper() {
-    return camel::core::oper::AppendInPlace;
-}
-
 /// `:struct/concat_arr`, interned once: the operator that joins two arrays end to end. This file
 /// recognises the operators that grow an array's length by id (design section 3.8, R10), so the
 /// one URI that has no compile-time id is spelled in this one place, at the table that gives it
@@ -596,107 +560,38 @@ bool growsArrayExtent(camel::core::OperId id) {
            id == concatArrOper();
 }
 
-bool isLocalVariable(const graph::GraphView &g, graph::NodeRef cell) {
-    return declaringCellOf(g, cell) != camel::runtime::kInvalidNodeRef;
+/// `graph` as the loop the fold it holds is (`transforms/reduce_loop.h`), or null when it holds no
+/// fold that rewrite covers -- `why`, when asked for, is that rewrite's own sentence saying what it
+/// would not rewrite. `live` keeps the program holding the loop alive for as long as the export
+/// reads it. Nothing here names an operator: the rewrite reads the fold's shape (a sequence, the
+/// step it is handed, a first value) and answers the loop form or the sentence. A fold is a
+/// repetition of an array, which ONNX has as `Loop` and not as an operator, so the export needs
+/// the loop form of it before it translates anything.
+camel::runtime::GCGraph *foldLoopOf(
+    const core::context::context_ptr_t &context, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &graph, std::vector<camel::runtime::ProgramHold> &live,
+    std::string *why = nullptr) {
+    camel::transforms::ReduceLoop form = camel::transforms::reduceLoopOf(context, program, graph);
+    if (form.graph == nullptr) {
+        if (why != nullptr) {
+            *why = std::move(form.why);
+        }
+        return nullptr;
+    }
+    live.push_back(std::move(form.program));
+    return form.graph;
 }
 
-/// An assignment operator, taken apart: `:op/assn[_T]` stores its operand; `:op/assn_<op>[_T]`
-/// (`+=`, `-=`, ...) stores `old <op> operand`, where `:op/<op>[_T]` is the binary operator.
-struct AssignmentKind {
-    bool isAssignment = false;
-    std::string binary; // empty for a plain assignment
-};
-
-AssignmentKind assignmentKindOf(std::string_view uri) {
-    if (!camel::core::isAssignmentUri(uri)) {
-        return {};
-    }
-    // Which operator a compound assignment follows is a fact of the kernel's name table, not of the
-    // spelling of this URI: `groupOf` answers the group the operator was declared in
-    // (`__assn_add__`) and `plainGroupOfCompoundAssignment` the plain group behind it (`__add__`).
-    // A plain write and the forms that name no operator (`assn_owned`, `assn_i`) answer empty,
-    // which is what the type suffix said before.
-    const std::string group = camel::core::OperatorTable::instance().groupOf(uri);
-    const std::optional<std::string_view> plain =
-        camel::core::plainGroupOfCompoundAssignment(group);
-    if (!plain || plain->size() <= 4) {
-        return {.isAssignment = true, .binary = {}};
-    }
-    // `__add__` -> `add`: the group name carries the operator, the type tag (`_l`, `_i`, ...) does
-    // not, so the tag is read off this URI and the plain operator is the one overload of that group
-    // whose URI ends with the same tag. Exactly one has to have it -- the two are one operator seen
-    // through a compound assignment -- and a group that answers none or several means the table and
-    // the lowering disagree, which is a defect rather than something to guess at.
-    const std::string_view inner = plain->substr(2, plain->size() - 4);
-const size_t at             = uri.rfind(inner);
-    const std::string_view tag =
-        at == std::string_view::npos ? std::string_view{} : uri.substr(at + inner.size());
-    std::string binary;
-    size_t matching = 0;
-    for (const std::string &form : camel::core::OperatorTable::instance().groupOperators(*plain)) {
-        if (form.size() >= tag.size() && form.compare(form.size() - tag.size(), tag.size(), tag) == 0) {
-            binary = form;
-            ++matching;
-        }
-    }
-    if (matching != 1) {
-        throw ExportError(
-            std::format(
-                "the operator a compound assignment follows is one operator of its group: {} of "
-                "the forms of '{}' end with '{}'",
-                matching, *plain, tag),
-            {}, 0, ExportError::Kind::Other);
-    }
-    return {.isAssignment = true, .binary = std::move(binary)};
-}
-
-/// Why a variable that is not local to the graph using it cannot be exported.
-constexpr const char *kOuterVariable =
-    "a variable is read or assigned outside the function that declares it (a var parameter, a "
-    "captured variable, a variable used in a branch arm): its content is state that an ONNX "
-    "model cannot hold; only a variable declared, read and assigned directly in one function "
-    "can be exported. Pass the value as an argument and return the new value instead";
-
-/// Why an exported function cannot grow an array in a variable (design principles 11.3).
-constexpr const char *kGrowingArray =
-    "an array variable is appended to (`acc = acc->append<v>`); an ONNX model holds no growing "
-    "arrays: compute the values as a tensor instead";
-
-/// Whether running `from` is a precondition of running `to` (data, control or sync edges).
-///
-/// The walk goes backwards, from `to` to its predecessors, because that is the direction the
-/// graph's tables have: the data and control predecessors are the node's own input runs, and the
-/// sync predecessors of the chain of a `sync` block are `syncPredsOf` (docs/design/effects/edges.cn.md
-/// 1.5). The sync edge is one of the orderings that make a run before another -- a read that
-/// follows the assignment written before it in the same block runs after it by that edge -- so a
-/// model whose variables are read and assigned in one `sync` block is exportable. (Forward, the
-/// graph has no `syncUsersOf`: the sync edges live in their own array, sorted by user.)
-bool runsBefore(const GCGraph *g, gc_node_ref_t from, gc_node_ref_t to) {
-    if (from == to) {
-        return false;
-    }
-    std::unordered_set<gc_node_ref_t> seen{to};
-    std::vector<gc_node_ref_t> work{to};
-    while (!work.empty()) {
-        const gc_node_ref_t ref = work.back();
-        work.pop_back();
-        if (ref == from) {
-            return true;
-        }
-        for (const auto preds : {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
-            for (gc_node_ref_t pred : preds) {
-                if (seen.insert(pred).second) {
-                    work.push_back(pred);
-                }
-            }
-        }
-        for (const auto &edge : g->syncPredsOf(ref)) {
-            if (edge.user == ref && seen.insert(edge.pred).second) {
-                work.push_back(edge.pred);
-            }
-        }
-    }
-    return false;
+/// Whether the export lowers a fold `graph` holds into the loop it is (see `foldLoopOf`): asked by
+/// the refusal the export makes before its simplification, so that a fold is not refused as an
+/// operator ONNX has no counterpart for when the export's own preparation rewrites it first. The
+/// rewrite is `reduceLoopOf`'s, the one place a fold is read as a loop; the answer here is only
+/// whether that rewrite answered a graph.
+bool holdsALowerableFold(
+    core::context::Context &ctx, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &graph) {
+    std::vector<camel::runtime::ProgramHold> live;
+    return foldLoopOf(ctx.shared_from_this(), program, graph, live) != nullptr;
 }
 
 /// Refuses when an impure operator is reachable from `root`'s exit through data, control or sync
@@ -724,47 +619,37 @@ void refuseEffectsOf(
             GCGraph *referenced = nullptr;
             if (n->kind == GCNodeKind::Oper) {
                 const auto *body = g->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-                // Declaring, reading and assigning a variable of the function itself is no
-                // effect of the model (evalVariableRead translates the reads).
-                const bool onLocalVariable =
-                    body->oper == core::oper::VarNew ||
-                    (readsOrAssignsVariable(body->oper) && !g->normInputsOf(ref).empty() &&
-                     isLocalVariable(g->view(), g->normInputsOf(ref).front()));
-                // An in-place form handed `:var/take` of a local variable changes only that
-                // variable's own array (design principles 11.3). The read of the variable
-                // translates or refuses that assignment with its own diagnostic
-                // (variableValueAt), so the form itself is not an effect of the model.
-                const bool inPlaceOnLocalVariable = [&] {
-                    if (!core::OperatorTable::instance().reusesOperand(body->uri())) {
-                        return false;
-                    }
-                    const auto norm = g->normInputsOf(ref);
-                    if (norm.size() != 1 || operIdOf(g->view(), norm.front()) != core::oper::VarTake) {
-                        return false;
-                    }
-                    const auto cell = g->normInputsOf(norm.front());
-                    return !cell.empty() && isLocalVariable(g->view(), cell.front());
-                }();
                 const std::string uri(body->uri());
-                // The simplification below expands macros (grad, with_grad, ...) and lowers a
-                // function's own variables, and the in-place forms over them, into operators the
-                // export translates (a training step updates its weights that way). Asked before
-                // the simplification has run, their verdict is therefore not written yet: a
-                // program that carries them is refused only if the simplified graph still does
-                // (defect A5's first attempt refused here and broke every exported training
-                // step, at 'autodiff:with_grad').
+                // The simplification below expands macros (grad, with_grad, ...) and lowers the
+                // in-place forms into operators the export translates (a training step updates its
+                // weights that way). Asked before the simplification has run, their verdict is
+                // therefore not written yet: a program that carries them is refused only if the
+                // simplified graph still does.
                 const bool lowerableBySimplification =
                     beforeSimplification &&
-                    (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri) ||
-                     readsOrAssignsVariable(body->oper) || body->oper == appendInPlaceOper());
-                if (!onLocalVariable && !inPlaceOnLocalVariable && !lowerableBySimplification &&
-                    core::OperatorTable::instance().effectOf(body->oper) != core::sem::Effect::Pure) {
+                    (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri));
+                if (!lowerableBySimplification && core::OperatorTable::instance().effectOf(
+                                                      body->oper) != core::sem::Effect::Pure) {
+                    // A fold is impure as an operator -- it runs the function it is handed, once
+                    // per element -- and the export lowers it into the loop it is before it
+                    // translates anything (`foldLoopOf`). Asked here, on the graph the export
+                    // received, because this check runs before that preparation: what is left
+                    // after it is refused by `translatePrepared` with the rewrite's own sentence,
+                    // so a fold the export cannot lower is still never silently passed on.
+                    if (beforeSimplification && holdsALowerableFold(ctx, &programOf(ctx, g), *g)) {
+                        for (const auto inputs :
+                             {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+                            for (gc_node_ref_t input : inputs) {
+                                if (seen.insert(input).second) {
+                                    work.push_back(input);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     const uint64_t origin = g->nodeOrigin(ref);
                     const std::string what =
-                        readsOrAssignsVariable(body->oper) ? std::string(kOuterVariable)
-                        : body->oper == appendInPlaceOper()
-                            ? std::string(kGrowingArray)
-                            : std::format("impure operator '{}' cannot be exported", uri);
+                        std::format("impure operator '{}' cannot be exported", uri);
                     throw ExportError(
                         isSourceName(g->name()) ? std::format("in '{}': {}", g->name(), what)
                                                 : what,
@@ -1037,26 +922,12 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         // A gate forwards its first ordinary input; the rest are the waits it keeps alive.
         return eval(act, camel::runtime::forwardedInputOf(*g, ref));
     }
-    case GCNodeKind::Fill: {
-        // A construction written as a node: its body carries the slot table and its with-inputs
-        // the values that fill it, its first ordinary input the template.
-        const auto *body = g->nodeBodyAs<camel::runtime::GCFillBody>(ref);
-        return evalFill(
-            act, ref, eval(act, g->normInputsOf(ref).front()), body->slots(),
-            g->withInputsOf(ref));
-    }
-    case GCNodeKind::Accs: {
-        const auto *body = g->nodeBodyAs<camel::runtime::GCAccsBody>(ref);
-        MemberRead read;
-        read.byName = body->accsKind != camel::runtime::GCAccsKind::TupleIndex;
-        read.index  = static_cast<size_t>(body->value);
-        read.key    = body->key();
-        return evalAccs(act, ref, g->normInputsOf(ref).front(), read);
-    }
     case GCNodeKind::Oper:
         return evalOper(act, ref);
-    case GCNodeKind::Join:
-        return evalJoin(act, ref);
+    case GCNodeKind::Bind:
+        return evalBind(act, ref);
+    case GCNodeKind::Brch:
+        return evalBranch(act, ref);
     case GCNodeKind::Func:
         return evalCall(act, ref);
     case GCNodeKind::Call:
@@ -1065,6 +936,10 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         // The source's structured loop is an ONNX Loop (design principles 3.10): its state is
         // what the Loop carries, its sequence is the trip count (see evalLoopNode).
         return evalLoopNode(act, ref);
+    case GCNodeKind::Each:
+        // The source's repetition over an array's elements -- a comprehension, once the array
+        // kernels are gone -- is emitted round by round (see evalEachNode).
+        return evalEachNode(act, ref);
     default:
         unsupported(
             act,
@@ -2248,8 +2123,8 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         }
         break;
     }
-    case GCNodeKind::Join: {
-        const gc_node_ref_t brch = g->view().branchOf(ref);
+    case GCNodeKind::Brch: {
+        const gc_node_ref_t brch = ref;
         const auto arms          = g->view().armResultsOf(ref);
         bool recursive           = false;
         for (gc_node_ref_t arm : arms) {
@@ -2855,22 +2730,18 @@ loopBodyComponents(const GCGraph &g, const camel::runtime::LoopView &loop) {
     if (g.node(result) == nullptr) {
         return {};
     }
-    const auto *fill = g.nodeBodyAs<camel::runtime::GCFillBody>(result);
-    if (fill == nullptr || fill->fillKind != camel::runtime::GCFillKind::Tuple ||
-        fill->slots().size() != count) {
-        return {};
-    }
-    const auto with = g.withInputsOf(result);
-    if (with.size() != count) {
+    const auto fill = camel::runtime::fillPayloadOf(g, result);
+    if (!fill || fill->fillKind != camel::runtime::GCFillKind::Tuple ||
+        fill->slots.size() != count || fill->values.size() != count) {
         return {};
     }
     std::vector<gc_node_ref_t> components(count);
     for (size_t k = 0; k < count; ++k) {
-        const size_t slot = fill->slots()[k];
+        const size_t slot = fill->slots[k];
         if (slot >= count) {
             return {};
         }
-        components[slot] = with[k];
+        components[slot] = fill->values[k];
     }
     return components;
 }
@@ -3445,6 +3316,207 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     return Value::aggregate(loop.valueType(), std::move(fields));
 }
 
+Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
+    GCGraph *g                            = act.graph;
+    const camel::runtime::GCEachBody each = g->eachBodyOf(ref);
+    // A comprehension is one EACH node: the rounds are the elements of the array its space names,
+    // the body is a region of this graph (so a round is not a call), and the round port is the
+    // node's `with` input (`graph_runtime_support.cpp` lays the plan out by that). Only the form
+    // whose value is what every round gives is lowered here: the array of the rounds' results.
+    if (each.join != camel::runtime::EachJoin::Collect) {
+        unsupported(
+            act,
+            "a comprehension whose join is not `collect` hands out one round's result, and "
+            "the export lowers a comprehension whose value is every round's result");
+    }
+    const camel::runtime::ControlRegions regions(*g);
+    const uint32_t bodyRegion = regions.eachBodyOf(ref);
+    if (bodyRegion == 0) {
+        unsupported(act, "a comprehension has no body region, so it has no round to translate");
+    }
+    // The condition comes first: a comprehension with an `if` keeps only the rounds its condition
+    // accepts, so its length is decided while the model runs -- and that is also why its join is
+    // not `collect`. Naming the condition says what the program wrote; naming the join would name a
+    // consequence of it.
+    //
+    // No test reaches this branch today: the front end writes an `if` comprehension as a `keep`
+    // join and no condition region, which `refuse_each_if` measures. It is kept because it names a
+    // shape the lowering cannot express, not because a case covers it.
+    if (regions.eachCondOf(ref) != 0) {
+        unsupported(
+            act,
+            "a comprehension with an `if` collects only the rounds its condition accepts: its "
+            "length is decided while the model runs, and the export lowers a comprehension "
+            "whose every round contributes a value");
+    }
+    if (each.spaceForm != 0) {
+        unsupported(
+            act,
+            "a comprehension over a range is not translated: the export lowers one over an "
+            "array, whose elements are the rounds");
+    }
+    const auto norm = g->normInputsOf(ref);
+    const auto with = g->withInputsOf(ref);
+    if (norm.size() != 1 || with.empty()) {
+        unsupported(
+            act,
+            std::format(
+                "a comprehension over an array takes one iteration space and the port the "
+                "round is counted in (this one takes {} and {})",
+                norm.size(),
+                with.size()));
+    }
+    const Value xs          = eval(act, norm.front());
+    const TensorFacts array = factsOf(xs);
+    if (!array.dtype) {
+        unsupported(
+            act,
+            "the array a comprehension walks has no element type, and a round's value is stated "
+            "by it");
+    }
+    // One port per component of the element: the round's element is what the body reads by those
+    // ports (`builder_control.cpp` declares them from the element's type).
+    const auto ports = g->regionPorts(bodyRegion);
+    // No test reaches this branch either: an aggregate element's array has no tensor dtype, so the
+    // element-type refusal below is the one that fires (`refuse_each_string_element` measures that
+    // shape's message). Kept for the same reason as the condition branch above.
+    if (ports.size() != 1) {
+        unsupported(
+            act,
+            std::format(
+                "a round of a comprehension gives {} values, and the export lowers a round "
+                "that gives one",
+                ports.size()));
+    }
+    const auto *elementNode = g->node(ports.front());
+    type::Type *elementType = elementNode == nullptr ? nullptr : elementNode->dataType();
+    if (elementType == nullptr) {
+        unsupported(act, "the element a comprehension walks has no type");
+    }
+    const camel::runtime::GCRegion *eachBody = g->region(bodyRegion);
+    if (eachBody == nullptr || eachBody->result == camel::runtime::kInvalidNodeRef) {
+        unsupported(act, "the body of a comprehension gives no value");
+    }
+    // What one round gives: the array's element type, and the element's shape, which the array
+    // states by dropping the iterated axis (`f32[4]` says a round gives one f32; an open rank
+    // leaves the shape to the element's own type).
+    const auto roundFacts = [&]() -> TensorFacts {
+        switch (elementType->code()) {
+        case TypeCode::Bool:
+        case TypeCode::Int32:
+        case TypeCode::Int64:
+        case TypeCode::Float32:
+        case TypeCode::Float64:
+            return TensorFacts{array.dtype, tensor::StaticShape{}};
+        default:
+            break;
+        }
+        TensorFacts facts = tensor::tensorFactsOf(elementType);
+        if (!facts.shape && array.shape && array.shape->size() > 1) {
+            facts.shape = tensor::StaticShape(array.shape->begin() + 1, array.shape->end());
+        }
+        return facts;
+    };
+    const TensorFacts perRound = roundFacts();
+    if (!perRound.dtype) {
+        unsupported(
+            act,
+            std::format(
+                "a round of a comprehension gives {}, which the model cannot state: the array it "
+                "is collected into is one tensor of one dtype",
+                elementType->toString()));
+    }
+    // The element of a round is `Gather(xs, round)` -- the element the interpreter takes -- and the
+    // round it is counted in is the node's last `with` input (`builder_control.cpp`: the body's
+    // result, then the condition's, then the slot the rounds are counted in).
+    const auto roundOf = [&](const std::string &index) {
+        const std::string name = emitter_.node(
+            "Gather",
+            {emitter_.operand(xs, array.dtype), index},
+            {Attribute::makeInt("axis", 0)},
+            "each_element");
+        return elementValueOf(name, elementType, array);
+    };
+    const auto roundActivation = [&]() {
+        // The round is a region of this graph, so its activation is this one with a memo layer of
+        // its own: what a round computes lives in the subgraph that round is emitted in.
+        Activation round;
+        round.graph = g;
+        round.ports = act.ports;
+        round.memo  = act.memo;
+        round.memo.emplace_back();
+        return round;
+    };
+    if (array.shape && !array.shape->empty() && (*array.shape)[0].has_value()) {
+        // The length is known when the model is written, so the rounds are too: each is emitted
+        // once, on its own element, and the array is the rounds' values in round order (a rank-0
+        // element is unsqueezed to the length-1 row `Concat` joins). No Loop is needed.
+        const int64_t rounds = *(*array.shape)[0];
+        std::vector<Value> results;
+        results.reserve(static_cast<size_t>(rounds));
+        for (int64_t round = 0; round < rounds; ++round) {
+            Activation each = roundActivation();
+            each.ports.insert_or_assign(
+                ports.front(),
+                roundOf(int64ScalarOperand(emitter_, round)));
+            each.ports.insert_or_assign(
+                with.back(),
+                Value::symbolicScalar(int64ScalarOperand(emitter_, round), type::Type::Int64()));
+            results.push_back(eval(each, eachBody->result));
+        }
+        std::vector<std::string> rows;
+        rows.reserve(results.size());
+        for (const Value &result : results) {
+            rows.push_back(emitter_.node(
+                "Unsqueeze",
+                {emitter_.operand(result, array.dtype), emitter_.int64s(std::vector<int64_t>{0})},
+                {},
+                "each_round"));
+        }
+        const std::string collected =
+            emitter_.node("Concat", rows, {Attribute::makeInt("axis", 0)}, "each_collect");
+        tensor::StaticShape shape{rounds};
+        if (perRound.shape) {
+            shape.insert(shape.end(), perRound.shape->begin(), perRound.shape->end());
+        }
+        return Value::symbolic(collected, array.dtype, shape);
+    }
+    // The length is not known when the model is written: the rounds are an ONNX Loop whose trip
+    // count is read from the array's shape at run time (`Shape` + `Gather`), the mechanism the
+    // source's own loops are emitted through (evalLoopNode), so there is one loop lowering and not
+    // a second. One scan output per tensor of a round's value; the rounds' values stacked along the
+    // new first axis are the array the node's value is, and their number is the dimension the model
+    // does not state.
+    const std::string shapeName = emitter_.node("Shape", {emitter_.operand(xs)}, {}, "each_shape");
+    const std::string trip      = emitter_.node(
+        "Gather",
+        {shapeName, int64ScalarOperand(emitter_, 0)},
+        {Attribute::makeInt("axis", 0)},
+        "each_trip");
+    std::vector<ScanColumn> columns(1);
+    columns.front().facts       = perRound;
+    columns.front().slot        = 0;
+    columns.front().ordinal     = 0;
+    const LoopEmission emission = emitLoopScanning(
+        act,
+        trip,
+        {},
+        [&](const Value &round, const std::vector<Value> &) {
+            Activation one = roundActivation();
+            one.ports.insert_or_assign(
+                ports.front(),
+                roundOf(emitter_.operand(round, TypeCode::Int64)));
+            one.ports.insert_or_assign(with.back(), round);
+            return std::pair<std::optional<std::string>, std::vector<Value>>{
+                std::nullopt,
+                {eval(one, eachBody->result)}};
+        },
+        columns,
+        std::nullopt,
+        std::nullopt);
+    return emission.scans.front();
+}
+
 namespace {
 
 /// The values of `full` at the positions marked in `mask`.
@@ -3895,26 +3967,13 @@ std::optional<Value> Evaluator::deferredElement(
         // its kind alike (camel/execute/shaped_operators.h): a graph may carry either form.
         const execute::OperShape shape = execute::shapeOfOperation(*g, source);
         if (shape == execute::OperShape::Construction) {
-            // The values a construction writes and the place each one fills: the body's slot
-            // table for a FILL node, the operand order for a `fill(template, ...fields)` call.
-            std::span<const gc_slot_idx_t> slots;
-            std::vector<gc_slot_idx_t> positions;
-            std::span<const gc_node_ref_t> refs;
-            if (header->kind == GCNodeKind::Fill) {
-                slots = g->nodeBodyAs<camel::runtime::GCFillBody>(source)->slots();
-                refs  = g->withInputsOf(source);
-            } else {
-                const auto norm = g->normInputsOf(source);
-                if (norm.empty()) {
-                    return std::nullopt;
-                }
-                positions.resize(norm.size() - 1);
-                for (size_t i = 0; i < positions.size(); ++i) {
-                    positions[i] = static_cast<gc_slot_idx_t>(i);
-                }
-                slots = positions;
-                refs  = norm.subspan(1);
+            // The values a construction writes and the place each one fills.
+            const auto built = camel::runtime::fillPayloadOf(*g, source);
+            if (!built) {
+                return std::nullopt;
             }
+            const std::vector<gc_slot_idx_t> &slots = built->slots;
+            const std::vector<gc_node_ref_t> &refs  = built->values;
             for (size_t k = 0; k < slots.size() && k < refs.size(); ++k) {
                 if (static_cast<size_t>(slots[k]) != index) {
                     continue;
@@ -4461,141 +4520,9 @@ std::optional<Value> Evaluator::foldConstantOper(
     return keep(result, resultType);
 }
 
-// A variable of the exported function. ONNX has no cells; a variable that lives and dies inside
-// one function is only a name for a sequence of values, so a read is translated as the value of
-// the assignment that reaches it (the declaration's initial value when none does). That is
-// decided from the graph: a read names the version its last writer produced, that version's cell
-// is the declaration, and the assignments of the variable that must run before the read form a
-// chain whose last element is the one read. Everything this cannot decide is refused: a
-// variable that comes from outside the function (its content is state outside the model), one
-// that a call, a branch arm or a closure receives, an assignment not ordered with the read.
-Value Evaluator::evalVariableRead(Activation &act, gc_node_ref_t ref) {
-    auto *g        = act.graph;
-    const auto inputs = g->normInputsOf(ref);
-    // What a read names is the version its last writer produced; the cell that version stores
-    // into is what the assignments reaching this read are enumerated from.
-    const gc_node_ref_t cell =
-        inputs.empty() ? camel::runtime::kInvalidNodeRef : declaringCellOf(g->view(), inputs.front());
-    if (cell == camel::runtime::kInvalidNodeRef) {
-        unsupported(act, kOuterVariable);
-    }
-    return variableValueAt(act, cell, ref);
-}
-
-/// The content of the local variable `cell` as the node `at` finds it: the value written by the
-/// last assignment that must run before `at`. A compound assignment (`+=`) writes the content it
-/// finds combined with its operand.
-Value Evaluator::variableValueAt(Activation &act, gc_node_ref_t cell, gc_node_ref_t at) {
-    auto *g = act.graph;
-    std::vector<gc_node_ref_t> before;
-    for (const auto users : {g->normOutputsOf(cell), g->withOutputsOf(cell)}) {
-        for (gc_node_ref_t user : users) {
-            if (user == at) {
-                continue;
-            }
-            const core::OperId id = operIdOf(g->view(), user);
-            if (core::oper::isVariableRead(id) || id == core::oper::VarTake) {
-                // A read, or the handover of the variable's own value to an in-place form,
-                // which changes only what the variable is then assigned.
-                continue;
-            }
-            if (!core::OperatorTable::instance().isAssignment(id) ||
-                g->normInputsOf(user).size() != 2 || g->normInputsOf(user).front() != cell) {
-                unsupported(
-                    act,
-                    "a variable of the exported function is passed to a call, a branch arm or "
-                    "a closure; only a variable that is read and assigned directly in one "
-                    "function can be exported");
-            }
-            if (runsBefore(g, user, at)) {
-                before.push_back(user);
-            } else if (!runsBefore(g, at, user)) {
-                unsupported(
-                    act,
-                    "an assignment of a variable is not ordered with a read of it, so the "
-                    "value the read sees is not determined by the graph");
-            }
-        }
-    }
-    if (before.empty()) {
-        return eval(act, g->normInputsOf(cell).front());
-    }
-    for (gc_node_ref_t last : before) {
-        bool isLast = true;
-        for (gc_node_ref_t other : before) {
-            isLast = isLast && (other == last || runsBefore(g, other, last));
-        }
-        if (!isLast) {
-            continue;
-        }
-        // What a gate forwards (GATE(x), or the last with-input of a with-gate): after inlining,
-        // the value an assignment stores can be behind one.
-        const auto forwards = [g](gc_node_ref_t ref) {
-            for (;;) {
-                const GCNodeKind kind = g->node(ref)->kind;
-                if (kind == GCNodeKind::Gate) {
-                    // A gate forwards its first ordinary input (camel/runtime/graph.h).
-                    const gc_node_ref_t forwarded =
-                        camel::runtime::forwardedInputOf(*g, ref);
-                    if (forwarded == camel::runtime::kInvalidNodeRef) {
-                        return ref;
-                    }
-                    ref = forwarded;
-                    continue;
-                }
-                // A copy hands on the value it was given: `OperShape::Clone`, read from the
-                // operator's record (`camel/runtime/oper_shape.h`) and not from the letters of the
-                // node's URI.
-                if (kind != GCNodeKind::Oper ||
-                    camel::runtime::shapeOfOperator(operIdOf(g->view(), ref)) !=
-                        execute::OperShape::Clone) {
-                    return ref;
-                }
-                const auto norm = g->normInputsOf(ref);
-                if (norm.empty()) {
-                    return ref;
-                }
-                ref = norm.front();
-            }
-        };
-        const auto assigned = g->normInputsOf(last);
-        if (assigned.size() == 2) {
-            const gc_node_ref_t stored = forwards(assigned[1]);
-            if (g->node(stored)->kind == GCNodeKind::Oper &&
-                operIdOf(g->view(), stored) == appendInPlaceOper()) {
-                // `acc = acc->append<v>` (design principles 11.3): an array grown in a
-                // variable, which a model has no form for. The compiler writes the in-place
-                // form of `append` over what :var/take handed it.
-                unsupported(
-                    act,
-                    "an array variable is appended to (`acc = acc->append<v>`); an ONNX model "
-                    "holds no growing arrays: compute the values as a tensor instead");
-            }
-        }
-        const Value operand       = eval(act, g->normInputsOf(last)[1]);
-        const AssignmentKind kind = assignmentKindOf(operUriOf(g->view(), last));
-        if (kind.binary.empty()) {
-            return operand;
-        }
-        const Value old = variableValueAt(act, cell, last);
-        // A write gives the cell of this version, so what the node is declared to answer with is
-        // the cell; the value the compound operator combines is the type of the value written.
-        return applyOper(
-            act, kind.binary, {old, operand},
-            camel::core::type::valueTypeOf(g->node(last)->dataType()));
-    }
-    unsupported(
-        act,
-        "the assignments of a variable before a read of it are not ordered among themselves, "
-        "so the value the read sees is not determined by the graph");
-}
-
 Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
     auto *g       = act.graph;
     const auto *body = g->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-    if (core::oper::isVariableRead(body->oper)) {
-        return evalVariableRead(act, ref);
-    }
     const std::string uri(body->uri());
     // A conversion, a copy, a construction and a member read are operations on the exporter's own
     // values, not on ONNX tensors: a tuple or a struct is a `Value::Aggregate` with no ONNX value
@@ -4624,15 +4551,11 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
         // `fill::<T, ...F>(template, ...fields)`: the template first, the values after it, in the
         // target type's layout order, so a value's place is its own position (prelude.cml, the
         // construction's declaration); that is the same reading std::cpp's lowerFill takes.
-        const auto norm = g->normInputsOf(ref);
-        if (norm.empty()) {
+        const auto built = camel::runtime::fillPayloadOf(*g, ref);
+        if (!built) {
             unsupported(act, "a construction with no template");
         }
-        std::vector<gc_slot_idx_t> slots(norm.size() - 1);
-        for (size_t i = 0; i < slots.size(); ++i) {
-            slots[i] = static_cast<gc_slot_idx_t>(i);
-        }
-        return evalFill(act, ref, eval(act, norm.front()), slots, norm.subspan(1));
+        return evalFill(act, ref, eval(act, built->tmpl), built->slots, built->values);
     }
     case execute::OperShape::Access: {
         // `access::<T, U><at>(x)` by place, `access_key::<T, U><key>(x)` by name: the place or the
@@ -4688,12 +4611,6 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
     const camel::runtime::KernelArguments kernelArguments = camel::runtime::kernelArgumentsOf(*g, ref);
     std::vector<Value> norm = evalAll(act, kernelArguments.norm);
     std::vector<Value> with = evalAll(act, kernelArguments.with);
-    // A growing array has no ONNX counterpart; say why rather than that it is impure. The node's
-    // operator id answers which operator it is (`:struct/append_arr_in_place` is the compiler's own
-    // in-place form of `append`), so no URI text is compared here.
-    if (body->oper == appendInPlaceOper()) {
-        unsupported(act, kGrowingArray);
-    }
     return applyOper(act, uri, std::move(norm), g->node(ref)->dataType(), std::move(with));
 }
 
@@ -4767,17 +4684,17 @@ Value Evaluator::applyOper(
         // carrying a sequence (SequenceInsert / SequenceAt) or a growing tensor (Concat). This is
         // work that is not written yet, not work ONNX cannot do: "No lowering at opset N" would
         // send the reader after a lowering that cannot exist.
-        // The append is recognised by the id the table gives it, as the in-place one is
-        // (`appendInPlaceOper`): a URI is text, and the question "which operator is this" is one
-        // the table answers, so two spellings of one operator cannot answer it two ways.
+        // The append is recognised by the id the table gives it: a URI is text, and the question
+        // "which operator is this" is one the table answers.
         const std::optional<camel::core::OperId> append =
             camel::core::OperatorTable::instance().lookup(uri);
         if (append.has_value() &&
             (*append == camel::core::oper::Append || *append == camel::core::oper::AppendOwned)) {
             unsupported(
                 act,
-                "this exporter does not yet lower a collecting loop's reverse into ONNX "
-                "sequences");
+                "this exporter does not yet lower an append to an array (the array a collecting "
+                "loop carries is lowered as an ONNX sequence; a growing array anywhere else is "
+                "not)");
         }
         // A carried array's length is the number of rounds the loop has run: the export computed
         // that count already (the trip's extent when it is static, the Loop's iteration input
@@ -4917,10 +4834,10 @@ Value Evaluator::applyOper(
     }
 }
 
-Value Evaluator::evalJoin(Activation &act, gc_node_ref_t join) {
-    auto *g               = act.graph;
-    const gc_node_ref_t brch = g->normInputsOf(join).front();
-    const auto arms          = g->withInputsOf(join);
+Value Evaluator::evalBranch(Activation &act, gc_node_ref_t join) {
+    auto *g                  = act.graph;
+    const gc_node_ref_t brch = join;
+    const auto arms          = g->view().armResultsOf(join);
     if (act.linear != nullptr && g == act.linear->frame->fn && join == act.linear->frame->join) {
         return eval(act, arms[act.linear->arm]);
     }
@@ -5334,6 +5251,45 @@ Value Evaluator::evalFill(
             "it as a function argument instead");
     }
     unsupported(act, "a tuple, struct or array of constants was not folded");
+}
+
+Value Evaluator::evalBind(Activation &act, gc_node_ref_t ref) {
+    GCGraph *g             = act.graph;
+    type::Type *targetType = g->node(ref)->dataType();
+    const auto captures    = g->withInputsOf(ref);
+    std::vector<Value> values(captures.size());
+    for (size_t k = 0; k < captures.size(); ++k) {
+        values[k] = eval(act, captures[k]);
+    }
+    if (closuresWanted_ > 0 ||
+        std::ranges::any_of(values, [](const Value &v) { return v.isClosure(); })) {
+        // A closure: the function and its captured values, kept until it is called.
+        const camel::runtime::Program &program = programOf(g);
+        GCGraph *target                        = program.calleeOf(*g, ref);
+        if (target == nullptr) {
+            unsupported(act, "a closure without a function body cannot be exported");
+        }
+        auto *fn = ::Function::create(
+            &program,
+            target->id(),
+            target->closureTupleType(),
+            core::mm::permSpace());
+        Value closure = Value::closure(Value::ClosureKind::Plain, targetType);
+        closure.slot  = rtdata::toSlot<::Function *>(fn);
+        closure.fields.resize(target->closureNodes().size());
+        for (size_t k = 0; k < values.size(); ++k) {
+            if (k >= closure.fields.size()) {
+                unsupported(act, "a closure captures more values than its function declares");
+            }
+            closure.fields[k] = values[k];
+        }
+        return closure;
+    }
+    // A closure nothing on the export path calls has no ONNX representation and emits nothing: it
+    // is deferred, and a value is materialised only if something reads it back. `closuresWanted_`
+    // is raised exactly where a value is about to be called or probed, so 0 here means this path
+    // does not call it.
+    return Value::constant(NullSlot, targetType);
 }
 
 /// An int[] literal with elements that depend on the input (e.g. [shape(x)[0], 128]) becomes a
@@ -6228,6 +6184,10 @@ Model translatePrepared(
     // program`, a defect of the compiler blamed on the program). The operators whose verdict the
     // simplification can still change are left to the check after it (defect A5).
     refuseEffectsOf(ctx, ctx.sourceContext(), root, /*beforeSimplification=*/true);
+    // The loop forms the export makes of the folds it finds: each is a program of its own, and the
+    // export reads it afterwards, so they live as long as this function does.
+    std::vector<camel::runtime::ProgramHold> foldForms;
+    std::string foldWhy;
     try {
         // One export, one count of the runs that changed a graph: the engine requires the state,
         // and a run given none is refused (engine.cpp).
@@ -6251,6 +6211,17 @@ Model translatePrepared(
         }
         root = program->root();
         collectProgramNames(*program, names);
+        // The folds the simplified function holds are the loops they are: ONNX has a `Loop` and no
+        // fold, and a loop is what the export translates (`evalLoopNode`). The rewrite is
+        // `reduceLoopOf`, the one place a fold is read as a loop (`transforms/reduce_loop.h`); a
+        // function with several folds loses one per call, so the question is asked again of the
+        // graph the answer is written in. A fold the rewrite declines leaves its reason in
+        // `foldWhy`, and the export refuses with that sentence rather than handing the translator
+        // an operator it cannot read.
+        while (camel::runtime::GCGraph *loop =
+                   foldLoopOf(context, program, *root, foldForms, &foldWhy)) {
+            root = loop;
+        }
     } catch (const ExportError &) {
         throw;
     } catch (const std::exception &e) {
@@ -6299,6 +6270,16 @@ Model translatePrepared(
     }
     if (prepStats) {
         std::cerr << "ONNX_PREP_STATS simplified " << reachableStats(*program, root) << std::endl;
+    }
+    // A fold the loop rewrite declined: the sentence is that rewrite's (`reduce_loop.h`), and it
+    // names what stopped it -- the fold's function captures values, the function it folds has an
+    // effect, and so on. The export does not add a reading of its own to it.
+    if (!foldWhy.empty()) {
+        throw ExportError(
+            std::format("an array fold cannot be exported: {}", foldWhy),
+            std::string(),
+            camel::source::kInvalidOriginId,
+            ExportError::Kind::Other);
     }
     if (options.dump) {
         GraphVizDumpPass(context).apply(program, std::cerr);

@@ -74,6 +74,10 @@ enum class RuntimeDiag : uint32_t {
     // it is a different mistake, with the hint that fixes it.
     PassNotProvidedByModule = 0x000186,
     PassNotExportedByModule = 0x000187,
+    // A bare pass name is the core's (`std`), so a pass the entry program declares has to be written
+    // with the module that declares it. Nothing about the declaration is wrong: the spelling is, and
+    // the repair is the module prefix (and the `export`, when the declaration has none).
+    PassNameNeedsItsModule = 0x0001B7,
     // A device the run named with `--devices` that is not there. A capability miss stays
     // BackendUnavailable (the host runs the program); this is the run's own configuration
     // naming a device that must exist (design principles 13.4).

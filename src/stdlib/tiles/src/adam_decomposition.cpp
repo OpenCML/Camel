@@ -69,7 +69,7 @@ void splitAdam(
     };
     const auto field = [&](Node aggregate, uint32_t index) {
         auto *type    = static_cast<TupleType *>(draft.header(aggregate)->dataType)->typeAt(index);
-        const auto id = draft.addAccsNode(type, index, draft.allocateRuntimeSlot(type));
+        const auto id = draft.addMemberReadNode(type, index, draft.allocateRuntimeSlot(type));
         draft.setNormInputs(id, std::span(&aggregate, 1));
         return id;
     };

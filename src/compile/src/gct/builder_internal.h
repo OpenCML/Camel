@@ -379,13 +379,13 @@ template <typename T> inline data_ptr_t makeDataFromLiteral(const T &value) {
 /**
  * The value a generator's state slot of this type holds before anything is written into it.
  *
- * A generator body's every local is a cell with a type and no value yet (`:var/new/empty`): what it
+ * A generator body's every local is a name with a type and no value yet: what it
  * holds is written where its declaration stands, which may be a later pull. The state the machine
  * hands from one pull to the next is a value, and a value has no "nothing written yet", so the slot
  * starts at this value instead. It is never observed: reading a local before its declaration is
  * `SemanticDiag::UnresolvedReference`, refused at compile time, in a plain body, inside an `if` arm
- * and in a generator body alike. The only read of an unwritten slot is the machine packing the state
- * at a `yield`, and what it packs is never read back before the declaration writes it.
+ * and in a generator body alike. The only read of an unwritten slot is the machine packing the
+ * state at a `yield`, and what it packs is never read back before the declaration writes it.
  *
  * `nullptr` means the type has no such value, and the slot keeps its cell instead. Those types are
  * a function type (a closure needs a graph and a resource set, not a constant), `Ref` and a

@@ -34,9 +34,7 @@ bool isRetain(const rt::GCGraph &graph, Node node, core::OperId retain) {
 }
 
 bool constructsClosure(const rt::GCGraph &graph, Node node) {
-    const auto *header = graph.node(node);
-    return header && header->kind == Kind::Fill &&
-           graph.nodeBodyAs<rt::GCFillBody>(node)->fillKind == rt::GCFillKind::FunctionClosure;
+    return graph.node(node)->kind == Kind::Bind;
 }
 
 // Each edge in the walk is a value the source must evaluate in the capture's activation.
@@ -52,7 +50,7 @@ std::vector<bool> eagerInputs(const rt::GCGraph &graph, Node capture) {
             continue;
         seen[node]      = true;
         const auto kind = graph.node(node)->kind;
-        if (kind == Kind::Brch || kind == Kind::Join || kind == Kind::Loop || kind == Kind::Each)
+        if (kind == Kind::Brch || kind == Kind::Loop || kind == Kind::Each)
             continue;
         if (kind == Kind::Gate) {
             work.push_back(rt::forwardedInputOf(graph, node));
@@ -181,10 +179,7 @@ bool writesObjects(const rt::Program &program, const rt::GCGraph &graph, Node no
 bool privateCaptureUse(
     const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &owner,
     Node closure) {
-    const auto normal = owner.normInputsOf(closure);
-    if (normal.size() != 1)
-        return false;
-    const auto *callee = program.graph(owner.staticFunctionGraphOf(normal.front()).graph);
+    const auto *callee = program.graph(owner.calleeIdOf(closure));
     if (!callee || targets.escapes(*callee))
         return false;
     const auto reads = targets.callers(*callee);
@@ -224,8 +219,7 @@ std::vector<RegionInputCapture> regionInputCaptures(
     for (auto closure : live) {
         if (!constructsClosure(graph, closure))
             continue;
-        const auto normal = graph.normInputsOf(closure);
-        if (normal.size() != 1 || !graph.view().constantOf(normal.front()))
+        if (!program.graph(graph.calleeIdOf(closure)))
             continue;
         const auto eager = eagerInputs(graph, closure);
         if (std::ranges::none_of(members, [&](size_t id) { return eager[id]; }))

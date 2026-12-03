@@ -39,7 +39,6 @@ tangent/scatter_slice_arr	engine-autodiff	the tangent space's own slice scatter:
 tangent/scatter_take_arr	engine-autodiff	the tangent space's own row scatter: only a rule builds one
 struct/append_arr	engine-autodiff	the loop-state rewrite's append: a graph-machinery node, not a program's word
 struct/append_arr_owned	engine-autodiff	the in-place form of that append: the same rewritten loop, same machinery
-struct/append_arr_in_place	engine-autodiff	the in-place rebinding's append: the same rewritten loop, same machinery
 struct/copy_arr	engine-autodiff	the private copy a rewritten loop starts from: machinery, the identity on values
 
 # ---- 乙: the tensor module's gradient operators ------------------------------------------------
@@ -90,6 +89,8 @@ permute_inverse	engine-autodiff	no `export func`: the inverse permutation a `per
 # derivative.cpp) are the engine's own rules for them, and the engine's leg is the only leg there is.
 
 cast	engine-autodiff	the conversion the front end introduces (`:op/cast`); the destination is a fact of the node, and no source operator names it, so the engine's `castVjp` is the reverse rule
+access	engine-autodiff	the read of a tuple element by place that the front end introduces (`:op/access`; `.0` on a value): no source construct has that name, and `memberReadVjp` is the engine's reverse rule
+access_key	engine-autodiff	the same read by name for a struct field (`:op/access_key`; `.x` on a value): no source construct has that name, and `memberReadVjp` is the engine's reverse rule for both spellings
 
 # ---- 乙: locally constant, or a value with no tangent space -----------------------------------
 #

@@ -19,7 +19,7 @@
  *    taken where the variant has no data;
  *  - a tag only known at run time is a match on it: `:enum/tag` reads the tag, one arm of a
  *    `BRCH` per variant takes that variant's captures out of the value and calls the function,
- *    and the `JOIN` hands back what the taken arm returned. The arms exclude each other, so the
+ *    and the `merge` hands back what the taken arm returned. The arms exclude each other, so the
  *    value is still the one the program wrote, and no call through a value is left.
  *
  * A *family* is one value's type: the signatures with the same parameters and the same result,
@@ -483,9 +483,9 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
 
 /// A call through a value of `family` where the variant is not known until the program runs: the
 /// tag is read with `:enum/tag`, one arm of a `BRCH` per variant takes that variant's values out of
-/// the value with `:enum/field` and calls the function the variant names, and the `JOIN` hands back
-/// what the taken arm gave. One variant needs no branch: its values come out of the value and the
-/// call names its function.
+/// the value with `:enum/field` and calls the function the variant names, and the `merge` hands
+/// back what the taken arm gave. One variant needs no branch: its values come out of the value and
+/// the call names its function.
 ///
 /// Every call it writes carries `resultType`, so a family whose signature declares `void` drops
 /// what its functions give by the call alone (type/composite/func.h, `acceptsAsResult`); that is
@@ -514,7 +514,7 @@ gc_node_ref_t emitCallThroughValue(
     // the one the arms below are regions of -- and not in the region the draft happens to be
     // inserting into. Those are the same for a graph this pass writes itself, but not for a call
     // through a value in a loop body: there the insert point was the form or the root, so the
-    // `BRCH`, the cases it tests against and the `JOIN` landed in region 0 while the arms and the
+    // `BRCH`, the cases it tests against and the `merge` landed in region 0 while the arms and the
     // call were in the body. The order that came out put the branch before the loop and the loop's
     // own test before the values it reads, so the round never entered -- and a defect that looks
     // like "the loop does not run" is one a program that prints nothing in it never shows.
@@ -616,12 +616,12 @@ gc_node_ref_t emitCallThroughValue(
         return place;
     }
 
-    // The `BRCH` names the `JOIN` and the `JOIN` names the `BRCH`: when the caller has no node for
-    // the result, the `JOIN` is made first so the branch can name it. One branch, written in three
-    // steps (`camel/runtime/branch_draft.h`): the pair exists from here, each arm hands back the
-    // call it made, and the close writes the tag as the condition, the case patterns and the arm
-    // count together. When the caller already has the node, it is the pair's `Join` (`place`), so
-    // the branch is the same branch and the node keeps its identity.
+    // The `BRCH` names the `merge` and the `merge` names the `BRCH`: when the caller has no node
+    // for the result, the `merge` is made first so the branch can name it. One branch, written in
+    // three steps (`camel/runtime/branch_draft.h`): the pair exists from here, each arm hands back
+    // the call it made, and the close writes the tag as the condition, the case patterns and the
+    // arm count together. When the caller already has the node, it is the pair's `Join` (`place`),
+    // so the branch is the same branch and the node keeps its identity.
     camel::runtime::BranchScope<decltype(draft)> branch(draft, place);
     const gc_node_ref_t tag = draft.addOperNode(ty::Type::Int64(), nullptr, ":enum/tag");
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
@@ -697,32 +697,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     }
 
     // ---------------------------------------------------------------------------------------
-    // (1) The static values a closure is built on, so they are not taken for values of their own.
-    // ---------------------------------------------------------------------------------------
-    std::map<uint64_t, std::set<gc_node_ref_t>> closureSources; // graph id -> the value under one
-    for (const auto *graph : program->graphs()) {
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const GCNode &node = **it;
-            // A construction is asked by its shape, not by the node kind that still spells it
-            // (`camel/execute/shaped_operators.h`): the fill body below is its payload, which
-            // stays.
-            if (camel::execute::shapeOfKind(node.kind) != camel::execute::OperShape::Construction ||
-                node.dataType() == nullptr || node.dataType()->code() != TypeCode::Function) {
-                continue;
-            }
-            const auto *fill = graph->nodeBodyAs<GCFillBody>(it.ref());
-            if (fill == nullptr || fill->fillKind != GCFillKind::FunctionClosure) {
-                continue;
-            }
-            const auto norms = graph->normInputsOf(it.ref());
-            if (!norms.empty()) {
-                closureSources[toValue(graph->id())].insert(norms.front());
-            }
-        }
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // (2) What the program holds: values of a function type, and the function each one names.
+    // (1) What the program holds: values of a function type, and the function each one names.
     // ---------------------------------------------------------------------------------------
     std::map<TypeId, TypePlan> plans;
     std::map<uint64_t, std::set<gc_node_ref_t>> valueRefs; // graph id -> the nodes that hold one
@@ -730,7 +705,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     std::map<uint64_t, std::vector<CallSite>> callsites;   // graph id -> its calls through a value
 
     for (const auto *graph : program->graphs()) {
-        const auto &sources = closureSources[toValue(graph->id())];
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             const GCNode &node = **it;
             ty::Type *type     = node.dataType();
@@ -744,25 +718,14 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 continue;
             }
             TypePlan &plan = planOf(plans, type);
-            if (camel::execute::shapeOfKind(node.kind) == camel::execute::OperShape::Construction) {
-                const auto *fill = graph->nodeBodyAs<GCFillBody>(it.ref());
-                if (fill == nullptr || fill->fillKind != GCFillKind::FunctionClosure) {
-                    refuseIfUnsaid(plan, "a value is not a plain reference to a function");
+            if (node.kind == GCNodeKind::Bind) {
+                const auto *target = program->calleeOf(*graph, it.ref());
+                if (target == nullptr) {
+                    refuseIfUnsaid(plan, "a value holds a function the program does not have");
                     continue;
                 }
-                const auto norms     = graph->normInputsOf(it.ref());
-                const GCNode *base   = norms.empty() ? nullptr : graph->node(norms.front());
-                ::Function *function = base != nullptr ? staticFunctionOf(*graph, *base) : nullptr;
-                if (function == nullptr) {
-                    refuseIfUnsaid(
-                        plan,
-                        "a value holds something that is not a function of the program");
-                    continue;
-                }
-                const auto *target = function->graph();
-                const auto withs   = graph->withInputsOf(it.ref());
-                if (fill->slots().size() != withs.size() ||
-                    target->closureNodes().size() != withs.size()) {
+                const auto withs = graph->withInputsOf(it.ref());
+                if (target->closureNodes().size() != withs.size()) {
                     refuseIfUnsaid(
                         plan,
                         "the closure does not fill every value the function captures");
@@ -775,9 +738,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 continue;
             }
             if (node.kind == GCNodeKind::Data && node.dataIndex < 0) {
-                if (sources.contains(it.ref())) {
-                    continue; // the static function a closure is built on: not a value of its own
-                }
                 ::Function *function = staticFunctionOf(*graph, node);
                 if (function == nullptr) {
                     refuseIfUnsaid(
@@ -848,7 +808,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     for (const auto *graph : program->graphs()) {
         // The static function a closure is built on is not a value: the closure packs it into a
         // tag, and the node is dropped with the closure.
-        const auto &sources = closureSources[toValue(graph->id())];
         std::map<gc_node_ref_t, const GCNode *> nodes;
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             nodes.emplace(it.ref(), *it);
@@ -906,18 +865,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                         site.variant = function->graph()->id();
                         site.known   = true;
                     }
-                } else if (
-                    camel::execute::shapeOfKind(callee->kind) ==
-                    camel::execute::OperShape::Construction) {
-                    const auto *fill   = graph->nodeBodyAs<GCFillBody>(withs.front());
-                    const auto norms   = graph->normInputsOf(withs.front());
-                    const GCNode *base = norms.empty() ? nullptr : graph->node(norms.front());
-                    if (fill != nullptr && fill->fillKind == GCFillKind::FunctionClosure &&
-                        base != nullptr) {
-                        if (::Function *function = staticFunctionOf(*graph, *base)) {
-                            site.variant = function->graph()->id();
-                            site.known   = true;
-                        }
+                } else if (callee->kind == GCNodeKind::Bind) {
+                    if (const auto *bound = program->calleeOf(*graph, withs.front())) {
+                        site.variant = bound->id();
+                        site.known   = true;
                     }
                 } else if (callee->kind != GCNodeKind::Port) {
                     refuseIfUnsaid(
@@ -932,9 +883,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             // operator) would be handed an enum where it expects a function.
             const auto checkReader = [&](std::span<const gc_node_ref_t> inputs) {
                 for (gc_node_ref_t input : inputs) {
-                    if (sources.contains(input)) {
-                        continue;
-                    }
                     ty::Type *inputType = typeOf(input);
                     // A stream's value is its step function and its state, and it has no other
                     // runtime representation (design principles 5.4), so an input of a stream type
@@ -997,14 +945,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                         // becomes too. Only a composite the substitution does not reach (a named
                         // type) would hand the tag to a slot that still says the signature.
                         const ty::Type *built = node.dataType();
-                        const auto *builtFill =
-                            built != nullptr && camel::execute::shapeOfKind(node.kind) ==
-                                                    camel::execute::OperShape::Construction
-                                ? graph->nodeBodyAs<GCFillBody>(ref)
-                                : nullptr;
-                        const bool capturedIntoClosure =
-                            builtFill != nullptr &&
-                            builtFill->fillKind == GCFillKind::FunctionClosure;
+                        const bool capturedIntoClosure = node.kind == GCNodeKind::Bind;
                         const bool intoAComposite =
                             capturedIntoClosure || (fromStream && built != nullptr &&
                                                     (built->code() == TypeCode::Tuple ||
@@ -1702,22 +1643,11 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 if (withs.empty()) {
                     continue;
                 }
-                const auto *fill = camel::execute::shapeOfKind(draft.header(withs.front())->kind) ==
-                                           camel::execute::OperShape::Construction
-                                       ? graph->nodeBodyAs<GCFillBody>(withs.front())
-                                       : nullptr;
-                if (fill == nullptr || fill->fillKind != GCFillKind::FunctionClosure) {
+                if (draft.header(withs.front())->kind != GCNodeKind::Bind) {
                     continue;
                 }
-                const auto slots  = fill->slots();
                 const auto values = draft.withInputsOf(withs.front());
-                std::vector<gc_node_ref_t> captures(slots.size(), kInvalidNodeRef);
-                for (size_t k = 0; k < slots.size() && k < values.size(); ++k) {
-                    const size_t slot = static_cast<size_t>(slots[k]);
-                    if (slot < captures.size()) {
-                        captures[slot] = values[k];
-                    }
-                }
+                std::vector<gc_node_ref_t> captures(values.begin(), values.end());
                 capturesOfCall.emplace(site.ref, std::move(captures));
             }
 
@@ -1730,23 +1660,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 GraphId variant      = GraphId::Invalid;
                 std::vector<gc_node_ref_t> captures;
                 if (isClosure) {
-                    const auto norms   = graph->normInputsOf(ref);
-                    const GCNode *base = norms.empty() ? nullptr : graph->node(norms.front());
-                    ::Function *function =
-                        base != nullptr ? staticFunctionOf(*graph, *base) : nullptr;
-                    if (function == nullptr) {
+                    const auto *bound = program->calleeOf(*graph, ref);
+                    if (bound == nullptr) {
                         continue;
                     }
-                    variant          = function->graph()->id();
-                    const auto slots = graph->nodeBodyAs<GCFillBody>(ref)->slots();
+                    variant          = bound->id();
                     const auto withs = draft.withInputsOf(id);
-                    captures.assign(slots.size(), kInvalidNodeRef);
-                    for (size_t k = 0; k < slots.size() && k < withs.size(); ++k) {
-                        const size_t slot = static_cast<size_t>(slots[k]);
-                        if (slot < captures.size()) {
-                            captures[slot] = withs[k];
-                        }
-                    }
+                    captures.assign(withs.begin(), withs.end());
                 } else {
                     const GCNode *plain = graph->node(ref);
                     // A function the program names as a value: the node *is* the value, and its
@@ -1956,7 +1876,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                             caps.c_str());
                     }
                 }
-                // Only the run time knows the tag: `:enum/tag`, one arm per variant, `JOIN`.
+                // Only the run time knows the tag: `:enum/tag`, one arm per variant, `merge`.
                 emitCallThroughValue(
                     draft,
                     *owner,

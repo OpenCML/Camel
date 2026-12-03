@@ -1,0 +1,33 @@
+/**
+ * A branch inside an arm of a branch, two and three levels deep. The residuals of the arm that ran
+ * are one sum, and a nested branch's residuals are the nested sum inside the outer arm's variant, so
+ * the backward half picks the arms the forward half took at every level. Each gradient is checked
+ * against a central difference.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func two(x: float) => float {
+    return if x > 100.0 then x * w else if x > 3.0 then x * w * w else x + w
+}
+
+with <w: float>
+func three(x: float) => float {
+    return if x > 100.0 then x * w else if x > 10.0 then (if x > 50.0 then x * w * w else x * w * w * w) else if x > 3.0 then (if x > 5.0 then x * w else x * w * w) else x + w
+}
+
+func agrees(a: float, b: float) => string {
+    return if (a - b) * (a - b) < 1e-8 then 'ok' else 'differs'
+}
+
+func main() sync {
+    let h = 1e-6
+    println('two 200 {}'->format<agrees(with_grad(two)<0.9>(200.0).1, (two<0.9 + h>(200.0) - two<0.9 - h>(200.0)) / (2.0 * h))>)
+    println('two 5 {}'->format<agrees(with_grad(two)<0.9>(5.0).1, (two<0.9 + h>(5.0) - two<0.9 - h>(5.0)) / (2.0 * h))>)
+    println('two 1 {}'->format<agrees(with_grad(two)<0.9>(1.0).1, (two<0.9 + h>(1.0) - two<0.9 - h>(1.0)) / (2.0 * h))>)
+    println('three 60 {}'->format<agrees(with_grad(three)<0.9>(60.0).1, (three<0.9 + h>(60.0) - three<0.9 - h>(60.0)) / (2.0 * h))>)
+    println('three 20 {}'->format<agrees(with_grad(three)<0.9>(20.0).1, (three<0.9 + h>(20.0) - three<0.9 - h>(20.0)) / (2.0 * h))>)
+    println('three 7 {}'->format<agrees(with_grad(three)<0.9>(7.0).1, (three<0.9 + h>(7.0) - three<0.9 - h>(7.0)) / (2.0 * h))>)
+    println('three 4 {}'->format<agrees(with_grad(three)<0.9>(4.0).1, (three<0.9 + h>(4.0) - three<0.9 - h>(4.0)) / (2.0 * h))>)
+    println('three 1 {}'->format<agrees(with_grad(three)<0.9>(1.0).1, (three<0.9 + h>(1.0) - three<0.9 - h>(1.0)) / (2.0 * h))>)
+}

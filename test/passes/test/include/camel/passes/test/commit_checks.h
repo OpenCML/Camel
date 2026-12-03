@@ -204,7 +204,7 @@ class CommitInPlaceTestPass : public RuntimeGraphRewritePass {
  * does ask it: `validateRuntimeBranchArms` ("a node reads only nodes that run whenever it runs").
  *
  * The shape is one a rewrite can make and a hand-written graph will not: a COPY in one arm of a
- * branch whose value is the *other* arm's, and the branch's JOIN reading the copy where the first
+ * branch whose value is the *other* arm's, and the branch's merge reading the copy where the first
  * arm's own value stood, so the read is on the edge the arm ends at and nothing can be dead about
  * it. `test/cases/opt/commit_checks/sibling_arm.cml` is the fixture, and its two arms compute a
  * value each, because a constant written in an arm is hoisted to the body and has no region to be

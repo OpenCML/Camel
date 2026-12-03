@@ -5,8 +5,8 @@
  * the cell is one of the program's own variables, so what a write drops when nothing reads it is a
  * value, not an effect. `x = 1` below is exactly that -- the variable is read before the write, so
  * the variable is used, and the value this write stores is not. The one diagnostic is the family's
- * ("a result nobody uses"), and it says nothing about effects or a `sync` block; `IgnoredSideEffect`
- * is the other thing, and it is not about this either.
+ * ("a result nobody uses"), and it says nothing about effects or a `sync` block; the write drops
+ * a value, and the family's report is the whole of it.
  */
 
 func main() {

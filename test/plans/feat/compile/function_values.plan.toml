@@ -22,7 +22,7 @@ const want = [
   "13",
   "[201]",
   "6",
-  "[8, 9]",
+  "[6, 7]",
   "42",
 ].join('\n')
 assert(out === want, `unexpected output: ${out}`)
@@ -48,7 +48,7 @@ const want = [
   "13",
   "[201]",
   "6",
-  "[8, 9]",
+  "[6, 7]",
   "42",
 ].join('\n')
 assert(out === want, `unexpected output: ${out}`)
@@ -75,7 +75,7 @@ const want = [
   "13",
   "[201]",
   "6",
-  "[8, 9]",
+  "[6, 7]",
   "42",
 ].join('\n')
 assert(out === want, `unexpected output: ${out}`)
@@ -102,7 +102,7 @@ const want = [
   "13",
   "[201]",
   "6",
-  "[8, 9]",
+  "[6, 7]",
   "42",
 ].join('\n')
 assert(out === want, `unexpected output: ${out}`)

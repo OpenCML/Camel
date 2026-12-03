@@ -52,6 +52,32 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
+
+namespace {
+
+/// Whether a call of the rule that wrote `resolver` hands the argument at `index` (the `with` list
+/// or the ordinary one) to a function the operator itself calls: the parameter is declared as a
+/// function type. An argument at a parameter the rule declares as a type variable is a value the
+/// operator passes on (`timed(stages, place)` hands `place` to `stages`), and a function value that
+/// is handed on is not called by the operator, whatever parameters it has. A rule that declares no
+/// signature keeps the conservative answer.
+bool ruleCallsArgumentAt(const resolver_ptr_t &resolver, bool with, size_t index) {
+    const FunctionType *declared = resolver->declaredSignature();
+    if (declared == nullptr) {
+        declared = resolver->graftedSignature();
+    }
+    if (declared == nullptr) {
+        return true;
+    }
+    const size_t count = with ? declared->withTypesCount() : declared->normTypesCount();
+    if (index >= count) {
+        return true;
+    }
+    const Type *parameter = with ? declared->withTypeAt(index) : declared->normTypeAt(index);
+    return parameter == nullptr || parameter->code() == TypeCode::Function;
+}
+
+} // namespace
 // The entering operator (`prelude.cml`, `#op(':op/enter')`), whose id the compiler resolved once
 // (`camel::core::constructedOperators`). It is asked by id rather than by URI because the question
 // is about a **call the program wrote** against the one `Builder::castNodeTo` writes itself: both
@@ -531,20 +557,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             argumentNames != nullptr && i - 1 < argumentNames->size() ? (*argumentNames)[i - 1]
                                                                       : std::nullopt;
         normInputs.push_back({inputNode, argumentExpr, name});
-        const bool takesVariable = isAssignment || (argumentSignature != nullptr &&
-                                                    slot < argumentSignature->normTypesCount() &&
-                                                    argumentSignature->normIsVarAt(slot));
-        if (synced_ && !takesVariable && inputNode != nullptr && isVariable(inputNode)) {
-            // An argument written after this one that does more than name a value may write the
-            // variable: this one is read first.
-            for (size_t later = i + 1; later < gct->size(); ++later) {
-                const auto kind = gct->at(later)->type();
-                if (kind != GCT::NodeKind::DATA && kind != GCT::NodeKind::DREF) {
-                    normInputs.back().early = readVariable(inputNode);
-                    break;
-                }
-            }
-        }
         if (isAssignment && i == 1) {
             Type *place = valueTypeOf(nodeTypeOf(inputNode));
             if (place != nullptr && place->code() == TypeCode::Function) {
@@ -1157,16 +1169,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     false))
             .has_value();
     };
-    // The node a call links for one argument. An argument that reads a variable is linked from
-    // the read taken where the argument is written (`early`), because an argument after it may
-    // write that variable (design principles 3.3, `f(c, g(c))`); every other argument is linked
-    // as the value it holds. A conversion that puts the value into its parameter's form belongs
-    // on this node and not on `node`: converting `node` alone left the link carrying the
-    // unconverted early read, so the built graph said a call received a `string` where its
-    // parameter takes a `string?` (defect A3, the `var` argument before a computed argument).
-    const auto linkedNode = [](Argument &input) -> node_handle_t & {
-        return input.early != nullptr ? input.early : input.node;
-    };
+    // The node a call links for one argument. A conversion that puts the value into its
+    // parameter's form belongs on this node.
+    const auto linkedNode = [](Argument &input) -> node_handle_t & { return input.node; };
     // The dimension names a call binds (design principles 5.4), remembered for the shape check of
     // the returned value below.
     ExtentValues dimValues;
@@ -1254,7 +1259,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // that declares `f32[n - w + 1]` and is called with `f32[6]` compiles and fails at the
             // call when the value does not have that shape.
             node_handle_t &refinedArg = linkedNode(*arg.input);
-            refinedArg = refineExtentNodeOf(valueOf(refinedArg), refined, arg.input->expr);
+            refinedArg                = refineExtentNodeOf(refinedArg, refined, arg.input->expr);
             (*arg.types)[arg.index] = refined;
         }
         const auto enter = [&](std::vector<Argument> &inputs, type_vec_t &types, bool with) {
@@ -1329,7 +1334,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         })));
             throw BuildAbortException();
         }
-        targetNode = addCallSite(currGraph_, factoryType->exitType());
+        targetNode = addCallSite(currGraph_, factoryType->loweredExitType());
         linkNodes(LinkType::With, decoratorInvoke, targetNode);
         // The call is written in the program: it is located where it is written, not where
         // the function's decorators left it.
@@ -1551,22 +1556,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     kernelStatics);
                 resolved.has_value()) {
                 targetOperator = *resolved;
-                if (inPlaceCalls_.contains(gct)) {
-                    // Written by inPlaceRebindingOf, which checked that this kernel has an
-                    // in-place form: the call works on the array var/take hands it. The form is
-                    // an operator of its own and the table named it here (`setInPlaceForm`
-                    // interned it when the module declared the pair), so the id is the same
-                    // answer it gave then -- the declaration records it, and the node is built
-                    // from the id.
-                    const auto form =
-                        camel::core::OperatorTable::instance().inPlaceForm(targetOperator->uri());
-                    GUARD(form.has_value(), "An in-place rebinding lost its in-place form.");
-                    targetOperator = std::make_shared<OperatorIndex>(
-                        targetOperator->name(),
-                        targetOperator->funcType(),
-                        *form,
-                        camel::core::OperatorTable::instance().intern(*form));
-                }
                 targetNode = currGraph_->addOperNode(targetOperator, 0);
                 stampPermissions(targetNode);
                 registerNodeOrigin(context_, targetNode, gct->at(0), "gir.link.oper");
@@ -2232,20 +2221,22 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // are deliberate and known: this side skips a candidate without an operator
                 // identity (`kNoOper`) where the selected side reads it as "calls arguments", and
                 // this side asks nothing about a macro where the selected side answers no for one.
-                const auto groupCallsItsArgument = [](const auto &group) {
+                const auto groupCallsArgumentAt = [](const auto &group, bool with, size_t index) {
                     const auto &table = camel::core::OperatorTable::instance();
                     for (size_t rule = 0; rule < group.resolvers().size(); ++rule) {
                         const camel::core::OperId oper = group.operAt(rule);
-                        if (oper != camel::core::kNoOper && table.callsGraphs(oper)) {
+                        if (oper != camel::core::kNoOper && table.callsGraphs(oper) &&
+                            ruleCallsArgumentAt(group.resolvers()[rule].second, with, index)) {
                             return true;
                         }
                     }
                     return false;
                 };
-                const bool groupCallsGraphs = groupCallsItsArgument(*ops);
-                for (const auto *inputs : {&withInputs, &normInputs}) {
-                    for (const Argument &input : *inputs) {
-                        Type *type = valueTypeOf(nodeTypeOf(input.node));
+                for (const bool with : {true, false}) {
+                    const auto &inputs = with ? withInputs : normInputs;
+                    for (size_t at = 0; at < inputs.size(); ++at) {
+                        const Argument &input = inputs[at];
+                        Type *type            = valueTypeOf(nodeTypeOf(input.node));
                         if (type == nullptr || type->code() != TypeCode::Function) {
                             continue;
                         }
@@ -2254,7 +2245,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         for (size_t i = 0; i < func->normTypesCount(); ++i) {
                             takesVariable = takesVariable || func->normIsVarAt(i);
                         }
-                        if (groupCallsGraphs && takesVariable) {
+                        if (takesVariable && groupCallsArgumentAt(*ops, with, at)) {
                             diags_->of(SemanticDiag::ArgumentsRejected)
                                 .atOrigin(input.expr->origin())
                                 .commit(
@@ -2481,18 +2472,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     throw BuildAbortException();
                 }
             }
-            if (inPlaceCalls_.contains(gct)) {
-                // Written by inPlaceRebindingOf, which checked that this overload has an
-                // in-place form: the call works on the array:var/take hands it.
-                const auto form =
-                    camel::core::OperatorTable::instance().inPlaceForm(targetOperator->uri());
-                GUARD(form.has_value(), "An in-place rebinding lost its in-place form.");
-                targetOperator = std::make_shared<OperatorIndex>(
-                    targetOperator->name(),
-                    targetOperator->funcType(),
-                    *form,
-                    camel::core::OperatorTable::instance().intern(*form));
-            }
             rejectLiteralConversion(ops->name(), targetOperator->funcType(), normInputs, gct);
             // The empty literal `[]` stated no element type where it was written, and the type
             // argument the call wrote is what fixes it now (`show::<f32>([])` has an `f32[]`
@@ -2692,10 +2671,23 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             };
             const bool callsArguments =
                 selectedCallsItsArgument(targetIsMacro, targetOperator->oper());
-            for (const auto *inputs : {&withInputs, &normInputs}) {
-                for (const Argument &input : *inputs) {
-                    Type *type = valueTypeOf(nodeTypeOf(input.node));
-                    if (callsArguments && takesVariable(type)) {
+            // Which arguments the operator calls: the ones the chosen rule declares as functions
+            // (`ruleCallsArgumentAt`).
+            const auto operatorCallsArgumentAt = [&](bool with, size_t index) {
+                for (const auto &[uri, resolver] : ops->resolvers()) {
+                    if (uri == targetOperator->uri()) {
+                        return ruleCallsArgumentAt(resolver, with, index);
+                    }
+                }
+                return true;
+            };
+            for (const bool with : {true, false}) {
+                const auto &inputs = with ? withInputs : normInputs;
+                for (size_t at = 0; at < inputs.size(); ++at) {
+                    const Argument &input = inputs[at];
+                    Type *type            = valueTypeOf(nodeTypeOf(input.node));
+                    if (callsArguments && takesVariable(type) &&
+                        operatorCallsArgumentAt(with, at)) {
                         diags_->of(SemanticDiag::ArgumentsRejected)
                             .atOrigin(input.expr->origin())
                             .commit(
@@ -2901,7 +2893,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 .commit(funcType->toString(), argTypesStr);
             throw BuildAbortException();
         }
-        node_handle_t invokeNode = addCallSite(currGraph_, funcType->exitType());
+        node_handle_t invokeNode = addCallSite(currGraph_, funcType->loweredExitType());
         linkNodes(LinkType::With, targetNode, invokeNode);
         std::vector<camel::source::origin_id_t> callInputs;
         if (auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr) {
@@ -3030,256 +3022,145 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
     }
 
-    // How an argument is passed. A function (a graph or a function value) and a write take
-    // a `var` argument as the variable itself. Any other operator with a `var` parameter mutates
-    // an object in place and takes the object; the call still counts as a write of the variable
-    // the object was read from. Every other parameter takes the value.
-    // A function, a write and a variable operator (`:var/take`, inPlaceRebindingOf) are
-    // given the variable itself at a `var` position; any other operator its value.
-    const bool takesVariables = targetOperator == nullptr || store.has_value() ||
-                                targetOperator->name().starts_with("__var_");
-    // Whether a node stands in the block the call is written in. A version of a variable that a
-    // branch arm or another block wrote is not what this call reads: what the call reads there is
-    // the join, which is not a cell.
-    const auto inSameRegion = [&](node_handle_t a, node_handle_t b) {
-        if (a == nullptr || b == nullptr || nodeGraphOf(a) != nodeGraphOf(b)) {
-            return false;
-        }
-        auto *draft                   = nodeDraftOf(a);
-        const draft_node_ref_t first  = nodeIdOf(a);
-        const draft_node_ref_t second = nodeIdOf(b);
-        if (!draft->alive(first) || !draft->alive(second)) {
-            return false;
-        }
-        return draft->nodeRegion(first) == draft->nodeRegion(second);
-    };
-    // An argument as it is linked: the node the call reads, the variable the callee writes at a
-    // `var` position (if any), and how it is passed.
+    // How an argument is passed: as a value. A `var` position of a function is a value that goes in
+    // and comes back with the call's result (`FunctionType::loweredExitType`), and the name -- or
+    // the place -- the argument stands for is bound to what comes back once the call is built.
     struct Passed {
         node_handle_t node;
-        node_handle_t written;
         LinkType link;
-        // The port carries the version the variable's nearest write made, so the call is ordered
-        // after that write by the data edge itself and needs no control input for it.
-        bool readsVersion = false;
-    };
-    // A path handed to a `var` parameter: the fresh cell the callee writes, and the place the
-    // value it leaves there is written back into once the call is built (writeBackPath).
-    struct PathWriteBack {
-        node_handle_t cell;
+        // The argument stands at a `var` position of a function that hands the parameter's final
+        // value back: the value that comes back with the call's result is the name's -- or the
+        // place's -- value from the call on.
+        bool varResult = false;
         GCT::node_ptr_t place;
     };
-    std::vector<PathWriteBack> pathWriteBacks;
     // Two `var` arguments of one call that name the same place are two write-backs into one
     // target, and which element a subscript names is known only at run time, so the name is
     // what is judged (design principles 3.5, 198).
     std::set<std::string> varArgumentRoots;
-    // The node to link and, at a `var` position, the variable the callee writes (if any).
     const auto passArgument =
-        [&](const Argument &arg, bool isVar, Type *param, const std::string &paramLabel) {
-            if (!isVar) {
-                return Passed{
-                    arg.early != nullptr ? arg.early : valueOf(arg.node),
-                    node_handle_t{},
-                    LinkType::Norm};
+        [&](const Argument &arg, bool isVar, Type *param, const std::string &paramLabel) -> Passed {
+        if (!isVar) {
+            return Passed{arg.node, LinkType::Norm};
+        }
+        // The write-back target is the name the argument path starts with, not the whole path:
+        // (a[0], a[1]) writes back into the array twice and (v.a, v.b) into the struct twice, and
+        // which element a subscript names is known only at run time (design principles 3.5, 198).
+        // The root of the path: the first name in it that is a name in the program. An index
+        // expression carries the operator it applies (__idx__) beside the array it reads, so the
+        // walk asks each name and takes the first one the program wrote.
+        const auto rootOf = [&](const GCT::node_ptr_t &expr, const auto &self) -> std::string {
+            if (expr == nullptr) {
+                return {};
             }
-            // The write-back target is the name the argument path starts with, not the whole path:
-            // (a[0], a[1]) writes back into  twice and (v.a, v.b) into  twice, and which
-            // element a subscript names is known only at run time (design principles 3.5, 198).
-            // The root of the path: the first name in it that is a name in the program. An index
-            // expression carries the operator it applies (__idx__) beside the array it reads, so
-            // the walk asks each name and takes the first one the program wrote.
-            const auto rootOf = [&](const GCT::node_ptr_t &expr, const auto &self) -> std::string {
-                if (expr == nullptr) {
+            if (expr->type() == GCT::NodeKind::DREF) {
+                const std::string name = moduleLevelName(expr->name());
+                if (name.empty() || name.starts_with("__")) {
                     return {};
                 }
-                if (expr->type() == GCT::NodeKind::DREF) {
-                    const std::string name = moduleLevelName(expr->name());
-                    if (name.empty() || name.starts_with("__")) {
-                        return {};
-                    }
-                    const size_t cut = name.find_first_of(".[");
-                    return cut == std::string::npos ? name : name.substr(0, cut);
-                }
-                for (size_t i = 0; i < expr->size(); ++i) {
-                    if (std::string found = self(expr->at(i), self); !found.empty()) {
-                        return found;
-                    }
-                }
-                return {};
-            };
-            if (const std::string root = rootOf(arg.expr, rootOf); !root.empty()) {
-                if (!varArgumentRoots.insert(root).second) {
-                    diags_->of(SemanticDiag::VarArgumentSameRoot)
-                        .atOrigin(arg.expr->origin())
-                        .commit(root);
-                    throw BuildAbortException();
+                const size_t cut = name.find_first_of(".[");
+                return cut == std::string::npos ? name : name.substr(0, cut);
+            }
+            for (size_t i = 0; i < expr->size(); ++i) {
+                if (std::string found = self(expr->at(i), self); !found.empty()) {
+                    return found;
                 }
             }
-            // ① first cut: the argument stands at a `var` position, where the callee writes the
-            // caller's cell back. A name bound to a version has no cell for that write to land in,
-            // so the cell the declaration would have made is made here, and the name takes the cell
-            // path from this use on. Asked before the immutability check below: what that check
-            // refuses is a `let`, and a `var` bound to a version is not one.
-            if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
-                if (const std::string name = moduleLevelName(arg.expr->name());
-                    nodeAt(name).has_value()) {
-                    const node_handle_t bound = resolveNodeByRef(name);
-                    if (versionBindingOf(bound) != nullptr) {
-                        materializeCell(bound);
-                    }
-                }
-            }
-            // A name bound by `let` is refused with the reason that names it, and it is refused
-            // here
-            // -- before the write path below decides how to remember the argument, and before the
-            // shape check -- because the specific reason must answer for a position where the
-            // generic one could also apply. `let k = 0; k = 5` is answered with
-            // `ImmutablePassedToVarParam` ("'k' is immutable ..."), not with
-            // `AssignmentTargetNotVariable`
-            // ("the target must be a variable"): a diagnostic that does not say what to change is
-            // not the one to keep. A name a closure captured is answered by the capture rule.
-            requireWritableRoot(arg.expr, calleeLabel);
-            // A write is a `var` argument like any other, but the assignment operator is the write
-            // itself: it does not exist after the call, so it cannot carry the cell away. It is
-            // remembered apart from the real escapes (a closure capturing the variable, a user
-            // function's `var` parameter) so that the fold that collapses a `var` which does not
-            // escape can tell "kept a resource because it is written" from "kept a resource because
-            // it leaves the body". Which operators are writes is `core::isAssignmentUri`, the
-            // answer the table's family bit is set from.
-            const bool writeOperator =
-                targetOperator != nullptr && camel::core::isAssignmentUri(targetOperator->uri());
-            if (writeOperator) {
-                if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
-                    if (const std::string name = moduleLevelName(arg.expr->name());
-                        nodeAt(name).has_value()) {
-                        node_handle_t node = resolveNodeByRef(name);
-                        // The name a closure captured is a PORT and not a variable once the capture
-                        // is by value (design principles 3.5, 197): a value has nowhere to write,
-                        // so the rule that answers the write is the capture's, and the general "the
-                        // target must be a variable" would name neither the rule nor the way out.
-                        // `requireCapturedNameWritable` answers it for a cell and a port alike
-                        // (`captureOriginOf_`), and stays silent where the general rule governs.
-                        if (node != nullptr && captureOriginOf_.contains(node)) {
-                            requireCapturedNameWritable(node, name, false, arg.expr->origin());
-                        }
-                        if (isVariable(node)) {
-                            // The assignment is the write itself (design principles 3.5, 192): a
-                            // closure's own body may not write a name it captured (197), and the
-                            // body that declares the name may not write one a closure of that body
-                            // already holds the value of (198).
-                            requireCapturedNameWritable(node, name, false, arg.expr->origin());
-                            writeOnlyEscaping_.insert(node);
-                        }
-                    }
-                }
-            } else {
-                requireMutableArgument(arg);
-            }
-            // A `var` parameter is two-way: the callee reads the caller's variable and writes into
-            // it, so the argument is accepted only when each side's type accepts the other's values
-            // (design principles 3.5). A shape one side leaves open is not such a pair: a
-            // `var w: f32[..]` may write a two-dimensional array into a variable that holds an
-            // `f32[]`, and the caller's type never said it could hold one.
-            if (param != nullptr) {
-                Type *have = valueTypeOf(nodeTypeOf(arg.node));
-                if (have == nullptr || !param->assignableFrom(have) ||
-                    !have->assignableFrom(param)) {
-                    diags_->of(SemanticDiag::VarArgumentTypeMismatch)
-                        .atOrigin(arg.expr->origin())
-                        .commit(
-                            calleeLabel,
-                            paramLabel,
-                            param->toString(),
-                            have != nullptr ? have->toString() : std::string("void"));
-                    throw BuildAbortException();
-                }
-            }
-            const bool named = isVariable(arg.node);
-            // The cell the port states: a cell of the parameter's type. Two cell types whose
-            // content types accept each other are one box (type/composite/tuple: the conversion
-            // moves nothing), so the callee still writes the one cell the caller's variable is, and
-            // the edge carries the type the callee's port says.
-            const auto asParameterCell = [&](node_handle_t cell) {
-                if (param == nullptr || nodeTypeOf(cell) == nullptr) {
-                    return cell;
-                }
-                Type *wanted = TupleType::cell(param);
-                if (nodeTypeOf(cell)->equals(wanted)) {
-                    return cell;
-                }
-                // The cell's type is the callee's: the step is the compiler's own (nothing the
-                // program wrote asks for it), and two cell types whose contents accept each other
-                // are one box, so it always succeeds. When the node already *is* a cell, the step
-                // is asked of the cells themselves -- `castNodeTo` reads the value a node gives,
-                // and a cell's value is the value it holds, not the box (design principles 3.5).
-                Type *own = nodeTypeOf(cell);
-                if (own->code() == TypeCode::Tuple && static_cast<TupleType *>(own)->isCell() &&
-                    wanted->castEntersFrom(own)) {
-                    return enterNodeOf(cell, wanted, arg.expr, own);
-                }
-                node_handle_t converted = castNodeTo(cell, wanted, arg.expr);
-                return converted;
-            };
-            if (takesVariables) {
-                // `s.x = e`, `arr[0] = e`, `f() = e`: the target is a temporary, and the store
-                // would be lost without a trace.
-                if (!named && targetOperator != nullptr) {
-                    diags_->of(SemanticDiag::AssignmentTargetNotVariable)
-                        .atOrigin(arg.expr->origin())
-                        .commit();
-                    throw BuildAbortException();
-                }
-                // An expression that is not a name, passed to a function, is a fresh object
-                // nobody else refers to.
-                node_handle_t variable = named ? arg.node : newVariable(arg.node);
-                // A path that starts at a name the program may write (`xs[i]`, `p.a`) is passed in
-                // as that fresh object, and what the callee leaves in it is written back into the
-                // place once the call is built (design principles 3.5, 198; writeBackPath).
-                if (const GCT::Node *root = placeRootOf(arg.expr);
-                    !named && root != nullptr && root != arg.expr &&
-                    isWritableNameRoot(moduleLevelName(root->name()))) {
-                    pathWriteBacks.push_back({variable, arg.expr});
-                }
-                // A `var` handed to another graph is read before the callee writes it, and what
-                // that read takes is the version the variable's nearest write made, not the cell
-                // the first write made: the port carries that version as a data edge, and the
-                // control input the writer would stand in for it is not needed
-                // (a capture of a cell is linked the same way, Builder::captureValueOf;
-                // Builder::valueVersionOf says what a version is). The version is the cell the
-                // write stored into -- `:op/assn` gives that cell back as its own value -- so the
-                // callee still writes the variable's one cell, and the write the callee does is
-                // recorded where the call is built (recordWrite). The `var` position of an
-                // assignment or of a variable operator is the write itself rather than a read of
-                // the cell, so it keeps the cell (docs/design/effects/edges.cn.md 5.6).
-                //
-                // A version that is not cell-typed is a version of the *value*, not of the box:
-                // `var s = { x: 1, y: 2 }` writes the literal, and `:op/assn` then gives the
-                // literal's value back (`valueVersionOf` says so). A cell is not made from a value
-                // -- no conversion takes a value to the box it is not in -- so such a version is
-                // not what the port carries: the argument's own cell is, and the step below is then
-                // from the cell of the argument's type to the cell of the parameter's type, which
-                // is the pair two cell types whose contents accept each other state (design
-                // principles 3.5, 5.1).
-                const auto isCellTyped = [&](node_handle_t node) {
-                    Type *type = node == nullptr ? nullptr : nodeTypeOf(node);
-                    return type != nullptr && type->code() == TypeCode::Tuple &&
-                           static_cast<TupleType *>(type)->isCell();
-                };
-                if (named && targetOperator == nullptr) {
-                    if (node_handle_t version = valueVersionOf(variable);
-                        version != nullptr && inSameRegion(version, targetNode) &&
-                        isCellTyped(version)) {
-                        return Passed{asParameterCell(version), variable, LinkType::Norm, true};
-                    }
-                }
-                return Passed{asParameterCell(variable), variable, LinkType::Norm};
-            }
-            return Passed{
-                arg.early != nullptr ? arg.early : valueOf(arg.node),
-                named ? arg.node : node_handle_t{},
-                LinkType::Norm};
+            return {};
         };
+        if (const std::string root = rootOf(arg.expr, rootOf); !root.empty()) {
+            if (!varArgumentRoots.insert(root).second) {
+                diags_->of(SemanticDiag::VarArgumentSameRoot)
+                    .atOrigin(arg.expr->origin())
+                    .commit(root);
+                throw BuildAbortException();
+            }
+        }
+        // A name bound by `let` is refused with the reason that names it, and it is refused here
+        // -- before the shape check -- because the specific reason must answer for a position
+        // where the generic one could also apply. `let k = 0; k = 5` is answered with
+        // `ImmutablePassedToVarParam` ("'k' is immutable ..."), not with
+        // `AssignmentTargetNotVariable` ("the target must be a variable"): a diagnostic that does
+        // not say what to change is not the one to keep. A name a closure captured is answered by
+        // the capture rule.
+        requireWritableRoot(arg.expr, calleeLabel);
+        // A `var` parameter is two-way: the callee reads the caller's variable and hands the
+        // value back, so the argument is accepted only when each side's type accepts the other's
+        // values (design principles 3.5). A shape one side leaves open is not such a pair: a
+        // `var w: f32[..]` may write a two-dimensional array into a variable that holds an
+        // `f32[]`, and the caller's type never said it could hold one.
+        if (targetOperator != nullptr) {
+            // An operator takes the value: the write it stands for is an assignment, and its target
+            // has to be a name or a path from one (`point().x = 9` writes a value nobody can name,
+            // and the store would be lost without a trace).
+            if (store.has_value() &&
+                (arg.expr == nullptr || arg.expr->type() != GCT::NodeKind::DREF)) {
+                diags_->of(SemanticDiag::AssignmentTargetNotVariable)
+                    .atOrigin(arg.expr != nullptr ? arg.expr->origin() : gct->origin())
+                    .commit();
+                throw BuildAbortException();
+            }
+            return Passed{arg.node, LinkType::Norm};
+        }
+        if (param != nullptr) {
+            Type *have = valueTypeOf(nodeTypeOf(arg.node));
+            // The type of a variable is the one it was declared with, not that of the value it
+            // holds now.
+            if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
+                const SsaEnv::Entry *entry =
+                    ssa_.find(nodeScope_, moduleLevelName(arg.expr->name()));
+                if (entry != nullptr && entry->type != nullptr) {
+                    have = entry->type;
+                }
+            }
+            if (have == nullptr || !param->assignableFrom(have) || !have->assignableFrom(param)) {
+                if (targetFuncType != nullptr && have != nullptr && !param->assignableFrom(have)) {
+                    // An argument that needs a conversion to reach the parameter is reported as
+                    // one, and a `var` parameter takes the variable itself.
+                    type_vec_t declaredWith = withInputTypes;
+                    type_vec_t declaredNorm = normInputTypes;
+                    for (size_t k = 0; k < withInputs.size() && k < declaredWith.size(); ++k) {
+                        if (withInputs[k].expr == arg.expr) {
+                            declaredWith[k] = have;
+                        }
+                    }
+                    for (size_t k = 0; k < normInputs.size() && k < declaredNorm.size(); ++k) {
+                        if (normInputs[k].expr == arg.expr) {
+                            declaredNorm[k] = have;
+                        }
+                    }
+                    reportConversionGaps(
+                        {{std::string(), targetFuncType}},
+                        withInputs,
+                        normInputs,
+                        declaredWith,
+                        declaredNorm,
+                        gct);
+                }
+                diags_->of(SemanticDiag::VarArgumentTypeMismatch)
+                    .atOrigin(arg.expr->origin())
+                    .commit(
+                        calleeLabel,
+                        paramLabel,
+                        param->toString(),
+                        have != nullptr ? have->toString() : std::string("void"));
+                throw BuildAbortException();
+            }
+        }
+        Passed byValue{arg.node, LinkType::Norm};
+        byValue.varResult = true;
+        byValue.place     = arg.expr;
+        // The call writes the name when it returns (3.5, 198): a closure that holds the value the
+        // name has now makes that write a refusal, like an assignment.
+        if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
+            const std::string name = moduleLevelName(arg.expr->name());
+            if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+                entry != nullptr && ssa_.valueOf(entry) != nullptr) {
+                requireCapturedNameWritable(ssa_.valueOf(entry), name, true, arg.expr->origin());
+            }
+        }
+        return byValue;
+    };
 
     // All arguments are read before the call is recorded as a writer: a variable passed both
     // by value and to a `var` parameter (`f(c, c)`) is read before the call, not after it.
@@ -3325,201 +3206,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     for (const Passed &arg : passed) {
         tryRemoveCtrlLink(arg.node, targetNode);
         linkNodes(arg.link, arg.node, targetNode);
-        if (arg.readsVersion) {
-            // The port carries the nearest write's version, and that data edge is what runs the
-            // write this read uses and orders the call after it (design principles 3.5, F3): the
-            // control input is not written for the writer.
-            continue;
-        }
-        if (auto modifierNode = modifierOf(arg.node); modifierNode.has_value()) {
-            // In a sync block the statement before this call is linked to it below, and when it
-            // already comes after the modifier the modifier's edge says nothing more: the edge
-            // would be a transitive one, which the contract of the control edges leaves out.
-            const bool chainedAfterModifier = synced_ && lastSyncedNode_ != nullptr &&
-                                              sameGraph(lastSyncedNode_, currGraph_) &&
-                                              runtime::hasControlDependency(
-                                                  *nodeTransactionOf(lastSyncedNode_),
-                                                  nodeIdOf(*modifierNode),
-                                                  nodeIdOf(lastSyncedNode_));
-            if (sameGraph(*modifierNode, currGraph_) && !chainedAfterModifier &&
-                shouldAddSyncCtrlLink(*modifierNode, targetNode)) {
-                writeControlLink(*modifierNode, targetNode);
-            }
-        }
     }
-    // A function called directly brings its captured variables with it: the call uses each of
-    // them, and writes those the function writes, exactly as if they were `var` arguments.
-    std::vector<CapturedUse> captured;
-    if (targetGraph) {
-        captured = capturedUsesOf(targetGraph);
-    }
-    // A function value handed to a parameter of function type that writes no resource clause is
-    // the instantiation's: the parameter's resources are the argument's (design principles 3.3),
-    // so the call uses the variables that value's body captured and writes those it writes, just
-    // as a direct call writes the captures of its callee. Without this, a callback writing a
-    // captured `var` left the write out of the call site: a read written before the call was not
-    // ordered before it, and a read written after it did not take the version the call made.
-    std::vector<compile_graph_ptr_t> argumentFunctions;
-    const auto addArgumentCaptures = [&](node_handle_t argument, Type *declared) {
-        if (declared == nullptr || declared->code() != TypeCode::Function) {
-            return;
-        }
-        const auto *parameterType = tt::as_ptr<FunctionType>(declared);
-        if (parameterType == nullptr ||
-            parameterType->resources().mode != camel::core::sem::ResourceSignature::Mode::Generic) {
-            return; // a clause names what the value may reach: nothing is left to the value
-        }
-        compile_graph_ptr_t value = functionValueGraphOf(argument);
-        if (value == nullptr || value == targetGraph ||
-            std::ranges::find(argumentFunctions, value) != argumentFunctions.end()) {
-            return;
-        }
-        // The captures of a value made in another function are that function's cells, handed over
-        // inside the value: this graph cannot name them, so what is read here is the call's
-        // conservative set alone.
-        const auto summary = captures_.find(value.get());
-        if (summary == captures_.end()) {
-            return;
-        }
-        for (node_handle_t origin : summary->second.variables) {
-            bool enclosed = false;
-            for (DraftGraphBuilder *outer = currGraph_.get(); outer != nullptr;
-                 outer                    = outer->outerGraph().get()) {
-                if (nodeGraphOf(origin) == outer) {
-                    enclosed = true;
-                    break;
-                }
-            }
-            if (!enclosed) {
-                return;
-            }
-        }
-        for (CapturedUse &use : capturedUsesOf(value)) {
-            captured.push_back(std::move(use));
-        }
-        argumentFunctions.push_back(std::move(value));
-    };
-    if (targetFuncType != nullptr) {
-        const size_t withCount = targetFuncType->withTypesCount();
-        for (size_t i = 0; i < passed.size(); ++i) {
-            Type *declared = nullptr;
-            if (i < withCount) {
-                declared = targetFuncType->withTypeAt(i);
-            } else if (i - withCount < targetFuncType->normTypesCount()) {
-                declared = targetFuncType->normTypeAt(i - withCount);
-            }
-            addArgumentCaptures(passed[i].node, declared);
-        }
-    }
-    // What the call hands on beside its return value: the new version of each captured variable
-    // it writes, in the callee's capture order. The mask was decided when the node was made and
-    // is in its payload; here it says which of the call's With inputs are those versions, and
-    // each is recorded against the variable it is of, so a read of that variable after the call
-    // takes the access node of the part (Builder::valueVersionOf) instead of the cell and a
-    // control input.
-    uint32_t writtenMask = 0;
-    if (targetGraph) {
-        if (auto mask = callWriteMasks_.find(targetNode); mask != callWriteMasks_.end()) {
-            writtenMask = mask->second;
-        }
-    }
+    // A function with `var` parameters hands their final values back with its result: the call's
+    // value is the pack (`FunctionType::loweredExitType`), and the result the position takes is
+    // its first part.
+    const bool packedCall       = targetOperator == nullptr && targetFuncType != nullptr &&
+                                  targetFuncType->varParamCount() > 0;
     const bool callReturnsValue = targetFuncType != nullptr && targetFuncType->hasExitType() &&
                                   !isVoidGraphExitType(targetFuncType->exitType());
-    if (writtenMask != 0) {
-        CallValue value;
-        value.hasReturn  = callReturnsValue;
-        const auto table = capturedValues_.find(targetGraph.get());
-        for (size_t k = 0; table != capturedValues_.end() && k < table->second.size(); ++k) {
-            if ((writtenMask & (uint32_t{1} << k)) == 0) {
-                continue;
-            }
-            // The slot this version sits in: the set bits of the mask, in the callee's capture
-            // order, are the versions in the order the call's value hands them on, after the return
-            // value when it has one (callValueTypeOf).
-            const uint32_t position = value.versionCount++;
-            // The version the call hands back is this graph's capture of that variable, and it
-            // exists only when the variable lives here or inside this graph: a callee reached
-            // through a value was made elsewhere and the value carries its captures. The mask keeps
-            // naming the slot -- the positions are counted over it, and the run time packs the
-            // value from it -- and this graph has no entry for a version it cannot make.
-            if (!enclosesOrigin(table->second[k].origin)) {
-                continue;
-            }
-            value.versions.push_back(
-                {captureInto(currGraph_, table->second[k].origin, table->second[k].name),
-                 position});
-        }
-        callValues_[targetNode] = std::move(value);
-    }
-    for (const CapturedUse &use : captured) {
-        orderAfterLastWriter(use.variable, targetNode);
-    }
-    for (const Passed &arg : passed) {
-        if (arg.written != nullptr) {
-            recordWrite(arg.written, targetNode);
-        }
-    }
-    if (targetGraph == nullptr && targetOperator == nullptr) {
-        if (synced_) {
-            lastIndirectCall_ = targetNode;
-            // A call through a function value may write any variable the value captured, and which
-            // ones is not known here: every read written before it is ordered before it, as a read
-            // is before the write it precedes (the reads of a variable nothing else touches are
-            // folded away, with these edges). A read whose value the call already takes is ordered
-            // by that data edge, and is not given a second one.
-            for (const auto &[variable, uses] : pendingUses_) {
-                for (const VariableUse &use : uses) {
-                    if (use.isRead && sameGraph(use.node, currGraph_) &&
-                        linkCheek(use.node, targetNode) && nodeTakesAnOrder(use.node) &&
-                        nodeTakesAnOrder(targetNode) &&
-                        !hasDirectDataDependency(use.node, targetNode) &&
-                        !dataPathReaches(use.node, targetNode)) {
-                        linkNodes(LinkType::Order, use.node, targetNode);
-                    }
-                }
-            }
-        }
-        // The conservative writer set (design principles 3.1, 3.5): the callee of a call through a
-        // function value is not known here, so every variable visible at the call that some
-        // function of the program writes is a possible write of it (scanProgramWriters). The call
-        // becomes that variable's version (`:var/after`, valueVersionOf), so the read written after
-        // it takes the value the call made, and the call runs even where no sync block orders it.
-        // Counting a writer the call does not reach costs the call having to run and the reads
-        // after it being ordered after it; it cannot change a value, because what the read takes is
-        // the variable as it stands after the call.
-        if (!programWriters_.empty()) {
-            for (const auto &[name, variable] : visibleVariables()) {
-                if (!programWrites(name)) {
-                    continue;
-                }
-                // The variable as this graph holds it: its own cell, or the capture port a read
-                // here would take. A variable this graph has not captured yet is counted where it
-                // is captured, so that a read written after this call takes the call (`:var/after`,
-                // readVariableThrough) -- the write happens before the graph needed the cell.
-                const node_handle_t cell = sameGraph(variable, currGraph_)
-                                               ? variable
-                                               : capturedCellIn(currGraph_.get(), variable);
-                if (cell != nullptr) {
-                    recordWrite(cell, targetNode, true);
-                } else {
-                    claimedWriters_[currGraph_.get()][variable] = targetNode;
-                }
-            }
-        }
-    }
-    for (const CapturedUse &use : captured) {
-        if (use.written) {
-            recordWrite(use.variable, targetNode, true);
-        } else {
-            pendingUsesOf(use.variable).push_back({targetNode, false});
-        }
-    }
-    if (isWritten) {
-        // The node this store built, with the form it is: the report of a dropped value and the
-        // walk after the body is built ask this record which nodes are writes rather than the
-        // spelling of the operator they call.
-        writeNodes_[targetNode] = *store;
-    }
 
     // Outside a `sync` block there is no chain to be a statement of. Inside one, a call is a
     // statement by what its callee turns out to be (design principles 3.4): a call of a body that
@@ -3530,13 +3224,33 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     if (synced_ && chainStatement) {
         linkSyncStatement(lastSyncedNode_, targetNode);
         lastSyncedNode_ = targetNode;
-        chainedNodes_.insert(targetNode);
     }
-    // The call hands each `var` parameter's final value back (design principles 3.5, 198): a path
-    // argument's is the cell it was passed in, and it is assigned to the place now, after the call
-    // and in the order the arguments are written.
-    for (const PathWriteBack &back : pathWriteBacks) {
-        writeBackPath(back.cell, back.place);
+    if (packedCall) {
+        // The final value of each `var` argument came back in the pack, after the result when the
+        // function declares one, in the order the arguments are written: a name is bound to it
+        // from here on, a place (`v[i]`, `s.f`) is assigned it as an ordinary path write.
+        size_t part = callReturnsValue ? 1 : 0;
+        for (const Passed &arg : passed) {
+            if (!arg.varResult) {
+                continue;
+            }
+            node_handle_t returned = callValuePartOf(targetNode, part++);
+            if (arg.place == nullptr) {
+                continue;
+            }
+            if (arg.place->type() == GCT::NodeKind::DREF) {
+                const std::string name = moduleLevelName(arg.place->name());
+                if (ssa_.find(nodeScope_, name) != nullptr) {
+                    ssa_.rebind(nodeScope_, name, returned);
+                    noteLoopStateWrite(name, returned);
+                }
+            } else if (
+                const GCT::Node *root = placeRootOf(arg.place);
+                root != nullptr && root != arg.place &&
+                isWritableNameRoot(moduleLevelName(root->name()))) {
+                writePathValue(returned, arg.place);
+            }
+        }
     }
     if (targetOperator == nullptr && (!dimValues.empty() || !dimPacks.empty()) &&
         targetFuncType != nullptr && targetFuncType->hasExitType()) {
@@ -3602,7 +3316,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return negation;
     }
     // What an assignment gives where a value is wanted is the value it wrote: the write's second
-    // operand, one data edge, and no `:var/get` (design principles 2.1: the value
+    // operand, one data edge (design principles 2.1: the value
     // and the version are two, and the write itself gives the version -- the cell it writes
     // into). Written as a statement, or where the position wants no value at all (the last
     // statement of a `: void` body), the write stands for it: the write is what the statement
@@ -3625,7 +3339,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // the value is not it, and nothing else in the graph depends on the write here, so the
         // value is handed on behind a gate whose other input is the write: that is what makes the
         // write run where the write's version has no reader of its own.
-        node_handle_t value = valueOf(normInputs[1].node);
+        node_handle_t value = normInputs[1].node;
         node_handle_t gate  = currGraph_->addGateNode(nodeTypeOf(value));
         linkNodes(LinkType::Norm, value, gate);
         // The write is what the gate waits on. In a `sync` block that wait is a chain link
@@ -3641,33 +3355,26 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return gate;
     }
     LEAVE("LINK");
-    if (writtenMask != 0 && callReturnsValue && valueWanted) {
+    if (packedCall && callReturnsValue && valueWanted) {
         // The value the position takes is the call's return value, the first part of what the
         // call hands on. A call whose value nothing wants builds no access node for it.
         return callValuePartOf(targetNode, 0);
     }
-    if (writtenMask != 0 && !valueWanted && !unusedStatement && expectedResult != nullptr &&
-        isVoidGraphExitType(expectedResult)) {
-        // A position that expects `void` takes no value, and a branch joins the value that
-        // stands here with the values of its other arms: what the call hands on beside its
-        // return value is the new version of each captured variable it writes, and a version is
-        // a `var` cell -- a place, not a value a position takes. It is taken only where a
-        // reader takes it, through the access node of the call (Builder::valueVersionOf). What
-        // stands here is the callee's own value -- nothing -- after the call, so an arm joining
-        // this call with a `void` one stays `void` and not a `var T?` (design principles 190,
-        // 189: the join of such arms takes no value). The value is handed on behind a gate whose
-        // other input is the call, which is what the position does (`setArmResult`).
+    if (packedCall && !(callReturnsValue && valueWanted)) {
+        // What the call stands for where no result is taken is nothing: the pack is the
+        // call's way of handing the arguments back, not a value of the program. The call is
+        // what the gate waits on.
         node_handle_t empty = currGraph_->addStaticDataNode(Data::null());
         node_handle_t gate  = currGraph_->addGateNode(nodeTypeOf(empty));
         linkNodes(LinkType::Norm, empty, gate);
-        // The call is what the gate waits on: a chain link inside a `sync` block; outside one the
-        // control edge the kind still gives stands.
-        if (synced_) {
+        // A call that is a statement of the chain is what the chain continues from; a call whose
+        // callee touches nothing (a `var` parameter is a value handed in and back) stands outside
+        // the chain, and the gate waits on it by a control edge.
+        if (synced_ && chainStatement) {
             writeSyncLink(lastSyncedNode_, gate);
         } else {
             writeControlLink(targetNode, gate);
         }
-        LEAVE("LINK");
         return gate;
     }
     return targetNode;

@@ -27,7 +27,7 @@ struct BlockObservation {
     runtime::gc_node_ref_t hostCapture = runtime::kInvalidNodeRef;
 };
 
-/// Same-typed replacement operands for a FunctionClosure FILL in the prepared graph.
+/// Same-typed replacement operands for a BIND in the prepared graph.
 struct BlockCaptureInputs {
     const runtime::GCGraph *graph;
     runtime::gc_node_ref_t capture;

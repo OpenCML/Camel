@@ -109,7 +109,7 @@
 |---|---|---|
 | 图的名字 | `DraftGraphBuilder::name_`、`stableId_` | `GCGraphDebugRecord` 里三个 `std::string`：`stableId`、`mangledName`、`name`（`kernel/runtime/graph_build.h#GCGraphDebugRecord`） |
 | 端口名 | `nodePortNames_`（哈希表，节点指针 → 字符串） | 形参名在函数类型里；捕获端口没有名字 |
-| 字段名（`ACCS`） | `nodeAccsKeys_` | 内嵌在节点负载里；NodeVM 每次访问先构造一个 `std::string` 再查（`nodevm.cpp#ACCS`） |
+| 成员访问 | 不在图上：一次访问是 `:op/access`（按位置）或 `:op/access_key`（按名字）的一次 `OPER` 调用，成员是那调用的 `with` 实参；`ACCS` 这个种类已删、号不重用 | 同左 |
 | 算子 | `operTargets_`（节点指针 → `shared_ptr<OperatorIndex>`） | 内嵌在节点里的 URI 字符串 + 函数指针 |
 | 被调图 | `funcTargets_`（节点指针 → `shared_ptr` 图） | 节点里的图指针 |
 | 类型 | `Type*`，分配在永久空间 | 同一个指针 |
@@ -1160,6 +1160,8 @@ GraphDraft
 这些是按排布算出来的预期，不是测量；第 7 节的第 2、3 步各自以"同一语料上的字节数与 `malloc` 次数"为验收数字。
 
 ### 4.5 缓存文件格式（草案）
+
+> 4.5–4.8 的"按模块切段、接口指纹、装载后接线"是[按模块编译与模块缓存](../module-cache/README.cn.md)里单位产出与装载的编码；编译单位、泛型实例的归属、入口不缓存与失效条件以那一页为准。
 
 **字节序**：小端。**对齐**：每个节区 8 字节对齐。**校验**：每个节区一个 64 位校验和，文件头自带一个。
 

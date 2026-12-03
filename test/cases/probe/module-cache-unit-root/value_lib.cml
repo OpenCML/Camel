@@ -1,0 +1,8 @@
+// A unit with a top-level value: the value is a node of this unit's top level, and a call from
+// another unit reads it.
+
+let k = 7
+
+export func get() => int {
+    return k + 1
+}

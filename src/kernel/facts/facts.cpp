@@ -1534,6 +1534,10 @@ class ArrangeWalk {
             }
             return termsOfOperNode(view, ref, oper, log_);
         }
+        case graph::NodeKind::Bind:
+            // A bind makes a function value out of values it reads: nothing to write, reach,
+            // fail or wait for.
+            return Arrangeable{true, true, true, true, true};
         case graph::NodeKind::Data:
         case graph::NodeKind::Port:
             // A value and a port of the body: computed from what they read, with nothing to write,
@@ -1594,8 +1598,8 @@ class ArrangeWalk {
             // file comment says why this kind declines instead of answering with it.
             return Arrangeable{};
         default:
-            // A BIND node (reserved: nothing creates one) and an EACH are here. Refusing is the
-            // safe answer for both: a node this fact says nothing about is not moved, and an each's
+            // An EACH is here. Refusing is the
+            // safe answer: a node this fact says nothing about is not moved, and an each's
             // rounds are independent in what they may *do* without being ordered against each
             // other -- that order is a promise the graph makes (the commit refuses two accesses it
             // cannot order), not one this fact may make on the graph's behalf. Answering an each
@@ -1642,7 +1646,7 @@ Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &
 }
 
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node) {
-    // A node the graph's own face does not have -- a JOIN, a place that was removed -- is
+    // A node the graph's own face does not have -- a merge, a place that was removed -- is
     // not a node this fact can be asked about: the store rejects an anchor whose node the view does
     // not contain (`checkAnchors`), because "no such node" is a caller's mistake and not a fact.
     // The answer a placement decision gets is "not freely arrangeable", which is where a node a
@@ -1660,7 +1664,7 @@ bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node) {
 namespace {
 
 /// The store that can answer about `node` of `graph`, or nullptr when none can. A node the graph's
-/// own face does not have -- a JOIN, a reference to a place that was removed -- is not one a fact
+/// own face does not have -- a merge, a reference to a place that was removed -- is not one a fact
 /// is anchored on: the store rejects such an anchor (`checkAnchors`), because "no such node" is a
 /// caller's mistake and not a fact. A graph no store was told about has no answers at all
 /// (`storeHolding`), and a reader that asked anyway would be inventing one.

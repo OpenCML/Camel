@@ -620,3 +620,25 @@ db7d934528   10-21   0.666         66.6
 - 决策者 `D-1202-226` 指出：**判据原文是「`-t 20` 绑物理核」**，老案例 `own` 在 `-t 20` 是 **4.97 倍**（差 0.6 个百分点），且那窗不是静窗 ⇒ **不能写"判据收齐"**。要求：① GC 闸门 a/b 剩下的照修，把老案例 `-t 20` 推过 5 倍；② 冻结夜静窗按 `time::timed` 口径正式量**四格**（新夹具/老案例 × 默认宽度/`-t 20`），**四格都过才算过**；③ `MemoryExhausted` 不当偶发放过。
 - ③ 的结论（车道核了报错文本）：`error[...]: Out of memory in pass 'std::prl': The block space (data blocks) is exhausted: the host refused an allocation of 47.7 MB with 3457.1 MB in use; the host has no more memory to give; the space has no limit of its own.` ⇒ 走的是 `src/kernel/core/mm/growable.cpp:100-111` 的**宿主拒绝分支**（`throwHostExhausted` 只在 `VirtualAlloc` 真失败时抛），不是限额分支（那会说 `does not fit in any of the N segment(s)`）。当时系统提交余量只剩 1.1 GB、同一台机上另一条车道的探针工作集 23.7 GB ⇒ **环境（宿主提交耗尽），不是阈值、不是碎片、不是并发预留重复计**。
 - 判据改写：`MemoryExhausted` 这条从"查缺陷"改成"**查明为环境，并给出健康窗 0/12 的正向证据**"；`-t` × `block_mb` 扫描取消（没有限额分支就扫不出并发预留）。
+
+- 2026-12-03 07:40（协调者） **确定性两步判结论（`task-692`，`D-1202-430`）**：tiles 的算术与 plan **逐字节确定**（三后端各 5 跑，前 6 行 708 字节全同、三后端互比也同），逐元素对闭式参考 **0 差**；第 7 行 `benchmark` 的差异只落在 77 个计时字段。**不开缺陷行**；唯一建议是用例整洁度（第 7 行把计时打进 stdout，会让"逐字节"用例误红）——归 `misc` 一行改动，原用例未动。宿主必须 `--devices 6`（0–5 被 VLLM 占，属环境）。
+- 2026-12-03 07:40（协调者） **prl 加速的经手人查清并重新派车（`D-1202-450`/`452`）**：历史车道 `prl-parallel`（交回枝 `lane/merge/prl-parallel-nested-subflow`）已无成员；读数现状 = P2 默认 28 线程 **5.440×** 过、`-t 20`（掩码 `0x0FFF5555`）**4.906×** 未达 5×；`prl_handoff_functional` **6/6 红**（`gave_up=1: the gate gave up on a collection`）。三件落点：① 上层起 task 粒度（`worthTask` 的 Call 分支；旧口径"递归被调不再算值得一个 task"作废）② 下层就地跑（`handoff.cpp:264-305 runForkBody`、`hosted.cpp:33-40 fastVmSafepointSlowPath` 无 poll hook 时就地收集）③ 等待不自旋（`joinFork` `handoff.cpp:313-325` 的 `yield()` 自旋；正确形状 `taskflow.h:116-118 mm::BlockingWaitScope` 写了、钩子注册在 `taskflow.cpp:1329`、**实现没跟**）。验收：`-t 20` 静窗 5 轮中位 ≥5.0×（分母同轮同引擎串行、掩码写清）、四格都过、6/6 转绿。派给 `lane-stdlib-reds`（它手上 vmap 四笔车仍第 1 位，prl 排在其后；先做零成本读活）。
+
+- 2026-12-03 07:35（协调者） **prl 三件活推进（`lane-stdlib-reds`，枝 `lane/prl-parallel-shape`）**：旧枝判"不能复用"（`lane-merge/prl-parallel-nested-subflow @ 5fbf84c3f0` 落后当尖 1434 笔、`taskflow.cpp`/`taskflow.h` 两文件同冲突，且那 3 笔的语义正是要作废的旧口径 `forkLevel`/`parentForkLevel`），从当尖新起。已落三笔：`03018ce781` 两个 profile 计数器（`forkInlineRuns`、`joinWaitNs`，`if constexpr (kProfile)` 内）、`f44f8bd3b5` ①上层起 task 粒度（`worthTask` 的 `Call` 分支加"预算未用完"，`2 * executor_.num_workers()` 与 `handoff.cpp:243` 同倍数，预算用完退回三条既有判据）、`0448f6fd77` ②下层就地跑（`ForkHandle::awaited` + `AwaitedFlag` RAII + 父线程在等时不再 offer；tree 与含 const 修正的版本相同 `398a35601a`）。
+  - 读数：profile 构建 `BUILD_EXIT=0`（增量 15 s），二进制 `afdf4a472b7c`；fast 层 `para`+`compile` `total 2706 / pass 2019 / fail 1 / skip 686`，**唯一红 = `prl.gc_stress_major`（`gave_up=1: the gate gave up on a collection`）**，`history` 早有案（`double free or corruption (out)` 一族）⇒ **新增红 0**。
+  - `prl_handoff_functional` 实为 4 条（不是 6 条）：`four_threads_shapes` / `nested_depth_three` / `gc_stress_generational` **PASS**，`gc_stress_major` **FAIL** ⇒ ①② 落地后 **3 绿 1 红**，剩下的正是 ③"等待不自旋"的目标症状，与"③ 等 `joinWaitNs` 基线再改"的顺序一致。
+  - 注：跨 commit 比二进制**一律比 `tree` sha、不比二进制 sha**——`build_stamp.cpp` 把 commit id 编进二进制，tree 相同而二进制 sha 不同是正常的。
+
+- 2026-12-03 07:45（协调者） **口径澄清（`lane-stdlib-reds` 查证）**：`prl_handoff_functional` 计划文件里是 **4 条**（`four_threads_shapes`、`nested_depth_three`、`gc_stress_generational`、`gc_stress_major`）；history 早先写的 **6/6 红是"6 次运行"不是"6 个条目"**——`gc_stress_generational` 与 `gc_stress_major` **各跑 3 次**，2×3=6 全红。`prl_stats` 的 `stats_on/off` 属另一个计划文件（`prl_stats.plan.toml`），不在该计划内。**两个数字不并存，口径钉死为"4 条 / 其中 gc_stress 两条各跑 3 次"。**
+- 2026-12-03 07:45（协调者） **③ 的判据口径（定稿，不改）**：`等待占比 = Σ_线程 joinWaitNs / (wallNs × workers)`——分子是各线程等待时间之和、分母是"墙钟 × 线程数"= 本轮可用线程时间总量，与 `busyNs` 同量纲；另附只读不判的主线程版 `主线程 joinWaitNs / wallNs`。**明确不用"等待 / (等待+计算)"**（该分母排掉池内等待、会抬高占比）。5 轮取中位，两组（默认 28 线程；`-t 20` + `0x0FFF5555`）各写清。`< 5%` ⇒ ③ 只做 `done.wait(0)` + `mm::BlockingWaitScope`（去掉手动 `region->leave()/enter()`）；`≥ 5%` ⇒ 再加"等待期间扫 `handles_` 认领并跑"。
+- 2026-12-03 07:45（协调者） **二进制比对口径**：跨 commit **只比 `tree` sha**（`build_stamp.cpp` 把 commit id 编进二进制，tree 相同而二进制 sha 不同属正常）；库位置写"随可执行文件收在 `out/latest/bin/` 旁、从那里加载"，不再取库 sha。
+
+## 08:07 prl 验收第一窗：两组都未达（A 4.949×、B 4.548×），跑器中位算法记一笔缺陷
+
+- **口径**（`D-1202-454`/`D-1202-480`，一字不动）：A 组 `std::prl` 默认 28 线程、无掩码，分母**同轮** `std::fvm -t 1`；B 组 `-t 20` + 掩码 `0x0fff5555`，分母同掩码；**5 轮中位、预热 1 轮不计**；判 A 组 ≥ 5.0×，B 组照报。
+- **读数**（窗口 08:00:48–08:06:42，二进制 `8ccce729` / sha256 `E37859D0F830A2F3`）：
+  - A：预热 `4.842`；五轮 `4.725 / 4.949 / 4.813 / 5.14 / 5.21` ⇒ **中位 4.949×**（NOT MET）。
+  - B：预热 `4.255`；五轮 `4.681 / 4.553 / 4.543 / 4.744 / 4.174` ⇒ **中位 4.548×**（NOT MET，照报不判）。
+  - 分母 8.5–9.25 s 稳定、分子 1.67–2.18 s 波动；**后两轮明显更快**（热机成分），**多个核只跑到 10–50%**（28 线程 / 20 物理核 = 每核 1.4 线程）。
+- **跑器缺陷**（决策者 `D-1202-482` 点名）：`RESULT A-default: n=6 median=4.896x` **把预热轮算进了中位**。改法：只取正式轮、打印 `n=5 (warmup excluded)` 与被排除的预热值。**改的是统计，不是判定口径。**
+- **下一步**：`task-697`（`lane-stdlib-reds`）用枝上 `joinWaitNs`（`03018ce781`，`if constexpr (kProfile)`）出每轮**等待占比** `Σ joinWaitNs / (wallNs × workers)`：**≥5%** ⇒ 只做 `done.wait(0)` + `mm::BlockingWaitScope`（去掉手动 `region->leave()/enter()`）；**<5%** ⇒ 走并行效率/亲和性（不改语义）。改完同窗重测，报每轮与中位。

@@ -461,8 +461,8 @@ namespace {
 ///
 /// The right side of `x * w => (dx, dw) => mul_tangent(x, w, dx, dw)` is a graph that builds the
 /// closure `(dx, dw) => mul_tangent(x, w, dx, dw)` over the values the left side bound: its exit is
-/// a FILL of the `FunctionClosure` kind, whose static input names the graph the closure runs, and
-/// whose `with` inputs are the captured values, in slot order. That inner graph is the body a call
+/// a BIND, which names the graph the closure runs, and whose inputs are the captured values, in
+/// slot order. That inner graph is the body a call
 /// of the closure would run, and its two port lists say what the call would pass:
 ///
 ///   `normPorts`    the parameters -- the tangents, `dx, dw`;
@@ -495,40 +495,25 @@ bool findRuleRightSide(
         return false;
     }
     // A right side answers a *function of the tangents*, and there are two shapes of that answer.
-    // One captures the operands: a FILL of the FunctionClosure kind, whose static input names the
-    // graph the closure runs and whose with inputs are the captured values. One captures nothing --
+    // One captures the operands: a BIND, which names the graph the closure runs and whose inputs
+    // are the captured values. One captures nothing --
     // a rule whose answer is a function of the tangent alone -- and then there is nothing to carry
     // with the value, so the builder hands over the function value itself (`builder_calls.cpp`:
     // "if (hasClosure)"), a Data node over a static function slot. Same graph, no wrapper.
     gc_node_ref_t functionNode = rt::kInvalidNodeRef;
-    if (nodeOperatorOf(*rhs, exitRef) == NodeOperator::Fill) {
-        const auto fillBody = fillPayloadOf(*rhs, exitRef);
-        if (!fillBody || fillBody->fillKind != rt::GCFillKind::FunctionClosure) {
-            why = std::string("the rule's right side ends in a fill of kind ") +
-                  (!fillBody ? std::string("?")
-                             : std::to_string(static_cast<int>(fillBody->fillKind))) +
-                  ", not a function of the tangents";
+    if (const auto bound = bindOf(*rhs, exitRef)) {
+        found.body = instance.program->graph(bound->target);
+        if (found.body == nullptr) {
+            why = "the rule's right side names no graph for the function it answers with";
             return false;
         }
-        for (gc_node_ref_t input : rhs->normInputsOf(exitRef)) {
-            const rt::GCNode *node = rhs->node(input);
-            if (node != nullptr && node->kind == rt::GCNodeKind::Data && node->dataIndex < 0) {
-                functionNode = input;
-                break;
-            }
-        }
-        for (gc_node_ref_t capture : rhs->withInputsOf(exitRef)) {
-            found.captures.push_back(capture);
-        }
+        found.captures = bound->captures;
+        return true;
     } else if (exit->kind == rt::GCNodeKind::Data && exit->dataIndex < 0) {
         functionNode = exitRef;
     } else {
         why = std::string("the rule's right side ends in a node of kind ") +
               std::to_string(static_cast<int>(exit->kind)) + ", not a function of the tangents";
-        return false;
-    }
-    if (functionNode == rt::kInvalidNodeRef) {
-        why = "the rule's right side names no graph for the function it answers with";
         return false;
     }
     // The graph the answer runs is the static function value the Data node holds.
@@ -862,7 +847,7 @@ gc_node_ref_t expandRuleRightSide(
         bool grew = true;
         while (grew) {
             grew = false;
-            // The places the view does not have -- a BRCH's JOIN, a draft's placeholder, a
+            // The places the view does not have -- a BRCH's merge, a draft's placeholder, a
             // tombstone -- are not operators, carry no type and name no operator record, so
             // `isCollapsibleProduct` answers false for every one of them and no pass of this fixed
             // point could mark one. So the walk reads the nodes of the view, and the set it can
@@ -1078,26 +1063,17 @@ gc_node_ref_t expandRuleRightSide(
 
     auto &draft = transaction.edit();
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> copied;
-    // A branch's Join is made before the copy walks it, and its head is wired after: an arm yields
-    // a value, the Join is where that value lands, and the Brch that chooses the arm is wired to
+    // A branch is begun before the copy walks it and closed after its arms are copied: an arm
+    // yields a value, the branch's value is the value of the arm taken, and the branch is wired to
     // the condition -- a value of the region the branch stands in, which the walk may not have
-    // reached when it meets the Brch. That is the one shape `beginBranch(draft, existingJoin)` is
-    // for (`camel/runtime/branch_draft.h`): the Join is a node the walk copies, and a consumer of
-    // it may be reached before the Brch, so the branch has to begin with the Join already made. The
-    // close still checks the type, the condition and the arm count.
+    // reached when it meets the Brch. A consumer of the branch's value may be reached before its
+    // arms are, so the node exists from the start. The close checks the type, the condition and
+    // the arm count.
     std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>>
         branchOfBrch;
     for (gc_node_ref_t ref = 0; ref < body->nodeCount(); ++ref) {
         const rt::GCNode *brch = body->node(ref);
         if (brch == nullptr || brch->kind != rt::GCNodeKind::Brch) {
-            continue;
-        }
-        const gc_node_ref_t joinRef = body->view().branchValueOf(ref);
-        if (joinRef == rt::kInvalidNodeRef) {
-            continue;
-        }
-        const rt::GCNode *join = body->node(joinRef);
-        if (join == nullptr) {
             continue;
         }
         if (!branchOfBrch.contains(ref)) {
@@ -1212,6 +1188,49 @@ gc_node_ref_t expandRuleRightSide(
                     return rt::kInvalidNodeRef;
                 }
                 copied[ref] = at->second;
+                continue;
+            }
+            if (node->kind == rt::GCNodeKind::Brch) {
+                // A branch on the rule's right side. The choice of arm is not a value a derivative
+                // flows through -- a branch chooses between two computations of the answer, and the
+                // answer is what the copy carries -- so the branch is copied as it stands: the same
+                // condition, one region per arm, and each arm's own value carried into it. The
+                // condition is the branch's one ordinary input before the arms' values; it is a
+                // value of the region the branch stands in, so it is copied before the branch and
+                // read, never rewritten. The arms' values are written at the close, once each arm
+                // has been copied.
+                const auto branchAt = branchOfBrch.find(ref);
+                if (branchAt == branchOfBrch.end()) {
+                    why = "the rule's right side has a branch the transform cannot begin";
+                    discardBranches();
+                    return rt::kInvalidNodeRef;
+                }
+                const auto conditionInputs = body->normInputsOf(ref);
+                if (conditionInputs.empty()) {
+                    why = "the rule's right side has a branch that names no condition";
+                    discardBranches();
+                    return rt::kInvalidNodeRef;
+                }
+                const auto condition = copied.find(conditionInputs.front());
+                if (condition == copied.end()) {
+                    // Not an exit: the branch is still open and the walk comes back to it.
+                    blocked = true;
+                    continue;
+                }
+                copied[ref] = branchAt->second.brch();
+                // Each arm is a region of the body, taken from the branch's own record of them: the
+                // region this Brch owns whose index is the arm's number. The region is made here
+                // and the arm's nodes are written into it where the walk meets them.
+                for (uint32_t arm = 0; arm < body->view().armResultsOf(ref).size(); ++arm) {
+                    const uint32_t srcArm = armRegionOfBody(ref, arm);
+                    if (srcArm == 0) {
+                        why = "the rule's right side has a branch whose arm " +
+                              std::to_string(arm + 1) + " is no region of the rule";
+                        discardBranches();
+                        return rt::kInvalidNodeRef;
+                    }
+                    dstRegionOf[srcArm] = branchAt->second.addArm(0);
+                }
                 continue;
             }
             std::vector<gc_node_ref_t> inputs;
@@ -1405,99 +1424,6 @@ gc_node_ref_t expandRuleRightSide(
                 copied[ref] = made;
                 break;
             }
-            case NodeCase::Brch: {
-                // A branch on the rule's right side. The choice of arm is not a value a derivative
-                // flows through -- a branch chooses between two computations of the answer, and the
-                // answer is what the copy carries -- so the branch is copied as it stands: the same
-                // condition, one region per arm, and each arm's own value carried into it. The
-                // condition is the branch's one ordinary input; it is a value of the region the
-                // branch stands in, so it is copied before the branch and read, never rewritten.
-                const auto branchAt = branchOfBrch.find(ref);
-                if (branchAt == branchOfBrch.end()) {
-                    why = "the rule's right side has a branch with no join";
-                    discardBranches();
-                    return rt::kInvalidNodeRef;
-                }
-                const auto conditionInputs = body->normInputsOf(ref);
-                if (conditionInputs.size() != 1) {
-                    why = "the rule's right side has a branch that names no single condition";
-                    discardBranches();
-                    return rt::kInvalidNodeRef;
-                }
-                const auto condition = copied.find(conditionInputs.front());
-                if (condition == copied.end()) {
-                    // Not an exit: the branch is still open and the walk comes back to it.
-                    blocked = true;
-                    continue;
-                }
-                const gc_node_ref_t madeBrch = branchAt->second.brch();
-                copied[ref] = madeBrch;
-                // Each arm is a region of the body, taken from the branch's own record of them: the
-                // region this Brch owns whose index is the arm's number. The region is made here
-                // and the arm's nodes are written into it where the walk meets them.
-                for (uint32_t arm = 0; arm < body->view().armResultsOf(ref).size(); ++arm) {
-                    const uint32_t srcArm = armRegionOfBody(ref, arm);
-                    if (srcArm == 0) {
-                        why = "the rule's right side has a branch whose arm " +
-                              std::to_string(arm + 1) + " is no region of the rule";
-                        discardBranches();
-                        return rt::kInvalidNodeRef;
-                    }
-                    dstRegionOf[srcArm] = branchAt->second.addArm(0);
-                }
-                break;
-            }
-            case NodeCase::Join: {
-                // The Join the branch answers with: its arms' results are its inputs, one per arm,
-                // in arm order, and it names the Brch. Its head was made before the walk; here it
-                // is wired once every arm has a value to hand it.
-                const gc_node_ref_t joinBrch = body->view().branchOf(ref);
-                const auto joinArmResults    = body->view().armResultsOf(ref);
-                if (joinBrch == rt::kInvalidNodeRef ||
-                    branchOfBrch.find(joinBrch) == branchOfBrch.end()) {
-                    why = "the rule's right side has a join with no branch";
-                    discardBranches();
-                    return rt::kInvalidNodeRef;
-                }
-                const auto brchAt = copied.find(joinBrch);
-                if (brchAt == copied.end()) {
-                    blocked = true;
-                    continue;
-                }
-                std::vector<gc_node_ref_t> armResults;
-                bool armMissing = false;
-                for (uint32_t arm = 0; arm < joinArmResults.size(); ++arm) {
-                    const uint32_t srcArm      = armRegionOfBody(joinBrch, arm);
-                    const rt::GCRegion *region = srcArm == 0 ? nullptr : body->region(srcArm);
-                    const auto result =
-                        region == nullptr ? copied.end() : copied.find(region->result);
-                    if (result == copied.end()) {
-                        armMissing = true;
-                        break;
-                    }
-                    armResults.push_back(result->second);
-                }
-                if (armMissing) {
-                    blocked = true;
-                    continue;
-                }
-                auto branchAt = branchOfBrch.find(joinBrch);
-                for (uint32_t arm = 0; arm < joinArmResults.size(); ++arm) {
-                    const uint32_t srcArm = armRegionOfBody(joinBrch, arm);
-                    const uint32_t dstArm = srcArm == 0 ? 0 : dstRegionOf[srcArm];
-                    GUARD(
-                        dstArm != 0,
-                        "the rule's right side has a branch whose arm has no region to close.");
-                    branchAt->second.setArmResult(dstArm, armResults[arm]);
-                }
-                // The condition of the copy: the same value the Brch case read, already copied --
-                // the branch's close is where it is wired, with the type and the arm count.
-                const auto conditionInputs = body->normInputsOf(joinBrch);
-                const auto condition       = copied.find(conditionInputs.front());
-                copied[ref] =
-                    branchAt->second.finishBranch(body->node(ref)->dataType(), condition->second);
-                break;
-            }
             default:
                 discardBranches();
                 why = std::string(
@@ -1510,6 +1436,37 @@ gc_node_ref_t expandRuleRightSide(
                 return rt::kInvalidNodeRef;
             }
         } // the pass over the body's nodes
+        // A branch whose arms have all been copied is closed: the arms' values are written into it
+        // with the type, the condition and the arm count.
+        for (auto &[brchRef, handle] : branchOfBrch) {
+            if (handle.state() != rt::BranchState::Open || copied.find(brchRef) == copied.end()) {
+                continue;
+            }
+            const size_t armCount = body->view().armResultsOf(brchRef).size();
+            std::vector<gc_node_ref_t> armResults;
+            for (uint32_t arm = 0; arm < armCount; ++arm) {
+                const uint32_t srcArm      = armRegionOfBody(brchRef, arm);
+                const rt::GCRegion *region = srcArm == 0 ? nullptr : body->region(srcArm);
+                const auto result = region == nullptr ? copied.end() : copied.find(region->result);
+                if (result == copied.end()) {
+                    break;
+                }
+                armResults.push_back(result->second);
+            }
+            if (armResults.size() != armCount) {
+                continue;
+            }
+            for (uint32_t arm = 0; arm < armCount; ++arm) {
+                const uint32_t srcArm = armRegionOfBody(brchRef, arm);
+                const uint32_t dstArm = dstRegionOf[srcArm];
+                GUARD(
+                    dstArm != 0,
+                    "the rule's right side has a branch whose arm has no region to close.");
+                handle.setArmResult(dstArm, armResults[arm]);
+            }
+            const auto condition = copied.find(body->normInputsOf(brchRef).front());
+            handle.finishBranch(body->node(brchRef)->dataType(), condition->second);
+        }
         progress = copied.size() > before;
         if (!progress && blocked) {
             // A whole pass copied nothing and something was waiting for a node it never got: the
@@ -1546,12 +1503,13 @@ gc_node_ref_t expandRuleRightSide(
         discardBranches();
         return rt::kInvalidNodeRef;
     }
-    // Every branch the walk met must have been closed where its body's Join was copied: a handle
-    // still open here means the walk finished without reaching that Join, and half a pair is not a
-    // branch. It is given up, and the transform refuses instead of handing the half pair on.
+    // Every branch the walk met must have been closed once its arms were copied: a handle still
+    // open here means the walk finished without reaching the end of an arm, and a branch without
+    // its arms is not a branch. It is given up, and the transform refuses instead of handing it
+    // on.
     for (auto &entry : branchOfBrch) {
         if (entry.second.state() == rt::BranchState::Open) {
-            why = "the rule's right side has a branch whose join the transform cannot read";
+            why = "the rule's right side has a branch whose arms the transform cannot read";
             discardBranches();
             return rt::kInvalidNodeRef;
         }

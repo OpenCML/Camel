@@ -1,6 +1,6 @@
 /**
  * A `var` written in the arm a branch takes, read after the branch: it is built as a value (no
- * cell, no `:var/new`), and the join is where the value comes from. The write is inside a region,
+ * node of its own), and the join is where the value comes from. The write is inside a region,
  * and the value leaves that region through the branch's join (design principles 3.5).
  */
 func main() {

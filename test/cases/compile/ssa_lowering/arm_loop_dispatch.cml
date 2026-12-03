@@ -1,0 +1,28 @@
+/**
+ * A dispatch on a `var` inside a loop: each round reads `pc` in a branch whose else arm holds
+ * another branch on the same name, and the arms move `pc` on. A binding an arm makes is only that
+ * arm's, so the inner test reads the value the round entered with and not the value the first arm
+ * wrote; the join hands the new `pc` to the next round. The answer is the one the default lowering
+ * gives, `zero one end end 2`.
+ */
+func f(n: int) sync {
+    var pc = 0;
+    loop i = 0 while i < n do {
+        if pc == 0 then {
+            pc = 1;
+            println('zero');
+        } else {
+            if pc == 1 then {
+                pc = 2;
+                println('one');
+            } else {
+                println('end');
+            };
+        };
+        i + 1
+    }
+    return pc
+}
+func main() sync {
+    println(f(4))
+}

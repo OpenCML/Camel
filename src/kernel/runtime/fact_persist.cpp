@@ -120,31 +120,11 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             h.u64(body->unordered);
             break;
         }
-        case GCNodeKind::Accs: {
-            const auto *body = graph.nodeBodyAs<GCAccsBody>(ref);
-            h.u64(static_cast<uint64_t>(body->accsKind));
-            if (body->accsKind == GCAccsKind::StructKey) {
-                h.str(body->key()); // a symbol id is process-local; its text is not
-            } else {
-                h.u64(body->value);
-            }
+        case GCNodeKind::Bind:
+            h.u64(graph.withInputsOf(ref).size());
             break;
-        }
-        case GCNodeKind::Fill: {
-            const auto *body = graph.nodeBodyAs<GCFillBody>(ref);
-            h.u64(static_cast<uint64_t>(body->fillKind));
-            for (gc_slot_idx_t slot : body->slots()) {
-                h.u64(static_cast<uint64_t>(static_cast<int64_t>(slot)));
-            }
-            break;
-        }
         case GCNodeKind::Brch:
-            h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->join);
             h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
-            break;
-        case GCNodeKind::Join:
-            h.u64(graph.nodeBodyAs<GCJoinBody>(ref)->brch);
-            h.u64(graph.nodeBodyAs<GCJoinBody>(ref)->armCount);
             break;
         case GCNodeKind::Call:
             h.u64(static_cast<uint64_t>(graph.nodeBodyAs<GCCallBody>(ref)->callKind));

@@ -18,6 +18,8 @@
  */
 
 #include "camel/core/derivative.h"
+#include "camel/core/forward.h"
+#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/region_roots.h"
 #include "transpose/walk.h"
 
@@ -223,7 +225,7 @@ primitiveOf(WalkContext &ctx, Type *type, const char *uri, std::vector<gc_node_r
 }
 
 /// One member of an aggregate cotangent, as a node of the new graph: the place `place` of a value
-/// whose type is `aggregateType`. A struct's place is named (an `Accs` of `GCAccsKind::StructKey`),
+/// whose type is `aggregateType`. A struct's place is named (an `Accs` of `MemberKind::StructKey`),
 /// a tuple's is numbered (`TupleIndex`) -- the two forms the builder writes for `q.0` and `qq.a`,
 /// so a member read here is read exactly as a program reads it.
 gc_node_ref_t memberOf(WalkContext &ctx, gc_node_ref_t value, Type *aggregateType, size_t place) {
@@ -237,9 +239,9 @@ gc_node_ref_t memberOf(WalkContext &ctx, gc_node_ref_t value, Type *aggregateTyp
         if (structure == nullptr || place >= structure->size()) {
             return rt::kInvalidNodeRef;
         }
-        member = ctx.draft->addAccsNode(memberType, structure->fieldName(place));
+        member = ctx.draft->addMemberReadNode(memberType, structure->fieldName(place));
     } else {
-        member = ctx.draft->addAccsNode(memberType, static_cast<uint32_t>(place));
+        member = ctx.draft->addMemberReadNode(memberType, static_cast<uint32_t>(place));
     }
     ctx.draft->setNormInputs(member, std::span<const gc_node_ref_t>(&value, 1));
     return member;
@@ -264,16 +266,7 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
     const gc_node_ref_t source = ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(empty),
         aggregateType);
-    std::vector<size_t> slots;
-    for (size_t i = 0; i < parts.size(); ++i) {
-        slots.push_back(i);
-    }
-    const gc_node_ref_t filled = ctx.draft->addFillNode(
-        aggregateType,
-        rt::makeFillPayload(structure ? rt::GCFillKind::Struct : rt::GCFillKind::Tuple, slots));
-    ctx.draft->setNormInputs(filled, std::span<const gc_node_ref_t>(&source, 1));
-    ctx.draft->setWithInputs(filled, std::span<const gc_node_ref_t>(parts));
-    return filled;
+    return ctx.draft->addConstruction(aggregateType, source, std::span<const gc_node_ref_t>(parts));
 }
 
 gc_node_ref_t
@@ -385,14 +378,8 @@ std::pair<gc_node_ref_t, Type *> tupleOfValues(
     const gc_node_ref_t source = ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyTuple),
         tupleType);
-    std::vector<size_t> slots;
-    for (size_t i = 0; i < parts.size(); ++i) {
-        slots.push_back(i);
-    }
     const gc_node_ref_t tuple =
-        ctx.draft->addFillNode(tupleType, rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
-    ctx.draft->setNormInputs(tuple, std::span<const gc_node_ref_t>(&source, 1));
-    ctx.draft->setWithInputs(tuple, std::span<const gc_node_ref_t>(parts));
+        ctx.draft->addConstruction(tupleType, source, std::span<const gc_node_ref_t>(parts));
     return std::pair<gc_node_ref_t, Type *>{tuple, tupleType};
 }
 
@@ -764,7 +751,7 @@ gc_node_ref_t ruleCotangentOf(
 }
 
 std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const MemberRead &read) {
-    if (read.kind != rt::GCAccsKind::StructKey) {
+    if (read.kind != rt::MemberKind::StructKey) {
         return read.place;
     }
     const camel::runtime::GCNode *const namedHolder = ctx.function->node(read.value);
@@ -847,12 +834,12 @@ gc_node_ref_t memberJoinOf(
     const auto memberOfWitness = [&](size_t i, Type *memberType, gc_node_ref_t witness) {
         const gc_node_ref_t memberValue =
             joinPrimal->code() == camel::core::type::TypeCode::Struct
-                ? ctx.draft->addAccsNode(
+                ? ctx.draft->addMemberReadNode(
                       memberType,
                       std::string(
                           tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(joinPrimal))
                               ->fieldName(i)))
-                : ctx.draft->addAccsNode(memberType, static_cast<uint32_t>(i));
+                : ctx.draft->addMemberReadNode(memberType, static_cast<uint32_t>(i));
         ctx.draft->setNormInputs(memberValue, std::span<const gc_node_ref_t>(&witness, 1));
         return memberValue;
     };
@@ -925,9 +912,12 @@ gc_node_ref_t memberJoinOf(
             // The shape of an unread member is the shape of that member of the model's forward
             // value (the same witness a discrete member's zero is made from), not of the model as a
             // whole.
-            const gc_node_ref_t modelValue = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
-                                                 ? (*ctx.forwardOf)[ref]
-                                                 : rt::kInvalidNodeRef;
+            gc_node_ref_t modelValue = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
+                                           ? (*ctx.forwardOf)[ref]
+                                           : rt::kInvalidNodeRef;
+            if (modelValue == rt::kInvalidNodeRef && ctx.forwardValue) {
+                modelValue = ctx.forwardValue(ref);
+            }
             part                           = zeroOfSpaceOf(
                 *ctx.draft,
                 memberSpace.space,
@@ -1054,7 +1044,7 @@ void deliverCotangent(
     // slot's number. Nothing inside the arm stands for it, so dropping it here would be a claim
     // about the value rather than a rule about the cotangent.
     if (const camel::runtime::GCNode *targetNode = ctx.function->node(target);
-        targetNode != nullptr && nodeOperatorOf(*ctx.function, target) == NodeOperator::Accs) {
+        targetNode != nullptr && nodeOperatorOf(*ctx.function, target) == NodeOperator::Access) {
         const std::optional<MemberRead> read = memberReadOf(*ctx.function, target);
         const bool onAResidualPort =
             read.has_value() && std::any_of(stops.begin(), stops.end(), [&](gc_node_ref_t stopRef) {
@@ -1107,7 +1097,7 @@ gc_node_ref_t componentReadOf(
     if (componentType == nullptr) {
         return rt::kInvalidNodeRef;
     }
-    const gc_node_ref_t part = ctx.draft->addAccsNode(componentType, index);
+    const gc_node_ref_t part = ctx.draft->addMemberReadNode(componentType, index);
     ctx.draft->setNormInputs(part, std::span<const gc_node_ref_t>(&loopNode, 1));
     return part;
 }
@@ -1119,7 +1109,8 @@ gc_node_ref_t componentReadOf(
 std::string describeNodeValue(const WalkContext &ctx, gc_node_ref_t value) {
     const camel::runtime::GCNode *node = ctx.function->node(value);
     return std::to_string(value) + ':' +
-           std::to_string(node != nullptr ? static_cast<int>(node->kind) : -1);
+           (node != nullptr ? std::string(camel::runtime::nodeKindName(node->kind))
+                            : std::string("-"));
 }
 
 void noteUnforwardedCause(
@@ -1153,6 +1144,69 @@ std::optional<size_t> unstatedParameterOfAnyInput(
                 portParameter,
                 paramCount,
                 ctx.book.nodeCount);
+            unstated.has_value()) {
+            return unstated;
+        }
+    }
+    return std::nullopt;
+}
+
+bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount) {
+    const auto laws = camel::core::transposeRulesOf(std::string(uri), operandCount);
+    if (laws.empty()) {
+        return false;
+    }
+    for (const auto &match : laws) {
+        if (match.status != camel::core::RuleLookup::Found ||
+            !match.rule.parameterTypes.has_value()) {
+            return false;
+        }
+        // The names the left side binds: its head first (`index_into,xs,i`), then the operands and
+        // any
+        // `<>` value (`append,value,xs`). A law's parameter the left side does not bind is a port
+        // the walk fills, and the walk fills one kind -- the extents.
+        const std::string &written = match.rule.variables;
+        const size_t listed =
+            written.empty()
+                ? 0
+                : static_cast<size_t>(std::count(written.begin(), written.end(), ',')) + 1;
+        const size_t boundCount = match.rule.head.empty() || listed == 0 ? listed : listed - 1;
+        if (match.rule.parameterTypes->size() != boundCount + 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<size_t> unstatedParameterForExtentsLaw(
+    const WalkContext &ctx, std::string_view uri, std::span<const gc_node_ref_t> operands,
+    const std::vector<size_t> &portParameter) {
+    if (!lawsTakeStatedExtents(uri, operands.size())) {
+        return std::nullopt;
+    }
+    bool open = false;
+    for (const gc_node_ref_t operand : operands) {
+        const camel::runtime::GCNode *const node = ctx.function->node(operand);
+        const Type *const type                   = node != nullptr ? node->dataType() : nullptr;
+        if (camel::core::type::statedExtentsOf(type).has_value()) {
+            return std::nullopt;
+        }
+        open = open || (type != nullptr && type->code() == camel::core::type::TypeCode::Array);
+    }
+    if (!open) {
+        return std::nullopt;
+    }
+    // The walk-back is asked of the function's own node count: the step may be one of a loop
+    // body's, met before the walk's bookkeeping holds the count.
+    const camel::graph::FrozenGraphAdapter face(*ctx.function);
+    const size_t paramCount = face.funcType() != nullptr ? face.funcType()->normTypesCount() : 0;
+    for (const gc_node_ref_t operand : operands) {
+        if (const auto unstated = camel::transforms::unstatedParameterBehind(
+                &face,
+                operand,
+                portParameter,
+                paramCount,
+                ctx.function->nodeCount());
             unstated.has_value()) {
             return unstated;
         }

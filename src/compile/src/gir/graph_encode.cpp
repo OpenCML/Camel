@@ -68,16 +68,12 @@ using camel::core::type::Type;
 using camel::core::type::TypeCode;
 using camel::runtime::createGraphDebugRecord;
 using camel::runtime::describeDraftNativePayload;
-using camel::runtime::DraftBrchPayload;
 using camel::runtime::emitDraftNativePayload;
-using camel::runtime::GCAccsBody;
 using camel::runtime::GCBrchBody;
 using camel::runtime::GCCallBody;
-using camel::runtime::GCFillBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCGraphBuildAccess;
 using camel::runtime::GCGraphPayloadShape;
-using camel::runtime::GCJoinBody;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::validateRuntimeGraphPayload;
@@ -100,23 +96,6 @@ bool shouldTraverseStaticSlotType(Type *type) {
         return false;
     }
     return true;
-}
-
-camel::runtime::GCFillKind classifyFillKind(Type *type) {
-    GUARD(type != nullptr, "FILL node requires a target type.");
-    switch (type->code()) {
-    case TypeCode::Tuple:
-        return camel::runtime::GCFillKind::Tuple;
-    case TypeCode::Array:
-        return camel::runtime::GCFillKind::Array;
-    case TypeCode::Struct:
-        return camel::runtime::GCFillKind::Struct;
-    case TypeCode::Function:
-        return camel::runtime::GCFillKind::FunctionClosure;
-    default:
-        throw std::runtime_error(std::format("Unsupported FILL type '{}'.", type->toString()));
-        return camel::runtime::GCFillKind::Tuple;
-    }
 }
 
 /// A graph a compile graph's static area names has to be a graph of the program it is encoded in,
@@ -530,7 +509,7 @@ class EncodeSession {
         for (draft_node_ref_t sourceId : prepared.liveNodes) {
             const auto *header = prepared.source->view().header(sourceId);
             GUARD(header != nullptr, "Live source draft node cannot have a null header.");
-            if (header->kind == GCNodeKind::Func) {
+            if (header->kind == GCNodeKind::Func || header->kind == GCNodeKind::Bind) {
                 prepared.source->edit().setCalleeGraph(
                     sourceId,
                     resolvePreparedGraph(prepared.source->funcTarget(sourceId))->runtimeId);
@@ -683,35 +662,36 @@ class EncodeSession {
             const auto *header = source->view().header(nodeId);
             GUARD(header != nullptr, "A live draft node of the graph being built has a header.");
             const auto payload = source->view().payloadOf(nodeId);
-            if (header->kind == GCNodeKind::Func) {
+            if (header->kind == GCNodeKind::Func || header->kind == GCNodeKind::Bind) {
                 if (!camel::runtime::isValid(source->view().calleeIdOf(nodeId))) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared FUNC node {} in graph '{}' carries a null callee "
+                            "Prepared FUNC or BIND node {} in graph '{}' carries a null callee "
                             "placeholder.",
                             nodeId,
                             source->name()));
                 }
             }
-            if (header->kind == GCNodeKind::Join) {
-                if (payload.size_bytes() < sizeof(GCJoinBody)) {
+            if (header->kind == GCNodeKind::Brch) {
+                if (payload.size_bytes() < sizeof(GCBrchBody)) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared JOIN node {} in graph '{}' has truncated payload ({} bytes).",
+                            "Prepared BRCH node {} in graph '{}' has truncated payload ({} bytes).",
                             nodeId,
                             source->name(),
                             payload.size_bytes()));
                 }
-                const auto *body = reinterpret_cast<const GCJoinBody *>(payload.data());
-                if (body->armCount != source->view().withInputsOf(nodeId).size()) {
+                const auto *body = reinterpret_cast<const GCBrchBody *>(payload.data());
+                // The selector, then one value per arm.
+                if (source->view().normInputsOf(nodeId).size() != 1u + body->armCount) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared JOIN node {} in graph '{}' has mismatched arm count: "
-                            "body={}, inputs={}.",
+                            "Prepared BRCH node {} in graph '{}' has mismatched arm count: "
+                            "body={}, normal inputs={}.",
                             nodeId,
                             source->name(),
                             body->armCount,
-                            source->view().withInputsOf(nodeId).size()));
+                            source->view().normInputsOf(nodeId).size()));
                 }
             }
         }

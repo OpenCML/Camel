@@ -39,13 +39,13 @@ point, not by program.
 
 [[tests]]
 name = "operator_records.branch_graph"
-desc = "A branch graph, where almost everything is already flipped: 11 OPER nodes over 4 graphs, 10 of which name an operator. The one that does not is a **member read** -- one ordinary operand and one `with` argument is the shape `:op/access` declares -- built with **no origin at all**, so the run says what it is and not who built it. Its single unnamed node is the reason the two-step reading still exists on this program; `answered` reaching 11 is what deletes it."
+desc = "A branch graph: 11 OPER nodes over 4 graphs, every one of which names an operator -- the member read included, which carries one ordinary operand and one `with` argument, the shape `:op/access` declares."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=11 answered=10 missing=1 graphs=4 ok=1", "[OO] built-by none=1"]
+expect_output_contains = ["[OO] oper=11 answered=11 missing=0 graphs=4 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -63,13 +63,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.constructions"
-desc = "Constructions (`comprehensions.cml`): 28 OPER nodes over 9 graphs, 25 answered. The three that are not are **static-expansion** constructions -- a comprehension's struct and a tuple, not the builder's ordinary `fillNodeOf` path -- each with one ordinary operand and two `with` arguments, the shape a `fill` call carries. This entry is why the origin matters: the three constructions the first survey counted as \"the builder's fill\" are here built by a path the builder's construction sites do not name."
+desc = "Constructions (`comprehensions.cml`): 28 OPER nodes over 9 graphs, every one of which names an operator -- the static-expansion constructions (a comprehension's struct and a tuple) included, each a call of `:op/fill` with one template and its values."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehensions.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=28 answered=25 missing=3 graphs=9 ok=1", "[OO] built-by gir.static.comprehension.fill=2 gir.static.tuple.fill=1"]
+expect_output_contains = ["[OO] oper=28 answered=28 missing=0 graphs=9 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

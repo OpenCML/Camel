@@ -84,10 +84,10 @@ Field memberIndex(const rt::GCGraph &graph, const transforms::MemberRead &read) 
     auto *type       = node ? node->dataType() : nullptr;
     if (!type)
         return std::nullopt;
-    if (read.kind == rt::GCAccsKind::TupleIndex && type->code() == ty::TypeCode::Tuple &&
+    if (read.kind == rt::MemberKind::TupleIndex && type->code() == ty::TypeCode::Tuple &&
         read.place < static_cast<ty::TupleType *>(type)->size())
         return read.place;
-    if (read.kind == rt::GCAccsKind::StructKey && type->code() == ty::TypeCode::Struct)
+    if (read.kind == rt::MemberKind::StructKey && type->code() == ty::TypeCode::Struct)
         return static_cast<ty::StructType *>(type)->findField(read.key);
     return std::nullopt;
 }
@@ -176,7 +176,7 @@ Node Analysis::hostCaptureFor(const BlockObservation &observation) {
     const auto &graph  = *observation.graph;
     const Node closure = observation.value, reader = observation.reader;
     if (reader == rt::kInvalidNodeRef || graph.node(reader)->kind != Kind::Oper ||
-        graph.node(closure)->kind != Kind::Fill ||
+        graph.node(closure)->kind != Kind::Bind ||
         graph.nodeRegion(closure) != graph.nodeRegion(reader) || closure == graph.outputNodeRef() ||
         closure == graph.exitNodeRef() || closure == graph.returnNodeRef())
         return rt::kInvalidNodeRef;
@@ -195,33 +195,23 @@ Node Analysis::hostCaptureFor(const BlockObservation &observation) {
         !uses.ctrl(closure).empty() || !uses.sync(closure).empty() || !uses.order(closure).empty())
         return rt::kInvalidNodeRef;
 
-    auto fill       = transforms::fillPayloadOf(graph, closure);
-    const auto base = graph.normInputsOf(closure);
-    if (!fill || fill->fillKind != rt::GCFillKind::FunctionClosure || base.size() != 1 ||
-        graph.node(base.front())->kind != Kind::Data || !graph.waitInputsOf(closure).empty() ||
-        !graph.orderPredsOf(closure).empty())
+    auto bind = rt::bindOf(graph, closure);
+    if (!bind || !graph.waitInputsOf(closure).empty() || !graph.orderPredsOf(closure).empty())
         return rt::kInvalidNodeRef;
-    const auto *callee    = program_.graph(graph.staticFunctionGraphOf(base.front()).graph);
+    const auto *callee = program_.graph(bind->target);
     const auto &functions = at({&graph, closure}).functions;
     if (!callee || !facts_.contains(callee) || functions.size() != 1 ||
         !functions.begin()->first.empty() || functions.begin()->second != callee ||
-        fill->slots.size() != callee->closureNodes().size() ||
-        fill->slots.size() != fill->values.size())
+        bind->captures.size() != callee->closureNodes().size())
         return rt::kInvalidNodeRef;
-    for (size_t i = 0; i < fill->slots.size(); ++i)
-        if (fill->slots[i] != static_cast<rt::gc_slot_idx_t>(i))
-            return rt::kInvalidNodeRef;
 
-    // Marking the callback return as a host observation must not affect another invocation.
-    if (uses.norm(base.front()).size() != 1 || !uses.with(base.front()).empty() ||
-        !uses.ctrl(base.front()).empty() || !uses.sync(base.front()).empty() ||
-        !uses.order(base.front()).empty())
-        return rt::kInvalidNodeRef;
+    // Marking the callback return must not affect another value bound to the same graph.
     for (const auto &[owner, _] : facts_)
         for (const auto id : rt::liveNodesOf(*owner)) {
             const auto kind = owner->node(id)->kind;
-            if (kind == Kind::Data && (owner != &graph || id != base.front()) &&
-                owner->staticFunctionGraphOf(id).graph == callee->id())
+            if ((kind == Kind::Data && owner->staticFunctionGraphOf(id).graph == callee->id()) ||
+                (kind == Kind::Bind && (owner != &graph || id != closure) &&
+                 owner->calleeIdOf(id) == callee->id()))
                 return rt::kInvalidNodeRef;
             if ((kind == Kind::Func || kind == Kind::Call) &&
                 (targets_.at(*owner, id) == callee ||
@@ -233,9 +223,9 @@ Node Analysis::hostCaptureFor(const BlockObservation &observation) {
         return entry.graph == &graph && entry.capture == closure;
     });
     if (override != captures_.end())
-        fill->values = override->inputs;
+        bind->captures = override->inputs;
     Node capture = rt::kInvalidNodeRef;
-    for (const auto input : fill->values) {
+    for (const auto input : bind->captures) {
         if (at({&graph, input}).arrays.empty())
             continue;
         if (capture != rt::kInvalidNodeRef && capture != input)
@@ -249,7 +239,7 @@ Node Analysis::hostCaptureFor(const BlockObservation &observation) {
     if (capture == rt::kInvalidNodeRef || graph.nodeRegion(capture) != graph.nodeRegion(reader))
         return rt::kInvalidNodeRef;
 
-    // The reader's private host closure must use the value captured by the original FILL.
+    // The reader's private host closure must use the value captured by the original BIND.
     // An interfering alias writer may fall between constructing that value and reading it.
     for (const auto id : rt::liveNodesOf(graph)) {
         if (id == reader || id == closure || rt::orderedBefore(graph, id, closure) ||
@@ -346,8 +336,12 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
         edge({&graph, rt::forwardedInputOf(graph, id)}, out);
         return;
     }
-    if (node->kind == Kind::Join) {
-        for (auto arm : with)
+    if (node->kind == Kind::Brch) {
+        if (!norm.empty())
+            observe({&graph, norm.front()}, id, rt::PortRole::Normal);
+        for (auto key : with)
+            observe({&graph, key}, id, rt::PortRole::Context);
+        for (auto arm : graph.view().armResultsOf(id))
             edge({&graph, arm}, out);
         return;
     }
@@ -357,15 +351,19 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
             return;
         }
     }
+    if (auto bind = rt::bindOf(graph, id)) {
+        if (const auto *target = program_.graph(bind->target))
+            at(out).functions.emplace(Path{}, target);
+        const auto replacement = std::ranges::find_if(captures_, [&](const auto &entry) {
+            return entry.graph == &graph && entry.capture == id;
+        });
+        const auto &values = replacement == captures_.end() ? bind->captures : replacement->inputs;
+        for (size_t i = 0; i < values.size(); ++i)
+            edge({&graph, values[i]}, out, {}, i);
+        return;
+    }
     if (auto fill = transforms::fillPayloadOf(graph, id)) {
-        if (fill->fillKind == rt::GCFillKind::FunctionClosure) {
-            const auto replacement = std::ranges::find_if(captures_, [&](const auto &entry) {
-                return entry.graph == &graph && entry.capture == id;
-            });
-            if (replacement != captures_.end())
-                fill->values = replacement->inputs;
-        }
-        if ((aggregate(node->dataType()) || fill->fillKind == rt::GCFillKind::FunctionClosure) &&
+        if (aggregate(node->dataType()) &&
             fill->slots.size() == fill->values.size() && !norm.empty() &&
             std::ranges::all_of(fill->slots, [](auto slot) { return slot >= 0; })) {
             edge({&graph, norm.front()}, out);

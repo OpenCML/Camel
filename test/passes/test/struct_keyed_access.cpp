@@ -97,7 +97,7 @@ StructKeyedAccessTestPass::apply(const camel::runtime::Program *program, std::os
     auto &draft = session.edit(found->graph).edit();
     // The same member, read by place: index `found->index` of a struct. The result becomes the
     // graph's exit, so the node is read and the graph is the one a rewrite would have left behind.
-    const gc_node_ref_t byPlace   = draft.addAccsNode(found->member, found->index);
+    const gc_node_ref_t byPlace   = draft.addMemberReadNode(found->member, found->index);
     const gc_node_ref_t inputs[1] = {found->value};
     draft.setNormInputs(byPlace, inputs);
     draft.setExitNode(byPlace);

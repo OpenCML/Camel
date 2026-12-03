@@ -259,11 +259,11 @@ runtime::gc_node_ref_t transferAggregate(
                                      : static_cast<ty::StructType *>(source)->typeAt(i);
             auto *hostField  = tuple ? static_cast<ty::TupleType *>(host)->typeAt(i)
                                      : static_cast<ty::StructType *>(host)->typeAt(i);
-            const auto field = tuple ? draft.addAccsNode(
+            const auto field = tuple ? draft.addMemberReadNode(
                                            fieldType,
                                            static_cast<uint32_t>(i),
                                            draft.allocateRuntimeSlot(fieldType))
-                                     : draft.addAccsNode(
+                                     : draft.addMemberReadNode(
                                            fieldType,
                                            static_cast<ty::StructType *>(host)->fieldName(i),
                                            draft.allocateRuntimeSlot(fieldType));
@@ -347,7 +347,7 @@ void writeBlockObservations(
                     draft.allocateRuntimeSlot(type));
                 draft.setNormInputs(host, std::span(&capture, 1));
                 draft.setNodeOrigin(host, draft.nodeOrigin(capture));
-                // Preserve the reader's existing prerequisites. The new FILL makes the
+                // Preserve the reader's existing prerequisites. The new BIND makes the
                 // download a data dependency of just this opaque invocation.
                 const auto after = [&](rt::gc_node_ref_t predecessor) {
                     if (control.controlOf(predecessor) == where)
@@ -359,16 +359,10 @@ void writeBlockObservations(
                     after(edge.pred);
                 effects.wrote(where, reader, host);
                 std::ranges::replace(inputs, capture, host);
-                const auto slots = frozen->nodeBodyAs<rt::GCFillBody>(observation->value)->slots();
-                const std::vector<size_t> positions(slots.begin(), slots.end());
-                auto *closureType  = draft.header(value)->dataType;
-                const auto base    = draft.normInputsOf(value).front();
-                const auto closure = draft.addFillNode(
-                    closureType,
-                    rt::makeFillPayload(rt::GCFillKind::FunctionClosure, positions),
-                    draft.allocateRuntimeSlot(closureType));
-                draft.setNormInputs(closure, std::span(&base, 1));
-                draft.setWithInputs(closure, inputs);
+                const auto target = frozen->calleeIdOf(observation->value);
+                auto *closureType = draft.header(value)->dataType;
+                const auto closure = draft.addBindNode(
+                    target, closureType, inputs, draft.allocateRuntimeSlot(closureType));
                 draft.setNodeOrigin(closure, draft.nodeOrigin(value));
                 draft.replaceInput(
                     rt::DraftEdgeKind::Data,
@@ -1165,7 +1159,7 @@ static const runtime::Program *outlineRegionsAttempt(
             runtime::moveStatementPlaceOnto(txn, *graph, members, call);
             auto originalResult = call;
             if (!ordinals.empty()) {
-                originalResult = draft.addAccsNode(
+                originalResult = draft.addMemberReadNode(
                     originalResultType,
                     uint32_t{0},
                     draft.allocateRuntimeSlot(originalResultType));
@@ -1174,7 +1168,7 @@ static const runtime::Program *outlineRegionsAttempt(
                     const auto input =
                         static_cast<rt::gc_node_ref_t>(extracted.parameters[ordinals[i]]);
                     auto *array       = graph->node(input)->dataType();
-                    const auto placed = draft.addAccsNode(
+                    const auto placed = draft.addMemberReadNode(
                         array,
                         static_cast<uint32_t>(i + 1),
                         draft.allocateRuntimeSlot(array));
@@ -1204,7 +1198,7 @@ static const runtime::Program *outlineRegionsAttempt(
                     auto *fieldType = draft.header(old)->dataType;
                     if (device)
                         fieldType = segmentResidentType(fieldType, device->blocks);
-                    replacement = draft.addAccsNode(
+                    replacement = draft.addMemberReadNode(
                         fieldType,
                         static_cast<uint32_t>(i),
                         draft.allocateRuntimeSlot(fieldType));

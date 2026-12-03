@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 248
+**Semantic — errors** (`SemanticDiag`) — 247
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -302,7 +302,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ReadonlyWriteModifier` | The resource '{0}' is declared 'readonly' and '{1}'. |
 | `ObservedReadonlyResource` | The resource '{0}' is declared both 'observed' and 'readonly'. |
 | `IndexAxisOutOfRange` | The axis {0} is out of range for a value of rank {1}. |
-| `LoweringNotImplemented` | --lowering ssa does not handle {0} yet: {1}. |
 | `BlockBodyExitSkipsTheCommit` | 块走到尾才结束；不想改就不写编辑 |
 | `EditBlockTypeNotAFunction` | An edit block yields a function (the new type of the function it edits); this position expects {0}. |
 | `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
@@ -327,7 +326,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 48
+**Run time and passes — errors** (`RuntimeDiag`) — 49
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -370,6 +369,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassCalledFromInsideItsOwnRun` | Cannot run '{0}' from inside a program: this road does not return into the caller, so the call is refused. |
 | `PassNotProvidedByModule` | Module '{0}' provides no pass '{1}'; it provides {2}. |
 | `PassNotExportedByModule` | Module '{0}' declares '{1}' but does not export it, so it cannot be named as a pass; it provides {2}. |
+| `PassNameNeedsItsModule` | The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's. |
 | `DeviceUnavailable` | CUDA device {0} was named by --devices but is not available: {1}. |
 | `GpuScopeNoDeviceProgram` | `#gpu` scope '{0}': {1} ({2}). |
 | `GraphNoDeviceProgram` | '{0}' has no device program for '{1}': {2}. |

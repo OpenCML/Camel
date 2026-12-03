@@ -334,7 +334,12 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
                 continue; // made by this activation: invisible to its caller
             }
             if (origin.kind == ValueOrigin::Kind::Unknown) {
-                addAny(fp, access.resource.cls);
+                // A variable is a name for values: an access on one the graph computed itself (a
+                // literal, a result) is the graph's own, and only a `var` parameter is the
+                // caller's.
+                if (access.resource.cls != ResourceClass::Variable) {
+                    addAny(fp, access.resource.cls);
+                }
                 continue;
             }
             // A port: which one, and how the graph's own numbering names it. `portPlacement` is the
@@ -418,17 +423,24 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
 /// The closure a node runs, when it is one this graph holds: the function value stands at With
 /// `withArgBase - 1` (`core::functionValueWithBase`: the callee for a call through a value, the
 /// operand the declaration names for an operator that runs one), and a closure built here is a
-/// FILL of a function constant whose trailing `with` inputs hold the captured values, in capture
-/// order (design principles 2.1; `Builder::captureInto`).
+/// BIND of the function's graph whose `with` inputs hold the captured values, in capture order
+/// (design principles 2.1; `Builder::captureInto`).
 struct ClosureAt {
     /// The body behind the value, when the program names one statically.
     const ::Function *function = nullptr;
+    /// The graph a bind names, when the closure is one.
+    const GCGraph *target = nullptr;
+    /// The body the closure runs, whichever way it was named.
+    const GCGraph *body() const {
+        return target != nullptr ? target : (function != nullptr ? function->graph() : nullptr);
+    }
     /// The captured values, by capture position; kInvalidNodeRef for a position this graph does
     /// not hand over. Empty for a function constant, which captures nothing.
     std::vector<gc_node_ref_t> captures;
 };
 
-ClosureAt closureAt(const GCGraph &graph, gc_node_ref_t ref, size_t withArgBase) {
+ClosureAt
+closureAt(const Program &program, const GCGraph &graph, gc_node_ref_t ref, size_t withArgBase) {
     ClosureAt out;
     const auto with = graph.withInputsOf(ref);
     if (withArgBase == 0 || withArgBase > with.size()) {
@@ -439,24 +451,18 @@ ClosureAt closureAt(const GCGraph &graph, gc_node_ref_t ref, size_t withArgBase)
         return ClosureAt{.function = fn};
     }
     const GCNode *node = graph.node(value);
-    if (node == nullptr || node->kind != GCNodeKind::Fill || graph.normInputsOf(value).empty()) {
+    if (node == nullptr || node->kind != GCNodeKind::Bind) {
         return out;
     }
-    const ::Function *fn = staticFunctionOf(graph, graph.normInputsOf(value)[0]);
-    const auto *body     = graph.nodeBodyAs<GCFillBody>(value);
-    if (fn == nullptr || body == nullptr) {
+    // A bind names its target graph, not a function value: the one the callee side reads is the
+    // function a call of the target would run.
+    const GCGraph *target = program.graph(graph.calleeIdOf(value));
+    if (target == nullptr) {
         return out;
     }
-    out.function      = fn;
-    const auto slots  = body->slots();
-    const auto inputs = graph.withInputsOf(value);
-    for (size_t i = 0; i < slots.size() && i < inputs.size(); ++i) {
-        const size_t position = static_cast<size_t>(slots[i]);
-        if (out.captures.size() <= position) {
-            out.captures.resize(position + 1, kInvalidNodeRef);
-        }
-        out.captures[position] = inputs[i];
-    }
+    out.target       = target;
+    const auto bound = graph.withInputsOf(value);
+    out.captures.assign(bound.begin(), bound.end());
     return out;
 }
 
@@ -673,8 +679,8 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
     const auto with = graph.withInputsOf(ref);
     // The callee is With input 0: a known function when it is a constant, or a closure this
     // graph builds from one (a FILL of a constant function and the captured values).
-    const ClosureAt closure = closureAt(graph, ref, /*withArgBase=*/1);
-    const GCGraph *callee   = closure.function != nullptr ? closure.function->graph() : nullptr;
+    const ClosureAt closure                    = closureAt(program_, graph, ref, /*withArgBase=*/1);
+    const GCGraph *callee                      = closure.body();
     const std::vector<gc_node_ref_t> &captures = closure.captures;
     if (callee == nullptr) {
         // A call through a value: the value's function type is where its effect is written, and it
@@ -802,8 +808,8 @@ NodeResources Resolver::fromSignature(
     //
     // Only a capture whose value this graph neither holds nor types keeps the conservative answer,
     // and that is the opaque case: nothing says which resource it is.
-    const ClosureAt closure = closureAt(graph, ref, withArgBase);
-    const GCGraph *body     = closure.function != nullptr ? closure.function->graph() : nullptr;
+    const ClosureAt closure = closureAt(program_, graph, ref, withArgBase);
+    const GCGraph *body     = closure.body();
     for (uint8_t position : signature.captures) {
         const gc_node_ref_t at       = size_t(position) < closure.captures.size()
                                            ? closure.captures[position]
@@ -888,7 +894,8 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
         // names, or of the kind for the form the front end still builds
         // (`camel/runtime/oper_shape.h`).
         const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, ref);
-        if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction) {
+        if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
+            node->kind == GCNodeKind::Bind) {
             return ValueOrigin{ValueOrigin::Kind::Fresh, ref};
         }
         switch (node->kind) {
@@ -928,12 +935,12 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
     if (x.kind != ValueOrigin::Kind::Port || y.kind != ValueOrigin::Kind::Port) {
         return false;
     }
-    // Two received values may be one: a caller passes one cell twice. Two `var` parameters of this
+    // Two received values may be one: a caller passes one name twice. Two `var` parameters of this
     // graph are the case that cannot happen -- a call that gives one name to both is refused as
-    // `VarArgumentSameRoot` (design principles 3.5), so the two cells are
-    // two cells however a caller reaches them. A handle is what that refusal leaves out: two names
-    // of one handle (`var b = a`) are two names and one object, so a `var` parameter of a handle
-    // type keeps the conservative answer.
+    // `VarArgumentSameRoot` (design principles 3.5), so the two values are two values however a
+    // caller reaches them. A handle is what that refusal leaves out: two names of one handle
+    // (`var b = a`) are two names and one object, so a `var` parameter of a handle type keeps the
+    // conservative answer.
     const auto varFormalOf = [&graph](gc_node_ref_t port) -> bool {
         const auto norm = graph.normPorts();
         const auto at   = std::find(norm.begin(), norm.end(), port);
@@ -959,7 +966,8 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
         // names, or of the kind for the form the front end still builds
         // (`camel/runtime/oper_shape.h`).
         const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, value);
-        if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction) {
+        if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
+            node->kind == GCNodeKind::Bind) {
             return sem::ResultAlias{.kind = ResultAlias::Kind::Fresh};
         }
         switch (node->kind) {
@@ -1220,6 +1228,13 @@ ResourceConflict conflictOf(
             }
             // An ambient resource is named by its name only, which compatible() compared; a
             // resource named by a value meets it only when one of the two is of unknown class.
+            // A variable is a name for values: two accesses of it conflict only on one value. What
+            // orders the uses of different values is the data between them, not a resource.
+            if (x.resource.cls == ResourceClass::Variable &&
+                y.resource.cls == ResourceClass::Variable && !x.anyValue && !y.anyValue &&
+                x.value != y.value) {
+                continue;
+            }
             const bool ambientX = x.resource.cls == ResourceClass::Ambient;
             const bool ambientY = y.resource.cls == ResourceClass::Ambient;
             if (!ambientX && !ambientY && !x.anyValue && !y.anyValue &&

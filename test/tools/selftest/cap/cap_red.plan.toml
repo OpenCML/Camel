@@ -1,0 +1,32 @@
+# Fixture of test/tools/run-tests-gate.test.mjs: the test-time cap with a red among the cases that
+# ran. The first case fails by its exit code before the cap; the case behind the slow one is not run.
+id = "selftest.cap_red"
+order = 5
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "../timeout/sleep_ms.mjs"
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "cap.red"
+desc = "Fails: it exits 0 where the plan expects 3."
+args = ["${case}", "0"]
+timeout_ms = 20000
+expect_exit = 3
+
+[[tests]]
+name = "cap.slow"
+desc = "Still running when the cap fires."
+args = ["${case}", "15000"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "cap.after"
+desc = "Never started."
+args = ["${case}", "0"]
+timeout_ms = 20000
+expect_exit = 0

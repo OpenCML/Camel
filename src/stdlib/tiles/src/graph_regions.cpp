@@ -77,6 +77,11 @@ std::string eligibility(
     }
     if (node->kind != rt::GCNodeKind::Oper)
         return "node_kind";
+    // A construction and a member read are structure, not operators with a kernel: the aggregate
+    // and the place stay on the host side of the cut (a fixed projection is admitted below).
+    if (const auto shape = camel::runtime::shapeOfOperation(graph, id);
+        shape == camel::ops::OperShape::Construction || shape == camel::ops::OperShape::Access)
+        return "node_kind";
     if (ordered && !device)
         return "control_edge";
     // The with-arguments of an operator whose kernel takes them after the ordinary ones are
@@ -102,7 +107,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
     for (auto consumer : rt::liveNodesOf(graph)) {
         const auto input = integerListPlanInput(graph, consumer);
         if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
-            graph.node(*input)->kind != rt::GCNodeKind::Fill || *input == graph.outputNodeRef() ||
+            !rt::fillPayloadOf(graph, *input) || *input == graph.outputNodeRef() ||
             *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
             continue;
         const auto users = graph.view().successors(*input, camel::graph::EdgeKind::Data);
@@ -402,7 +407,7 @@ SegmentAnalysis analyzeRegions(
             // Measured on this tree: of 190 admissions, 26 are call-form reads that the kind test
             // silently left out of the region.
             if (nodes[id].eligible ||
-                transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Accs ||
+                transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Access ||
                 !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
                 !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
                 continue;
@@ -411,7 +416,7 @@ SegmentAnalysis analyzeRegions(
                 continue;
             auto *sourceType = graph.node(access->value)->dataType();
             if (sourceType->code() != ty::TypeCode::Tuple ||
-                access->kind != rt::GCAccsKind::TupleIndex)
+                access->kind != rt::MemberKind::TupleIndex)
                 continue;
             auto *tuple = static_cast<ty::TupleType *>(sourceType);
             if (access->place >= tuple->size() ||
@@ -434,7 +439,7 @@ SegmentAnalysis analyzeRegions(
                 continue;
             if (nodes[id].eligible)
                 consumers.push_back(id);
-            if (transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Accs ||
+            if (transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Access ||
                 !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
                 !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
                 continue;
@@ -445,14 +450,14 @@ SegmentAnalysis analyzeRegions(
             if (source == nullptr || !ty::tree::isInternal(source))
                 continue;
             size_t index = access->place;
-            if (access->kind == rt::GCAccsKind::StructKey &&
+            if (access->kind == rt::MemberKind::StructKey &&
                 source->code() == ty::TypeCode::Struct) {
                 const auto field = static_cast<ty::StructType *>(source)->findField(access->key);
                 if (!field)
                     continue;
                 index = *field;
             } else if (
-                access->kind != rt::GCAccsKind::TupleIndex ||
+                access->kind != rt::MemberKind::TupleIndex ||
                 source->code() != ty::TypeCode::Tuple) {
                 continue;
             }

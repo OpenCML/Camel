@@ -1,0 +1,9 @@
+import state
+
+/** An each whose body reads and writes a Ref, then a read of that Ref after the each: the Ref is given back once, when the each leaves, so the later read still finds it. */
+func main() sync {
+    let r = state::ref(0)
+    each for i in 0..1 do state::set(r, state::get(r) + 1)
+    println("A")
+    println(state::get(r))
+}

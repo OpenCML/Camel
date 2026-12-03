@@ -2,30 +2,32 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The `transforms` module's passes.
+ * The `transforms` module.
  *
- * `reinterp` is the forward replacement of a program's primitives by the rules of a ruleset
- * family (`docs/design/program-transforms/README.cn.md` 4.1). Its first form builds the
- * transform's own graph and says what it built; the numbers it will have to compute are
- * `f(2) = 5.5` and `f'(2) = 3.25` for `f(x) = x*x + 3/x`.
- *
- * The module's other half is the value-level transform `jvp(f)` -- `reinterp<jvp>(f)` as a call,
- * not a pass: it answers with a new function, which a pass cannot (lib/transforms/jvp.h).
- * Its signature is computed from the argument, so it is recorded in
- * `lib/transforms/signatures/transforms.cml`.
+ * Everything it exports is an operator whose result is a new function, which a pass cannot be
+ * (`src/stdlib/transforms/jvp.h`): `reinterp<H>(f)` replaces the primitives of `f` by the meaning the
+ * rule set `H` gives them (`docs/design/program-transforms/README.cn.md` 4.1), and `jvp`, `vmap`,
+ * `split`, `transpose` are the transforms written over it. The signatures are computed from the
+ * argument, so they are recorded in `src/stdlib/transforms/signatures/transforms.cml`.
  */
 
-// The predicate of the declaration below is resolved where the declaration is written, the way a
-// call in a body resolves its names (every other declaration module that writes this clause says
-// the same: `std.cml`, `graph.cml`). Imported selectively, because it is one name of `types`.
-import { is_function } from types
+import { rules as jvp_rules } from rulesets.jvp
+import { rules as vmap_rules } from rulesets.vmap
+import { is_function, Jvp, Vmap } from types
 
-/// Builds the transform's own graph for every function of the program that is made of operators and
-/// prints what it built, one line per function:
-/// `REINTERP target=<graph name> primitives=<n> other=<n> graph=<id> nodes=<n>`. The primitives are
-/// the operator nodes a replacement has to replace; `other` is everything else in the function. The
-/// graph is the transform's own (a member of one draft group), not the function's.
-///
-///     camel f.cml transforms::reinterp std::nvm
-/// @example reinterp(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
-export func reinterp::<F>(f: F) => F! when is_function::<F>()
+/// Forward mode: `jvp(f)` is `reinterp<jvp>(f)`, whose type is `Jvp<F>` (`types.cml`; a result that holds a function lifts member by
+/// member), the function that takes the parameters of `f`
+/// followed by their tangents and answers the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value
+/// `f(2.0)` together with the derivative of `f` at 2 in the direction 1.
+/// @example let forward = jvp(func (x: float) { x * x })
+#macro
+export func jvp::<F>(f: F) => Jvp<F> when is_function::<F>() {
+    return reinterp<jvp_rules>(f)
+}
+
+/// Batching: `vmap(f)` is `reinterp<vmap>(f)`, the function that applies `f` to every row of a batch.
+/// @example let batched = vmap(func (x: f32) { x * 2.0 })
+#macro
+export func vmap::<F>(f: F) => Vmap<F> when is_function::<F>() {
+    return reinterp<vmap_rules>(f)
+}

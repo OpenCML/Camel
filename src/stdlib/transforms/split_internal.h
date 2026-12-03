@@ -102,13 +102,7 @@ inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
     if (!graph.orderPredsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) {
         return true;
     }
-    for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-        const rt::GCNode *source = pred < graph.nodeCount() ? graph.node(pred) : nullptr;
-        if (source == nullptr || source->kind != rt::GCNodeKind::Brch) {
-            return true;
-        }
-    }
-    return false;
+    return !graph.ctrlInputsOf(ref).empty();
 }
 
 /// The statements `ref` waits for: its order and sync predecessors and its control predecessors
@@ -129,10 +123,7 @@ inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t r
         preds.sync.push_back(edge.pred);
     }
     for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-        const rt::GCNode *source = pred < graph.nodeCount() ? graph.node(pred) : nullptr;
-        if (source == nullptr || source->kind != rt::GCNodeKind::Brch) {
-            preds.ctrl.push_back(pred);
-        }
+        preds.ctrl.push_back(pred);
     }
     return preds;
 }
@@ -150,8 +141,6 @@ inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
         return "loop";
     case rt::GCNodeKind::Brch:
         return "branch";
-    case rt::GCNodeKind::Join:
-        return "join";
     default:
         return {};
     }
@@ -257,6 +246,10 @@ struct BranchPlan {
     /// The branch of a graph that is not lifted (copied whole, arms and all): an arm that yields a
     /// constant yields it as the source wrote it.
     bool plain = false;
+    /// The branch joins a tangent of its own (every arm yields something that reads a tangent, the
+    /// rule of a scalar maximum: `if a >= b then da else db`): there is no value half, the forward
+    /// half carries only the arm taken, and the backward half is the branch over the tangents.
+    bool tangentOnly = false;
     /// The region the branch stands in (the function's body, or a loop's round).
     uint32_t home = 0;
     /// The tangent ports of the enclosing loop the arms' tangent side reads.
@@ -265,6 +258,15 @@ struct BranchPlan {
     /// nested in the arm), and the fields that are such a nested branch: its enum is the field.
     std::vector<std::vector<Type *>> fieldTypes;
     std::unordered_set<gc_node_ref_t> branchFields;
+    /// No arm keeps a field: the enum would be the index of the arm that ran and nothing else,
+    /// which the condition already is, so `residualType` is that condition (a `bool`) and the
+    /// variants are not made.
+    bool fieldless = false;
+    /// The fields that are the **linear half** of a call a pair-answering callee made inside the
+    /// arm
+    /// (`lin`, the second component of what its forward half answered): the field is the call, and
+    /// the value that crosses is its `lin`, of the type the callee's cut gives it.
+    std::unordered_map<gc_node_ref_t, Type *> linearFields;
     /// `Mixed`: for each member whether it is a pair, the type of each member in the forward half
     /// (the value's type for a pair), and the tangent types of the pair members in order.
     std::vector<char> pairMember;
@@ -333,6 +335,9 @@ struct Half {
     /// what keeps this half an ordinary function type and the residual count out of every
     /// signature.
     std::vector<gc_node_ref_t> closurePorts;
+    /// The calls whose `lin` this half reads from the variant of the arm it is building, not from
+    /// the function's residual tuple: the call is seeded with that `lin`.
+    std::unordered_set<gc_node_ref_t> linearFields;
     /// What crosses the cut, when this half is the backward one: a source node the forward half
     /// computes and this half reads is *not* rebuilt here -- it enters by the closure port of its
     /// place in the list. Nothing is recomputed on this side of the cut.
@@ -366,7 +371,7 @@ struct Half {
         answered = false;
         const std::optional<MemberRead> read = memberReadOf(*source, ref);
         const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
-        if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || in.size() != 1) {
+        if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || in.size() != 1) {
             return true;
         }
         const gc_node_ref_t from = in.front();
@@ -395,7 +400,7 @@ struct Half {
                 answered    = true;
                 return true;
             }
-            const gc_node_ref_t made = draft.addAccsNode(kept, place);
+            const gc_node_ref_t made = draft.addMemberReadNode(kept, place);
             draft.setNormInputs(made, std::span<const gc_node_ref_t>(&copyOf[from], 1));
             copyOf[ref] = made;
             answered    = true;
@@ -403,10 +408,10 @@ struct Half {
         }
         // A half of such a member: the half this side keeps is the member's copy; the other half is
         // never read by this side.
-        if (fromNode->kind == rt::GCNodeKind::Accs) {
+        if (nodeOperatorOf(*source, from) == NodeOperator::Access) {
             const std::optional<MemberRead> inner = memberReadOf(*source, from);
             const std::span<const gc_node_ref_t> innerIn = source->normInputsOf(from);
-            if (!inner.has_value() || inner->kind != rt::GCAccsKind::TupleIndex ||
+            if (!inner.has_value() || inner->kind != rt::MemberKind::TupleIndex ||
                 innerIn.size() != 1 || !source->view().isBranchValue(innerIn.front())) {
                 return true;
             }
@@ -706,7 +711,8 @@ struct Half {
                 "a node",
                 "the node is not a node of the graph");
         }
-        if (branchHook && node->kind == rt::GCNodeKind::Accs && !branchPairs.empty()) {
+        if (branchHook && nodeOperatorOf(*source, ref) == NodeOperator::Access &&
+            !branchPairs.empty()) {
             bool answered = false;
             copyMixedRead(ref, answered);
             if (answered) {
@@ -715,10 +721,10 @@ struct Half {
         }
         // The tangent half of a branch's pair: the branch is built by the hook, and the half of the
         // pair this half keeps is the branch itself (its Join answers the tangent alone).
-        if (tangent && branchHook && node->kind == rt::GCNodeKind::Accs) {
+        if (tangent && branchHook && nodeOperatorOf(*source, ref) == NodeOperator::Access) {
             const std::optional<MemberRead> read = memberReadOf(*source, ref);
             const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
-            if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
+            if (read.has_value() && read->kind == rt::MemberKind::TupleIndex && read->place == 1 &&
                 in.size() == 1 && source->view().isBranchValue(in.front()) &&
                 copyOf[in.front()] != rt::kInvalidNodeRef) {
                 copyOf[ref] = copyOf[in.front()];
@@ -747,7 +753,6 @@ struct Half {
         // (measured: jvp of a loop of two states).
         switch (node->kind) {
         case rt::GCNodeKind::Brch:
-        case rt::GCNodeKind::Join:
             if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }
@@ -834,6 +839,21 @@ struct Half {
         }
         // The four families read as ordinary operators are cases by operator; every other
         // kind is a case by its kind (`node_operator.h`).
+        if (node->kind == rt::GCNodeKind::Bind) {
+            // The copy binds the same graph over the copied captures.
+            const GraphId target = source->calleeIdOf(ref);
+            if (!rt::isValid(target)) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a bind",
+                    "the node names no graph to close over the captures");
+            }
+            copyOf[ref] = draft.addBindNode(target, node->dataType(), inputs);
+            draft.addDependency(target);
+            return true;
+        }
         const NodeCase nodeCase = nodeCaseOf(*source, ref);
         switch (nodeCase) {
         case NodeCase::Port: {
@@ -859,7 +879,10 @@ struct Half {
                     source->view(),
                     ref,
                     "a port",
-                    "the port is not a parameter of the graph, so neither half takes it");
+                    "the port (node " + std::to_string(ref) + ", " +
+                        (tangent ? "backward" : "forward") + " half, " +
+                        (crossesCut(ref) ? "a residual" : "not a residual") +
+                        ") is not a parameter of the graph, so neither half takes it");
             }
             const size_t index = at->second;
             if (portOf[index] != rt::kInvalidNodeRef) {
@@ -925,6 +948,10 @@ struct Half {
             copyOf[ref] = written;
             return true;
         }
+        // A conversion and a copy are operators the front end calls by their own records: their
+        // operands are copied like any other operator's.
+        case NodeCase::Cast:
+        case NodeCase::Copy:
         case NodeCase::Oper: {
             // The inputs arrive as one list in port order -- the ordinary ones and then the context
             // ones (`halfInputsOf` is `dataInputsOf`) -- so they are placed back on the copy the
@@ -950,30 +977,21 @@ struct Half {
                     "the node builds a value and its payload says neither which slots its values "
                     "fill nor what it hands the template");
             }
-            std::vector<size_t> slots;
-            slots.reserve(body->slots.size());
-            for (const rt::gc_slot_idx_t slot : body->slots) {
-                slots.push_back(static_cast<size_t>(slot));
+            // The copy keeps the construction's own slot list; its operands are the copied
+            // template and then one copied value per entry of the list.
+            if (inputs.size() < 1 + body->values.size()) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a construction",
+                    "an operand of the construction is not reachable from the half's exit");
             }
-            const std::vector<std::byte> payload = rt::makeFillPayload(body->fillKind, slots);
-            const gc_node_ref_t made             = draft.addFillNode(node->dataType(), payload);
-            // A fill's data ports are its template (the ordinary one) and the values it
-            // carries (the context ones); `inputs` is both, in the source's port order. A
-            // construction the source wrote as a call states the same two things in its own
-            // operands, template first, so the copy splits at the same place either way: one
-            // template, every value after it.
-            const size_t normCount = inputs.empty() ? 0 : 1;
-            if (normCount > 0) {
-                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
-            }
-            if (inputs.size() > normCount) {
-                draft.setWithInputs(
-                    made,
-                    std::span<const gc_node_ref_t>(
-                        inputs.data() + normCount,
-                        inputs.size() - normCount));
-            }
-            copyOf[ref] = made;
+            copyOf[ref] = draft.addConstruction(
+                node->dataType(),
+                inputs.front(),
+                std::span<const gc_node_ref_t>(inputs.data() + 1, body->values.size()),
+                body->slots);
             return true;
         }
         case NodeCase::Gate: {
@@ -1124,7 +1142,20 @@ struct Half {
                 const auto *calleeGraph = calleeOf(ref);
                 CutMember nested;
                 if (calleeCuts != nullptr && calleeGraph != nullptr) {
-                    const auto known = calleeCuts->find(calleeGraph);
+                    auto known = calleeCuts->find(calleeGraph);
+                    if (known == calleeCuts->end()) {
+                        // The graph being cut reaches itself through the program's table, which may
+                        // hold another object for the same graph than the one in hand: a callee is
+                        // the same function when it is the same lift of the same graph.
+                        known = std::find_if(
+                            calleeCuts->begin(),
+                            calleeCuts->end(),
+                            [calleeGraph](const auto &entry) {
+                                return entry.first->id() == calleeGraph->id() ||
+                                       (entry.first->name() == calleeGraph->name() &&
+                                        entry.first->liftedFrom() == calleeGraph->liftedFrom());
+                            });
+                    }
                     if (known != calleeCuts->end()) {
                         nested = known->second;
                     }
@@ -1191,7 +1222,7 @@ struct Half {
             copyOf[ref] = made;
             return true;
         }
-        case NodeCase::Accs: {
+        case NodeCase::Access: {
             // A component of the pair a call answers. On the value half the call in hand answers
             // `(result, lin)`, so component 0 is the value the source's call computed and component
             // 1 is the linear half -- a function value, not the source's tangent. On the backward
@@ -1208,11 +1239,11 @@ struct Half {
                     "an access node",
                     "the node reads no input, so the half has nothing to project");
             }
-            // A member of a **struct** is read by name (`qq.a`, `GCAccsKind::StructKey`) and a
-            // member of a tuple by place (`qq.0`, `GCAccsKind::TupleIndex`). The draft writes both
+            // A member of a **struct** is read by name (`qq.a`, `MemberKind::StructKey`) and a
+            // member of a tuple by place (`qq.0`, `MemberKind::TupleIndex`). The draft writes both
             // forms
-            // (`addAccsNode(type, key)` and `addAccsNode(type, index)`), and the copy says
-            // whichever one the source said: a keyed read copied as a place would name another
+            // (`addMemberReadNode(type, key)` and `addMemberReadNode(type, index)`), and the copy
+            // says whichever one the source said: a keyed read copied as a place would name another
             // member, and on a `Struct` it would index the value as if it were a `Tuple` -- `idx <
             // t->size()`, "Tuple index out of bounds" in `nodevm.cpp` (as in
             // `split(jvp((qq: Point) => qq.a * 4.0 + qq.b))(p)` when the copy drops the key).
@@ -1221,11 +1252,11 @@ struct Half {
             // -- `Tangent<Point>` is the struct of the members' tangents (design principles 9.9),
             // so the two halves take one `Point` each and read the same member of it by the same
             // name
-            // (`jvp.cpp#LiftState` projects a keyed access the same way, with `addAccsNode(type,
-            // key)`). What the cut was missing was the name in the copy and not the shape of the
-            // ports: `split_struct_field_read` reads `forward y= 11.0` and `lin dp= 4.0`, the two
-            // `jvp` alone already answered, and `split_struct_port` -- the same program without the
-            // field read -- reads a struct through both halves.
+            // (`jvp.cpp#LiftState` projects a keyed access the same way, with
+            // `addMemberReadNode(type, key)`). What the cut was missing was the name in the copy
+            // and not the shape of the ports: `split_struct_field_read` reads `forward y= 11.0` and
+            // `lin dp= 4.0`, the two `jvp` alone already answered, and `split_struct_port` -- the
+            // same program without the field read -- reads a struct through both halves.
             if (const gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
                 call != rt::kInvalidNodeRef) {
                 if (!tangent) {
@@ -1277,7 +1308,7 @@ struct Half {
                     // value handed on is `jvp` of it, typed by the one spelling of that operator's
                     // signature (`liftedOperatorType`).
                     const gc_node_ref_t callCopy = inputs.front();
-                    const gc_node_ref_t lin      = draft.addAccsNode(linType, 1);
+                    const gc_node_ref_t lin      = draft.addMemberReadNode(linType, 1);
                     draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&callCopy, size_t(1)));
                     const gc_node_ref_t lifted =
                         draft.addOperNode(liftedOperatorType(linType), nullptr, "transforms:jvp");
@@ -1285,20 +1316,26 @@ struct Half {
                     copyOf[ref] = lifted;
                     return true;
                 }
-                const auto index = residualIndexOf->find(call);
-                if (index == residualIndexOf->end()) {
-                    return refuseAt(
-                        refusal,
-                        source->view(),
-                        ref,
-                        "a linear half",
-                        "the cut does not carry the linear half of this call, so the second half "
-                        "has "
-                        "no function to call");
-                }
-                const gc_node_ref_t lin = projectResidual(index->second, refusal);
-                if (lin == rt::kInvalidNodeRef) {
-                    return false;
+                gc_node_ref_t lin = rt::kInvalidNodeRef;
+                if (linearFields.contains(call) && copyOf[call] != rt::kInvalidNodeRef) {
+                    // A call made inside the arm being built: its `lin` is the field of the arm's
+                    // variant that the walk was seeded with.
+                    lin = copyOf[call];
+                } else {
+                    const auto index = residualIndexOf->find(call);
+                    if (index == residualIndexOf->end()) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a linear half",
+                            "the cut does not carry the linear half of this call, so the second "
+                            "half has no function to call");
+                    }
+                    lin = projectResidual(index->second, refusal);
+                    if (lin == rt::kInvalidNodeRef) {
+                        return false;
+                    }
                 }
                 const gc_node_ref_t made = draft.addCallNode(node->dataType());
                 if (!inputs.empty()) {
@@ -1322,10 +1359,44 @@ struct Half {
                     readType = static_cast<const TupleType *>(copied)->typeAt(0);
                 }
             }
-            const gc_node_ref_t made = read->kind == rt::GCAccsKind::StructKey
-                                           ? draft.addAccsNode(readType, read->key)
-                                           : draft.addAccsNode(readType, read->place);
-            draft.setNormInputs(made, inputs);
+            // A call that answers a pair is read at its first component for the value, and the copy
+            // of the call answers `(result, lin)`: the read is the same type or the copy answers
+            // something this cut has no half for. The answer `Lift<(float, fn)>` holds a lifted
+            // function beside the pair, and that function's closure carries the directions of what
+            // it captures, so it is built from the residuals (forward half) and from directions
+            // (backward half) at once; a cut that wrote it into one half would read a pair where
+            // the call answers `(float, fn)`.
+            if (!tangent && read->kind == rt::MemberKind::TupleIndex && !inputs.empty() &&
+                answersAPairAt(*source, program, read->value)) {
+                const Type *copied = draft.node(inputs.front())->header.dataType;
+                if (copied != nullptr && copied->code() == TypeCode::Tuple &&
+                    read->place < static_cast<const TupleType *>(copied)->size() &&
+                    static_cast<const TupleType *>(copied)->typeAt(read->place) != readType &&
+                    !static_cast<const TupleType *>(copied)
+                         ->typeAt(read->place)
+                         ->equals(const_cast<Type *>(readType))) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a read of a call whose answer holds a lifted function beside its pair",
+                        "the function's closure captures values that carry directions, so it is "
+                        "built from residuals and from directions together, and the cut has no "
+                        "half "
+                        "that holds it: the forward half would answer `" +
+                            static_cast<const TupleType *>(copied)
+                                ->typeAt(read->place)
+                                ->toString() +
+                            "` where the source reads `" + readType->toString() + "`");
+                }
+            }
+            const gc_node_ref_t made = read->kind == rt::MemberKind::StructKey
+                                           ? draft.addMemberReadNode(readType, read->key)
+                                           : draft.addMemberReadNode(readType, read->place);
+            // The read's one ordinary operand is the aggregate; the member is the constant
+            // `addMemberReadNode` already linked, and `inputs` also holds the source's own copy of
+            // it.
+            draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), 1));
             copyOf[ref] = made;
             return true;
         }
@@ -1387,6 +1458,16 @@ struct Half {
             const auto [ref, expanded] = stack.back();
             if (copyOf[ref] != rt::kInvalidNodeRef) {
                 stack.pop_back();
+                continue;
+            }
+            if (!expanded && crossesCut(ref)) {
+                // A value that crosses the cut is read out of the residual tuple wherever it is
+                // met, including as the value a walk starts from (an arm's yield): walking into
+                // what computes it would copy the forward half into this one.
+                stack.pop_back();
+                if (!makeCopy(ref, refusal)) {
+                    return false;
+                }
                 continue;
             }
             if (!expanded) {

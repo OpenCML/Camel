@@ -21,6 +21,11 @@
 
 namespace camel::transforms {
 
+/// `transpose(f)` for the function value `f`: the transposed member closed over `f`'s closure, as
+/// the operator answers it. The jvp lift of a `transpose` call asks it for the member and lifts it
+/// itself (jvp_operator.cpp, `liftTransposeKernel`).
+slot_t transposeFunctionValue(::Function *function, camel::core::context::Context &ctx);
+
 /// The operator groups this module adds to `transforms:transpose`.
 const std::vector<oper_group_ptr_t> &transposeOperatorGroups();
 

@@ -253,11 +253,22 @@ export function apply(ctx, rawConfig) {
     // ---- durable log: deliveries and acknowledgements survive a restart ----------------------
     const delivered = new Map() // id -> {id, at, mode, text}
     const acks = new Map() // id -> {id, at, status, note}
+    // Both ledgers grow with every reminder delivered and every acknowledgement taken, and nothing ever
+    // reads an old one back: after days of watching they are tens of thousands of entries the plugin
+    // holds alive. They are trimmed to the newest few hundred, oldest first.
+    const trimLedger = (map, limit) => {
+        while (map.size > limit) {
+            const first = map.keys().next()
+            if (first.done) break
+            map.delete(first.value)
+        }
+    }
     const superseded = new Map() // id -> the id of the dispatch that replaced it before it was read
     let claimed = null // the session that called oversight_claim last
     let dmLastSeen = null // the last request the oversight client made
     const promptReach = { target: 0, other: 0, none: 0 } // whom the prompt context was assembled for
     const tells = [] // what the model sent with oversight_tell
+    const told = new Set() // rule:key of the rule-raised tells already sent, so a run is told once
     const binding = new Map() // child (id or name) -> its slot row; see slots.js
     const record = (entry) => {
         try {
@@ -272,11 +283,12 @@ export function apply(ctx, rawConfig) {
             if (!line.trim()) continue
             try {
                 const entry = JSON.parse(line)
-                if (entry.kind === 'say') delivered.set(entry.id, entry)
-                if (entry.kind === 'ack') acks.set(entry.id, entry)
+                if (entry.kind === 'say') { delivered.set(entry.id, entry); trimLedger(delivered, 500) }
+                if (entry.kind === 'ack') { acks.set(entry.id, entry); trimLedger(acks, 500) }
                 if (entry.kind === 'superseded') superseded.set(entry.id, entry.by)
                 if (entry.kind === 'claim') claimed = entry.session
                 if (entry.kind === 'tell') {
+                    if (entry.tellKey) told.add(entry.tellKey)
                     tells.push(entry)
                     // The same bound as a live tell (below): the log keeps every one, memory the last 200.
                     if (tells.length > 200) tells.splice(0, tells.length - 200)
@@ -915,6 +927,21 @@ export function apply(ctx, rawConfig) {
                     found = null
                     ctx.logger && ctx.logger.warn(`camel-oversight: rule ${rule.id} failed: ${error.message}`)
                 }
+                // An alert that carries `tells` also writes the entry oversight_tell writes (kind tell,
+                // urgent), so it reaches the tell stream. Once per key, whether or not a session is
+                // claimed.
+                if (found && Array.isArray(found.tells)) {
+                    for (const item of found.tells) {
+                        const tellKey = `${rule.id}:${item.key}`
+                        if (told.has(tellKey)) continue
+                        told.add(tellKey)
+                        const entry = { kind: 'tell', at: now, urgent: true, text: item.text, session: claimed, rule: rule.id, tellKey }
+                        tells.push(entry)
+                        if (tells.length > 200) tells.splice(0, tells.length - 200)
+                        record(entry)
+                        emit(entry)
+                    }
+                }
                 if (rule.id === 'coordinator-idle' && found && facts.target && facts.target.since !== null) {
                     // The idle rule's hold runs from when the session went idle, not from when the
                     // watch first noticed it.
@@ -1126,6 +1153,7 @@ export function apply(ctx, rawConfig) {
         const from = req.headers['tailscale-user-login'] || null
         const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item }
         delivered.set(id, entry)
+    trimLedger(delivered, 500)
         record(entry)
         answer(res, 202, { id, mode, item, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
     })
@@ -1343,6 +1371,7 @@ export function apply(ctx, rawConfig) {
             async execute({ id, status, note }) {
                 const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '', item: (delivered.get(id) || {}).item || null }
                 acks.set(id, entry)
+    trimLedger(acks, 500)
                 record(entry)
                 emit(entry)
                 return { result: `${id}: ${status}` }

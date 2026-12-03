@@ -31,8 +31,9 @@
  * `publish` is the publish step of a finished job that was started without --publish, run on the
  * reading the job already has instead of measuring again. It publishes what `start --publish` would
  * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
- * that is not finished, whose reading is not a complete reading of the whole layer, whose tier
- * differs from the previous promotion's, that found a new red, that already published, or when the
+ * that is not finished, whose reading is not a complete reading of the whole layer, whose layers do not
+ * hold the previous promotion's (a reading that drops a layer loses the comparison; one that adds a
+ * layer keeps it, over the layers both hold), that found a new red, that already published, or when the
  * remote's develop is not an ancestor of the measured commit. It takes the promotion lock while it
  * publishes (exit 3 when a live promotion holds it) and adds to the job and to its promotion record
  * that the publish came after the measurement, by this subcommand.
@@ -53,7 +54,9 @@
  *                           reading at all: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
- *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json
+ *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
+ *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
+ *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -92,6 +95,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
+import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
+import { releaseRefusal } from './lib/promotion-build.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
@@ -124,8 +129,12 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 
 // `-NoGpuWatch`: the gpu observation never decides green or red, and with it the layer can wait up to
 // half an hour for a second slot after the plan itself has finished.
+//
+// `-Build release`: the build is named here rather than left to the tool's default. A promotion's red
+// table is what every lane compares against, and a profile build reports some cases as green that
+// Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -Build release -NoGpuWatch -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -149,7 +158,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
+        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by',
     ])
     const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -264,9 +273,9 @@ function stateRootOf(flags, repo) {
 }
 
 /**
- * The back ends a promotion reads: the selection file's own answer for the files that changed since
- * develop (the last promotion's tip) -- fvm, plus each back end whose source the range touches -- as a
- * comma-joined list, or `all` when the selection file sets no limit. An answer that cannot be had is an
+ * The back ends a promotion reads: the selection file's own answer for the files the promotion range
+ * holds -- the default back end alone, or every back end when the range touches one back end's sources
+ * -- as a comma-joined list, `all`, and the line that says why. An answer that cannot be had is an
  * error, not `all` (see lib/list-backends.mjs). The tree is the one to ask in; the list of files is
  * written to `dir`.
  */
@@ -277,15 +286,15 @@ function backendsToRead({ repo, tree, dir, tip, remote, develop }) {
     if (files === null) throw new Error(`the back ends to read cannot be chosen: the files changed between ${base} and ${tip} could not be listed`)
     const changed = path.join(dir, 'changed-since-develop.txt')
     fs.writeFileSync(changed, files + String.fromCharCode(10))
-    const names = listBackends({ tree, args: ['--changed-files', changed] })
-    return names ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
+    const answer = listBackends({ tree, args: ['--changed-files', changed] })
+    return { list: answer.backends, text: answer.backends ? answer.backends.join(',') : 'all', why: answer.why }
 }
 
 /**
  * The entries of a tree's fast layer that run over more than one back end, and the copies they make:
  * `{ entries, copies, names }`. A plan entry with `backends = ["nvm", "fvm", ...]` is one case per
  * back end, and only the copies a run is told to read are read -- so this is the count of entries
- * whose other copies a promotion would not reach if it were not told `all`.
+ * whose other copies the reading's answer leaves out, reported by `layerBackends` beside that answer.
  *
  * Read with the runner of the tree being measured (`loadPlanEntries`, `testTier`), not by parsing the
  * plan files a second way: two readings of a plan file drift, and the one that drifts is this one. The
@@ -339,35 +348,29 @@ async function multiBackendEntries(tree) {
 /**
  * The back ends the whole-layer reading of a promotion reads, and why.
  *
- * The selection file answers which back ends a *change* reaches (fvm plus the sources it touches), and
- * that answer is right for a merge, which reads what its batch touched. A promotion reads the whole
- * layer, and the layer holds entries that declare several back ends -- one case per back end, of which
- * only the copies a run names are read. With the selection's answer those entries are read on fvm
- * alone, so a defect only the other copies show is one the layer never looks for: it takes somebody
- * naming the back end on purpose. So when the layer holds even one such entry the whole layer is read
- * on `all` -- every copy the entries declare -- and when it holds none the selection's answer stands
- * and nothing is added. The cost is bounded by what the entries declare: an entry with no `backends`
- * list is one run either way, and `all` adds no copy to an entry that names a single one.
+ * The rule is the merge's rule, read on the promotion's own range: the files between the last
+ * promotion (develop's tip) and the tree being promoted. A range that touches one back end's sources
+ * is read on every back end, because the back ends are compared against each other and the edit is in
+ * the thing they are compared on; a range that touches none is read on the default back end alone.
+ * The whole layer is read either way -- the layer is what a promotion is about -- and this decides
+ * which copies of its cases it reads.
+ *
+ * The layer's entries that declare several back ends are counted and reported rather than used to
+ * widen the answer: the rule above is what decides, and a count that silently replaced it would be a
+ * second rule. Their other copies are named as not read, so a green reading cannot be mistaken for one
+ * that read every copy.
  */
 async function layerBackends({ repo, tree, dir, tip, remote, develop }) {
     const selection = backendsToRead({ repo, tree, dir, tip, remote, develop })
     const multi = await multiBackendEntries(tree)
-    if (multi.unreadable) {
-        return {
-            ...selection,
-            multi,
-            why: `the layer could not be counted (${multi.unreadable}), so the selection's answer stands: ${selection.text}`,
-        }
-    }
-    if (multi.entries === 0) return { ...selection, multi, why: 'no entry of the fast layer declares more than one back end' }
-    return {
-        list: null,
-        text: 'all',
-        multi,
-        why:
-            `${multi.entries} entr${multi.entries === 1 ? 'y' : 'ies'} of the fast layer declare more than one back end ` +
-            `(${multi.copies} copies), so every one of them is read rather than the selection's ${selection.text}`,
-    }
+    const why = selection.why ?? (selection.list ? `default (${selection.text})` : 'all (the selection file names no limit)')
+    const note = multi.unreadable
+        ? `the layer could not be counted (${multi.unreadable}), so how many copies this reading leaves out is unknown`
+        : multi.entries === 0
+          ? 'no entry of the fast layer declares more than one back end'
+          : `${multi.entries} entr${multi.entries === 1 ? 'y' : 'ies'} of the fast layer declare more than one back end ` +
+            `(${multi.copies} copies); the reading names ${selection.text}, so the other copies are not read`
+    return { ...selection, multi, why, note }
 }
 
 function fill(template, values) {
@@ -524,7 +527,45 @@ function toolsThatDiffer(orchestrator, repo, sha) {
     return differ
 }
 
+// The id an approval is named by, the same shape the runner takes: `D-`, the four-digit date, `-`, a
+// sequence number.
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+
+/**
+ * The layer a promotion reads is the whole fast layer, and that is not a default anybody may widen by
+ * accident: the slow and milestone cases are hours of a shared host, and a promotion that read them
+ * would take the host away from the lanes for work the owner did not ask for. `--layer` is a command
+ * line rather than a tier, so the tier is read out of the command it carries, and a command that names
+ * another tier -- `fast,slow`, `slow`, `all` -- is refused unless the owner's dispatch id comes with it.
+ * A command that names no tier at all is refused the same way: a plan run with no tier reads the plan
+ * file's own default, which is exactly the value nobody here can see.
+ */
+function tierNamedBy(command) {
+    const hit = /(?:^|\s)-{1,2}Tier\s+(\S+)/.exec(command)
+    return hit ? hit[1] : null
+}
+
+function refuseUnapprovedLayer(flags) {
+    const layer = flags.layer || DEFAULT_LAYER
+    const tier = tierNamedBy(layer)
+    const approved = flags['approved-by']
+    if (approved !== undefined && !APPROVED_BY_PATTERN.test(String(approved))) {
+        fail(2, `--approved-by needs a dispatch id such as D-1202-340, got '${approved}'`)
+    }
+    if (approved !== undefined && tier === 'fast') {
+        say(`promote: approval id ${approved} not used: the whole fast layer needs no approval`)
+        return
+    }
+    if (approved !== undefined) return
+    if (tier === 'fast') return
+    fail(
+        2,
+        `晋级只读整树快层：这一趟的 --layer 读的是 ${tier ?? '计划自己声明的层'}，需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`,
+    )
+}
+
 function doStart(flags) {
+    refuseUnapprovedLayer(flags)
     const repo = path.resolve(flags.repo || SCRIPT_REPO)
     const root = stateRootOf(flags, repo)
     const remote = flags.remote || 'origin'
@@ -692,7 +733,8 @@ function doStatus(flags, positional) {
         // the same words for different answers.
         if (job.backends) {
             const names = job.backends.names ? ` (${job.backends.names.join(',')})` : ''
-            say(`back ends: ${job.backends.read}${names}`)
+            say(`backends: ${job.backends.read} -- ${job.backends.why}${names ? `; back ends:${names}` : ''}`)
+            if (job.backends.note) say(`  ${job.backends.note}`)
         }
         for (const red of job.newReds || []) say(`  new red: ${red}`)
         if ((job.newReds || []).length) {
@@ -1028,25 +1070,37 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
+        // A tree that carries a build already is read as that build: whatever it was configured for,
+        // that is what the layer would measure. The run builds Release below; a reused tree built for
+        // something else stops here, and the refusal names the configuration it found.
+        const offConfig = releaseRefusal(tree)
+        if (offConfig) fail(2, offConfig)
         const reading = config.batchReading
-            ? { list: config.batchReading.backends ?? null, text: 'the merge reading', multi: null, why: 'the batch read the whole layer; its record names the back ends' }
+            ? {
+                  list: config.batchReading.backends ?? null,
+                  text: 'the merge reading',
+                  multi: null,
+                  why: config.batchReading.backends ? `asked (${config.batchReading.backends.join(',')})` : 'all (the merge record names no limit)',
+                  note: 'the batch read the whole layer; its record names the back ends',
+              }
             : await layerBackends({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
         values.backends = reading.text
         // What this reading reads, in the job as well as in the record: a promotion that says only
         // "no new red" cannot be told from one that read fvm alone, and that is the difference a
-        // later reader has to be able to see without the log.
+        // later reader has to be able to see without the log. `why` is the header line the reading
+        // itself prints (`backends: default (fvm)` / `backends: all (because ... changed)`), so the
+        // record and the reading say the same sentence.
         const backendsRead = {
             read: reading.text,
             why: reading.why,
+            note: reading.note,
             entries_declaring_more_than_one: reading.multi?.entries ?? 0,
             copies: reading.multi?.copies ?? 0,
             names: reading.multi ? reading.multi.names : reading.list,
         }
         updateJob(dir, { backends: backendsRead })
-        appendLog(
-            dir,
-            `[layer] back ends: ${reading.text}${reading.multi ? ` (${reading.multi.names.join(',')})` : ''} -- ${reading.why}`,
-        )
+        appendLog(dir, `[layer] backends: ${reading.text} -- ${reading.why}`)
+        if (reading.note) appendLog(dir, `[layer] back ends note: ${reading.note}`)
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
@@ -1116,16 +1170,28 @@ async function runWorker(flags) {
         } catch (error) {
             previousError = error
         }
-        // Like with like: a red table of one tier against a reading of another calls every case the
-        // other tier holds new or fixed.
-        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
-            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
+        // The comparison is made over the layers both readings hold. A reading may hold a layer the
+        // promotion before it did not (a layer run of `fast,slow` after one of `fast`): the cases of that
+        // layer were never measured, so calling their reds new would be comparing against a table that
+        // has no row for them -- they are a first reading of that layer. A reading that drops a layer is
+        // refused, because every case of the dropped layer would read as fixed without being measured.
+        const layers = rows && readTier && previous && previous.n > 0 ? layerChange(previous, readTier) : { refusal: null, kept: [], added: [] }
+        if (layers.refusal) problems.push(layers.refusal)
+        if (layers.added.length > 0) {
+            appendLog(
+                dir,
+                `[layer] promotion ${previous.n} read ${previous.tier} and this reading reads ${readTier}: ` +
+                    `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
+            )
         }
         const accepted = new Set(config.acceptMissing || [])
         // Cases of the previous reading that this one does not hold but the plan tree still does
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
+        // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
+        // reading adds (a first reading of it) from a red of a layer both readings held (new).
+        let inTree = new Map()
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
@@ -1156,7 +1222,6 @@ async function runWorker(flags) {
             let gone = lost
             let listingFailed = null
             if (lost.length) {
-                let inTree = new Map()
                 try {
                     inTree = listPlanTree(config, tree, values)
                 } catch (error) {
@@ -1195,8 +1260,14 @@ async function runWorker(flags) {
         setPhase('compare')
         // The runner has already re-run every case that timed out (once, alone, at twice its
         // limit) and its row carries the final verdict; a case that timed out twice is a fail row.
-                const red = new Set()
-        for (const row of rows) if (row.red !== false) red.add(KEY(row.plan, row.test))
+        // The layer a case belongs to, from the reading's own rows: the runner writes the plan tier on
+        // every row it measured, so a red of a layer this reading adds is placed without a second
+        // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
+        // cannot be placed is judged as new: a defect is named, not excused.
+        const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
+        const tierOfCase = (key) => tierOfRow.get(key) ?? null
+        const judged = judgeReading(rows, { known: previous.names, added: layers.added, tierOfCase })
+        const red = judged.red
         const green = []
         const stillRed = []
         for (const row of rows.filter((one) => one.rerun)) {
@@ -1209,7 +1280,8 @@ async function runWorker(flags) {
                 })
             }
         }
-        const newReds = [...red].filter((key) => !previous.names.has(key)).sort()
+        const newReds = judged.newReds.slice().sort()
+        const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
         const readings = {
@@ -1295,6 +1367,19 @@ async function runWorker(flags) {
                 new_reds: newReds.length,
                 vanished_reds: vanished.length,
                 red_names_file: `${config.reports}/${redsName}`,
+                // What this reading measured that the one before it did not. A layer added is a first
+                // reading of it: its reds are named, and they are neither known (nothing measured them
+                // before) nor new (nothing made them so in this promotion).
+                ...(layers.added.length > 0
+                    ? {
+                          tier_previous: previous.tier,
+                          tier_this_reading: readTier,
+                          layers_compared: layers.kept,
+                          layers_added: layers.added,
+                          first_read_reds: firstRead.length,
+                          first_read_names: firstRead.map(display),
+                      }
+                    : {}),
             },
             // Read from the plan runner's rows. The promotion itself re-ran nothing.
             timeouts_rerun: {
@@ -1324,7 +1409,13 @@ async function runWorker(flags) {
             red_table_rows: red.size,
             files: [redsName, durationsName, recordName],
         })
-        appendLog(dir, `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${green.length}/${green.length + stillRed.length} re-run timeouts green`)
+        appendLog(
+            dir,
+            `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
+                `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
+                `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
+        )
+        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (its layer was not read by promotion ${previous.n})`)
 
         // ---- publish
         if (willPublish) {
@@ -1651,7 +1742,7 @@ async function publishLater(flags) {
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
             : reds > 0 || job.verdict !== 'no new red' ? `it found ${reds} new red(s)`
             : previous.error ? previous.error
-            : previous.n > 0 && previous.tier !== record.tier ? `it measured the ${record.tier} tier and promotion ${previous.n} the ${previous.tier} tier`
+            : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
         if (why) {
             outcome = { refused: why }

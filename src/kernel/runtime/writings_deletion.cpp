@@ -91,8 +91,7 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
             }
         } else if (
             h->kind == GCNodeKind::Call || h->kind == GCNodeKind::Func ||
-            h->kind == GCNodeKind::Loop || h->kind == GCNodeKind::Brch ||
-            h->kind == GCNodeKind::Join) {
+            h->kind == GCNodeKind::Loop || h->kind == GCNodeKind::Brch) {
             effect = true; // No local summary proves these computations effect-free.
         }
         if (effect) {

@@ -1,0 +1,18 @@
+id = "runtime.attempt_in_loop"
+order = 384
+tier = "fast"
+tags = ["feat", "runtime", "attempt", "loop"]
+desc = "A fault that `attempt` catches does not end the loop it was called in: a walk over an array, a loop with a condition, and a fault caught two calls down run every round on the node VM, the fast VM and the parallel scheduler. The unwinding gave back what the open loops of every frame of the pool held, the caller's included, so the loop of the frame that went on running was closed under it; only the frames inside the boundary are unwound."
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/feat/runtime/attempt_in_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm", "prl"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "attempt_in_loop.every_round_runs"
+expect_exit = 0
+expect_stdout_contains = ["[ 7]\nerror InvalidNumberText: Cannot convert the string ' 7' to int.\n[8]\n8\n[x]\nerror InvalidNumberText: Cannot convert the string 'x' to int.\n[9]\n9\n4\nerror InvalidNumberText: Cannot convert the string ' 7' to int.\n18\nerror InvalidNumberText: Cannot convert the string 'x' to int.\n20\ndone\n"]

@@ -45,6 +45,14 @@ struct ThreadCounts {
     std::uint64_t forkTaken = 0;
     /// Calls that could not be taken because the pool had nothing to give.
     std::uint64_t forkBusy = 0;
+    /// Activations a join ran on its own thread because no worker had claimed them yet (the
+    /// work-first claim in `std::prl`, handoff.cpp joinFork): the share of the forks that were
+    /// never actually elsewhere, which is what tells a "taken" count from a real hand-off.
+    std::uint64_t forkInlineRuns = 0;
+    /// Nanoseconds this thread spent waiting for an activation it had handed off (handoff.cpp
+    /// joinFork). It is the other half of the granularity reading: busy time, inline runs, and the
+    /// wait that nothing else explains.
+    std::uint64_t joinWaitNs = 0;
     /// Task graphs a scheduler scope started (`std::prl`, taskflow.cpp).
     std::uint64_t taskGraphs = 0;
     /// Nanoseconds this thread spent running work, counted where the work runs: a chunk of an
@@ -104,6 +112,8 @@ inline ThreadCounts totals() {
         sum.forkIdle += counts->forkIdle;
         sum.forkTaken += counts->forkTaken;
         sum.forkBusy += counts->forkBusy;
+        sum.forkInlineRuns += counts->forkInlineRuns;
+        sum.joinWaitNs += counts->joinWaitNs;
         sum.taskGraphs += counts->taskGraphs;
         sum.busyNs += counts->busyNs;
         sum.frameTake += counts->frameTake;
@@ -140,6 +150,8 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.forkIdle          = now.forkIdle - before.forkIdle;
     delta.forkTaken         = now.forkTaken - before.forkTaken;
     delta.forkBusy          = now.forkBusy - before.forkBusy;
+    delta.forkInlineRuns    = now.forkInlineRuns - before.forkInlineRuns;
+    delta.joinWaitNs        = now.joinWaitNs - before.joinWaitNs;
     delta.taskGraphs        = now.taskGraphs - before.taskGraphs;
     delta.busyNs            = now.busyNs - before.busyNs;
     delta.frameTake         = now.frameTake - before.frameTake;

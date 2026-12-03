@@ -168,11 +168,13 @@ export func reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) => T[..
 /// array the scatter-add writes into, which is the operand's shape and therefore has to come from a
 /// known operand. The two lists are told apart by their parameters, not by a count written into the
 /// first one: `indices` is what `take` reads and `extents` is the shape to spread the rows back into.
+/// `indices` is `int[...]` and not `int[]` because the array a program reads rows from may be a field
+/// declared open rank (`i64[...]`), and a forward rule hands the positions it was given straight here.
 /// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or an index is
 /// outside the first dimension
 /// @example take_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [1], [2, 2])    // [[3.0, 4.0]]
-export func take_stated::<T>(t: T[...], indices: int[], extents: int[]) => T[...]
+export func take_stated::<T>(t: T[...], indices: int[...], extents: int[]) => T[...]
     when is_numeric::<T>()
 
 /// The product of two tensors, with **both** operands' extents stated: `x * w`, where `ax` is

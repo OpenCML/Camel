@@ -210,14 +210,14 @@ inline void fastFrameSetSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 static void writeComputedGotoFillSlots(
     Frame *frame, const Bytecode *bc, Object *target, Type *targetType,
-    const camel::runtime::GCFillBody *fillBody) {
+    const std::vector<camel::runtime::gc_slot_idx_t> *fillSlots) {
     const data_arr_t wargs = bc->wargs();
     std::vector<slot_t> fillValues;
     fillValues.reserve(bc->withCnt());
     for (size_t j = 0; j < bc->withCnt(); ++j) {
         fillValues.push_back(frame->get<slot_t>(wargs[j]));
     }
-    camel::execute::writeRuntimeFillSlots(target, targetType, fillBody, fillValues);
+    camel::execute::writeRuntimeFillSlots(target, targetType, *fillSlots, fillValues);
 }
 
 } // namespace
@@ -247,22 +247,22 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
 
     try {
         static void *dispatchTable[256] = {
-            &&label_RETN, // 0
-            &&label_CAST, // 1
-            &&label_COPY, // 2
-            &&label_ACCS, // 3
-            &&label_JUMP, // 4
-            &&label_BRCH, // 5
-            &&label_JOIN, // 6
-            &&label_FILL, // 7
-            &&label_CALL, // 8
-            &&label_FUNC, // 9
-            &&label_TAIL, // 10
-            &&label_OPER, // 11
-            &&label_SCHD, // 12
-            &&label_LBEG, // 13
-            &&label_LTST, // 14
-            &&label_LEND, // 15
+            &&label_RETN,      // 0
+            &&label_CAST,      // 1
+            &&label_COPY,      // 2
+            &&label_ACCS,      // 3
+            &&label_JUMP,      // 4
+            &&label_BRCH,      // 5
+            &&label_JOIN,      // 6
+            &&label_CONSTRUCT, // 7
+            &&label_CALL,      // 8
+            &&label_FUNC,      // 9
+            &&label_TAIL,      // 10
+            &&label_OPER,      // 11
+            &&label_SCHD,      // 12
+            &&label_LBEG,      // 13
+            &&label_LTST,      // 14
+            &&label_LEND,      // 15
 
             // Inline operators
             &&label_IADD,
@@ -453,6 +453,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 "handler covers");
         }
 
+        // The rows the plan has at this ACCS position, in the place the node ran
+        // (camel/execute/operator_call.h, `runNode`): a member read is a further holder of what it
+        // read, and the plan holds it here (`takesTheReferenceForItsValue`). The CONSTRUCT
+        // instruction has the same hook below; without it here the hold never ran and the
+        // give-back at the reader released a box a later read still named.
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
+            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
+
         NEXT();
     }
 
@@ -563,27 +572,54 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         NEXT();
     }
 
-    label_FILL: {
+    label_CONSTRUCT: {
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
         const data_arr_t nargs = bc->nargs();
 
+        if (nargs.empty()) {
+            // A bind: the function value of the graph the instruction names, closed over its
+            // context operands.
+            {
+                const auto *target =
+                    *reinterpret_cast<const camel::execute::BindTarget *const *>(bc->extra2());
+                const data_arr_t wargs = bc->wargs();
+                std::vector<slot_t> captured;
+                captured.reserve(bc->withCnt());
+                for (size_t j = 0; j < bc->withCnt(); ++j) {
+                    captured.push_back(currFrame->get<slot_t>(wargs[j]));
+                }
+                Function *bound = camel::execute::makeBoundFunction(*target, captured);
+                currFrame->set(bc->result, bound);
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] {
+                        return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                    });
+            }
+            NEXT();
+        }
         Type *srcType  = bc->extra()->pType;
-        auto *fillBody = *reinterpret_cast<const camel::runtime::GCFillBody *const *>(bc->extra2());
-        GUARD(isGCTraced(srcType->code()), "FILL target type is not GC-traced in FastVM.");
+        auto *fillSlots =
+            *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(
+                bc->extra2());
+        GUARD(isGCTraced(srcType->code()), "CONSTRUCT target type is not GC-traced in FastVM.");
         Object *sourceObj = currFrame->get<Object *>(nargs[0]);
-        GUARD(sourceObj != nullptr, "FILL source object is null in FastVM.");
+        GUARD(sourceObj != nullptr, "CONSTRUCT source object is null in FastVM.");
         Object *srcObj = sourceObj->clone(mm::autoSpace(), srcType, false);
 
-        GUARD(srcObj != nullptr, "FILL target data is null.");
-        writeComputedGotoFillSlots(currFrame, bc, srcObj, srcType, fillBody);
+        GUARD(srcObj != nullptr, "CONSTRUCT target data is null.");
+        writeComputedGotoFillSlots(currFrame, bc, srcObj, srcType, fillSlots);
 
         currFrame->set(bc->result, srcObj);
-        // The rows the plan has at this FILL's position, in the place the node ran
-        // (camel/execute/operator_call.h, `runNode`): a FILL makes a value and reads the values it
-        // packs, and its position is the one the plan laid its rows out at.
+        // The rows the plan has at this CONSTRUCT position, in the place the node ran
+        // (camel/execute/operator_call.h, `runNode`): a CONSTRUCT makes a value and reads the
+        // values it packs, and its position is the one the plan laid its rows out at.
         (void)camel::execute::runNode(
             camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
             [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });

@@ -41,7 +41,7 @@ def graph():
     for name, stage in [('initial', 'nn:adam_zero_trees'), ('step', 'nn:adam_update_trees'),
                         ('tuned', 'nn:adam_update_trees')]:
         body = graphs[name]
-        assert 'tiles:run_preferred_resident' in ops(body)
+        assert 'tiles:exec_block' in ops(body)
         assert 'nn:adam_pack' in ops(body)
         assert ('nn:adam_unpack' in ops(body)) == (name != 'initial')
         assert any(stage in ops(by_id[ref]) for ref in body['dependencies']), (name, stage)

@@ -7,6 +7,8 @@
 
 #include "pullback.h"
 
+#include "../transforms/reverse_loop.h"
+
 #include "camel/passes/opt/inline.h"
 
 #include "rules.h"
@@ -43,6 +45,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <deque>
 #include <format>
 #include <functional>
@@ -333,7 +336,7 @@ GCGraph *calleeOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
 gc_node_ref_t
 addAccs(rt::GraphTransaction &transaction, Type *type, gc_node_ref_t source, size_t index) {
     auto &draft              = transaction.edit();
-    const gc_node_ref_t node = draft.addAccsNode(type, static_cast<uint32_t>(index));
+    const gc_node_ref_t node = draft.addMemberReadNode(type, static_cast<uint32_t>(index));
     draft.setNormInputs(node, std::span<const gc_node_ref_t>(&source, 1));
     return node;
 }
@@ -344,7 +347,7 @@ addField(rt::GraphTransaction &transaction, Type *aggregate, gc_node_ref_t sourc
     Type *elemType = aggregateElement(aggregate, index);
     if (aggregate->code() == TypeCode::Struct) {
         const auto name          = tt::as_ptr<StructType>(aggregate)->fieldName(index);
-        const gc_node_ref_t node = draft.addAccsNode(elemType, name);
+        const gc_node_ref_t node = draft.addMemberReadNode(elemType, name);
         draft.setNormInputs(node, std::span<const gc_node_ref_t>(&source, 1));
         return node;
     }
@@ -371,18 +374,9 @@ gc_node_ref_t addCall(
 }
 
 gc_node_ref_t addFill(
-    rt::GraphTransaction &transaction, Type *type, rt::GCFillKind kind, gc_node_ref_t source,
+    rt::GraphTransaction &transaction, Type *type, gc_node_ref_t source,
     std::span<const gc_node_ref_t> values) {
-    auto &draft = transaction.edit();
-    std::vector<size_t> slots(values.size());
-    for (size_t i = 0; i < slots.size(); ++i) {
-        slots[i] = i;
-    }
-    const auto payload       = rt::makeFillPayload(kind, slots);
-    const gc_node_ref_t node = draft.addFillNode(type, payload);
-    draft.setNormInputs(node, std::span<const gc_node_ref_t>(&source, 1));
-    draft.setWithInputs(node, values);
-    return node;
+    return transaction.edit().addConstruction(type, source, values);
 }
 
 /// A tuple or struct built from `values`, one per element in order.
@@ -392,27 +386,23 @@ addAggregate(rt::GraphTransaction &transaction, Type *type, std::span<const gc_n
     const size_t size = aggregateSize(type);
     ASSERT(values.size() == size, "autodiff: aggregate element count mismatch.");
     camel::core::rtdata::Object *empty = nullptr;
-    rt::GCFillKind kind;
     if (type->code() == TypeCode::Struct) {
         empty = ::Struct::create(size, mm::autoSpace());
-        kind  = rt::GCFillKind::Struct;
     } else {
         empty = ::Tuple::create(size, mm::autoSpace());
-        kind  = rt::GCFillKind::Tuple;
     }
     const gc_node_ref_t source =
         draft.materializeStaticValue(toSlot<camel::core::rtdata::Object *>(empty), type);
-    return addFill(transaction, type, kind, source, values);
+    return addFill(transaction, type, source, values);
 }
 
 /// A closure of `graph` (a graph of the current group) capturing `captures`.
 gc_node_ref_t addClosure(
     rt::GraphDraftGroup &group, rt::GraphTransaction &transaction, rt::GraphId graph,
     FunctionType *type, TupleType *closureType, std::span<const gc_node_ref_t> captures) {
-    auto &draft    = transaction.edit();
-    auto *function = ::Function::create(group.program(), graph, closureType, mm::autoSpace());
-    const gc_node_ref_t source = draft.materializeStaticValue(toSlot<::Function *>(function), type);
-    return addFill(transaction, type, rt::GCFillKind::FunctionClosure, source, captures);
+    (void)group;
+    (void)closureType;
+    return transaction.edit().addBindNode(graph, type, captures);
 }
 
 gc_node_ref_t addPort(rt::GraphTransaction &transaction, Type *type) {
@@ -956,77 +946,30 @@ class ForwardRewrite {
     // that took the draft as its first parameter was taking something the object already knows,
     // and every caller passed exactly `draft()`.
 
-    /// Whether `node` reads a version a call handed on: an access node that takes a component past
-    /// the callee's value (callValueTypeOf). Either form of the read is one: the ACCS node, whose
-    /// place is in its body, and the operator `:op/access`, whose place is a `with` argument (a
-    /// constant the builder put there, `Builder::memberReadNodeOf`).
+    /// Whether `node` reads a version a call handed on: a member read that takes a component past
+    /// the callee's value (callValueTypeOf). The read is a call of `:op/access`, whose place is a
+    /// `with` argument (a constant the builder put there, `Builder::memberReadNodeOf`).
     bool readsCallVersion(gc_node_ref_t node) const {
-        if (kindOf(transaction_, node) == GCNodeKind::Accs) {
-            const auto payload = draft().payloadOf(node);
-            if (payload.size() < sizeof(rt::GCAccsBody)) {
-                return false;
-            }
-            const auto *accs = reinterpret_cast<const rt::GCAccsBody *>(payload.data());
-            return accs->accsKind == rt::GCAccsKind::TupleIndex && accs->value >= 1;
-        }
-        if (kindOf(transaction_, node) != GCNodeKind::Oper) {
-            return false;
-        }
         const std::optional<uint32_t> place = operAccessPlaceOf(node);
         return place.has_value() && *place >= 1;
     }
 
-    /// The place an operator's member read takes, when `node` is `:op/access` by a constant place
-    /// and the graph has it: the constant the builder linked as the call's `with` argument.
-    /// nullopt for any other node, for a read by name, and for a place the program computes.
+    /// The place a member read takes, when `node` is `:op/access` by a constant place: the
+    /// constant the builder linked as the call's `with` argument. nullopt for any other node, for
+    /// a read by name, and for a place the program computes.
     std::optional<uint32_t> operAccessPlaceOf(gc_node_ref_t node) const {
-        const auto payload = draft().payloadOf(node);
-        if (payload.size() < sizeof(rt::GCOperBody) ||
-            reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri() != ":op/access") {
+        const auto read = camel::runtime::memberReadOf(draft(), node);
+        if (!read || read->kind != rt::MemberKind::TupleIndex) {
             return std::nullopt;
         }
-        const auto with = draft().withInputsOf(node);
-        if (with.size() != 1) {
-            return std::nullopt;
-        }
-        const auto *place = draft().node(with.front());
-        if (place == nullptr || place->header.kind != GCNodeKind::Data ||
-            place->header.dataIndex >= 0) {
-            return std::nullopt;
-        }
-        const size_t slot = static_cast<size_t>(-place->header.dataIndex);
-        if (slot >= draft().staticSlots().size()) {
-            return std::nullopt;
-        }
-        const int64_t at = camel::core::rtdata::fromSlot<int64_t>(draft().staticSlots()[slot]);
-        if (at < 0) {
-            return std::nullopt;
-        }
-        return static_cast<uint32_t>(at);
+        return read->place;
     }
 
-    /// The component a projection of a value reads, in either form the tree has: the ACCS node,
-    /// and the member read that is an operator (`:op/access` by place, the URI prelude.cml
-    /// declares for the read the programme wrote). nullopt for anything else, including a read by
-    /// name -- which names a field of a struct and never a component of a tuple.
-    ///
-    /// The operator carries its place in its `with` list, a constant the builder put there, and
-    /// the value it reads is the call's one ordinary operand (`Builder::memberReadNodeOf`).
+    /// The component a projection of a value reads: the member read by place (`:op/access`, the
+    /// URI prelude.cml declares for the read the programme wrote). nullopt for anything else,
+    /// including a read by name -- which names a field of a struct and never a component of a
+    /// tuple.
     std::optional<uint32_t> projectedComponentOf(gc_node_ref_t user) const {
-        const auto payload = draft().payloadOf(user);
-        if (kindOf(transaction_, user) == GCNodeKind::Accs) {
-            if (payload.size() < sizeof(rt::GCAccsBody)) {
-                return std::nullopt;
-            }
-            const auto *accs = reinterpret_cast<const rt::GCAccsBody *>(payload.data());
-            if (accs->accsKind != rt::GCAccsKind::TupleIndex) {
-                return std::nullopt;
-            }
-            return accs->value;
-        }
-        if (kindOf(transaction_, user) != GCNodeKind::Oper) {
-            return std::nullopt;
-        }
         return operAccessPlaceOf(user);
     }
 
@@ -1080,24 +1023,30 @@ class ForwardRewrite {
     /// The function a function value is, where the graph itself says so: a constant function, or a
     /// closure built in this graph (a construction over a constant function). Null for anything
     /// else (a port, the result of a branch or of a call, an element of a container).
+    /// A function value naming `graph` with an empty closure, for a bind: the engine asks a
+    /// function for the graph it runs.
+    ::Function *functionOfGraph(rt::GraphId graph) const {
+        const rt::Program *program = draft().program();
+        if (program == nullptr || program->graph(graph) == nullptr) {
+            return nullptr;
+        }
+        return ::Function::create(
+            program,
+            graph,
+            program->graph(graph)->closureTupleType(),
+            mm::autoSpace());
+    }
+
     ::Function *evidentFunction(gc_node_ref_t node) const {
         node = ungated(draft(), node);
         if (!isFunctionType(typeOf(transaction_, node))) {
             return nullptr;
         }
         gc_node_ref_t constant = node;
-        // The construction's kind is asked of `fillPayloadOf`, which answers a FILL node and a
-        // `:op/fill` call alike: asking the kind alone left every call-built closure unread, and
-        // reading a call's bytes as a fill body read the operator's id as a kind.
-        if (const auto built = transforms::fillPayloadOf(draft(), node); built.has_value()) {
-            if (built->fillKind != rt::GCFillKind::FunctionClosure ||
-                draft().normInputsOf(node).size() != 1) {
-                return nullptr;
-            }
-            constant = draft().normInputsOf(node).front();
-            if (!isFunctionType(typeOf(transaction_, constant))) {
-                return nullptr;
-            }
+        // A closure built in this graph is a bind: it names the graph, and a function over that
+        // graph stands for it.
+        if (const auto bound = rt::bindOf(draft(), node); bound.has_value()) {
+            return functionOfGraph(bound->target);
         }
         const auto value = staticValue(transaction_, constant);
         auto *function   = value ? fromSlot<::Function *>(*value) : nullptr;
@@ -1379,7 +1328,6 @@ class Backward final : public VjpBuilder {
     void visitAccs(gc_node_ref_t node);
     void visitFill(gc_node_ref_t node);
     void visitForward(gc_node_ref_t node, bool convert);
-    void checkVariableReads(const std::vector<gc_node_ref_t> &order);
     /// Refuses `node` when it is a Map or a Set of differentiable values built from an
     /// active value.
     void refuseActiveCollection(gc_node_ref_t node, Type *type);
@@ -1788,9 +1736,9 @@ const std::unordered_map<std::string, std::vector<GCGraph *>> &Engine::implBodie
     // beyond the atom: the kernel is the primitive operator there, and keeps its rule. Expanding
     // such a call would expand the body's own call again.
     // The body is read through its view: the nodes it has (`nodes()`, which skips the places that
-    // are not nodes -- a JOIN, a placeholder, a tombstone), the kind of each, and the operator it
+    // are not nodes -- a merge, a placeholder, a tombstone), the kind of each, and the operator it
     // names. Every question here is one the view answers, and the places it skips cannot be an
-    // OPER node (a JOIN is a merge point, a tombstone is not a node), so the set of nodes this
+    // OPER node (a merge is a merge point, a tombstone is not a node), so the set of nodes this
     // predicate can answer for is the same one the numbering walk asked about.
     const auto callsItsKernel = [](const camel::graph::GraphView &body, const std::string &uri) {
         for (const camel::graph::NodeRef id : body.nodes()) {
@@ -1944,9 +1892,9 @@ void ForwardRewrite::run() {
             continue;
         }
         switch (kindOf(transaction_, id)) {
-        case GCNodeKind::Join:
+        case GCNodeKind::Brch:
             joins.push_back(id);
-            for (gc_node_ref_t arm : draft().withInputsOf(id)) {
+            for (gc_node_ref_t arm : draft().view().armResultsOf(id)) {
                 arms.insert(arm);
             }
             break;
@@ -2050,7 +1998,7 @@ void ForwardRewrite::redirectAnchors(gc_node_ref_t node, gc_node_ref_t value) {
     }
     // Control users (e.g. a later BRCH that must run after the values its arms capture) now wait
     // for the value, which itself waits for the call.
-    // (Only the edges: the branch structure, e.g. BRCH -> JOIN, still names the JOIN itself.)
+    // (Only the edges: the branch structure, e.g. BRCH -> merge, still names the merge itself.)
     for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(node))) {
         draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, node, value);
     }
@@ -2085,7 +2033,7 @@ void ForwardRewrite::split(
     gc_node_ref_t pair = node;
     gc_node_ref_t value;
     if (versions == 0) {
-        value = draft().addAccsNode(plan.valueType, PairShape::valueSlot);
+        value = draft().addMemberReadNode(plan.valueType, PairShape::valueSlot);
         redirectValue(node, value);
         draft().setNormInputs(value, std::span<const gc_node_ref_t>(&node, 1));
     } else {
@@ -2094,9 +2042,9 @@ void ForwardRewrite::split(
         // has becomes the value node.
         value = componentProjectionOf(node, 0);
         if (value == kInvalidNodeRef) {
-            value = draft().addAccsNode(plan.valueType, PairShape::valueSlot);
+            value = draft().addMemberReadNode(plan.valueType, PairShape::valueSlot);
         }
-        pair = draft().addAccsNode(plan.forwardValueType, 0u);
+        pair = draft().addMemberReadNode(plan.forwardValueType, 0u);
         redirectCallValue(node, pair, value);
         draft().setNormInputs(pair, std::span<const gc_node_ref_t>(&node, 1));
         draft().setNormInputs(value, std::span<const gc_node_ref_t>(&pair, 1));
@@ -2310,10 +2258,10 @@ gc_node_ref_t addTangentSum(
 /// Whether the reverse loop goes on: one more round while the index is not negative. The
 /// condition is a region of the reverse pass's own graph, like every loop a program has. The
 /// states are the loop's own (the round index first), so a caller that carries the same shape
-/// states the same condition through `buildReverseCondRegion` (declared in pullback.h, used by
-/// the transpose of a loop as well).
+/// states the same condition through `buildReverseCondRegion` (reverse_loop.h of the transforms
+/// module, used by the transpose of a loop as well).
 void buildReverseCond(const ReverseLoop &loop, rt::GraphTransaction &transaction, uint32_t region) {
-    buildReverseCondRegion(transaction, region, reverseStateTypes(loop));
+    camel::transforms::buildReverseCondRegion(transaction, region, reverseStateTypes(loop));
 }
 
 /// One round of the reverse pass: read the round's residuals off the tape, run the body's
@@ -2463,10 +2411,10 @@ void buildReverseClosure(
     buildReverseBody(loop, transaction, bodyRegion, tapePorts);
     // The last round of the tape, and the gradients the first reverse round gets. How many rounds
     // there were is the pullback's reading of the count: the residuals, one per round.
-    const ReverseRoundCount rounds{
-        .source = ReverseRoundCount::Source::TapeLength,
+    const camel::transforms::ReverseRoundCount rounds{
+        .source = camel::transforms::ReverseRoundCount::Source::TapeLength,
         .tape   = tapePorts.front()};
-    const gc_node_ref_t firstRound = reverseFirstRound(transaction, rounds);
+    const gc_node_ref_t firstRound = camel::transforms::reverseFirstRound(transaction, rounds);
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
@@ -2699,15 +2647,14 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     }
     if (state == kInvalidNodeRef) {
         if (k == 1) {
-            state = draft().addAccsNode(bodyPlan.stateTypes.front(), 0u);
+            state = draft().addMemberReadNode(bodyPlan.stateTypes.front(), 0u);
         } else {
-            std::vector<size_t> slots(k);
-            for (size_t j = 0; j < k; ++j) {
-                slots[j] = j;
-            }
-            state = draft().addFillNode(
-                bodyPlan.stateValueType,
-                rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
+            // The components are added below, once the loop's readers point at this value.
+            auto *const empty          = ::Tuple::create(k, mm::autoSpace());
+            const gc_node_ref_t source = draft().materializeStaticValue(
+                toSlot<camel::core::rtdata::Object *>(empty),
+                bodyPlan.stateValueType);
+            state = draft().addConstruction(bodyPlan.stateValueType, source, {});
         }
         draft().setNodeOrigin(state, origin);
         redirectValue(loop, state);
@@ -2721,12 +2668,9 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
                 draft().setNodeOrigin(component, origin);
                 components.push_back(component);
             }
-            auto *const empty          = ::Tuple::create(k, mm::autoSpace());
-            const gc_node_ref_t source = draft().materializeStaticValue(
-                toSlot<camel::core::rtdata::Object *>(empty),
-                bodyPlan.stateValueType);
-            draft().setNormInputs(state, std::span<const gc_node_ref_t>(&source, 1));
-            draft().setWithInputs(state, components);
+            for (const gc_node_ref_t component : components) {
+                draft().appendInput(rt::DraftEdgeKind::Data, state, component);
+            }
         }
     } else {
         draft().setNodeOrigin(state, origin);
@@ -2840,29 +2784,20 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
     // A closure built in this graph: a construction of a function value with the captured values.
     std::vector<gc_node_ref_t> filled; // captured values by closure slot, where filled here
     bool builtHere = false;
-    if (function == nullptr && draft().normInputsOf(fill).size() == 1) {
-        // The kind, the slots and the values come from `fillPayloadOf`, which answers both
-        // spellings of a construction; the template is not a captured value either way.
-        const auto built = transforms::fillPayloadOf(draft(), fill);
-        const auto base  = staticValue(transaction_, draft().normInputsOf(fill).front());
-        auto *target     = base ? fromSlot<::Function *>(*base) : nullptr;
-        if (built.has_value() && built->fillKind == rt::GCFillKind::FunctionClosure &&
-            target != nullptr && target->graph() != nullptr) {
-            engine_.graphOf(target);
-            const auto &slots  = built->slots;
-            const auto &values = built->values;
-            const size_t n     = target->graph()->closureNodes().size();
-            filled.assign(n, kInvalidNodeRef);
-            builtHere = slots.size() == values.size();
-            for (size_t k = 0; builtHere && k < slots.size(); ++k) {
-                const auto slot = static_cast<size_t>(slots[k]);
-                builtHere       = slot < n && filled[slot] == kInvalidNodeRef;
-                if (builtHere) {
-                    filled[slot] = values[k];
+    if (function == nullptr) {
+        if (const auto bound = rt::bindOf(draft(), fill); bound.has_value()) {
+            auto *target = functionOfGraph(bound->target);
+            if (target != nullptr && target->graph() != nullptr) {
+                engine_.graphOf(target);
+                const size_t n = target->graph()->closureNodes().size();
+                filled.assign(n, kInvalidNodeRef);
+                builtHere = bound->captures.size() <= n;
+                for (size_t k = 0; builtHere && k < bound->captures.size(); ++k) {
+                    filled[k] = bound->captures[k];
                 }
-            }
-            if (builtHere) {
-                function = target;
+                if (builtHere) {
+                    function = target;
+                }
             }
         }
     }
@@ -2891,7 +2826,7 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
                 call,
                 CallSite{
                     .inputs = std::move(inputs),
-                    .plan   = makePlanTypes(portTypesOf(type), type->exitType()),
+                    .plan   = makePlanTypes(portTypesOf(type), type->loweredExitType()),
                     .rule   = rule,
                 });
             return std::nullopt;
@@ -2973,7 +2908,7 @@ void ForwardRewrite::rewriteClosureCall(
         portTypes.push_back(graph->node(capture)->dataType());
     }
     const bool carriesFlow =
-        machineryTangentTypeOf(type->exitType()) != nullptr && anyTangent(portTypes);
+        machineryTangentTypeOf(type->loweredExitType()) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || graph->isMacro()) {
         return; // nothing to differentiate: the call stays, a constant to the reverse pass
     }
@@ -2993,7 +2928,7 @@ void ForwardRewrite::rewriteClosureCall(
     const PullbackPlan &plan = engine_.planForClosure(graph);
 
     // The call being replaced belongs to the region being rewritten; every node that replaces it
-    // must stay in that region (an arm's call must not end up between the BRCH and its JOIN).
+    // must stay in that region (an arm's call must not end up between the BRCH and its merge).
     const uint32_t savedInsert = draft().insertRegion();
     if (part_ != 0) {
         draft().setInsertRegion(part_);
@@ -3088,7 +3023,9 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     }
     FunctionType *type     = callee->funcType();
     const auto portTypes   = portTypesOf(callee->view());
-    Type *valueType        = type->exitType();
+    // What a call of the callee is worth: its declared result and, beside it, the final value of
+    // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
+    Type *valueType        = type->loweredExitType();
     const bool carriesFlow = machineryTangentTypeOf(valueType) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || callee->isMacro()) {
         return;
@@ -3154,11 +3091,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
     if (arms.empty()) {
         return;
     }
-    // The JOIN names the BRCH whose arms are regions of this graph.
-    const gc_node_ref_t brch = draft().view().branchOf(join);
-    if (brch == kInvalidNodeRef) {
-        fail("a branch JOIN has no BRCH");
-    }
+    // The branch node is the value and owns the arms, which are regions of this graph.
+    const gc_node_ref_t brch = join;
     // Each arm is a region of this graph; the values the arms read from outside them are the
     // ports of the pullback the branch returns. An arm's rewrite can introduce new reads (a
     // closure called inside the arm reads what it captured, which the arm did not read before),
@@ -3218,8 +3152,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
             }
         }
     }
-    // The JOIN may have been given new arm values by the rewrites.
-    const std::vector<gc_node_ref_t> armValues = copyOf(draft().withInputsOf(join));
+    // The merge may have been given new arm values by the rewrites.
+    const std::vector<gc_node_ref_t> armValues = copyOf(draft().view().armResultsOf(join));
     std::vector<gc_node_ref_t> shared;
     for (size_t i = 0; i < regions.size(); ++i) {
         std::vector<gc_node_ref_t> externals = externalInputsOf(transaction_, regions[i]);
@@ -3247,7 +3181,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         }
         if (value == kInvalidNodeRef) {
             // The optimizer may hoist an arm's value out of the arm (a constant arm becomes a
-            // DATA node in the body), leaving the region without a result. The value the JOIN is
+            // DATA node in the body), leaving the region without a result. The value the merge is
             // passed is the arm's value all the same.
             value = i < armValues.size() ? armValues[i] : kInvalidNodeRef;
             if (value != kInvalidNodeRef && !draft().alive(value)) {
@@ -3337,7 +3271,10 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         draft().setInsertRegion(savedRegion);
         engine_.group().define(armPlan.pullback, std::move(pullbackOwner));
     }
-    draft().setWithInputs(join, armResults);
+    // The branch reads its selector, then the value each arm hands on.
+    std::vector<gc_node_ref_t> branchInputs{draft().normInputsOf(join).front()};
+    branchInputs.insert(branchInputs.end(), armResults.begin(), armResults.end());
+    draft().setNormInputs(join, branchInputs);
     draft().setNodeDataType(join, types.forwardValueType);
     draft().setNodeDataIndex(join, draft().allocateRuntimeSlot(types.forwardValueType));
     split(join, types, shared);
@@ -3550,10 +3487,8 @@ std::string Backward::producerOf(gc_node_ref_t gradient) const {
         return "an argument of the derivative rule";
     case GCNodeKind::Call:
         return "the derivative rule";
-    case GCNodeKind::Accs:
-        return "a field or element read";
-    case GCNodeKind::Fill:
-        return "a literal of the derivative rule";
+    case GCNodeKind::Bind:
+        return "a closure of the derivative rule";
     default:
         return "the derivative rule";
     }
@@ -3743,7 +3678,6 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     // tangent type and still be data: it is not in `differentiated_`, so nothing derived from it
     // is active and no gradient can be lost through it. Gradients only flow between active
     // values, so values derived from constants or integers need no rule and cost nothing.
-    checkVariableReads(order);
     //
     // A function value has no tangent, but a closure carries the values it captured: one that
     // captured an active value is active too, as a carrier. No gradient is ever accumulated
@@ -3768,11 +3702,13 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     const auto controlInput = [&](gc_node_ref_t node, gc_node_ref_t input) {
         const GCNodeKind kind = kindOf(forwardTransaction_, node);
         const Type *inputType = typeOf(forwardTransaction_, input);
-        if (forward.view().isBranchValue(node) && forward.view().branchOf(node) == input) {
-            return true;
-        }
         if (kind == GCNodeKind::Brch) {
-            return inputType->code() == TypeCode::Bool;
+            // The selector and the values the cases compare with; the other inputs are the values
+            // the arms hand on, which are data.
+            const auto norm = forward.normInputsOf(node);
+            const auto with = forward.withInputsOf(node);
+            return (!norm.empty() && input == norm.front()) ||
+                   std::find(with.begin(), with.end(), input) != with.end();
         }
         if (kind == GCNodeKind::Oper) {
             const auto payload = forward.payloadOf(node);
@@ -3930,6 +3866,25 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                 }
             }
         }
+        // A member read of an aggregate that carries a gradient as a whole depends on the member's
+        // own producer, not on the aggregate: reading a field that has no channel from a record
+        // whose other fields are active loses nothing the field did not already carry.
+        if (const auto read = transforms::memberReadOf(forward, node);
+            read.has_value() && structural(read->value, typeOf(forwardTransaction_, read->value))) {
+            const auto built = transforms::fillPayloadOf(forward, read->value);
+            const auto at    = built.has_value() ? std::find(
+                                                       built->slots.begin(),
+                                                       built->slots.end(),
+                                                       static_cast<rt::gc_slot_idx_t>(read->place))
+                                                 : std::vector<rt::gc_slot_idx_t>::const_iterator{};
+            if (built.has_value() && at != built->slots.end() &&
+                static_cast<size_t>(at - built->slots.begin()) < built->values.size()) {
+                const gc_node_ref_t member =
+                    built->values[static_cast<size_t>(at - built->slots.begin())];
+                inputActive  = active_.contains(member);
+                inputTainted = tainted_.contains(member);
+            }
+        }
         if (forward.view().isBranchValue(node)) {
             const gc_node_ref_t brch = forward.view().branchOf(node);
             for (size_t i = 0; i < forward.view().armResultsOf(node).size(); ++i) {
@@ -4006,10 +3961,6 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                 (inputActive || inputTainted)) {
                 tainted_.insert(node);
             }
-            continue;
-        }
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Oper &&
-            camel::core::oper::isVariableRead(operId(node))) {
             continue;
         }
         // A function passed in from outside is given: it does not depend on a parameter.
@@ -4206,12 +4157,9 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
                    "function that is named or built where it is passed";
         }
         break;
-    case GCNodeKind::Join:
+    case GCNodeKind::Brch:
         return "the function is chosen by a branch at run time";
     case GCNodeKind::Oper:
-        if (camel::core::oper::isVariableRead(operId(function))) {
-            return "the function is read from a variable";
-        }
         // Nothing here names the operator. Which operator computed a function value is
         // *provenance*, and a verdict read off provenance is a verdict about where the value came
         // from rather than about what it is: a sentence such as "the function is the result of
@@ -4233,7 +4181,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
     case GCNodeKind::Call:
         return "the function is the result of a call of another function value";
     case GCNodeKind::Data:
-    case GCNodeKind::Fill:
+    case GCNodeKind::Bind:
         return "the function is known where it is passed, but could not be followed into the "
                "function it is passed to (a macro, a function with a derivative rule of its "
                "own, or a recursion)";
@@ -4246,122 +4194,6 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
 camel::core::OperId Backward::operId(gc_node_ref_t node) const {
     const auto payload = forward().payloadOf(node);
     return reinterpret_cast<const rt::GCOperBody *>(payload.data())->oper;
-}
-
-// Gradients do not flow through variables. A read of a variable of a differentiable type is
-// taken as a constant, which is only right when the content cannot depend on a differentiated
-// parameter. That is established here, and only for the differentiated function's own graph,
-// where a variable that comes in through a port (a `var` parameter, a captured variable) holds
-// plain data of the caller: every operation of this graph that writes the variable a value
-// depending on a parameter, or that may write it (a call, a branch arm or a closure that gets
-// the variable), must come after the read, i.e. depend on it. Everything else is refused:
-// treating such a read as a constant would give a wrong gradient without any sign of it.
-void Backward::checkVariableReads(const std::vector<gc_node_ref_t> &order) {
-    std::unordered_map<gc_node_ref_t, bool> dependsMemo;
-    // Whether a value depends on a parameter that has a tangent (the content of variables
-    // aside): the question activity analysis answers for the nodes the result depends on,
-    // asked here for a stored value, which the result need not depend on.
-    const std::function<bool(gc_node_ref_t)> dependsOnParameter = [&](gc_node_ref_t node) {
-        if (auto known = dependsMemo.find(node); known != dependsMemo.end()) {
-            return known->second;
-        }
-        dependsMemo[node] = false; // bounds the recursion; data edges have no cycle
-        Type *type        = typeOf(forwardTransaction_, node);
-        bool depends      = false;
-        if (!isCellType(type)) {
-            if (kindOf(forwardTransaction_, node) == GCNodeKind::Port) {
-                depends = machineryTangentTypeOf(type) != nullptr;
-            } else if (!(kindOf(forwardTransaction_, node) == GCNodeKind::Oper &&
-                         camel::core::oper::isVariableRead(operId(node)))) {
-                for (auto inputs : {forward().normInputsOf(node), forward().withInputsOf(node)}) {
-                    for (gc_node_ref_t input : inputs) {
-                        depends = depends || dependsOnParameter(input);
-                    }
-                }
-            }
-        }
-        dependsMemo[node] = depends;
-        return depends;
-    };
-    for (gc_node_ref_t read : order) {
-        if (kindOf(forwardTransaction_, read) != GCNodeKind::Oper ||
-            !camel::core::oper::isVariableRead(operId(read)) ||
-            machineryTangentTypeOf(typeOf(forwardTransaction_, read)) == nullptr) {
-            continue;
-        }
-        if (!inPlace_) {
-            fail(
-                "a variable of a differentiable type is read in a function or branch arm that "
-                "the differentiated function calls. Gradients do not flow through variables, "
-                "and only a read in the differentiated function itself, before the variable is "
-                "written there, can be taken as a constant. Pass the value instead of the "
-                "variable");
-        }
-        gc_node_ref_t cell = forward().normInputsOf(read).front();
-        // A read of a cell takes the version it reads from -- the write that made it, whose own
-        // first input is the cell (the rule on the var version node) -- so a read written after an
-        // assignment names that assignment here, not the cell. What the checks below are about is
-        // the cell: the write it reads is one of the cell's users either way.
-        if (kindOf(forwardTransaction_, cell) == GCNodeKind::Oper &&
-            camel::core::OperatorTable::instance().isAssignment(operId(cell))) {
-            const auto written = forward().normInputsOf(cell);
-            if (!written.empty()) {
-                cell = written.front();
-            }
-        }
-        if (kindOf(forwardTransaction_, cell) != GCNodeKind::Port) {
-            fail(
-                "a variable of a differentiable type that is declared inside the differentiated "
-                "function is read there. Gradients do not flow through variables: bind the "
-                "value with let instead");
-        }
-        // Everything that depends on the read (data and control edges) runs after it.
-        std::unordered_set<gc_node_ref_t> after{read};
-        std::vector<gc_node_ref_t> work{read};
-        while (!work.empty()) {
-            const gc_node_ref_t node = work.back();
-            work.pop_back();
-            for (auto users :
-                 {forward().normUsersOf(node),
-                  forward().withUsersOf(node),
-                  forward().ctrlUsersOf(node),
-                  forward().syncUsersOf(node)}) {
-                for (gc_node_ref_t user : users) {
-                    if (after.insert(user).second) {
-                        work.push_back(user);
-                    }
-                }
-            }
-        }
-        for (auto users : {forward().normUsersOf(cell), forward().withUsersOf(cell)}) {
-            for (gc_node_ref_t user : users) {
-                if (after.contains(user)) {
-                    continue;
-                }
-                const bool isOper = kindOf(forwardTransaction_, user) == GCNodeKind::Oper;
-                if (isOper && camel::core::oper::isVariableRead(operId(user))) {
-                    continue;
-                }
-                if (isOper && camel::core::OperatorTable::instance().isAssignment(operId(user))) {
-                    const auto stored = forward().normInputsOf(user);
-                    if (stored.size() > 1 && !dependsOnParameter(stored[1])) {
-                        continue; // plain data: whenever it is stored, the read is a constant
-                    }
-                    fail(
-                        "a variable is read that may hold a value computed from a "
-                        "differentiated parameter (the function assigns it one, and the read "
-                        "is not ordered before that assignment). Gradients do not flow "
-                        "through variables: use the value itself, or read the variable "
-                        "before it is assigned");
-                }
-                fail(
-                    "a variable of a differentiable type is read after, or unordered with, a "
-                    "call, branch or closure of the differentiated function that receives the "
-                    "variable and may write it. Gradients do not flow through variables: read "
-                    "it before that point, or pass the value instead of the variable");
-            }
-        }
-    }
 }
 
 void Backward::visit(gc_node_ref_t node) {
@@ -4396,18 +4228,20 @@ void Backward::visit(gc_node_ref_t node) {
             case camel::ops::OperShape::Clone:
                 visitForward(node, false);
                 return;
+            case camel::ops::OperShape::Access:
+                visitAccs(node);
+                return;
+            case camel::ops::OperShape::Construction:
+                visitFill(node);
+                return;
             default:
                 break;
             }
         }
         visitOper(node);
         return;
-    case GCNodeKind::Accs:
-        visitAccs(node);
-        return;
-    case GCNodeKind::Fill:
-        visitFill(node);
-        return;
+    case GCNodeKind::Bind:
+        fail("cannot differentiate through this kind of literal yet");
     case GCNodeKind::Gate:
         visitForward(node, false);
         return;
@@ -4628,11 +4462,10 @@ void Backward::visitOper(gc_node_ref_t node) {
 
 void Backward::visitAccs(gc_node_ref_t node) {
     // A member read's shape is the declared one: one ordinary operand, the value, and the member
-    // as the call's `with` argument (`__access_value__`, builtin/operators/struct.cpp), while an
-    // ACCS node keeps the same two things in its body and its one ordinary input. `memberReadOf`
-    // answers both and names the value, so the value is not guessed from an operand's position --
-    // and a node that is not a member read at all (an OPER of some other operator, reached because
-    // the dispatch was widened) says so here instead of having its bytes read as one.
+    // as the call's `with` argument (`__access_value__`, builtin/operators/struct.cpp).
+    // `memberReadOf` names the value, so the value is not guessed from an operand's position --
+    // and a node that is not a member read at all says so here instead of having its bytes read as
+    // one.
     const auto read = transforms::memberReadOf(forward(), node);
     if (!read.has_value()) {
         return;
@@ -4643,7 +4476,7 @@ void Backward::visitAccs(gc_node_ref_t node) {
         return;
     }
     size_t index = read->place;
-    if (read->kind == rt::GCAccsKind::StructKey) {
+    if (read->kind == rt::MemberKind::StructKey) {
         const auto field = tt::as_ptr<StructType>(sourceType)->findField(read->key);
         ASSERT(field.has_value(), "autodiff: struct field lookup failed.");
         index = *field;
@@ -4787,7 +4620,7 @@ const PullbackPlan &Engine::planFor(GCGraph *callee) {
         callee->name(),
         makePlanTypes(
             portTypesOf(callee->view()),
-            callee->funcType()->exitType(),
+            callee->funcType()->loweredExitType(),
             hasTangentType,
             &callee->funcType()->resources()));
     pending_.push_back(
@@ -4830,7 +4663,7 @@ const PullbackPlan &Engine::planForClosure(GCGraph *graph) {
     liftedDraft.setClosureType(nullptr);
     PullbackPlan plan = reserve(
         graph->name(),
-        makePlanTypes(std::move(portTypes), type->exitType(), hasTangentType, &clause));
+        makePlanTypes(std::move(portTypes), type->loweredExitType(), hasTangentType, &clause));
     pending_.push_back(
         Pending{
             .plan   = plan,
@@ -5028,11 +4861,13 @@ void Engine::build(Pending &pending) {
     FunctionType *sourceType = forward.funcType();
     param_vec_t withParams, normParams;
     for (size_t i = 0; i < sourceType->withTypesCount(); ++i) {
-        withParams.emplace_back(sourceType->withTypeAt(i), sourceType->withIsVarAt(i));
+        withParams.emplace_back(sourceType->withTypeAt(i), false);
     }
     for (size_t i = 0; i < sourceType->normTypesCount(); ++i) {
-        normParams.emplace_back(sourceType->normTypeAt(i), sourceType->normIsVarAt(i));
+        normParams.emplace_back(sourceType->normTypeAt(i), false);
     }
+    // The pair the forward graph hands back holds the function's value in its lowered form -- the
+    // final value of each `var` parameter beside the result -- so the parameters are plain here.
     // The forward graph runs the function's own body and hands the primal value back beside the
     // pullback, so it touches exactly what the function touches: the clause travels as it is, and
     // the parameters are the same positions, so nothing is renumbered.
@@ -5130,7 +4965,7 @@ LoopBodyPlan Engine::buildLoopBody(
     // the same final array in every entry. The loop needs the tape, so its body copies instead:
     // a fallback, not a refusal — the program is legal either way, and the value and the
     // gradients do not change (test/cases/modules/autodiff/loop_grad_in_place.cml).
-    rt::fallBackToCopyingAppend(draft, bodyRegion);
+    rt::fallBackToCopyingUpdates(draft, bodyRegion);
     // The calls and the nested loops of the body are differentiated in place, in the body
     // region.
     const GraphScope scope{.role = GraphRole::LoopBody};
@@ -5335,9 +5170,29 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // is taken of the first, and the second is handed back as it is. Reading the pair's element
     // node is how the auxiliary value stays part of the transform's result while the backward pass
     // is seeded at the value alone (the pair itself, being a tuple, has no gradient of its own).
-    const gc_node_ref_t pair = valueNode(*transaction);
-    gc_node_ref_t value      = pair;
-    gc_node_ref_t aux        = kInvalidNodeRef;
+    // A function with `var` parameters returns the pack of its declared result and the final value
+    // of each `var` parameter (FunctionType::loweredExitType). The gradient is taken of the
+    // declared result alone, and the final values go through to the transform's own pack unchanged,
+    // so the result is read out of the pack here, once, where the pack is -- and nowhere matches
+    // the tuple.
+    FunctionType *const originalType = function->funcType();
+    const bool packed                = originalType->varParamCount() > 0;
+    const gc_node_ref_t returned     = valueNode(*transaction);
+    std::vector<gc_node_ref_t> finals;
+    gc_node_ref_t pair = returned;
+    if (packed) {
+        Type *packType = typeOf(*transaction, returned);
+        pair = addAccs(*transaction, originalType->declaredResultOf(packType), returned, 0);
+        for (size_t k = 0; k < originalType->varParamCount(); ++k) {
+            finals.push_back(addAccs(
+                *transaction,
+                tt::as_ptr<TupleType>(packType)->typeAt(1 + k),
+                returned,
+                1 + k));
+        }
+    }
+    gc_node_ref_t value = pair;
+    gc_node_ref_t aux   = kInvalidNodeRef;
     if (hasAux) {
         Type *pairType = typeOf(*transaction, pair);
         value          = addAccs(
@@ -5407,6 +5262,13 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     } else if (withValue) {
         const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
         result = addAggregate(*transaction, signature->functionType->exitType(), valueAndGradient);
+    }
+    if (packed) {
+        // The transform's own exit is the pack of its result and the final values of the `var`
+        // parameters the function handed back (its signature keeps them).
+        std::vector<gc_node_ref_t> parts{result};
+        parts.insert(parts.end(), finals.begin(), finals.end());
+        result = addAggregate(*transaction, signature->functionType->loweredExitType(), parts);
     }
     // The gradient function runs the function. Its result is the gradient, which need not
     // depend on everything the function did: what the function's own result waited for (a
@@ -5480,11 +5342,44 @@ GCGraph *Engine::gradientFromRule(
             draft.materializeStaticValue(toSlot<::Function *>(primal), type);
         std::vector<gc_node_ref_t> callWith{primalNode};
         callWith.insert(callWith.end(), withPorts.begin(), withPorts.end());
-        const gc_node_ref_t value = draft.addCallNode(valueType);
-        draft.setWithInputs(value, callWith);
-        draft.setNormInputs(value, normPorts);
+        const bool packed       = type->varParamCount() > 0;
+        const gc_node_ref_t run = draft.addCallNode(type->loweredExitType());
+        draft.setWithInputs(run, callWith);
+        draft.setNormInputs(run, normPorts);
+        gc_node_ref_t value = run;
+        if (packed) {
+            value = addAccs(*transaction, valueType, run, 0);
+        }
         const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
         result = addAggregate(*transaction, signature.functionType->exitType(), valueAndGradient);
+        if (packed) {
+            std::vector<gc_node_ref_t> parts{result};
+            Type *packType = type->loweredExitType();
+            for (size_t k = 0; k < type->varParamCount(); ++k) {
+                parts.push_back(addAccs(
+                    *transaction,
+                    tt::as_ptr<TupleType>(packType)->typeAt(1 + k),
+                    run,
+                    1 + k));
+            }
+            result = addAggregate(*transaction, signature.functionType->loweredExitType(), parts);
+        }
+    } else if (type->varParamCount() > 0) {
+        // The function does not run: its `var` parameters come back as they went in.
+        std::vector<gc_node_ref_t> parts{result};
+        const auto addVarPorts = [&](std::span<const gc_node_ref_t> ports, size_t offset) {
+            for (size_t i = 0; i < ports.size(); ++i) {
+                const bool isVar = offset == 0
+                                       ? (i < type->withTypesCount() && type->withIsVarAt(i))
+                                       : (i < type->normTypesCount() && type->normIsVarAt(i));
+                if (isVar) {
+                    parts.push_back(ports[i]);
+                }
+            }
+        };
+        addVarPorts(withPorts, 0);
+        addVarPorts(normPorts, 1);
+        result = addAggregate(*transaction, signature.functionType->loweredExitType(), parts);
     }
     setResult(*transaction, result);
     // The body is not differentiated: nothing below the ports reads it any more, so it is dropped
@@ -5753,28 +5648,4 @@ GradientGraph buildGradientGraph(
     return {engine.group().program(), graph};
 }
 
-/// The condition region of a reverse counting loop, stated once for every writer of one.
-void buildReverseCondRegion(
-    rt::GraphTransaction &transaction, uint32_t region, std::span<Type *const> stateTypes) {
-    auto &draft = transaction.edit();
-    draft.setInsertRegion(region);
-    std::vector<gc_node_ref_t> ports;
-    for (Type *type : stateTypes) {
-        ports.push_back(addPort(transaction, type));
-    }
-    draft.setRegionPorts(region, ports);
-    const std::array<gc_node_ref_t, 2> compare{ports.front(), addLoopInt(transaction, 0)};
-    draft.setRegionResult(region, addOper(transaction, Type::Bool(), ":op/ge_l", compare));
-    draft.setInsertRegion(0);
-}
-gc_node_ref_t
-reverseFirstRound(rt::GraphTransaction &transaction, const ReverseRoundCount &rounds) {
-    gc_node_ref_t count = rounds.value;
-    if (rounds.source == ReverseRoundCount::Source::TapeLength) {
-        const std::array<gc_node_ref_t, 1> tape{rounds.tape};
-        count = addOper(transaction, Type::Int64(), ":struct/len_arr", tape);
-    }
-    const std::array<gc_node_ref_t, 2> begin{count, addLoopInt(transaction, 1)};
-    return addOper(transaction, Type::Int64(), ":op/sub_l", begin);
-}
 } // namespace camel::autodiff

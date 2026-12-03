@@ -266,23 +266,24 @@ verify_script = """
     const timer = main.nodes.find(node => node.label === 'time:timed')
     const callback = operand(main, timer, 'normal', 0)
     const capture = operand(main, callback, 'context', 0)
-    assert(callback.kind === 'FILL' && capture.label === 'tiles:download_block',
+    assert(callback.kind === 'BIND' && capture.label === 'tiles:download_block',
         'the opaque call must receive a closure with a host capture')
     assert(operand(main, capture, 'normal', 0).callee === gather.id &&
         node(gather, gather.exit).label === 'tiles:exec_block',
         'the gather result must stay resident until the opaque call')
-    const callbackBase = operand(main, callback, 'normal', 0)
-    const callbackGraph = graphs.find(graph => graph.id === callbackBase.callee)
+    const callbackGraph = graphs.find(graph => graph.id === callback.callee)
     assert(node(callbackGraph, callbackGraph.exit).label === 'tiles:download_block',
         'the opaque caller must receive a host result')
 
     const tape = named('make_tape')
-    const pullback = operand(tape, node(tape, tape.exit), 'context', 1)
+    const pair = node(tape, tape.exit)
+    assert(pair.label === ':op/fill', 'the tape must construct the result tuple')
+    const pullback = operand(tape, pair, 'normal', 2)
     const saved = operand(tape, pullback, 'context', 0)
     const twice = named('twice')
     const dormant = named('dormant')
     const backwardCall = dormant.nodes.find(node => node.kind === 'CALL')
-    assert(pullback.kind === 'FILL' && saved.callee === twice.id &&
+    assert(pullback.kind === 'BIND' && saved.callee === twice.id &&
         node(twice, twice.exit).label === 'tiles:exec_block',
         'the dormant tape must capture the device result directly')
     assert(calls.some(row => row.caller === dormant.id && row.call === backwardCall.id &&
@@ -933,13 +934,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "resident_cpu_block"
-desc = "A `#cpu` block between two device regions is a boundary, and the residency conclusion names it: the block reads two device values (two downloads) and writes one (one upload), with nothing per round, and the program's number is the untagged program's."
+desc = "A `#cpu` block between two device regions is a boundary, and the residency conclusion names it: the block reads one device value (one download: `y`, read twice) and writes one (one upload), with nothing per round, and the program's number is the untagged program's."
 kind = "behavior"
 case = "../../../cases/modules/tiles/resident_cpu_block.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
-expect_output_contains = ['"downloads":2,"graph":"step","per_round":0,"uploads":1', "24.0"]
+expect_output_contains = ['"downloads":1,"graph":"step","per_round":0,"uploads":1', "24.0"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1822,20 +1823,27 @@ timeout_ms = 30000
 
 [[tests]]
 name = "escaped_capture_crosses_array_write"
-desc = "A returned array capture keeps its ordinary input when the caller can write to an object before invoking the closure."
+desc = "A returned closure captures the maker's original array, while indexed assignment gives the caller a new array value."
 kind = "behavior"
 case = "../../../cases/modules/tiles/escaped_capture_write.cml"
 args = ["--devices", "cpu", "--arg", "n=4", "${case}", "tiles::compile", "std::gir", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = [":op/set_index_in_place", "20.0\n18.0\n30.0"]
+expect_stdout_contains = [":op/set_index", "20.0\n18.0\n30.0"]
 verify_script = """
 ({ input, assert }) => {
     const lines = input.stdout.split(String.fromCharCode(10))
     const node = label => lines.find(line => line.includes(label))?.trim().split(' ')[0]
     const port = node('label="x", type="PORT", param_name="x"')
-    const closure = node('label="() => f32 pure", type="FILL"')
-    assert(port && closure && input.stdout.includes(port + ' -> ' + closure + ' [label="0|1", type="WITH"]'),
-           'the tape must capture the ordinary x port')
+    const closure = node('label="() => f32 pure", type="BIND"')
+    const retain = lines.find(line => line.includes(' -> ' + closure + ' [label="0|1", type="WITH"]'))?.trim().split(' ')[0]
+    assert(port && retain && lines.some(line => line.includes(retain + ' [label="tiles:retain_block"')) &&
+           lines.some(line => line.includes(port + ' -> ' + retain) && line.includes('type="NORM"')),
+           'the second capture must be the retained original x')
+    const maker = node('label="maker", type="FUNC"')
+    const writer = node('label=":op/set_index", type="OPER"')
+    const original = lines.find(line => line.includes(' -> ' + maker) && line.includes('type="NORM"'))?.trim().split(' ')[0]
+    assert(original && lines.some(line => line.includes(original + ' -> ' + writer) && line.includes('type="NORM"')),
+           'maker and the value-producing indexed assignment must read the same original array')
 }
 """
 timeout_ms = 30000

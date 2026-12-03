@@ -34,10 +34,8 @@ namespace {
 
 string recordShape(const camel::runtime::GCNode &record) {
     switch (record.kind) {
-    case camel::runtime::GCNodeKind::Fill:
-    case camel::runtime::GCNodeKind::Accs:
+    case camel::runtime::GCNodeKind::Bind:
     case camel::runtime::GCNodeKind::Brch:
-    case camel::runtime::GCNodeKind::Join:
     case camel::runtime::GCNodeKind::Call:
     case camel::runtime::GCNodeKind::Oper:
     case camel::runtime::GCNodeKind::Gate:

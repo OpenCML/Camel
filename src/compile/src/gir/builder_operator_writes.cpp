@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A write: `a op= b` (compoundAssignmentByRebinding), the in-place rebinding of a cell
- * (inPlaceRebindingOf), a write through a path -- `v.f = e`, `v[i] = e` (pathAssignmentOf) --
- * and the ASSIGN node itself, both the rebinding of a `var` built as a value
- * (ssaAssignmentOf) and the store into a cell it lowers to (visitAssignNode,
- * makeStoreOperator, storeOperatorOrigin).
+ * A write: `a op= b` (compoundAssignmentByRebinding), a write through a path -- `v.f = e`,
+ * `v[i] = e` (pathAssignmentOf) -- and the ASSIGN node itself, the rebinding of a `var`
+ * (ssaAssignmentOf, visitAssignNode, makeStoreOperator, storeOperatorOrigin).
  */
 
 #include "builder.h"
@@ -91,7 +89,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
         return node;
     };
     // The right operand is evaluated once: it was built already, and is named here.
-    const std::string right = bindTemporary(valueOf(operands[1].node));
+    const std::string right = bindTemporary(operands[1].node);
     // The place is read as it is written, by the link below: `a op= b` reads `a` with the read
     // `a = a op b` reads it with, built where that reading is built and settled by the same rule
     // (design principles 2.1, 6.11: whether the read keeps the place's array for the store to
@@ -123,7 +121,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     }
     // The value the plain operator gave is named for the assignment, so that it is computed
     // once: the assignment stores what the operator answered.
-    const std::string held = bindTemporary(valueOf(plain));
+    const std::string held = bindTemporary(plain);
     GCT::node_ptr_t assign = make(tree_->makeAssign(GCT::AssignmentForm::Plain));
     *assign << tree_->clone(operands[0].expr) << make(tree_->makeDRef(held));
     return visitAssignNode(assign);
@@ -154,151 +152,6 @@ oper_group_ptr_t Builder::builtinOperatorGroupNamed(const std::string &name) {
     return entity.has_value() && entity->isOperGroup() ? entity->operGroup() : nullptr;
 }
 
-node_handle_t Builder::inPlaceRebindingOf(const GCT::node_ptr_t &gct) {
-    // The lowered form of `xs = xs->op<w...>` (and of `xs = op<w...>(xs)`, `xs = xs->op`):
-    //   ASSIGN(Plain, DREF xs, LINK(WITH(DREF op, w...) | DREF op, DREF xs))
-    // In a sync block only: the rewritten statement is three operations on the variable,
-    // which must run together and in this order.
-    const auto isDref = [](const GCT::node_ptr_t &node, std::string_view name = {}) {
-        return node != nullptr && node->type() == GCT::NodeKind::DREF &&
-               (name.empty() || node->name() == name);
-    };
-    if (!synced_ || gct->type() != GCT::NodeKind::ASSIGN ||
-        gct->assignmentForm() != GCT::AssignmentForm::Plain || !isDref(gct->assignmentTarget())) {
-        return nullptr;
-    }
-    const GCT::node_ptr_t target = gct->assignmentTarget();
-    const GCT::node_ptr_t call   = gct->assignmentValue();
-    if (call->type() != GCT::NodeKind::LINK || call->size() != 2 ||
-        !isDref(call->at(1), target->name())) {
-        return nullptr;
-    }
-    const GCT::node_ptr_t callee = call->at(0);
-    const bool withArgs          = callee->type() == GCT::NodeKind::WITH;
-    const GCT::node_ptr_t opName = withArgs ? callee->at(0) : callee;
-    if (!isDref(opName)) {
-        return nullptr;
-    }
-    // `xs` is a variable (of this function or a captured one) holding an array.
-    const std::string name = target->name();
-    if (!nodeAt(name).has_value()) {
-        return nullptr;
-    }
-    const node_handle_t variable = resolveNodeByRef(name);
-    // The name a closure captured is a PORT and not a variable once the capture is by value
-    // (design principles 3.5, 197): the rewrite below writes it, and a value has nowhere to write.
-    // The capture's rule answers that write, and it has to answer it HERE, before the rewrite is
-    // chosen: a rewrite that declines to run leaves the call as written, and the report becomes
-    // `NoMatchingFunction` -- about the operator, naming neither the write nor the way out.
-    if (variable != nullptr && (isVariable(variable) || capturePortOfAVariable(variable))) {
-        requireCapturedNameWritable(variable, name, false, target->origin());
-    }
-    Type *arrayType = valueTypeOf(nodeTypeOf(variable));
-    if (!isVariable(variable) || arrayType == nullptr || arrayType->code() != TypeCode::Array) {
-        return nullptr;
-    }
-    // `op` is an operator of a module (nothing of the program is named so), and one of its
-    // overloads declares an in-place form: anything else is an ordinary call.
-    oper_group_ptr_t group = importedOperatorGroupNamed(opName->name());
-    if (group == nullptr) {
-        // A generic function whose `#impl` kernel has an in-place form (`sort`): the rule of the
-        // kernel that is the executor for this array is the operator the rewrite is about
-        // (adoptImplKernel asks the same question of an instance).
-        std::vector<generic_template_ptr_t> templates;
-        if (const auto scoped = templateScope_->get(opName->name()); scoped.has_value()) {
-            if (GenericGroup *templated = genericGroupOf(scoped.value()); templated != nullptr) {
-                templates.assign(templated->begin(), templated->end());
-            }
-        } else if (const auto imported = importedEntity(opName->name()); imported.has_value()) {
-            templates = genericTemplatesOfEntity(imported.value());
-        }
-        for (const generic_template_ptr_t &tmpl : templates) {
-            const auto declared = implTemplateKernels_.find(tmpl.get());
-            if (declared == implTemplateKernels_.end()) {
-                continue;
-            }
-            for (const auto &[ruleUri, resolver] : declared->second.group->resolvers()) {
-                if (resolver->resolve({}, {arrayType}).has_value() &&
-                    declaredRuleApplies(resolver, declared->second.name, {}, {arrayType})) {
-                    group = OperatorGroup::create(
-                        declared->second.group->name(),
-                        std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{
-                            {ruleUri, resolver}});
-                    break;
-                }
-            }
-            if (group != nullptr) {
-                break;
-            }
-        }
-    }
-    auto &table = camel::core::OperatorTable::instance();
-    if (group == nullptr || std::ranges::none_of(group->resolvers(), [&](const auto &overload) {
-            return table.inPlaceForm(overload.first).has_value();
-        })) {
-        return nullptr;
-    }
-    // The with-arguments are plain values, built first as in the call as written and named
-    // so that the call below refers to them; a name of a function, a binding or a lambda is
-    // settled by the call it is passed to, and such a call is built as written.
-    for (size_t i = 1; withArgs && i < callee->size(); ++i) {
-        const GCT::node_ptr_t arg = callee->at(i);
-        if ((isDref(arg) && !nodeAt(arg->name()).has_value()) ||
-            arg->type() == GCT::NodeKind::WITH || arg->type() == GCT::NodeKind::FUNC) {
-            return nullptr;
-        }
-    }
-    std::vector<std::string> temporaries;
-    type_vec_t withTypes;
-    for (size_t i = 1; withArgs && i < callee->size(); ++i) {
-        node_handle_t value = valueOf(visitOperand(callee->at(i), callee));
-        if (isDrefNode(value) || boundWithArgs_.contains(value)) {
-            rejectNameWithoutValue(value, "the argument", callee->at(i));
-        }
-        withTypes.push_back(valueTypeOf(nodeTypeOf(value)));
-        temporaries.push_back(bindTemporary(value));
-    }
-    const auto make = [&](GCT::node_ptr_t node, const GCT::node_ptr_t &at) {
-        node->setOrigin(at->origin());
-        return node;
-    };
-    // The callee as written, with the with-arguments replaced by their names.
-    GCT::node_ptr_t calleeCopy = tree_->clone(opName);
-    if (withArgs) {
-        GCT::node_ptr_t with = make(tree_->makeWith(temporaries.size()), callee);
-        *with << calleeCopy;
-        for (size_t i = 0; i < temporaries.size(); ++i) {
-            *with << make(tree_->makeDRef(temporaries[i]), callee->at(i + 1));
-        }
-        calleeCopy = with;
-    }
-    // The overload the call resolves to, as visitLinkNode will resolve it: rewritten only when
-    // it has an in-place form and gives an array of the variable's own type.
-    const std::vector<StaticArg> statics(1);
-    const auto resolved       = group->resolve(withTypes, {arrayType}, statics);
-    const bool inPlace        = resolved.has_value() &&
-                                table.inPlaceForm((*resolved)->uri()).has_value() &&
-                                (*resolved)->funcType()->exitType() != nullptr &&
-                                (*resolved)->funcType()->exitType()->equals(arrayType);
-    GCT::node_ptr_t rebinding = make(
-        tree_->makeAssign(inPlace ? GCT::AssignmentForm::Owned : GCT::AssignmentForm::Plain),
-        gct);
-    GCT::node_ptr_t applied   = make(tree_->makeLink(1), call);
-    if (!inPlace) {
-        // As written (with the arguments already built): `op` reports what does not fit.
-        *applied << calleeCopy << tree_->clone(call->at(1));
-        *rebinding << tree_->clone(target) << applied;
-        return visitAssignNode(rebinding);
-    }
-    GCT::node_ptr_t take = make(tree_->makeLink(1), call->at(1));
-    *take << make(internalOperatorDref(camel::core::oper::VarTake), call->at(1))
-          << tree_->clone(target);
-    *applied << calleeCopy << take;
-    inPlaceCalls_.insert(applied);
-    *rebinding << tree_->clone(target) << applied;
-    return visitAssignNode(rebinding);
-}
-
 namespace {
 
 /// One place a path assignment writes: a field (`v.f`, `v.0`) or an element (`v[i]`).
@@ -313,9 +166,8 @@ struct PathStep {
 
 } // namespace
 
-/// Whether a name can be stored back into through a path that starts at it: an ordinary variable, a
-/// `var` the graph built as a value (`ssaAssignmentOf`), or a `var` a loop head carries as state
-/// (`loopStateAssignmentOf`). The path assignment and the `var` argument side ask this one
+/// Whether a name can be written back into through a path that starts at it: a `var`
+/// (`ssaAssignmentOf`). The path assignment and the `var` argument side ask this one
 /// question, so a writable path and a writable argument cannot drift apart (design principles 3.5,
 /// 198).
 bool Builder::isWritableNameRoot(const std::string &name) {
@@ -331,8 +183,7 @@ bool Builder::isWritableNameRoot(const std::string &name) {
     if (closureCapturedName(variable)) {
         return false;
     }
-    return isVariable(variable) || ssa_.find(nodeScope_, name) != nullptr ||
-           loopStatePorts_.contains(variable);
+    return ssa_.find(nodeScope_, name) != nullptr;
 }
 node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     // `v.f = e`, `v[i] = e`, `v[i].f += e` (design principles 3.5): the whole value of the
@@ -387,16 +238,12 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     if (!isWritableNameRoot(name)) {
         return nullptr;
     }
-    const node_handle_t variable = resolveNodeByRef(name);
-    // A `var` built as a value has no cell to store into: `x.f = e` rebuilds the whole value and
-    // rebinds the name (`ssaAssignmentOf`), and the array is copied rather than taken.
-    const SsaEnv::Entry *ssaTarget = isVariable(variable) ? nullptr : ssa_.find(nodeScope_, name);
-    // A `var` a loop head carries as state is no cell of this body: the name stands for the round's
-    // value, so there is nothing to take an array out of (`inPlace` below), and the write is the
-    // round's next state (loopStateAssignmentOf).
-    const bool carriedState =
-        ssaTarget == nullptr && !isVariable(variable) && loopStatePorts_.contains(variable);
-    Type *rootType = ssaTarget != nullptr ? ssaTarget->type : valueTypeOf(nodeTypeOf(variable));
+    // `x.f = e` rebuilds the whole value and rebinds the name (`ssaAssignmentOf`).
+    const SsaEnv::Entry *ssaTarget = ssa_.find(nodeScope_, name);
+    if (ssaTarget == nullptr) {
+        return nullptr;
+    }
+    Type *rootType = ssaTarget->slotPayload != nullptr ? ssaTarget->slotPayload : ssaTarget->type;
     if (rootType == nullptr) {
         return nullptr;
     }
@@ -433,25 +280,11 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
             type          = tt::as_ptr<ArrayType>(type)->elemType();
         }
     }
-    // An array variable is written where it is when the statement is part of a sync block: the
-    // outermost element set takes the variable's own array (`:var/take`) and the store keeps it
-    // as the variable's, so nothing downstream copies. The read must not take the array away.
-    //
-    // Whether the value is shared is not asked here, and no count of edges answers it: the copy
-    // is decided at run time by the cell's own mark (`:op/assn_owned` sets it, `:var/get` and
-    // `:op/assn` clear it, `:var/peek` leaves it). A control edge only orders two nodes and
-    // reads no value (design principles 3.3, 3.4), so adding one cannot make this statement
-    // copy; see for the measurement that shows both.
-    //
-    // A state the head carries is no cell of this body (`carriedState`): there is nothing to take
-    // the array out of, so the round's value is read as the value it is -- the value the round
-    // wrote before this write, or the port. `:var/take` names a cell, and a port is not one.
-    const bool inPlace =
-        ssaTarget == nullptr && !carriedState && synced_ && rootType->code() == TypeCode::Array;
-    node_handle_t rootRead = ssaTarget != nullptr ? ssa_.valueOf(ssaTarget)
-                             : carriedState       ? valueOf(variable)
-                             : inPlace            ? peekVariable(variable)
-                                                  : readVariable(variable);
+    // The name's value where the write stands: the value the round wrote before this write, or the
+    // port, for a state a loop head carries.
+    node_handle_t rootRead = ssaTarget->slotPayload != nullptr
+                                 ? slotValueOf(ssa_.valueOf(ssaTarget), gct)
+                                 : ssa_.valueOf(ssaTarget);
     const auto make        = [&](GCT::node_ptr_t node, const GCT::node_ptr_t &at) {
         node->setOrigin(at->origin());
         return node;
@@ -462,17 +295,25 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
         node_handle_t read = nullptr;
         if (step.isIndex) {
             // The index is a value of the program: evaluated once, and named for the set below.
-            node_handle_t indexValue = valueOf(visitOperand(step.node->at(2), step.node));
+            node_handle_t indexValue = visitOperand(step.node->at(2), step.node);
             if (isDrefNode(indexValue) || boundWithArgs_.contains(indexValue)) {
                 rejectNameWithoutValue(indexValue, "the index", step.node->at(2));
             }
-            step.selector        = bindTemporary(indexValue);
+            step.selector = bindTemporary(indexValue);
+            if (i + 1 == steps.size() && !plainGroup.has_value()) {
+                // The last place is written, not read: its current value is nobody's, and a read
+                // of it would be a second reader of the array the write is about to replace.
+                continue;
+            }
             GCT::node_ptr_t call = make(tree_->makeLink(2), step.node);
             *call << make(tree_->makeDRef("__idx__"), step.node->at(0))
                   << make(tree_->makeDRef(step.base), step.node->at(1))
                   << make(tree_->makeDRef(step.selector), step.node->at(2));
             read = visitLinkNode(call);
         } else {
+            if (i + 1 == steps.size() && !plainGroup.has_value()) {
+                continue; // the last place is written, not read
+            }
             GCT::node_ptr_t accs = step.node->accessByIndex()
                                        ? make(tree_->makeAccs(step.node->accessIndex()), step.node)
                                        : make(tree_->makeAccs(step.node->accessKey()), step.node);
@@ -491,7 +332,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     std::string assigned;
     {
         ExpectedValueScope valueScope(expectedValueType_, type);
-        node_handle_t right = valueOf(visitOperand(written, gct));
+        node_handle_t right = visitOperand(written, gct);
         if (isDrefNode(right) || boundWithArgs_.contains(right)) {
             rejectNameWithoutValue(right, "the value", written);
         }
@@ -518,18 +359,9 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     GCT::node_ptr_t value = make(tree_->makeDRef(assigned), written);
     for (size_t i = steps.size(); i-- > 0;) {
         const PathStep &step = steps[i];
-        const bool outermost = i == 0;
         GCT::node_ptr_t call = make(tree_->makeLink(3), step.node);
         if (step.isIndex) {
-            GCT::node_ptr_t applied = nullptr;
-            if (outermost && inPlace) {
-                applied = make(tree_->makeLink(1), step.node->at(1));
-                *applied << make(internalOperatorDref(camel::core::oper::VarTake), step.node->at(1))
-                         << tree_->clone(root);
-                inPlaceCalls_.insert(call);
-            } else {
-                applied = make(tree_->makeDRef(step.base), step.node->at(1));
-            }
+            GCT::node_ptr_t applied = make(tree_->makeDRef(step.base), step.node->at(1));
             *call << make(internalOperatorDref(camel::core::oper::SetIndex), step.node->at(0))
                   << applied << make(tree_->makeDRef(step.selector), step.node->at(2)) << value;
         } else {
@@ -541,13 +373,8 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
         }
         value = call;
     }
-    // The store: the variable keeps the new value, and the array as its own when it was written
-    // in place (so that the next statement may write it in place again). The form says which
-    // write this is: the builder's own rebuild of the whole variable (`Rebuilt`), or the
-    // rebinding to the result of the in-place operator (`Owned`).
-    GCT::node_ptr_t rebinding = make(
-        tree_->makeAssign(inPlace ? GCT::AssignmentForm::Owned : GCT::AssignmentForm::Rebuilt),
-        gct);
+    // The write of the whole variable: the builder's own rebuild (`Rebuilt`).
+    GCT::node_ptr_t rebinding = make(tree_->makeAssign(GCT::AssignmentForm::Rebuilt), gct);
     *rebinding << tree_->clone(root) << value;
     return visitAssignNode(rebinding);
 }
@@ -576,35 +403,22 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     }
     const std::string name       = moduleLevelName(target->name());
     const SsaEnv::Entry *binding = ssa_.find(nodeScope_, name);
-    // ① first cut: a name bound to a version is written the way the SSA one is -- the name is
-    // rebound to the value and nothing is stored. A write met in another epoch has left the
-    // context that declared the name: the cell is made then, and the write is the cell path's.
-    node_handle_t versionNode          = nullptr;
-    const VersionBinding *versionBound = nullptr;
     if (binding == nullptr) {
-        versionNode  = resolveNodeByRef(name);
-        versionBound = versionBindingOf(versionNode);
-        if (versionBound == nullptr) {
-            return nullptr;
-        }
-        if (versionBound->epoch != contextEpoch_) {
-            materializeCell(versionNode);
-            return nullptr;
-        }
+        return nullptr;
+    }
+    // A write inside a closure of a name the body around it declared: the closure holds the value
+    // the name had where it was made, and a value has nowhere to write (3.5, 197). The name the
+    // closure reads is its capture port, and the capture's rule answers the write.
+    if (ssa_.valueOf(binding) != nullptr &&
+        nodeGraphOf(ssa_.valueOf(binding)) != currGraph_.get()) {
+        requireCapturedNameWritable(resolveNodeByRef(name), name, false, gct->origin());
     }
     // Design principles 3.5 (198): from the making of a closure to its last use the name may not be
-    // assigned. The name is a value here and not a cell, and the rule is about the name, so the
-    // check takes the value the binding holds now -- which is the value the closure captured.
-    requireCapturedNameWritable(
-        binding != nullptr ? ssa_.valueOf(binding) : versionNode,
-        name,
-        false,
-        gct->origin());
+    // assigned. The rule is about the name, so the check takes the value the binding holds now --
+    // which is the value the closure captured.
+    requireCapturedNameWritable(ssa_.valueOf(binding), name, false, gct->origin());
     const GCT::node_ptr_t &written = gct->assignmentValue();
-    Type *held                     = binding != nullptr ? binding->type : [&]() -> Type                     *{
-        Type *value = valueTypeOf(nodeTypeOf(versionNode));
-        return value != nullptr ? value->widened() : nullptr;
-    }();
+    Type *held                     = binding->type;
     node_handle_t value{};
     {
         ExpectedValueScope writeScope(expectedValueType_, held);
@@ -621,7 +435,9 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
                 .atOrigin(gct->origin())
                 .commit(
                     have != nullptr ? have->toString() : std::string("void"),
-                    "'=' takes a value of the variable's own type: " + held->toString());
+                    "'=' takes a value of the variable's own type: " +
+                        (binding->slotPayload != nullptr ? binding->slotPayload : held)
+                            ->toString());
             throw BuildAbortException();
         }
         value = entered;
@@ -630,8 +446,10 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     // writes, so the report of a dropped value never stood on it (storedValueIsRead answered for
     // the cell), and it does not stand on it here. A write a path rebuilds (`x.f = e`) is skipped
     // for the same reason: that rebuild reads `x`.
-    const bool reportable =
-        !inCompoundAssignment_ && form == GCT::AssignmentForm::Plain;
+    // The assignments a generator's step makes are the machine's own: the state travels in the
+    // tuple, and what a round writes is read by the next pull, not by a statement of the program.
+    const bool reportable = !inCompoundAssignment_ && form == GCT::AssignmentForm::Plain &&
+                            !compilerMadeClosure(currGraph_->name());
     if (value != nullptr && reportable) {
         // The write is reported where the operator stands -- the `=` the program wrote -- which is
         // the place the store's own reference carries (storeOperatorOrigin); the value's own origin
@@ -639,90 +457,17 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
         const camel::source::origin_id_t at = storeOperatorOrigin(gct);
         ssa_.noteWrite(value, at != camel::source::kInvalidOriginId ? at : gct->origin());
     }
-    if (binding != nullptr) {
-        ssa_.rebind(nodeScope_, name, value, armWritesHere());
-    } else {
-        // The name stands for the value the write gave: the binding is replaced, and the node it
-        // stood for before keeps none (a read of it is a read of the old value, and that value is
-        // no name of the program any more). The declaration and the declaring context's region are
-        // carried over, so a cell made later is made where the declaration is and points at the
-        // place the program declared the name.
-        VersionBinding next{contextEpoch_, versionBound->decl, name, versionBound->region};
-        versionBound_.erase(versionNode);
-        rebindNode(name, value);
-        versionBound_[value] = std::move(next);
-    }
+    ssa_.rebind(nodeScope_, name, value);
     // The write is the round's next state where a loop head carries the name as a value:
-    // the head's phi takes it instead of a cell (loopStateAssignmentOf, noteLoopStateWrite).
+    // the head's phi takes it (noteLoopStateWrite).
     noteLoopStateWrite(name, value);
     return value;
 }
 
-node_handle_t Builder::loopStateAssignmentOf(const GCT::node_ptr_t &gct) {
-    // `x = e` where `x` is a `var` the loop around this body carries as a state (visitLoopNode).
-    // The body's `x` is a port of its region, and the value `e` gives is the next state of the
-    // `var`: nothing is stored anywhere, because the cell is not a cell the body can reach -- the
-    // LOOP hands the value on from one round to the next. This is the third of the three places a
-    // write is lowered (design principles 3.5: "a write to an outer `var` in a loop body becomes
-    // the loop's carried state"), and it is why the `var` writing and the `let` writing are one
-    // graph.
-    // The write as written, and the one a path rebuilds: that one says so in its form
-    // (AssignmentForm::Rebuilt) and is the same write -- `x.f = e` hands the head the whole value
-    // the rebuild made, exactly as `x = e` hands it the value written (pathAssignmentOf builds it
-    // over the round's own value, and ssaAssignmentOf takes the rebuilt write of a name built as a
-    // value the same way).
-    const GCT::AssignmentForm form = gct->assignmentForm();
-    if (loopStatePorts_.empty() || gct->type() != GCT::NodeKind::ASSIGN ||
-        (form != GCT::AssignmentForm::Plain && form != GCT::AssignmentForm::Rebuilt)) {
-        return nullptr;
-    }
-    const auto &target = gct->assignmentTarget();
-    if (target == nullptr || target->type() != GCT::NodeKind::DREF) {
-        // A path (`v.f = e`, `v[i] = e`) was rewritten into the whole variable's rebinding by
-        // pathAssignmentOf above, or is left to the call as written: either way it is not this.
-        return nullptr;
-    }
-    const auto resolved = nodeAt(moduleLevelName(target->name()));
-    if (!resolved.has_value()) {
-        return nullptr;
-    }
-    const node_handle_t port = resolved.value();
-    if (!loopStatePorts_.contains(port)) {
-        return nullptr; // a `var` of the body itself, or one the loop does not carry
-    }
-    // The value written stands at the state's own place: what the round goes on with has the type
-    // of what it started from, and a value that enters that type implicitly is converted there.
-    Type *stateValueType = valueTypeOf(nodeTypeOf(port));
-    node_handle_t value{};
-    {
-        ExpectedValueScope writeScope(expectedValueType_, stateValueType);
-        value = valueNodeOf(visit(gct->assignmentValue()));
-    }
-    if (value == nullptr) {
-        return nullptr;
-    }
-    if (stateValueType != nullptr) {
-        Type *written = valueTypeOf(nodeTypeOf(value));
-        if (written != nullptr && written != stateValueType &&
-            entersImplicitly(stateValueType, written)) {
-            if (node_handle_t converted = coerceTo(value, stateValueType, gct->assignmentValue());
-                converted != nullptr) {
-                value = converted;
-            }
-        }
-    }
-    // The round's next state of this `var`, and the value a read written after this write in the
-    // same round takes (valueOf). A second write in the round replaces the first: what the round
-    // hands on is the last value it wrote, as a cell would hold.
-    loopStateWrites_[port] = value;
-    return value;
-}
-
 void Builder::noteLoopStateWrite(const std::string &name, node_handle_t value) {
-    // The same record the cell path makes where the write stands (loopStateAssignmentOf above), for
-    // a `var` the loop head carries as a value: the round's next state is the value just
+    // For a `var` the loop head carries as a value, the round's next state is the value just
     // written. The write itself can stand anywhere in the body -- a statement of the body's block,
-    // an arm of a branch inside it (where the JOIN is the value), or a loop body inside it (where
+    // an arm of a branch inside it (where the merge is the value), or a loop body inside it (where
     // that head's value is) -- and each of those hands the value to this head when it is done, so
     // every path that finishes a write calls this one. A name no head of this build carries is not
     // loop state: the environment holds no port for it and nothing is recorded.
@@ -735,16 +480,12 @@ void Builder::noteLoopStateWrite(const std::string &name, node_handle_t value) {
 }
 
 node_handle_t Builder::visitAssignNode(const GCT::node_ptr_t &gct) {
-    // A write (NodeKind::ASSIGN) is not a call. Three of the four lowerings the tier above has
-    // for a write are made here, and the fourth -- a store into a cell -- is the call the write
-    // makes, built below from the node's two sides:
-    //  - a path (`v.f = e`, `v[i] op= e`): the whole variable is rebound (pathAssignmentOf);
-    //  - a `var` built as a value (`ssaAssignmentOf`), or one a loop head carries
-    //    (`loopStateAssignmentOf`): the name is rebound, and nothing is stored;
-    //  - a rebinding to an in-place operator's result (`inPlaceRebindingOf`).
+    // A write (NodeKind::ASSIGN) is not a call. A write of a name is a rebinding (ssaAssignmentOf)
+    // and a write through a path rebuilds the whole value and rebinds the name (pathAssignmentOf);
+    // nothing is stored. What reaches the call below is a write whose target is no `var` -- the
+    // call is what reports it.
     ENTER("ASSIGN");
     ExpectedValueScope assignScope(expectedValueType_, nullptr);
-    const bool unusedStatement = gct == unusedStatement_;
     const UnusedStatementScope unusedScope(unusedStatement_, nullptr);
     if (node_handle_t rebound = pathAssignmentOf(gct)) {
         LEAVE("ASSIGN");
@@ -759,40 +500,12 @@ node_handle_t Builder::visitAssignNode(const GCT::node_ptr_t &gct) {
         LEAVE("ASSIGN");
         return written;
     }
-    // A write to a `var` the loop this body belongs to carries as its own state (visitLoopNode;
-    // design principles 3.5): `x = e` in the body is the round's next value of `x`, and there is
-    // no cell to store it in -- the cell is the loop's state, and the LOOP hands the value on.
-    if (node_handle_t written = loopStateAssignmentOf(gct)) {
-        if (unusedStatement) {
-            // What this statement is worth is the loop's next state, not a value the position
-            // drops: the unused-pure-value rule (rejectUnusedPureResult) is about a value nobody
-            // wants, and this one the loop wants.
-            discardedValues_.insert(written);
-        }
-        LEAVE("ASSIGN");
-        return written;
-    }
-    if (unusedStatement) {
-        if (node_handle_t rebound = inPlaceRebindingOf(gct)) {
-            LEAVE("ASSIGN");
-            return rebound;
-        }
-    }
-    // What is left is a store: the cell the target is, and the value written into it. The call is
-    // the one the write is spelled as -- a call of the group that writes its first
-    // argument -- and its form says which store this is.
+    // What is left is a write of a target that is no `var`: the call is the one the write is
+    // spelled as, and its form says which write this is.
     const GCT::AssignmentForm form  = gct->assignmentForm();
     GCT::node_ptr_t store           = tree_->makeLink(2);
     GCT::node_ptr_t storeOperator   = makeStoreOperator(gct);
-    // The store is a node of its own, so its two sides are copied into it. The copy of the value
-    // takes the in-place mark with it: that mark is the GCT node's identity (inPlaceCalls_,
-    // Builder::pathAssignmentOf and Builder::inPlaceRebindingOf), and a copy that lost it was
-    // built as the copying form the operator declares next to the in-place one -- `:op/set_index`
-    // and `:struct/append_arr` -- so every array the lowering meant to rebind in place was copied.
     GCT::node_ptr_t storeValue = tree_->clone(gct->assignmentValue());
-    if (inPlaceCalls_.erase(gct->assignmentValue()) > 0) {
-        inPlaceCalls_.insert(storeValue);
-    }
     *store << storeOperator << tree_->clone(gct->assignmentTarget()) << storeValue;
     store->setOrigin(gct->origin());
     node_handle_t stored = visitLinkNode(store, form);
@@ -811,7 +524,6 @@ GCT::node_ptr_t Builder::makeStoreOperator(const GCT::node_ptr_t &gct) {
     //    made and cost readers a prefix judgement of their own.
     //  - `op=`: the compound group, whose overload set is what says whether the write is defined
     //    for these types (the node carries it, see AssignmentForm::Compound).
-    //  - the rebinding to an in-place operator's result: that operator, by id.
     GCT::node_ptr_t dref = nullptr;
     switch (gct->assignmentForm()) {
     case GCT::AssignmentForm::Compound:
@@ -823,9 +535,6 @@ GCT::node_ptr_t Builder::makeStoreOperator(const GCT::node_ptr_t &gct) {
         // group `=` names, and `core::kAssignmentGroup` is where the name is stated. The bare name
         // resolves to that same group; a `$builtin::` prefix would only mark a name the compiler made.
         dref = tree_->makeDRef(std::string(camel::core::kAssignmentGroup));
-        break;
-    case GCT::AssignmentForm::Owned:
-        dref = internalOperatorDref(camel::core::oper::AssnOwned);
         break;
     }
     dref->setOrigin(storeOperatorOrigin(gct));

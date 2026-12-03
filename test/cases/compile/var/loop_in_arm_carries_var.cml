@@ -1,0 +1,23 @@
+/**
+ * An arm that ends in a loop (its value is the loop's, not the write) while the branch carries the
+ * `var` the loop writes: the branch reads one result per arm, so the arm yields the carried write
+ * and not the loop's value. The sieve of the benchmark matrix is this shape; it stopped the build
+ * with a branch whose input was not its arm's result.
+ */
+func f(n: int) => int sync {
+    var a: int[] = [1, 1, 1]
+    loop p = 0 while p < n do {
+        if a[p] == 1 then {
+            loop m = 0 while m < 2 do {
+                a[m] = 0
+                m + 1
+            }
+        } else 0
+        p + 1
+    }
+    return a[0] + a[1] + a[2]
+}
+
+func main() sync {
+    println(f(2))
+}

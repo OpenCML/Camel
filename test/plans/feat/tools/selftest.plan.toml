@@ -100,6 +100,18 @@ expect_stdout_contains = [" fail 0"]
 timeout_ms = 60000
 
 [[tests]]
+name = "selftest.selection_ssa_step_sample"
+tier = "fast"
+desc = "The change list of the merge that landed direct SSA (208 files), cut to the smallest subset that still selects the four plans a reader of that merge expects: a rule that stops reaching one of them is red here before a merge reads the layer as covered."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selftest/plan-selection/ssa-step.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+timeout_ms = 60000
+
+[[tests]]
 name = "selftest.hook_checker_contract"
 tier = "fast"
 desc = "The pre-push hook and the checker it calls agree on the contract between them: what the hook asks for and what the checker accepts are one shape, so a push is refused by the check it names and not by a mismatch."

@@ -66,9 +66,9 @@ std::optional<size_t> fieldOf(Graph &graph, const transforms::MemberRead &read) 
     const auto *type = graph.node(read.value)->dataType();
     if (!type)
         return std::nullopt;
-    if (read.kind == rt::GCAccsKind::TupleIndex && type->code() == ty::TypeCode::Tuple)
+    if (read.kind == rt::MemberKind::TupleIndex && type->code() == ty::TypeCode::Tuple)
         return read.place;
-    if (read.kind == rt::GCAccsKind::StructKey && type->code() == ty::TypeCode::Struct)
+    if (read.kind == rt::MemberKind::StructKey && type->code() == ty::TypeCode::Struct)
         return static_cast<const ty::StructType *>(type)->findField(read.key);
     return std::nullopt;
 }
@@ -306,8 +306,14 @@ class Flow {
             copy({&graph, rt::forwardedInputOf(graph, id)}, out);
             return;
         }
-        if (node->kind == Kind::Join) {
-            for (auto arm : with)
+        if (const auto bind = rt::bindOf(graph, id)) {
+            changed_ |= facts(out)[{}].insert(program_.graph(bind->target)).second;
+            for (size_t i = 0; i < bind->captures.size(); ++i)
+                copy({&graph, bind->captures[i]}, out, {}, i);
+            return;
+        }
+        if (node->kind == Kind::Brch) {
+            for (auto arm : graph.view().armResultsOf(id))
                 copy({&graph, arm}, out);
             return;
         }
@@ -318,8 +324,7 @@ class Flow {
             }
         }
         if (const auto fill = transforms::fillPayloadOf(graph, id)) {
-            if ((aggregate(node->dataType()) ||
-                 fill->fillKind == rt::GCFillKind::FunctionClosure) &&
+            if (aggregate(node->dataType()) &&
                 !norm.empty() && fill->slots.size() == fill->values.size() &&
                 std::ranges::all_of(fill->slots, [](auto slot) { return slot >= 0; })) {
                 copy({&graph, norm.front()}, out, {}, {}, fill->slots);

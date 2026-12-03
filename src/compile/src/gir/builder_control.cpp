@@ -8,7 +8,6 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
-#include "ssa_lowering.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/tuple.h"
@@ -22,6 +21,7 @@
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
@@ -266,9 +266,9 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
     return node;
 }
 
-
-node_handle_t
-Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values) {
+node_handle_t Builder::fillNodeOf(
+    node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values,
+    const std::vector<runtime::gc_slot_idx_t> &slots) {
     // `fill::<T, ...F>(template: T, ...fields: ...F): T` says a construction is about the type it
     // makes and the values it is made of: the template comes first as an ordinary operand and the
     // values follow it in the order the target lays its components out, which is the order the call
@@ -277,6 +277,12 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
     // by the call: the type (the result and the first type argument) and the order (the operand
     // order). The values' types are the written `...F`, so the call is resolved with the list it is
     // linked with.
+    // The components the values fill, when they are not `0 .. n-1`: one `int` constant per value,
+    // the call's `with` arguments (`fill::<(int, int)><1, 0>(...)` in the prelude).
+    bool inOrder = true;
+    for (size_t i = 0; i < slots.size(); ++i) {
+        inOrder = inOrder && slots[i] == static_cast<runtime::gc_slot_idx_t>(i);
+    }
     if (type != nullptr) {
         std::vector<Type *> types;
         types.reserve(values.size() + 1);
@@ -291,7 +297,8 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
         const oper_group_ptr_t group = importedOperatorGroupNamed("fill");
         if (group != nullptr && complete) {
             const std::vector<StaticArg> statics(types.size());
-            const auto op = group->resolveForCall(types, type, {}, types, statics);
+            const std::vector<Type *> withTypes(inOrder ? 0 : values.size(), Type::Int64());
+            const auto op = group->resolveForCall(types, type, withTypes, types, statics);
             if (op.has_value()) {
                 node_handle_t node = currGraph_->addOperNode(*op, 0);
                 stampPermissions(node);
@@ -299,23 +306,28 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
                 for (node_handle_t value : values) {
                     linkNodes(LinkType::Norm, value, node);
                 }
+                if (!inOrder) {
+                    for (const runtime::gc_slot_idx_t slot : slots) {
+                        const data_ptr_t place = tt::as_shared<Data>(
+                            std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(slot)));
+                        node_handle_t placeNode = currGraph_->addStaticDataNode(place);
+                        rememberConstant(placeNode, place);
+                        linkNodes(LinkType::With, placeNode, node);
+                    }
+                }
                 registerNodeOrigin(context_, node, nullptr, "gir.fill");
                 return node;
             }
         }
     }
-    // No declaration answered: the FILL node is what the graph gets, and it is the same
-    // construction. Its payload is also where the order is stated, so a construction that fills
-    // components in another order than the target lays them out is one no call of `fill` names,
-    // and it stays a FILL until the operator can say that order.
-    std::vector<size_t> slots(values.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    node_handle_t fillNode =
-        currGraph_->addFillNode(type, runtime::makeFillPayload(fillKindForType(type), slots));
-    linkNodes(LinkType::Norm, tmpl, fillNode);
-    for (node_handle_t value : values) {
-        linkNodes(LinkType::With, value, fillNode);
-    }
+    // No declaration answered: the call is written by the operator alone, and it is the same
+    // construction.
+    node_handle_t fillNode = currGraph_->addConstruction(
+        type,
+        tmpl,
+        values,
+        inOrder ? std::vector<runtime::gc_slot_idx_t>{} : slots);
+    stampPermissions(fillNode);
     registerNodeOrigin(context_, fillNode, nullptr, "gir.fill");
     return fillNode;
 }
@@ -364,8 +376,9 @@ node_handle_t Builder::memberReadNodeOf(
             }
         }
     }
-    // No declaration answered: the ACCS node is what the graph gets, and it is the same read.
-    node_handle_t accsNode = currGraph_->addAccsNode(target, at);
+    // No declaration answered: the read is written by the operator alone, and it is the same read.
+    node_handle_t accsNode = currGraph_->addMemberReadNode(target, at);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -411,7 +424,8 @@ node_handle_t Builder::memberReadNodeOf(
             }
         }
     }
-    node_handle_t accsNode = currGraph_->addAccsNode(target, key);
+    node_handle_t accsNode = currGraph_->addMemberReadNode(target, key);
+    stampPermissions(accsNode);
     linkNodes(LinkType::Norm, value, accsNode);
     return accsNode;
 }
@@ -448,15 +462,17 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
     return node;
 }
 
-/// The results of the arms a loop body ends in: the value itself, or, behind a JOIN (an `if` or a
+/// The results of the arms a loop body ends in: the value itself, or, behind a merge (an `if` or a
 /// `match`), the result of each arm, looking through the JOINs of an `else if` chain.
 std::vector<node_handle_t> loopArmResultsOf(node_handle_t node) {
     node = loopStateValueOf(node, false);
-    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Join)) {
+    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Brch)) {
         return {node};
     }
     std::vector<node_handle_t> arms;
-    for (runtime::gc_node_ref_t input : withInputsOf(node)) {
+    // The arms' values follow the selector.
+    const auto branchInputs = normInputsOf(node);
+    for (const runtime::gc_node_ref_t input : branchInputs.subspan(1)) {
         const std::vector<node_handle_t> inner = loopArmResultsOf(nodeDraftOf(node)->ref(input));
         arms.insert(arms.end(), inner.begin(), inner.end());
     }
@@ -526,8 +542,7 @@ void retypeValueNode(DraftGraphBuilder *graph, node_handle_t node, Type *type) {
 /// A state initialised by the empty array literal and nothing else: the only shape whose
 /// element type the loop may still have to learn from the body.
 bool isEmptyArrayLiteral(node_handle_t node) {
-    if (!nodeIsKind(node, runtime::GCNodeKind::Fill) &&
-        !nodeIsKind(node, runtime::GCNodeKind::Data)) {
+    if (!isConstruction(node) && !nodeIsKind(node, runtime::GCNodeKind::Data)) {
         return false;
     }
     const Type *type = valueTypeOf(nodeTypeOf(node));
@@ -654,11 +669,8 @@ node_handle_t projectPart(node_handle_t value, const Type *type, size_t step) {
 /// is the operator's compile-time parameter and the call's `with` argument, a constant the builder
 /// wrote there, and the value it reads is the call's one ordinary operand -- the shape the
 /// declaration states (`__access_value__`, `builtin/operators/struct.cpp`: `norm.size() == 1`,
-/// `with.size() == 1`). The node-kind spelling says the same thing from its payload, with the value
-/// as its one ordinary input -- a graph built before the read was an operator still reads that way,
-/// and the two faces read here (the frozen graph and the draft) both carry such graphs. Both
-/// spellings answer the same question, and the value operand is the ordinary one either way, which
-/// is what tells the caller the read is of the value it asked about.
+/// `with.size() == 1`). The value operand is the ordinary one, which is what tells the caller the
+/// read is of the value it asked about.
 std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type) {
     if (type == nullptr || node == nullptr) {
         return std::nullopt;
@@ -668,82 +680,32 @@ std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type) {
     if (!structType && !tupleType) {
         return std::nullopt;
     }
-    size_t index = 0;
-    if (nodeIsKind(node, runtime::GCNodeKind::Accs)) {
-        const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
-        if (payload.size() < sizeof(runtime::GCAccsBody) || normInputsOf(node).size() != 1) {
-            return std::nullopt;
-        }
-        const auto *body  = reinterpret_cast<const runtime::GCAccsBody *>(payload.data());
-        const bool byName = body->accsKind == runtime::GCAccsKind::StructKey;
-        if (byName != structType) {
-            return std::nullopt;
-        }
-        if (byName) {
-            const std::string_view key = body->key();
-            const auto field = tt::as_ptr<const StructType>(type)->findField(std::string(key));
-            if (!field.has_value()) {
-                return std::nullopt;
-            }
-            index = *field;
-        } else {
-            index = body->value;
-            if (static_cast<uint64_t>(index) >= tt::as_ptr<const TupleType>(type)->size()) {
-                return std::nullopt;
-            }
-        }
-    } else if (nodeIsKind(node, runtime::GCNodeKind::Oper)) {
-        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
-        // A call a pass wrote by URI alone records no declaration; this helper names no access for
-        // it, which is the answer a node of any other kind gets.
-        if (op == nullptr) {
-            return std::nullopt;
-        }
-        // A member read is the operator's shape (`OperShape::Access`, camel/runtime/oper_shape.h),
-        // and which of the two reads it is says itself: the member argument is a string when the
-        // field is named and a number when the place is. `:op/access_key` and `:op/access` differ
-        // in that parameter's type and in nothing a reader would have to ask their URIs about, so
-        // the two things the question needs -- "is this a read", "by name or by place" -- are the
-        // record's answer and the argument's.
-        if (camel::runtime::shapeOfOperator((*op)->oper()) != camel::ops::OperShape::Access) {
-            return std::nullopt;
-        }
-        const auto norm = normInputsOf(node);
-        const auto with = withInputsOf(node);
-        if (norm.size() != 1 || with.size() != 1) {
-            return std::nullopt;
-        }
-        const Type *memberType = nodeTypeOf(nodeDraftOf(node)->ref(with.front()));
-        const bool byName      = memberType != nullptr && memberType->code() == TypeCode::String;
-        // The aggregate and the member argument are two statements of one read: a struct's members
-        // are named, a tuple's are placed. A pair that disagrees is no read this helper can name.
-        if (byName != structType) {
-            return std::nullopt;
-        }
-        const std::optional<slot_t> member = staticValueOf(nodeDraftOf(node)->ref(with.front()));
-        if (!member.has_value()) {
-            return std::nullopt;
-        }
-        if (byName) {
-            const auto *key = camel::core::rtdata::fromSlot<String *>(*member);
-            if (key == nullptr) {
-                return std::nullopt;
-            }
-            const auto field =
-                tt::as_ptr<const StructType>(type)->findField(std::string(key->view()));
-            if (!field.has_value()) {
-                return std::nullopt;
-            }
-            index = *field;
-        } else {
-            const int64_t at = camel::core::rtdata::fromSlot<int64_t>(*member);
-            if (at < 0 || static_cast<uint64_t>(at) >= tt::as_ptr<const TupleType>(type)->size()) {
-                return std::nullopt;
-            }
-            index = static_cast<size_t>(at);
-        }
-    } else {
+    // The member read is the operator's shape (`OperShape::Access`, camel/runtime/oper_shape.h),
+    // and which of the two reads it is says itself: `:op/access_key` names a field and
+    // `:op/access` a place. `memberReadOf` answers it from the node's operands -- the value as the
+    // ordinary operand, the member as the `with` constant -- whether the builder resolved the
+    // declaration for the call or a pass wrote the call by operator alone.
+    const auto member = camel::runtime::memberReadOf(*nodeDraftOf(node), nodeIdOf(node));
+    if (!member.has_value()) {
         return std::nullopt;
+    }
+    // The aggregate and the member are two statements of one read: a struct's members are named, a
+    // tuple's are placed. A pair that disagrees is no read this helper can name.
+    if ((member->kind == runtime::MemberKind::StructKey) != structType) {
+        return std::nullopt;
+    }
+    size_t index = 0;
+    if (structType) {
+        const auto field = tt::as_ptr<const StructType>(type)->findField(member->key);
+        if (!field.has_value()) {
+            return std::nullopt;
+        }
+        index = *field;
+    } else {
+        if (static_cast<uint64_t>(member->place) >= tt::as_ptr<const TupleType>(type)->size()) {
+            return std::nullopt;
+        }
+        index = member->place;
     }
     Type *part = aggregatePartType(type, index);
     Type *read = valueTypeOf(nodeTypeOf(node));
@@ -801,6 +763,10 @@ node_handle_t Builder::branchArmTuple(
     // The arm hands the join one value: the tuple of the declarations the branch carries, in the
     // join's order. It is made in the arm's own region, because it is the arm's result; the values
     // it fills come from the arm itself or from before the branch, and neither is outside it.
+    // The parts of one tuple in order are that tuple: what the arm hands on is the node itself.
+    if (const node_handle_t whole = wholeOfParts(tupleType, components); whole != nullptr) {
+        return whole;
+    }
     auto &draft                = currGraph_->transaction().edit();
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(arm->region);
@@ -826,45 +792,6 @@ bool Builder::branchTakesNoValue(const GCT::node_ptr_t &gct) const {
     // A branch written as a statement is the statement whose value the block drops
     // (visitExecNode): the same position.
     return gct != nullptr && unusedStatement_ == gct;
-}
-
-void Builder::readArmCellValue(const arm_ptr_t &arm) {
-    Type *type = arm->type;
-    if (type == nullptr || valueTypeOf(type) == type) {
-        return;
-    }
-    // A cell is not a value: an arm that gives one gives the value the cell holds, and the
-    // cell's type never reaches the join. The
-    // read takes the data edge every read has -- the version the last write made, or the cell
-    // itself before any write (`valueVersionOf`), and the cell itself for a write that gives
-    // the cell it wrote into (`__assn__`) -- and nothing else: it stands in the arm's region,
-    // behind the GATE an arm with statements hands its value on through, so the arm's own chain
-    // carries the order and the block's chain is not moved by a read that belongs to the arm
-    // (readVariable would make this read the block's last node).
-    node_handle_t cell = arm->output;
-    node_handle_t version{};
-    if (isVariable(cell)) {
-        version = valueVersionOf(cell);
-    }
-    auto &draft                = arm->graph->transaction().edit();
-    const uint32_t outerRegion = draft.insertRegion();
-    draft.setInsertRegion(arm->region);
-    node_handle_t read =
-        variableOperator(camel::core::oper::VarGet, version != nullptr ? version : cell);
-    if (version == nullptr) {
-        // The write gave no version of the cell, so the cell is the read's data port and the
-        // write that must execute first is what a control input stands for (readVariableThrough,
-        // orderAfterLastWriter; design principles 3.5, F3).
-        if (auto modifier = modifierOf(cell); modifier.has_value()) {
-            if (sameGraph(*modifier, currGraph_) && linkCheek(*modifier, read)) {
-                writeControlLink(*modifier, read);
-            }
-        }
-    }
-    draft.setInsertRegion(outerRegion);
-    arm->output = read;
-    arm->value  = read;
-    arm->type   = valueTypeOf(type);
 }
 
 Type *Builder::declaredExitTypeHere() const {
@@ -967,24 +894,6 @@ void Builder::leaveBlockScope() {
     templateScope_  = templateScope_->leave();
 }
 
-void Builder::noteVariable(node_handle_t variable) {
-    ArmBuild *arm = activeArm();
-    if (arm == nullptr || nodeGraphOf(variable) != arm->graph) {
-        return;
-    }
-    const auto [at, fresh] = arm->touched.try_emplace(variable);
-    if (!fresh) {
-        return;
-    }
-    arm->touchedOrder.push_back(variable);
-    if (auto writer = modifierOf(variable); writer.has_value()) {
-        at->second.writerBefore = nodeIdOf(*writer);
-    }
-    if (auto uses = pendingUses_.find(variable); uses != pendingUses_.end()) {
-        at->second.usesBefore = uses->second;
-    }
-}
-
 Builder::arm_ptr_t Builder::buildArm(
     const GCT::node_ptr_t &exec, const std::function<node_handle_t()> &body,
     runtime::GCRegionKind kind, const std::function<void(ArmBuild &)> &declare) {
@@ -1011,44 +920,20 @@ Builder::arm_ptr_t Builder::buildArm(
     enterBlockScope();
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
-    // What this arm writes is its own until it ends: `SsaEnv` puts the value a branch was entered
-    // with back where the arm replaced it, so a sibling arm reads that value and the JOIN reads
-    // what the arm recorded, not the binding.
-    ssa_.beginArm();
-    // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
-    // write of such a name here makes the cell the declaration would have made.
-    ++contextEpoch_;
+    // An arm of a branch is a scope of its own for the `var`s it writes: what it binds a name to
+    // is only the arm's, and the next arm starts from the value the branch was entered with.
+    if (kind == runtime::GCRegionKind::Arm) {
+        ssa_.beginArm(&arm->writes, nodeScope_);
+    }
     // A body given by the caller is a body of its own like any other (see visitBodyNode).
     const bool outerSynced        = synced_;
     const node_handle_t outerLast = lastSyncedNode_;
     const auto finish             = [&] {
-        for (node_handle_t variable : arm->touchedOrder) {
-            ArmBuild::Touched &touched = arm->touched[variable];
-            if (auto writer = modifierOf(variable);
-                writer.has_value() &&
-                (!touched.writerBefore.has_value() || *touched.writerBefore != nodeIdOf(*writer))) {
-                touched.writerAfter = *writer;
-            }
-            if (auto uses = pendingUses_.find(variable); uses != pendingUses_.end()) {
-                touched.usesAfter = uses->second;
-            }
-            auto &modifiers = nodeModifierMaps_[nodeGraphOf(variable)];
-            if (touched.writerBefore.has_value()) {
-                modifiers[nodeIdOf(variable)] = *touched.writerBefore;
-            } else {
-                modifiers.erase(nodeIdOf(variable));
-            }
-            if (touched.usesBefore.empty()) {
-                pendingUses_.erase(variable);
-            } else {
-                pendingUses_[variable] = touched.usesBefore;
-            }
-        }
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
-        // The arm is over before its scope is left: what it wrote goes back into the bindings it
-        // replaced, and the JOIN reads the record it kept rather than the binding.
-        ssa_.endArm();
+        if (kind == runtime::GCRegionKind::Arm) {
+            ssa_.endArm();
+        }
         armStack_.pop_back();
         draft.setInsertRegion(outerRegion);
         leaveBlockScope();
@@ -1625,10 +1510,8 @@ node_handle_t Builder::nullComparison(
         literal->setOrigin(gct->origin());
         return visitDataNode(literal);
     }
-    node_handle_t isNull = applyTagOperator(
-        camel::core::oper::TagIsNull,
-        bindTemporary(valueOf(operands[subject].node)),
-        gct);
+    node_handle_t isNull =
+        applyTagOperator(camel::core::oper::TagIsNull, bindTemporary(operands[subject].node), gct);
     return group == "__eq__" ? isNull : applyTagOperator("__not__", bindTemporary(isNull), gct);
 }
 
@@ -1733,7 +1616,7 @@ node_handle_t Builder::visitConditionBrchNode(const GCT::node_ptr_t &gct) {
         const bool conjunct = std::ranges::find(conjuncts, test.expr) != conjuncts.end();
         const bool follows =
             test.direct && conjunct && (test.nonNullWhenTrue || conjuncts.size() == 1);
-        const bool mutableName = isVariable(*bound);
+        const bool mutableName = ssa_.find(nodeScope_, test.name) != nullptr;
         // A name a closure captured is not a variable any more once the capture is by value
         // (design principles 3.5, 197): the port is the value the name had where the closure was
         // made, and every write of the name is refused from then on (197, 198), so nothing can
@@ -2145,14 +2028,16 @@ node_handle_t Builder::buildBranch(
     if (arms == nullptr && hasGuardedCase(gct, 1)) {
         return buildGuardedMatch(gct, condNode);
     }
-    node_handle_t joinNode = currGraph_->addJoinNode(nullptr, nullptr, 0);
-    node_handle_t brchNode = currGraph_->addBrchNode(Type::Int64(), joinNode, 0);
-    registerNodeOrigin(context_, brchNode, gct, "gir.brch");
+    // The branch is one node: it owns the arms, its inputs are the selector, the values the cases
+    // compare with and the value each arm gives, and its value is the value of the arm taken. It
+    // is typed from the arms as they are added (`joinType`), and written once all of them are.
+    node_handle_t brchNode = currGraph_->addBrchNode(nullptr, 0);
+    node_handle_t joinNode = brchNode; // the node that carries the branch's value
     registerNodeOrigin(
         context_,
-        joinNode,
+        brchNode,
         gct,
-        "gir.join",
+        "gir.brch",
         {semanticPart(
             camel::source::SemanticRole::ValueProducer,
             camel::source::kInvalidOriginId,
@@ -2196,12 +2081,6 @@ node_handle_t Builder::buildBranch(
         }
         bodyValueStatement_.erase(key);
         armList.push_back(arm);
-        if (!joinsNoValue && !absentElse) {
-            // A position that takes a value reads a cell out before the arms are joined: an arm
-            // of `var T` joins as its `T` (design principles 3.8).
-            // Nothing is read where the join takes no value.
-            readArmCellValue(arm);
-        }
         Type *exitType = arm->exitType();
 
         if (absentElse || joinsNoValue) {
@@ -2249,16 +2128,6 @@ node_handle_t Builder::buildBranch(
         }
     };
     const size_t armEnd = arms != nullptr ? arms->size() + 1 : gct->size();
-    // The value a name had before this branch, as this branch found it. A branch built *inside* an
-    // arm registers its own join as the name's version while that arm is being built, and that join
-    // is not the value the name had before this branch: the arm that hands the branch nothing would
-    // then join the nested join, which is only defined inside the other arm (a `var` written inside
-    // a nested `if` came back as 0, and the C++ writer left the branch's temporary unassigned).
-    const std::unordered_map<node_handle_t, node_handle_t> carriedVersionsBefore = carriedVersions_;
-    // The pre-branch values are taken while the arms are built (SsaEnv::rebind). The gathering is
-    // open for exactly as long as they are, and every branch that opens it closes it, nested or
-    // not.
-    ssa_.beginBranch();
     for (size_t i = 1; i < armEnd; i++) {
         arm_ptr_t subGraph;
         if (arms != nullptr) {
@@ -2326,18 +2195,12 @@ node_handle_t Builder::buildBranch(
         }
         addArm(subGraph);
     }
-    // Every branch that began the gathering ends it here, nested or not: the outermost one's
-    // records are the ones the joins above read, and the depth is what says whether a branch is
-    // open at all.
-    ssa_.endBranch();
     // A node belongs to the arm whose region it was built in, and runs only while that arm is
-    // taken; an arm that reads it reads a value the other arm built, so the node would run only
-    // when the other arm is taken while this one reads it whenever it runs. That graph breaks the
-    // branch-arm invariant (branch_arms.cpp), and the shape is one a program can write: both arms
-    // write one `var`, and the second writes back the value it read, which is the node the first
-    // arm left. The refusal names the shape here, at the branch's own place, before the graph is
-    // written.
-    if (lowering_ == LoweringMode::Ssa && armList.size() > 1) {
+    // taken; an arm that reads a node of another arm would break the branch-arm invariant
+    // (branch_arms.cpp). Every name an arm wrote is restored to the value the branch was entered
+    // with when the arm ends (SsaEnv::endArm), so this cannot happen, and it is checked here before
+    // the graph is written.
+    if (armList.size() > 1) {
         auto &draft                = currGraph_->transaction().edit();
         const draft_node_ref_t end = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
         for (const arm_ptr_t &arm : armList) {
@@ -2362,18 +2225,22 @@ node_handle_t Builder::buildBranch(
                         if (owner == nullptr || *owner == arm) {
                             continue;
                         }
-                        diags_->of(SemanticDiag::LoweringNotImplemented)
+                        diags_->of(InternalDiag::UnknownInternalError)
                             .atOrigin(gct->origin())
                             .commit(
-                                loweringClassName(LoweringClass::ArmCrossingValue),
-                                "the `if` written here");
+                                "an arm of this branch reads a value built in another arm. The "
+                                "builder cannot produce this: a name is the only way an arm "
+                                "reaches a value of the enclosing scope, and SsaEnv::endArm "
+                                "restores every name the arm wrote to the value the branch was "
+                                "entered with before the next arm is built; the bindings an arm "
+                                "makes go with its scope (leaveBlockScope)");
                         throw BuildAbortException();
                     }
                 }
             }
         }
     }
-    // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
+    // A `var` an arm writes as a value is carried by the branch's merge. The join carries one value
     // slot: what the branch brings out is one thing -- its own value when one is used, followed by
     // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several
     // things are a tuple of them, the way a loop with several states hands its round on. An arm
@@ -2393,7 +2260,22 @@ node_handle_t Builder::buildBranch(
         const auto typeOf = [this](node_handle_t value) {
             return value != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
         };
-        if (const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf)) {
+        const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf);
+        if (carry.has_value() && !carry->complete) {
+            // The arms wrote a `var` the join has no one slot type for. Dropping the write would
+            // leave a read after the branch on the value the name entered with.
+            diags_->of(InternalDiag::UnknownInternalError)
+                .atOrigin(gct->origin())
+                .commit(
+                    "the arms of this branch hand the join a name with no single type. The "
+                    "builder cannot produce this: a declaration has a value before any branch "
+                    "(a type-only declaration only comes from a generator, whose step unpacks "
+                    "every slot before its arms are built), and ssaAssignmentOf enters every "
+                    "written value into the declaration's own type, so every handed value has "
+                    "the type of the value before the branch");
+            throw BuildAbortException();
+        }
+        if (carry.has_value()) {
             // The branch's value is the tuple's first member when the branch has one: the arms of a
             // branch whose value is used carry under the same rule as a statement branch's, and the
             // value they produce travels with the names instead of taking the join's slot for
@@ -2418,6 +2300,13 @@ node_handle_t Builder::buildBranch(
                 // with.
                 std::vector<node_handle_t> components;
                 if (branchValue) {
+                    // The branch's own value enters the type the join states (`int` into `int?`)
+                    // before it is a member of the tuple the arm hands on.
+                    Type *exitType = armList[a]->exitType();
+                    if (exitType != nullptr && !joinType->assignableFrom(exitType) &&
+                        entersImplicitly(joinType, exitType)) {
+                        coerceArmExit(armList[a], joinType, gct);
+                    }
                     components.push_back(armList[a]->output);
                 }
                 components.insert(
@@ -2426,11 +2315,13 @@ node_handle_t Builder::buildBranch(
                     carry->values[a].end());
                 node_handle_t result = components.front();
                 if (members.size() > 1) {
-                    result             = branchArmTuple(armList[a], carriedType, components, gct);
-                    armList[a]->output = result;
-                    armList[a]->value  = result;
-                    armList[a]->type   = carriedType;
+                    result = branchArmTuple(armList[a], carriedType, components, gct);
                 }
+                // What the arm hands the join is the carried value, whatever its own last
+                // statement was worth.
+                armList[a]->output = result;
+                armList[a]->value  = result;
+                armList[a]->type   = carriedType;
                 carryDraft.setRegionResult(armList[a]->region, nodeIdOf(result));
             }
             joinType        = carriedType;
@@ -2447,48 +2338,44 @@ node_handle_t Builder::buildBranch(
             }
         }
     }
-    // The SSA lowering hands each arm's value to the JOIN's single slot, and the graph it builds
-    // carries the type the slot declares: an arm whose value does not fit that type builds a graph
-    // that breaks its own edge invariants, which is a defect of the compiler and not a report a
-    // reader can act on. The shape is a program a reader can write -- the default lowering builds
-    // it -- so it is refused by name before the graph is written, at the branch's own place.
-    // The JOIN's type is settled from the arms, and every arm's value has to fit it: an arm that
-    // hands the slot a value of another type builds a graph that breaks its own edge invariants,
-    // which is a defect of the compiler and not a report a reader can act on. The shape is one a
-    // program can write -- a statement-position `if` whose arms hand the JOIN values of different
-    // types, where the slot is declared from the arm that writes a `var` and the other arm hands
-    // it a value of another type -- so it is refused by name before the graph is written.
-    if (lowering_ == LoweringMode::Ssa && joinType != nullptr && !absentElse &&
-        joinType->code() != TypeCode::Void) {
+    // Every arm's value has to fit the branch's type: an arm that hands the slot a value of another
+    // type builds a graph that breaks its own edge invariants.
+    if (joinType != nullptr && !absentElse && joinType->code() != TypeCode::Void) {
         for (const arm_ptr_t &arm : armList) {
             Type *exitType = arm->exitType();
             if (exitType == nullptr || exitType->code() == TypeCode::Void ||
                 joinType->assignableFrom(exitType)) {
                 continue;
             }
-            diags_->of(SemanticDiag::LoweringNotImplemented)
+            diags_->of(InternalDiag::UnknownInternalError)
                 .atOrigin(gct->origin())
-                .commit(loweringClassName(LoweringClass::ArmValueType), "the `if` written here");
+                .commit(
+                    "an arm of this branch hands the join a value of " + exitType->toString() +
+                    ", which the join's type " + joinType->toString() +
+                    " does not hold. The builder cannot produce this: addArm settles the join's "
+                    "type from the arms' exit types with joinTypes and reports "
+                    "BranchReturnTypeMismatch or BranchElementTypeMismatch for arms that do not "
+                    "unify, and coerceArmExit enters every arm whose exit enters the joined type "
+                    "implicitly (above)");
             throw BuildAbortException();
         }
     }
-    // The JOIN takes what each arm gives; each arm is the region it was built in, which the
+    // The merge takes what each arm gives; each arm is the region it was built in, which the
     // BRCH owns now that it is there.
     auto &draft = currGraph_->transaction().edit();
+    // What each arm gives, in arm order: the value the branch takes when that arm is taken.
+    std::vector<draft_node_ref_t> joinWithInputs;
     for (size_t i = 0; i < armList.size(); ++i) {
-        linkNodes(LinkType::With, armList[i]->output, joinNode);
+        joinWithInputs.push_back(nodeIdOf(armList[i]->output));
         draft.setRegionOwner(armList[i]->region, nodeIdOf(brchNode), static_cast<uint32_t>(i));
         draft.setRegionResult(armList[i]->region, nodeIdOf(armList[i]->output));
     }
     const size_t armCount = armList.size();
-    runtime::DraftBrchPayload payload{
-        .join     = nodeIdOf(joinNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<std::byte> brchBytes(sizeof(runtime::DraftBrchPayload));
-    std::memcpy(brchBytes.data(), &payload, sizeof(payload));
+    // The selector is the branch's one normal input so far; the arms' values follow it.
     std::vector<draft_node_ref_t> brchNormInputs(
         normInputsOf(brchNode).begin(),
         normInputsOf(brchNode).end());
+    const size_t selectorCount = brchNormInputs.size();
     std::vector<draft_node_ref_t> brchWithInputs(
         withInputsOf(brchNode).begin(),
         withInputsOf(brchNode).end());
@@ -2496,234 +2383,23 @@ node_handle_t Builder::buildBranch(
         ctrlInputsOf(brchNode).begin(),
         ctrlInputsOf(brchNode).end());
     const auto *brchHeader   = nodeHeaderOf(brchNode);
-    const auto brchDataIndex = brchHeader->dataIndex != 0
-                                   ? brchHeader->dataIndex
-                                   : currGraph_->addRuntimeSlot(Type::Int64());
+    // The branch reads its selector and then the value each arm gives.
+    brchNormInputs.resize(selectorCount);
+    brchNormInputs.insert(brchNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
+    const auto brchDataIndex =
+        brchHeader->dataIndex != 0 ? brchHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
+    runtime::GCBrchBody brchBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
     currGraph_->edit().rewriteNode(
         nodeIdOf(brchNode),
         runtime::DraftNodeInit{
             .dataIndex    = brchDataIndex,
-            .dataType     = Type::Int64(),
+            .dataType     = joinType,
             .runtimeFlags = brchHeader->runtimeFlags,
             .kind         = runtime::GCNodeKind::Brch,
-            .payload      = std::span<const std::byte>(brchBytes.data(), brchBytes.size()),
+            .payload      = std::as_bytes(std::span{&brchBody, 1}),
             .normInputs   = brchNormInputs,
             .withInputs   = brchWithInputs,
             .ctrlInputs   = brchCtrlInputs});
-    runtime::GCJoinBody joinBody{
-        .brch     = nodeIdOf(brchNode),
-        .armCount = static_cast<runtime::gc_cnt_t>(armCount)};
-    std::vector<draft_node_ref_t> joinNormInputs(
-        normInputsOf(joinNode).begin(),
-        normInputsOf(joinNode).end());
-    std::vector<draft_node_ref_t> joinWithInputs(
-        withInputsOf(joinNode).begin(),
-        withInputsOf(joinNode).end());
-    // A `var` is a name for values, so a write inside a branch is the branch's result. A statement
-    // branch joins no value, but the arms' writes are still that branch's value: each arm gives
-    // what it wrote, which already stands in the join's WITH slot, and an arm that did not write
-    // (`if c then { x = 1 }`) gives the value the `var` had before the branch. That is the shape
-    // the rule names: `if c then { x = 1 }` is `x = if c then 1 else x`, and
-    // `if c then { x = 1 } else { x = 2 }` is `x = if c then 1 else 2` (design principles 3.5,
-    //  `var` is lowered to SSA, a branch assignment is a result of the
-    // branch).
-    //
-    // The carry is one variable per branch, because the WITH slots are one per arm and not one per
-    // variable: a branch whose arms write two or more `var`s has no slot to merge them in and keeps
-    // its cells. A `var` that escapes through a closure or a `var` argument keeps its cell too, and
-    // so does a `var` parameter. A write inside a loop is carried state, the third of the places
-    // the rule names: this path sees a JOIN, never a LOOP.
-    node_handle_t mergeVariable{};
-    if (joinsNoValue && joinWithInputs.size() == armList.size() && !armList.empty()) {
-        // For each distinct `var` the arms wrote: one entry per arm, holding the value that arm's
-        // last write stored. The arm's own block value is not it -- `sync { x = 5; println(..) }`
-        // writes `5` and gives the print's value -- and what the branch carries is the write.
-        struct CarriedArm {
-            bool wrote = false;
-            std::optional<draft_node_ref_t> value;
-        };
-        std::vector<node_handle_t> written;
-        std::unordered_map<node_handle_t, std::vector<CarriedArm>> perArm;
-        for (size_t a = 0; a < armList.size(); ++a) {
-            std::unordered_set<node_handle_t> here;
-            for (node_handle_t variable : armList[a]->touchedOrder) {
-                const auto &touched = armList[a]->touched.at(variable);
-                if (!touched.writerAfter.has_value() || !here.insert(variable).second) {
-                    continue;
-                }
-                if (!perArm.contains(variable)) {
-                    written.push_back(variable);
-                    perArm[variable].assign(armList.size(), CarriedArm{});
-                }
-                CarriedArm &arm = perArm[variable][a];
-                // The last write of the arm, and the value it stored. A write written here stores
-                // its value in the operator's second operand; a JOIN stores nothing and hands out
-                // its arms' value, so the JOIN is the value itself. A branch built inside the arm
-                // is that second shape -- its JOIN has the BRCH as its only norm input -- and
-                // reading the stored value as `operands[1]` found nothing, so the arm was taken for
-                // one that wrote nothing: the branch handed out the value the name had before it
-                // and the inner JOIN's value reached no reader (an arm written inside an arm
-                // answered `0 -1 -1` where the program says `0 1 2`; design principles 3.5, a write
-                // inside a branch is the branch's result).
-                //
-                // A LOOP is not one of these, even though a loop's body writing an outer `var` does
-                // reach this point: the loop's value is the state its head carries -- every state
-                // of it, the head's own included -- and not the value the body wrote. Handing the
-                // LOOP in for the write gave `3` where the program says `2` on the shape that has a
-                // branch inside the loop's body, an answer the SSA lowering gives too and which the
-                // program's own text refuses; the loop's carried value is a defect of its own, and
-                // until it is recorded where this scan can read it, this arm stays one that wrote
-                // nothing.
-                const node_handle_t writer            = *touched.writerAfter;
-                const camel::runtime::GCNodeKind kind = nodeKindOf(writer);
-                // A version whose type is the `var`'s value type carries the value itself and not a
-                // cell of it -- a loop's carried state is handed out that way -- so it stands for
-                // the value the arm wrote, as the JOIN does.
-                Type *writerType = nodeTypeOf(writer);
-                const bool writerIsTheValue =
-                    kind == camel::runtime::GCNodeKind::Join ||
-                    (kind != camel::runtime::GCNodeKind::Loop && writerType != nullptr &&
-                     valueTypeOf(writerType) == writerType);
-                if (writerIsTheValue) {
-                    arm.wrote = true;
-                    arm.value = nodeIdOf(writer);
-                } else {
-                    std::vector<draft_node_ref_t> operands(
-                        normInputsOf(writer).begin(),
-                        normInputsOf(writer).end());
-                    if (operands.size() >= 2) {
-                        arm.wrote = true;
-                        arm.value = operands[1];
-                    }
-                }
-            }
-        }
-        if (written.size() == 1 && !escapingVariables_.contains(written.front()) &&
-            nodeKindOf(written.front()) != camel::runtime::GCNodeKind::Port) {
-            const node_handle_t variable  = written.front();
-            Type *valueType               = valueTypeOf(nodeTypeOf(variable));
-            std::vector<CarriedArm> &arms = perArm[variable];
-            size_t wroteArms              = 0;
-            for (const CarriedArm &arm : arms) {
-                if (arm.wrote) {
-                    ++wroteArms;
-                }
-            }
-            // The value the `var` has before the branch: the one its last write wrote, or the one
-            // the cell was made with when nothing had written it yet. Only an arm that did not
-            // write needs it.
-            std::optional<draft_node_ref_t> beforeValue;
-            if (wroteArms != armList.size()) {
-                node_handle_t version = nullptr;
-                {
-                    // The versions the names had before this branch, not the ones a branch built
-                    // inside an arm registered while that arm was being built.
-                    auto live        = std::move(carriedVersions_);
-                    carriedVersions_ = carriedVersionsBefore;
-                    version          = valueVersionOf(variable);
-                    carriedVersions_ = std::move(live);
-                }
-                if (version != nullptr) {
-                    // A version that carries the value itself -- a write, or a branch that carried
-                    // an earlier write -- is the value from before this branch; one that carries
-                    // the cell is a write, and what a read wants is the value it stored.
-                    Type *versionType = nodeTypeOf(version);
-                    if (versionType != nullptr && valueTypeOf(versionType) == versionType) {
-                        beforeValue = nodeIdOf(version);
-                    } else {
-                        std::vector<draft_node_ref_t> operands(
-                            normInputsOf(version).begin(),
-                            normInputsOf(version).end());
-                        if (operands.size() >= 2) {
-                            beforeValue = operands[1];
-                        }
-                    }
-                } else {
-                    std::vector<draft_node_ref_t> made(
-                        normInputsOf(variable).begin(),
-                        normInputsOf(variable).end());
-                    if (!made.empty()) {
-                        beforeValue = made[0];
-                    }
-                }
-            }
-            // Each slot of the join takes the value that arm wrote, or -- for an arm that did not
-            // write (an `if` without `else`) -- the value the `var` had before the branch. Every
-            // one of them must be of the variable's value type, or the join would carry two types:
-            // such a shape keeps its cell.
-            bool carried = valueType != nullptr;
-            for (const CarriedArm &arm : arms) {
-                const std::optional<draft_node_ref_t> &value = arm.wrote ? arm.value : beforeValue;
-                if (!value.has_value() ||
-                    nodeTypeOf(nodeDraftOf(variable)->ref(*value)) != valueType) {
-                    carried = false;
-                    break;
-                }
-            }
-            if (carried) {
-                auto &mergeDraft = currGraph_->transaction().edit();
-                for (size_t a = 0; a < arms.size(); ++a) {
-                    joinWithInputs[a] = arms[a].wrote ? *arms[a].value : *beforeValue;
-                    // The arm's result is the value it wrote: an arm that hands the branch no value
-                    // of its own (`sync { x = 1 }`, a statement branch, whose result is the GATE
-                    // handing out the statement's value) now hands out that value, and an arm with
-                    // no result takes one. An arm that already has a value of its own -- a
-                    // `return`, a block whose value is the branch's value -- keeps it.
-                    const node_handle_t value     = nodeDraftOf(variable)->ref(joinWithInputs[a]);
-                    const draft_node_ref_t result = mergeDraft.region(armList[a]->region).result;
-                    const bool holdsOnlyTheWrite  = result != 0 && arms[a].wrote && [&] {
-                        // What the arm hands out, with the GATEs it hands it out through taken
-                        // away: a GATE computes nothing and passes its value on, so when the
-                        // arm's value unwraps to the value the write wrote, that value is the
-                        // arm's result and the GATEs that only carried it are left with no
-                        // reader. A branch value of the arm's own (`if c then a else b` in the
-                        // arm) does not unwrap to it, and the arm keeps what it had.
-                        camel::runtime::gc_node_ref_t node = result;
-                        for (int steps = 0; steps < 64; ++steps) {
-                            const camel::runtime::DraftNodeHeader *header = mergeDraft.header(node);
-                            if (header == nullptr ||
-                                header->kind != camel::runtime::GCNodeKind::Gate) {
-                                break;
-                            }
-                            const auto inputs = mergeDraft.normInputsOf(node);
-                            if (inputs.empty()) {
-                                break;
-                            }
-                            node = inputs[0];
-                        }
-                        return node == nodeIdOf(nodeDraftOf(variable)->ref(*arms[a].value));
-                    }();
-                    if (result == 0 || holdsOnlyTheWrite) {
-                        mergeDraft.setRegionResult(armList[a]->region, nodeIdOf(value));
-                    }
-                }
-                joinType      = valueType;
-                mergeVariable = variable;
-                // The branch is this variable's write from here on: a read written after it takes
-                // the join, so no `sync` block is needed to order such a read.
-                carriedVersions_[variable] = joinNode;
-            }
-        }
-    }
-    std::vector<draft_node_ref_t> joinCtrlInputs(
-        ctrlInputsOf(joinNode).begin(),
-        ctrlInputsOf(joinNode).end());
-    const auto *joinHeader = nodeHeaderOf(joinNode);
-    const auto joinDataIndex =
-        joinHeader->dataIndex != 0 ? joinHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
-    currGraph_->edit().rewriteNode(
-        nodeIdOf(joinNode),
-        runtime::DraftNodeInit{
-            .dataIndex    = joinDataIndex,
-            .dataType     = joinType,
-            .runtimeFlags = joinHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Join,
-            .payload      = std::as_bytes(std::span{&joinBody, 1}),
-            .normInputs   = joinNormInputs,
-            .withInputs   = joinWithInputs,
-            .ctrlInputs   = joinCtrlInputs});
-
-    linkNodes(LinkType::Norm, brchNode, joinNode);
     if (!ssaCarried.empty()) {
         // The join is what the branch brings out from here on: an arm that wrote a name hands that
         // value out, and the arm that wrote nothing hands out the value the name had before the
@@ -2746,25 +2422,18 @@ node_handle_t Builder::buildBranch(
                     gct);
                 registerNodeOrigin(context_, value, gct, "gir.brch.join");
             }
-            ssa_.rebind(nodeScope_, ssaCarried[i], value, armWritesHere());
+            ssa_.rebind(nodeScope_, ssaCarried[i], value);
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
-    linkArmEntries(armList, brchNode);
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
     // graph reads which arm a read stands in from the region of the BRCH node, so nothing is
     // recorded here.
 
     // The branch is the user of the variables its arms used, and the writer of those they wrote;
-    // it begins at BRCH and is complete at JOIN, and the JOIN is the version of the variable an
+    // it begins at BRCH and is complete at merge, and the merge is the version of the variable an
     // arm wrote through its own value.
-    attachRegionStatement(
-        joinNode,
-        armList,
-        gct,
-        brchNode,
-        joinNode,
-        mergeVariable);
+    chainStatement(brchNode, joinNode);
 
     if (ssaBranchValue) {
         // The branch's own value travelled as the tuple's first member: what the branch is worth to
@@ -2812,76 +2481,13 @@ void Builder::linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t b
     }
 }
 
-void Builder::mergeArmVariables(
-    const std::vector<arm_ptr_t> &arms, node_handle_t joinNode,
-    std::vector<node_handle_t> &written) {
-    std::vector<node_handle_t> order;
-    std::unordered_map<node_handle_t, bool> wrote;
-    for (const arm_ptr_t &arm : arms) {
-        for (node_handle_t variable : arm->touchedOrder) {
-            const ArmBuild::Touched &touched = arm->touched.at(variable);
-            auto known                       = wrote.find(variable);
-            if (known == wrote.end()) {
-                known = wrote.emplace(variable, false).first;
-                order.push_back(variable);
-            }
-            if (touched.writerAfter.has_value()) {
-                known->second = true;
-                if (linkCheek(*touched.writerAfter, joinNode)) {
-                    writeControlLink(*touched.writerAfter, joinNode);
-                }
-            }
-        }
-    }
-    for (node_handle_t variable : order) {
-        if (wrote[variable]) {
-            written.push_back(variable);
-            recordWrite(variable, joinNode, true);
-        } else {
-            pendingUsesOf(variable).push_back({joinNode, false});
-        }
-    }
-}
-
-void Builder::attachRegionStatement(
-    node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
-    node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf) {
-    std::vector<node_handle_t> capturedWrites;
-    mergeArmVariables(parts, node, capturedWrites);
-    if (versionOf != nullptr) {
-        // The JOIN is this variable's version, not only the node its write was recorded through.
-        // mergeArmVariables records the write through the callee path, which leaves the variable's
-        // modifier alone, so a read written after the branch would still ask for the cell and take
-        // the value the cell was made with (`[DBG-I] var=3 read=13 at-read-time=3` while
-        // `[DBG-H] var=3 recorded=4` says the JOIN was recorded). The JOIN carries the value now,
-        // so it is the version, and what the read takes is what the branch gives.
-        setModifier(versionOf, node);
-        // The write is what marked this variable as escaping (requireMutableArgument: the first
-        // parameter of `__assn__` is a `var` parameter). Here the write is the branch's own value
-        // and the cell never leaves the graph, so the mark is taken back for this one variable --
-        // not for assignments in general, which is what broke a write inside a loop (carried state,
-        // design principles 3.5: a write to an outer `var` in a loop body becomes the loop's
-        // carried state).
-        escapingVariables_.erase(versionOf);
-    }
-    // The name the program wrote, for a variable a closure captured: the port stands for the
-    // value the name had where the closure was made, and what the report names is the variable.
-    std::vector<DraftGraphBuilder *> callees;
-    for (const arm_ptr_t &part : parts) {
-        callees.insert(callees.end(), part->callees.begin(), part->callees.end());
-    }
-    if (ArmBuild *outer = activeArm()) {
-        // The parts of this statement are part of the arm it is in.
-        outer->callees.insert(outer->callees.end(), callees.begin(), callees.end());
-    }
+void Builder::chainStatement(node_handle_t chainEntry, node_handle_t chainExit) {
     if (synced_) {
         // The statement is one statement of the block: the chain enters it and continues from the
         // node it is complete at, and the control edge the kind names the same pair with goes
         // beside the sync edge (linkSyncStatement writes them as one pair).
         linkSyncStatement(lastSyncedNode_, chainEntry);
         lastSyncedNode_ = chainExit;
-        chainedNodes_.insert(chainEntry);
-        chainedNodes_.insert(chainExit);
     }
 }
 
@@ -2890,10 +2496,8 @@ void Builder::attachLoopParts(
     const GCT::node_ptr_t &gct) {
     // The With inputs of the node are the results of its parts (the body's, then the
     // condition's) and the slot the rounds are counted in; the parts are its regions.
-    std::vector<arm_ptr_t> parts{bodyPart};
     linkNodes(LinkType::With, bodyPart->output, loopNode);
     if (condPart) {
-        parts.push_back(condPart);
         linkNodes(LinkType::With, condPart->output, loopNode);
     }
     linkNodes(LinkType::With, currGraph_->addRegionPortNode(Type::Int64(), ""), loopNode);
@@ -2905,8 +2509,8 @@ void Builder::attachLoopParts(
         draft.setRegionResult(condPart->region, nodeIdOf(condPart->output));
     }
 
-    // Running the loop is like entering an arm, and the LOOP is one statement of the block.
-    attachRegionStatement(loopNode, parts, gct, loopNode, loopNode);
+    // The LOOP is one statement of the block.
+    chainStatement(loopNode, loopNode);
 }
 
 node_handle_t Builder::attachVisibleLoopState(
@@ -2959,26 +2563,13 @@ void Builder::handCarriedStatesOut(
                 gct);
             registerNodeOrigin(context_, value, gct, "gir.loop.value");
         }
-        if (carried[j].asValue) {
-            // The write the head hands out is recorded where the loop is written: on the head of a
-            // loop around this one, if there is one, so this loop's write is that loop's next state
-            // too. This loop's own port went back with the body it was declared in, so the name
-            // here is the enclosing declaration's again -- the one whose port, if any, takes this
-            // record.
-            noteLoopStateWrite(carried[j].name, value);
-            ssa_.rebind(nodeScope_, carried[j].name, value, armWritesHere());
-        } else {
-            // The loop is the cell's version, the way a branch's JOIN is the version of what its
-            // arms wrote: what a read after the loop reads is the state the head hands out, and the
-            // arm the loop is written in has to record the write as that arm's. Without the record
-            // the arm's gather found no write of the cell at all -- the body's write is the loop's
-            // own state and was recorded against the body's port -- so the arm handed out the value
-            // the cell had before it; the loop's carried value reached no reader, and a loop read
-            // by nobody does not stay in the graph, so the arm held nothing where the program's
-            // text says it holds the last value the body wrote.
-            setModifier(carried[j].cell, value);
-            carriedVersions_[carried[j].cell] = value;
-        }
+        // The write the head hands out is recorded where the loop is written: on the head of a
+        // loop around this one, if there is one, so this loop's write is that loop's next state
+        // too. This loop's own port went back with the body it was declared in, so the name
+        // here is the enclosing declaration's again -- the one whose port, if any, takes this
+        // record.
+        noteLoopStateWrite(carried[j].name, value);
+        ssa_.rebind(nodeScope_, carried[j].name, value);
     }
 }
 
@@ -3036,7 +2627,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     {
         ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
         spaceNode = valueNodeOf(visit(gct->eachSpace()));
-        sequence  = valueOf(functionValueOf(spaceNode, gct->eachSpace()));
+        sequence  = functionValueOf(spaceNode, gct->eachSpace());
     }
     Type *spaceType = valueTypeOf(nodeTypeOf(sequence));
 
@@ -3229,10 +2820,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // The With inputs are the results of the regions (the body's, then the condition's) and the
     // slot the rounds are counted in; the regions are the node's own, the condition at index 0 and
     // the body at index 1 (graph_view's regionsOwnedBy reads them in that order).
-    std::vector<arm_ptr_t> parts{bodyPart};
     linkNodes(LinkType::With, bodyPart->output, eachNode);
     if (condPart) {
-        parts.push_back(condPart);
         linkNodes(LinkType::With, condPart->output, eachNode);
     }
     linkNodes(LinkType::With, currGraph_->addRegionPortNode(Type::Int64(), ""), eachNode);
@@ -3243,9 +2832,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         draft.setRegionOwner(condPart->region, nodeIdOf(eachNode), 0);
         draft.setRegionResult(condPart->region, nodeIdOf(condPart->output));
     }
-    // Running the EACH is like entering an arm: it uses every variable its regions used and writes
-    // those they wrote.
-    attachRegionStatement(eachNode, parts, gct, eachNode, eachNode);
+    chainStatement(eachNode, eachNode);
     LEAVE("EACH");
     return eachNode;
 }
@@ -3343,7 +2930,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             } else {
                 built = valueNodeOf(visit(expr));
             }
-            node = valueOf(functionValueOf(built, expr));
+            node = functionValueOf(built, expr);
         }
         if (loopExpected != nullptr && !literalAtPosition[j]) {
             // A value that is not the empty literal is converted only when its position
@@ -3391,7 +2978,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     {
         // The names assigned by a statement of the body's block, in the order they are written; the
         // names assigned below it in a region this loop can hand the value back out of -- an arm of
-        // a statement branch (a JOIN) or a loop body (that head's value) -- in the order
+        // a statement branch (a merge) or a loop body (that head's value) -- in the order
         // they are first written there; and the names assigned in a region it cannot (a block of
         // its own, a closure's body, a static loop's), which are left to that region's own
         // lowering.
@@ -3419,7 +3006,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // off a group's spelling: `x += e` writes the name exactly as `x = e` does. The
                 // target has to be the name itself for this scan to have a name to carry -- a path
                 // into a value (`v.f = e`) is the whole variable's write, which this scan is not
-                // about, and the builder's own rebuilds (`Rebuilt`, `Owned`) are not the program's
+                // about, and the builder's own rebuilds (`Rebuilt`) are not the program's
                 // writes.
                 // The name a statement of the body writes: the target itself, or -- a path (`v[i] =
                 // e`, `v.f = e`) -- the variable the path starts at. A path writes the whole
@@ -3438,8 +3025,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                              root->size() == 3 && root->at(0) != nullptr &&
                                              root->at(0)->type() == GCT::NodeKind::DREF &&
                                              root->at(0)->name() == "__idx__";
-                        if (lowering_ != LoweringMode::Ssa ||
-                            (root->type() != GCT::NodeKind::ACCS && !element)) {
+                        if ((root->type() != GCT::NodeKind::ACCS && !element)) {
                             root = nullptr;
                             break;
                         }
@@ -3475,6 +3061,40 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                             }
                         } else {
                             outsideWrites.insert(written);
+                        }
+                    }
+                }
+                // A name handed to a `var` parameter is written by the call: the function hands the
+                // parameter's final value back and the name is rebound to it, which makes the name
+                // a state of this loop like any name the body assigns. The callee is known here by
+                // the name it is called by, as the scan of a declaration knows it.
+                if ((node->type() == GCT::NodeKind::LINK || node->type() == GCT::NodeKind::WITH)) {
+                    for (size_t argument = 1; argument < node->size(); ++argument) {
+                        GCT::node_ptr_t place = node->at(argument);
+                        while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
+                            const bool element = place->type() == GCT::NodeKind::LINK &&
+                                                 place->size() == 3 && place->at(0) != nullptr &&
+                                                 place->at(0)->type() == GCT::NodeKind::DREF &&
+                                                 place->at(0)->name() == "__idx__";
+                            if (place->type() != GCT::NodeKind::ACCS && !element) {
+                                place = nullptr;
+                                break;
+                            }
+                            place = element ? place->at(1) : place->at(0);
+                        }
+                        if (place == nullptr || !argumentMayWriteBack(node, argument, {})) {
+                            continue;
+                        }
+                        const std::string written = moduleLevelName(place->name());
+                        if (!inCarriedRegion && !inLoopBody) {
+                            if (seenWrites.insert(written).second) {
+                                directWrites.push_back(written);
+                            }
+                        } else {
+                            nestedWrites.insert(written);
+                            if (seenCarriedWrites.insert(written).second) {
+                                carriedWrites.push_back(written);
+                            }
                         }
                     }
                 }
@@ -3529,81 +3149,25 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             return start;
         };
         for (const std::string &name : directWrites) {
-            const auto resolved = nodeAt(name);
-            if (!resolved.has_value()) {
+            if (!nodeAt(name).has_value()) {
                 continue;
             }
-            const node_handle_t bound = resolved.value();
-            // A name the declaration built as a value is carried as a value: the
-            // body's name is the port, and the head carries whatever the body wrote. Nothing of it
-            // is a cell, so none of the cell questions below apply.
+            // The name stands for a value: the body's name is the port, and the head carries
+            // whatever the body wrote.
             const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
             const node_handle_t value  = ssa_.valueOf(entry);
-            const bool asValue         = entry != nullptr && value != nullptr && !isVariable(bound);
-            // A name that is still a cell is carried only when the body's block writes it and no
-            // region of its own does, which is the reason a
-            // write inside a block of the body is left to that block: the port is read where the
-            // write stands, so a write the round may skip cannot be the state. A value has no cell
-            // to fall back to, and the regions the scan lets such a name be used across (an arm,
-            // whose JOIN is the value, and a loop body, whose head is) are exactly the ones this
-            // scan hands over, so it is carried wherever one of them writes it.
-            if (!asValue && (compoundWrites.contains(name) || !seenWrites.contains(name) ||
-                             nestedWrites.contains(name))) {
+            if (entry == nullptr || value == nullptr) {
                 continue;
             }
-            if (asValue) {
-                Type *stored =
-                    entry->type != nullptr ? entry->type : valueTypeOf(nodeTypeOf(value));
-                if (stored == nullptr || stored->code() == TypeCode::Void) {
-                    continue;
-                }
-                node_handle_t start = underTheCopy(value);
-                if (start == nullptr) {
-                    continue;
-                }
-                carried.push_back(LoopCarriedState{nullptr, start, name, nullptr, true});
-                stateTypes.push_back(stored);
-                initial.push_back(start);
-                emptyInitial.push_back(false);
-                continue;
-            }
-            if (!sameGraph(bound, currGraph_) || !isVariable(bound) ||
-                nodeKindOf(bound) == runtime::GCNodeKind::Port) {
-                continue; // not a cell of this graph, or a `var` parameter's (the caller's)
-            }
-            const node_handle_t cell = bound;
-            if (escapingVariables_.contains(cell) || captureOriginOf_.contains(cell)) {
-                continue; // a closure or a call holds the cell: it keeps its cell
-            }
-            Type *stored = valueTypeOf(nodeTypeOf(cell));
+            Type *stored = entry->type != nullptr ? entry->type : valueTypeOf(nodeTypeOf(value));
             if (stored == nullptr || stored->code() == TypeCode::Void) {
                 continue;
             }
-            // Where the loop starts: the value the `var` has where the loop stands, which is the
-            // version its last write made, taken the way a use site takes it -- `readVariable` is
-            // that read, and it is also what orders the writes written after the loop against it
-            // (`recordWrite` meets every read of the cell in `pendingUses_`). `:var/get` on the
-            // version a call left, and the version itself when a branch's arms carried the value,
-            // are the two shapes it answers with. A `var` nothing has written keeps the value the
-            // cell was made with: the one under the copy `:var/new` was built over, which is what
-            // the `let` writing puts in the same place. Reading the version is what makes
-            // `var v = false; v = true;` enter the loop with `true`: the state is the `var` as it
-            // stands, not the value its declaration gave it
-            // (test/cases/compile/var/loop_state_starts_from_the_last_write.cml).
-            node_handle_t start = nullptr;
-            if (valueVersionOf(cell) != nullptr) {
-                start = readVariable(cell);
-            } else {
-                const auto ins = normInputsOf(cell);
-                if (ins.size() != 1) {
-                    continue;
-                }
-                start = underTheCopy(nodeDraftOf(cell)->ref(ins.front()));
-            }
+            node_handle_t start = underTheCopy(value);
             if (start == nullptr) {
                 continue;
             }
-            carried.push_back(LoopCarriedState{cell, start, name, nullptr, false});
+            carried.push_back(LoopCarriedState{start, name, nullptr});
             stateTypes.push_back(stored);
             initial.push_back(start);
             emptyInitial.push_back(false);
@@ -3756,7 +3320,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // The sequence is not the loop's value, so the position the loop stands in does not
             // reach it (design principles 5.1): its literals have the types they are written with.
             ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
-            sequence = valueOf(functionValueOf(valueNodeOf(visit(expr)), expr));
+            sequence = functionValueOf(valueNodeOf(visit(expr)), expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
         // `for x in s` where `s` is a stream: the rounds are the pulls of the stream's step
@@ -3843,8 +3407,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // environment keeps the port on the declaration, so the innermost head is the one a write
     // inside the body finds and the enclosing one is what a write after the loop finds.
     LoopStateTables carriedScope(*this);
-    // ② first cut: a loop's body is not the context that declared a name outside it.
-    ++contextEpoch_;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
         if (camel::core::loopHasCondition(kind)) {
@@ -3864,11 +3426,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         bodyPart =
             buildArm(gct->loopBody(), {}, runtime::GCRegionKind::LoopBody, [&](ArmBuild &part) {
                 declarePorts(part, hasIterable, gct->loopBody());
-                // The name of a carried `var` is the port the body reads and writes. A state the
-                // declaration built as a value binds the name to the port as that value:
-                // a read takes the port, an assignment rebinds it, and the write is the round's
-                // next state (noteLoopStateWrite). A state that is still a cell hands the name to
-                // the port and the port stands for the cell (loopStateAssignmentOf).
+                // The name of a carried `var` is the port the body reads and writes: a read takes
+                // the port, an assignment rebinds it, and the write is the round's next state
+                // (noteLoopStateWrite).
                 const size_t base = hasIterable ? 1 : 0;
                 for (size_t j = 0; j < carried.size(); ++j) {
                     const size_t at = base + declaredStates + j;
@@ -3876,21 +3436,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                         continue;
                     }
                     carried[j].port = part.ports[at];
-                    if (carried[j].asValue) {
-                        // The body's `x` is this head's port, and a write of it is the round's next
-                        // state of that port. Anything still live outside this body keeps its own
-                        // declaration and its own value: which port a name belongs to is not
-                        // recorded by name, so this loop's port speaks for the name while its body
-                        // is built and the enclosing head's speaks for it again once the body is
-                        // done.
-                        ssa_.declarePort(
-                            nodeScope_,
-                            carried[j].name,
-                            carried[j].port,
-                            stateTypes[declaredStates + j]);
-                    } else {
-                        loopStatePorts_[part.ports[at]] = carried[j].cell;
-                    }
+                    // The body's `x` is this head's port, and a write of it is the round's next
+                    // state of that port. Anything still live outside this body keeps its own
+                    // declaration and its own value: which port a name belongs to is not
+                    // recorded by name, so this loop's port speaks for the name while its body
+                    // is built and the enclosing head's speaks for it again once the body is
+                    // done.
+                    ssa_.declarePort(
+                        nodeScope_,
+                        carried[j].name,
+                        carried[j].port,
+                        stateTypes[declaredStates + j]);
                 }
             });
     }
@@ -3952,7 +3508,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             }
             if (!fromFill) {
                 // A body that gives its states as something else than a tuple written there: each
-                // state's next value is read out of what it gave.
+                // state's next value is read out of what it gave. The read is the body's own
+                // computation, so it stands in the body's region, where what it reads is.
+                const uint32_t readsOuterRegion = bodyDraft.insertRegion();
+                bodyDraft.setInsertRegion(bodyPart->region);
                 for (size_t j = 0; j < declaredStates; ++j) {
                     if (returned == nullptr) {
                         const size_t at = j + (camel::core::loopHasIterable(kind) ? 1 : 0);
@@ -3967,6 +3526,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     registerNodeOrigin(context_, part, gct->loopBody(), "gir.loop.state");
                     components[j] = part;
                 }
+                bodyDraft.setInsertRegion(readsOuterRegion);
             }
         }
         for (size_t j = 0; j < carried.size(); ++j) {
@@ -4093,7 +3653,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     std::vector<SplitPart *> splitComponents;
     bool splitApplied    = false;
     Type *splitValueType = nullptr;
-    std::vector<bool> privateInitial;
 
     // A part access (`s.x`, `t.0`) of the value a node holds; added to the insert region.
     const auto addPartAccess = [&](Type *type, node_handle_t value, size_t step) -> node_handle_t {
@@ -4352,11 +3911,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             stateNames.push_back(component->name);
         }
         initial = std::move(projections);
-        privateInitial.assign(splitComponents.size(), false);
-        for (size_t i = 0; i < splitComponents.size(); ++i) {
-            privateInitial[i] = splitComponents[i]->type != nullptr &&
-                                splitComponents[i]->type->code() == TypeCode::Array;
-        }
         stateType      = valueType;
         splitValueType = valueType;
         splitApplied   = true;
@@ -4373,7 +3927,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         emptyInitial.assign(stateTypes.size(), false);
     }
 
-    markLoopStateInPlace(bodyPart, gct, initial, privateInitial);
+    markLoopStateInPlace(bodyPart, gct, initial);
     // An empty-array state whose only use is `append` also becomes a collection slot: the loop
     // then hands out the appended values as one array, built by the driver in one pass, beside
     // the state the program sees (design principles 3.10; the tape autodiff and the exporter
@@ -4425,8 +3979,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the ACCS of the loop's value, which is what the `let` writing's
-    // destructuring is. No `:var/get` is made, and nothing of the `var`'s unit is left to read
-    // (dropCarriedVariableUnits).
+    // destructuring is. Nothing of the `var`'s unit is left to read (dropCarriedVariableUnits).
     //
     // A state the declaration built as a value is the head's phi for the name: the name
     // is rebound to what the head hands out, so every read after the loop takes that value and no
@@ -4549,8 +4102,6 @@ node_handle_t Builder::buildStreamLoop(
     // The tables that say which port a carried `var`'s name is in the body, and what the round
     // wrote to it, are this loop's while its parts are built (visitLoopNode, LoopStateTables).
     LoopStateTables stateTables(*this);
-    // ③ first cut: a stream loop's body is not the context that declared a name outside it.
-    ++contextEpoch_;
 
     // One pull, where the round stands. The value of `T..` is that function value, so the call
     // reads the step signature and nothing is converted.
@@ -4830,15 +4381,11 @@ node_handle_t Builder::buildStreamLoop(
                         continue;
                     }
                     carried[j].port = part.ports[at];
-                    if (carried[j].asValue) {
-                        ssa_.declarePort(
-                            nodeScope_,
-                            carried[j].name,
-                            carried[j].port,
-                            stateTypes[k + j]);
-                    } else {
-                        loopStatePorts_[part.ports[at]] = carried[j].cell;
-                    }
+                    ssa_.declarePort(
+                        nodeScope_,
+                        carried[j].name,
+                        carried[j].port,
+                        stateTypes[k + j]);
                 }
             });
     }
@@ -4866,7 +4413,6 @@ node_handle_t Builder::buildStreamLoop(
                 initialForRewrite,
                 j,
                 nexts,
-                false,
                 stateValues,
                 2);
             if (initialForRewrite[j] != wasInitial) {
@@ -4906,15 +4452,6 @@ node_handle_t Builder::visitAnnoNode(const GCT::node_ptr_t &gct) {
 
 node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     ENTER("EXIT");
-    // A `yield` is a node of the construction tree: the generator body is built here, and the
-    // machine splits the body into arms at the `yield` it finds -- and it can only find what the
-    // tree holds. Exactly one machine claims such a node
-    // (`buildGeneratorBody`, `builder_generator.cpp`); one that arrives here is a `yield` nobody
-    // claimed, and the reading is:
-    // "a `yield` reached the statement builder, so the generator machine did not claim it. Nothing
-    // in the program is wrong: the machine missed a shape it builds". It is an internal error
-    // all the same: a refusal is not a defect of the program, so the text never asks the
-    // reader to send it.
     if (gct->exitType() != ExitType::Return) {
         diags_->of(InternalDiag::UnknownInternalError)
             .atOrigin(gct->origin())
@@ -4971,12 +4508,20 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
             gct);
     }
     // A function that declares T? or T! returns its plain value boxed (see adaptExitValue).
-    resNode                    = adaptExitValue(gct, resNode);
+    resNode = adaptExitValue(gct, resNode);
+    // The function's own exit hands the final value of each `var` parameter back beside its
+    // result (`FunctionType::loweredExitType`). The result is judged against the declared one
+    // first, as the pack is the signature's and not the program's.
+    bool returnChecked = false;
+    if (activeStaticBody_ == nullptr && activeRestBody_ == nullptr && activeArm() == nullptr &&
+        currentBlock_ == functionBody_ &&
+        !droppedGraphs_.contains(camel::runtime::toValue(currGraph_->graphId()))) {
+        checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
+        returnChecked = true;
+        resNode       = packVarResults(currGraph_, resNode, gct);
+    }
     node_handle_t outputAnchor = resNode;
     node_vec_t pendingCtrlInputs;
-    if (auto modifier = modifierOf(resNode); modifier.has_value()) {
-        pendingCtrlInputs.push_back(*modifier);
-    }
     if (synced_ && lastSyncedNode_ != nullptr) {
         pendingCtrlInputs.push_back(lastSyncedNode_);
     }
@@ -5046,12 +4591,10 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         // the `return` of its own body only, so a block's `return` never overwrites the value the
         // function hands on.
     } else {
-        checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
+        if (!returnChecked) {
+            checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
+        }
         if (!droppedGraphs_.contains(camel::runtime::toValue(currGraph_->graphId()))) {
-            // The write the body leaves in a `var` parameter is used here, where the body leaves:
-            // the cell is the caller's, and what the body last wrote into it is what the caller
-            // finds there afterwards (design principles 3.1).
-            outputAnchor = exitUsesVariableParameterWrites(currGraph_, outputAnchor);
             setGraphReturnFromResult(
                 currGraph_,
                 nodeIdOf(outputAnchor),
@@ -5067,9 +4610,6 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
 node_handle_t Builder::visitBodyNode(const GCT::node_ptr_t &gct) {
     const bool outerSynced        = std::exchange(synced_, false);
     const node_handle_t outerLast = std::exchange(lastSyncedNode_, {});
-    // The body of the region being built: a `var` declared in it is a candidate for SSA exactly
-    // when every read and write of its name stays in this body (Builder::scanBodyForSsa).
-    regionBodies_.push_back(gct);
     // The last statement of a body is the value the body hands on: a branch there (`if c then
     // … else …` as a function's whole body) stands in the position of that value, and so do
     // the `return`s written in its arms (design principles 5.1: an arm's `return` takes the type of
@@ -5085,12 +4625,10 @@ node_handle_t Builder::visitBodyNode(const GCT::node_ptr_t &gct) {
     } catch (...) {
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
-        regionBodies_.pop_back();
         throw;
     }
     synced_         = outerSynced;
     lastSyncedNode_ = outerLast;
-    regionBodies_.pop_back();
     return result;
 }
 
@@ -5358,7 +4896,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     if (stateCount == 1) {
         next[0] = returned;
     } else {
-        if (!nodeIsKind(returned, runtime::GCNodeKind::Fill)) {
+        if (!isConstruction(returned)) {
             return {};
         }
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
@@ -5440,19 +4978,10 @@ std::vector<Type *> Builder::collectLoopAppends(
     // The tuple is a node of the body.
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(body->region);
-    node_handle_t result = currGraph_->addFillNode(
-        resultType,
-        runtime::makeFillPayload(runtime::GCFillKind::Tuple, slots));
     const slot_t empty = camel::core::rtdata::toSlot(
         ::Tuple::create(resultTypes.size(), camel::core::mm::autoSpace()));
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
-    const std::array<runtime::gc_node_ref_t, 1> sourceInput{nodeIdOf(source)};
-    draft.setNormInputs(nodeIdOf(result), sourceInput);
-    std::vector<runtime::gc_node_ref_t> componentIds;
-    for (node_handle_t component : components) {
-        componentIds.push_back(nodeIdOf(component));
-    }
-    draft.setWithInputs(nodeIdOf(result), componentIds);
+    node_handle_t result = fillNodeOf(source, resultType, components);
     draft.setInsertRegion(outerRegion);
     body->output = result;
     body->value  = result;
@@ -5462,8 +4991,7 @@ std::vector<Type *> Builder::collectLoopAppends(
 }
 
 void Builder::markLoopStateInPlace(
-    const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-    const std::vector<bool> &privateInitial) {
+    const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial) {
     // The decision is per state, and only a state of these four properties is rewritten: the
     // state is an array, its first value is a literal (a Data or FILL node), its next value is
     // `state->append<v>`, and the body uses that state's port nowhere else. Anything else -- a
@@ -5483,7 +5011,7 @@ void Builder::markLoopStateInPlace(
         return;
     }
     // The next value of each state, in state order, for each arm the body can end in: a body that
-    // ends in an `if` or `match` has one result per arm, behind the JOIN that forwards the one
+    // ends in an `if` or `match` has one result per arm, behind the merge that forwards the one
     // that ran, and only one arm runs, so a state each arm uses once is held once. One state
     // hands the append call back directly. Two or more return a tuple, a FILL whose With inputs
     // are the computed components and whose payload says which component each one fills; a
@@ -5498,7 +5026,6 @@ void Builder::markLoopStateInPlace(
             initial,
             0,
             arms,
-            !privateInitial.empty() && privateInitial[0],
             stateValues,
             camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
         return;
@@ -5531,7 +5058,6 @@ void Builder::markLoopStateInPlace(
             initial,
             j,
             nexts[j],
-            !privateInitial.empty() && j < privateInitial.size() && privateInitial[j],
             stateValues,
             camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
     }
@@ -5539,19 +5065,27 @@ void Builder::markLoopStateInPlace(
 
 void Builder::markLoopStateInPlaceOne(
     const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-    size_t index, const std::vector<node_handle_t> &nexts, bool initialIsPrivate,
+    size_t index, const std::vector<node_handle_t> &nexts,
     const std::vector<node_handle_t> &stateValues, size_t portBase) {
     if (nexts.empty()) {
         return;
     }
-    // The first value has to be a literal: a name, a call or a projection can name an array
-    // that something else also reads, and the loop is about to make its first value private.
-    // A component split out of a struct state is such a projection, and it is copied
-    // below because the struct it comes from is the program's, not the loop's.
-    if (!initialIsPrivate && !nodeIsKind(initial[index], runtime::GCNodeKind::Data) &&
-        !nodeIsKind(initial[index], runtime::GCNodeKind::Fill)) {
-        return;
-    }
+    // The loop starts from a private array: the result of an earlier update in this graph that
+    // nothing else reads or holds a name of is already the loop's own, and every other first value
+    // (a literal, a name, a call, a projection of a struct) is copied once, below, because it may
+    // be an array something else also reads. One copy per loop entry buys every round.
+    const auto &table           = camel::core::OperatorTable::instance();
+    const auto isUpdateOperator = [&](node_handle_t node) {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return false;
+        }
+        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
+        return op != nullptr && (table.inPlaceForm((*op)->uri()).has_value() ||
+                                 table.plainForm((*op)->uri()).has_value());
+    };
+    const bool ownedInitial =
+        isUpdateOperator(initial[index]) && normUsersOf(initial[index]).empty() &&
+        withUsersOf(initial[index]).empty() && ssa_.holdersOf(initial[index]) <= 1;
     const Type *stateType = valueTypeOf(nodeTypeOf(initial[index]));
     if (stateType == nullptr || stateType->code() != TypeCode::Array) {
         return;
@@ -5564,58 +5098,248 @@ void Builder::markLoopStateInPlaceOne(
     if (port == nullptr) {
         return;
     }
-    // Each next value is the call `state->append<v>` on this state's parameter, or the parameter
-    // itself (an arm that leaves the state as it was). The body uses the parameter nowhere else:
-    // once the round returns, the value it was bound to is gone (the driver binds the round's own
-    // state), so nothing can see it as it was. The arms are exclusive, so one use in each is one
-    // holder.
-    const oper_group_ptr_t group =
-        context_->importModule("")->nativeOperatorGroup(camel::core::oper::AppendOwned);
-    if (group == nullptr) {
-        return;
-    }
-    const std::vector<StaticArg> statics(1);
-    std::vector<std::pair<node_handle_t, oper_idx_ptr_t>> appends;
+    // Each next value is a chain of updates on this state's parameter -- `state->append<v>`,
+    // `state[i] = v`, one after the other -- or the parameter itself (an arm that leaves the state
+    // as it was). An update is any operator the table gives a form a loop owns its state with
+    // (OperatorTable::inPlaceForm): the one rule, asked of the declaration and not of a name. The
+    // body uses the parameter nowhere else: once the round returns, the value it was bound to is
+    // gone (the driver binds the round's own state), so nothing can see it as it was, and each
+    // update in a chain is read only by the next one. The arms are exclusive, so one use in each is
+    // one holder.
+    struct Update {
+        node_handle_t node;
+        std::string form; // the URI of the form the loop owns the state with
+    };
+    const auto formOf = [&](node_handle_t node) -> std::optional<Update> {
+        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
+        if (op == nullptr) {
+            return std::nullopt;
+        }
+        const auto uri = table.inPlaceForm((*op)->uri());
+        if (!uri.has_value()) {
+            return std::nullopt;
+        }
+        return Update{node, *uri};
+    };
+    std::vector<Update> appends;
+    // The updates of the round, with the version each consumes: the chain from each arm's next
+    // value back to the state port.
+    std::vector<std::pair<node_handle_t, node_handle_t>> consumes;
     for (node_handle_t next : nexts) {
         if (next == nullptr) {
             return;
         }
-        if (next == port) {
-            continue;
+        node_handle_t at = next;
+        while (at != port) {
+            if (!nodeIsKind(at, runtime::GCNodeKind::Oper)) {
+                return;
+            }
+            const auto update = formOf(at);
+            if (!update.has_value()) {
+                return;
+            }
+            const auto normIns = normInputsOf(at);
+            if (normIns.empty()) {
+                return;
+            }
+            appends.push_back(*update);
+            node_handle_t first = nodeDraftOf(at)->ref(normIns.front());
+            consumes.emplace_back(at, first);
+            at = first;
         }
-        if (!nodeIsKind(next, runtime::GCNodeKind::Oper)) {
+    }
+    // What else may read a version an update consumes: a read that cannot keep the array -- an
+    // element read whose result is a scalar, `len`, and a row read whose result is read the same
+    // way or is the row a plain `set_index` changes into a new row that goes back into the same
+    // slot
+    // (`a[i][k] = v`). The reads are ordered against the write by the resource the two touch (the
+    // commit check asks for it); any other reader keeps the array.
+    const auto uriOf = [&](node_handle_t node) -> std::string {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return {};
+        }
+        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
+        return op != nullptr ? std::string((*op)->uri()) : std::string();
+    };
+    const auto scalarType = [&](node_handle_t node) {
+        const Type *type = valueTypeOf(nodeTypeOf(node));
+        return type != nullptr && type->code() != TypeCode::Array &&
+               type->code() != TypeCode::Struct && type->code() != TypeCode::Tuple &&
+               type->code() != TypeCode::Function;
+    };
+    const auto usersOfNode = [&](node_handle_t node) {
+        std::vector<node_handle_t> users;
+        for (const auto &ids : {normUsersOf(node), withUsersOf(node)}) {
+            for (runtime::gc_node_ref_t id : ids) {
+                users.push_back(nodeDraftOf(node)->ref(id));
+            }
+        }
+        return users;
+    };
+    // A read of a version is safe beside the update that writes it in place only when the update
+    // cannot run before it. A read that feeds the update (an element read whose value is added to
+    // and stored back) is ordered by the value; any other read of the version, such as the length
+    // of the old state kept for the next round or an element a later statement uses, gets an order
+    // edge to the update, written once the whole classification holds. A read the update itself
+    // feeds cannot be ordered before it, and the state keeps the copying form.
+    node_handle_t orderedBefore = nullptr;
+    std::vector<std::pair<node_handle_t, node_handle_t>> orderEdges;
+    const auto ordered = [&](node_handle_t read) {
+        if (dataPathReaches(read, orderedBefore)) {
+            return true;
+        }
+        if (dataPathReaches(orderedBefore, read) || !nodeTakesAnOrder(read) ||
+            !nodeTakesAnOrder(orderedBefore) || !linkCheek(read, orderedBefore)) {
+            return false;
+        }
+        if (std::ranges::find(orderEdges, std::make_pair(read, orderedBefore)) ==
+            orderEdges.end()) {
+            orderEdges.emplace_back(read, orderedBefore);
+        }
+        return true;
+    };
+    // The row an update of the round changes and puts back (`a[i][k] = v`, `a[i][j][k] = v`): the
+    // rows of the copy the loop took over are its own all the way down (the copy is deep), so the
+    // plain `set_index` of each row is written in place as the outer one is. `rowReads` walks the
+    // users of one row `row`, read from its parent at index node `at`: element reads, `len`, a
+    // deeper row, and the update of this row, whose result goes back into the parent's update
+    // `consumer` as its value at the same index.
+    const std::function<bool(node_handle_t, node_handle_t, node_handle_t)> rowReads =
+        [&](node_handle_t row, node_handle_t at, node_handle_t consumer) {
+            for (node_handle_t user : usersOfNode(row)) {
+                const std::string uri = uriOf(user);
+                if (uri == ":struct/len_arr") {
+                    if (!ordered(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                const auto ins = normInputsOf(user);
+                if (uri == ":op/idx_arr") {
+                    if (ins.size() != 2 || nodeDraftOf(user)->ref(ins.front()) != row) {
+                        return false;
+                    }
+                    if (scalarType(user)) {
+                        if (!ordered(user)) {
+                            return false;
+                        }
+                        continue;
+                    }
+                    const Type *deeper = valueTypeOf(nodeTypeOf(user));
+                    if (deeper == nullptr || deeper->code() != TypeCode::Array) {
+                        return false;
+                    }
+                    // A deeper row: its update, when there is one, is the value of this row's
+                    // update.
+                    node_handle_t deeperConsumer = nullptr;
+                    for (node_handle_t sibling : usersOfNode(row)) {
+                        const auto sins = normInputsOf(sibling);
+                        if (formOf(sibling).has_value() && sins.size() == 3 &&
+                            nodeDraftOf(sibling)->ref(sins.front()) == row &&
+                            nodeDraftOf(sibling)->ref(sins[1]) == nodeDraftOf(user)->ref(ins[1])) {
+                            deeperConsumer = sibling;
+                        }
+                    }
+                    if (!rowReads(user, nodeDraftOf(user)->ref(ins[1]), deeperConsumer)) {
+                        return false;
+                    }
+                    continue;
+                }
+                const auto update = formOf(user);
+                if (update.has_value() && ins.size() == 3 &&
+                    nodeDraftOf(user)->ref(ins.front()) == row && consumer != nullptr &&
+                    normUsersOf(user).size() + withUsersOf(user).size() == 1) {
+                    // `set_index(row, k, v)` whose result goes back into the slot it was read from:
+                    // the consumer takes it as its value, at the same index.
+                    const auto cins = normInputsOf(consumer);
+                    if (cins.size() == 3 && nodeDraftOf(consumer)->ref(cins[2]) == user &&
+                        nodeDraftOf(consumer)->ref(cins[1]) == at) {
+                        appends.push_back(*update);
+                        continue;
+                    }
+                }
+                return false;
+            }
+            return true;
+        };
+    const std::function<bool(node_handle_t, node_handle_t, node_handle_t)> readsOnly =
+        [&](node_handle_t value, node_handle_t consumer, node_handle_t updateAt) {
+            for (node_handle_t user : usersOfNode(value)) {
+                if (user == consumer) {
+                    continue;
+                }
+                if (std::ranges::any_of(consumes, [&](const auto &link) {
+                        return link.first == user && link.second == value;
+                    })) {
+                    continue; // another arm's update of the same version: one holder per arm
+                }
+                const std::string uri = uriOf(user);
+                if (uri == ":struct/len_arr") {
+                    if (!ordered(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (uri != ":op/idx_arr") {
+                    if (value == port) {
+                        continue; // the holders of the state port are counted against the arms
+                                  // below
+                    }
+                    return false;
+                }
+                const auto ins = normInputsOf(user);
+                if (ins.size() != 2 || nodeDraftOf(user)->ref(ins.front()) != value) {
+                    return false;
+                }
+                if (scalarType(user)) {
+                    if (!ordered(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                const Type *rowType = valueTypeOf(nodeTypeOf(user));
+                if (rowType == nullptr || rowType->code() != TypeCode::Array) {
+                    return false;
+                }
+                // The consumer of this row's update is the update of the version, when the row is
+                // the one it puts back: same index node, the row's update as its value.
+                const auto cins           = normInputsOf(updateAt);
+                node_handle_t rowConsumer = nullptr;
+                if (cins.size() == 3 &&
+                    nodeDraftOf(updateAt)->ref(cins[1]) == nodeDraftOf(user)->ref(ins[1]) &&
+                    nodeDraftOf(updateAt)->ref(cins.front()) == value) {
+                    rowConsumer = updateAt;
+                }
+                if (!rowReads(user, nodeDraftOf(user)->ref(ins[1]), rowConsumer)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+    for (const auto &[at, first] : consumes) {
+        orderedBefore = at;
+        if (!readsOnly(first, at, at)) {
             return;
         }
-        const oper_idx_ptr_t *op = nodeGraphOf(next)->operTarget(next);
-        if (op == nullptr || (*op)->oper() != appendArrayOper()) {
-            return;
-        }
-        const auto normIns = normInputsOf(next);
-        if (normIns.size() != 1 || nodeDraftOf(next)->ref(normIns.front()) != port) {
-            return;
-        }
-        // The appended value is the call's only With input; the owned form takes the same.
-        const auto withIns = withInputsOf(next);
-        if (withIns.size() != 1) {
-            return;
-        }
-        Type *valueType = nodeTypeOf(nodeDraftOf(next)->ref(withIns.front()));
-        if (valueType == nullptr) {
-            return;
-        }
-        const auto owned = group->resolve({valueType}, {nodeTypeOf(port)}, statics);
-        if (!owned.has_value()) {
-            return;
-        }
-        appends.emplace_back(next, *owned);
+    }
+    if (appends.empty()) {
+        return;
     }
     // The count to compare against is the number of arms, not the number of values `stateValues`
-    // names: the walk that list comes from adds the JOIN and the GATEs it passes to the arms' own
+    // names: the walk that list comes from adds the merge and the GATEs it passes to the arms' own
     // results, so a body that ends in an `if` compares against more values than a use per arm
     // produces. What the criterion is about is one holder per arm, which is what `arms` counts.
-    const size_t armCount = loopArmResultsOf(body->value).size();
-    if (appends.empty() || normUsersOf(port).size() + withUsersOf(port).size() > armCount) {
-        return;
+    {
+        size_t holders = 0;
+        for (node_handle_t user : usersOfNode(port)) {
+            const std::string uri = uriOf(user);
+            if (uri != ":struct/len_arr" && uri != ":op/idx_arr") {
+                ++holders;
+            }
+        }
+        if (holders > loopArmResultsOf(body->value).size()) {
+            return;
+        }
     }
     // Nothing else in the round may hold what the state appends to. The runtime decides the write
     // in place from the block's reference count (`block_->unique() && camelOwned()`), and that
@@ -5658,9 +5382,8 @@ void Builder::markLoopStateInPlaceOne(
                         }
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Join) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Fill) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Accs)) {
+                            nodeIsKind(user, runtime::GCNodeKind::Brch) || isConstruction(user) ||
+                            isMemberRead(user)) {
                             work.push_back(user); // assembles the value: ask its own readers
                             continue;
                         }
@@ -5682,140 +5405,71 @@ void Builder::markLoopStateInPlaceOne(
             }
         }
     }
-    // The loop starts from a private copy of its first value. A literal is a constant of the
-    // graph: the same array object on every evaluation of the loop's site, so appending to it
-    // in place would edit the program's own literal. One copy per loop entry buys every round.
-    const oper_group_ptr_t copyGroup =
-        context_->importModule("")->nativeOperatorGroup(camel::core::oper::CopyArray);
-    if (copyGroup == nullptr) {
-        return;
-    }
-    const auto copyOp = copyGroup->resolve({}, {nodeTypeOf(initial[index])}, statics);
-    if (!copyOp.has_value()) {
-        return;
-    }
-    node_handle_t copy = currGraph_->addOperNode(*copyOp, 0);
-    stampPermissions(copy);
-    const size_t initialAt = index < loop->loopStateCount() ? index : 0;
-    registerNodeOrigin(context_, copy, loop->loopInitial(initialAt), "gir.loop.copy");
-    linkNodes(LinkType::Norm, initial[index], copy);
-    initial[index] = copy;
-    // The records in `appends` were selected out of the array-append group (the one that answers
-    // `:struct/append_arr_owned`, fetched where the list is built); a write of one of them hands
-    // that group back to the check, so the record and the arguments are read as one statement.
-    const oper_group_ptr_t appendGroup =
-        context_->importModule("")->nativeOperatorGroup(camel::core::oper::AppendOwned);
-    if (appendGroup == nullptr) {
-        return;
-    }
-    for (const auto &[next, owned] : appends) {
-        nodeGraphOf(next)->retargetOperNode(next, appendGroup, owned);
-    }
-}
-
-node_handle_t
-Builder::exitUsesVariableParameterWrites(const compile_graph_ptr_t &graph, node_handle_t anchor) {
-    const FunctionType *funcType = graph != nullptr ? graph->funcType() : nullptr;
-    if (funcType == nullptr || anchor == nullptr) {
-        return anchor;
-    }
-    // A `var` parameter is a cell the caller made: what the body leaves in it is what the caller
-    // reads afterwards, so the write outlives the call and is a result of the function beside the
-    // returned value (design principles 3.1). The write the body leaves is the one `recordWrite`
-    // recorded last on the port -- the same node a read of the parameter takes as its version
-    // (Builder::valueVersionOf) -- and a parameter the body never wrote has none.
-    node_vec_t writers;
-    const auto collect = [&](const auto &ports, const bool with) {
-        const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
-        for (size_t i = 0; i < ports.size() && i < count; ++i) {
-            if (!(with ? funcType->withIsVarAt(i) : funcType->normIsVarAt(i))) {
-                continue;
-            }
-            const node_handle_t port = graph->view().ref(ports[i]);
-            if (port == nullptr) {
-                continue;
-            }
-            if (const auto writer = modifierOf(port);
-                writer.has_value() && sameGraph(*writer, graph)) {
-                writers.push_back(*writer);
-            }
+    // The loop starts from a private copy of its first value. A literal is a constant of the graph:
+    // the same array object on every evaluation of the loop's site, so writing to it in place
+    // would edit the program's own literal. One copy per loop entry buys every round. The result of
+    // an earlier update that nothing else holds is already the loop's own and is not copied.
+    if (!ownedInitial) {
+        const oper_group_ptr_t copyGroup =
+            context_->importModule("")->nativeOperatorGroup(camel::core::oper::CopyArray);
+        if (copyGroup == nullptr) {
+            return;
         }
-    };
-    collect(graph->view().withPorts(), true);
-    collect(graph->view().normPorts(), false);
-    if (writers.empty()) {
-        return anchor;
+        const std::vector<StaticArg> copyStatics(1);
+        const auto copyOp = copyGroup->resolve({}, {nodeTypeOf(initial[index])}, copyStatics);
+        if (!copyOp.has_value()) {
+            return;
+        }
+        node_handle_t copy = currGraph_->addOperNode(*copyOp, 0);
+        stampPermissions(copy);
+        const size_t initialAt = index < loop->loopStateCount() ? index : 0;
+        registerNodeOrigin(context_, copy, loop->loopInitial(initialAt), "gir.loop.copy");
+        linkNodes(LinkType::Norm, initial[index], copy);
+        initial[index] = copy;
     }
-    // What the exit already uses, reached back the way the run time lays the graph out: data ports,
-    // sync edges and the control edges it waits on. Inside a `sync` block the chain carries the
-    // write to the exit already, so nothing is added there and the two bodies build one shape --
-    // the same `:op/assn_l` node, used by the same exit, whether the write is written in a block or
-    // not.
-    const auto *draft = nodeDraftOf(anchor);
-    std::set<draft_node_ref_t> reached{nodeIdOf(anchor)};
-    std::vector<draft_node_ref_t> work{nodeIdOf(anchor)};
-    while (!work.empty()) {
-        const draft_node_ref_t id = work.back();
-        work.pop_back();
-        for (const auto inputs :
-             {draft->normInputsOf(id), draft->withInputsOf(id), draft->ctrlInputsOf(id)}) {
-            for (const draft_node_ref_t input : inputs) {
-                if (reached.insert(input).second) {
-                    work.push_back(input);
-                }
-            }
-        }
-        for (const draft_node_ref_t input : draft->syncInputsOf(id)) {
-            if (reached.insert(input).second) {
-                work.push_back(input);
-            }
-        }
+    // Each update is retargeted to the form the loop owns its state with; the form asks the array
+    // at run time, so an array that cannot be written in place is copied as the plain form would.
+    for (const auto &[read, write] : orderEdges) {
+        linkNodes(LinkType::Order, read, write);
     }
-    node_handle_t gate = nullptr;
-    for (node_handle_t writer : writers) {
-        if (reached.contains(nodeIdOf(writer))) {
-            continue;
-        }
-        if (gate == nullptr) {
-            if (nodeIsKind(anchor, runtime::GCNodeKind::Gate)) {
-                // The exit's own GATE, made for the chain tail: the wait goes on it.
-                gate = anchor;
-            } else {
-                gate = graph->addGateNode(nodeTypeOf(anchor));
-                linkNodes(LinkType::Norm, anchor, gate);
-            }
-        }
-        if (linkCheek(writer, gate) && !runtime::hasControlDependency(
-                                           *nodeTransactionOf(gate),
-                                           nodeIdOf(writer),
-                                           nodeIdOf(gate))) {
-            // The control edge is what makes the write run where the value it wrote has no reader
-            // of its own in the body (docs/design/effects/edges.cn.md 1; design principles 3.5,
-            // F3): the exit waits on it, and the wait is why it runs at all.
-            writeControlLink(writer, gate);
-        }
+    for (const Update &update : appends) {
+        nodeGraphOf(update.node)->edit().retargetOperNode(nodeIdOf(update.node), update.form);
     }
-    return gate != nullptr ? gate : anchor;
 }
 
 void Builder::setBodyResult(const compile_graph_ptr_t &graph, node_handle_t result) {
     if (graph->view().exitNode() != runtime::kInvalidNodeRef) {
         return;
     }
+    // A function with `var` parameters hands their final values back beside its result
+    // (`FunctionType::loweredExitType`): what it returns is the pack, and the wait of the block's
+    // GATE moves onto the GATE that hands the pack on.
+    const bool packs = graph->funcType() != nullptr && graph->funcType()->varParamCount() > 0;
     if (result == nullptr) {
-        result               = graph->addStaticDataNode(Data::null());
-        node_handle_t anchor = exitUsesVariableParameterWrites(graph, result);
-        setGraphReturnFromResult(graph, nodeIdOf(anchor), nodeIdOf(result), Type::Void());
+        result = graph->addStaticDataNode(Data::null());
+        if (packs) {
+            node_handle_t packed = packVarResults(graph, nullptr, nullptr);
+            setGraphReturnFromResult(graph, nodeIdOf(packed), nodeIdOf(packed), nodeTypeOf(packed));
+            return;
+        }
+        setGraphReturnFromResult(graph, nodeIdOf(result), nodeIdOf(result), Type::Void());
         return;
     }
     // The graph returns what the GATE a sync block ends with forwards, not the GATE itself.
     node_handle_t value = behindSyncGate(result);
     checkDeclaredReturn(graph, nodeTypeOf(value), 0);
-    setGraphReturnFromResult(
-        graph,
-        nodeIdOf(exitUsesVariableParameterWrites(graph, result)),
-        nodeIdOf(value),
-        nodeTypeOf(value));
+    if (packs) {
+        node_handle_t packed = packVarResults(graph, value, nullptr);
+        node_handle_t anchor = packed;
+        if (result != value) {
+            anchor = graph->addGateNode(nodeTypeOf(packed));
+            linkNodes(LinkType::Norm, packed, anchor);
+            writeSyncStatement(result, anchor);
+        }
+        setGraphReturnFromResult(graph, nodeIdOf(anchor), nodeIdOf(packed), nodeTypeOf(packed));
+        return;
+    }
+    setGraphReturnFromResult(graph, nodeIdOf(result), nodeIdOf(value), nodeTypeOf(value));
 }
 
 } // namespace camel::compile::gir

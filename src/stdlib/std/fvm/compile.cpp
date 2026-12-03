@@ -14,6 +14,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/profile/operators.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
 #include "graph/graph_view.h"
 #include "inline_operators_registry.h"
@@ -128,8 +129,8 @@ static bytecode_vec_t compileRuntimeGraph(
     const auto returnNodeRef      = graph->returnNodeRef();
     const auto *returnNode        = graph->returnNode();
     const camel::core::type::FunctionType *funcType = graph->view().funcType();
-    const bool expectsValueReturn                  = funcType && funcType->hasExitType() &&
-                                                    funcType->exitType() != Type::Void();
+    const bool expectsValueReturn =
+        funcType && funcType->hasExitType() && funcType->loweredExitType() != Type::Void();
     const bool hasValueReturn     = returnNodeRef != camel::runtime::kInvalidNodeRef &&
                                     returnNode != nullptr && returnNode->dataIndex != 0;
     if (expectsValueReturn && !hasValueReturn) {
@@ -273,7 +274,7 @@ static bytecode_vec_t compileRuntimeGraph(
             }
         }
 
-        // The body's tuple FILL of a loop whose state is kept as its components is not run:
+        // The body tuple construction of a loop whose state is kept as its components is not run:
         // the loop reads the components themselves and nothing else reads the tuple
         // (ExecLoop::stateComponents, ExecPlan::elidedAt).
         if (!plan.elidedAt.empty() && plan.elidedAt[i]) {
@@ -319,18 +320,28 @@ static bytecode_vec_t compileRuntimeGraph(
                 return;
 
             case camel::execute::OperShape::Construction: {
+                // The instruction reads the template as its one ordinary operand and the values
+                // as its context operands, whichever way the node states them.
+                const auto fill = camel::runtime::fillPayloadOf(*graph, runtimeNodeIndex);
+                GUARD(fill.has_value(), "a construction must state its template and values.");
+                std::vector<data_idx_t> templateOp{runtimeDataIndexOf(graph, fill->tmpl)};
+                std::vector<data_idx_t> valueOps;
+                valueOps.reserve(fill->values.size());
+                for (const auto value : fill->values) {
+                    valueOps.push_back(runtimeDataIndexOf(graph, value));
+                }
                 auto *bc = appendBytecode(
                     bytecodes,
-                    OpCode::FILL,
+                    OpCode::CONSTRUCT,
                     record->dataIndex,
                     {},
-                    normOps,
-                    withOps,
+                    templateOp,
+                    valueOps,
                     true,
                     {.pType = record->dataType()},
                     2);
-                *reinterpret_cast<const camel::runtime::GCFillBody **>(bc->extra2()) =
-                    graph->nodeBodyAs<camel::runtime::GCFillBody>(runtimeNodeIndex);
+                *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> **>(
+                    bc->extra2()) = camel::execute::internFillSlots(fill->slots);
                 return;
             }
 
@@ -339,8 +350,8 @@ static bytecode_vec_t compileRuntimeGraph(
                 const auto sourceRef =
                     graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal).front();
                 const auto *srcRecord = graph->node(sourceRef);
-                const auto *accBody =
-                    graph->nodeBodyAs<camel::runtime::GCAccsBody>(runtimeNodeIndex);
+                const auto read       = camel::runtime::memberReadOf(*graph, runtimeNodeIndex);
+                GUARD(read.has_value(), "ACCS must be a member read with a constant member.");
                 GUARD(
                     srcRecord != nullptr && srcRecord->dataType() != nullptr,
                     "ACCS source node must exist.");
@@ -351,9 +362,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 switch (srcRecord->dataType()->code()) {
                 case TypeCode::Tuple: {
                     GUARD(
-                        accBody->accsKind == camel::runtime::GCAccsKind::TupleIndex,
+                        read->kind == camel::runtime::MemberKind::TupleIndex,
                         "ACCS tuple access must be numeric.");
-                    index                 = accBody->value;
+                    index                 = read->place;
                     const auto &tupleType = tt::as_ptr<TupleType>(srcRecord->dataType());
                     if (index >= tupleType->size()) {
                         ctx->rtmDiags()
@@ -365,10 +376,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 }
                 case TypeCode::Struct: {
                     GUARD(
-                        accBody->accsKind == camel::runtime::GCAccsKind::StructKey,
+                        read->kind == camel::runtime::MemberKind::StructKey,
                         "ACCS struct access must be keyed.");
-                    const std::string_view keyView = accBody->key();
-                    const std::string key(keyView.data(), keyView.size());
+                    const std::string &key = read->key;
                     const auto *structType =
                         tt::as_ptr<camel::core::type::StructType>(srcRecord->dataType());
                     const auto &optIndex = structType->findField(key);
@@ -397,9 +407,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 return;
             }
 
-            // No kind stands for an entering or a refinement: `shapeOfNode` answers None for an
-            // OPER node, so a call of either takes the branch below and its own kernel. The labels
-            // complete the enum and reach the same return.
+            // No inline form stands for an entering or a refinement: `inlineShapeOf` answers None
+            // for an OPER node, so a call of either takes the branch below and its own kernel. The
+            // labels complete the enum and reach the same return.
             case camel::execute::OperShape::Entering:
             case camel::execute::OperShape::Refining:
             case camel::execute::OperShape::None:
@@ -407,12 +417,34 @@ static bytecode_vec_t compileRuntimeGraph(
             }
         };
 
-        if (const camel::execute::OperShape shape =
-                camel::execute::shapeOfNode(*graph, runtimeNodeIndex);
+        if (record->kind == camel::runtime::GCNodeKind::Bind) {
+            // A bind is the CONSTRUCT instruction with no ordinary operand: its context operands
+            // are the captured values and its extra operand names the target graph.
+            const camel::runtime::GCGraph *target = program.calleeOf(*graph, runtimeNodeIndex);
+            GUARD(target != nullptr, "a bind names a graph that is not in the program.");
+            auto *bc = appendBytecode(
+                bytecodes,
+                OpCode::CONSTRUCT,
+                record->dataIndex,
+                {},
+                {},
+                withOps,
+                true,
+                {.pType = record->dataType()},
+                2);
+            *reinterpret_cast<const camel::execute::BindTarget **>(bc->extra2()) =
+                camel::execute::internBindTarget(
+                    camel::execute::BindTarget{&program, target->id(), target->closureTupleType()});
+        } else if (
+            const camel::execute::OperShape shape =
+                camel::runtime::inlineShapeOf(*graph, runtimeNodeIndex);
             shape != camel::execute::OperShape::None) {
             emitShaped(shape);
         } else if (plan.step[i] == camel::runtime::ExecStep::BranchHead) {
             const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
+            // The head reads the selector alone of the normal inputs; the rest are the arms'
+            // values.
+            normOps.resize(1);
             appendBytecode(bytecodes, OpCode::BRCH, branch.choiceSlot, {}, normOps, withOps);
             for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
                 brchTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
@@ -700,8 +732,8 @@ static bytecode_vec_t compileRuntimeGraph(
         for (const auto &[pc, ref] : sites) {
             const size_t position =
                 ref < plan.topoIndexByRef.size() ? plan.topoIndexByRef[ref] : plan.topo.size();
-            // The holds are refHoldsAt, the plan's only column of them: a second column at the value's own
-            // position would disagree for a value a CALL or a FILL makes.
+            // The holds are refHoldsAt, the plan's only column of them: a second column at the
+            // value's own position would disagree for a value a CALL or a CONSTRUCT makes.
             const uint32_t taken =
                 position < plan.refHoldsAt.size() ? plan.refHoldsAt[position] : 0;
             const uint32_t given =

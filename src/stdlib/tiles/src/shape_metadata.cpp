@@ -61,10 +61,9 @@ class MetadataProof {
         if (query(value, "shape"))
             return true;
         const auto payload = transforms::fillPayloadOf(graph_, value);
-        const auto inputs  = graph_.normInputsOf(value);
-        if (!payload || payload->fillKind != rt::GCFillKind::Array || inputs.size() != 1 ||
+        if (!payload || payload->fillKind != rt::GCFillKind::Array ||
             payload->slots.size() != payload->values.size() ||
-            !graph_.view().constantOf(inputs.front()) || payload->values.empty())
+            !graph_.view().constantOf(payload->tmpl) || payload->values.empty())
             return false;
         if (combine(payload->values) != Provenance::Extents)
             return false;

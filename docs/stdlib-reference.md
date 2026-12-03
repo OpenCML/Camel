@@ -692,12 +692,12 @@ is built at all, so what the compiler inserted never fails at run time.
 fill: <...slots: int> (template: T, ...fields: ...F) => T
 ```
 
-A construction as an ordinary operator: the FILL node kind written as a call of the operator
-that does the same thing (plan 2.3, step 2). `template` is the aggregate the value is made from
+A construction as an ordinary operator: the graph's one way to make a tuple, an array or a
+struct from its members. `template` is the aggregate the value is made from
 -- the compiler builds one constant of the target type and every construction of that type
 clones it -- and the rest parameters are the field values. The fill kind is the target type's
-own: a tuple is filled by position, an array by element, a struct by field and a function value
-by capture (`lib/std/builtin/operators/struct.cpp`). A caller whose field order is not the
+own: a tuple is filled by position, an array by element and a struct by field
+(`lib/std/builtin/operators/struct.cpp`). A caller whose field order is not the
 component order states the component each field fills as a `with` argument -- the same rule
 `:op/access` follows with `with <at: int>` -- one `int` per field, in the order the fields are
 given, because a position is a compile-time constant of the call and an ordinary parameter
@@ -724,8 +724,8 @@ that answered "cannot fault" while it was a node kind.
 access: <constas at: int> (x: T) => U
 ```
 
-A member read as an ordinary operator: the ACCS node kind written as a call of the operator
-that does the same thing (plan 2.3, step 2). The position is a compile-time parameter of the
+A member read as an ordinary operator: the graph's one way to read one member of an aggregate.
+The position is a compile-time parameter of the
 operator and a `with` argument of the call: an `int` for the element of a tuple, a `string`
 for the field of a struct. The value the read reads is the call's one ordinary operand; the
 compiler puts the member in `with` and links the value as the call's operand
@@ -736,7 +736,7 @@ language's own rules; the call form is the name a graph holds the read under.
 
 It states no `panic`: the position is a compile-time parameter of the call, so the type being
 read and the member being named are both settled before a run starts, and a run has nothing to
-check. The `ACCS` kind this operator used to be answered the same way.
+check.
 
 - Pure.
 - Example: `access::<(int, int), int><0>((1, 2))` gives `1`
@@ -1721,17 +1721,32 @@ leaf of `tree` at a leaf of the reference is a tuple of the same length.
 
 ## `transforms`: program transforms
 
-#### `jvp`
+#### `reinterp`
 
 ```camel
-jvp: (f: F) => Jvp<F> when is_function::<F>()
+reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
 ```
 
-Forward mode: `jvp(f)` gives a function that takes the parameters of `f` followed by their
-tangents and returns the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value `f(2.0)`
-together with the derivative of `f` at 2 in the direction 1.
+The one entry of the program transforms: `reinterp<H>(f)` replaces every primitive of `f` by the
+meaning the rule set `H` gives it, and keeps the structure (calls, branches, loops, effects). `H` is
+the `rules` value a ruleset module exports -- its type is that module's own `RuleSet` -- and it
+decides what `Lift<T>` is and the layout of the lifted signature, so the result type is the rule
+set's: `Jvp<F>` for `rulesets.jvp`, `Vmap<F>` for `rulesets.vmap` (`lib/types/types.cml`). A value
+that is not some ruleset module's `rules` is refused at the call. `jvp(f)` and `vmap(f)` are the
+library's one-line definitions over it (`lib/transforms.cml`).
 
-- Example: `let forward = jvp(func (x: float) { x * x })`
+Forward mode, `jvp(f)`: a function that takes the parameters of `f` followed by their tangents and
+returns the pair `(value, tangent)`; `jvp(f)(2.0, 1.0)` is the value `f(2.0)` together with the
+derivative of `f` at 2 in the direction 1. Batching, `vmap(f)`: the function that applies `f` to every
+row of a batch (`Lift<T> = RowsOf<T>`, one dimension of unknown length in front); an operator with
+no rule is refused by name at the primitive, never batched by a guess.
+
+- Example:
+
+```camel
+import { rules as jvp_rules } from rulesets.jvp
+let forward = reinterp<jvp_rules>(func (x: float) { x * x })
+```
 
 #### `split`
 
@@ -1795,27 +1810,6 @@ residuals that call's `lin` carries.
 
 - Example: `let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })`
 
-#### `vmap`
-
-```camel
-vmap: (f: F) => Vmap<F> when is_function::<F>()
-```
-
-Batching: `vmap(f)` gives the function that applies `f` to every row of a batch. A row is one
-dimension less than the batch: for `f: (f32) => f32` it is `(f32[]) => f32[]`, and for
-`f: (f32[3]) => f32` it is `(f32[?, 3]) => f32[]` -- `Lift<T> = RowsOf<T>`, the value with one
-dimension of unknown length in front of it (`lib/types/types.cml`). The arithmetic of every
-elementwise primitive is that primitive (`bx + bw` is `x + w` element by element), which is why
-`vmap(f)(xs)` and the row-by-row `map` answer the same bits.
-
-The rules come from `lib/rulesets/vmap.cml`: the transform asks that family, by the operator's
-key, for every primitive of `f`, and calls the function the rule names with the batches. An
-operator with no rule is refused by name at the primitive, never batched by a guess; a call, a
-branch or a loop in the body is refused the same way, because the elementwise tier batches
-straight-line bodies.
-
-- Example: `let batched = vmap(func (x: f32) { x * 2.0 })`
-
 #### `remat`
 
 ```camel
@@ -1872,21 +1866,28 @@ let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
 ```
 - Gives: `9.0: w is the first parameter now, and 3 * 2 + 3 is 9`
 
-#### `reinterp`
+#### `jvp`
 
 ```camel
-reinterp: (f: F) => F! when is_function::<F>()
+jvp: (f: F) => Jvp<F> when is_function::<F>()
 ```
 
-Builds the transform's own graph for every function of the program that is made of operators and
-prints what it built, one line per function:
-`REINTERP target=<graph name> primitives=<n> other=<n> graph=<id> nodes=<n>`. The primitives are
-the operator nodes a replacement has to replace; `other` is everything else in the function. The
-graph is the transform's own (a member of one draft group), not the function's.
+Forward mode: `jvp(f)` is `reinterp<jvp>(f)`, whose type is `Jvp<F>` (`types.cml`; a result that holds a function lifts member by
+member), the function that takes the parameters of `f`
+followed by their tangents and answers the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value
+`f(2.0)` together with the derivative of `f` at 2 in the direction 1.
 
-    camel f.cml transforms::reinterp std::nvm
+- Example: `let forward = jvp(func (x: float) { x * x })`
 
-- Example: `reinterp(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
+#### `vmap`
+
+```camel
+vmap: (f: F) => Vmap<F> when is_function::<F>()
+```
+
+Batching: `vmap(f)` is `reinterp<vmap>(f)`, the function that applies `f` to every row of a batch.
+
+- Example: `let batched = vmap(func (x: f32) { x * 2.0 })`
 
 <a id="vjp"></a>
 
@@ -2077,6 +2078,27 @@ let step = has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })
     has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })<3.0>(2.0)
 ```
 - Gives: `((6.0, 3.0), 2.0)`
+
+#### `grad`
+
+```camel
+grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+```
+
+The gradient and the auxiliary value of a function whose result is the pair `(value, aux)`:
+`grad(f, has_aux: true)` answers `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`, and the
+engine's `grad(f, has_aux: true)`. It is `has_aux(f)` with the value member dropped, so the cut
+and the seed are that one's: the value member is seeded with 1 and the auxiliary member with its
+own zero. `has_aux` is the constant `true`; the plain form is `grad(f)`.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
 
 <a id="tensor"></a>
 
@@ -3023,7 +3045,7 @@ fit the element count
 #### `take_stated`
 
 ```camel
-take_stated: (t: T[...], indices: int[], extents: int[]) => T[...] when is_numeric::<T>()
+take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] when is_numeric::<T>()
 ```
 
 The rows `take` reads, with the indices it reads **and** the operand's extents stated:
@@ -3033,6 +3055,8 @@ The value is that take. `rulesets.transpose`'s `take_stated_t` reads `extents` t
 array the scatter-add writes into, which is the operand's shape and therefore has to come from a
 known operand. The two lists are told apart by their parameters, not by a count written into the
 first one: `indices` is what `take` reads and `extents` is the shape to spread the rows back into.
+`indices` is `int[...]` and not `int[]` because the array a program reads rows from may be a field
+declared open rank (`i64[...]`), and a forward rule hands the positions it was given straight here.
 outside the first dimension
 
 - Pure.
@@ -5905,7 +5929,7 @@ An explicit mutable reference: one box, and the handles that point at it.
 writes it, `update` writes a function of it, and three atomic operations (`fetch_add`,
 `set_if_null`, `compare_and_set`) read and write it in one access. The handle is a value: a closure
 may capture it, keep it after the call that made it returned, and two handles to one box
-see one content. No `var` and no cell of a `var` is
+see one content. No `var` is
 captured by any of them (design principles 3.5, rule two: the exit for state that outlives a
 call is a reference).
 
@@ -5931,7 +5955,7 @@ ref: (v: T) => Ref<T>
 ```
 
 A new box holding `v`, and a handle to it. The box is a new resource: the value written into it
-is the value `v` gives, not the cell of a `var` the program handed in.
+is the value `v` gives, not a `var` the program handed in.
 
 - Example: `get(ref(3))` gives `3`
 
@@ -6394,7 +6418,7 @@ exit: (d: Graph) => Node
 ```
 
 The node the graph hands its value out of: the node a graph returns, the port of a function that
-returns a parameter, or the `JOIN` a body's branches end at. It is the one anchor an edit that
+returns a parameter, or the branch node a body's value comes from. It is the one anchor an edit that
 changes what the function gives has to name, since `replace` refuses an anchor: read this node,
 build the value that takes its place, and `replace` this node by that value. A graph that hands
 nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
@@ -6623,19 +6647,19 @@ a node as one value.
 - Example (a fragment, not compiled): `is_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
-#### `touches_variable`
+#### `reads_written_slot`
 
 ```camel
-touches_variable: (n: Node) => bool
+reads_written_slot: (n: Node) => bool
 ```
 
 Whether reading the node twice may read two values: one of its inputs is a value a write may
-land in, or an operation that reads a variable. It is the C++ cse's `readsVariable`, and it is
-what makes two equal expressions two values -- `x + 1`, then `x += 5`, then `x + 1` again reads
-the cell twice, and the second read may answer something else -- so a sweep that merges equal
-expressions asks it rather than listing the kinds that read a cell.
+land in (the array an in-place update changes). It is what makes two equal expressions two
+values -- `len(xs)`, then an in-place update of `xs`, then `len(xs)` again reads the array
+twice, and the second read may answer something else -- so a sweep that merges equal
+expressions asks it rather than listing the operators that write in place.
 
-- Example (a fragment, not compiled): `touches_variable(n)`
+- Example (a fragment, not compiled): `reads_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
 #### `ungated`
