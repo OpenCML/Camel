@@ -5,24 +5,24 @@ tags = ["feat", "opt", "control"]
 
 [[tests]]
 name = "control.topology"
-desc = "Bounded mandatory data/control proofs, zero/exhausted budgets, predecessor frontiers, branch anchors, conditional-value barriers, dense-chain reduction, and the two readings of the order reduction: a document drops an ordering edge a data path already covers while the pass keeps it."
+desc = "Bounded wait proofs, zero/exhausted budgets, predecessor frontiers, branch anchors, the waits of a gate, and the two readings of the order reduction: a document drops an ordering edge a data path already covers while the pass keeps it."
 kind = "behavior"
 case = "../../../cases/opt/generic/control_chain.cml"
 args = ["${case}", "test::control", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["CONTROL topology, budgets, branches, dense chain: PASS"]
+expect_stdout_contains = ["CONTROL topology, budgets, branches, gate waits: PASS"]
 timeout_ms = 8000
 
 [[tests]]
 name = "control.pipeline_contract"
-desc = "Compiler and built-in rewrites avoid redundant controls; integrated cleanup retains the effect chain and all branch/value edges on the four back ends."
+desc = "Compiler and built-in rewrites write no control edge; integrated cleanup retains the effect chain and all branch/value edges on the four back ends."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/opt/control_contract.py"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["Control construction, rewrites, branch protection and linear chain: PASS"]
+expect_stdout_contains = ["Wait construction, rewrites, branch protection and linear chain: PASS"]
 timeout_ms = 30000
 # Slow layer: over the 2 s the fast layer allows -- 2.37 s of
 # child wall clock.

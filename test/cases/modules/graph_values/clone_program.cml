@@ -12,7 +12,7 @@
  * program the clone was *not* made in -- computes 18 while `graphs_of` still reports the callee
  * without the `+ 1`, and the line reads "clone: 18 ones=0".
  */
-import { Graph, Node, constant, graph_of, graphs_of, inputs, name, nodes, op, op_name } from graph
+import { Graph, Node, constant, graphs, inputs, name, nodes, op, op_name } from graph
 import { Rule, rewrite } from rewrite
 import { ends_with } from str
 import { remat } from transforms
@@ -59,16 +59,31 @@ func isTarget(g: Graph) => bool spelling {
 }
 
 /// The graph of `target` that `p` reaches.
-func targetIn::<F>(p: F) => Graph {
-    let found = graphs_of(p)->filter<isTarget>
+func targetIn(d: Graph) => Graph {
+    let found = graphs(d)->filter<isTarget>
     return found[0]
+}
+
+/// The `+ 1` nodes of the target graph a function value reaches, read in a block.
+func onesOfTarget::<F>(p: F) => int spelling {
+    return view d = p { addOnes(targetIn(d)) }
+}
+
+/// The `+ 1` nodes of the graph of the function value itself.
+func onesOf::<F>(p: F) => int {
+    return view d = p { addOnes(d) }
+}
+
+/// The name of the graph of the function value.
+func nameOf::<F>(p: F) => string spelling {
+    return view d = p { name(d) }
 }
 
 func main() spelling sync {
     let rules: Rule[] = [drop_one]
     let q = user->rewrite<rules> !! user
     let marked = remat(q)
-    println(`clone: ${marked(5)} ones=${addOnes(targetIn(marked))}`)
-    println(`given: ${user(5)} ones=${addOnes(targetIn(user))}`)
-    println(`copy: ${name(graph_of(marked))}`)
+    println(`clone: ${marked(5)} ones=${onesOfTarget(marked)}`)
+    println(`given: ${user(5)} ones=${onesOfTarget(user)}`)
+    println(`copy: ${nameOf(marked)}`)
 }

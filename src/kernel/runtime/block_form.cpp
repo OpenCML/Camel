@@ -3,6 +3,8 @@
 
 #include "camel/runtime/block_form.h"
 
+#include "graph/graph_view.h"
+
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 
@@ -369,12 +371,24 @@ class Walker {
         for (gc_node_ref_t in : graph.withInputsOf(ref)) {
             children.push_back(in);
         }
-        for (gc_node_ref_t in : graph.ctrlInputsOf(ref)) {
-            children.push_back(in);
-        }
         h.u64(children.size());
         for (gc_node_ref_t child : children) {
             h.u64(hashNode(graph, child, memo));
+        }
+        // The writes a GATE waits for are part of what the node is (a region's exit reads its value
+        // and keeps its writes alive, design principles 3.1), and they are a set: nothing orders
+        // them among themselves, so the order they were written in is spelling and the hashes are
+        // mixed in sorted.
+        if (node->kind == GCNodeKind::Gate) {
+            std::vector<uint64_t> waited;
+            for (const auto pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                waited.push_back(hashNode(graph, pred, memo));
+            }
+            std::sort(waited.begin(), waited.end());
+            h.u64(waited.size());
+            for (uint64_t each : waited) {
+                h.u64(each);
+            }
         }
         // The regions this node owns, after its ports: a branch's arms in arm order, a loop's
         // condition before the body it guards. The roster is copied first, because hashing a region

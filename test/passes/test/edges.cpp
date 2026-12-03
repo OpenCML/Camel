@@ -7,6 +7,7 @@
  * edit as the control.
  */
 
+#include "camel/core/operator_names.h"
 #include "camel/passes/test/edges.h"
 #include "camel/facts/arrangeable.h"
 
@@ -51,8 +52,8 @@ const Program *commitEdit(
     case Edit::Cycle: {
         const gc_node_ref_t a = blankNode(transaction);
         const gc_node_ref_t b = blankNode(transaction);
-        draft.setCtrlInputs(a, std::span<const gc_node_ref_t>(&b, 1));
-        draft.setCtrlInputs(b, std::span<const gc_node_ref_t>(&a, 1));
+        draft.setNormInputs(a, std::span<const gc_node_ref_t>(&b, 1));
+        draft.setNormInputs(b, std::span<const gc_node_ref_t>(&a, 1));
         break;
     }
     case Edit::Type: {
@@ -147,16 +148,16 @@ EdgesOrderOkTestPass::apply(const camel::runtime::Program *program, std::ostream
         size_t ordered = 0;
         bool sorted    = true;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
-            const auto preds = root->orderPredsOf(it.ref());
+            const auto preds = root->orderInputsOf(it.ref());
             seen += preds.size();
             ordered += preds.empty() ? 0 : 1;
             for (size_t i = 1; i < preds.size(); ++i) {
-                if (preds[i - 1].pred > preds[i].pred) {
+                if (preds[i - 1] > preds[i]) {
                     sorted = false;
                 }
             }
         }
-        os << "ORDER frozen_agrees=" << (seen == root->orderEdges().size() ? 1 : 0)
+        os << "ORDER frozen_agrees=" << (seen == root->orderEdgeCount() ? 1 : 0)
            << " some_node_ordered=" << (ordered != 0 ? 1 : 0)
            << " frozen_sorted=" << (sorted ? 1 : 0) << "\n";
         return next;
@@ -193,13 +194,14 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
     const GraphId rootId = program->root()->id();
     const Program *next  = session.commit();
     const auto *root     = next != nullptr ? next->graph(rootId) : nullptr;
-    os << "ORDER frozen_edges=" << (root != nullptr ? root->orderEdges().size() : 0) << "\n";
+    os << "ORDER frozen_edges=" << (root != nullptr ? root->orderEdgeCount() : 0) << "\n";
 
     // The bad graph itself: two pure nodes and an order edge on the user of them. It is written
     // straight into the frozen form the seal check reads, so nothing in the builder can drop it.
     GCGraphPayloadShape shape;
     shape.nodeCount      = 2;
     shape.orderEdgeCount = 1;
+    shape.edgeCount      = 1;
     std::vector<GraphId> noGraphs;
     const auto sameType = camel::core::type::Type::Float32()->typeId();
     auto *bad           = GCGraphBuildAccess::create(
@@ -224,8 +226,11 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
                 node.typeId      = sameType;
                 arena.nodes[ref] = node;
             }
-            arena.nodes[2]      = GCNode{};
-            arena.orderEdges[0] = GCGraphOrderEdge{.user = 0, .pred = 1};
+            // Node 0 is ordered after node 1: its input run holds that one predecessor, all of it
+            // in the order group (the with and sync groups are empty), and node 1 has no inputs.
+            arena.nodes[1].inBegin = 1;
+            arena.nodes[2]         = GCNode{.inBegin = 1};
+            arena.inputs[0]        = 1;
             arena.entryNode     = 0;
             arena.exitNode      = 1;
             arena.outputNode    = 0;
@@ -257,7 +262,7 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction        = session.edit(program->root());
     auto &draft              = transaction.edit();
-    const gc_node_ref_t exit = draft.exitNode();
+    const gc_node_ref_t exit = camel::passes::test::exitGateOf(transaction);
     if (exit == kInvalidNodeRef) {
         os << "ORDER no_exit=1\n";
         return program;
@@ -268,9 +273,9 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
     const gc_node_ref_t second = anchorNode(transaction);
     const gc_node_ref_t never  = anchorNode(transaction);
     const gc_node_ref_t late   = anchorNode(transaction);
-    draft.appendControlEdge(exit, first);
-    draft.appendControlEdge(exit, second);
-    draft.appendControlEdge(exit, late);
+    (void)draft.appendWait(exit, first);
+    (void)draft.appendWait(exit, second);
+    (void)draft.appendWait(exit, late);
     // `second` orders `first` after it: the layout must put `second` first even though the exit
     // lists `first` first. `never` orders the exit after itself and must not enter the layout.
     const bool wroteOrdered = draft.appendOrderDependency(first, second);
@@ -291,14 +296,16 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
         size_t orderedPairs  = 0;
         size_t orderedOk     = 0;
         size_t droppedAbsent = 0;
-        for (const GCGraphOrderEdge &edge : root->orderEdges()) {
-            const bool userRuns = position(edge.user) != topo.size();
-            const bool predRuns = position(edge.pred) != topo.size();
-            if (userRuns && predRuns) {
-                ++orderedPairs;
-                orderedOk += position(edge.pred) < position(edge.user) ? 1 : 0;
-            } else if (userRuns && !predRuns) {
-                ++droppedAbsent;
+        for (gc_node_ref_t edgeUser = 0; edgeUser < root->nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : root->orderInputsOf(edgeUser)) {
+                const bool userRuns = position(edgeUser) != topo.size();
+                const bool predRuns = position(edgePred) != topo.size();
+                if (userRuns && predRuns) {
+                    ++orderedPairs;
+                    orderedOk += position(edgePred) < position(edgeUser) ? 1 : 0;
+                } else if (userRuns && !predRuns) {
+                    ++droppedAbsent;
+                }
             }
         }
         os << "ORDER ordered_pairs=" << orderedPairs << " obeyed=" << orderedOk << "\n";
@@ -377,10 +384,12 @@ const Program *writeOrderChain(
 /// Prints the order edges of a committed graph as `pred>user`, in the order the graph holds them.
 void printOrderEdges(const Program *program, GraphId rootId, std::ostream &os) {
     const auto *root = program->graph(rootId);
-    os << "ORDER edges=" << (root != nullptr ? root->orderEdges().size() : 0);
+    os << "ORDER edges=" << (root != nullptr ? root->orderEdgeCount() : 0);
     if (root != nullptr) {
-        for (const GCGraphOrderEdge &edge : root->orderEdges()) {
-            os << ' ' << edge.pred << '>' << edge.user;
+        for (gc_node_ref_t edgeUser = 0; edgeUser < root->nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : root->orderInputsOf(edgeUser)) {
+                os << ' ' << edgePred << '>' << edgeUser;
+            }
         }
     }
     os << "\n";
@@ -630,7 +639,7 @@ EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *program, std::os
         size_t widest       = 0;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
             if (root->node(it.ref())->kind == GCNodeKind::Gate) {
-                widest = std::max(widest, root->syncPredsOf(it.ref()).size());
+                widest = std::max(widest, root->syncInputsOf(it.ref()).size());
             }
         }
         os << "EDGES accepted\n";
@@ -666,8 +675,7 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
     // The wait is the chain's tail, written as a sync edge (docs/design/effects/edges.cn.md 5.3: a
     // GATE has one data port and one sync predecessor, and no control input at all).
     const bool wrote = draft.setSyncPredecessor(gate, tail);
-    os << "SYNCGATE wrote=" << (wrote ? 1 : 0) << " ctrl=" << draft.ctrlInputsOf(gate).size()
-       << "\n";
+    os << "SYNCGATE wrote=" << (wrote ? 1 : 0) << "\n";
     if (!wrote) {
         return program;
     }
@@ -680,19 +688,17 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
         size_t syncEdges   = 0;
         size_t gates       = 0;
         size_t gatesWaited = 0;
-        size_t gatesCtrl   = 0;
         for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
-            const auto preds = root->syncPredsOf(it.ref());
+            const auto preds = root->syncInputsOf(it.ref());
             syncEdges += preds.size();
             if (root->node(it.ref())->kind != GCNodeKind::Gate) {
                 continue;
             }
             ++gates;
             gatesWaited += preds.empty() ? 0 : 1;
-            gatesCtrl += root->ctrlInputsOf(it.ref()).empty() ? 0 : 1;
         }
         os << "SYNCGATE frozen_sync_edges=" << syncEdges << " gates=" << gates
-           << " gates_waiting_on_the_chain=" << gatesWaited << " gates_with_ctrl=" << gatesCtrl
+           << " gates_waiting_on_the_chain=" << gatesWaited
            << "\n";
 
         RuntimeGraphDraftSession handover(context_, next);
@@ -744,19 +750,19 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
                 chainGate = it.ref();
             }
         }
-        const bool predecessor  = chainGate != kInvalidNodeRef &&
-                                  changed->syncPredsOf(chainGate).size() == 1 &&
-                                  changed->syncPredsOf(chainGate).front().pred == firstRef;
-        const bool successor    = chainGate != kInvalidNodeRef &&
-                                  changed->syncPredsOf(lastRef).size() == 1 &&
-                                  changed->syncPredsOf(lastRef).front().pred == chainGate;
+        const bool predecessor = chainGate != kInvalidNodeRef &&
+                                 changed->syncInputsOf(chainGate).size() == 1 &&
+                                 changed->syncInputsOf(chainGate).front() == firstRef;
+        const bool successor = chainGate != kInvalidNodeRef &&
+                               changed->syncInputsOf(lastRef).size() == 1 &&
+                               changed->syncInputsOf(lastRef).front() == chainGate;
         const auto readerInputs = changed->normInputsOf(readerRef);
         const bool sharedValueDirect =
             readerInputs.size() == 1 && readerInputs.front() == sharedRef;
-        const bool orderOnGate  = chainGate != kInvalidNodeRef &&
-                                  changed->orderPredsOf(chainGate).size() == 1 &&
-                                  changed->orderPredsOf(chainGate).front().pred == firstRef;
-        const bool orderOnValue = !changed->orderPredsOf(sharedRef).empty();
+        const bool orderOnGate = chainGate != kInvalidNodeRef &&
+                                 changed->orderInputsOf(chainGate).size() == 1 &&
+                                 changed->orderInputsOf(chainGate).front() == firstRef;
+        const bool orderOnValue = !changed->orderInputsOf(sharedRef).empty();
         os << "SYNCPLACE middle_gate=" << (chainGate != kInvalidNodeRef ? 1 : 0)
            << " predecessor=" << (predecessor ? 1 : 0) << " successor=" << (successor ? 1 : 0)
            << " gate_delta=" << (gatesAfter - gatesBefore)
@@ -869,7 +875,7 @@ EdgePair findEdgePair(const Program *program) {
     // The statement of the body that waits on nothing yet: a chain is a run, so the edge goes into
     // a place that is free, and the graph has one sync edge more after the edit than before.
     for (const gc_node_ref_t ref : statements) {
-        if (target->syncPredsOf(ref).empty()) {
+        if (target->syncInputsOf(ref).empty()) {
             found.user = ref;
             break;
         }
@@ -888,7 +894,6 @@ EdgePair findEdgePair(const Program *program) {
         for (auto users :
              {target->normUsersOf(from),
               target->withUsersOf(from),
-              target->ctrlUsersOf(from),
               target->syncUsersOf(from),
               target->orderUsersOf(from)}) {
             for (const gc_node_ref_t next : users) {
@@ -904,7 +909,7 @@ EdgePair findEdgePair(const Program *program) {
     // value the user reads is upstream of it and closes no loop either.
     for (const gc_node_ref_t ref : statements) {
         if (found.pred == kInvalidNodeRef && ref != found.user && !seen[ref] &&
-            target->syncUsersOf(ref).empty() && target->syncPredsOf(ref).empty()) {
+            target->syncUsersOf(ref).empty() && target->syncInputsOf(ref).empty()) {
             found.pred = ref;
         }
     }
@@ -921,8 +926,7 @@ EdgePair findEdgePair(const Program *program) {
     return found;
 }
 
-/// Every edge of `graph` as one line of text: the two data-port runs, the control run, and the two
-/// side arrays, each edge as `kind:user>pred;`. Two graphs made by two runs of one edit are the
+/// Every edge of `graph` as one line of text: the two data-port runs, the sync run and the order run, each edge as `kind:user>pred;`. Two graphs made by two runs of one edit are the
 /// same graph, edge for edge, exactly when this line is the same; a digest would say that too and
 /// say nothing about which edge differed, which is what a red reading has to show.
 std::string spelledEdges(const GCGraph &graph) {
@@ -946,14 +950,11 @@ std::string spelledEdges(const GCGraph &graph) {
         for (const gc_node_ref_t pred : graph.withInputsOf(ref)) {
             add("with:", ref, pred);
         }
-        for (const gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-            add("ctrl:", ref, pred);
+        for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+            add("order:", ref, pred);
         }
-        for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-            add("order:", edge.user, edge.pred);
-        }
-        for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-            add("sync:", edge.user, edge.pred);
+        for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+            add("sync:", ref, pred);
         }
     }
     return text.empty() ? std::string("none") : text;
@@ -995,13 +996,13 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
         auto &transaction   = session.edit(target);
         auto &draft         = transaction.edit();
         const bool wrote    = draft.setSyncPredecessor(user, pred);
-        const size_t before = base->syncEdges().size();
+        const size_t before = base->syncEdgeCount();
         try {
             const Program *next = session.commit(true);
             const auto *after   = next->graph(targetId);
             const auto preds    = after->view().predecessors(user, camel::graph::EdgeKind::Sync);
             os << "EDITONLY sync wrote=" << (wrote ? 1 : 0) << " before=" << before
-               << " after=" << after->syncEdges().size() << " sync_in=" << preds.size()
+               << " after=" << after->syncEdgeCount() << " sync_in=" << preds.size()
                << " mine=" << ((preds.size() == 1 && preds[0] == pred) ? 1 : 0)
                << " reused=" << (after == base ? 1 : 0) << "\n";
             program = next;
@@ -1163,8 +1164,8 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
 
 // One node read in every kind there is, and the two readings of its users. The draft keeps one
 // list per edge kind as the pass writes each edge; the graph the commit makes keeps one table
-// built from the input runs, with the two side arrays beside them (neither a sync nor an order
-// edge is a port). A pass asking what reads, waits on or is ordered by a node
+// built from the input runs, whose sync and order groups hold the two edge kinds that are not
+// ports. A pass asking what reads, waits on or is ordered by a node
 // (camel/runtime/effect_liveness.h; `isUnanchoredPure` reads all six) must get the same answer
 // from either side -- the graph had no accessor for five of those lists at all before this case
 // existed -- so the sets are compared node for node, in the runtime refs the commit gives the
@@ -1188,23 +1189,27 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             draft.addOperNode(camel::core::type::Type::Float32(), nullptr, ":op/copy");
         draft.setNormInputs(reader, std::span<const gc_node_ref_t>(&source, 1));
     }
-    // A GATE reads a value of its own and a context port of `source`; its wait is a control input,
-    // the kind the seal accepts on a gate.
-    const gc_node_ref_t wait     = anchorNode(transaction);
+    const gc_node_ref_t wait     = source;
     const gc_node_ref_t constant = draft.materializeStaticValue(
         camel::core::rtdata::toSlot<float>(4.0f),
         camel::core::type::Type::Float32());
-    const gc_node_ref_t contextual = draft.addGateNode(camel::core::type::Type::Float32());
-    draft.setNormInputs(contextual, std::span<const gc_node_ref_t>(&constant, 1));
-    draft.setCtrlInputs(contextual, std::span<const gc_node_ref_t>(&wait, 1));
-    draft.setWithInputs(contextual, std::span<const gc_node_ref_t>(&source, 1));
+    // A GATE carries a value and nothing else; the node that reads the source as its context is an
+    // operator.
+    const gc_node_ref_t contextReader = draft.addOperNode(
+        camel::core::type::Type::Float32(), nullptr, camel::core::kCopyOperatorUri);
+    draft.setNormInputs(contextReader, std::span<const gc_node_ref_t>(&constant, 1));
+    draft.setWithInputs(contextReader, std::span<const gc_node_ref_t>(&source, 1));
+    // The graph's exit stands on a GATE that waits for the statement through a sync edge: the kind
+    // the seal accepts on a gate, and a gate the commit keeps because the exit stands on it.
+    const gc_node_ref_t contextual = camel::passes::test::exitGateOf(transaction);
     const gc_node_ref_t controller = anchorNode(transaction);
-    draft.setCtrlInputs(controller, std::span<const gc_node_ref_t>(&source, 1));
+    (void)draft.appendOrderDependency(controller, source);
     const gc_node_ref_t follower = chainAnchorNode(transaction);
     if (!draft.setSyncPredecessor(follower, source)) {
         os << "EDGE_USERS wrote=0\n";
         return program;
     }
+    draft.appendInput(camel::runtime::DraftEdgeKind::Sync, contextual, wait);
     // An order edge out of `source`: it says it runs before `orderedAfter` when both run, and it
     // carries no value. Its user is an anchor (a conversion) because the seal refuses an order
     // edge on a node that takes no order.
@@ -1231,17 +1236,16 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
         return ordered(std::move(refs));
     };
-    std::vector<std::array<std::vector<gc_node_ref_t>, 5>> draftUsers(committed.size());
+    std::vector<std::array<std::vector<gc_node_ref_t>, 4>> draftUsers(committed.size());
     for (gc_node_ref_t id = 0; id < committed.size(); ++id) {
         if (committed[id] == kInvalidNodeRef) {
             continue;
         }
-        std::array<std::vector<gc_node_ref_t>, 5> &sets = draftUsers[id];
+        std::array<std::vector<gc_node_ref_t>, 4> &sets = draftUsers[id];
         sets[0]                                         = draftReading(draft.normUsersOf(id));
         sets[1]                                         = draftReading(draft.withUsersOf(id));
-        sets[2]                                         = draftReading(draft.ctrlUsersOf(id));
-        sets[3]                                         = draftReading(draft.syncUsersOf(id));
-        sets[4]                                         = draftReading(draft.orderUsersOf(id));
+        sets[2]                                         = draftReading(draft.syncUsersOf(id));
+        sets[3]                                         = draftReading(draft.orderUsersOf(id));
     }
     const Program *next = nullptr;
     try {
@@ -1258,10 +1262,9 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         if (ref == kInvalidNodeRef) {
             continue;
         }
-        const std::array<std::span<const gc_node_ref_t>, 5> graphReading{
+        const std::array<std::span<const gc_node_ref_t>, 4> graphReading{
             root->normUsersOf(ref),
             root->withUsersOf(ref),
-            root->ctrlUsersOf(ref),
             root->syncUsersOf(ref),
             root->orderUsersOf(ref)};
         for (size_t kind = 0; kind < graphReading.size(); ++kind) {
@@ -1277,7 +1280,6 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     const gc_node_ref_t sourceRef = runtimeRefOf(source);
     os << "EDGE_USERS norm=" << root->normUsersOf(sourceRef).size()
        << " with=" << root->withUsersOf(sourceRef).size()
-       << " ctrl=" << root->ctrlUsersOf(sourceRef).size()
        << " sync=" << root->syncUsersOf(sourceRef).size()
        << " order=" << root->orderUsersOf(sourceRef).size() << " nodes=" << committed.size()
        << " disagree=" << disagreeingNodes << "\n";

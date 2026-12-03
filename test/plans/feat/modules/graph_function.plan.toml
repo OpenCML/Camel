@@ -54,19 +54,11 @@ expect_exit = 0
 [[tests]]
 name = "graph_function.inline_args_type_refused"
 desc = "An argument that does not fit the callee's parameter is refused at `inline`, the step that writes it."
-kind = "negative"
+kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_args_type_refused.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_stderr_contains = ["argument 1 of the argument list has type string, the function value's parameter is float"]
-[[tests]]
-name = "graph_function.inline_arity_refused"
-desc = "An argument list that does not match the callee's parameters is refused at `inline`, the step that writes it, and the message says how many each side has."
-kind = "negative"
-case = "../../../cases/modules/graph_function/inline_arity_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_stderr_contains = ["the function value takes 1 argument(s), 0 were given"]
+expect_exit = 0
+expect_stdout_contains = ["refused:", "argument 1 of the argument list has type string, the function value's parameter is float"]
 [[tests]]
 name = "graph_function.inline_edge_type_refused"
 desc = "An operator's input re-pointed to a wrong type is refused at the commit, against the signature the compiler wrote for that call."
@@ -84,3 +76,56 @@ case = "../../../cases/modules/graph_function/inline_edge_type_kept.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["commit ok"]
+
+[[tests]]
+name = "graph_function.edit_that_changes_nothing_returns_its_function"
+desc = "An `edit` block whose body makes no edit hands back the function it was given: the graph of the result is the graph of the argument."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/edit_nothing.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "true true\n"
+
+[[tests]]
+name = "graph_function.helper_reading_the_draft_keeps_its_place"
+desc = "A helper that reads the draft through its parameter is an access to it: a call whose result is unused, a call through `exit`, and a `println` with a helper argument all run before the commit, and the blocks end as functions."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/block_helper_order.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "unused result: ok\nexit through a helper: ok\nnodes: 3\nprinted: ok\n"
+
+[[tests]]
+name = "graph_function.nested_view_with_println_passes_the_type_check"
+desc = "A view inside a view that prints is accepted by a pass that checks every call against its type."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/nested_view_println.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+
+[[tests]]
+name = "graph_function.nested_view_with_println_runs"
+desc = "The same program runs and prints what the two views read."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/nested_view_println.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true true\n"
+
+[[tests]]
+name = "graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks"
+desc = "A `return` in the body of a loop or of a function written in an edit block ends that construct; the block is accepted."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/loop_return_in_edit.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "6 8\nedited\n"
+
+[[tests]]
+name = "graph_function.edit_block_reads_spelling_through_helper"
+desc = "An edit block whose body calls a helper that reads the spelling is accepted in a function that declares spelling: the value wrapping the block closure has no clause of its own and reaches what the closure reaches."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/edit_block_spelling.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "ok\n"

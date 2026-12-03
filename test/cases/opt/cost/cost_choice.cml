@@ -9,7 +9,7 @@
  * 3 never reach the record, `cost=rules::default` and `cost=rules::nodes` choose the same writing
  * and this case's two entries read the same line.
  */
-import { Node, Graph, nodes, op, op_name, name, graphs_of, relative_cost } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs, relative_cost } from graph
 import { saturate } from rewrite
 
 rule cheaper(x: f64) { x / 2.0 => (x * 0.25) * 2.0 }
@@ -27,23 +27,27 @@ func opText(n: Node) => string {
 }
 
 func countOf::<F>(p: F, function: string, operator: string) => int spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == function
-    }>
-    return len(nodes(found[0])->filter<func (n: Node) => bool {
-        opText(n) == operator
-    }>)
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == operator
+        }>)
+    }
 }
 
 /// Which operators `halve` keeps after whatever extraction the pipeline named before this pass, what
 /// each of them states in its record, and what the program prints.
 export func report::<F>(p: F) => F! spelling sync {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == 'halve'
-    }>
-    let costs = nodes(found[0])->map<func (n: Node) => string {
-        '{}={}'->format<opText(n), relative_cost(n)>
-    }>()
+    let costs = view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == 'halve'
+        }>
+        nodes(found[0])->map<func (n: Node) => string {
+            '{}={}'->format<opText(n), relative_cost(n)>
+        }>()
+    }
     println('halve div', countOf(p, 'halve', ':op/div_d'), 'mul', countOf(p, 'halve', ':op/mul_d'))
     println('halve costs', costs->join<' '>)
     return p

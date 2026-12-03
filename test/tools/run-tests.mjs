@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+import './git-env.mjs';
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -91,6 +92,9 @@ let leaseOfRun = null
 const BUILDS = {
     release: { dir: 'latest', label: 'Release' },
     debug: { dir: 'debug', label: 'Debug' },
+    // A Profile build lands in out/profile (scripts/collect-out.js). Only the cases that declare
+    // profile_build = true -- those that print instrumented output -- are worth running on it.
+    profile: { dir: 'profile', label: 'Profile' },
 }
 
 /**
@@ -100,7 +104,7 @@ const BUILDS = {
  * benchmark budget; both are accepted, and neither turns into an assertion.
  */
 const PLAN_FIELDS = new Set([
-    'id', 'desc', 'order', 'tier', 'debug_tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps',
+    'id', 'desc', 'order', 'tier', 'debug_tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps', 'profile_build',
 ])
 const TEST_FIELDS = new Set([
     'name', 'desc', 'kind', 'case', 'args', 'envs', 'tool', 'timeout_ms', 'cpu_budget_ms', 'verify_timeout_ms',
@@ -2670,7 +2674,22 @@ export function slotPriority(entry) {
     return entry.dependencies.length > 0 || wantsProbe
 }
 
+/**
+ * What a plan that declares `profile_build = true` answers about the build this run measures: only a
+ * Profile build prints the instrumented output such a case reads, so on Release it is skipped with
+ * the reason rather than started and reported red for a difference in the build. `null` when the
+ * entry may run (it declares nothing, or this run is the Profile build).
+ */
+export function profileBuildAnswer(test, options) {
+    if (test.__profileBuild !== true) return null
+    if (options.build === 'profile') return null
+    const label = BUILDS[options.build]?.label ?? String(options.build)
+    return { skip: `needs a profile build (the plan declares profile_build = true); this run builds ${label}` }
+}
+
 async function checkPrecondition(test, sharedVars, scratch, scratchRelative, options) {
+    const profile = profileBuildAnswer(test, options)
+    if (profile) return profile
     if (!test.skip_unless || test.skip_unless.length === 0) {
         return null
     }
@@ -4251,7 +4270,7 @@ export function loadPlanEntries(planPath) {
     validatePlanSchema(doc, planPath)
     const planId = doc.id || path.basename(planPath, '.plan.toml')
     const entries = (doc.tests || [])
-        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId }))
+        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId, __profileBuild: doc.profile_build === true ? true : undefined }))
     return { doc, entries }
 }
 

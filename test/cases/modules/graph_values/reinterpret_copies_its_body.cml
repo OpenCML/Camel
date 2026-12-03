@@ -14,7 +14,7 @@
  * from -- the program the run was handed -- computes 12 beside `ones=0`: the graph query says the
  * copy reached the rewritten callee and the run says it did not.
  */
-import { Graph, Node, constant, graph_of, graphs_of, inputs, name, nodes, op, op_name } from graph
+import { Graph, Node, constant, graphs, inputs, name, nodes, op, op_name } from graph
 import { Rule, rewrite } from rewrite
 import { ends_with } from str
 import { first_with_as_param } from transforms
@@ -67,16 +67,31 @@ func isScaled(g: Graph) => bool spelling {
 }
 
 /// The graph of `scaled` that `p` reaches.
-func scaledIn::<F>(p: F) => Graph {
-    let found = graphs_of(p)->filter<isScaled>
+func scaledIn(d: Graph) => Graph {
+    let found = graphs(d)->filter<isScaled>
     return found[0]
+}
+
+/// The `+ 1` nodes of the scaled graph a function value reaches, read in a block.
+func onesOfScaled::<F>(p: F) => int spelling {
+    return view d = p { addOnes(scaledIn(d)) }
+}
+
+/// The `+ 1` nodes of the graph of the function value itself.
+func onesOf::<F>(p: F) => int {
+    return view d = p { addOnes(d) }
+}
+
+/// The name of the graph of the function value.
+func nameOf::<F>(p: F) => string spelling {
+    return view d = p { name(d) }
 }
 
 func main() spelling sync {
     let rules: Rule[] = [drop_one]
     let q = weighted->rewrite<rules> !! weighted
     let moved = first_with_as_param(q)
-    println('copy', moved(2, 5), addOnes(scaledIn(moved)))
-    println('given', plain(5), addOnes(scaledIn(plain)))
-    println('form', name(graph_of(moved)))
+    println('copy', moved(2, 5), onesOfScaled(moved))
+    println('given', plain(5), onesOfScaled(plain))
+    println('form', nameOf(moved))
 }

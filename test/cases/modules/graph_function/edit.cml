@@ -1,19 +1,27 @@
-import { graph_of, nodes, inputs, op, op_name, open, replace, commit, abort, Node } from graph
+import { nodes, inputs, op, op_name, replace, Node } from graph
+
 func plus_zero(x: int) => int {
     return (x + 0) * 2
 }
+
 func is_add(n: Node) => bool {
     return match op(n) {
         case null => false
         case o => op_name(o) == ':op/add_l'
     }
 }
+
 func main() sync {
-    let d = open(plus_zero)
-    let adds = nodes(d)->filter<is_add>
-    println(len(adds))
-    replace(adds[0], inputs(adds[0])[0])
-    let g = commit::<(x: int) => int, (x: int) => int>(d) !! plus_zero
+    let made = edit d = plus_zero {
+        let adds = nodes(d)->filter<is_add>
+        println(len(adds))
+        replace(adds[0], inputs(adds[0])[0])
+    }
+    let g = made !! plus_zero
     println(plus_zero(5), g(5))
-    println(len(nodes(graph_of(g))) < len(nodes(graph_of(plus_zero))))
+    println(node_count(g) < node_count(plus_zero))
+}
+
+func node_count(f: (x: int) => int) => int {
+    return view d = f { len(nodes(d)) }
 }

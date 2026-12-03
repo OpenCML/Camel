@@ -15,6 +15,7 @@
 #include "camel/execute/executor.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_edit.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/nn/state.h"
 #include "tiles/device.h"
 #include "tiles/internal/graph_values.h"
@@ -135,13 +136,14 @@ void splitAdam(
     }
     for (Node node = start; node < draft.nodeSlotCount(); ++node)
         draft.setNodeOrigin(node, origin);
-    // A dropped result still waits for the whole update. Waits before the original call gate
-    // the first operation as well, including the validation of the input state.
-    const auto waits = draft.waitInputsOf(original);
-    draft.setCtrlInputs(first, waits);
-    draft.setOrderInputs(first, draft.orderInputsOf(original));
+    // The result retains the original statement place. Its first operation must
+    // follow the same predecessors so input validation cannot fault ahead of them.
+    using camel::graph::EdgeKind;
+    for (auto kind : {EdgeKind::Sync, EdgeKind::Order})
+        for (auto predecessor : draft.view().predecessors(original, kind))
+            (void)draft.appendOrderDependency(first, predecessor);
     draft.takeStatementPlace(original, replacement);
-    draft.replaceAllCtrlUses(original, replacement);
+    draft.replaceCompletionRefs(original, replacement);
     runtime::replaceValueUsesOnto(txn, original, replacement);
     draft.eraseNode(original);
     draft.setInsertRegion(0);

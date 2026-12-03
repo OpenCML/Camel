@@ -43,7 +43,9 @@ export function formatLaneRecord(record) {
         `commit=${record.commit}`,
         `tree=${record.tree}`,
         `mode=${record.mode}`,
-        `base=${record.base ?? ''}`,
+        // Absent when there is no base to name: a root commit has no first parent, and an empty
+        // `base=` reads like a base of the empty string rather than like "none".
+        ...(record.base ? [`base=${record.base}`] : []),
         `dirty=${record.dirty}`,
         // The change a dirty run carried, by content: `dirty=` says how many paths, this says which change.
         // Two readings of one HEAD with different patches under them are not the same reading, and without
@@ -82,12 +84,20 @@ export function formatLaneRecord(record) {
         const cell = (value) => String(value ?? '').replace(/[\t\r\n]+/g, ' ')
         lines.push(`red=${cell(red.plan)}\t${cell(red.test)}\t${cell(toSlashes(red.plan_path ?? ''))}\t${cell(red.flaky)}`)
     }
+    // Who owns each red the newest promotion does not list: `case`, the run it was read in, the lane
+    // that owns it, and the files the lane changed. A merge may land on a reading that carries new
+    // reds when every one of them has a line here; a red with no line is a red nobody has answered
+    // for, and the merge is refused by name.
+    for (const one of record.attributes ?? []) {
+        const cell = (value) => String(value ?? '').replace(/[\t\r\n]+/g, ' ')
+        lines.push(`attribute=${cell(one.case)}\t${cell(one.run) || record.run || ''}\t${cell(one.lane)}\t${cell(one.files)}`)
+    }
     return `${lines.join('\n')}\n`
 }
 
 /** The record a text holds, or null when it lacks the lines a reader cannot do without. */
 export function parseLaneRecord(text) {
-    const out = { reds: [], backends: null, backendsRead: null, backendsCovered: null }
+    const out = { reds: [], attributes: [], backends: null, backendsRead: null, backendsCovered: null }
     for (const raw of String(text).split(/\r?\n/)) {
         const at = raw.indexOf('=')
         if (at <= 0) continue
@@ -96,6 +106,9 @@ export function parseLaneRecord(text) {
         if (key === 'red') {
             const [plan = '', test = '', planPath = '', flaky = ''] = value.split('\t')
             out.reds.push({ plan, test, plan_path: planPath, flaky })
+        } else if (key === 'attribute') {
+            const [name = '', run = '', lane = '', files = ''] = value.split('\t')
+            out.attributes.push({ case: name, run, lane, files })
         } else if (key === 'plans') out.plans = value.split(',').filter(Boolean)
         else if (key === 'backends') out.backends = value.split(',').filter(Boolean)
         else if (key === 'backends_read') out.backendsRead = value.split(',').filter(Boolean)
@@ -108,6 +121,23 @@ export function parseLaneRecord(text) {
 
 export function laneRecordPath(commonDir, commit) {
     return path.join(commonDir, 'camel-read', `${commit}${LANE_RECORD_SUFFIX}`)
+}
+
+/**
+ * Which of a record's new reds have no `attribute=` line. A key is `<plan>\t<case>` as the promotion
+ * table names it, or `<plan>/<case>`; an attribution names the case as `<plan>/<case>`.
+ * Returns `{ covered, missing }`, both in the keys given.
+ */
+export function attributeGap(keys, attributes) {
+    const have = new Set((attributes ?? []).map((one) => String(one.case ?? '').trim()).filter(Boolean))
+    const missing = []
+    const covered = []
+    for (const key of keys) {
+        const plain = String(key).replace('\t', '/')
+        if (have.has(plain) || have.has(String(key))) covered.push(key)
+        else missing.push(key)
+    }
+    return { covered, missing }
 }
 
 export function writeLaneRecord(commonDir, record) {

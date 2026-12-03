@@ -16,6 +16,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M7 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
 | RQ1-M8 | void | `perf-bounds.csv` | — | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
+| RQ1-M10 | pending | — | — | — | — | — | — |
 | RQ1-R1 | void | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | pending | — | — | — | — | — | — |
@@ -37,6 +38,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
 | RQ3-L4 | prelim | `lib-compare/redo/lib-compare-quantization-arg-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L5 | pending | — | — | — | — | — | — |
+| SUP-1 | pending | — | — | — | — | — | — |
 
 ## Entries
 
@@ -63,7 +65,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M4 `std::prl` columns
 
-- **Status:** void — prl cells: timed partly on the build host and bimodal under load; prl floor fix (hook-free bytecode where nothing can split) due before the freeze, then a workstation re-read
+- **Status:** void — void: the published prl cells were taken before the fixes of this evening, when prl had a slow mode of 10-30 s that came and went (old tip 7d52c20186, three alternating repeats: a1 prl_plain 0.95/17.0/17.1 s, a1 prl_opt 24.9/26.1/30.0 s, c4 prl_plain 1.1/2.1/10.3 s); on 9131c7e707 the slow mode is gone (a1 0.47-0.50 s, c4 0.44-0.46 s). Do not cite the old cells or a speed-up over them. Re-read with the matrix runner after the prl fork-fault hang (a regression, -t 4 only) is fixed
 - **Claim:** "On class C, `std::prl` reaches `\mock{?}`x". Table perf-matrix, columns `std::prl` -opt and +opt, all 16 rows (`\mock{?}`).
 - **Reproduce:** `camel <prog> [std::opt] std::prl -t 20`, mask `0x0FFF5555`, interleaved with the other strategies.
 - **Output named by the spec:** `<batch>/perf-prl.csv`.
@@ -102,6 +104,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** Fig. perf-dynamics (b) caption: "The ... PyTorch peer have no reading yet." (MLP from D3 to D1).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-e-size.csv`, column `pytorch`.
+
+### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
+
+- **Status:** pending — waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation
+- **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
+- **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
+- **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
 
 ### RQ1-R1 Commit at 10^6 nodes
 
@@ -249,6 +258,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** Answer RQ3: "N1 checks the measured optimization and execution chain, while the full `\lang{}` library chain has outcome `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n4-chain.csv`.
+
+### SUP-1 A macro that reads a configuration file
+
+- **Status:** pending — correctness run on the build host from 46886d4471 plus the program: reading twice / once / once-and-nothing-else, scores 5.7 and 10.8 all ways, direct_calls 12 -> 11 -> 0; the record run is on a clean tip that holds the program (after fsh-dev e0f7b2591e lands)
+- **Claim:** supplement: a `#macro` reads a configuration file before the run and builds the code that handles run-time input from it; with `std::macro` the file is read exactly once, in the macro pass, and the output equals the run without it.
+- **Reproduce:** `camel <prog> std::run`; `camel <prog> std::macro std::nop`; `camel <prog> std::macro std::run`; `camel <prog> std::macro std::opt std::run`; each with `std::stats std::nop` in place of the run for the graph counts.
+- **Output named by the spec:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
 
 ## Problems
 

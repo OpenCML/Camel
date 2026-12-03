@@ -1,4 +1,4 @@
-import { Node, Graph, name, nodes, graphs, graphs_of, inputs, op, op_name, constant, type_of, type_name, open, replace, erase, commit, abort } from graph
+import { Node, Graph, name, nodes, graphs, inputs, op, op_name, constant, type_of, type_name, replace, erase } from graph
 
 func opText(n: Node) => string {
     return match op(n) {
@@ -43,71 +43,56 @@ func mainNodes(d: Graph) => Node[] spelling {
 
 /// Replaces `x + 0` by `x`.
 export func fold_zero_adds::<F>(p: F) => F! spelling sync {
-    let d = open(p)
-    let hits = mainNodes(d)->filter<isAddZero>
-    hits->foreach<func (n: Node) {
-        replace(n, inputs(n)[0])
-    }>
-    return commit::<F, F>(d)
+    return edit d = p {
+        let hits = mainNodes(d)->filter<isAddZero>
+        hits->foreach<func (n: Node) {
+            replace(n, inputs(n)[0])
+        }>
+    }
 }
 
 export func count_adds::<F>(p: F) => F! spelling sync {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == 'main'
-    }>
-    println(len(nodes(found[0])->filter<isAdd>))
+    view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == 'main'
+        }>
+        println(len(nodes(found[0])->filter<isAdd>))
+    }
     return p
-}
-
-export func commit_twice::<F>(p: F) => F! sync {
-    let d = open(p)
-    let first = commit::<F, F>(d)
-    let second = commit::<F, F>(d)
-    println(match second {
-        case error e => e.kind
-        case v => 'ok'
-    })
-    return first
 }
 
 /// A string where an integer is read: the commit refuses.
 export func break_types::<F>(p: F) => F! spelling sync {
-    let d = open(p)
-    let adds = mainNodes(d)->filter<isAddZero>
-    let texts = mainNodes(d)->filter<isString>
-    replace(adds[0], texts[0])
-    return commit::<F, F>(d)
+    return edit d = p {
+        let adds = mainNodes(d)->filter<isAddZero>
+        let texts = mainNodes(d)->filter<isString>
+        replace(adds[0], texts[0])
+    }
 }
 
 /// The value of the node is still read.
 export func erase_read::<F>(p: F) => F! spelling sync {
-    let d = open(p)
-    let adds = mainNodes(d)->filter<isAddZero>
-    erase(adds[0])
-    return commit::<F, F>(d)
+    return edit d = p {
+        let adds = mainNodes(d)->filter<isAddZero>
+        erase(adds[0])
+    }
 }
 
-export func abort_unused::<F>(p: F) => F! sync {
-    let d = open(p)
-    abort(d)
-    return p
-}
-
-/// Two transactions edit the same graph of one Program: each commit is a value of its own, so
-/// both succeed (design principles 9.1), and the pass hands on the first.
+/// Two edit blocks over one function value, one inside the other: each makes a function of its own
+/// (design principles 9.1), so the inner one succeeds beside the outer one, and the pass hands on the
+/// outer one.
 export func conflict::<F>(p: F) => F! spelling sync {
-    let first = open(p)
-    let second = open(p)
-    let firstAdds = mainNodes(first)->filter<isAddZero>
-    let secondAdds = mainNodes(second)->filter<isAddZero>
-    replace(firstAdds[0], inputs(firstAdds[0])[0])
-    replace(secondAdds[0], inputs(secondAdds[0])[0])
-    let kept = commit::<F, F>(first)
-    println(match commit::<F, F>(second) {
-        case error e => e.kind
-        case v => 'ok'
-    })
+    let kept = edit first = p {
+        let second = edit other = p {
+            let secondAdds = mainNodes(other)->filter<isAddZero>
+            replace(secondAdds[0], inputs(secondAdds[0])[0])
+        }
+        println(match second {
+            case error e => e.kind
+            case v => 'ok'
+        })
+        let firstAdds = mainNodes(first)->filter<isAddZero>
+        replace(firstAdds[0], inputs(firstAdds[0])[0])
+    }
     return kept
 }
-
-

@@ -183,8 +183,7 @@ class EffectOrder {
         return false;
     }
 
-    /// Whether some edge of the draft leads from `from` to `to` -- data, context, control, order or
-    /// sync, the same walk the commit's check makes.
+    /// Whether data, order or sync edges of the draft lead from `from` to `to`.
     static bool leads(
         const runtime::GraphDraft &draft, runtime::gc_node_ref_t from, runtime::gc_node_ref_t to) {
         namespace rt = runtime;
@@ -195,18 +194,14 @@ class EffectOrder {
             work.pop_back();
             if (here == from)
                 return true;
-            const auto visit = [&](std::span<const rt::gc_node_ref_t> inputs) {
-                for (auto input : inputs)
+            draft.forEachDependency(
+                here,
+                [&](rt::gc_node_ref_t input) {
                     if (input < draft.nodeSlotCount() && draft.alive(input) &&
                         seen.insert(input).second)
                         work.push_back(input);
-            };
-            visit(draft.normInputsOf(here));
-            visit(draft.withInputsOf(here));
-            visit(draft.ctrlInputsOf(here));
-            if (keepsOrder(draft, here))
-                visit(draft.orderInputsOf(here));
-            visit(draft.syncInputsOf(here));
+                },
+                keepsOrder(draft, here));
         }
         return false;
     }
@@ -355,10 +350,11 @@ void writeBlockObservations(
                         if (control.controlOf(predecessor) == where)
                             effects.readsBefore(draftRef(predecessor), host);
                     };
-                    for (auto predecessor : frozen->waitInputsOf(observation->reader))
-                        after(predecessor);
-                    for (const auto &edge : frozen->orderPredsOf(observation->reader))
-                        after(edge.pred);
+                    using camel::graph::EdgeKind;
+                    const auto &view = frozen->view();
+                    for (auto kind : {EdgeKind::Sync, EdgeKind::Order})
+                        for (auto predecessor : view.predecessors(observation->reader, kind))
+                            after(predecessor);
                     effects.wrote(where, reader, host);
                     std::ranges::replace(inputs, capture, host);
                 }
@@ -1178,15 +1174,12 @@ static const runtime::Program *outlineRegionsAttempt(
             // written around the segment keep their order against it; erasing the members then
             // closes the chains over the call. The rules are the graph-edit layer's, not this
             // pass's: `moveStatementPlaceOnto` is the one implementation of edges.cn.md 4 that
-            // `jit::compile` uses too, and it moves every kind that carries the order -- the sync
-            // and the order kinds by taking the statement's place, the control kind by rewriting
-            // the order names of the statements the members ordered and by giving the call the
-            // control predecessors written outside the region.
+            // `jit::compile` uses too, and it hands the sync and order edges to the call.
             std::vector<rt::gc_node_ref_t> members;
             members.reserve(region.members.size());
             for (auto member : region.members)
                 members.push_back(static_cast<rt::gc_node_ref_t>(member));
-            runtime::moveStatementPlaceOnto(txn, *graph, members, call);
+            runtime::moveStatementPlaceOnto(txn, members, call);
             auto originalResult = call;
             if (!ordinals.empty()) {
                 originalResult = draft.addMemberReadNode(

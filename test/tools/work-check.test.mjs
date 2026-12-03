@@ -9,6 +9,7 @@
 // a tree of its own and nothing in the checkout is touched.
 // Run with `node test/tools/work-check.test.mjs`.
 
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

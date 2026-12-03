@@ -204,14 +204,11 @@ class CanonicalWalk {
             for (gc_node_ref_t input : graph_.withInputsOf(ref)) {
                 note(input);
             }
-            for (gc_node_ref_t input : graph_.ctrlInputsOf(ref)) {
-                note(input);
+            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+                note(pred);
             }
-            for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-                note(edge.pred);
-            }
-            for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-                note(edge.pred);
+            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+                note(pred);
             }
         }
     }
@@ -267,24 +264,8 @@ class CanonicalWalk {
             return;
         }
         active_[ref] = true;
-        // A region's exit GATE reads the value the region hands out first and the writes it keeps
-        // alive after it (`Builder::layRegionWriteEdges`, design principles 3.1). Nothing joins
-        // those writes to one another, so
-        // their place in the GATE's list is the order the source wrote them in, which is
-        // spelling, and they are a tie group arranged like the capture table below. Without this the
-        // list decides the numbering: two writings that swap `println(x)` and a write to a file
-        // numbered the two in the order they were written, and the two writings, whose output is the same, read as
-        // two documents instead of one
-        // (`test/cases/trans/same_graph_writings.py`).
-        const std::span<const gc_node_ref_t> norms = graph_.normInputsOf(ref);
-        const GCNode *numbered                         = graph_.node(ref);
-        if (numbered != nullptr && numbered->kind == GCNodeKind::Gate && norms.size() > 2) {
-            number(norms.front());
-            arrange(std::vector<gc_node_ref_t>(norms.begin() + 1, norms.end()));
-        } else {
-            for (gc_node_ref_t input : norms) {
-                number(input);
-            }
+        for (gc_node_ref_t input : graph_.normInputsOf(ref)) {
+            number(input);
         }
         // A closure value is a FILL of a function value (its first normal input) with the values
         // the function captured, linked as its with inputs in the order of the closure ports -- the
@@ -298,9 +279,6 @@ class CanonicalWalk {
                 number(input);
             }
         }
-        for (gc_node_ref_t input : graph_.ctrlInputsOf(ref)) {
-            number(input);
-        }
         for (uint32_t offset = 0; offset < regionCount(); ++offset) {
             const uint32_t id     = regions_[offset];
             const GCRegion *entry = graph_.region(id);
@@ -308,11 +286,24 @@ class CanonicalWalk {
                 number(entry->result);
             }
         }
-        for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-            number(edge.pred);
+        // A region's exit GATE waits for the writes the region keeps alive
+        // (`Builder::layRegionWriteEdges`, design principles 3.1). Nothing joins those writes to
+        // one another, so their place in the GATE's list is the order the source wrote them in,
+        // which is spelling, and they are a tie group arranged like the capture table above:
+        // without this the list decides the numbering, and two writings that swap `println(x)` and
+        // a write to a file number the two in the order they were written, and read as two
+        // documents instead of one (`test/cases/trans/same_graph_writings.py`).
+        const std::span<const gc_node_ref_t> syncs = graph_.syncInputsOf(ref);
+        const GCNode *numbered                     = graph_.node(ref);
+        if (numbered != nullptr && numbered->kind == GCNodeKind::Gate && syncs.size() > 1) {
+            arrange(std::vector<gc_node_ref_t>(syncs.begin(), syncs.end()));
+        } else {
+            for (const gc_node_ref_t pred : syncs) {
+                number(pred);
+            }
         }
-        for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-            number(edge.pred);
+        for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+            number(pred);
         }
         active_[ref] = false;
         place(ref);
@@ -415,9 +406,6 @@ class CanonicalWalk {
                     visit(next);
                 }
                 for (gc_node_ref_t next : graph_.withUsersOf(at)) {
-                    visit(next);
-                }
-                for (gc_node_ref_t next : graph_.ctrlUsersOf(at)) {
                     visit(next);
                 }
                 for (gc_node_ref_t next : graph_.syncUsersOf(at)) {
@@ -660,9 +648,6 @@ class CanonicalWalk {
         for (gc_node_ref_t user : graph_.withUsersOf(ref)) {
             collect(user);
         }
-        for (gc_node_ref_t user : graph_.ctrlUsersOf(ref)) {
-            collect(user);
-        }
         for (gc_node_ref_t user : graph_.syncUsersOf(ref)) {
             collect(user);
         }
@@ -847,16 +832,16 @@ class CanonicalWalk {
                 note('w', port++, input);
             }
             port = 0;
-            for (gc_node_ref_t input : graph_.ctrlInputsOf(ref)) {
-                note('c', port++, input);
+            // The writes a GATE waits for are a tie group (see `number`): they have no port of
+            // their own, so the text does not say which one was written first.
+            const GCNode *described = graph_.node(ref);
+            const bool tieGroup     = described != nullptr && described->kind == GCNodeKind::Gate;
+            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+                note('s', tieGroup ? 0 : port++, pred);
             }
             port = 0;
-            for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-                note('s', port++, edge.pred);
-            }
-            port = 0;
-            for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-                note('o', port++, edge.pred);
+            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+                note('o', port++, pred);
             }
         } else {
             for (gc_node_ref_t user : graph_.normUsersOf(ref)) {
@@ -879,9 +864,6 @@ class CanonicalWalk {
                     (user < shapeLabels_.size() ? shapeLabels_[user] : std::string("-")));
             }
             port = 0;
-            for (gc_node_ref_t user : graph_.ctrlUsersOf(ref)) {
-                note('C', port++, user);
-            }
             port = 0;
             for (gc_node_ref_t user : graph_.syncUsersOf(ref)) {
                 note('S', port++, user);

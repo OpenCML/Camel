@@ -1229,7 +1229,6 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             for (auto outputs :
                  {graph->normOutputsOf(ref),
                   graph->withOutputsOf(ref),
-                  graph->ctrlOutputsOf(ref),
                   graph->uses().sync(ref)}) {
                 for (gc_node_ref_t out : outputs) {
                     if (out >= blocks || seen[out] != 0) {
@@ -1316,10 +1315,14 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     const auto pairKey = [](gc_node_ref_t from, gc_node_ref_t to) {
         return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
     };
-    // A divide hands each half a piece of a value. A recursion whose two calls pass scalars --
-    // `fib` is the canonical one -- divides nothing: the work per call does not shrink with the
-    // argument, and a task per call costs more than the call (docs/design-principles.cn.md 231), so
-    // the old judgement stands for it.
+    // A divide hands each half a piece of a value: a `map` or a `reduce` splits its collection, and
+    // each half receives a piece of it -- that is what this judgement reads. A recursion whose two
+    // calls pass scalars -- `fib` is the canonical one -- offers no such piece and no static size:
+    // how much work an activation holds is a function of its argument, which only the run knows. Its
+    // granularity is therefore not decided here; it is decided while the run happens, by an idle
+    // worker and the split's depth ceiling (handoff.cpp, `takeCallForFork`), and below that ceiling
+    // the recursion runs in order. One task per call is never made, which is what
+    // docs/design-principles.cn.md 231 asks for.
     const auto takesAPiece = [&](gc_node_ref_t callRef) {
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(*graph, callRef)) {

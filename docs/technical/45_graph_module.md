@@ -22,7 +22,7 @@
 
 ## 读取
 
-读取算子都是纯的，直接读冻结的图（`GCGraph`）：`graph_of(f)`（函数自己的图）、`graphs_of(f)`（从它可达的全部图）、`name`、`nodes`（`NodeId` 序，跳过 `Dead`）、`inputs` / `with_inputs` / `sync_inputs` / `order_inputs`（普通输入、with 输入、同步边与顺序边的前驱）、`users` / `value_users`（经图缓存的使用者索引）、`kind`、`op` / `op_name`、`is_pure`、`is_anchor`、`is_constant`、`constant::<T>(n)`、`type_of` / `type_name`、`callee`、`tags`、`origin`、`show`、`shape_text`。可能没有的结果是 `T?`，用 `match` 取出。`constant::<T>(n)` 的类型实参是答案的类型：值的类型只出现在结果里，调用处用显式类型实参固定它（设计原则 4.4），`n` 不是 `T` 类型的常量时得到 `null`。
+读取算子都是纯的，直接读冻结的图（`GCGraph`），句柄只从 `view` / `edit` 块的头来：`graphs(d)`（从块根可达的全部图）、`name`、`nodes`（`NodeId` 序，跳过 `Dead`）、`inputs` / `with_inputs` / `sync_inputs` / `order_inputs`（普通输入、with 输入、同步边与顺序边的前驱）、`users` / `value_users`（经图缓存的使用者索引）、`kind`、`op` / `op_name`、`is_pure`、`is_anchor`、`is_constant`、`constant::<T>(n)`、`type_of` / `type_name`、`callee`、`tags`、`origin`、`show`、`shape_text`。可能没有的结果是 `T?`，用 `match` 取出。`constant::<T>(n)` 的类型实参是答案的类型：值的类型只出现在结果里，调用处用显式类型实参固定它（设计原则 4.4），`n` 不是 `T` 类型的常量时得到 `null`。
 
 区域：`region_of(n)` 给出节点所在的最内层区域，每个节点都有一个；区域 0 是函数体，只有体、没有区域表的图（`regionCount() == 0`）也返回区域 0，不会返回 `null`。`region_kind(r)` 给出 `RegionKind`，体的种类是 `Root`；`region_parent(r)` 给出父区域（体没有父区域，返回 `null`）。区域列在 R2b 落地后由分支臂与内联共同写入；区域规则（2）（3）（节点只读自己区域或祖先区域的节点、BRCH 的臂结果输入可读它自己 Arm 区域的结果、加边的默认区域取最深的输入区域）由分支臂校验执行（`kernel/runtime/branch_arms.cpp` 的 `verifyBranchArmRegions`），`EdgeChecker` 只检查等价写入在同一区域。
 
@@ -58,7 +58,7 @@
 5. `NodeVMSchedPass::callGraph` 在 NodeVM 上以被处理程序的入口函数为实参、以遍参数为 with 实参运行它；返回的函数与输入不是同一个快照就 `installRuntimeProgram`（返回函数的 `program()` 是新的程序）；
 6. 返回错误值就是遍的失败（设计原则 9.1：遍是 `(f: F) => F!`）：遍驱动在这一条遍上停下流水线，按"没有被处理的错误值到达出口"报出（3.9：标准错误、退出码非零），不再为它另发诊断；模块编译不过、函数不是遍，是 `InvalidPassParameter`，消息只说哪条遍规格、哪个库编译不过；模块自己的第一条诊断作为**从属位置**附上（文件、行、列与原行），文本格式里就是该位置下的源码片段。诊断没有位置时（例如导入的库编译不过），原因才留在消息里。模块不存在或没有这个函数，遍保持未知。模块自己解析不过（还在编辑的文件）也走这里：`compileAsProgram` 把 `compile()` 抛出的诊断留在模块的诊断表里并返回失败，调用方把它作为遍规格的问题报告，异常不会穿出流水线。诊断表停在错误上限（`--timeit` 的上下文上限是第一条错误）时得到的是上限异常而不是 `Diagnostic`：`DefinitionStore::libraryFunction` 把它同样当作"这个库没编过"，否则它会在遍解析之前穿出去，用户看到的是裸的解析诊断而不是 `InvalidPassParameter`。
 
-一个遍声明和一个函数值上的算子长得不同：遍的形状是 `(f: F): F!` 且条件是 `when is_function::<F>()`，而且模块里没有同名的 C++ 算子；`graph_of::<F>(f: F): Graph when is_function::<F>()` 的结果不是 `F!`，是读函数值的算子，`rewrite` 一类的引擎有同名的 C++ 算子，`f->rewrite<rules>` 调用它，都不是流水线里的遍（`Builder::isPassDeclaration`、`kernel/execute/pass_declarations.cpp`）。同名既有算子又有遍的模块（`onnx` 的 `export_model`）以多于一条声明区分：带 `#op` 的是算子，遍形状的那条是遍。
+一个遍声明和一个函数值上的算子长得不同：遍的形状是 `(f: F): F!` 且条件是 `when is_function::<F>()`，而且模块里没有同名的 C++ 算子；块根 `graph:graph_of`（`F` 的图）的结果不是 `F!`，是读函数值的算子，`rewrite` 一类的引擎有同名的 C++ 算子，`f->rewrite<rules>` 调用它，都不是流水线里的遍（`Builder::isPassDeclaration`、`kernel/execute/pass_declarations.cpp`）。同名既有算子又有遍的模块（`onnx` 的 `export_model`）以多于一条声明区分：带 `#op` 的是算子，遍形状的那条是遍。
 
 ## 标准库里的 Camel 遍
 

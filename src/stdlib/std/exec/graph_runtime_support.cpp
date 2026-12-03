@@ -140,11 +140,10 @@ std::string describeNode(const camel::runtime::GCGraph *graph, gc_node_ref_t ref
         break;
     }
     return std::format(
-        "{}(k={}{} ctrl={} norm={} with={})",
+        "{}(k={}{} norm={} with={})",
         ref,
         static_cast<int>(node->kind),
         extra,
-        formatRefList(graph->ctrlInputsOf(ref)),
         formatRefList(graph->normInputsOf(ref)),
         formatRefList(graph->withInputsOf(ref)));
 }
@@ -160,9 +159,6 @@ executionPredecessorsOf(const camel::runtime::GCGraph &graph, gc_node_ref_t ref)
     // The order the walk of computeExecutionOrder takes them in, which is also the order the plan
     // is laid out in: control inputs, then the data ports (normal role before context role,
     // edges.cn.md 1.5), then the statements of a sync chain, then what only orders.
-    for (gc_node_ref_t input : graph.ctrlInputsOf(ref)) {
-        append(input, ExecutionPredecessor::Kind::Control);
-    }
     for (gc_node_ref_t input : graph.normInputsOf(ref)) {
         append(input, ExecutionPredecessor::Kind::Data);
     }
@@ -171,12 +167,12 @@ executionPredecessorsOf(const camel::runtime::GCGraph &graph, gc_node_ref_t ref)
     }
     // A sync edge carries "used" and an order at once (edges.cn.md 1.5): the statement written
     // before this one runs before it, exactly as a control input does.
-    for (const camel::runtime::GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-        append(edge.pred, ExecutionPredecessor::Kind::Sync);
+    for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+        append(pred, ExecutionPredecessor::Kind::Sync);
     }
     // An order edge only orders: neither end is made to run by it (edges.cn.md 2).
-    for (const camel::runtime::GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-        append(edge.pred, ExecutionPredecessor::Kind::Order);
+    for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+        append(pred, ExecutionPredecessor::Kind::Order);
     }
     return predecessors;
 }
@@ -224,14 +220,13 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 continue;
             }
             reached[n] = 1;
-            for (auto inputs :
-                 {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+            for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
             // written before this one in the same block is reachable exactly as a data port is.
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(n)) {
-                work.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(n)) {
+                work.push_back(pred);
             }
         }
     };
@@ -379,9 +374,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     // `inside` says which nodes are the region's own.
     const auto liveOrderPredsOutside = [&](gc_node_ref_t owner, const auto &inside) {
         std::vector<gc_node_ref_t> preds;
-        for (const camel::runtime::GCGraphOrderEdge &edge : graph->orderPredsOf(owner)) {
-            if (edge.pred < live.size() && live[edge.pred] != 0 && !inside(edge.pred)) {
-                preds.push_back(edge.pred);
+        for (const gc_node_ref_t pred : graph->orderInputsOf(owner)) {
+            if (pred < live.size() && live[pred] != 0 && !inside(pred)) {
+                preds.push_back(pred);
             }
         }
         return preds;
@@ -431,12 +426,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             throw std::runtime_error(
                 std::format(
                     "Cycle detected while building runtime execution topo in graph '{}' at node "
-                    "ref {}. kind={} ctrlInputs={} normInputs={} withInputs={} stack=[{}] "
+                    "ref {}. kind={} normInputs={} withInputs={} stack=[{}] "
                     "details=[{}].",
                     graph->name(),
                     index,
                     cycleNode ? static_cast<int>(cycleNode->kind) : -1,
-                    cycleNode ? graph->ctrlInputsOf(index).size() : 0,
                     cycleNode ? graph->normInputsOf(index).size() : 0,
                     cycleNode ? graph->withInputsOf(index).size() : 0,
                     stackDump,
@@ -458,8 +452,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     continue;
                 }
                 for (gc_node_ref_t n : subtreeOf(arm)) {
-                    for (auto inputs :
-                         {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                    for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
                         for (gc_node_ref_t input : inputs) {
                             if (input != brch && !regions.inBranch(input, brch)) {
                                 visit(input);
@@ -468,16 +461,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     }
                 }
             }
-            for (gc_node_ref_t input : graph->ctrlInputsOf(index)) {
-                if (!regions.inBranch(input, brch)) {
-                    visit(input);
-                }
-            }
             // The statement written directly before the branch is a statement of the block too, so
             // it is laid out before the arms (docs/design/effects/edges.cn.md 5.3).
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!regions.inBranch(edge.pred, brch)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+                if (!regions.inBranch(pred, brch)) {
+                    visit(pred);
                 }
             }
             for (gc_node_ref_t pred : liveOrderPredsOutside(index, [&](gc_node_ref_t n) {
@@ -539,8 +527,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     continue;
                 }
                 for (gc_node_ref_t n : subtreeOf(part)) {
-                    for (auto inputs :
-                         {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                    for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
                         for (gc_node_ref_t input : inputs) {
                             if (!inLoop(input)) {
                                 visit(input);
@@ -550,16 +537,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 }
             }
             // What a part ends with (the last write it makes) is ordered by the region.
-            for (gc_node_ref_t input : graph->ctrlInputsOf(index)) {
-                if (!inLoop(input)) {
-                    visit(input);
-                }
-            }
             // The statement written directly before the loop is one of the block's statements, and
             // the loop reads it from outside: it belongs before the first round, not after it.
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!inLoop(edge.pred)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+                if (!inLoop(pred)) {
+                    visit(pred);
                 }
             }
             // An order edge into the loop is a wait the loop itself carries: a splice writes the
@@ -616,8 +598,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     continue;
                 }
                 for (gc_node_ref_t n : subtreeOf(part)) {
-                    for (auto inputs :
-                         {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                    for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
                         for (gc_node_ref_t input : inputs) {
                             if (!inPart(input)) {
                                 visit(input);
@@ -626,14 +607,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     }
                 }
             }
-            for (gc_node_ref_t input : graph->ctrlInputsOf(index)) {
-                if (!inPart(input)) {
-                    visit(input);
-                }
-            }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!inPart(edge.pred)) {
-                    visit(edge.pred);
+            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+                if (!inPart(pred)) {
+                    visit(pred);
                 }
             }
             for (gc_node_ref_t input : graph->normInputsOf(index)) {
@@ -762,8 +738,7 @@ bool runtimeNodeOutputsContain(
     auto contains = [targetRef](std::span<const gc_node_ref_t> refs) {
         return std::find(refs.begin(), refs.end(), targetRef) != refs.end();
     };
-    return contains(graph->normOutputsOf(nodeRef)) || contains(graph->withOutputsOf(nodeRef)) ||
-           contains(graph->ctrlOutputsOf(nodeRef));
+    return contains(graph->normOutputsOf(nodeRef)) || contains(graph->withOutputsOf(nodeRef));
 }
 
 bool runtimeArmEndsWithValue(
@@ -772,11 +747,19 @@ bool runtimeArmEndsWithValue(
     if (armTailRef == valueRef) {
         return true;
     }
-    const auto inputGroups = [graph](gc_node_ref_t ref) {
-        return std::array<std::span<const gc_node_ref_t>, 3>{
-            graph->normInputsOf(ref),
-            graph->withInputsOf(ref),
-            graph->ctrlInputsOf(ref)};
+    // What a node runs after: the values it reads and the statements it waits for. A forwarding
+    // GATE that hands the arm's value on waits for the statements written after the value in the
+    // arm, and those are the "something happens after the value" this check looks for.
+    const auto inputsOf = [graph](gc_node_ref_t ref) {
+        std::vector<gc_node_ref_t> inputs;
+        for (const auto group : {graph->normInputsOf(ref), graph->withInputsOf(ref)}) {
+            inputs.insert(inputs.end(), group.begin(), group.end());
+        }
+        for (const camel::graph::NodeRef pred :
+             graph->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+            inputs.push_back(pred);
+        }
+        return inputs;
     };
     // Whether `ref` runs after the value: the value is among its transitive inputs.
     std::unordered_map<gc_node_ref_t, bool> afterValue;
@@ -790,13 +773,11 @@ bool runtimeArmEndsWithValue(
         while (!work.empty() && !found) {
             const gc_node_ref_t current = work.back();
             work.pop_back();
-            for (const auto inputs : inputGroups(current)) {
-                for (gc_node_ref_t input : inputs) {
-                    if (input == valueRef) {
-                        found = true;
-                    } else if (seen.insert(input).second) {
-                        work.push_back(input);
-                    }
+            for (gc_node_ref_t input : inputsOf(current)) {
+                if (input == valueRef) {
+                    found = true;
+                } else if (seen.insert(input).second) {
+                    work.push_back(input);
                 }
             }
         }
@@ -817,11 +798,9 @@ bool runtimeArmEndsWithValue(
             }
             continue;
         }
-        for (const auto inputs : inputGroups(current)) {
-            for (gc_node_ref_t input : inputs) {
-                if (input != valueRef && seen.insert(input).second) {
-                    work.push_back(input);
-                }
+        for (gc_node_ref_t input : inputsOf(current)) {
+            if (input != valueRef && seen.insert(input).second) {
+                work.push_back(input);
             }
         }
     }
@@ -921,8 +900,7 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
             return;
         }
         visited[n] = 1;
-        for (auto inputs :
-             {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+        for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
             for (gc_node_ref_t input : inputs) {
                 visit(input);
             }

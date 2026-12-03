@@ -13,6 +13,7 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/tensor/attrs.h"
 #include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/graph_values.h"
@@ -135,17 +136,22 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
             "a loop reads a node the region does not hold");
         return sourceToNode[input];
     };
+    const auto &view = source.view();
+    using camel::graph::EdgeKind;
     for (auto ref : nodes) {
-        std::vector<rt::gc_node_ref_t> norm, with, ctrl;
+        std::vector<rt::gc_node_ref_t> norm, with, sync, order;
         for (auto input : source.normInputsOf(ref))
             norm.push_back(mappedInput(input));
         for (auto input : source.withInputsOf(ref))
             with.push_back(mappedInput(input));
-        for (auto input : source.ctrlInputsOf(ref))
-            ctrl.push_back(mappedInput(input));
+        for (auto input : view.predecessors(ref, EdgeKind::Sync))
+            sync.push_back(mappedInput(input));
+        for (auto input : view.predecessors(ref, EdgeKind::Order))
+            order.push_back(mappedInput(input));
         draft.setNormInputs(sourceToNode[ref], norm);
         draft.setWithInputs(sourceToNode[ref], with);
-        draft.setCtrlInputs(sourceToNode[ref], ctrl);
+        draft.setSyncInputs(sourceToNode[ref], sync);
+        draft.setOrderInputs(sourceToNode[ref], order);
     }
     return nodes;
 }
@@ -222,6 +228,8 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
         draft.setNodeOrigin(target, source.nodeOrigin(static_cast<rt::gc_node_ref_t>(id)));
         result.sourceToNode[id] = target;
     }
+    const auto &view = source.view();
+    using camel::graph::EdgeKind;
     for (auto id : region.members) {
         const auto ref   = static_cast<rt::gc_node_ref_t>(id);
         const auto *node = source.node(ref);
@@ -237,13 +245,10 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
         std::vector<rt::gc_node_ref_t> inputs;
         for (auto input : source.normInputsOf(ref))
             inputs.push_back(mapped(input));
-        std::vector<rt::gc_node_ref_t> control, sync;
-        for (auto pred : source.ctrlInputsOf(ref))
+        std::vector<rt::gc_node_ref_t> sync;
+        for (auto pred : view.predecessors(ref, EdgeKind::Sync))
             if (members.contains(pred))
-                control.push_back(mapped(pred));
-        for (const auto &edge : source.syncPredsOf(ref))
-            if (members.contains(edge.pred))
-                sync.push_back(mapped(edge.pred));
+                sync.push_back(mapped(pred));
         std::vector<rt::gc_node_ref_t> captures;
         // The condition and the body of a loop are regions of the graph: their nodes are copied
         // into the draft first, the LOOP node takes their results as its With inputs.
@@ -272,11 +277,19 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
              .payload      = source.nodePayloadBytes(ref),
              .normInputs   = inputs,
              .withInputs   = captures});
-        draft.setCtrlInputs(result.sourceToNode[id], control);
         draft.setSyncInputs(result.sourceToNode[id], sync);
         if (node->kind == rt::GCNodeKind::Loop) {
             makeLoopRegions(source, draft, result.sourceToNode, ref);
         }
+    }
+    // Order edges do not make a value a dependency of extraction. Their endpoints
+    // are mapped once all member values are present.
+    for (auto id : region.members) {
+        std::vector<rt::gc_node_ref_t> order;
+        for (auto pred : view.predecessors(id, EdgeKind::Order))
+            if (members.contains(pred))
+                order.push_back(mapped(pred));
+        draft.setOrderInputs(mapped(id), order);
     }
     std::vector<rt::gc_node_ref_t> outputs;
     std::vector<ty::Type *> types;

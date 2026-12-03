@@ -342,6 +342,11 @@ void Builder::walkStaticBodyNames(
         if (!found && intoFunctions && moduleSourceDeclares(node->name())) {
             found = true;
         }
+        // An operator the compiler named by id (the root and the draft of a headed block) is no name
+        // of any scope: it is found from the id, so it needs no declaration in one.
+        if (!found && GCT::Tree::of(node)->operRefOf(node).has_value()) {
+            found = true;
+        }
         // The name may be one the module a headed block's head named exports: that module is a
         // layer of the body being read, and the innermost head answers first, as it does in the
         // value chain of the build (name_layers.h, row `BlockHead`).

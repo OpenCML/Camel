@@ -10,7 +10,7 @@ tags = ["compile", "function-values"]
 
 [[tests]]
 name = "var_param.read_graphs_is_not_a_call"
-desc = "A function with a `var` parameter is handed to `graphs_of`, which reads the graphs the value names and never calls it: the call is accepted and answers the graphs. It used to be refused with `a function with a var parameter must be given a variable`, because every non-macro operator was assumed to call its function arguments."
+desc = "A function with a `var` parameter is handed to a `view` block, which reads the graphs the value names and never calls it: the call is accepted and answers the graphs. It used to be refused with `a function with a var parameter must be given a variable`, because every non-macro operator was assumed to call its function arguments."
 kind = "behavior"
 case = "../../../cases/compile/var_param_function/read_graphs.cml"
 args = ["${case}", "std::fvm"]

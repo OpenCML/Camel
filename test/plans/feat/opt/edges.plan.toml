@@ -104,7 +104,7 @@ name = "gate_waits_on_the_sync_chain"
 desc = "docs/design/effects/edges.cn.md 5.3: a GATE is one data port reading a value and one sync predecessor, which is the chain's tail, and it has no control input at all. The commit accepts that shape and keeps the GATE instead of dissolving it into its input, because 5.3 lets a GATE be replaced by its input only once its sync predecessor is gone. A three-statement chain A -> B -> C replaces B by a shared pure value. The replacement has real sync and order edges to inherit, so the draft must produce A -> GATE(value) -> C and put the order edge on that GATE, never on the pure value. Exactly one GATE is added; the value's ordinary COPY reader stays direct. A second replacement with no old sync edges must not invent a chain place or another GATE, which separates a legal handover from manufacturing a position."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_gate"]
-expect_stdout_contains = ["SYNCGATE wrote=1 ctrl=0", "EDGES accepted", "SYNCGATE frozen_sync_edges=1 gates=1 gates_waiting_on_the_chain=1 gates_with_ctrl=0", "SYNCPLACE middle_gate=1 predecessor=1 successor=1 gate_delta=1 shared_value_direct=1 order_on_gate=1 order_on_value=0"]
+expect_stdout_contains = ["SYNCGATE wrote=1", "EDGES accepted", "SYNCGATE frozen_sync_edges=1 gates=1 gates_waiting_on_the_chain=1", "SYNCPLACE middle_gate=1 predecessor=1 successor=1 gate_delta=1 shared_value_direct=1 order_on_gate=1 order_on_value=0"]
 expect_output_not_contains = ["refused"]
 
 [[tests]]
@@ -155,12 +155,12 @@ args = ["${case}", "test::edges_sync_cycle"]
 expect_stdout_contains = ["SYNCCYCLE a=", "found=1 on_cycle_a=1 on_cycle_b=1", "EDGES refused", "lies on a cycle of inputs"]
 
 [[tests]]
-name = "the_five_user_sets_read_the_same_on_both_sides_of_the_freeze"
+name = "the_four_user_sets_read_the_same_on_both_sides_of_the_freeze"
 tier = "slow"
-desc = "The users of a node in the five kinds a pass asks about -- a value port, a context port, a control input, a place on a `sync` block's chain, and an order edge leaving it. A draft keeps one list per kind as a pass writes each edge; the graph a commit makes keeps one table built from the input runs, with the two side arrays beside them, and it had no accessor for five of those lists at all. The pass builds one node read in all five kinds, compares the two readings node for node in the runtime refs the commit gives the draft's nodes, and prints the five sets of that node and the number of nodes the two sides disagree about: disagree=0 is the assertion, and the five counts are what a reading that named another set would have to get right as well."
+desc = "The users of a node in the four kinds a pass asks about -- a value port, a context port, a place on a `sync` block's chain, and an order edge leaving it. A draft keeps one list per kind as a pass writes each edge; the graph a commit makes keeps one table built from the input runs, with the two side arrays beside them, and it had no accessor for those lists at all. The pass builds one node read in all four kinds, compares the two readings node for node in the runtime refs the commit gives the draft's nodes, and prints the four sets of that node and the number of nodes the two sides disagree about: disagree=0 is the assertion, and the four counts are what a reading that named another set would have to get right as well."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edge_users"]
-expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 ctrl=1 sync=1 order=1", "disagree=0"]
+expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=2 order=2", "disagree=0"]
 
 [[tests]]
 name = "an_edit_that_writes_only_an_edge_reaches_the_graph"

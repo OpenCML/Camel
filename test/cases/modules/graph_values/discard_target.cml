@@ -3,7 +3,7 @@
  * rewrite that would drop the `+ 1` and returns the program it was given, so the run computes 18
  * and the running program, as `main` names it, still has the `+ 1` (design principles 9.1).
  */
-import { Graph, Node, constant, inputs, name, nodes, op, op_name, graphs_of } from graph
+import { Graph, Node, constant, inputs, name, nodes, op, op_name, graphs } from graph
 import { ends_with } from str
 
 func target(x: int) => int {
@@ -44,12 +44,27 @@ func isTarget(g: Graph) => bool spelling {
     return name(g)->ends_with<'target'>
 }
 
-func targetIn::<F>(p: F) => Graph {
-    let found = graphs_of(p)->filter<isTarget>
+func targetIn(d: Graph) => Graph {
+    let found = graphs(d)->filter<isTarget>
     return found[0]
+}
+
+/// The `+ 1` nodes of the target graph a function value reaches, read in a block.
+func onesOfTarget::<F>(p: F) => int spelling {
+    return view d = p { addOnes(targetIn(d)) }
+}
+
+/// The `+ 1` nodes of the graph of the function value itself.
+func onesOf::<F>(p: F) => int {
+    return view d = p { addOnes(d) }
+}
+
+/// The name of the graph of the function value.
+func nameOf::<F>(p: F) => string spelling {
+    return view d = p { name(d) }
 }
 
 func main() spelling sync {
     println(`running: ${target(5)}`)
-    println(`current: ${addOnes(targetIn(main))}`)
+    println(`current: ${onesOfTarget(main)}`)
 }

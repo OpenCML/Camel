@@ -100,7 +100,6 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
         for (auto part :
              {draft_.normInputsOf(at),
               draft_.withInputsOf(at),
-              draft_.ctrlInputsOf(at),
               draft_.syncInputsOf(at)}) {
             for (gc_node_ref_t in : part) {
                 work.push_back(in);

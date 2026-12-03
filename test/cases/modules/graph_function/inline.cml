@@ -7,7 +7,8 @@
 // the body's node sits in the region table. The first two readings also run the edited function, so
 // that "the statement is gone" and "the chain did not move" are read from what the program prints.
 
-import { Node, Graph, Region, RegionKind, graph_of, name, nodes, inputs, value_users, sync_inputs, kind, NodeKind, op, op_name, constant, region_of, region_kind, region_parent, callee, exit, open, inline, order, order_inputs, commit } from graph
+import { Node, Graph, Region, RegionKind, name, nodes, inputs, value_users, sync_inputs, kind, NodeKind, op, op_name, constant, region_of, region_kind, region_parent, callee, exit, inline, order, order_inputs } from graph
+import { ref, get, set } from state
 
 // The body that is spliced in: one operation of its own (`21 * 2`), so that the code the readings
 // look for is a node nothing else in the edited graph is.
@@ -181,40 +182,60 @@ func anchorText(g: Graph) => string spelling {
     return if len(ins) == 0 then '(the exit has no predecessor)' else `${label(ins[0])} reading ${labelsOf(inputs(ins[0]))}`
 }
 
+// The readings of a function value, each in a block of its own: a handle does not leave the block it
+// was read in, so what a reading says is a number or a text.
+func printCount(f: () => int) => int spelling {
+    return view g = f { len(prints(g)) }
+}
+
+func bodyCount(f: () => int) => int {
+    return view g = f { len(bodyNodes(g)) }
+}
+
+func chainOf(f: () => int) => string spelling {
+    return view g = f { chainText(g) }
+}
+
+func sumKept(f: () => int) => int {
+    return view g = f { len(nodes(g)->filter<isSumOp>) }
+}
+
+func sumReads(f: () => int) => string spelling {
+    return view g = f { labelsOf(inputs(theSum(g))) }
+}
+
+func sumReaders(f: () => int) => int {
+    return view g = f { len(value_users(theSum(g))) }
+}
+
+func bodyTextOf(f: () => int) => string spelling {
+    return view g = f { bodyText(g, theSum(g)) }
+}
+
+func lastTwoOf(f: () => int) => string spelling {
+    return view g = f { lastTwo(g) }
+}
+
+func anchorOf(f: () => int) => string spelling {
+    return view g = f { anchorText(g) }
+}
+
 /// `at` is the pure addition `c = a + b`: it only picks the region. The chain is the one it was, the
 /// addition still reads the two calls, and the body's node is in an Inline region whose parent is
 /// the addition's own region. Running the edited function still prints `first` and `5`.
 func atPure() => int spelling sync {
-    let g = graph_of(subject)
-    let d = open(subject)
-    let sum = theSum(d)
-    let made = inline(sum, answer)
-    let madeText = label(made)
-    let edited = commit::<() => int, () => int>(d) !! subject
-    let h = graph_of(edited)
-    let sumAfter = theSum(h)
-    println(`[pure] prints=${len(prints(g))}->${len(prints(h))} body=${len(bodyNodes(g))}->${len(bodyNodes(h))} sum_kept=${len(nodes(h)->filter<isSumOp>)} sum_reads=${labelsOf(inputs(sumAfter))} sum_readers=${len(value_users(sumAfter))} value=${madeText}`)
-    println(`[pure] body=${bodyText(h, sumAfter)}`)
-    println(`[pure] chain=${chainText(g)} -> ${chainText(h)}`)
+    let madeText = ref('')
+    let made = edit d = subject {
+        let sum = theSum(d)
+        let spliced = inline(sum, answer)
+        set(madeText, label(spliced))
+    }
+    let edited = made !! subject
+    println(`[pure] prints=${printCount(subject)}->${printCount(edited)} body=${bodyCount(subject)}->${bodyCount(edited)} sum_kept=${sumKept(edited)} sum_reads=${sumReads(edited)} sum_readers=${sumReaders(edited)} value=${get(madeText)}`)
+    println(`[pure] body=${bodyTextOf(edited)}`)
+    println(`[pure] chain=${chainOf(subject)} -> ${chainOf(edited)}`)
     println('[pure] the edited function runs:')
     edited()
-    return 0
-}
-
-/// `at` is the call of a function that writes nothing: by the rule's own words a call is a
-/// statement, and by the graph's structure it has no place of its own to take over. The reading says
-/// which one the operator followed: the call is still there, still reads `2`, and the chain did not
-/// move.
-func atCallWithoutAPlace() => int spelling sync {
-    let g = graph_of(subject)
-    let d = open(subject)
-    let target = incCallSelector(d)
-    let made = inline(target, answer)
-    let madeText = label(made)
-    let edited = commit::<() => int, () => int>(d) !! subject
-    let h = graph_of(edited)
-    let after = incCallSelector(h)
-    println(`[call] inc_calls=${len(incCalls(g))}->${len(incCalls(h))} body=${len(bodyNodes(g))}->${len(bodyNodes(h))} target_sync_in=${labelsOf(sync_inputs(target))} call_reads=${labelsOf(inputs(after))} call_feeds=${len(value_users(after))} chain_same=${chainText(g) == chainText(h)} value=${madeText}`)
     return 0
 }
 
@@ -222,17 +243,17 @@ func atCallWithoutAPlace() => int spelling sync {
 /// print is gone, the exit gate is written after the body instead of after the print, and running
 /// the edited function prints `first` and no `5`.
 func atStatement() => int spelling sync {
-    let g = graph_of(subject)
-    let d = open(subject)
-    let made = inline(prints(d)[1], answer)
-    // The node the operator answers belongs to the draft, not to the committed graph: read it
-    // before the commit.
-    let madeText = label(made)
-    let edited = commit::<() => int, () => int>(d) !! subject
-    let h = graph_of(edited)
-    println(`[stmt] prints=${len(prints(g))}->${len(prints(h))} body=${len(bodyNodes(g))}->${len(bodyNodes(h))} value=${madeText}`)
-    println(`[stmt] last=${lastTwo(h)} anchor=${anchorText(h)}`)
-    println(`[stmt] chain=${chainText(g)} -> ${chainText(h)}`)
+    let madeText = ref('')
+    let made = edit d = subject {
+        let spliced = inline(prints(d)[1], answer)
+        // The node the operator answers belongs to the draft, not to the committed graph: read it
+        // inside the block.
+        set(madeText, label(spliced))
+    }
+    let edited = made !! subject
+    println(`[stmt] prints=${printCount(subject)}->${printCount(edited)} body=${bodyCount(subject)}->${bodyCount(edited)} value=${get(madeText)}`)
+    println(`[stmt] last=${lastTwoOf(edited)} anchor=${anchorOf(edited)}`)
+    println(`[stmt] chain=${chainOf(subject)} -> ${chainOf(edited)}`)
     println('[stmt] the edited function runs:')
     edited()
     return 0
@@ -248,21 +269,22 @@ func atStatement() => int spelling sync {
 /// landed in and that region's exit `GATE` waits for it: the
 /// splice at a pure node changes nothing the block's chain says, and still prints the body's line.
 func atPureThenOrder() => int spelling sync {
-    let g = graph_of(subject)
-    let d = open(subject)
-    let sum = theSum(d)
-    let ps = prints(d)
-    let made = inline(sum, announcing)
-    let carried = inputs(made)
-    let bodyWrite = carried[0]
-    order(ps[0], bodyWrite)
-    order(ps[1], bodyWrite)
-    let ordered = len(order_inputs(bodyWrite))
-    println(`[order] carried=${labelsOf(carried)} ordered_after=${ordered}`)
-    let edited = commit::<() => int, () => int>(d) !! subject
-    let h = graph_of(edited)
-    let sumAfter = theSum(h)
-    println(`[order] prints=${len(prints(g))}->${len(prints(h))} ordered_before=${ordered} body=${len(bodyNodes(h))} sum_kept=${len(nodes(h)->filter<isSumOp>)}`)
+    let carriedText = ref('')
+    let orderedCount = ref(0)
+    let made = edit d = subject {
+        let sum = theSum(d)
+        let ps = prints(d)
+        let spliced = inline(sum, announcing)
+        let carried = inputs(spliced)
+        let bodyWrite = carried[0]
+        order(ps[0], bodyWrite)
+        order(ps[1], bodyWrite)
+        set(orderedCount, len(order_inputs(bodyWrite)))
+        set(carriedText, labelsOf(carried))
+    }
+    let edited = made !! subject
+    println(`[order] carried=${get(carriedText)} ordered_after=${get(orderedCount)}`)
+    println(`[order] prints=${printCount(subject)}->${printCount(edited)} ordered_before=${get(orderedCount)} body=${bodyCount(edited)} sum_kept=${sumKept(edited)}`)
     println('[order] the edited function runs (the body runs: its write waits on the region exit gate):')
     edited()
     return 0

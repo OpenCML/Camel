@@ -49,14 +49,10 @@ digraph GraphIR {
         N0B -> N0D [label="0|0", type="WITH"];
         N0C -> N0D [label="0|0", type="NORM"];
         N0D -> N0E [label="0|0", type="NORM"];
-        N0D -> N0E [label="0|0", type="CTRL"];
         N0D -> N0E [label="SYNC", type="SYNC"];
-        N0E -> N0F [label="0|0", type="CTRL"];
         N0E -> N0F [label="SYNC", type="SYNC"];
         N0B -> N10 [label="0|0", type="NORM"];
-        N0F -> N10 [label="0|0", type="CTRL"];
         N0F -> N10 [label="SYNC", type="SYNC"];
-        N10 -> N11 [label="0|0", type="CTRL"];
         N0F -> N11 [label="ORDER", type="ORDER"];
         N10 -> N11 [label="SYNC", type="SYNC"];
         N11 -> N12 [label="0|0", type="NORM"];
@@ -65,14 +61,11 @@ digraph GraphIR {
         N10 -> N14 [label="0|1", type="WITH"];
         N12 -> N14 [label="0|2", type="WITH"];
         N13 -> N14 [label="0|0", type="NORM"];
-        N11 -> N14 [label="0|0", type="CTRL"];
         N11 -> N14 [label="SYNC", type="SYNC"];
         N14 -> N15 [label="0|0", type="NORM"];
-        N14 -> N15 [label="0|0", type="CTRL"];
         N0E -> N15 [label="ORDER", type="ORDER"];
         N14 -> N15 [label="SYNC", type="SYNC"];
         N15 -> N16 [label="0|0", type="NORM"];
-        N15 -> N16 [label="0|0", type="CTRL"];
         N15 -> N16 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];

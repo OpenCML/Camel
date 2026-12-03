@@ -3,7 +3,7 @@
 // so the body takes its place; the argument written here is a constant of its type, and the reading
 // is what the edited function prints -- the body's own `println` with the value the argument bound.
 
-import { Node, Graph, nodes, open, inline, commit, exit, sync_inputs } from graph
+import { Node, Graph, nodes, inline, exit, sync_inputs } from graph
 
 func subject() => float sync {
     println('start')
@@ -21,10 +21,11 @@ func exitNode(g: Graph) => Node spelling {
 }
 
 func main() spelling sync {
-    let d = open(subject)
-    let at = sync_inputs(exitNode(d))[0]
-    let made = inline(at, logBody, 1.5)
-    let edited = commit::<() => float, () => float>(d) !! subject
+    let made = edit d = subject {
+        let at = sync_inputs(exitNode(d))[0]
+        let placed = inline(at, logBody, 1.5)
+    }
+    let edited = made !! subject
     println('edited runs:')
     edited()
 }

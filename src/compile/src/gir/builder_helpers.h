@@ -845,8 +845,8 @@ inline bool chainLinkSaysSomething(node_handle_t from, node_handle_t to) {
     return linkCheek(from, to) && camel::runtime::isChainStatement(*nodeDraftOf(to), nodeIdOf(to));
 }
 
-/// Whether a control edge that stands in for the data edge a pair is still owed says anything: the
-/// same relation the chain sites ask, under the name those sites write it under
+/// Whether a wait that stands in for the data edge a pair is still owed says anything: the same
+/// relation the chain sites ask, under the name those sites write it under
 /// (docs/design/effects/plan.cn.md 5.5). A statement of a `sync` block asks
 /// `chainLinkSaysSomething` instead: on the chain the edge also carries "used", so the one shape
 /// where the target would otherwise have no place of its own keeps it
@@ -894,33 +894,25 @@ inline bool isFailCall(node_handle_t node) {
     return operIdOf(node) == camel::core::constructedOperators().fail;
 }
 
-/// The chain link itself. No control edge: this is the pair as the model wants it, for a caller
-/// whose edge is not written for a consumer that still reads the old kind.
+/// The chain link itself.
 inline void writeSyncLink(node_handle_t from, node_handle_t to) {
     linkNodes(LinkType::Sync, from, to);
 }
 
-/// One link of a `sync` block's chain: a statement follows the one written before it by a sync
-/// edge, which carries "used" as well as the order (docs/design/effects/edges.cn.md 1). The link is
-/// decided by that sync edge -- what a `sync` block wrote is read back from `syncPredsOf` -- and
-/// the control edge the kind names the same pair with is written beside it only for a consumer that
-/// still reads that kind; nothing is judged by it. Both are written as one pair so that no consumer
-/// of the chain reads less than it did; the inline splice writes them the same way
-/// (src/runtime/draft.cpp, `setSyncInputs`).
-///
-/// The caller has already decided the edge says something: this is the raw pair, and a chain that
-/// reaches a node the graph hands on asks it even when that node reads the tail (there the wait
-/// *is* the only thing that reaches the node). The one place a control edge is written on the
-/// builder's side: a caller that needs the kind beside a sync edge calls this instead of
-/// `linkNodes`, so what the kind means while it is being retired (docs/design/effects/edges.cn.md
-/// 1: a graph's edges are data, sync and order) is decided here rather than at fourteen call sites.
-inline void writeControlLink(node_handle_t from, node_handle_t to) {
-    linkNodes(LinkType::Ctrl, from, to);
+/// A wait that only orders (docs/design/effects/edges.cn.md 1): `to` runs after `from` when both
+/// run, and neither runs because of it. A read of a `var` is ordered after the write that
+/// preceded it, and a node of a branch is ordered after the branch's own code, with this.
+inline void writeOrderLink(node_handle_t from, node_handle_t to) {
+    linkNodes(LinkType::Order, from, to);
 }
 
+/// One link of a `sync` block's chain: a statement follows the one written before it by a sync
+/// edge, which carries "used" as well as the order (docs/design/effects/edges.cn.md 1). The
+/// caller has already decided the edge says something: this is the raw pair, and a chain that
+/// reaches a node the graph hands on asks it even when that node reads the tail (there the wait
+/// *is* the only thing that reaches the node).
 inline void writeSyncStatement(node_handle_t from, node_handle_t to) {
     writeSyncLink(from, to);
-    writeControlLink(from, to);
 }
 
 /// A link of the chain between two statements of a `sync` block, written only if it says something
@@ -1090,7 +1082,7 @@ inline camel::source::SemanticBundle makeGirSemanticBundle(
 
 inline void registerGraphOrigin(
     const context_ptr_t &context, const compile_graph_ptr_t &graph, const GCT::node_ptr_t &gct,
-    const std::string &label                             = "gir.graph",
+    std::uint32_t unitIndex, const std::string &label = "gir.graph",
     std::vector<camel::source::SemanticPart> extraParts  = {},
     std::vector<camel::source::origin_id_t> mergedInputs = {}, bool synthetic = false,
     const std::string &syntheticReason   = "",
@@ -1111,16 +1103,27 @@ inline void registerGraphOrigin(
         primarySpan);
     if (origin != camel::source::kInvalidOriginId) {
         sourceContext->debugMap().registerGraphOrigin(graph->graphId(), origin);
-        sourceContext->registerGirGraphSemantic(
-            graph->graphId(),
-            makeGirSemanticBundle(
-                origin,
-                context,
-                gct,
-                std::move(extraParts),
-                std::move(mergedInputs),
-                synthetic,
-                syntheticReason));
+        // Also under the name a compile per unit can use: the unit's index and the graph's id
+        // in that unit. Both tables are filled until the loader republishes one from the other.
+        sourceContext->debugMap().registerUnitGraphOrigin(
+            unitIndex,
+            static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId())),
+            origin);
+        auto bundle = makeGirSemanticBundle(
+            origin,
+            context,
+            gct,
+            std::move(extraParts),
+            std::move(mergedInputs),
+            synthetic,
+            syntheticReason);
+        // The same bundle under the unit's name, beside the program-id one, until the loader
+        // republishes: see registerUnitGraphOrigin above for the same two-table step.
+        sourceContext->registerUnitGirGraphSemantic(
+            unitIndex,
+            static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId())),
+            bundle);
+        sourceContext->registerGirGraphSemantic(graph->graphId(), std::move(bundle));
     }
 }
 
@@ -1182,7 +1185,8 @@ inline void registerCallExpressionOrigin(
 
 inline void bindGraphScopedFuncNodeDebug(
     const camel::source::source_context_ptr_t &sourceContext,
-    camel::source::origin_id_t graphOrigin, const compile_graph_ptr_t &graph, node_handle_t node) {
+    camel::source::origin_id_t graphOrigin, std::uint32_t unitIndex,
+    const compile_graph_ptr_t &graph, node_handle_t node) {
     camel::source::SourceContext *sc = sourceContext.get();
     if (!sc || graphOrigin == camel::source::kInvalidOriginId || node == nullptr) {
         return;
@@ -1190,7 +1194,15 @@ inline void bindGraphScopedFuncNodeDebug(
     if (nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)) == 0) {
         nodeDraftOf(node)->setNodeOrigin(nodeIdOf(node), graphOrigin);
     }
-    if (const auto *graphSemantic = sc->girGraphSemantic(graph->graphId())) {
+    const auto local = static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
+    const auto *graphSemantic = sc->unitGirGraphSemantic(unitIndex, local);
+    if (graphSemantic == nullptr) {
+        // No bundle under the unit's name (a graph built outside the walk): ask the program-id
+        // table, which every registration also fills until the loader republishes one from the
+        // other.
+        graphSemantic = sc->girGraphSemantic(graph->graphId());
+    }
+    if (graphSemantic != nullptr) {
         sc->bindGirNodeDraftDebug(draftDebugKey(node), graphOrigin, *graphSemantic);
     } else {
         camel::source::SemanticBundle bundle;

@@ -86,8 +86,8 @@ one block of the graph space each): the node records, the source positions, the
 permissions and attributes (when some node has any), the input table of those
 nodes and their payload words. NodeId `ref` is node `ref & 255` of chunk
 `ref >> 8`; `GCGraph` holds the directory of chunks. Offsets inside a record
-(`inBegin`, `withBegin`, `ctrlBegin`, `payload`) are offsets in the arrays of the
-node's own chunk; node references everywhere are NodeIds of the graph. A chunk
+(`inBegin`, `payload`) are offsets in the arrays of the node's own chunk, and the
+three group offsets (`withOff`, `syncOff`, `orderOff`) are 16-bit offsets from `inBegin`; node references everywhere are NodeIds of the graph. A chunk
 counts the graph versions that hold it (`shares`), so a version can share the
 chunks it did not change; the last one that lets go frees it
 (`GCGraphManager::freeGraph`).
@@ -125,12 +125,14 @@ the last node closes the last run. Before step 3 every edge was stored twice
 struct GCNode {               // 28 bytes
     GCNodeKind kind;
     uint8_t flags;            // constant / macro / static-hold (a module's top-level value)
-    uint16_t reserved;
+    uint16_t tangentArgs;
     gc_slot_idx_t dataIndex;  // frame slot (> 0) or static slot (< 0) of the value
     TypeId typeId;            // type of the value (camel/core/type/intern.h); 0: none
     gc_off_t inBegin;         // first Norm input in the input table
-    gc_off_t withBegin;       // first With input
-    gc_off_t ctrlBegin;       // first Ctrl input (ends at the next record's inBegin)
+    uint16_t withOff;         // first With input, from inBegin
+    uint16_t syncOff;         // first Sync input, from inBegin
+    uint16_t orderOff;        // first Order input (ends at the next record's inBegin)
+    uint16_t reserved_;       // keeps the record free of padding (chunks compare it bytewise)
     gc_off_t payload;         // word offset of the payload, kNoPayload when none
 
     Type *dataType() const;   // the type, through the type table
@@ -164,15 +166,17 @@ The frozen graph does not store the reverse direction. `GCGraph::uses()` builds
 the index of every node's users (per group, in node order, each user once) the
 first time it is asked for, keeps it for the graph's lifetime and frees it with
 the graph; it is thread-safe. `normOutputsOf`, `withOutputsOf` and
-`ctrlOutputsOf` read it, so their results are those the encoder stored before.
+`syncUsersOf` and `orderUsersOf` read it, so their results are those the encoder stored before.
 
 ```cpp
 std::span<const gc_node_ref_t> normInputsOf(gc_node_ref_t ref) const;   // inline, O(1)
 std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const;
-std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t ref) const;
+std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const;   // sorted by node number
+std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const;  // sorted by node number
 std::span<const gc_node_ref_t> normOutputsOf(gc_node_ref_t ref) const;  // through uses()
 std::span<const gc_node_ref_t> withOutputsOf(gc_node_ref_t ref) const;
-std::span<const gc_node_ref_t> ctrlOutputsOf(gc_node_ref_t ref) const;
+std::span<const gc_node_ref_t> syncUsersOf(gc_node_ref_t ref) const;
+std::span<const gc_node_ref_t> orderUsersOf(gc_node_ref_t ref) const;
 ```
 
 ## 10. Node Traversal API

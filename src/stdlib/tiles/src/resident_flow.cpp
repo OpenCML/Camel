@@ -14,6 +14,7 @@
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/transforms/node_operator.h"
 #include "tiles/device.h"
 #include "tiles/internal/adam_decomposition.h"
@@ -187,16 +188,20 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
     const auto traits = core::OperatorTable::instance().find(oper);
     if (!traits || !traits->callsGraphs || traits->readsGraphs)
         return {};
-    const auto &uses  = graph.uses();
+    const auto &view  = graph.view();
+    using camel::graph::EdgeKind;
+    using camel::graph::PortGroup;
     const bool normal = observation.role == rt::PortRole::Normal;
-    const auto direct = normal ? uses.norm(closure) : uses.with(closure);
-    const auto other  = normal ? uses.with(closure) : uses.norm(closure);
+    const auto direct = view.users(closure, normal ? PortGroup::Normal : PortGroup::Context);
+    const auto other  = view.users(closure, normal ? PortGroup::Context : PortGroup::Normal);
     if (direct.size() != 1 || direct.front() != reader || !other.empty() ||
-        !uses.ctrl(closure).empty() || !uses.sync(closure).empty() || !uses.order(closure).empty())
+        !view.successors(closure, EdgeKind::Sync).empty() ||
+        !view.successors(closure, EdgeKind::Order).empty())
         return {};
 
     auto bind = rt::bindOf(graph, closure);
-    if (!bind || !graph.waitInputsOf(closure).empty() || !graph.orderPredsOf(closure).empty())
+    if (!bind || !view.predecessors(closure, EdgeKind::Sync).empty() ||
+        !view.predecessors(closure, EdgeKind::Order).empty())
         return {};
     const auto *callee = program_.graph(bind->target);
     const auto &functions = at({&graph, closure}).functions;

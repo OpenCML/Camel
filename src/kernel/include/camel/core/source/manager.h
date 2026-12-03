@@ -202,12 +202,21 @@ class DebugMap {
     void registerNodeOrigin(const std::string &nodeId, origin_id_t origin);
     void registerPcOrigin(size_t pc, origin_id_t origin);
     origin_id_t graphOrigin(camel::runtime::GraphId graph) const;
+    /// The same question asked of a compile: a unit numbers its own graphs (handoff section 6, step
+    /// 2), so before a program gives a graph an id, the graph is named by the unit's index and its
+    /// id in that unit -- a name that does not depend on what the other units are or the order they
+    /// are loaded in. The program-id table above is what a loaded program asks; both exist until
+    /// the loader republishes one from the other, which is what makes this a step and not a
+    /// rewrite.
+    void registerUnitGraphOrigin(std::uint32_t unitIndex, std::uint32_t local, origin_id_t origin);
+    origin_id_t unitGraphOrigin(std::uint32_t unitIndex, std::uint32_t local) const;
     origin_id_t entryOrigin() const { return entryOrigin_; }
     origin_id_t nodeOrigin(const std::string &nodeId) const;
     origin_id_t pcOrigin(size_t pc) const;
 
   private:
     std::unordered_map<camel::runtime::GraphId, origin_id_t> graphOrigins_; // GraphId -> origin
+    std::unordered_map<std::uint64_t, origin_id_t> unitGraphOrigins_; // (unit index, local id)
     origin_id_t entryOrigin_ = kInvalidOriginId;
     std::unordered_map<std::string, origin_id_t> nodeOrigins_;       // node entity id -> origin
     std::unordered_map<size_t, origin_id_t> pcOrigins_;              // bytecode pc -> origin
@@ -292,10 +301,16 @@ class SourceContext {
     void registerAstSemantic(origin_id_t origin, SemanticBundle bundle);
     void registerGctSemantic(origin_id_t origin, SemanticBundle bundle);
     void registerGirGraphSemantic(camel::runtime::GraphId graph, SemanticBundle bundle);
+    /// The same bundle under the name a compile per unit can use: the unit's index in the program's
+    /// unit order and the graph's id in that unit. See `DebugMap::registerUnitGraphOrigin` for why
+    /// both names exist until the loader republishes one from the other.
+    void registerUnitGirGraphSemantic(
+        std::uint32_t unitIndex, std::uint32_t local, SemanticBundle bundle);
 
     const SemanticBundle *astSemantic(origin_id_t origin) const;
     const SemanticBundle *gctSemantic(origin_id_t origin) const;
     const SemanticBundle *girGraphSemantic(camel::runtime::GraphId graph) const;
+    const SemanticBundle *unitGirGraphSemantic(std::uint32_t unitIndex, std::uint32_t local) const;
     /// GIR node semantics: draft-time uses draft-node keys, while sealed entities use the stable
     /// entity ID side (`gnode:...`).
     const SemanticBundle *girNodeSemantic(const std::string &entityId) const;
@@ -331,6 +346,8 @@ class SourceContext {
     OriginSemanticMap gctSemantic_; // GCT lowering semantic source side table.
     std::unordered_map<camel::runtime::GraphId, SemanticBundle>
         girGraphs_; // GIR graph-level semantic source side table.
+    std::unordered_map<std::uint64_t, SemanticBundle>
+        unitGirGraphs_; // GIR graph-level semantic, keyed (unit index, the unit's own id)
     EntitySemanticMap
         girNodes_; // GIR node-level semantic source side table (stable ID after sealing).
     /// GIR node semantics indexed by origin, matching the draft-node-key mapping to avoid

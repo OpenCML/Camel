@@ -3,7 +3,7 @@
 // `edge` exactly the threshold, so both are hot; `idle` ran 5 and is left as written, and `unlisted`
 // is not in the profile at all, which reads as cold. The case prints the nodes of each function
 // before and after, and the value of each, which does not change.
-import { Node, nodes, graph_of } from graph
+import { Node, nodes } from graph
 import { Profile, executed, is_hot, optimize_hot, read_profile, empty } from hot
 
 func busy(x: int) => int {
@@ -31,7 +31,7 @@ func unlisted(x: int) => int {
 }
 
 func size_of(f: (x: int) => int) => int {
-    return len(nodes(graph_of(f)))
+    return view d = f { len(nodes(d)) }
 }
 
 func main() spelling sync {

@@ -1,0 +1,8 @@
+// A unit that calls into another unit. The reference crosses the unit boundary, so a load that
+// renumbers one unit and not the other resolves it to the wrong unit's graph or to nothing at all:
+// this is what makes the numbering question a question about the program and not about one unit.
+import { b_value } from order_b
+
+export func a_plus_b() => int {
+    return b_value() + 1
+}

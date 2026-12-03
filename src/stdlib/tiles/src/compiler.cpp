@@ -28,6 +28,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/tensor/attrs.h"
 #include "src/stdlib/tensor/kernels/normalization.h"
 #include "src/stdlib/tensor/ops/registry.h"
@@ -1168,7 +1169,8 @@ class Compiler {
         const auto *node = g->node(id);
         try {
             checkAttributeFates(*g, id);
-            for (auto dep : g->waitInputsOf(id))
+            // Sync waits keep their predecessors live, including an unused effect in a sync body.
+            for (auto dep : g->view().predecessors(id, camel::graph::EdgeKind::Wait))
                 eval(f, dep);
             Value out;
             const auto ins = g->normInputsOf(id);

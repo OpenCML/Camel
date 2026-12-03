@@ -1,3 +1,4 @@
+import '../test/tools/git-env.mjs';
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 

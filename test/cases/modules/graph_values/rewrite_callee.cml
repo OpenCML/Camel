@@ -9,7 +9,7 @@
  * has one. A chain (`chain` -> `mid` -> `deep`) is the same reading one call deeper, where the
  * rewritten function is not the graph that changed.
  */
-import { Graph, Node, constant, graphs_of, inputs, name, nodes, op, op_name } from graph
+import { Graph, Node, constant, graphs, inputs, name, nodes, op, op_name } from graph
 import { Rule, rewrite } from rewrite
 import { ends_with } from str
 
@@ -65,18 +65,23 @@ func named(label: string, g: Graph) => bool spelling {
 }
 
 /// The graph of the function `label` that `p` reaches.
-func graphNamed::<F>(p: F, label: string) => Graph spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func graphNamed(d: Graph, label: string) => Graph spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         named(label, g)
     }>
     return found[0]
 }
 
+/// The `+ 1` nodes of the graph of the function `label` that `p` reaches, read in a block.
+func onesOfNamed::<F>(p: F, label: string) => int spelling {
+    return view d = p { addOnes(graphNamed(d, label)) }
+}
+
 func main() spelling sync {
     let rules: Rule[] = [drop_one]
     let q = user->rewrite<rules> !! user
-    println(`one: ${addOnes(graphNamed(q, 'target'))} ${q(5)}`)
+    println(`one: ${onesOfNamed(q, 'target')} ${q(5)}`)
     let r = chain->rewrite<rules> !! chain
-    println(`two: ${addOnes(graphNamed(r, 'deep'))} ${r(5)}`)
-    println(`given: ${addOnes(graphNamed(user, 'target'))} ${user(5)}`)
+    println(`two: ${onesOfNamed(r, 'deep')} ${r(5)}`)
+    println(`given: ${onesOfNamed(user, 'target')} ${user(5)}`)
 }

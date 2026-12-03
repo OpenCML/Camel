@@ -6,7 +6,7 @@
  * Only the semantic layer enumerates the kinds of an edge.
  *
  * The target architecture (section 7, "守护") states the
- * invariant and names its mechanical check: `orderPredsOf`, `syncPredsOf` and the queries of the
+ * invariant and names its mechanical check: `orderInputsOf`, `syncInputsOf` and the queries of the
  * same kind are allowed only in the semantic layer's files. This script is that check, in
  * report-only mode.
  *
@@ -27,13 +27,13 @@
  *
  * A use of the symbol outside that home is a crossing, reported once per use (`path:line:
  * symbol`). The declaring file is found by scanning every source file for a declaration-shaped
- * line -- `bool isPure(OperId id) const;`, `std::span<const GCGraphOrderEdge>
- * orderPredsOf(gc_node_ref_t ref) const {` -- so a symbol that moves is followed by this check with
+ * line -- `bool isPure(OperId id) const;`, `std::span<const gc_node_ref_t>
+ * orderInputsOf(gc_node_ref_t ref) const {` -- so a symbol that moves is followed by this check with
  * no edit here (see `declaresSymbol`). When a named symbol has no declaring file at all, the symbol
  * no longer exists under that name and this script refuses (exit 2) instead of passing over
  * nothing.
  *
- * For `orderPredsOf` and `syncPredsOf` that home is `src/kernel/include/camel/runtime/`,
+ * For `orderInputsOf` and `syncInputsOf` that home is `src/kernel/include/camel/runtime/`,
  * `src/kernel/include/camel/runtime/graph.h` and `src/kernel/runtime/graph.cpp`. That is why `src/kernel/runtime/draft.cpp`
  * -- a draft copying a frozen graph's order and sync edges -- is a crossing: the header is where
  * the vocabulary is declared and the class's own implementation is where it is defined, and a
@@ -53,6 +53,19 @@
  *     of them are the edge's kind and which are an ordinary user/predecessor query:
  *     `ctrlInputsOf`, `ctrlOutputsOf`, `ctrlEdgesOf`, `orderUsersOf`, `syncUsersOf`, `orderEdges`,
  *     `syncEdges`, `hasWaitEdge`, `isSyncStatement`.
+ *
+ * --- the number ----------------------------------------------------------
+ * The baseline was re-measured once, after a rename, and it is the first full measure of this
+ * invariant and not a loosening of it. It used to count `orderPredsOf` and `syncPredsOf` only (67).
+ * Those two were renamed to `orderInputsOf` and `syncInputsOf` when an order edge and a sync edge
+ * became groups of a node's input run, and the readers of `orderEdges()` and `syncEdges()` -- the
+ * same kind of query, which this check did not name -- moved onto the two names. The count is by
+ * name over every receiver, the graph draft's included: the draft enumerating the kinds of an edge
+ * is the same violation as any other reader doing it. From here the number only goes down.
+ * Raised once from 207 to 215: the S3 hand-over code of generic.cpp, rewrite.cpp and screen.cpp
+ * reads a node's sync inputs to move waits across a removed node (the chain-gate predicate itself
+ * is one kernel function over the view now, graph/chain_place.h); those reads go when the
+ * hand-over goes through one `closeChainOver`, and the number goes back down.
  *
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-edge-kind-layer.mjs                the list, in report-only mode (exit 0)
@@ -81,10 +94,10 @@ const SCANNED = scanDirs(PARTS, ROOT) // every part: the list is scripts/lib/sou
 const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
 
 /**
- * The named symbols. `orderPredsOf` and `syncPredsOf` are the two section 7 writes down; a symbol
+ * The named symbols. `orderInputsOf` and `syncInputsOf` are the two section 7 writes down; a symbol
  * added here is a symbol whose declaring header becomes home (see the file comment).
  */
-const SYMBOLS = ['orderPredsOf', 'syncPredsOf']
+const SYMBOLS = ['orderInputsOf', 'syncInputsOf']
 
 /** Replaces comments and string/character literals with spaces, so offsets and lines survive. */
 function stripCommentsAndStrings(text) {
@@ -127,10 +140,10 @@ function stripCommentsAndStrings(text) {
  * Whether `line` is the declaration or the definition of `symbol`, rather than a use of it.
  *
  * The shapes C++ writes here are `bool isPure(OperId id) const;` and
- * `std::span<const GCGraphOrderEdge> orderPredsOf(gc_node_ref_t ref) const {`: a prefix that is a
+ * `std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const {`: a prefix that is a
  * type (so no `=`, no `(`, no `;`, no braces), the name, one parenthesised parameter list, an
  * optional `const`/`noexcept`, and the line ends at `;` or `{`. A call never matches, because a
- * call either has a qualifier (`graph.syncPredsOf(ref)`, `graph->syncPredsOf(ref)`) or continues
+ * call either has a qualifier (`graph.syncInputsOf(ref)`, `graph->syncInputsOf(ref)`) or continues
  * past the `)` (`.empty()`, `)`, `,`). The two qualifier shapes are excluded explicitly: their
  * prefix ends with `.` or `->`, which a type prefix never does.
  */

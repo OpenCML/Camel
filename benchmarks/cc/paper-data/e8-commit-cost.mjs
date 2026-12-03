@@ -144,7 +144,10 @@ for (const size of args.sizeList) {
     }
 }
 
-const header = 'size,tier,status,reps,a_median_ns,b_median_ns,cost_ns,wall_s,load_pct'
+// The two spans the program times: `commit_ns` is the block that edits one node and closes (the
+// commit), `no_edit_ns` is the block that reads the same nodes and edits none of them. The
+// difference, `commit_cost_ns`, is the commit.
+const header = 'size,tier,status,reps,commit_ns,no_edit_ns,commit_cost_ns,wall_s,load_pct'
 const csv = [header, ...rows.map((r) => [r.size, r.tier, r.status, r.reps, r.a_ns, r.b_ns, r.cost_ns, r.wall_s, r.load_pct].join(','))].join('\n')
 if (args.out) {
     fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true })

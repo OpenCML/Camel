@@ -8,6 +8,7 @@
 // bare remote with a reader clone, because the fetch is half of the behaviour: a clone whose
 // `origin/integration` is behind must still read the tables that were pushed after it.
 
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

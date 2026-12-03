@@ -48,11 +48,9 @@ digraph GraphIR {
         N0C -> O01 [label="0", type="EXIT"];
         N0D -> N09 [label="0|0", type="NORM"];
         N11 -> N0B [label="0|0", type="NORM"];
-        N09 -> N0B [label="0|0", type="CTRL"];
         N09 -> N0B [label="ORDER", type="ORDER"];
         N09 -> N0B [label="SYNC", type="SYNC"];
         N0B -> N0C [label="0|0", type="NORM"];
-        N0B -> N0C [label="0|0", type="CTRL"];
         N0B -> N0C [label="SYNC", type="SYNC"];
         N0A -> N0F [label="0|0", type="NORM"];
         N0E -> N0F [label="0|1", type="NORM"];

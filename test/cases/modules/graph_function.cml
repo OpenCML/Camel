@@ -1,4 +1,4 @@
-import { Node, Graph, nodes, inputs, op, op_name, constant, open, commit, replace, graph_of, name } from graph
+import { Node, Graph, nodes, inputs, op, op_name, constant, replace, name } from graph
 
 func target(x: int) => int {
     return (x + 0) * 3
@@ -24,17 +24,18 @@ func isAddZero(n: Node) => bool spelling {
 }
 
 func adds(f: (x: int) => int) => int {
-    return len(nodes(graph_of(f))->filter<isAddZero>)
+    return view d = f { len(nodes(d)->filter<isAddZero>) }
 }
 
 func main() spelling sync {
-    println(name(graph_of(target)))
+    println(view d = target { name(d) })
     println(adds(target))
-    let d = open(target)
-    nodes(d)->filter<isAddZero>->foreach<func (n: Node) {
-        replace(n, inputs(n)[0])
-    }>
-    let g = commit::<(x: int) => int, (x: int) => int>(d) !! target
+    let made = edit d = target {
+        nodes(d)->filter<isAddZero>->foreach<func (n: Node) {
+            replace(n, inputs(n)[0])
+        }>
+    }
+    let g = made !! target
     println(adds(g))
     println(g(5))
     println(target(5))
