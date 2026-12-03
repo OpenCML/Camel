@@ -224,4 +224,5 @@ known_fail = ["nvm", "fvm"]
 known_fail_owner = "dev-editblocks (the inner `grad` expanded at macro time)"
 known_fail_reason = "The inner `grad(f)<x>()` is called inside the differentiated `df`, and `grad`'s weight is a `with` parameter of a function value, so the lift refuses: `jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter`. The closure rule in the cut is in place (a call through a closure the lift made is cut as a call of its code with the captures as parameters); this entry goes green when the macro expansion makes the inner `grad` a static graph of `df` instead of a call of a function value."
 known_fail_msg = "cannot differentiate through a call that hands a value with a tangent to a `with` parameter"
+known_fail_ends_when = { prints = "48.0" }
 timeout_ms = 30000
