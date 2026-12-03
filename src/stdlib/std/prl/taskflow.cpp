@@ -1455,6 +1455,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
 
     // Granularity (see graphIsHeavy in the header): which items are worth a task. Arm scopes
     // have larger indices than the scope of their branch, so they are decided first.
+    //
+    // The split budget is the number of divide-and-conquer calls this plan may split off as tasks:
+    // two per worker, the same multiple the hand-off already spends on calls in flight
+    // (handoff.cpp, `call.openCalls > 2 * workers`). It bounds *tasks in flight*, not the depth of
+    // a recursion: the plan is built once per graph, so the count is static and spent in scope
+    // order, and a plan that runs out of it falls back to the judgement that was there before
+    // (kind, selfCallSplit, graphIsHeavy) with nothing added -- a leaf is never split to fill the
+    // budget up.
+    size_t splitBudget = 2 * std::max<size_t>(1, executor_.num_workers());
     std::vector<std::vector<uint8_t>> worthTask(plan.scopes.size());
     std::vector<uint8_t> scopeHasWorthyItem(plan.scopes.size(), 0);
     for (size_t s = plan.scopes.size(); s-- > 0;) {
@@ -1472,6 +1481,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 worth = requireNode(graph, item.node)->kind != GCNodeKind::Func ||
                         selfCallSplit[s][i] != 0 ||
                         graphIsHeavy(programs_.of(graph).calleeOf(*graph, item.node));
+                // A divide-and-conquer recursion is light by construction (graphIsHeavy: "a cycle
+                // of light graphs stays light"), so the judgement above never splits it, and both
+                // halves of every divide run on one thread. A call that received a piece of a
+                // value does divide the work (takesAPiece, above), and spending the budget on the
+                // first of those is what gives the halves of the first few levels to two workers.
+                if (!worth && splitBudget > 0 && takesAPiece(item.node)) {
+                    worth = true;
+                    --splitBudget;
+                }
                 break;
             case ItemKind::Branch:
                 for (int32_t armScope : plan.branches[item.branch].armScopes) {
@@ -1774,6 +1792,11 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                          "profile build (`npm run profile`), and this build is not one.\n";
         }
     }
+    // Every profile run of the pass, whatever it asked to be printed: the wait share is a reading
+    // of the run, not one of the diagnostic counters `gc_stats` turns on.
+    if constexpr (camel::profile::kProfile) {
+        reportJoinWait();
+    }
     return nullptr;
 }
 
@@ -1813,7 +1836,35 @@ void TaskflowExecSchedPass::reportThreads() {
         total.frameGive,
         total.frameListEmpty,
         total.frameListOver);
-    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
+    std::cerr << std::format(
+        "[taskflow] waits: gc_gate={} inline_runs={}\n",
+        total.gcGateWaits,
+        total.forkInlineRuns);
+}
+
+void TaskflowExecSchedPass::reportJoinWait() {
+    if constexpr (!camel::profile::kProfile) {
+        return;
+    }
+    // The wait for a handed-off activation, in the units and the shape the workstation's runner
+    // reads it in: nanoseconds over the threads (the numerator of the wait share), the worker count
+    // and the run's wall clock (its denominator), then the reporting thread's own share. The two
+    // lines are one reading, printed once per run; `joinWaitNs` is counted per thread at the wait
+    // itself, so the sum is thread time and the denominator is thread time too.
+    const camel::profile::counters::ThreadCounts total =
+        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
+    const std::uint64_t wallNs =
+        static_cast<std::uint64_t>(std::max<int64_t>(0, steadyNowNs() - threadReportStartNs_));
+    const std::uint64_t workers = static_cast<std::uint64_t>(executor_.num_workers());
+    std::cerr << std::format(
+        "[prl-join] join_wait_ns={} workers={} wall_ns={}\n",
+        total.joinWaitNs,
+        workers,
+        wallNs);
+    std::cerr << std::format(
+        "[prl-join-main] join_wait_ns={} wall_ns={}\n",
+        camel::profile::counters::thread().joinWaitNs,
+        wallNs);
 }
 
 slot_t TaskflowExecSchedPass::evalGraphTF(GCGraph *graph, Frame *frame) {
@@ -3008,7 +3059,27 @@ void TaskflowExecSchedPass::runOnExecutor(tf::Taskflow &flow) {
     } else {
         // get(), not wait(): a failure inside a task (a runtime fault in a `map` element) is
         // rethrown here instead of being dropped.
-        executor_.run(flow).get();
+        //
+        // This thread waits for the whole flow, and the part of its life that was neither this
+        // flow's work nor its own is the wait: in a profile build it is counted beside the handoff
+        // wait (`counters.h` joinWaitNs). A taskflow program has no `handoff` wait, so without this
+        // the reading was always zero there and could not say what the wait cost. The blocking
+        // form of this wait (announcing it with `mm::BlockingWaitScope` so a collector can proceed
+        // instead of giving up on this thread) is a separate change, not made here.
+        if constexpr (camel::profile::kProfile) {
+            const int64_t waitBegin = steadyNowNs();
+            try {
+                executor_.run(flow).get();
+            } catch (...) {
+                camel::profile::counters::thread().joinWaitNs +=
+                    static_cast<std::uint64_t>(steadyNowNs() - waitBegin);
+                throw;
+            }
+            camel::profile::counters::thread().joinWaitNs +=
+                static_cast<std::uint64_t>(steadyNowNs() - waitBegin);
+        } else {
+            executor_.run(flow).get();
+        }
     }
 }
 

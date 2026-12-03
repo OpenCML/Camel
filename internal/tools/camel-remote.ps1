@@ -4439,7 +4439,24 @@ if [ '$NoBuild' != 'True' ]; then
     # getCmakeLauncherFlags), and the generator may start as many jobs as the pool has tokens; a job
     # waiting for its token holds no CPU. A build that starts while plan runs hold most tokens widens
     # as soon as they are given back, and a full rebuild uses every token nobody else is using.
-    build_width="`${CAMEL_TOKENS:-24}"
+    #
+    # What the generator is told to start at a time is the width the pool hands this build now, not the
+    # pool's size: the build asks for the pool's width (`take-up-to`, which reports what it got and
+    # gives it straight back) and runs the generator at that number. On a host where the merge seat is
+    # running, a build that started at the size of the pool would fill the machine with jobs that can
+    # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
+    # machine with no token pool keeps the width this script has always used.
+    build_ask="`${CAMEL_TOKENS:-24}"
+    build_width="`$build_ask"
+    if [ -f "`$R/internal/tools/host-tokens.sh" ]; then
+        build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \
+            bash "`$R/internal/tools/host-tokens.sh" take-up-to "`$build_ask" -- true 2>/dev/null \
+            | sed -n 's/^HOST_BUILD_JOBS=//p' | tail -1)
+        case "`$build_got" in
+            ''|*[!0-9]*) echo "[camel-remote] the token pool named no width; the build runs at `$build_width" ;;
+            *) build_width="`$build_got" ;;
+        esac
+    fi
     echo "HOST_BUILD_JOBS=`$build_width"
     build_started_ns=`$(date +%s%N)
     build_idle_limit=1200
