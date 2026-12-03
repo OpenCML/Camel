@@ -51,6 +51,9 @@ its operand types, shapes, and index contract. Use `tiles::regions` to inspect t
 `TILES_CENSUS_DECOMPOSED` names an Adam operator with a device-scoped call that the pass can split.
 The count appears as `decomposed=`. The device updates ordinary moment and parameter trees with
 f32 trainable tensors or scalars. The step and opaque `OptimizerState` are handled on the host.
+Both moment trees and the optional device clock can stay on the device across optimizer calls.
+A host observation of the whole state downloads its resident arrays together and preserves the
+original moment type and authoritative step.
 The census omits the internal host operations that unpack and rebuild the state.
 
 A `#gpu` label asks for the device explicitly (design principles 13.4):

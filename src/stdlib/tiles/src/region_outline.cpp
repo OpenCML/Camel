@@ -617,7 +617,7 @@ static std::vector<runtime::gc_node_ref_t> mixedResultFields(const runtime::GCGr
     if (value == runtime::kInvalidNodeRef)
         return {};
     const auto fields = transforms::fillPayloadOf(graph, value);
-    if (!fields || blockDownloadType(graph.node(value)->dataType()))
+    if (!fields || blockResidentType(graph.node(value)->dataType()))
         return {};
     std::vector<runtime::gc_node_ref_t> result;
     for (const auto field : fields->values) {

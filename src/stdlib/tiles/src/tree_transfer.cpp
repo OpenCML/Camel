@@ -11,20 +11,28 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/tree.h"
+#include "src/stdlib/nn/state.h"
 #include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
 #include "tiles/internal/dtype_map.h"
 #include "tiles/internal/resident_block.h"
+#include <algorithm>
 #include <cstring>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 
 namespace camel::tiles {
 using namespace core::type;
 namespace td = core::rtdata;
 namespace {
+bool isOptimizerState(const Type *type) {
+    return type && isOtherType(type->code()) && type == findNativeType("nn", "OptimizerState");
+}
+
 template <typename Leaf> Type *mapPlacementLeaves(Type *type, const Leaf &mapLeaf) {
     const auto members = tree::arity(type);
     if (!members || !tree::isInternal(type))
@@ -78,6 +86,8 @@ Type *blockDownloadType(Type *type) {
     return mapPlacementLeaves(type, [](Type *leaf) -> Type * {
         if (const auto *device = asDeviceType(leaf))
             return device->hostType();
+        if (isOptimizerState(leaf))
+            return leaf;
         if (leaf &&
             (deviceArrayType(leaf) || deviceScalarDType(leaf) || leaf->code() == TypeCode::Bool))
             return leaf;
@@ -164,6 +174,9 @@ struct Leaf {
     std::shared_ptr<DeviceValue> device;
     std::unique_ptr<core::mm::RootHandle> original;
     std::optional<slot_t> scalar;
+    std::optional<size_t> alias;
+    bool statePayload = false;
+    slot_t restored{};
 };
 template <class F> slot_t walk(Type *type, slot_t value, F &leaf) {
     if (type->code() == TypeCode::Tuple) {
@@ -216,6 +229,19 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
             outputType = transferTreeType(inputType, upload);
         if (!outputType)
             throw std::runtime_error("unsupported transfer tree type");
+        const bool downloadBlocks = ordinary && !upload;
+        // Track aliases by the value object, since different views may share a device block.
+        std::unordered_map<const td::Object *, size_t> downloadedObjects;
+        const auto repeat = [&](const td::Object *object, Leaf &leaf) {
+            const auto [previous, inserted] = downloadedObjects.try_emplace(object, leaves.size());
+            if (!inserted)
+                leaf.alias = previous->second;
+            return !inserted;
+        };
+        const auto keepHost = [](Leaf &leaf, td::Object *object, Type *type) {
+            leaf.original = std::make_unique<core::mm::RootHandle>(
+                core::mm::autoSpace(), object, type, "tiles.transfer.host_value");
+        };
         auto snapshot = [&](Type *type, slot_t value) {
             Leaf out{};
             if (!upload && asDeviceType(type)) {
@@ -226,14 +252,15 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
                 if (!array)
                     throw std::runtime_error("missing transfer Array");
                 out.device = borrowResidentBlock(*array);
-                if (!out.device && ordinary && (!upload || !useCuda))
-                    out.original = std::make_unique<core::mm::RootHandle>(
-                        core::mm::autoSpace(),
-                        array,
-                        type,
-                        "tiles.transfer.host_array");
-            } else if (ordinary && !upload) {
-                out.scalar = value;
+                if (out.device && downloadBlocks && repeat(array, out))
+                    out.device.reset();
+                if (!out.device && !out.alias && ordinary && (!upload || !useCuda))
+                    keepHost(out, array, type);
+            } else if (downloadBlocks) {
+                if (isGCTraced(type->code()))
+                    keepHost(out, td::fromSlot<td::Object *>(value), type);
+                else
+                    out.scalar = value;
             }
             if (out.device) {
                 out.shape = out.device->shape;
@@ -247,7 +274,34 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
             }
             leaves.push_back(std::move(out));
         };
-        walk(inputType, value, snapshot);
+        auto snapshotValue = [&](Type *type, slot_t value) {
+            if (!downloadBlocks || !isOptimizerState(type)) {
+                snapshot(type, value);
+                return;
+            }
+            auto *state = td::fromSlot<nn::OptimizerStateObject *>(value);
+            if (!state)
+                throw std::runtime_error("missing transfer OptimizerState");
+            const auto index = leaves.size();
+            Leaf out{};
+            if (repeat(state, out)) {
+                leaves.push_back(std::move(out));
+                return;
+            }
+            keepHost(out, state, type);
+            leaves.push_back(std::move(out));
+            walk(state->treesType(), td::toSlot(state->trees()), snapshot);
+            if (auto *clock = state->clock())
+                snapshot(nn::OptimizerStateObject::clockType(), td::toSlot(clock));
+            // The nested leaves share the enclosing transfer batch, including any aliases
+            // already visited in its other fields. A fully host state can be passed through.
+            const auto needsDownload = [](const Leaf &leaf) { return leaf.device || leaf.alias; };
+            if (std::ranges::any_of(std::span(leaves).subspan(index + 1), needsDownload))
+                leaves[index].statePayload = true;
+            else
+                leaves.resize(index + 1);
+        };
+        walk(inputType, value, snapshotValue);
     }
     // The forest moves as one batch: one stream, one pinned staging region and
     // one synchronisation per direction. Each leaf keeps its own device block,
@@ -298,10 +352,23 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
     }
     core::mm::NoCollectionScope guard;
     size_t index     = 0;
-    auto materialize = [&](Type *type) -> slot_t {
+    const auto restore = [&](auto &self, Type *type) -> slot_t {
         auto &leaf = leaves.at(index++);
+        if (leaf.alias)
+            return leaves.at(*leaf.alias).restored;
+        if (leaf.statePayload) {
+            const auto *state = leaf.original->getAs<nn::OptimizerStateObject>();
+            auto read = [&](Type *part) { return self(self, part); };
+            auto *trees = td::fromSlot<::Tuple *>(rebuild(state->treesType(), read));
+            auto *clock = state->clock()
+                              ? td::fromSlot<Array *>(read(nn::OptimizerStateObject::clockType()))
+                              : nullptr;
+            auto *host = nn::OptimizerStateObject::create(
+                trees, state->treesType(), state->step(), core::mm::autoSpace(), clock);
+            return leaf.restored = td::toSlot(host);
+        }
         if (leaf.original)
-            return td::toSlot(leaf.original->getAs<Array>());
+            return leaf.restored = td::toSlot(leaf.original->get());
         if (leaf.scalar)
             return *leaf.scalar;
         if (upload) {
@@ -310,8 +377,9 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
             return wrapDevice(std::move(leaf.device));
         }
         // The readback of one leaf, in the same function a resident leaf reaches without a device.
-        return hostLeafValue(type, leaf.shape, leaf.dtype, leaf.bytes);
+        return leaf.restored = hostLeafValue(type, leaf.shape, leaf.dtype, leaf.bytes);
     };
+    auto materialize = [&](Type *type) { return restore(restore, type); };
     return rebuild(outputType, materialize);
 }
 } // namespace
