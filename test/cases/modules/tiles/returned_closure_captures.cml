@@ -1,0 +1,26 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Specialize calls of two residual closures returned by the same graph.
+import tensor
+import { download, run_preferred_resident, source } from tiles
+
+type Worker = (z: f32[...]) => f32[...]
+
+func make_closure(x: f32[...], weight: f32[...]) => (f32[...], Worker) {
+    let doubled = x + x
+    return (doubled, func (z: f32[...]) => f32[...] { return doubled + weight * z })
+}
+
+func apply_closures(x: f32[...], weight: f32[...]) => f32[...] {
+    let (doubled, first) = make_closure(x, weight)
+    let (_, second) = make_closure(weight, x)
+    return first(doubled) + second(x)
+}
+
+func main() sync {
+    let x = [1.0, 2.0, 3.0] as f32[]
+    let weight = [3.0, 5.0, 7.0] as f32[]
+    println(len(source<apply_closures>((x, weight))) > 0)
+    println(download(run_preferred_resident<apply_closures>((x, weight))))
+}

@@ -35,6 +35,16 @@ expect_stdout_contains = ["projected closure scopes passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
+name = "returned_closure_captures"
+kind = "behavior"
+case = "../../cases/modules/tiles/returned_closure_captures.cml"
+args = ["--devices", "0", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_exact = "true\n[15.0, 38.0, 71.0]\n"
+timeout_ms = 60000
+
+[[tests]]
 name = "adam_tree"
 kind = "behavior"
 tool = "python"

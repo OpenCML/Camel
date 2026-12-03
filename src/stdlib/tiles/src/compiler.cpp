@@ -1217,6 +1217,20 @@ class Compiler {
                 out = call(runtimeProgram->calleeOf(*g, id), with, norm);
                 break;
             }
+            case rt::GCNodeKind::Bind: {
+                const auto bound = rt::bindOf(*g, id);
+                auto *target = bound && runtimeProgram ? runtimeProgram->graph(bound->target)
+                                                       : nullptr;
+                if (!target || node->dataType()->code() != ty::TypeCode::Function ||
+                    bound->captures.size() != target->closureNodes().size())
+                    throw std::runtime_error("invalid closure binding");
+                out = Value{
+                    .type = node->dataType(), .function = target, .functionProgram = runtimeProgram};
+                out.fields.reserve(bound->captures.size());
+                for (auto capture : bound->captures)
+                    out.fields.push_back(eval(f, capture));
+                break;
+            }
             case rt::GCNodeKind::Call: {
                 const auto context = g->withInputsOf(id);
                 if (context.empty())
@@ -2891,6 +2905,10 @@ static Program compileInputs(
     auto out = c.call(function->graph(), {}, norm, with);
     c.program.outputs.clear();
     auto collect = [&](auto &&self, const Value &value) -> void {
+        // A closure may leave an inner call during specialization. Only the
+        // device program's final result must fit the numeric output ABI.
+        if (value.function)
+            throw UnsupportedComputation("a closure cannot be a Tiles device result");
         if (value.tensor != SIZE_MAX) {
             c.program.outputs.push_back(value.tensor);
         } else if (value.integerArrayInput) {
