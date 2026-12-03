@@ -24,18 +24,15 @@ namespace attr = camel::core::attr;
 using camel::graph::GraphView;
 using camel::graph::NodeRef;
 
-/// The graph of the function constant a node holds, or nullptr when the node is not one or holds
-/// no function: a DATA node whose static slot is a `Function` value (a named function, or the
-/// derived graph an expansion pass leaves at a grad call site). The slot is the one `constantOf`
-/// answers -- a DATA node's static index, decoded through the node's type -- so the read needs no
-/// payload byte (`graph_view.h`, the payload boundary).
-const runtime::GCGraph *functionGraphOf(const GraphView &view, NodeRef id) {
-    const std::optional<::slot_t> slot = view.constantOf(id);
-    if (!slot.has_value() || *slot == NullSlot) {
-        return nullptr;
-    }
-    auto *fn = camel::core::rtdata::fromSlot<::Function *>(*slot);
-    return fn == nullptr ? nullptr : fn->graph();
+/// The graph a static function constant names, asked of the kernel's one reader for it. A call
+/// operand that is a constant of another type -- `with_grad(loss)<1.5>` leaves the double 1.5
+/// among the call's operands -- names no graph: `constantOf` hands out the word of any constant,
+/// and the reader decodes that word through the node's type (`graph_view.h`). Reading the word
+/// here as a `Function` instead is what a pointer decoded from the bits of 1.5 costs.
+const runtime::GCGraph *staticFunctionGraphOf(
+    const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t id) {
+    const runtime::GCStaticFunctionAnswer answer = graph.staticFunctionGraphOf(id);
+    return answer.hasGraph() ? program.graph(answer.graph) : nullptr;
 }
 
 attr::AttrSetId bodyAttrs(const GraphView &view) {
@@ -123,8 +120,8 @@ void addCounts(nlohmann::json &entry, const Counts &counts) {
 
 } // namespace
 
-bool holdsStaticFunction(const GraphView &view, NodeRef node) {
-    return functionGraphOf(view, node) != nullptr;
+bool holdsStaticFunction(const runtime::GCGraph &graph, runtime::gc_node_ref_t node) {
+    return graph.staticFunctionGraphOf(node).hasGraph();
 }
 
 const runtime::GCGraph *calleeGraphOf(
@@ -143,7 +140,7 @@ const runtime::GCGraph *calleeGraphOf(
     // call through it is a call to that graph, exactly as a written call to a named function is.
     // A value that is not a constant names no one graph: the run chooses the callee.
     for (const runtime::gc_node_ref_t operand : graph.withInputsOf(id)) {
-        if (const auto *callee = functionGraphOf(graph.view(), operand)) {
+        if (const auto *callee = staticFunctionGraphOf(program, graph, operand)) {
             return callee;
         }
     }
