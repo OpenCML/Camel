@@ -1,0 +1,38 @@
+{
+  "csv": "rq2-rescale-partial.csv",
+  "kind": "prelim",
+  "marker": "prelim-not-quiet",
+  "stage": "partial: C0 and C1 only; C2 and C3 not measured",
+  "tree": "b1ac9283f8c09ff15b8d3059baa70fb608cf328b",
+  "dirty": 1,
+  "binary": "D:\\Projects\\Camel-wt\\rq2-scale\\out\\latest\\bin\\camel.exe",
+  "binary_sha256": "eb457cc9e6b55841368889dfd25cf809383bb5a56ce3a31156acb4c3fa58ca26",
+  "config": "Release, GPU backend CUDA (driver and NVRTC loaded at runtime)",
+  "cuda": "nvcc release 12.6 V12.6.85; driver 630.20",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB",
+  "machine": "KOGLER-WORKSTATION, Intel Core i7-14700K",
+  "pinning": {
+    "priority": "High",
+    "affinity_mask": "0x0FFF5555"
+  },
+  "power_plan": "high performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)",
+  "commands": [
+    "CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel benchmarks/rq2/four_stage.cml std::fvm   (C0)",
+    "CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel benchmarks/rq2/four_stage.cml std::jit   (C1)"
+  ],
+  "sizes": [
+    "small rows=256 features=16 classes=4 hidden=32",
+    "medium rows=4096 features=16 classes=4 hidden=128",
+    "midprobe rows=8192 features=24 classes=6 hidden=192",
+    "large rows=16384 features=32 classes=8 hidden=256"
+  ],
+  "strokes": 64,
+  "reps": 2,
+  "data": "benchmarks/rq2/make_data.py with --rows/--features/--classes/--hidden, seed 20261130; defaults equal the values the earlier reading used (x.npy 16512 B)",
+  "load_samples": "when,arm,size,s1,s2,s3 | before,c0,small,22.85,13.3,21.72 | after,c0,small,23.96,22.8,17.99 | before,c1,small,22.27,19.43,23.94 | after,c1,small,30.21,17.39,25.14 | before,c0,medium,27.56,24.55,23.76 | after,c0,medium,30.34,24.13,23.47 | before,c1,medium,17.58,13.2,14.68 | after,c1,medium,25.5,17.63,15.98 | before,c0,midprobe,19.79,15.07,13.19 | after,c0,midprobe,27.97,22.13,22.51 | before,c1,midprobe,18.9,17.8,26.91 | after,c1,midprobe,36.42,21.73,14.59 | before,c0,large,18.7,17,29.64 | after,c0,large,12.61,17.72,14.15 | before,c1,large,19.11,21.28,11.82 | after,c1,large,40.24,35.48,30.62",
+  "invalidated_by_spec": "READINGS-SPEC.md RQ2 item 1 asks the program to time with vjp with_grad and time::timed; these numbers were taken before that change and are kept only for the size choice",
+  "not_measured": {
+    "C2 (#gpu)": "not measured yet",
+    "C3 (ORT)": "not measured yet; a wall-clock of the whole program only, its four sections cannot be separated"
+  }
+}
