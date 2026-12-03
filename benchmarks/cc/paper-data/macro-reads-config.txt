@@ -1,0 +1,4 @@
+# feature weight
+price 0.01
+qty 2.0
+discount -10.0
