@@ -1,0 +1,25 @@
+tier = "all"
+
+# RQ1-R4, "first execution of a new version": one case, twelve fresh processes of
+# `first-execution.cml`, each running twenty rounds and printing `cold_ns` (build + compile + first
+# call), `first_ns` (compile + first call, graph built outside the timers) and `warm_ns` (the same
+# version's second call). The driver reports the median and a seeded 95% percentile bootstrap for
+# each side, and both partitions of the cold side (the first round of each fresh process, and every
+# round, since each round is the first execution of a new version).
+#
+# `-Build release` reads this tree's Release install; `-NoBuild` needs one already built at this tip.
+# The reading is not taken against a timing window: the host's load is recorded, and the numbers are
+# what the programme's own `time::timed` regions report.
+#
+# The output comes back with:
+#   -FetchFile 'pass/rq1-r4-first-execution/all/stdout.txt' -FromThisRun
+
+[[tests]]
+name = "all"
+desc = "First execution vs later executions of a version: medians and bootstrap intervals"
+kind = "behavior"
+tool = "python"
+case = "rq1-r4-first-execution.py"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 1800000
