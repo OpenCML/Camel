@@ -219,7 +219,12 @@ function resolveReadings(args) {
     }
     // Every commit the batch writes carries the batch's readings, so each one passes the push hook on
     // its own: the merges, the re-merge, the guards baseline, and the generated files.
-    batchReading = [...new Set(args.lanes.flatMap((one) => one.reading.split(/\s+/)))].filter(Boolean).join(' ')
+    // One token per record, comma separated: two lanes in one batch must not run into each other --
+    // `camel-read/a camel-read/b` read as one word when the separator is lost on the way, and a line
+    // nobody can split is a line no push stands behind.
+    batchReading = [...new Set(args.lanes.flatMap((one) => one.reading.split(/[\s,]+/)))]
+        .filter(Boolean)
+        .join(', ')
 }
 
 function parseArgs(argv) {
@@ -1426,7 +1431,7 @@ function main() {
             const lanes = merged.map((one) => one.lane.branch).join(', ')
             // The reading of each lane travels with the merge, so a re-merge over arrivals keeps the
             // line the push checks.
-            const readings = merged.map((one) => one.lane.reading).join(' ')
+            const readings = [...new Set(merged.flatMap((one) => one.lane.reading.split(/[\s,]+/)))].join(', ')
             const merge = git(
                 ['merge', '--no-ff', '--quiet', '-m', `Merge the batch built at ${tip.slice(0, 12)}: ${lanes}\n\nLane-Reading: ${readings}`, tip],
                 { allowFailure: true },

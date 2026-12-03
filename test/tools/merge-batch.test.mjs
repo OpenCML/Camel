@@ -354,7 +354,8 @@ function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
     fs.rmSync(buildLog, { force: true });
-    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=camel-read/ffffffffffffffffffffffffffffffffffffffff`]);
+    // One record per lane, and distinct: a batch of two has to say both, comma separated.
+    const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
     const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], { encoding: 'utf8' });
     return {
         status: result.status ?? -1,
@@ -489,8 +490,15 @@ check(
     git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
         git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files checked and regenerated on the merged tree' &&
         git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() ===
-            'camel-read/ffffffffffffffffffffffffffffffffffffffff',
+            `camel-read/${'1'.repeat(40)}, camel-read/${'2'.repeat(40)}`,
     git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
+);
+check(
+    'a batch of two lanes writes both records, comma separated',
+    git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip])
+        .trim()
+        .split(/,\s*/).length === 2,
+    git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]),
 );
 
 const genMixed = generatedScenario('gen-mixed', (work) => {
@@ -624,7 +632,8 @@ function guardScenario(tag, prepare) {
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
-    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=camel-read/ffffffffffffffffffffffffffffffffffffffff`]);
+    // One record per lane, and distinct: a batch of two has to say both, comma separated.
+    const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
     return {
         seat: seatDir,
         run: () => {

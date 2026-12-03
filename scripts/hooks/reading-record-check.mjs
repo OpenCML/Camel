@@ -30,9 +30,9 @@ if (!tree || !commonArg) {
 const line = String(value).trim()
 if (line === 'docs-only') process.exit(0)
 
-// A batch of several lanes carries their records on one line, one token each: every one of them has
-// to stand, and a line with no token at all names no reading.
-const tokens = line.split(/\s+/).filter(Boolean)
+// A batch of several lanes carries their records on one line, comma separated: every one of them
+// has to stand, and a line with no token at all names no reading.
+const tokens = line.split(/[\s,]+/).filter(Boolean)
 const names = tokens.map((one) => one.replace(/^camel-read\//, '').replace(/\.lane$/, ''))
 const bad = names.find((one) => !/^[0-9a-f]{7,40}$/.test(one))
 if (names.length === 0 || bad !== undefined) {
@@ -43,7 +43,9 @@ const common = path.isAbsolute(commonArg) ? commonArg : path.resolve(tree, commo
 for (const named of names) {
     const complaint = checkOne(named, common)
     if (complaint) {
-        console.log(complaint)
+        // A line of several records says which one failed and which rule it broke: the whole batch is
+        // refused, and the reader has to know where to look.
+        console.log(names.length > 1 ? `the Lane-Reading line names camel-read/${named}; ${complaint}` : complaint)
         process.exit(1)
     }
 }
