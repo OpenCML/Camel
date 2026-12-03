@@ -1,0 +1,186 @@
+{
+  "_about": "RQ2-3: every printed output of each cumulative configuration against C0, compared value for value. Re-taken at the tree the F_c2 install was built from. The five disagreements and the one cell that could not be measured are reported as they are; nothing is filled in.",
+  "reading": "RQ2-3",
+  "claim": "s4: \"floating-point outputs agree within \\mock{tolerance}.\"",
+  "spec": "internal/reports/cc-prelim/READINGS-SPEC.md: RQ2-3 agreement tolerance",
+  "program": "benchmarks/rq2/four_stage.cml",
+  "program_sha256": "8beb8dcc3af823504217e8d52cd9227d1e13b2c2dbcce2e0c62ecce0c720078a",
+  "run": {
+    "started": "2026-12-04T06:15:42+08:00",
+    "ended": "2026-12-04T06:15:46+08:00",
+    "wall_seconds": 4,
+    "camel_invocations": 21,
+    "camel_invocations_all_exit_0": true,
+    "tree": "550498a39c9f8b0cbe583200fb0fc68bc1e92c05",
+    "tree_note": "the tree the F_c2 Release install was built from; the page it is committed on descends from 0a7b6d7bb140, whose four_stage.cml blob is the same file (git rev-parse of both refs agrees), so the program measured here is the program at that base too",
+    "dirty": true,
+    "dirty_why": "the run's own untracked driver script, benchmarks/cc/paper-data/rq2-3-consistency.py; no tracked file was modified (git status --porcelain -uall on the host printed that one line)",
+    "host": "tangshan88",
+    "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+    "cpu_count": 32,
+    "python": "3.10.12",
+    "python_note": "the system /usr/bin/python3 on the host has no numpy (ModuleNotFoundError); the run used the host's own bench venv /home/zjwei/camel-eval/venv-bench/bin/python (3.10.12, numpy 2.2.6, onnxruntime 1.23.2). Nothing was installed.",
+    "data": "benchmarks/artifacts/rq2",
+    "data_note": "git-ignored build artifact, absent from the host checkout; the same seven .npy files and manifest.json that the tree's benchmarks/rq2/make_data.py generates were copied in unchanged before the run",
+    "camel": "/home/zjwei/camel-work/edges-s3s7/out/install-Release-5504/bin/camel",
+    "camel_version": "Camel v0.2.50 (Build 4ee729ab82c6_archive/bare_integration_20261128_7751_g550498a39c)",
+    "camel_binary_sha256": "99bfc0c2cd9aedf433145ffdae2f280dedd751fa8e9af5ab82d387818a11c785",
+    "camel_build": "Release, clean (lane-kinds-oper's rebuild, both installs dirty=false)"
+  },
+  "command": "python3 benchmarks/cc/paper-data/rq2-3-consistency.py --camel /home/zjwei/camel-work/edges-s3s7/out/install-Release-5504/bin/camel --out /tmp/rq23-5504",
+  "driver": {
+    "path": "benchmarks/cc/paper-data/rq2-3-consistency.py",
+    "in_tree": true,
+    "sha256": "00c1a3cb1728afdf201874b6cff3c5051bc3f7dc978b98906bcd785a04b3b04d",
+    "why_in_tree": "the previous agreement table's driver was not kept anywhere, so this reading could not be reproduced; this one is committed with the table so the next re-take is a re-run, not a rewrite",
+    "sets_the_cells": "for each configuration: the printed keys C0 prints (spans excluded) plus the two arrays the sections hand each other (logits.npy, x_std.npy), and for C3 the exported model's logits"
+  },
+  "configs": {
+    "C0": [
+      "std::fvm"
+    ],
+    "C1": [
+      "std::macro",
+      "std::fvm"
+    ],
+    "C2": [
+      "std::macro",
+      "jit::compile",
+      "std::fvm"
+    ],
+    "C3": [
+      "std::macro",
+      "tiles::compile",
+      "std::fvm"
+    ],
+    "auto": [
+      "std::macro",
+      "std::jit"
+    ]
+  },
+  "c3_note": "C3 runs the #gpu variant of the program (the `#gpu` marker on `logits`), which is what `tiles::compile` accepts; the variant is generated from the program itself, not kept in the tree",
+  "cell_count": {
+    "count": 93,
+    "how": "four configurations (C1, C2, C3, auto) each print 21 scalar/discrete keys (read 7, scalar 5, train 4, eval 5) plus two arrays (logits.npy, x_std.npy) = 23, and C3 prints one more (the ONNX logits compared against C0) = 24; 23*3 + 24 = 93.",
+    "per_config": {
+      "C1": 23,
+      "C2": 23,
+      "C3": 24,
+      "auto": 23
+    },
+    "key_set_complete": "yes: the new program printed no key the cell list does not name (extra_printed_keys is empty), and every named cell is present, so the program change from `vjp` to `autodiff` did not add or remove a cell"
+  },
+  "criterion": {
+    "reference": "C0 of the same run",
+    "floats": "max |v - c0| and max |v - c0| / max(|v|, |c0|) over every float output; agree=yes only when the two printed values are the same number (abs = 0 and rel = 0), otherwise agree=no with both extremes written down",
+    "discrete": "samples, features, labels, classes, steps, exported, lr -- compared as strings, pass/fail",
+    "arrays": "the files the sections hand each other (x_std, params, logits) -- numpy array_equal, with the two extremes",
+    "c3": "the exported ONNX model is run by ONNX Runtime and its logits are compared with C0's; the providers are recorded",
+    "timing": "keys ending in _ms/_us/_ns are spans, kept out of the cells and named in timing_excluded",
+    "failure": "a run that fails or a file that is missing is not_measured with its exit code and first line; never a zero",
+    "no_widening": "no tolerance is a parameter of this driver: the extremes are what the claim's tolerance will be copied from, not a threshold chosen to pass"
+  },
+  "timing_excluded": [
+    "train/train_ms"
+  ],
+  "timing_excluded_why": "a span is a wall clock of the loop the section measured, not a value the claim is about; this run is not a timing reading and its machine is not a timing machine",
+  "result": {
+    "agree": {
+      "yes": 87,
+      "no": 5,
+      "not_measured": 1
+    },
+    "bitwise_identical_configs": [
+      "C1",
+      "C2",
+      "auto"
+    ],
+    "disagreements": [
+      {
+        "cell": "C3/train/loss_last",
+        "c0": "0.29990962848831626",
+        "value": "0.2999096375505472",
+        "abs_diff": "9.062230965639628e-09",
+        "rel_diff": "3.0216538020097025e-08"
+      },
+      {
+        "cell": "C3/eval/loss",
+        "c0": "0.29990962848831626",
+        "value": "0.2999096375505472",
+        "abs_diff": "9.062230965639628e-09",
+        "rel_diff": "3.0216538020097025e-08"
+      },
+      {
+        "cell": "C3/eval/logits_sum",
+        "c0": "-192.71596",
+        "value": "-192.716",
+        "abs_diff": "4.0000000012696546e-05",
+        "rel_diff": "2.0755931013873547e-07",
+        "note": "the value is printed with fewer digits on C3 than on C0, so this cell's abs/rel measures the print's precision more than the arithmetic; the logits.npy row is the one to read"
+      },
+      {
+        "cell": "C3/eval/logits_mean",
+        "c0": "-0.18819918",
+        "value": "-0.18819922",
+        "abs_diff": "4.000000000670134e-08",
+        "rel_diff": "2.1254073213853566e-07"
+      },
+      {
+        "cell": "C3/arrays/logits.npy",
+        "abs_diff": "9.5367431640625e-07",
+        "rel_diff": "8.286606316687539e-05",
+        "note": "the file is compared as an array, not as printed text; 9.5367431640625e-07 is 2^-20, which is exactly two float32 ulps at the largest |logit| (6.244156, ulp 4.768372e-07), and the max relative 8.286606316687539e-05 falls on an element whose |logit| is about 0.0115"
+      }
+    ],
+    "not_measured": [
+      {
+        "cell": "C3/onnx/logits",
+        "why": "the export ran and exited 0 but wrote no model: the compiler reported `{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: .../four_stage_gpu.cml:157:22 }`. ONNX Runtime is present on the host (1.23.2), so this is a refusal to export the #gpu variant, not a missing runtime.",
+        "exit_code": 0,
+        "bisected": {
+          "older_install": "F_c, _g0cb8ef5745",
+          "older_install_result": "refused too: the ExportUnsupported line verbatim, exit 0, no .onnx file",
+          "so": "the refusal is older than the 14 commits between 0cb8ef5745 and 550498a39c; it starts somewhere between the install that did export (D:\\Temp\\rq12-install-9e62d629, _g9e62d629ed, 3890-byte model) and _g0cb8ef5745",
+          "mechanism_read": [
+            "src/stdlib/onnx/exporter.cpp:4647 -- `if (core::OperatorTable::instance().effectOf(uri) != core::sem::Effect::Pure)`: applyOper refuses any operator whose effect is not Pure; the refusal's own sentence is at 4648",
+            "src/stdlib/tiles/src/module.cpp:1048 -- tiles:download_block is declared {.pure = false}"
+          ],
+          "mechanism_note": "the exporter's verdict did not change and is not wrong; what changed is the graph that reaches it -- after tiles::compile the forward graph carries a download_block. The fix belongs in that graph, not in the exporter's impure check.",
+          "not_this_reading": "a separate read-only run by the lane that holds the two installs; it measured nothing this page reports and is recorded here as where the defect starts"
+        }
+      }
+    ],
+    "extremes": {
+      "measured_values": {
+        "max_abs": "9.5367431640625e-07",
+        "max_rel": "8.286606316687539e-05",
+        "cell": "C3/arrays/logits.npy",
+        "what": "the largest difference over the cells that are compared as data (the two arrays and the ONNX logits); 9.5367431640625e-07 is 2^-20, two float32 ulps at the largest |logit| (6.244156)"
+      },
+      "printed_values": {
+        "max_abs": "4.0000000012696546e-05",
+        "max_rel": "2.1254073213853566e-07",
+        "cell": "C3/eval/logits_sum",
+        "what": "the largest difference between two printed values. It is not an arithmetic difference: C3 prints -192.716 where C0 prints -192.71596, i.e. fewer digits, so this cell measures the print's precision. Do not quote it as the table's max_abs."
+      },
+      "everything_else": "every other cell of C1, C2 and auto is bitwise equal to C0"
+    }
+  },
+  "was_this_the_program_change": "the same driver and the same program, run on this workstation against the older local install _g9e62d629ed (Camel v0.2.50 Build 7ab4332dafaa_promotion/130_147_g9e62d629ed), reproduced 93/93 agree=yes -- including C3. So the five C3 cells did not move because the program moved from `vjp` to `autodiff`; they moved with the build under them (F_c2) on the host's tiles path.",
+  "transcription_kept": {
+    "where": "the first commit on this branch, 21c8c98d514f",
+    "tree": "616c6261e250f91c599f911ac8ba1a29ecdcb667",
+    "install": "D:\\Temp\\rq12-install-9e62d629, _g9e62d629ed",
+    "result": "93/93 agree=yes",
+    "why_kept": "it is the table this one replaces, and it is the evidence for what moved: its cells and this run's cells are identical except the six C3 cells"
+  },
+  "source_files_outside_tree": {
+    "csv_on_host": "/tmp/rq23-5504/rq2-3-consistency.csv",
+    "csv_host_sha256_crlf": "e31c048b657433ac4f7089ebcaddff109253acecb0916e742f39742454db4e0b",
+    "csv_in_tree_sha256_lf": "59e5091d46077089483d0d71b4cc1b963233487afe5840ea859657de6f1e5ac1",
+    "line_ending_note": "the run's csv writer terminates rows with \r\n; the repository stores text with eol=lf, so the tree's copy is the same 94 lines with the same values and only the line terminator differs",
+    "summary_json": "/tmp/rq23-5504/summary.json",
+    "logs": "/tmp/rq23-5504/logs, 21 files, every one with `# exit: 0`"
+  },
+  "reading_kind": "agreement (value and file comparison), not a timing reading"
+}
