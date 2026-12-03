@@ -25,11 +25,15 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BUILD_PATH_PATTERNS, IDENTITY_TOKENS, SCRUB_PATTERNS } from './anon.mjs'
+import { BUILD_PATH_PATTERNS, IDENTITY_TOKENS, LABEL_PATTERNS, SCRUB_PATTERNS } from './anon.mjs'
 
 // The generator's own table, one entry per word it replaces: a hit here is a word that should
-// have been replaced and was not.
-const BANNED = IDENTITY_TOKENS.map(({ from, to, why }) => [`${why} (${from} -> ${to})`, new RegExp(escape(from))])
+// have been replaced and was not. The label families are checked the same way, because a code
+// such as `E8-A` is replaced by a rule and not by a word.
+const BANNED = [
+    ...IDENTITY_TOKENS.map(({ from, to, why }) => [`${why} (${from} -> ${to})`, new RegExp(escape(from))]),
+    ...LABEL_PATTERNS.map(({ source, flags, why }) => [`label (${why})`, new RegExp(source, flags)]),
+]
 const PATHS = SCRUB_PATTERNS.map(({ source, flags, why }) => [`${why}`, new RegExp(source, flags)])
 
 // A second opinion on what the generator removes in the prose trees and would not rewrite in a

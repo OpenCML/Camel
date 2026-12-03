@@ -37,18 +37,41 @@ const DEFAULT_OUT_ROOT = 'D:\\Temp\\anon-out'
 const REPLACEMENTS = [
     ['.opencmlrc', '.langrc', 'config file name'],
     ['opencmlrc', 'langrc', 'config file name'],
-    ['OpenCML', 'Orgle', 'organisation'],
-    ['opencml', 'orgle', 'organisation'],
-    ['OPENCML', 'ORGLE', 'organisation'],
+    // The paper's own filter (`scrub.pl`) calls the organisation Lang as well: one name for the
+    // project and for the organisation that keeps it.
+    ['OpenCML', 'Lang', 'organisation'],
+    ['opencml', 'lang', 'organisation'],
+    ['OPENCML', 'LANG', 'organisation'],
     ['CAMEL_', 'LANG_', 'prefix'],
     ['CAMEL', 'LANG', 'project name'],
     ['Camel', 'Lang', 'project name'],
     ['camel', 'lang', 'project name'],
     ['.cml', '.lang', 'source extension'],
+    ['CML', 'LANG_SRC', 'source-tree shorthand'],
+    ['cml_', 'lang_src_', 'source-tree shorthand'],
+    ['cml', 'lang_src', 'source-tree shorthand'],
     ['OpenCmlRc', 'LangRc', 'config identifier'],
     ['openCmlRc', 'langRc', 'config identifier'],
     ['workstation', 'reference machine', 'machine wording'],
     ['Workstation', 'Reference machine', 'machine wording'],
+    ['build host', 'reference machine', 'machine wording'],
+    ['Build host', 'Reference machine', 'machine wording'],
+    ['build machine', 'reference machine', 'machine wording'],
+    ['shared build machine', 'shared machine', 'machine wording'],
+    // The paper's filter names the reader wherever the notes named the person who owns them.
+    ['owner-directed reframing', 'reframing', 'process note'],
+    ["owner's provisional rulings", 'provisional rulings', 'process note'],
+    ['owner-directed', 'directed', 'process note'],
+    ["only with the owner's approval", 'only with approval', 'process note'],
+    ['for the owner', 'for the reader', 'process note'],
+    ['CLASSIFIER-RULES.md', 'the rules document', 'internal document name'],
+    ['CLASSIFIER-RULES', 'the rules document', 'internal document name'],
+    ['decision-maker', 'maintainer', 'role name'],
+    ['coordinator', 'maintainer', 'role name'],
+    ['prelim-not-quiet', 'not_quiet_machine', 'internal label'],
+    ['preliminary_not_quiet', 'not_quiet_machine', 'internal label'],
+    ['MLSys 2027', 'venue', 'venue tag'],
+    ['paper S5.', 'the paper', 'internal section label'],
 ]
 
 // Identity, paths and hosts. Each entry is [regex, replacement, why].
@@ -60,12 +83,29 @@ const SCRUBS = [
     [/CAMEL_HOME/g, 'LANG_HOME', 'environment variable of the install'],
     [/([A-Za-z]:\\[^\s"']*?)\\Camel[-]wt\\[^\s"']*/g, '$1\\lang-src', 'workstation checkout path'],
     [/([A-Za-z]:\\[^\s"']*?)\\Camel\\[^\s"']*/g, '$1\\lang-src', 'main checkout path'],
-    [/\/home\/zjwei\/[^\s"']*/g, '/home/user/lang-src', 'build host path'],
+    [/\/home\/zjwei\/[^\s"']*/g, '/path/to/source', 'build host path'],
     [/\b[\w.-]+\.ts\.net\b/gi, 'host.example.invalid', 'tailnet host'],
-    [/github\.com\/OpenCML\/Camel/gi, 'github.com/orgle/lang', 'repository URL'],
-    [/github\.com\/[A-Za-z0-9_.-]+\/(?:Camel|camel)/g, 'github.com/orgle/lang', 'repository URL'],
+    [/github\.com\/OpenCML\/Camel/gi, 'github.com/lang/lang', 'repository URL'],
+    [/github\.com\/[A-Za-z0-9_.-]+\/(?:Camel|camel)/g, 'github.com/lang/lang', 'repository URL'],
     [/pypi\.org\/project\/camel/gi, 'pypi.org/project/lang', 'package URL'],
-    [/\bcamel-lanes\b/g, 'lang-lanes', 'container name'],
+    [/\bcamel-lanes\b/g, 'lang-containers', 'container name'],
+    [/\blang-lanes\b/g, 'lang-containers', 'container name'],
+    [/\blanes\b/g, 'roles', 'internal wording'],
+    [/\blane\b/g, 'role', 'internal wording'],
+    [/lane\//g, 'branch/', 'internal wording'],
+    [/\bdocker\b/gi, 'container', 'tool wording'],
+    [/\/work\/[^\s"'`]*/g, '/path/to/source', 'build host path'],
+    [/; new after [0-9a-f]{9}\b/g, '', 'commit marker'],
+    [/\bdesign principles \d+(?:\.\d+)*/g, 'the language design', 'internal document reference'],
+    [/\(docs\/design-principles\.cn\.md section \d+\)/g, '(the language design)', 'internal document reference'],
+    // The paper's own filter replaces the author's names where they stand.
+    [/\bstuart\b/gi, 'the authors', 'author name'],
+    [/\bkogler\b/gi, 'the authors', 'author name'],
+    [/\btangshan\b/gi, 'the authors', 'author name'],
+    [/\bf1370\b/gi, 'the authors', 'machine name'],
+    [/\bwzj\b/gi, 'user', 'machine user name'],
+    [/\bfsh-dev\b/gi, 'main-dev', 'branch name'],
+    [/\bgmail\b/gi, 'mail', 'mail provider'],
     [/Kogler7/gi, 'reference machine', 'workstation name'],
     [/88z[j]wei/g, 'build-host', 'build host alias'],
     [/Camel-Archive/gi, 'lang-archive', 'archive directory'],
@@ -87,6 +127,31 @@ const SCRUBS = [
 
 const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase']
 
+/**
+ * The paper's codes are not words: `E8-A`, `H365`, `FAULT-3`, `SUP-2`, `TILES-4` order the
+ * private backlog and mean nothing outside it. `scrub.pl` spells what each family becomes, so this
+ * table is that, and `check.mjs` imports it instead of writing the families down again.
+ */
+const LABEL_SCRUBS = [
+    // `owner` is banned as a word by the package's own check but carries no rule in the filter
+    // beyond its phrases: the noun is the person, `ownership` is a property of memory and is left
+    // alone -- spelling it something else would be a word this side invented.
+    [/\bowners\b/g, 'readers', 'process note'],
+    [/\bowner's\b/g, "reader's", 'process note'],
+    [/\bowner\b/g, 'reader', 'process note'],
+    [/\bE8P-/g, 'COMMIT-PROGRAM-', 'internal label'],
+    [/\bE8-(COST|DIFF|A|B|SIZE|PARTS|DONE)\b/g, 'COMMIT-$1', 'internal label'],
+    [/\bE([0-9]{1,2})-([A-Z][A-Z0-9-]*)\b/g, 'LABEL-$2', 'internal label'],
+    [/\be3_loc\b/g, 'count_loc', 'internal label'],
+    [/\be8_commit\b/g, 'commit_cost', 'internal label'],
+    [/\be8-(?:program-)?commit-gen\b/g, 'commit-gen', 'internal label'],
+    [/\bH([0-9]{2,3})\b/g, 'TASK-$1', 'internal label'],
+    [/\bRQ([0-9])-([A-Z]+)([0-9]+)\b/g, 'READING-$1-$3', 'internal label'],
+    [/\bFAULT-[0-9]+\b/g, 'FAULT-CODE', 'internal label'],
+    [/\bSUP-[0-9]+\b/g, 'SUPPORT-CODE', 'internal label'],
+    [/\bTILES-[0-9]+\b/g, 'TILES-CODE', 'internal label'],
+]
+
 // The paper's own evaluations. Everything else under `benchmarks/` is development
 // material for lanes that never reached the paper; the run prints what it left out so
 // the list can be corrected without editing this table twice.
@@ -100,6 +165,7 @@ const TEXT_LIMIT = 4 * 1024 * 1024
 // generator never cleaned, which is the one failure mode this tool exists to prevent.
 export const IDENTITY_TOKENS = REPLACEMENTS.map(([from, to, why]) => ({ from, to, why }))
 export const SCRUB_PATTERNS = SCRUBS.map(([re, to, why]) => ({ source: re.source, flags: re.flags, to, why }))
+export const LABEL_PATTERNS = LABEL_SCRUBS.map(([re, to, why]) => ({ source: re.source, flags: re.flags, to, why }))
 
 // Paths a compiled binary must not carry: the build tree the sources were compiled in. A source
 // file's own path reaches the binary through `__FILE__` and through debug info, so the generated
@@ -204,7 +270,32 @@ function foldAscii(text) {
 }
 
 const CODE_EXT = new Set(['.cpp', '.h', '.hpp', '.c', '.py', '.mjs', '.js', '.ts', '.ps1', '.sh', '.lang', '.cml', '.cmake', '.in', '.toml', '.yml', '.yaml'])
-const COMMENT_START = /(?:\/\/|#|--|\/\*|\*|<!--|;|%)/
+
+/**
+ * Where a comment starts, read the way the compiler reads it: a marker inside a string literal is
+ * not a comment. A diagnostic message that is Chinese in the sources lives in a string, and
+ * rewriting it would change what the program prints -- the first attempt here did exactly that,
+ * and the tree's own catalogue check caught it (`semantic.cpp` no longer matched `registry.tsv`).
+ */
+function commentStartOf(line, ext) {
+    const full = line.match(/^(\s*)(\/\/|#|--|\/\*|\*|<!--|%|;)/)
+    if (full) return full[1].length
+    let quote = null
+    for (let i = 0; i < line.length; i += 1) {
+        const c = line[i]
+        if (quote) {
+            if (c === '\\') { i += 1; continue }
+            if (c === quote) quote = null
+            continue
+        }
+        if (c === '"' || c === "'" || c === '`') { quote = c; continue }
+        const next = line[i + 1]
+        if (c === '/' && (next === '/' || next === '*')) return i
+        if (c === '#' && ['.py', '.ps1', '.sh', '.toml', '.cmake', '.in', '.yml', '.yaml'].includes(ext)) return i
+        if (c === '-' && next === '-' && ['.toml', '.lang', '.cml', '.yml', '.yaml'].includes(ext)) return i
+    }
+    return -1
+}
 
 /**
  * A comment is not a document: the submission's sources are read as code, and a Chinese sentence
@@ -212,16 +303,16 @@ const COMMENT_START = /(?:\/\/|#|--|\/\*|\*|<!--|;|%)/
  * where it was; Chinese outside a comment (a string literal, a message a test compares) is
  * reported, never rewritten -- that would change what the program does.
  */
-function stripChineseComments(text) {
+function stripChineseComments(text, ext) {
     const lines = text.split('\n')
     let stripped = 0
     let outside = 0
     const out = lines.map((line) => {
         if (!/[\u4e00-\u9fff]/.test(line)) return line
-        const m = COMMENT_START.exec(line)
-        if (!m) { outside += 1; return line }
-        const head = line.slice(0, m.index)
-        const tail = line.slice(m.index)
+        const at = commentStartOf(line, ext)
+        if (at < 0) { outside += 1; return line }
+        const head = line.slice(0, at)
+        const tail = line.slice(at)
         if (!/[\u4e00-\u9fff]/.test(tail)) { outside += 1; return line }
         stripped += 1
         // One placeholder per run of Chinese, not per character: a comment that was all Chinese
@@ -274,6 +365,13 @@ function anonymiseTree(out, commit) {
             text = text.replace(/\binternal\//g, 'notes/')
             text = text.replace(/(?:决策者|协调者|协调员|负责人|决策组)/g, '维护者')
             if (text !== beforeProse) counts.set('scrub: private path and role in the prose trees', (counts.get('scrub: private path and role in the prose trees') || 0) + 1)
+        }
+        for (const [re, to, why] of LABEL_SCRUBS) {
+            const hits = text.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))
+            if (hits) {
+                counts.set(`label: ${why}`, (counts.get(`label: ${why}`) || 0) + hits.length)
+                text = text.replace(re, to)
+            }
         }
         for (const [re, to, why] of SCRUBS) {
             const hits = text.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))
