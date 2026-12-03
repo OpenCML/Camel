@@ -871,12 +871,44 @@ release_held() {
 # holding part of it and waiting for the rest, would wait on each other until the wait runs out; here
 # the one that is not the head gives its part back, so the head always completes. A caller that can use
 # less than it asked for says so with `upto` and never waits for a full width.
+# A ticket whose owner is gone is not a wait: nobody will ever serve it, and it sits at the head of the
+# queue in place of a process that has already returned. It is what a killed run leaves behind, and it is
+# why a pool can show a lane in line that has no process left. `take` sweeps before it queues, `serve`
+# sweeps when it starts and when it goes, and the sweep is cheap: one stat per ticket.
+reap_gone() {
+    local f name pid n=0
+    [ -r /proc/self/stat ] || return 0
+    for f in "$TOKEN_DIR/queue"/t-*; do
+        [ -e "$f" ] || continue
+        name="${f##*/}"
+        pid=''
+        { read -r _ _ _ pid _ < "$f"; } 2> /dev/null || true
+        case "$pid" in
+            ''|*[!0-9]*) rm -f "$f"; n=$((n + 1)); continue ;;
+        esac
+        [ -d "/proc/$pid" ] && continue
+        rm -f "$f"; n=$((n + 1))
+    done
+    for f in "$TOKEN_DIR"/token-*.holder; do
+        [ -e "$f" ] || continue
+        pid=''
+        { read -r pid _ < "$f"; } 2> /dev/null || true
+        case "$pid" in
+            ''|*[!0-9]*) rm -f "$f"; continue ;;
+        esac
+        [ -d "/proc/$pid" ] || rm -f "$f"
+    done
+    if [ "$n" -gt 0 ] && [ "${CAMEL_TOKEN_QUIET:-0}" != 1 ]; then
+        echo "host-tokens: reaped $n ticket(s) whose holder is gone"
+    fi
+}
 acquire() {
     local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0
     now_ms; t0=$NOW_MS
     HELD_SET=' '
     ACQ_N=0
     MY_TICKET=''
+    reap_gone
     # A build run asks the pool for a width, and a build that takes the whole pool starves the next
     # build: the other lane's build then waits behind a run it cannot shorten, which has cost twenty
     # minutes of empty waiting three times in one day. So one build run holds at most BUILD_MAX tokens
@@ -1227,6 +1259,9 @@ serve_drop() {
 LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
 serve() {
     local line verb rest rc
+    # Its tickets are its own to clear: a helper that is killed leaves the tickets it was waiting on,
+    # and the next 	ake must not queue behind them.
+    trap 'reap_gone' EXIT
     prepare
     BUSY_SET=' '
     SERVING=1
@@ -2317,6 +2352,45 @@ self_test() {
         echo "ok    on a pool of six the defaults follow it: a run takes four, a build two, the seat's share is three"
     else
         echo "FAIL  the defaults on a pool of six: a run took '$scalew' (needs 4), a build '$buildw' (needs 2), share '$sharew' (needs 3)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # 31. a killed holder does not keep the queue: its tokens come back when its processes are gone, and
+    # the ticket it left behind is swept instead of being served in its name. Without the sweep the next
+    # take reads a ticket whose owner no longer exists and waits for a process that will never call back.
+    saved_dir="$TOKEN_DIR"; saved_env_dir="${CAMEL_TOKEN_DIR:-}"
+    TOKEN_DIR="$(mktemp -d)/pool"; export CAMEL_TOKEN_DIR="$TOKEN_DIR"
+    POOL_SIZE=3; export CAMEL_TOKENS=3
+    CAMEL_TOKEN_FUNNEL_RESERVE=0; export CAMEL_TOKEN_FUNNEL_RESERVE
+    st_pool 3
+    victim=$(mktemp)
+    CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 2 -- sleep 300 > "$victim" 2>&1 &
+    vpid=$!
+    i=0
+    while [ "$i" -lt 300 ]; do
+        case "$(cat "$victim" 2>/dev/null)" in *HOST_BUILD_JOBS=*) break ;; esac
+        sleep 0.1; i=$((i + 1))
+    done
+    before=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$victim" 2> /dev/null)
+    pkill -P "$vpid" -9 2> /dev/null || true
+    kill -9 "$vpid" 2> /dev/null || true
+    wait "$vpid" 2> /dev/null || true
+    sleep 0.5
+    said=$(CAMEL_TOKEN_CLASS=test bash "$0" take-up-to 1 -- true 2>&1)
+    after=$(printf '%s' "$said" | sed -n 's/^HOST_BUILD_JOBS=//p')
+    reapline=$(printf '%s' "$said" | sed -n 's/.*\(reaped [0-9][0-9]* ticket(s) whose holder is gone\).*/\1/p' | head -1)
+    heldnow=$(show | sed -n 's/^free=.*held=\([0-9][0-9]*\).*/\1/p')
+    rm -f "$victim"
+    TOKEN_DIR="$saved_dir"; CAMEL_TOKEN_DIR="$saved_env_dir"; export CAMEL_TOKEN_DIR
+    POOL_SIZE=3; export CAMEL_TOKENS=3
+    FUNNEL_RESERVE=0; export CAMEL_TOKEN_FUNNEL_RESERVE=0
+    FUNNEL_SHARE_ENV=$((POOL_SIZE - 1)); export CAMEL_TOKEN_FUNNEL_SHARE="$FUNNEL_SHARE_ENV"
+    BUILD_MAX=$POOL_SIZE; export CAMEL_TOKEN_BUILD_MAX="$BUILD_MAX"
+    st_pool 3
+    if [ "$before" = 2 ] && [ "$after" = 1 ] && [ "${heldnow:-9}" -le 1 ]; then
+        echo "ok    a killed holder gives its tokens back and its ticket is swept: ${reapline:-no sweep line} (held $heldnow after)"
+    else
+        echo "FAIL  a killed holder: it held '$before' (needs 2), the next take got '$after' (needs 1), said '${reapline:-nothing}', held after '$heldnow' (needs <= 1)"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
 
