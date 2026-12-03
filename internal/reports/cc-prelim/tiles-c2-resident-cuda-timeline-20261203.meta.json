@@ -287,5 +287,112 @@
     "event_create_and_record_count_each": 213,
     "h2d_bytes": 27570296,
     "d2h_bytes": 26731688
+  },
+  "residual_attribution": {
+    "h2d_count_bytes_ns": {
+      "batches": [
+        32,
+        5030400,
+        438142
+      ],
+      "argument_table": [
+        96,
+        11776,
+        118396
+      ],
+      "logits_forward": [
+        4,
+        407080,
+        37120
+      ],
+      "device_fault_clear": [
+        32,
+        512,
+        37634
+      ],
+      "pullback_retain_w2": [
+        1,
+        5120,
+        1632
+      ],
+      "pullback_retain_w1": [
+        1,
+        401408,
+        32736
+      ],
+      "adam_retain_model": [
+        4,
+        407080,
+        37823
+      ],
+      "adam_update": [
+        8,
+        814160,
+        75134
+      ],
+      "adam_clock_scalar": [
+        1,
+        8,
+        1280
+      ]
+    },
+    "d2h_count_bytes_ns": {
+      "device_fault_readback": [
+        32,
+        512,
+        48831
+      ],
+      "scalar_loss_observation": [
+        16,
+        128,
+        12096
+      ],
+      "final_weights_observation": [
+        4,
+        407080,
+        34368
+      ]
+    },
+    "event_wait_count_ns": {
+      "ce_forward": [
+        16,
+        811574
+      ],
+      "ce_gradient": [
+        16,
+        400076
+      ],
+      "adam_update": [
+        1,
+        147299
+      ]
+    },
+    "gir": "D:\\Temp\\camel-adam-residency\\steady-6122c362dd.gir",
+    "gir_sha256": "38327a40e4e11d9e64113a5f2d8583a79c0bb2e6eda981b5ef60a6b2be88b040",
+    "identical_source_sha256": "5d718eeaf875a4c0f0da3f013ee43bd1e37954600676475adf7c81c088cc35cd",
+    "warmup_download_gir_nodes": [
+      "N01FE",
+      "N01FF"
+    ],
+    "timed_closure_gir_node": "N0200",
+    "timed_call_gir_node": "N01DB",
+    "timed_final_weights_download_node": "N01B8",
+    "ce_forward_region": "grad(loss)/tiles.region/6",
+    "ce_gradient_region": "grad(loss)/tiles.region/7",
+    "attribution_method": "CUDA copies and kernels grouped by CUPTI stream and launch order. Join event synchronize to its earlier CUDA driver event record by process, context and event ID. Cross-reference stage names and captured values in the lowered GIR for the identical benchmark source.",
+    "large_h2d_excess_occurs_only_in_first_measured_step": true,
+    "qualified_effect": "D2H stream-dependency changes can affect the last Adam wait only. The 32 class-label waits check the fault record before returning. Eliminating startup round-trip requires the residency analysis to follow the native timed callback without relaxing opaque-boundary checks.",
+    "first_update_after_host_closure_snapshot": {
+      "minimum_reload_bytes": 1221248,
+      "minimum_reload_includes": "four model leaves, eight Adam-moment leaves, one 8-byte optimizer-clock scalar",
+      "duplicate_model_reload_bytes": 813608,
+      "duplicate_model_dma_ns": 72191,
+      "duplicate_model_upload_stream_sync_count": 3,
+      "duplicate_model_upload_stream_sync_ns": 42605,
+      "model_ssa_port_gir_node": "N0177",
+      "first_model_use_gir_node": "N0158",
+      "subsequent_adam_use_gir_node": "N015D",
+      "applicability": "A demand-local reuse must be proved within the loop body, including dominance, alias/fault effects, and CPU fallback boundaries. The existing already-demanded CUDA upload is within logits.fwd; resident_capture does not expose it to update_model. An extra blocking retain would move the first upload out of the forward submission, so net benefit is unmeasured."
+    }
   }
 }
