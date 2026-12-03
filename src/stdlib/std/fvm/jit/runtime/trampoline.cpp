@@ -37,6 +37,7 @@ using namespace camel::core::context;
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
 #include "camel/execute/executor.h"
@@ -724,7 +725,7 @@ slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
     // Only the in-place form writes without allocating, and the node says which form it runs by the
     // operator the plan gave it (BytecodeExtra::func): the copying form is the operator's.
     static const operator_t inPlace = [&]() -> operator_t {
-        const auto found = jc->vm->context().execMgr().find(":op/set_index_in_place");
+        const auto found = jc->vm->context().execMgr().find(std::string(camel::core::uri::SetIndexInPlace));
         return found ? *found : nullptr;
     }();
     if (n.size() == 3 && inPlace != nullptr && bc.extra()->func == inPlace) {

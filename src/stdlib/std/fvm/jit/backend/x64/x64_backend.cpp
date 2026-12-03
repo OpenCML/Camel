@@ -264,7 +264,7 @@ InlineScalar inlineScalarOf(const Bytecode &bc) {
     if (bc.opcode != OpCode::OPER)
         return InlineScalar::None;
     static const auto &table = camel::core::OperatorTable::instance();
-    static const std::optional<camel::core::OperId> intToFloat = table.lookup(":op/ltod");
+    static const std::optional<camel::core::OperId> intToFloat = table.lookup(camel::core::uri::IntToFloat);
     static const std::optional<camel::core::OperId> squareRoot = table.lookup("math:sqrt_d");
     const uint64_t id = *bc.extra2();
     if (intToFloat && id == static_cast<uint64_t>(*intToFloat))
@@ -818,9 +818,9 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // The operators the node names whose element read or write has a leaf helper. The node's
     // operator is the graph's own (the plan may run another form of it: the helper asks).
     const auto &operatorTable             = camel::core::OperatorTable::instance();
-    const std::optional<camel::core::OperId> idxArrId  = operatorTable.lookup(":op/idx_arr");
-    const std::optional<camel::core::OperId> setIndexId = operatorTable.lookup(":op/set_index");
-    const std::optional<camel::core::OperId> intToFloatId = operatorTable.lookup(":op/ltod");
+    const std::optional<camel::core::OperId> idxArrId  = operatorTable.lookup(camel::core::uri::IndexArr);
+    const std::optional<camel::core::OperId> setIndexId = operatorTable.lookup(camel::core::uri::SetIndex);
+    const std::optional<camel::core::OperId> intToFloatId = operatorTable.lookup(camel::core::uri::IntToFloat);
     const std::optional<camel::core::OperId> sqrtId       = operatorTable.lookup("math:sqrt_d");
     const uint64_t helperDirectCall = reinterpret_cast<uint64_t>(&jitHelperDirectCall);
     // Whether every argument of the call is a scalar: no object travels into a frame the collector
