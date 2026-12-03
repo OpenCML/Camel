@@ -92,9 +92,9 @@ func main() => int spelling sync {
                     let d1 = if y2[1] < direct[1] then direct[1] - y2[1] else y2[1] - direct[1]
                     let d2 = if y2[2] < direct[2] then direct[2] - y2[2] else y2[2] - direct[2]
                     let d3 = if y2[3] < direct[3] then direct[3] - y2[3] else y2[3] - direct[3]
-                    'N4 direct={} {} {} {}'->format<direct[0], direct[1], direct[2], direct[3]>->println
-                    'N4 onnx={} {} {} {}'->format<y2[0], y2[1], y2[2], y2[3]>->println
-                    'N4 absdiff={} {} {} {}'->format<d0, d1, d2, d3>->println
+                    'N4 direct={},{},{},{}'->format<direct[0], direct[1], direct[2], direct[3]>->println
+                    'N4 onnx={},{},{},{}'->format<y2[0], y2[1], y2[2], y2[3]>->println
+                    'N4 absdiff={},{},{},{}'->format<d0, d1, d2, d3>->println
                     return 0
                 }
             }
