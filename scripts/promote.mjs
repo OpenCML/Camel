@@ -1954,6 +1954,43 @@ function tipRedRecord(root, tip) {
     return found
 }
 
+// The newest promotion record under a state root, whatever tip it names: a registration aimed at the
+// wrong tip has to say which tip the records do name.
+function newestPromotionRecord(root) {
+    let newest = null
+    const consider = (record) => {
+        if (!record || record.kind !== 'promotion' || !record.tip) return
+        if (!newest) {
+            newest = record
+            return
+        }
+        const mine = Number(record.promotion) || 0
+        const theirs = Number(newest.promotion) || 0
+        if (mine > theirs || (mine === theirs && String(record.measured_at || '') > String(newest.measured_at || ''))) newest = record
+    }
+    const walkDir = (dir) => {
+        let entries
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true })
+        } catch {
+            return
+        }
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) walkDir(full)
+            else if (entry.name.endsWith('.record.json')) {
+                try {
+                    consider(JSON.parse(fs.readFileSync(full, 'utf8')))
+                } catch {
+                    /* an unreadable record names no tip */
+                }
+            }
+        }
+    }
+    walkDir(root)
+    return newest
+}
+
 function noteTipReds(config, repo, flags) {
     const tipAsked = String(flags.tip || '').trim()
     if (!tipAsked) fail(2, 'note-tip-reds needs --tip <sha>')
@@ -1972,6 +2009,21 @@ function noteTipReds(config, repo, flags) {
     if (rows.length === 0) fail(2, 'note-tip-reds: no rows to register')
     const root = config.stateDir
     const found = tipRedRecord(root, tip.trim())
+    if (found.length === 0) {
+        // A registration is read against the tip that was measured: another tip's record has other reds,
+        // and excusing this batch against them would excuse reds nobody read. Both shas are printed so
+        // the caller can see which record the batch was aimed at.
+        const newest = newestPromotionRecord(root)
+        if (newest) {
+            fail(
+                2,
+                `note-tip-reds: no promotion record names the tip ${tip.trim().slice(0, 12)}; the newest one names ` +
+                    `${String(newest.tip).slice(0, 12)} -- nothing was written, because a registration counts only ` +
+                    'against the tip it was measured on',
+            )
+        }
+        fail(2, `note-tip-reds: no promotion record names the tip ${tip.trim().slice(0, 12)} under ${root}; nothing was written`)
+    }
     if (found.length !== 1) {
         fail(2, `note-tip-reds: found ${found.length} promotion record(s) naming the tip ${tip.trim().slice(0, 12)} under ${root}; it needs exactly one`)
     }
