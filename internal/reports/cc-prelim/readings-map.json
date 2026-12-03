@@ -20,7 +20,7 @@
     "files": [
       "rq1-matrix/matrix-resized-prelim-b1.csv"
     ],
-    "note": "prl cells: timed partly on the build host and bimodal under load; prl floor fix (hook-free bytecode where nothing can split) due before the freeze, then a workstation re-read"
+    "note": "void: the published prl cells predate the fixes of this evening (a1 prl_opt 34.3 s -> 0.46 s and c4 prl_opt 33.1 s -> 0.50 s after the opt specialization fix; a1 prl_plain 8.5 s -> 0.48 s); do not cite them. Re-read with the matrix runner after the prl fork-fault hang (a regression, -t 4 only) is fixed"
   },
   "RQ1-M5": {
     "status": "void",
