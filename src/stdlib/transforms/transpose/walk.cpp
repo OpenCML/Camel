@@ -278,10 +278,10 @@ bool buildTransposeMember(
     const std::vector<size_t> &capturesOf = state.calleeNeeds[{function, participates}];
     // Which of the law's two readings this signature takes: a fact about the graph, not about the
     // type (`lift.h#liftedParametersOf` says why the two shapes cannot be told apart from a type).
-    // `liftedFrom` is the record a forward transform writes on every graph it lifts, so it is the
+    // `lineage` is the record a forward transform writes on every graph it lifts, so it is the
     // one place this file asks that question; the ports, the participating places and the answer
     // all come from the single reading below.
-    const bool liftedSignature = function->liftedFrom() != rt::kInvalidGraphId;
+    const bool liftedSignature = function->lineage() != rt::kInvalidGraphId;
     FunctionType *signature    = transposeSignature(
         function->funcType(),
         participates,
@@ -1791,7 +1791,7 @@ bool buildTransposeMember(
                         answerCount                         = 0;
                         const LiftedParameters calleePlaces = transposedPlacesOf(
                             callee->funcType(),
-                            callee->liftedFrom() != rt::kInvalidGraphId);
+                            callee->lineage() != rt::kInvalidGraphId);
                         for (size_t i = 0; i < calleeParams; ++i) {
                             if (calleePlaces.answers(i)) {
                                 answerAt.push_back(i);
@@ -1902,7 +1902,7 @@ bool buildTransposeMember(
                         participates,
                         nullptr,
                         &state.calleeNeeds[{calleeToTranspose, participates}],
-                        calleeToTranspose->liftedFrom() != rt::kInvalidGraphId);
+                        calleeToTranspose->lineage() != rt::kInvalidGraphId);
                     Type *const calleeExit =
                         calleeSignature != nullptr ? calleeSignature->exitType() : nullptr;
                     if (calleeExit == nullptr) {
@@ -5575,7 +5575,7 @@ bool buildTransposeMember(
                     participates,
                     &answersOf,
                     &state.calleeNeeds[{callee, participates}],
-                    callee->liftedFrom() != rt::kInvalidGraphId);
+                    callee->lineage() != rt::kInvalidGraphId);
                 if (calleeType == nullptr || calleeType->normTypesCount() == 0) {
                     refuse(TransposeRefusalCause::CallNoTranspose);
                     os << " node=" << ref << " callee=" << callee->name() << " signature\n";
@@ -5621,7 +5621,7 @@ bool buildTransposeMember(
                 // argument list and the ports cannot be decided differently.
                 const LiftedParameters calleePlaces = transposedPlacesOf(
                     callee->funcType(),
-                    callee->liftedFrom() != rt::kInvalidGraphId);
+                    callee->lineage() != rt::kInvalidGraphId);
                 for (size_t i = 0; i < calleeParams; ++i) {
                     const bool answered =
                         participates.empty() ? calleePlaces.answers(i) : participates[i];
@@ -6152,7 +6152,7 @@ bool transposePairCall(
     std::vector<size_t> answersOf;
     // Which of the law's two readings the second half's signature takes: the graph's own fact,
     // asked once and read by both the signature above and the argument list below.
-    const bool memberLifted        = cut.backward->liftedFrom() != rt::kInvalidGraphId;
+    const bool memberLifted        = cut.backward->lineage() != rt::kInvalidGraphId;
     FunctionType *const memberType = transposeSignature(
         cut.backward->funcType(),
         {},

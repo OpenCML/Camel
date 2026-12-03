@@ -966,7 +966,7 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     draft->subGraphs_       = graph->subGraphs();
     draft->staticGraphRefs_ = graph->staticGraphRefs();
     draft->ruleGraphs_      = graph->ruleGraphs();
-    draft->liftedFromRefs_  = graph->refsWithRole(kGraphRefLiftedFrom);
+    draft->lineageRefs_  = graph->refsWithRole(kGraphRefLineage);
     draft->draftIdsBySourceRef_.assign(graph->nodeCount(), kInvalidNodeRef);
 
     std::vector<gc_node_ref_t> sourceToDraft(graph->nodeCount(), kInvalidNodeRef);
@@ -2866,12 +2866,12 @@ void GraphDraft::addRuleGraphRef(GraphId graph) {
     }
 }
 
-void GraphDraft::addLiftedFromRef(GraphId graph) {
+void GraphDraft::addLineageRef(GraphId graph) {
     ++mutations_;
     touchRefs();
     if (isValid(graph) &&
-        std::find(liftedFromRefs_.begin(), liftedFromRefs_.end(), graph) == liftedFromRefs_.end()) {
-        liftedFromRefs_.push_back(graph);
+        std::find(lineageRefs_.begin(), lineageRefs_.end(), graph) == lineageRefs_.end()) {
+        lineageRefs_.push_back(graph);
     }
 }
 
@@ -2991,7 +2991,7 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
         subGraphs_,
         staticGraphRefs_,
         ruleGraphs_,
-        liftedFromRefs_,
+        lineageRefs_,
         payloadShape,
         [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(*this, payload); },
         staticSlots_);

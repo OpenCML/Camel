@@ -601,7 +601,7 @@ GCGraph *encodeDraftGraph(
             subGraphs,
             staticGraphRefs,
             ruleGraphs,
-            draft.liftedFromRefs(),
+            draft.lineageRefs(),
             payloadShape,
             [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(draft, payload); },
             staticSlots);
@@ -651,8 +651,8 @@ size_t draftGraphBytes(
         collectDraftStaticGraphRefs(context, transaction, staticDataType).size(),
         kInvalidGraphId);
     const std::vector<GraphId> ruleGraphPlaceholders(draft.ruleGraphs().size(), kInvalidGraphId);
-    const std::vector<GraphId> liftedFromPlaceholders(
-        draft.liftedFromRefs().size(),
+    const std::vector<GraphId> lineagePlaceholders(
+        draft.lineageRefs().size(),
         kInvalidGraphId);
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
     if (staticDataType && staticSlots.size() < staticDataType->size()) {
@@ -663,7 +663,7 @@ size_t draftGraphBytes(
         subGraphPlaceholders,
         staticRefPlaceholders,
         ruleGraphPlaceholders,
-        liftedFromPlaceholders,
+        lineagePlaceholders,
         describeDraftNativePayload(draft),
         staticSlots,
         draft.frameSlotTypes());

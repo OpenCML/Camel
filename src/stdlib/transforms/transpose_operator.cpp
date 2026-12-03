@@ -577,7 +577,7 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
     // Two things can make a member take a port the promise does not write, and the sentence names
     // which one it is, because the repair is different:
     //
-    //   - the signature is a lift (`GCGraph::liftedFrom`), so the member takes its **value half**
+    //   - the signature is a lift (`GCGraph::lineage`), so the member takes its **value half**
     //     as ports before the cotangent. A type states the lift's two halves as one shape -- a
     //     lifted signature and an ordinary two-parameter cut's backward half are the same type --
     //     so no promise written from a type can say `lifted` and none can carry those ports. The
@@ -630,10 +630,10 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
                                        " promised=" + std::to_string(promisedCount) + ")";
             // What those ports are is asked of the law that says which half of a signature is a
             // value (`lift.h#liftedParametersOf`), read with the graph's own record of having been
-            // lifted (`GCGraph::liftedFrom`) rather than guessed from the type: the lift reading
+            // lifted (`GCGraph::lineage`) rather than guessed from the type: the lift reading
             // and the ordinary one are one type, so a reader that read the type would be guessing.
             const bool liftedSignature =
-                function->graph()->liftedFrom() != camel::runtime::kInvalidGraphId;
+                function->graph()->lineage() != camel::runtime::kInvalidGraphId;
             const LiftedParameters places =
                 function->graph()->funcType() != nullptr
                     ? liftedParametersOf(function->graph()->funcType(), liftedSignature)
