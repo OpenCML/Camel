@@ -5141,6 +5141,28 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith) {
+    // A function with a `var` parameter answers its result and then the final value of each such
+    // parameter, which the caller rebinds. The lifted signature is the pair of the declared result,
+    // so the lift would answer a different shape than the graph, and the type a gradient function
+    // would have to carry for the caller's variable to be rebound (a parameter pack with its `var`
+    // flags) is not written yet: it is refused here, by name.
+    if (const FunctionType *declared = function.funcType()) {
+        for (size_t i = 0; i < declared->normTypesCount(); ++i) {
+            if (declared->normIsVarAt(i)) {
+                refusal.refusedConstruct = "a `var` parameter";
+                refusal.refusedWhy       = std::format(
+                    "`{}` writes its parameter {} back to the caller, so its answer is the result "
+                          "and the parameter's final value, and a gradient function does not carry "
+                          "that variable to rebind",
+                    function.name(),
+                    i);
+                os << "REINTERP jvp function=" << name
+                   << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
+                noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
+                return fail(refusal);
+            }
+        }
+    }
     // A tail-recursive function is lifted as the loop it is: the loop form computes the same
     // function and is what the cut and the transposition know how to walk.
     if (TailLoop loopForm = tailLoopOf(state.context, state.program, function);
