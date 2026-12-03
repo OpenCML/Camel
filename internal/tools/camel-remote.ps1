@@ -4436,10 +4436,10 @@ if [ '$NoBuild' != 'True' ]; then
     # The build is bounded on progress, not on its total. On a host other work has filled, the pool
     # hands a build the width that is free, and every unit rebuilt at a width of one or two is slow,
     # not hung: a bound on the total stopped such a build halfway and left the run with no reading
-    # at all. What says a build is stuck is that it stopped finishing steps -- the generator writes
-    # a line for each one -- so the bound is the time since the last line. The outer bound only
-    # keeps a build from outliving the working day. The build runs in a session of its own so that
-    # stopping it stops every compiler under it.
+    # at all. What says a build is stuck is that the generator's step number has stopped changing --
+    # it writes one line per finished step, `[k/n]` -- so the bound is the time since the last step
+    # that finished, and a build that keeps finishing steps runs to its end whatever it takes. The
+    # build runs in a session of its own so that stopping it stops every compiler under it.
     # Where the build's time goes, so a slow build arrives with its cause: ccache writes this run's
     # own statistics log (concurrent runs share the cache, so the cache's global counters cannot say
     # what one run did), and the generator's log gains one line per step this build ran.
@@ -4471,21 +4471,58 @@ if [ '$NoBuild' != 'True' ]; then
         esac
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
-    build_started_ns=`$(date +%s%N)
-    build_idle_limit=1200
-    build_total_limit=10800
+    build_started_s=`$(date +%s)
+    # A build is ended when it stops working, and for no other reason: on a host other work has filled,
+    # every unit rebuilt at a width of one or two is slow, not hung, so a bound on the total ends a build
+    # that is still working. Working is two facts, and either one keeps the build alive: the generator
+    # writes a line per finished step (`[k/n]`), and the tree's compilers spend CPU. The step line alone
+    # is not enough -- the whole width can be inside one long compile line, printing nothing for twenty
+    # minutes while every core is busy -- so the bound is that neither has moved for twenty minutes. A
+    # build that keeps working runs to its end however long that takes.
+    build_stall_limit=1200
     build_progress=`$(mktemp)
+    # The CPU seconds of every process in the build's session, read the same way the kill names it: the
+    # build runs under `setsid`, so its session is its own and no other run's CPU is counted in.
+    build_group_cpu() {
+        ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
+    }
 # `6>&-` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
     CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
+    build_last_step=''
+    build_last_cpu=''
+    build_last_step_at=`$(date +%s)
+    build_last_step_elapsed=0
     while kill -0 "`$build_pid" 2>/dev/null; do
         sleep 15
-        build_idle=`$(( `$(date +%s) - `$(stat -c %Y "`$build_progress") ))
-        build_total=`$(( (`$(date +%s%N) - build_started_ns) / 1000000000 ))
-        if [ "`$build_idle" -ge "`$build_idle_limit" ] || [ "`$build_total" -ge "`$build_total_limit" ]; then
-            build_stopped="no step finished for `${build_idle} s, `${build_total} s in all"
+        build_now=`$(date +%s)
+        build_total=`$(( build_now - build_started_s ))
+        # The step number is read from the build's own log, not from the log's mtime: a compiler warning
+        # or a token line moves the mtime without a step finishing, and reading that as progress is how
+        # a stuck build stays alive.
+        build_step=`$(tail -c 400000 "`$build_progress" 2>/dev/null | grep -oE '\[[0-9]+/[0-9]+\]' | tail -1)
+        build_cpu=`$(build_group_cpu)
+        build_cpu_grew=''
+        if [ -n "`$build_cpu" ]; then
+            if [ -z "`$build_last_cpu" ]; then
+                build_cpu_grew='yes'
+            elif awk "BEGIN {exit !(`$build_cpu > `$build_last_cpu)}"; then
+                build_cpu_grew='yes'
+            fi
+            build_last_cpu="`$build_cpu"
+        fi
+        if { [ -n "`$build_step" ] && [ "`$build_step" != "`$build_last_step" ]; } || [ -n "`$build_cpu_grew" ]; then
+            # A finished step or a busy compiler: either way the build is working, and the twenty
+            # minutes start again from here.
+            [ -n "`$build_step" ] && build_last_step="`$build_step"
+            build_last_step_at=`$build_now
+            build_last_step_elapsed="`$build_total"
+        fi
+        build_idle=`$(( build_now - build_last_step_at ))
+        if [ "`$build_idle" -ge "`$build_stall_limit" ]; then
+            build_stopped='yes'
             kill -TERM -- "-`$build_pid" 2>/dev/null
             sleep 5
             kill -KILL -- "-`$build_pid" 2>/dev/null
@@ -4495,7 +4532,14 @@ if [ '$NoBuild' != 'True' ]; then
     wait "`$build_pid"
     code=`$?
     if [ -n "`$build_stopped" ]; then
-        echo "[camel-remote] build stopped: `$build_stopped"
+        # Two facts, and the second is the one that separates "slow" from "stuck": the total is how long
+        # the build ran, the step is where it stopped moving.
+        echo "[camel-remote] build timed out after `${build_total} s, no plan run"
+        if [ -n "`$build_last_step" ]; then
+            echo "[camel-remote] last progress `${build_last_step} at `${build_last_step_elapsed} s"
+        else
+            echo "[camel-remote] last progress: none (no step finished and the tree's CPU did not grow)"
+        fi
         code=124
     fi
     # A build that did not exit zero, OR that printed a compiler error and still exited zero, fails the
