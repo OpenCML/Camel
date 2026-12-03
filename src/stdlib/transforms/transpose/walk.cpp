@@ -6067,6 +6067,17 @@ bool buildTransposeMember(
         draft.setOutputNode(result);
         draft.setReturnNode(result, rt::GCReturnKind::Self);
     }
+    if (state.refusal.cause != TransposeRefusalCause::None) {
+        // A member that recorded a refusal did not do the whole job, and answering the graph anyway
+        // would hand back zeros where the program asked for a derivative -- the fault this walk
+        // refuses by name rather than fills in. The module-value step is the one that used to reach
+        // here silently: a cotangent landed on `Device<...>`, which holds the numbers a derivative was
+        // asked for under a meaning the language does not number, and `noteZeroContribution` records
+        // that step as the refusal it is (`lookup="no-tangent-space"`). The entry point already turns
+        // a failed member into that sentence (`transpose/entry.cpp#buildTransposeGraph`), so the
+        // member stops here instead of building zeros around the value (design principles 9.9).
+        return false;
+    }
     std::string rhs;
     for (const std::string &rule : usedRules) {
         rhs += (rhs.empty() ? "" : ",") + rule;
