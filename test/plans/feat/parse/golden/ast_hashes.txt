@@ -352,6 +352,8 @@ cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 1e820b9baed9f8da ok benchmarks/cc/paper-data/image-pipeline.cml
 1c6f837f10bf0137 ok benchmarks/cc/paper-data/mlp-e-size.cml
 a412028040665411 ok benchmarks/cc/paper-data/msort-layer-timed.cml
+55ce10083fed0ba1 ok benchmarks/cc/paper-data/n5-train-inproc.cml
+d3610e25a2fb7cd0 ok benchmarks/cc/paper-data/n5-train.cml
 9e20ce8cefc13796 ok benchmarks/cc/paper-data/rewrite-timed.cml
 fa26263eb919f791 ok benchmarks/cc/paper-data/startup-timed-main.cml
 3a26d8cfadcb9e1c ok benchmarks/cc/paper-data/train-timed.cml
