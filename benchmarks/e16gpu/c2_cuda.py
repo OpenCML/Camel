@@ -601,6 +601,9 @@ def compare(args, observe_process=None):
     measured_installation = installation(args.camel)
     env = dict(os.environ, CAMEL_HOME=str(args.camel.parents[1]))
     env['PATH'] = str(args.camel.parent) + os.pathsep + env['PATH']
+    if args.quiet_window_confirmed:
+        env.pop('CAMEL_STD_LIB', None)
+        env.pop('CAMEL_PACKAGES', None)
     env['NVIDIA_TF32_OVERRIDE'] = '0'
     args.out.parent.mkdir(parents=True, exist_ok=True)
     raw = []

@@ -2,7 +2,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-"""Record a preliminary, paired reading for the two-step 512-square HotSpot stencil."""
+"""Record a paired reading for the two-step 512-square HotSpot stencil."""
 
 import argparse
 from contextlib import nullcontext
@@ -282,27 +282,95 @@ def write_json(path, report):
     path.write_bytes((json.dumps(report, indent=2) + "\n").encode("utf-8"))
 
 
+def installation(camel):
+    install = camel.parent.parent
+    info = install / "build-info.json"
+    build = json.loads(info.read_text(encoding="utf-8-sig"))
+    tiles = install / "stdlib/tiles.cmo"
+    runtime = [install / directory / name for directory in ("libs", "lib", "bin")
+               for name in ("libcamel.dll", "libcamel.so", "libcamel.dylib")]
+    artifacts = [file_fact(path) for path in (next((p for p in runtime if p.is_file()), None), tiles)
+                 if path is not None and path.is_file()]
+    return {"camel": file_fact(camel), "build_info": build, "build_stamp": file_fact(info),
+            "runtime_libraries": artifacts}
+
+
+def check_quiet_installation(install, args):
+    build = install["build_info"]
+    fingerprint = build.get("fingerprint", {}).get("hash", "")
+    if (build.get("dirty") is not False or not build.get("config") or not fingerprint or
+            build.get("revision") != args.source_commit or len(install["runtime_libraries"]) != 2):
+        raise ValueError("quiet-window acquisition requires a clean, complete installation at source-commit")
+    if args.expect_fingerprint and not fingerprint.startswith(args.expect_fingerprint):
+        raise ValueError("installation source fingerprint differs from expect-fingerprint")
+
+
+def write_quiet_reading(out, report, source_commit, profiling):
+    work = report["separate_profile_audit"]["device_work"]
+    payload = SHAPE[0] * SHAPE[1] * np.dtype("<f4").itemsize
+    blockers = []
+    for direction, expected in (("to_device_bytes", 2 * payload), ("to_host_bytes", payload)):
+        if work.get(direction, 0) < expected:
+            blockers.append(f"fresh CUDA audit has incomplete {direction}: need at least {expected} bytes")
+    report["formal_blockers"] = blockers
+    report["status"] = "ineligible" if blockers else "quiet_window_confirmed"
+    rows = []
+    for phase in ("cold", "warm"):
+        for pair in report[f"{phase}_pairs"]:
+            for backend in pair["order"]:
+                row = pair[backend]
+                pool = row.get("pool", {})
+                rows.append({"window": phase, "pair": pair["index"], "backend": backend,
+                             "discarded": pair["discarded"], "device": row["device"], "pid": row["pid"],
+                             "steps": STEPS, "untimed_warmup_windows": row["warmup_windows"],
+                             "startup_ns": row["startup_ns"], "elapsed_ns": row["elapsed_ns"],
+                             "peak_cuda_pool_live_bytes": pool.get("peak_live_bytes"),
+                             "peak_cuda_pool_reserved_bytes": pool.get("peak_reserved_bytes"),
+                             "max_abs_error_vs_first_cpu": row["max_error_vs_first_cpu"],
+                             "result_sha256": row["result"]["sha256"]})
+    csv_path = out / "report.csv"
+    with csv_path.open("x", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    result_path = out / "report.json"
+    write_json(result_path, report)
+    meta = {key: report[key] for key in ("status", "quiet_window_confirmed", "formal_blockers", "shape",
+                                        "steps", "clock", "startup_clock", "cold_definition", "warm_definition",
+                                        "machine_before", "machine_after", "data", "source", "instrumented_source",
+                                        "runtime_environment")}
+    meta.update(source_commit=source_commit, rows=len(rows), command=sys.argv,
+                sampler=file_fact(Path(__file__).resolve()),
+                measured_installation={key: report[key] for key in ("camel", "build_info", "build_stamp",
+                                                                   "runtime_libraries")},
+                profile_installation=profiling, audited_cuda_work=work,
+                minimum_logical_cuda_payload_bytes={"to_device": 2 * payload, "to_host": payload},
+                result=file_fact(result_path), csv=file_fact(csv_path))
+    write_json(out / "report.meta.json", meta)
+
+
 def measure(args):
+    measured = installation(args.camel)
+    profiling = None
+    if args.quiet_window_confirmed:
+        profiling = installation(args.profile_camel)
+        for artifacts in (measured, profiling):
+            check_quiet_installation(artifacts, args)
     # Refuse pre-existing folders so a stale output or profile cannot pass a trial.
     args.out.mkdir(parents=True)
     program = args.out / "hotspot_window.cml"
     stage_source(args.source, program)
     inputs, data = stage_inputs(args.out, args.rodinia_inputs, args.input_provenance, SHAPE)
-    install = args.camel.parent.parent
-    build_info = install / "build-info.json"
-    build = json.loads(build_info.read_text(encoding="utf-8-sig"))
     report = {
-        "status": "preliminary_not_quiet", "shape": SHAPE, "steps": STEPS,
+        "status": "incomplete" if args.quiet_window_confirmed else "preliminary_not_quiet",
+        "quiet_window_confirmed": args.quiet_window_confirmed, "shape": SHAPE, "steps": STEPS,
         "clock": "Camel time::timed, prepared host input through host observation of output",
         "startup_clock": "launcher wall clock through ready handshake after pass pipeline and host setup",
         "cold_definition": "first stencil execution in a fresh Camel process, after pass pipeline",
         "warm_definition": "one identical untimed window per process, then measured on original input",
         "pool_scope": "process lifetime, including any untimed warmup",
         "statistics": {"method": "paired percentile bootstrap", "draws": BOOTSTRAP_DRAWS, "seed": SEED},
-        "camel": file_fact(args.camel), "build_info": build,
-        "runtime_libraries": [file_fact(path) for path in
-                              (install / "libs/libcamel.dll", install / "stdlib/tiles.cmo")
-                              if path.is_file()],
+        **measured,
         "source": file_fact(args.source), "instrumented_source": file_fact(program),
         "runtime_environment": {name: os.environ.get(name) for name in
                                 ("CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "CUDA_CACHE_DISABLE",
@@ -350,7 +418,12 @@ def measure(args):
         audit["camel"] = file_fact(args.profile_camel)
         audit["max_error_vs_first_cpu"] = compare(first_cpu, output)
         report["separate_profile_audit"] = audit
-    write_json(args.out / "report.json", report)
+    if args.quiet_window_confirmed:
+        if installation(args.camel) != measured or installation(args.profile_camel) != profiling:
+            raise ValueError("measured or profile installation changed during acquisition")
+        write_quiet_reading(args.out, report, args.source_commit, profiling)
+    else:
+        write_json(args.out / "report.json", report)
 
 
 def main():
@@ -361,12 +434,18 @@ def main():
     parser.add_argument("--device", default="0")
     parser.add_argument("--pairs", type=int, default=11, help="pairs per window before discarding its first pair")
     parser.add_argument("--profile-camel", type=Path, help="separate optional CUDA kernel/transfer audit")
+    parser.add_argument("--quiet-window-confirmed", action="store_true",
+                        help="record operator-confirmed quiet conditions and export CSV plus metadata")
+    parser.add_argument("--source-commit", help="full revision of the clean measured and audit installations")
+    parser.add_argument("--expect-fingerprint", help="expected build fingerprint or prefix")
     parser.add_argument("--rodinia-inputs", type=Path, nargs=2, metavar=("TEMP", "POWER"))
     parser.add_argument("--input-provenance", help="source and version of the provided Rodinia inputs")
     parser.add_argument("--rodinia-cuda", type=Path, help="record SHA-256 of a prebuilt Rodinia CUDA executable")
     args = parser.parse_args()
     if args.pairs < 3 or not args.device.isdecimal():
         parser.error("use at least three pairs and an explicit single CUDA ordinal")
+    if args.quiet_window_confirmed and (not args.source_commit or not args.profile_camel or args.pairs < 11):
+        parser.error("quiet-window acquisition requires --source-commit, --profile-camel and at least 11 pairs")
     if bool(args.rodinia_inputs) != bool(args.input_provenance):
         parser.error("--rodinia-inputs and --input-provenance are required together")
     for attr in ("camel", "source", "out", "profile_camel", "rodinia_cuda"):

@@ -29,6 +29,21 @@ Pass `--profile-camel` with a profiling installation to record each complete int
 
 On Windows, `c2_prelim.py` uses the same protocol and samples each launcher's process tree with psutil and WDDM dedicated-memory counters. It writes the paired samples and window statistics to a JSON report with a separate metadata file. The CSV, raw timings and profiler traces are saved under `--evidence-dir`. The memory columns describe observed process peaks across the child's lifetime. The transfer columns come from separate profiling processes in the same timed window.
 
+### Standard quiet-window acquisition
+
+From the repository root in PowerShell, use an existing clean profiling build and the saved standard MNIST data. The command records the operator's confirmation of the reserved quiet window. It retains 10 pairs per window and uses the same installation for timing and the separate counter audit. A previous acquisition on the RTX 4060 Ti took 94 seconds including audits. Set the local deadline to the end of the reserved window.
+
+```powershell
+$camel = (Resolve-Path out/latest/bin/camel.exe).Path
+$python = 'G:\DevEnvs\ml-cu130\Scripts\python.exe'
+$build = Get-Content (Join-Path (Split-Path (Split-Path $camel)) 'build-info.json') -Raw | ConvertFrom-Json
+$stamp = Get-Date -Format yyyyMMdd-HHmmss
+$deadline = (Get-Date).AddMinutes(5).ToString('yyyy-MM-ddTHH:mm:ss')
+& $python benchmarks/e16gpu/c2_prelim.py --data D:/Projects/Camel/tmp/test/c2-a7-preliminary-20261203 --camel $camel --profile-camel $camel --torch-python $python --source-commit (git rev-parse HEAD) --expect-fingerprint $build.fingerprint.hash --workload-profile standard --batch 100 --steps 16 --warmup 4 --trials 10 --device 0 --quiet-window-confirmed --stop-before $deadline --output-prefix "tmp/test/c2-quiet-$stamp" --evidence-dir "tmp/test/c2-quiet-$stamp-raw"
+```
+
+The new `.meta.json` records the installation fingerprints and artifact hashes, the CSV and report hashes, and any formal blockers. Quiet confirmation alone does not establish traffic equivalence. A byte or synchronization mismatch leaves the acquisition `ineligible` and preserves the measurements and audit reasons.
+
 ## Transfers and device evidence
 
 The driver compares the measured installation before and after the run. The report records SHA256 digests for the executable, Tiles module, runtime library and build metadata, together with the source fingerprint, revision, dirty flag and build time. A separate profiling installation gets its own record.

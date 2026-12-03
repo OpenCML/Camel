@@ -1,7 +1,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-"""Record preliminary C2 CUDA trials with workstation process and memory provenance."""
+"""Record paired C2 CUDA windows with workstation process and memory provenance."""
 
 import argparse
 import csv
@@ -222,7 +222,11 @@ def main():
     parser.add_argument('--workload-profile', choices=('small', 'standard', 'full'), default='standard')
     parser.add_argument('--device', type=int, default=0)
     parser.add_argument('--smoke', action='store_true')
+    parser.add_argument('--quiet-window-confirmed', action='store_true',
+                        help='record operator-confirmed quiet conditions and use the boundary audit status')
     args = parser.parse_args()
+    if args.quiet_window_confirmed and (args.smoke or args.trials < 10):
+        parser.error('quiet-window acquisition requires at least ten retained pairs and excludes smoke')
     prefix = args.output_prefix.resolve()
     meta_path = prefix.with_name(prefix.name + '.meta.json')
     result_path = prefix.with_name(prefix.name + '.json')
@@ -242,7 +246,12 @@ def main():
             parser.error('installation revision differs from source-commit')
         if args.expect_fingerprint and not install['source_fingerprint'].startswith(args.expect_fingerprint):
             parser.error('installation source fingerprint differs from expect-fingerprint')
-    about = dict(status='preliminary_not_quiet', source_commit=args.source_commit,
+        if args.quiet_window_confirmed and (
+                not install['revision'] or install['dirty'] is not False or
+                not install['source_fingerprint'] or not install['config']):
+            parser.error('quiet-window acquisition requires clean, fingerprinted installations')
+    about = dict(status='incomplete' if args.quiet_window_confirmed else 'preliminary_not_quiet',
+                 quiet_window_confirmed=args.quiet_window_confirmed, source_commit=args.source_commit,
                  result='incomplete', expected_fingerprint=args.expect_fingerprint,
                  measured_installation=measured, profile_installation=profiled,
                  dataset_manifest=str(args.data.resolve() / 'manifest.json'),
@@ -253,7 +262,7 @@ def main():
                              for path in args.build_log},
                  rows=None, csv=str(csv_path), raw=str(raw_path), runs=[],
                  measurement_scope={
-                     'timing': 'preliminary absolute timings with a process sampler; no speed ratio',
+                     'timing': 'absolute timings with a process sampler; no speed ratio',
                      'working_set': 'highest observed Windows kernel lifetime peak among launcher and workers',
                      'device_memory': 'sampled process-tree peak dedicated bytes across WDDM adapters; null if unavailable',
                      'traffic': 'separate profile runs with matched measurement windows; bytes and total CUDA host waits',
@@ -282,6 +291,8 @@ def main():
                      value.isoformat() if isinstance(value, datetime) else str(value)])
     if args.smoke:
         argv += ['--smoke']
+    if args.quiet_window_confirmed:
+        argv += ['--quiet-window-confirmed']
     about['command'] = argv
     about['start'] = load()
     try:
@@ -294,12 +305,15 @@ def main():
             writer.writerows(rows)
         about['rows'] = len(rows)
         about['formal_blockers'] = raw['formal_blockers']
+        if args.quiet_window_confirmed:
+            about['status'] = raw['status']
         about['windows'] = {
             kind: dict(timed_steps=entry['timed_steps'], untimed_warmup_steps=entry['untimed_warmup_steps'],
                        traffic=entry['traffic'], startup_ms=entry['startup_ms'], per_step_ms=entry['per_step_ms'])
             for kind, entry in raw['windows'].items()
         }
         result = dict(status=about['status'], source_commit=args.source_commit,
+                      quiet_window_confirmed=args.quiet_window_confirmed,
                       formal_blockers=raw['formal_blockers'], samples=rows, correctness=correctness(raw),
                       windows={kind: {k: v for k, v in entry.items() if k != 'report'}
                                for kind, entry in raw['windows'].items()})
@@ -307,6 +321,7 @@ def main():
             json.dump(result, stream, indent=2, allow_nan=False)
             stream.write('\n')
         about['result_sha256'] = hashlib.sha256(result_path.read_bytes()).hexdigest()
+        about['csv_sha256'] = hashlib.sha256(csv_path.read_bytes()).hexdigest()
         about['result'] = 'complete'
     except Exception as error:
         about['error'] = str(error)

@@ -1,5 +1,21 @@
 # HotSpot preliminary timing
 
+## Standard quiet-window acquisition
+
+From the repository root in PowerShell, use an existing clean profiling build once the operator has confirmed the reserved quiet window. The earlier 512×512 acquisition on the RTX 4060 Ti took about 18 seconds including separate audits. This command uses the same deterministic inputs and two stencil steps.
+
+```powershell
+$camel = (Resolve-Path out/latest/bin/camel.exe).Path
+$python = 'G:\DevEnvs\ml-cu130\Scripts\python.exe'
+$build = Get-Content (Join-Path (Split-Path (Split-Path $camel)) 'build-info.json') -Raw | ConvertFrom-Json
+$stamp = Get-Date -Format yyyyMMdd-HHmmss
+& $python benchmarks/rq2/hotspot/measure.py --camel $camel --profile-camel $camel --source-commit (git rev-parse HEAD) --expect-fingerprint $build.fingerprint.hash --pairs 11 --device 0 --quiet-window-confirmed --out "tmp/test/hotspot-quiet-$stamp"
+```
+
+The destination contains `report.csv`, `report.meta.json`, and the complete `report.json` with the measured pairs and separate audits. Metadata records the clean revision, executable, runtime and Tiles hashes, source and inputs, and the CUDA audit. The CPU path has no GPU traffic. The CUDA audit checks that the two input arrays and the host result account for at least their logical payload. An incomplete payload leaves the run `ineligible`.
+
+## Preliminary acquisition
+
 Run from Windows PowerShell after the C2 sampling process on the same host releases the GPU. The destination must be a new folder. Python needs NumPy and psutil. Use the same Release `camel.exe` for both measured paths.
 
 ```powershell
