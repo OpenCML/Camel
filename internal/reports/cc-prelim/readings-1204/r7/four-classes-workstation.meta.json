@@ -1,0 +1,125 @@
+{
+  "reading": "RQ1-R7, four classes taken in one run -- workstation set",
+  "document": "internal/reports/cc-prelim/readings-1204/r7/four-classes-workstation.csv",
+  "revision": "3c95c41494",
+  "revision_note": "the tip contains 80e4eeb93e (this lane's two timers) and d9f438f210 (b4)",
+  "machine": {
+    "name": "workstation",
+    "cpu": "i7-14700K, 20 cores / 28 logical",
+    "pinning": "0x0FFF5555, set after start and read back every round",
+    "priority": "High, read back every round",
+    "power_plan": "high performance (8c5e7fda-...), already active, not changed",
+    "single_reader": "camel.exe process count was 0 before every round"
+  },
+  "build": {
+    "where": "workstation, tree D:\\Projects\\Camel-wt\\cond-262 (lane tree, not the dedicated measurement-line tree)",
+    "command": "node ./scripts/profile.js",
+    "npm_install": "not needed: scripts/{profile,build,common,cmake-opts,collect-out}.js import only node builtins (child_process, crypto, fs, path, url) and sibling files; none of the five devDependencies is imported",
+    "config": "RelWithDebInfo",
+    "footprint": "0cbaabe70c56_promotion/130_552_g3c95c41494",
+    "builtAt": "2026-12-03T20:16:11Z",
+    "exit": 0,
+    "tree_state": "clean",
+    "settle": "build finished 04:16:11, measurement started 04:17:36"
+  },
+  "binary": "D:\\Projects\\Camel-wt\\cond-262\\out\\latest\\bin\\camel.exe",
+  "command": "camel benchmarks\\cc\\paper-data\\training-residual-chain.cml std::profile gc_stats=1 std::macro std::opt std::fvm --time-phases=<json>",
+  "same_run": "all four classes come from the one process; nothing is summed across runs",
+  "rounds": 7,
+  "dropped": "none",
+  "machine_reading": {
+    "load1": "not available on Windows; none is claimed",
+    "cpus_and_queue": "Processor(_Total) PercentProcessorTime and ProcessorQueueLength were recorded before each round and are the cpu_pct / queue_length columns",
+    "warning": "DO NOT read cpu_pct as load1: it is an instantaneous sample and it is not comparable with the host's load1. Round 2 read 77% and was the fastest round of the seven."
+  },
+  "classes": {
+    "whole_ms": {
+      "n": 7,
+      "median": 262.659,
+      "lo": 258.099,
+      "hi": 269.74
+    },
+    "commit_ms": {
+      "n": 7,
+      "median": 8.009,
+      "lo": 7.859,
+      "hi": 8.199
+    },
+    "first_execution_ms": {
+      "n": 7,
+      "median": 0.688,
+      "lo": 0.668,
+      "hi": 0.702
+    },
+    "in_program_passes_ms": {
+      "n": 7,
+      "median": 113.134,
+      "lo": 111.415,
+      "hi": 117.158
+    },
+    "collection_ms": {
+      "n": 7,
+      "median": 0.119,
+      "lo": 0.111,
+      "hi": 0.127
+    },
+    "detail": {
+      "profile_ms": {
+        "n": 7,
+        "median": 1.698,
+        "lo": 1.577,
+        "hi": 1.773
+      },
+      "macro_ms": {
+        "n": 7,
+        "median": 9.452,
+        "lo": 9.139,
+        "hi": 9.981
+      },
+      "defunctionalize_ms": {
+        "n": 7,
+        "median": 0.421,
+        "lo": 0.41,
+        "hi": 0.426
+      },
+      "opt_ms": {
+        "n": 7,
+        "median": 80.613,
+        "lo": 79.699,
+        "hi": 83.991
+      },
+      "fvm_ms": {
+        "n": 7,
+        "median": 20.146,
+        "lo": 20.0,
+        "hi": 22.065
+      }
+    }
+  },
+  "percentages_of_whole": {
+    "commit": 3.05,
+    "collection": 0.05,
+    "first_execution": 0.26,
+    "in_program_passes": 43.07,
+    "opt_alone": 30.69
+  },
+  "not_additive": "the four classes are NOT additive: commit and first_execution are depth=1 phases and sit inside pass[...] (commit inside pass[std::macro]/pass[std::opt], first_execution inside pass[std::fvm]); collection_ms is the spaces line's graph_sweep_ms, a whole-run total rather than a phase. So the percentages of the four classes must not be summed.",
+  "contamination_check": {
+    "claim": "the R7 rig never compares stderr, so the profile build's [camel] live-version-holders line cannot turn a reading red and cannot move a phase",
+    "per_run_hits": "exactly 1 line per run: 7 of 7 workstation, 7 of 7 host",
+    "command": "Select-String -LiteralPath 'D:\\Temp\\cc-eval\\r7\\ws-w<1..7>.log' -SimpleMatch 'live-version-holders'  # grep -c equivalent",
+    "line": "[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=41 pinned_graphs=146 provisional_programs=41 provisional_graphs=146 run_programs=0 run_graphs=0 rooted_graphs=146 marked_graphs=146 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=41",
+    "where_printed": "src/kernel/runtime/program.cpp:641 (if constexpr camel::profile::kProfile), inside settle -> the single graph-space collection, so its cost is already inside graph_sweep_ms",
+    "earlier_tip": "on 8ea5191831 and 169b04d46d the same logs had 0 hits: that reporter landed later in the tip, so an earlier statement of \"0 hits\" describes those tips only"
+  },
+  "raw": {
+    "json": "D:\\Temp\\cc-eval\\r7\\ws-w<1..7>.json",
+    "logs": "D:\\Temp\\cc-eval\\r7\\ws-w<1..7>.log",
+    "machine": "D:\\Temp\\cc-eval\\r7\\ws-rounds.csv",
+    "build_log": "D:\\Temp\\cc-eval\\r7\\ws-build-profile.log"
+  },
+  "excluded": [
+    "the plan segment of the profile build run (feat/opt -Tier fast, 16 red) is not a reading: a profile build compares stderr",
+    "check-doc-links and count-library-lines.mjs:9 reds are pre-existing and not claimed"
+  ]
+}
