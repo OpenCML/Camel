@@ -1,0 +1,134 @@
+// RQ2-2: `onnx::run` against the direct call, on the training program's own inference.
+//
+// The spec's `RQ2-2` asks for the trained network handed to ONNX Runtime inside the training
+// program, and for the two calls timed against each other, paired:
+//
+//   build   `onnx::model(forward, tx)` -- reported separately (it opens the ONNX session)
+//   direct  `time::timed(forward, tx)` where `forward` is the trained `mlp`
+//   run     `time::timed(runner, tx)` where `runner` is `tx->run<model: m>`
+//
+// The sections before the measurement are the training program's own (`benchmarks/rq2/four_stage.cml`,
+// the RQ2-1 program of the spec): read the dataset and the starting parameters, standardize the
+// features with the two scalars, train with `with_grad` and SGD. `with_grad` comes from the `vjp`
+// library, which is the import the spec's RQ2-1 fixes ("today it imports `with_grad` from
+// `autodiff`"), so the weights are trained by the library chain and not by the engine.
+//
+// Everything timed goes through `time::timed` (whole nanoseconds), never through `now()`.
+//
+//   python benchmarks/rq2/make_data.py
+//   camel benchmarks/rq2/c3_onnx_vs_direct.cml std::fvm
+//
+// One run prints one pair; the driver runs it R times and pairs the readings, so a run that faults
+// leaves its cell out instead of turning into a zero.
+
+import { with_grad } from vjp
+import { get_env } from env
+import { model, run } from onnx
+import { sgd, softmax_cross_entropy } from nn
+import { abs, load_npy, max, mean, numel, relu, sqrt, sum } from tensor
+import { timed } from time
+
+type Net = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...]
+}
+
+func data_dir() => string {
+    return get_env('CAMEL_RQ2_DATA') ?? 'benchmarks/artifacts/rq2'
+}
+
+func steps() => int {
+    return int(get_env('CAMEL_RQ2_STEPS') ?? '200')
+}
+
+with <m: Net>
+func logits(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func cross_entropy(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(logits<m>(x), int(y))
+}
+
+func net_from(dir: string) => Net sync {
+    return {
+        w1: load_npy::<f32>(dir + '/w1.npy'),
+        b1: load_npy::<f32>(dir + '/b1.npy'),
+        w2: load_npy::<f32>(dir + '/w2.npy'),
+        b2: load_npy::<f32>(dir + '/b2.npy')
+    }
+}
+
+func step(m: Net, x: f32[...], y: f32[...], lr: float) => (float, Net) {
+    let vg = with_grad(cross_entropy)<m>(x, y)
+    return (vg.0, sgd(m, vg.1, lr))
+}
+
+func train_loop(m: Net, x: f32[...], y: f32[...], lr: float, i: int, total: int) => Net {
+    return if i >= total then m else sync {
+        let r = step(m, x, y, lr)
+        return train_loop(r.1, x, y, lr, i + 1, total)
+    }
+}
+
+func main() => int spelling sync {
+    let dir = data_dir()
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+
+    // the training program's scalar section: standardize with the two scalars
+    let mu = mean<0>(x)
+    let centred = x - mu
+    let sd = sqrt(mean<0>(centred * centred))
+    let xs = centred / sd
+
+    // the training program's train section
+    let lr = float(get_env('CAMEL_RQ2_LR') ?? '0.05')
+    let total = steps()
+    let trained = train_loop(net_from(dir), xs, y, lr, 0, total)
+    let loss = cross_entropy<trained>(xs, y)
+
+    // the inference the training program ends with, and the same inference through ONNX
+    let forward = func (v: f32[...]) => f32[...] { return logits<trained>(v) }
+    let build = func (v: f32[...]) { return model(forward, v) }
+    let (built, build_ns) = timed(build, xs)
+    return match built {
+        case error e => {
+            print(`RQ22 build_failed error=${e}`)
+            return 1
+        }
+        case m => {
+            let (z, direct_ns) = timed(forward, xs)
+            let runner = func (v: f32[...]) => f32[...]! { return v->run<model: m> }
+            let (first, first_ns) = timed(runner, xs)
+            let (warm, warm_ns) = timed(runner, xs)
+            return match first {
+                case error e => {
+                    print(`RQ22 run_failed error=${e}`)
+                    return 1
+                }
+                case z1 => {
+                    return match warm {
+                        case error e => {
+                            print(`RQ22 run_failed error=${e}`)
+                            return 1
+                        }
+                        case z2 => {
+                            let d = abs(z1 - z)
+                            let maxabs = max(d)
+                            let nd = numel(z)
+                            'RQ22 build_ms={} direct_ms={} first_ms={} warm_ms={} ratio_first={} ratio_warm={}'->format<float(build_ns) / 1000000.0, float(direct_ns) / 1000000.0, float(first_ns) / 1000000.0, float(warm_ns) / 1000000.0, float(first_ns) / float(direct_ns), float(warm_ns) / float(direct_ns)>->println
+                            'RQ22 outputs={} max_abs={} logits_sum={} logits_mean={} loss={}'->format<nd, maxabs, sum(z), float(sum(z)) / float(nd), loss>->println
+                            'RQ22 agreement={}'->format<if sum(z1) == sum(z2) then 'same-digest' else 'differ'>->println
+                            return 0
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,18 @@
+# One check: whether `std::opt` still aborts on a program with `with_grad` (the spec's
+# `opt-abort-grad`). Prints each command's exit code and error text; nothing is measured.
+#
+#   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
+#       -Plan benchmarks/cc/paper-data/n4-abort-check.plan.toml -Tier all -Jobs 2 -NoGpuWatch \
+#       -FetchFile pass/n4-verify/abort_check/stdout.txt -FromThisRun
+
+tier = "all"
+
+[[tests]]
+name = "abort_check"
+desc = "`training-residual-chain.cml` (a program whose step is built with `with_grad`) through `std::opt std::fvm`, with and without `std::profile variant_trace=true`: the exit codes and the error text say whether the defect `opt-abort-grad` is still there on this tree."
+kind = "behavior"
+tool = "python"
+case = "n4-abort-check.py"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 900000

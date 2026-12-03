@@ -1,0 +1,25 @@
+# The spec's `RQ3-L5`: the full Lang library chain with the in-program ONNX run, on one clean tip
+# build. Run on the build host; one entry, one fetch.
+#
+#   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
+#       -Plan benchmarks/cc/paper-data/n4-chain.plan.toml -Tier all -Jobs 2 -NoGpuWatch \
+#       -FetchFile pass/n4-chain/n4_chain/stdout.txt -FromThisRun
+#
+# The entry is the driver: it runs `training-chain-n4.cml` (`opt::cse` -> `with_grad` -> `onnx::model`
+# -> in-program `onnx::run`) through `std::fvm`, keeps the `N4 ` lines, and puts the reference
+# numbers beside them (finite differences by numpy, the gradient by JAX when the host has it). The
+# CSV and the meta are printed, so one fetch carries the reading back.
+#
+# No timing is read: the numbers are node counts, a loss, a gradient and a max abs difference.
+
+tier = "all"
+
+[[tests]]
+name = "n4_chain"
+desc = "The training program of Fig. sup-training through the full Lang library chain: `opt::cse` -> `with_grad` (vjp) -> `onnx::model` -> in-program `onnx::run`, with node counts per step, the gradient against finite differences and JAX, and the `onnx::run` output against the `std::fvm` forward (max abs, float32)."
+kind = "behavior"
+tool = "python"
+case = "n4-chain.py"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 1800000

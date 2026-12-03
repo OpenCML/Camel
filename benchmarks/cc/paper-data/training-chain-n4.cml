@@ -1,0 +1,105 @@
+// N4: the full Lang library chain with the ONNX run inside the program -- the reading the spec's
+// `RQ3-L5` names. One program, each step consuming the graph the step before it committed:
+//
+//   Lang `opt::cse`  ->  Lang `with_grad` (the `vjp` library)  ->  native `onnx::model`
+//                     ->  in-program `onnx::run`
+//
+// What it prints (one line per step, `N4 ...`), and nothing that is a duration:
+//   step=cse   the implementation, the loss graph's node count before and after
+//   step=vjp   the implementation, the node count, the loss at the initial parameters, the
+//              gradient's four sums and four named entries (the driver compares the entries with
+//              finite differences and with JAX)
+//   step=onnx  the implementation: the model built from the forward at the data's shape
+//   step=run   the implementation: `onnx::run`'s answer against the direct call's, and the max
+//              absolute difference over the whole answer (float32)
+//
+// A function's graph is read in a `view` block and never through a handle: `graph_of` is gone by
+// design (`docs/design/graph-editing/README.cn.md`, "handles only come from the block head").
+//
+//   python benchmarks/rq2/make_data.py
+//   camel benchmarks/cc/paper-data/training-chain-n4.cml std::fvm
+//
+// `std::fvm` is the forward the in-program run is compared against; it is the run, not a step of
+// the chain, so the chain's own steps are the four above.
+
+import std
+import opt
+import { nodes } from graph
+import { with_grad } from vjp
+import { softmax_cross_entropy } from nn
+import { load_npy, relu, sum, abs, max } from tensor
+import { model, run } from onnx
+
+// The shapes are written out: a `f32[...]` parameter of unknown rank cannot be indexed, and the
+// gradient's entries are read one by one.
+type Net = { w1: f32[...], b1: f32[...], w2: f32[...], b2: f32[...] }
+
+with <m: Net>
+func mlp(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func loss(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(mlp<m>(x), int(y))
+}
+
+func main() => int spelling sync {
+    let dir = 'benchmarks/artifacts/rq2'
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let init = {
+        w1: load_npy::<f32>(dir + '/w1.npy'),
+        b1: load_npy::<f32>(dir + '/b1.npy'),
+        w2: load_npy::<f32>(dir + '/w2.npy'),
+        b2: load_npy::<f32>(dir + '/b2.npy')
+    }
+
+    // Step 1: the Lang pass `opt::cse` on the loss graph; the pass's own answer is the committed
+    // graph, and `loss` is the fallback if the pass reports a fault.
+    let lossNodes = view d = (loss) { len(nodes(d)) }
+    let afterCse = opt::cse(loss) !! loss
+    let cseNodes = view d = (afterCse) { len(nodes(d)) }
+    'N4 step=cse impl=Lang-opt::cse nodes_before={} nodes_after={}'->format<lossNodes, cseNodes>->println
+
+    // Step 2: the Lang library's `with_grad` over the graph step 1 committed. It answers the
+    // gradient function itself and never a `F!`, so no `!!` stands here: `!!` unwraps a fault, and
+    // a function value has none.
+    let step = with_grad(afterCse)
+    let stepNodes = view d = (step) { len(nodes(d)) }
+    let (value, g) = step<init>(x, y)
+    'N4 step=vjp impl=vjp-library nodes={} loss={} gw1_sum={} gb1_sum={} gw2_sum={} gb2_sum={}'->format<stepNodes, value, sum(g.w1), sum(g.b1), sum(g.w2), sum(g.b2)>->println
+    let gw1 = g.w1 as f32[16, 32]
+    let gb1 = g.b1 as f32[32]
+    let gw2 = g.w2 as f32[32, 4]
+    let gb2 = g.b2 as f32[4]
+    'N4 grad w1_0_0={} w1_3_7={} b1_5={} w2_1_2={} b2_0={}'->format<gw1[0][0], gw1[3][7], gb1[5], gw2[1][2], gb2[0]>->println
+
+    // Step 3: the native exporter builds a model of the same forward, at the data's shape.
+    let forward = func (v: f32[256, 16]) => f32[256, 4] { mlp<init>(v) as f32[256, 4] }
+    let x2 = x as f32[256, 16]
+    let direct = mlp<init>(x) as f32[256, 4]
+    return match model(forward, x2) {
+        case error e => {
+            print(`N4 step=onnx impl=onnx-model refused error=${e}`)
+            return 1
+        }
+        case m => {
+            'N4 step=onnx impl=onnx-model ran'->println
+            // Step 4: the same model run inside this program.
+            return match x2->run<model: m> {
+                case error e => {
+                    print(`N4 step=run impl=in-program-onnx-run refused error=${e}`)
+                    return 1
+                }
+                case y2 => {
+                    let d = abs(y2 - direct)
+                    let maxabs = max(d)
+                    'N4 step=run impl=in-program-onnx-run rows={} maxabs={} maxout={}'->format<len(d), maxabs, max(abs(direct))>->println
+                    return 0
+                }
+            }
+        }
+    }
+}
