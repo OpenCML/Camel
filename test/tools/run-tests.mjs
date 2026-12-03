@@ -1252,8 +1252,14 @@ function tierLayers(tier) {
     return new Set(layers)
 }
 
-/** The same value, written one way: layers in the order above, a selection of its own as it is. */
-function canonicalTier(tier) {
+/**
+ * The same value, written one way: layers in the order above, a selection of its own as it is.
+ *
+ * Exported because `test/runner.mjs` decides by it whether the `--tier` a caller wrote names the same
+ * layer the merge selection does, and that decision must be *this* rule: a second copy of "which
+ * layers `all` means, and in which order" is a copy that drifts from `--tier`.
+ */
+export function canonicalTier(tier) {
     if (tier === 'all' || tier === 'debug') return tier
     const layers = tierLayers(tier)
     return LAYER_NAMES.filter((layer) => layers.has(layer)).join(',')
