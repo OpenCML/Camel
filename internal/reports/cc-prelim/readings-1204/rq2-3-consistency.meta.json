@@ -1,0 +1,137 @@
+{
+  "_about": "RQ2-3: which of the program's printed outputs each cumulative configuration produces, compared value for value against C0. The 93 rows are the run's own rows, transcribed unchanged; the spans (keys ending _ns/_ms/_us) are left in the run's table and out of these 93.",
+  "reading": "RQ2-3",
+  "claim": "s4: \"floating-point outputs agree within \\mock{tolerance}.\"",
+  "spec": "internal/reports/cc-prelim/READINGS-SPEC.md: RQ2-3 agreement tolerance",
+  "program": "benchmarks/rq2/four_stage.cml",
+  "configs": [
+    "C0",
+    "C1",
+    "C2",
+    "C3",
+    "auto"
+  ],
+  "cell_count": {
+    "count": 93,
+    "how": "four configurations (C1, C2, C3, auto) each print 21 scalar/discrete keys (read 7, scalar 5, train 4, eval 5) plus two arrays (logits.npy, x_std.npy) = 23, and C3 prints one more (the ONNX logits compared against C0) = 24; 23*3 + 24 = 93. The run's table has 113 rows; the other 20 are spans (keys ending _ns/_ms/_us) and are listed in timing_excluded.",
+    "run_rows_total": 113,
+    "timing_rows": 20,
+    "per_config": {
+      "C1": 23,
+      "C2": 23,
+      "C3": 24,
+      "auto": 23
+    }
+  },
+  "source_run": {
+    "started": "2026-12-03T19:59:53.421Z",
+    "finished": "2026-12-03T19:59:58.353Z",
+    "machine": "win32-x64 KOGLER-WORKSTATION 28 cores",
+    "tree_sha": "616c6261e250f91c599f911ac8ba1a29ecdcb667",
+    "binary": "D:\\Temp\\rq12-install-9e62d629\\bin\\camel.exe",
+    "camel_version": "Camel v0.2.50 (Build 7ab4332dafaa_promotion/130_147_g9e62d629ed)",
+    "camel_version_source": "read from that install's `camel --version` after the run; the install is still on this machine and its bin/camel sha256 matches the run's binary_sha256",
+    "binary_sha256": "ccbf60ecc5642fa4c0e55957bdfad3941033b4319cf82abd6ea9d716d39211ae",
+    "dirty": "not recorded by the run",
+    "data": "benchmarks\\artifacts\\rq2",
+    "commands": [
+      "D:\\Temp\\rq12-install-9e62d629\\bin\\camel.exe D:\\Temp\\edges-s3s7\\benchmarks\\rq2\\four_stage.cml std::macro std::fvm",
+      "D:\\Temp\\rq12-install-9e62d629\\bin\\camel.exe D:\\Temp\\edges-s3s7\\benchmarks\\rq2\\four_stage.cml std::macro jit::compile std::fvm",
+      "D:\\Temp\\rq12-install-9e62d629\\bin\\camel.exe D:\\Temp\\rq2-agree-0400\\gpu-src\\four_stage_gpu.cml std::macro tiles::compile std::fvm",
+      "D:\\Temp\\rq12-install-9e62d629\\bin\\camel.exe D:\\Temp\\edges-s3s7\\benchmarks\\rq2\\four_stage.cml std::macro std::jit"
+    ],
+    "command_note": "four sections of the one program, one process per section, per configuration; the sections hand their work through CAMEL_RQ2_OUT"
+  },
+  "criterion": {
+    "reference": "C0 of the same run",
+    "floats": "max |v - c0| and max |v - c0| / max(|v|, |c0|) over every float output; agree=yes only when the two printed values are the same number (abs = 0 and rel = 0), otherwise agree=no with both extremes written down",
+    "discrete": "samples, features, labels, classes, steps, exported, lr -- compared as strings, pass/fail",
+    "arrays": "the files the sections hand each other (x_std, params, logits) -- numpy array_equal, with the two extremes",
+    "c3": "the exported ONNX model is run by ONNX Runtime and its logits are compared with C0's; the providers are recorded",
+    "timing": "keys ending in _ms/_us/_ns are spans, kept in the table and left out of the extremes",
+    "failure": "a run that fails or a file that is missing is not_measured with its exit code and first line; never a zero",
+    "no_widening": "no tolerance is a parameter of this driver: the extremes are what the claim's tolerance will be copied from, not a threshold chosen to pass"
+  },
+  "prefix": {
+    "used_here": "std::macro on every configuration",
+    "rq2_1_uses": "no macro prefix on either arm",
+    "why": "the two readings differ here on purpose and not by accident: all five commands of this agreement table carry the same `std::macro` prefix so that this table differs from the older agreement table only in the program it runs, while RQ2-1 reads the bare `camel P <pass>` line the spec writes. A comparison needs one prefix inside it, not the same prefix across two different readings."
+  },
+  "extremes": {
+    "C1": {
+      "floats_compared": 13,
+      "max_abs_diff": 0,
+      "max_rel_diff": 0,
+      "discrete_keys": 8,
+      "discrete_all_equal": true,
+      "not_measured": false
+    },
+    "C2": {
+      "floats_compared": 13,
+      "max_abs_diff": 0,
+      "max_rel_diff": 0,
+      "discrete_keys": 8,
+      "discrete_all_equal": true,
+      "not_measured": false
+    },
+    "C3": {
+      "floats_compared": 13,
+      "max_abs_diff": 0,
+      "max_rel_diff": 0,
+      "discrete_keys": 8,
+      "discrete_all_equal": true,
+      "not_measured": false
+    },
+    "auto": {
+      "floats_compared": 13,
+      "max_abs_diff": 0,
+      "max_rel_diff": 0,
+      "discrete_keys": 8,
+      "discrete_all_equal": true,
+      "not_measured": false
+    }
+  },
+  "not_measured": [],
+  "timing_excluded": [
+    "C1/read/read_ns",
+    "C1/scalar/scalar_ns",
+    "C1/train/train_ns",
+    "C1/train/train_ms",
+    "C1/eval/inference_ns",
+    "C2/read/read_ns",
+    "C2/scalar/scalar_ns",
+    "C2/train/train_ns",
+    "C2/train/train_ms",
+    "C2/eval/inference_ns",
+    "C3/read/read_ns",
+    "C3/scalar/scalar_ns",
+    "C3/train/train_ns",
+    "C3/train/train_ms",
+    "C3/eval/inference_ns",
+    "auto/read/read_ns",
+    "auto/scalar/scalar_ns",
+    "auto/train/train_ns",
+    "auto/train/train_ms",
+    "auto/eval/inference_ns"
+  ],
+  "note": "the effect traces are the arrays the sections write; they are compared as files (exact equality) and their two extremes are reported, so a configuration that runs but writes different numbers is not hidden behind the scalars it prints",
+  "stale_note": {
+    "is_current": false,
+    "measured_tree": "616c6261e250f91c599f911ac8ba1a29ecdcb667",
+    "current_tip_at_transcription": "0a7b6d7bb140",
+    "why": "`benchmarks/rq2/four_stage.cml` at the measured tree does `import { with_grad } from vjp`; the tip does `from autodiff` (diff +25/-107). The program changed, so these rows answer for the pre-`autodiff` program, which is what `readings-1204.md` means by \"to be re-read\".",
+    "what_a_tip_take_needs": "the per-key comparison driver that produced `local-rewrite-agreement.csv` is not in the tree (the in-tree `benchmarks/rq2/four_stage_check.py` writes a coarse `correctness.csv`, one row per configuration and stage, not one per key). A tip-based table therefore needs that driver or a reimplementation of it; this page transcribes rather than recomputes."
+  },
+  "source_files_outside_tree": {
+    "csv": {
+      "path": "D:\\Temp\\rq2-agree-0400\\local-rewrite-agreement.csv",
+      "sha256": "43595d86841b58e703ea05f7d109e94bc37c12523778c129f66878d92c7221af"
+    },
+    "meta": {
+      "path": "D:\\Temp\\rq2-agree-0400\\local-rewrite-agreement.meta.json"
+    },
+    "transcribed_csv_sha256": "8170a929cf97189bc7de6a6a162a6852978d6f180f87c7cbcdcb6e7b1164bc8b",
+    "transcription": "the same rows in the same order, the 20 span rows removed, no value edited"
+  },
+  "reading_kind": "agreement (bit/float comparison), not a timing reading; the machine is not a timing machine"
+}
