@@ -1,0 +1,22 @@
+{
+  "claim": "E3 isomorphism 的函数级份额（plain 行）就是 87.7 / 95.2 / 99.8（reread-plan.cn.md:12，引 e3-summary-29ea0a011.md）",
+  "case": "pass=cse function=f04",
+  "why_in_table_no": "the in-program print for this case is a flat digraph (no subgraph cluster_ block), so it could not be matched to a named block; the CSV keeps it as no, as measured",
+  "recheck": "the flat in-program graph was compared with the CLI cluster directly",
+  "cli_cluster": {
+    "edges": 6,
+    "nodes": 6,
+    "structural_sha256_prefix": "634c4825f8e0"
+  },
+  "in_program_flat": {
+    "edges": 6,
+    "nodes": 6,
+    "structural_sha256_prefix": "634c4825f8e0"
+  },
+  "structural_signature_equal": true,
+  "compareGirDotIsomorphic": {
+    "ok": true,
+    "message": ""
+  },
+  "conclusion": "the two graphs are the same; the no in the table is a printing-shape limit of the in-program road for this case, not a graph difference. No normalisation was changed to make it pass."
+}

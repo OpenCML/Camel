@@ -1,0 +1,13 @@
+digraph G {
+        subgraph F06 {
+            label="h01";
+            F06 [label="ARGS", type="ARGS"];
+            O06 [label="EXIT", type="EXIT"];
+            N10 [label="x", type="PORT", param_name="x", param_kind="normal", param_index="0", value_type="int", origin=328, span="15:9-15:15", srcfile="D:\\Temp\\cc-eval\\optimizer\\sharp-da7c07491f8a\\n3\\inprog\\gen_dce_h01.cml"];
+            N11 [label=":op/mul_l", type="OPER", origin=41249, span="15:35-15:36", srcfile="D:\\Temp\\cc-eval\\optimizer\\sharp-da7c07491f8a\\n3\\inprog\\gen_dce_h01.cml", value_type="int"];
+            F06 -> N10 [label="0", type="NORM_PORT"];
+            N11 -> O06 [label="0", type="EXIT"];
+            N10 -> N11 [label="0|0", type="NORM"];
+            N10 -> N11 [label="0|1", type="NORM"];
+        }
+}
