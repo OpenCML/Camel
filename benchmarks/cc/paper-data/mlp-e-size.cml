@@ -34,7 +34,7 @@
 
 import { with_grad } from autodiff
 import { sgd } from nn
-import { mean, ones, relu, zeros } from tensor
+import { gemm_library_status, gemm_library_threads, mean, num_threads, ones, relu, zeros } from tensor
 import { timed } from time
 
 type Mlp = {
@@ -109,5 +109,12 @@ func main(n: int) sync {
         timed(func (steps: int) => (float, float) { run(m, x, 0, steps, rate, 0.0, 0.0) }, total)
     'BENCH n={} steps={} loss_first={} loss_last={} train_ns={}'->format<
         n, total, r.0, r.1, nanoseconds
+    >->println
+    // The GEMM source of this row, in the words a reading meta carries: the file the run opened,
+    // its version and digest, and the thread counts. A row whose product is below the library's
+    // threshold still names the library the run would have used, and `lib_threads=0` says those
+    // numbers came from the canonical kernel.
+    'GEMM gemm={} threads={} lib_threads={}'->format<
+        gemm_library_status(), num_threads(), gemm_library_threads()
     >->println
 }
