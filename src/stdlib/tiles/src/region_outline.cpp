@@ -120,7 +120,10 @@ class EffectOrder {
         for (const auto &[region, written] : written_) {
             std::vector<runtime::gc_node_ref_t> chain;
             for (const auto &one : written) {
-                if (one.first != runtime::kInvalidNodeRef)
+                // A value captured from an enclosing block orders its transfer by data.
+                // Only a statement of this block has a place in this block's effect chain.
+                if (one.first != runtime::kInvalidNodeRef && draft.alive(one.first) &&
+                    draft.nodeRegion(one.first) == region)
                     chain.push_back(one.first);
                 chain.push_back(one.second);
             }

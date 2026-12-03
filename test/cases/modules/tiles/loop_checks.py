@@ -55,5 +55,5 @@ for name in ['effect', 'crosslane', 'conditional']:
     nodes = graphs[name]['nodes']
     assert any(n['kind'] == 'LOOP' for n in nodes), (name, nodes)
     minimum = 1 if name == 'conditional' else 2
-    assert sum(n.get('label') == 'tiles:run_preferred_resident' for n in nodes) >= minimum, (name, nodes)
+    assert sum(n.get('label') == 'tiles:exec_block' for n in nodes) >= minimum, (name, nodes)
 print('LOOP CPU boundaries: neighboring GPU regions preserved PASS')
