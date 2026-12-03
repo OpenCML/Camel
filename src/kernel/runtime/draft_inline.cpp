@@ -2071,7 +2071,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
         std::vector<gc_node_ref_t> work{from};
         std::unordered_set<gc_node_ref_t> seen;
-        size_t budget = size_t{1} << 14;
+        size_t budget = size_t{1} << 24;
         while (!work.empty()) {
             const gc_node_ref_t node = work.back();
             work.pop_back();
