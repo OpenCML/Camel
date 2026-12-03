@@ -31,9 +31,9 @@ meta carries the command text, the install revision and the load record.
 
 | Reading | Status | Files (outside the tree) | Environment |
 |---|---|---|---|
-| `RQ1-M1/M2/M3` peers | **A1 only** | `D:\Temp\peers-batch-final2\perf-peers.csv` `4e46d3f0…`, `perf-peers.meta-notes.json` `bbf5e139…` | CPython 3.12.1, Node v24.21.0, clang 22.1.0-rc3; AWFY pinned `23a67e76…` |
-| `RQ1-M4/M5` `prl`/`jit` columns | running in window 2 | `D:\Temp\m45\perf-prl.csv`, `perf-jit-opt.csv` | built from `05e5a36a90` in a detached tree (`D:\Temp\m45-tip`); window 1 was lost to a build that never started, which is recorded rather than glossed |
-| `RQ1-M6` start-up row | instrument written, window not given | `D:\Temp\rq1m6\collect-startup.mjs` `ea61bbdb…`, `startup-peers.mjs` `2267275b…` | `std::cpp` two cells are ready to read (three parts each, ~15 min window); the three peer columns now have a meter: start-up = process wall minus the program's own main body, measured on a copy with two inserted lines, the originals untouched (12 cells measurable, 24 `not_measured` per row with reasons) |
+| `RQ1-M1/M2/M3` peers | **done: A1 plus the twelve AWFY and four CLBG cells** | `D:\Temp\peers-batch-final3\perf-peers.csv` `97F526EE…`, `perf-peers.meta-notes.json` `8553895C…`, `peer-file-hashes.json` `15AE6DC5…` | CPython 3.12.1, Node v24.21.0, clang 22.1.0-rc3; AWFY pinned `23a67e76…`, mirror `13565281…`. A1 re-read in the same window: CPython `307.6225` / Node `20.9379` / clang `5.3106` ms, ratios to Camel `×15.507 / ×227.831 / ×898.262`; the four-batch spread of CPython in one window (`279.62 / 288.84 / 303.74 / 297.96 / 307.62`) is quoted as the size of the noise, not as precision. AWFY cells (cpython/node/clang, ms): a3 `0.6061/0.0331/0.0069`, a4 `9.5589/0.3255/0.2019`, b1 `396.4886/15.9942/16.4146`, b4 `1.0616/0.0738/0.0102`; CLBG: b2 py `5.8863`, b2 clang `0.06`, b3 node `1.237`, b3 clang `0.7712`. Three cells stay `not_measured` with reasons in the meta (`a2 py`: the mirror is `multiprocessing`-spawn and Windows cannot restart the peer module; `a2 C++`: `apr_pools.h` absent; `b3 py`: the official body is `Pool(processes=4)`); `b2`'s Camel column and ratio stay `not_measured` because the unit is a step, not a whole run — the CSV leaves them empty instead of writing 0 |
+| `RQ1-M4/M5` `prl`/`jit` columns | **done (windows 2, 36 + 18 cells)** | `D:\Temp\m45\out\m4\perf-prl.csv` `2608DB39…`, `perf-prl.meta.json` `EE3D8FEC…`, `D:\Temp\m45\out\m5\perf-jit-opt.csv` `030B1583…`, `perf-jit-opt.meta.json` `E9DB1857…` | built from `05e5a36a90` in a detached tree (`D:\Temp\m45-tip`), `BUILD_SECONDS=229`, `dirty=false`, `rounds_read=4`, `k=3`; window 1 was lost to a build that never started, which is recorded rather than glossed. M4 `prl` over `nvm`: b1 `6.60×`, b3 `6.19×`, a4 `3.90×`, a2 `3.43×`, c0 `3.25×`, b2 `1.96×`, c1 `1.79×`, but a3 `0.30×` and b4 `0.77×` (a3 is 1646 ms against 496 ms — a reversal, four rounds, not noise). M5 `std::opt` on `std::jit`: `0.99–1.86×` (b3 `1.86×`, c1 `1.34×`, a2 `1.19×`; a3 and b2 no gain). `a4/prl-opt` is bimodal (`min 336.9`, `max 1720.5`, median 1699.4 ms) and is marked "to be re-read" rather than stable |
+| `RQ1-M6` start-up row | peer columns **done**; `std::cpp` two cells running | `D:\Temp\m6-peers\startup-peers.csv` `C18A6872…`, `startup-peers.meta.json` `8B418DCC…`; instrument `D:\Temp\rq1m6\collect-startup.mjs`, `D:\Temp\rq1m6\run-window.ps1` | start-up = process wall minus the program's own main body, measured on a copy with two inserted lines, the originals untouched. Twelve cells (median / n=9 / 95% bootstrap CI, ms): python a3 `29.24` a4 `31.30` b1 `28.69` b4 `29.37`; node a3 `77.86` a4 `73.78` b1 `71.47` b4 `70.90`; cpp a3 `9.18` a4 `8.77` b1 `8.20` b4 `9.32`; medians of medians python `29.30` / node `72.63` / cpp `8.98`. Against Camel's twelve-program startup medians (nvm `26.05` / fvm `25.90` / jit `26.10` / prl `31.90` ms) the row is same-order: a3 CPython `×1.13`, Node `×3.0`, cpp `×0.35`; Camel's `cpp` number is **not** comparable to the peers' `cpp` column (it is translate + compile + run, three parts). 24 cells `not_measured` with per-cell reasons in the meta (18: the manifest pairs no reference implementation with the row; 4: the checkout has no CLBG web-page file; 2: no node implementation) |
 | `R7` runtime share | done | `D:\Temp\rq1-r7\runtime-share.csv` `4B0CDEAC…`, `.meta.json` `FB19315D…` | profile install `revision 1865808a18`, `config=RelWithDebInfo`, `camel.exe` `53F86956…`, `libcamel.dll` `7B66C9BB…`: whole process `852.299` ms; version management `12.199`, `std::macro` stage `11.873`, sum `24.072` ms = **`2.864%`** (CI 2.741–3.048), stated as a **lower bound** because `commit` and "first execution of a new version" have no timing line in this build and are written `not-measured`; `std::opt` / `std::fvm` / `gct` are listed but not added, their spans overlap |
 | fault shapes `826` | done | `D:\Temp\fault-826\fault-shapes-by-stage-b3.csv` `F4DF7FD7…`, `fault-b3.meta.json` `A9952971…` | thirteen shapes at both totals (`--total 40` and `--total 60`), read in seven seconds on `acc7e4c376`; the table is cell-for-cell the same as batch 2 — no shape changed behaviour at the tip, and shape 13 is still `absent_unseen` (the apparatus cannot reach it rather than it being missed) |
 | `RQ1-M7` sizes, setup facts, per-cell intervals | done (facts + transcription) | `D:\Temp\rq1m7\perf-sizes.csv` `66daf578…`, `perf-matrix-ci.csv` `04a1e19a…`, `perf-matrix.meta.json` `c53a3bf8…` | instrument `benchmarks/rq1/matrix/facts.mjs` at `2a41f8c58c` |
@@ -73,7 +73,20 @@ meta carries the command text, the install revision and the load record.
    exactly the two things the spec's Path line says to fix. Nothing was fitted
    to the claim; both sets are reported side by side.
 
-## `RQ3-L8` as the paper's five rows
+4. **The matrix's `c3` row changed its size after the first smoke reading, by the
+   owner's rule.** The row was `n=200 epochs=20` (its expected value `11221`); the
+   owner's rule is that a cell under 5 ms must be made larger, and at that size
+   the compiled row was `0.3–0.4` ms. The row is therefore `n=2000 epochs=100`,
+   whose `kfold` arithmetic is `7463`; the expected value is recomputed at that
+   size and the 12:00 matrix becomes about 100× slower on this row (`c3/nvm`
+   about 5.6 s a round, ten rounds about 56 s a cell). The 3 December batch was
+   already at the larger size, so those three lines are the reference, not an
+   error.
+5. **One window overlapped another and the overlap is recorded, not hidden.**
+   The `M6` compiled cells started at 01:56:14 while the `M4/M5` driver was still
+   writing (`perf-jit-opt.csv` at 01:58:16), so rounds inside that interval are
+   marked incomparable and only those rounds are re-read; the machine is a
+   single-reader line and the coordinator opens the windows one at a time.
 
 | Row | Lang files / lines | C++ files / lines |
 |---|---|---|
