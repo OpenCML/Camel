@@ -59,5 +59,6 @@ with <tag: int, extra: int[] = []>
 export func arity_probe::<F, E>(f: F, example: E) => int when is_function::<F>()
 
 /// An ordinary int array with CUDA storage for host-access diagnostic tests.
+/// @example device_array()
 #op('test_support:device_array')
 export func device_array() => int[]
