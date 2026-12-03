@@ -26,7 +26,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments.csv` | — | clean | — | — | readings-1204/fig8-segments/fig8-segments.meta.json: names no tree |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
-| RQ2-3 | pending | — | — | — | — | — | — |
+| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | DIRTY | workstation | 99bfc0c2cd9a | readings-1204/rq2-3-consistency.meta.json: dirty tree |
 | RQ2-4 | pending | — | — | — | — | — | — |
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
 | RQ2-6 | pending | — | — | — | — | — | — |
@@ -43,7 +43,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | HOST | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
-| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv` | 550498a39c | clean | workstation | — | — |
+| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
@@ -181,6 +181,10 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
+- **When citing:**
+  - **结论只落在 `train` 段**：C1 比 C0 少 **10.855 ms（10.4%）**、Rjit 少 **12.000 ms（11.5%）**；`read`/`scalar`/`inference` 三段差 2–16 µs，是抖动
+  - **只写量级**：至少是慢直调的 28 倍、另一端约 330 倍
+  - `onnx::run` 是**算子**不是 pass（`src/stdlib/onnx/module.cpp:704`；模块唯一注册的 pass 是 `onnx::export_model`，`passes/export.cpp:56`），所以它是 `eval` 段变体、不是一条流水线
 
 ### RQ2-2 `onnx::run` against the direct call
 
@@ -191,7 +195,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-3 Agreement tolerance
 
-- **Status:** pending
+- **Status:** prelim — 93 cells on the freeze-candidate tree under the paper configuration names: C1 and auto bit-identical to C0; C2 (tiles::compile, run on a machine with no device: device=cpu, kernels=0) within 2 ulp (max_abs 9.54e-07); one ONNX cell not measured because the export after tiles::compile is correctly refused (impure tiles:download_block); see rq2-3.cn.md
 - **Claim:** s4: "floating-point outputs agree within `\mock{tolerance}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-rewrite-agreement.csv`.
@@ -382,4 +386,5 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
 - RQ2-1: readings-1204/fig8-segments/fig8-segments.meta.json: names no tree
+- RQ2-3: readings-1204/rq2-3-consistency.meta.json: dirty tree
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree

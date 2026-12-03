@@ -135,9 +135,12 @@
     "note": "Release: onnx::run against the direct call, first call 718x (154-1524), direct median 0.1119 ms; outputs agree max_abs 0; the 746x/470x/0.1093 set was a profile run, not cited; see rq2-2.cn.md"
   },
   "RQ2-3": {
-    "status": "pending",
-    "files": [],
-    "note": ""
+    "status": "prelim",
+    "files": [
+      "readings-1204/rq2-3-consistency.csv"
+    ],
+    "meta": "readings-1204/rq2-3-consistency.meta.json",
+    "note": "93 cells on the freeze-candidate tree under the paper configuration names: C1 and auto bit-identical to C0; C2 (tiles::compile, run on a machine with no device: device=cpu, kernels=0) within 2 ulp (max_abs 9.54e-07); one ONNX cell not measured because the export after tiles::compile is correctly refused (impure tiles:download_block); see rq2-3.cn.md"
   },
   "RQ2-4": {
     "status": "pending",
@@ -275,7 +278,8 @@
   "RQ1-M13": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq1-m13/m13-classd.csv"
+      "readings-1204/rq1-m13/m13-classd.csv",
+      "readings-1204/gemm-threshold.csv"
     ],
     "note": "class D on the built-in (canonical) GEMM kernel: the built-in kernel is faster than OpenBLAS 0.3.20 at every size measured on this machine, so the library threshold stays; ratios only within one machine; see m13-classd.cn.md",
     "meta": "readings-1204/rq1-m13/m13-classd.meta.json"
