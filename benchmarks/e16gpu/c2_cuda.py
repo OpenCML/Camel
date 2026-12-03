@@ -398,14 +398,16 @@ def torch_child(args):
 
 
 def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_path=None,
-        require_witnesses=True):
+        require_witnesses=True, observe_process=None):
     # The child flushes READY after setup and waits for our acknowledgement. Startup includes
     # process launch, imports, graph compilation and setup. The handshake precedes step timing.
     if timeout <= 0:
         raise TimeoutError('the measurement window is closed')
     begin = time.perf_counter_ns()
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=stderr, encoding='utf8', env=env) as child:
+                          stderr=stderr, encoding='utf8', env=env) as child, (
+        observe_process(child, cmd) if observe_process else nullcontext()
+    ) as observer:
         def stop_child():
             if child.poll() is None:
                 if os.name == 'nt':
@@ -445,6 +447,8 @@ def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_
             or ('train_ns' in rows and rows['train_ns'] <= 0)
             or not all(math.isfinite(x) for x in rows['losses'] + witnesses)):
         raise ValueError(rows)
+    if observer:
+        rows['process_metrics'] = observer.metrics()
     return rows
 
 
@@ -566,7 +570,7 @@ def independent_window_traffic(manifest, args, measured, fences, camel_losses,
                 reasons=reasons)
 
 
-def compare(args):
+def compare(args, observe_process=None):
     if not args.out or args.out.exists():
         raise ValueError('--out must name a new report')
     manifest = json.loads((args.data / 'manifest.json').read_text())
@@ -591,7 +595,8 @@ def compare(args):
         remaining = args.timeout
         if args.stop_before is not None:
             remaining = min(remaining, args.stop_before.timestamp() - time.time())
-        return leg(cmd, env, steps, remaining, stderr, require_witnesses=False)
+        return leg(cmd, env, steps, remaining, stderr, require_witnesses=False,
+                   observe_process=observe_process)
     args.camel = args.camel.resolve()
     measured_installation = installation(args.camel)
     env = dict(os.environ, CAMEL_HOME=str(args.camel.parents[1]))
@@ -844,7 +849,7 @@ def whole_loop_boundary(steps, traffic, prewindow=0):
         last_step_mismatches=traffic.get('last_step_mismatches') if traffic else None)
 
 
-def compare_step_windows(args):
+def compare_step_windows(args, observe_process=None):
     if not args.out or args.out.exists():
         raise ValueError('--out must name a new report')
     report = dict(status='smoke' if args.smoke else 'preflight', windows={},
@@ -854,7 +859,7 @@ def compare_step_windows(args):
     for kind, count, prewindow in [('cold', 1, 0), ('steady', args.steps, args.warmup)]:
         path = args.out.with_name(f'{args.out.stem}.{kind}.json')
         child = argparse.Namespace(**{**vars(args), 'steps': count, 'prewindow': prewindow, 'out': path})
-        window = compare(child)
+        window = compare(child, observe_process=observe_process)
         retained = [p for p in window['pairs'] if not p['discarded']]
         if not args.smoke and kind == 'steady' and any(
                 min(p[engine]['whole_loop_ms'] for engine in ('camel', 'torch')) < 10 for p in retained):
@@ -876,9 +881,10 @@ def compare_step_windows(args):
         report['status'] = 'ineligible' if reasons else 'measured_boundaries_match'
         args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
     print(args.out)
+    return report
 
 
-def main():
+def main(argv=None, observe_process=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--data', type=Path, required=True)
     p.add_argument('--out', type=Path)
@@ -911,7 +917,7 @@ def main():
                    help='record the operator-confirmed quiet window; default is preliminary_not_quiet')
     p.add_argument('--smoke', action='store_true', help='one discarded and one retained pair; checks operation only')
     p.add_argument('--torch-child', action='store_true', help=argparse.SUPPRESS)
-    args = p.parse_args()
+    args = p.parse_args(argv)
     args.data = args.data.resolve()
     args.steps = args.steps if args.steps is not None else (3 if args.smoke else 129)
     args.warmup = args.warmup if args.warmup is not None else (1 if args.smoke else 4)
@@ -927,9 +933,8 @@ def main():
     if args.step_windows:
         if args.phase != 'step' or args.form != 'pipeline' or args.warmup < 1:
             p.error('--step-windows needs the pipeline step phase and at least one warmup step')
-        compare_step_windows(args)
-    else:
-        compare(args)
+        return compare_step_windows(args, observe_process=observe_process)
+    return compare(args, observe_process=observe_process)
 
 
 if __name__ == '__main__':

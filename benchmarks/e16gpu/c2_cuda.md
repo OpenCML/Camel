@@ -27,6 +27,8 @@ Add `--step-windows` to the pipeline step measurement. Each cold worker starts f
 
 Pass `--profile-camel` with a profiling installation to record each complete interval. A zero-measured-step control executes the same warmup and both fences without returning weights. The Camel profile subtracts that control and adds back the measured closing fence. PyTorch reads its Kineto window and checks the closing fence separately. The cold payload includes the initial model upload, while the steady payload starts with a trained model and Adam state. Both include minibatch uploads, timed loss observations and all final model downloads. The report records actual bytes and waits alongside those logical counts and lists any differences. It saves the two raw paired reports next to the summary and keeps launch-to-ready startup, one cold step and warmed per-update time distinct. Use `--smoke --steps 2 --warmup 1` for a small check. The report leaves speed ratios unpublished.
 
+On Windows, `c2_prelim.py` uses the same protocol and samples each launcher's process tree with psutil and WDDM dedicated-memory counters. It emits preliminary CSV and metadata, with the raw timings and profiler traces saved under `--evidence-dir`. The memory columns describe observed process peaks across the child's lifetime. The transfer columns come from separate profiling processes in the same timed window.
+
 ## Transfers and device evidence
 
 The driver compares the measured installation before and after the run. The report records SHA256 digests for the executable, Tiles module, runtime library and build metadata, together with the source fingerprint, revision, dirty flag and build time. A separate profiling installation gets its own record.
