@@ -1,0 +1,77 @@
+{
+  "csv": "gemm-threshold.csv",
+  "purpose": "the size sweep that would justify a new kLibraryMinProducts (the product count at which the GEMM library starts to beat the canonical kernel), and the answer that on this machine there is no such size in the swept range",
+  "columns": [
+    "size",
+    "products",
+    "threads",
+    "canonical_median_ms",
+    "canonical_runs_ms",
+    "openblas_median_ms",
+    "openblas_runs_ms",
+    "ratio_library_over_canonical",
+    "load_pct_runs"
+  ],
+  "rows": 22,
+  "tree": {
+    "sha": "e71c4905f4",
+    "branch": "docsgen/gemm-threshold-page (started from the integration tip; only this directory's three files are added)",
+    "dirty_files": 0
+  },
+  "binary": {
+    "path": "out/latest/bin/camel.exe",
+    "version": "Camel v0.2.50 (Build 060b20f37a2b_promotion/130_605_g48277b03e0)",
+    "version_note": "the version string carries the tip 48277b03e0 the sweep build was made from: that tip differs from e71c4905f4 only by the prl-floor reading page's three files, so the code tree of every cell is e71c4905f4",
+    "build": "npm run build (Release), out/latest/build-info.json dirty false",
+    "shipped_build_blas": "no CBLAS: the configure line reads 'CAMEL_TENSOR_BLAS: no CBLAS found (library=CAMEL_CBLAS_LIBRARY-NOTFOUND, cblas.h=CAMEL_CBLAS_INCLUDE_DIR-NOTFOUND); the builtin GEMM is the library path'",
+    "artifact_evidence": "the install's tensor.cmo imports no cblas or openblas (llvm-objdump -p lists libcamel.dll and the system DLLs only), and gemm_library() reports builtin-avx2 at run time",
+    "provenance": "the sweep ran on this worktree's out/latest Release built from 48277b03e0 (the version string's _g48277b03e0); that tip differs from e71c4905f4 only by the prl-floor page's three files. It is not one of the F_c2 binaries. The page compares two kernels on one machine only and draws no cross-machine conclusion. The clean rebuild after the scaffold was reverted reproduces the canonical arm (1024^3, -t 1, reps 1/2/5 = 15.18/29.77/74.17 ms)."
+  },
+  "sweep_build": {
+    "what": "the same tree built once with a CBLAS, so both kernels could be measured from one binary",
+    "library": "OpenBLAS 0.3.20 (libopenblas_v0.3.20-571-g3dec11c6-gcc_10_3_0, the DLL shipped with scipy 1.x in the workstation's Python 3.11)",
+    "how": "measurement scaffolding kept outside the repository: a minimal cblas.h, an import library generated from that DLL with llvm-dlltool, the two cache variables preset in src/stdlib/tensor/CMakeLists.txt, and CAMEL_GEMM_FORCE=canonical|library read in libraryPays so one build answers for both kernels",
+    "reverted": "both edits were reverted and the artifact rebuilt before any commit: git status is empty, out/latest/bin/camel.exe is the shipped no-CBLAS build, build-info dirty false",
+    "library_threads": "the code pins the library to one thread per call (LibraryThreads); gemm_library_threads() reported 1 for every library cell and 0 for every canonical cell, which is how the two arms are told apart in the data"
+  },
+  "columns_from": {
+    "size": "m = k = n = size (cube shapes); the rule compares m*k*n, which the adjacent products column carries",
+    "threads": "-t of the run; the tensor pool splits the product over that budget, the library call itself is one thread",
+    "canonical_median_ms": "median of the 5 ns_per_gemm values, ns divided by 1e6; one product is one timed call inside the program (time::timed around 5 products, divided by 5)",
+    "ratio_library_over_canonical": "median library / median canonical, both from the same interleaved rep sequence",
+    "load_pct_runs": "Win32_Processor LoadPercentage sampled right after each run; distinct values, sorted as text"
+  },
+  "backend_and_tier": {
+    "backends": "std::fvm with the tensor::fuse pass (which writes tensor.kernel=\"library\"; without it the matmul operator stays on the canonical kernel and the library path is never reached)",
+    "tier": "fast"
+  },
+  "program": "a probe kept outside the repository: zeros::<f32>([m,k]) @ zeros::<f32>([k,n]), summed, 5 products inside one time::timed call, printing ns",
+  "machine_and_window": {
+    "host": "KOGLER-WORKSTATION",
+    "computer_name": "KOGLER-WORKSTAT",
+    "cpu": "Intel Core i7-14700K, 20 physical cores / 28 logical",
+    "ram_gb": 63.7,
+    "platform": "win32 10.0.26340",
+    "cores_mask": "0x0FFF5555",
+    "priority": "High",
+    "sweep1_window": "2026-12-04 06:39:15 .. 06:42:10 (sizes 40..1024, products 6.4e4..1.07e9)",
+    "sweep2_window": "2026-12-04 06:43:00 .. 06:44:11 (sizes 512, 800, 1536)",
+    "load_percentage": "sweep1 samples 3..46 %, window-start 42 % and window-end 12 %; sweep2 window-start 12 % and window-end 3 %; per-run samples are in the csv",
+    "reps": 5
+  },
+  "timing": "in-program only (time::timed around five products, divided by five); process start-up, compilation and tensor construction are outside the span; nothing is extrapolated",
+  "result": {
+    "crossing_point": "none in the swept range: the library is slower than the canonical kernel in every one of the 11 sizes at both thread settings",
+    "closest_to_parity": "40^3 (64000 products) at -t 1, 1.06x; 256^3 (1.7e7) at -t 20, 1.20x",
+    "at_the_class_D_product": "512^3 = 1.342e8 products, the size M13's D1 row multiplies: canonical 0.949 ms against OpenBLAS 1.408 ms at -t 20 (1.48x), 1.977 against 4.764 ms at -t 1 (2.41x)",
+    "trend": "the ratio grows with the size up to about 2.4x at -t 1 (2.36x at 1536^3) and stays near 1.2-1.8x at -t 20",
+    "consequence": "kLibraryMinProducts = 2^30 is not the reason class D runs the canonical kernel, and lowering it would make class D slower"
+  },
+  "contrast_with_the_code_comment": "src/stdlib/tensor/kernels/gemm.cpp's own table (OpenBLAS 0.3.20, one thread: library 20.2 ms against canonical 24.0 ms at 1024^3) does not reproduce here: this machine reads 36.651 ms against 14.819 ms, i.e. the canonical kernel 2.47x ahead. The two are different OpenBLAS builds (that table's library came from the machine it was taken on); this page reports the same-machine comparison the decision asks for",
+  "defect_of_record": "the shipped build links no CBLAS at all, so no D-class row can use a BLAS whatever the threshold says; making the paper's class D use OpenBLAS is a build-configuration task (provide a CBLAS the configure step finds), not a threshold change",
+  "reading_note": "the sweep window was not quiet; the two kernels were interleaved rep by rep inside it, so the ratio is what the page reads, and the absolute milliseconds are not a quiet-window claim",
+  "self_checks": {
+    "scaling": "the canonical arm scales linearly with reps at 1024^3, -t 1: reps 1/2/5 = 15.18 / 29.77 / 74.17 ms (15.2 / 14.9 / 14.8 ms per product), so the timed loop really runs the product each round",
+    "numpy": "numpy on the same machine with the same OpenBLAS at OPENBLAS_NUM_THREADS=1 reads 38.2 ms for 1024^3 f32, 4 % above this page's library arm (36.651 ms), so the library arm measures that OpenBLAS and the canonical kernel is about 2.5x its single-thread speed here"
+  }
+}
