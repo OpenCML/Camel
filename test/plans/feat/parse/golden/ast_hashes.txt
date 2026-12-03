@@ -4566,6 +4566,7 @@ a708dab73378d9aa ok test/cases/opt/generic/fold_constant_fault.cml
 27b4560b87a03b84 ok test/cases/opt/generic/fold_constant_loop.cml
 ed38588d93f13eb9 ok test/cases/opt/generic/fold_constant_loop_effect.cml
 eb78462081c244c5 ok test/cases/opt/generic/fold_fail_is_intended.cml
+bcf5ff7a0983203a ok test/cases/opt/generic/fold_merges_equal_expressions.cml
 aee88670ba1810e5 ok test/cases/opt/generic/fold_struct_cast.cml
 1eafda1d4f6c54cd ok test/cases/opt/generic/gate_branch_wait.cml
 7a96a6b5a51bcd97 ok test/cases/opt/generic/gate_value_dependency.cml
