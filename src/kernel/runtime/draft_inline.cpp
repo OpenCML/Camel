@@ -34,6 +34,7 @@
 #include "camel/runtime/draft_types.h"
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/oper_shape.h"
+#include "camel/runtime/resources.h"
 #include "camel/utils/log.h"
 
 #include <algorithm>
@@ -2276,6 +2277,29 @@ DraftInlineResult inlineCallableInDraft(
             "Inline splice node {} rejected: null callee graph.",
             funcNodeId);
         return result;
+    }
+
+    // A call that stands in no chain of its block -- one written as a sub-expression, whose value
+    // an operation of the same statement reads -- has no place for the body's effects to be ordered
+    // by: 5.7 orders a spliced body after the statement the call is written after and before the
+    // one written after it (`orderPreds` and `orderFollowers` below), and a call in no chain has
+    // neither. Two such calls of one block would then be two effects in one region with nothing
+    // between them, a pair the commit refuses (`RuntimeDiag::PassEffectOrder`, Analysis 4.1) --
+    // although it accepted the program while the bodies were still behind their calls, whose
+    // effects are the callee's. The call is left as it is, and the place its body's effects stand
+    // in stays the call's own.
+    if (!draft.hasWaits(funcNodeId) && draft.syncUsersOf(funcNodeId).empty() &&
+        draft.orderInputsOf(funcNodeId).empty() && session.program() != nullptr) {
+        const GraphFootprint footprint = footprintOf(*session.program(), calleeGraph);
+        if (!footprint.accesses.empty() || !footprint.anyOf.empty() || footprint.external) {
+            CAMEL_LOG_INFO_S(
+                "DraftInline",
+                "Inline splice node {} rejected: the call stands in no chain, and the effects of "
+                "its "
+                "body would land in the block unordered.",
+                funcNodeId);
+            return result;
+        }
     }
 
     const auto *calleeTransaction = std::as_const(session).tryDraft(calleeGraph);
