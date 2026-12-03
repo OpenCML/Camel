@@ -78,9 +78,10 @@
   "RQ1-R1": {
     "status": "prelim",
     "files": [
-      "runtime-cost.csv"
+      "readings-1204/r1-tiered-workstation.csv"
     ],
-    "note": "use the R1-a rows (tiered: the graphs the pass hands back), 0.29-0.37 ms from 10^2 to 10^6 nodes, tree 28d89986de on the build host; the R1-b (all) rows are void: they asked one graph, and the fixed full check refuses graphs whose type declares no effect. Re-read on the workstation in the readings round"
+    "meta": "readings-1204/r1-tiered-workstation.meta.json",
+    "note": "tiered commit cost on the workstation, 10^2 to 10^6 nodes, --reps 10: 316.2/316.9/319.2/373.1/937.7 us with an fvm control; the all tier refuses on a build with the full check fixed (correctness only); the old runtime-cost.csv rows are superseded; see r1-tiered.cn.md"
   },
   "RQ1-R2": {
     "status": "pending",
@@ -105,9 +106,12 @@
     "note": "Release: first execution (build graph, compile, first run) 0.1039 ms, compile and first run 0.0212 ms, later calls 0.000641 ms (162x / 33x); a new process first round 0.186 ms (290x); a different definition from the first_execution span in R7"
   },
   "RQ1-R5": {
-    "status": "pending",
-    "files": [],
-    "note": "stage share of a training step and of the whole run"
+    "status": "prelim",
+    "files": [
+      "readings-1204/r5/r5-runtime-cost.csv"
+    ],
+    "meta": "readings-1204/r5/r5.meta.json",
+    "note": "chain build against one steady step and against main, from the program own time::timed spans in one run; install 05e5a36a90 (clean); see r5.cn.md"
   },
   "RQ1-R6": {
     "status": "pending",
@@ -117,10 +121,11 @@
   "RQ2-1": {
     "status": "prelim",
     "files": [
-      "rq2-rescale-hoisted.csv",
-      "four-stage-instrumented.csv"
+      "readings-1204/rq2-1/rq2-1-ablations.csv",
+      "readings-1204/rq2-1/rq2-1-c2-eval.csv"
     ],
-    "note": "C0 and the automatic std::jit row are usable; C1 as measured is std::macro std::jit, which the spec excludes, so C1 (jit::compile std::fvm) is re-run; C2 (jit::compile tiles::compile, training accepted) comes from the Tiles side after the macro fix lands; part time is the time::timed span of each section"
+    "meta": "readings-1204/rq2-1/rq2-1-c2-eval.meta.json",
+    "note": "every configuration starts with std::macro: C0, C1 (jit::compile std::fvm) and Rjit agree bit for bit; C2 eval segment on the device (kernels 8, cuda:0), C2 train segment stops: the transposition of the lowered blocks gives zero gradients (a refusal is being made to name it); see rq2-1.cn.md"
   },
   "RQ2-2": {
     "status": "pending",
@@ -228,9 +233,14 @@
     "meta": "readings-1204/sup1/macro-reads-config.meta.json"
   },
   "RQ1-M10": {
-    "status": "pending",
-    "files": [],
-    "note": "waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation"
+    "status": "prelim",
+    "files": [
+      "readings-1204/m10/m10-graph-counts.csv",
+      "readings-1204/m10/m10-step-time-batch1.csv",
+      "readings-1204/m10/m10-step-time-batch2.csv"
+    ],
+    "meta": "readings-1204/m10/m10.meta.json",
+    "note": "graph sizes of the std::macro-built gradient graph before and after std::opt (GRAPH_STATS, three identical runs) and step times; install 05e5a36a90 (clean); see m10.cn.md"
   },
   "RQ1-R7": {
     "status": "prelim",
