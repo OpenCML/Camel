@@ -30,7 +30,7 @@ func pow2(n: int) => int {
 }
 
 /** `iterations` trees of depth `depth`, built and checked, their checks summed. */
-func run(depth: int, iterations: int) => int {
+export func run(depth: int, iterations: int) => int {
     let acc = loop i = 0, total = 0 while i < iterations do (i + 1, total + check(bottom_up(depth)))
     return acc.1
 }

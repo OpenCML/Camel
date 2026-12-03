@@ -1,0 +1,19 @@
+import { timed } from time
+import { sum } from tensor
+import { build_matrix, next_state } from markov_chain
+
+// One work unit of row c0: one `next_state`. The matrix is built once, outside every span.
+func main(states: int, steps: int) sync {
+    var p: float[] = (0 .. states)->map<func (i: int) => float { 1.0 / float(states) }>
+    var t: float[] = build_matrix(states)
+    let unit = func (x: int) => float[] {
+        return next_state(p, t, x)
+    }
+    let (r0, ns0) = timed(unit, states)
+    'CAMEL_DRV c0 call=0 ns={} sum={}'->format<ns0, sum(r0)>->println
+    loop i = 1 while i <= 10 do {
+        let (r, ns) = timed(unit, states)
+        'CAMEL_DRV c0 call={} ns={} sum={}'->format<i, ns, sum(r)>->println
+        i + 1
+    }
+}

@@ -1,0 +1,20 @@
+import { timed } from time
+import { multiply_av } from model
+
+// One work unit of row b3: one `multiply_av`. An iteration of the power method is two of this and two
+// `multiply_atv`. The vector is made once; the output buffer is made in the unit because `multiply_av`
+// writes through a `var` parameter and a closure holds the value its names had when it was made.
+func main(n: int) sync {
+    let v: float[] = (0 .. n)->map<func (i: int) => float { 1.0 }>
+    let unit = func (x: int) => int {
+        var out: float[] = (0 .. x)->map<func (i: int) => float { 0.0 }>
+        return multiply_av(v, x, out)
+    }
+    let (r0, ns0) = timed(unit, n)
+    'CAMEL_DRV b3 call=0 ns={} result={}'->format<ns0, r0>->println
+    loop i = 1 while i <= 10 do {
+        let (r, ns) = timed(unit, n)
+        'CAMEL_DRV b3 call={} ns={} result={}'->format<i, ns, r>->println
+        i + 1
+    }
+}

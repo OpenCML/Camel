@@ -22,7 +22,7 @@ func y_at(i: int) => float {
     return 2.0 * x0_at(i) - 1.5 * x1_at(i) + 0.25 + noise_at(i)
 }
 
-func train_fold(fold: int, n: int, epochs: int) => float sync {
+export func train_fold(fold: int, n: int, epochs: int) => float sync {
     let block = n / 8
     let lo = fold * block
     let train_n = n - block
