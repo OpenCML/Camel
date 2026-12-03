@@ -1505,8 +1505,9 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
                         .normInputs   = std::span<const gc_node_ref_t>(&tail, 1),
                     });
                 for (gc_node_ref_t source : sources) {
-                    // The arm's tail is not made to wait for a branch: what waits on a branch is
-                    // in one of its arms, and the splice hands the call's place on by the chain.
+                    // The arm's tail is not made to wait for a branch: the call stood in this
+                    // arm's chain, and the splice hands its place on by the chain (the tail gate
+                    // is a place of that chain), so a wait on the branch says nothing more.
                     if (draft.header(source)->kind == GCNodeKind::Brch) {
                         continue;
                     }

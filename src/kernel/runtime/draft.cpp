@@ -2210,10 +2210,13 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     // What waits on a BRCH is in one of its arms, and an arm is a region of the branch: the
     // membership is the place, so there is no edge to write.
     // A GATE of the BRCH's own region is the exception: it waits for the statements of its block,
-    // and the branch is one of them (a statement of a sync block, whose arms ran inside it).
+    // and the branch is one of them (a statement of a sync block, whose arms ran inside it) --
+    // when it carries ordering. A branch whose arms hold no effect and no node that may fault
+    // gives the gate nothing to wait for, as for any node nothing orders.
     if (header(pred)->kind == GCNodeKind::Brch &&
         !(header(user)->kind == GCNodeKind::Gate &&
-          controlRegionOf(*this, pred) == controlRegionOf(*this, user))) {
+          controlRegionOf(*this, pred) == controlRegionOf(*this, user) &&
+          !camel::facts::nodeIsFreelyArrangeable(*this, pred))) {
         return false;
     }
     // A GATE waits through sync edges, from any statement of its own region and in any number: it
