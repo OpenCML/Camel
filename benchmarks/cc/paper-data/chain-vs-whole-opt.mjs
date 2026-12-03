@@ -17,7 +17,9 @@
  *               that same span is a constant of a few microseconds; what that shape pays for the
  *               build is the ahead-of-run evaluation phase, which the meta document records beside
  *               the two modes (`macro_eval_ms`) because every other graph the pass builds is inside
- *               it too -- it is not offered as the chain's own number.
+ *               it too -- it is not offered as the chain's own number. The span under macro is the
+ *               residue of a constant evaluation: the build moved out of the run, it did not get
+ *               cheaper, and the two readings are not a decomposition of one cost.
  *   whole_opt   the standard optimizer over the graph the pass built, read as
  *               `wall(std::macro std::opt std::run) - wall(std::macro std::run)`: the two runs are
  *               the same programme with the same graph and the same body, so everything but the
@@ -248,7 +250,10 @@ const meta = {
     discarded: 'the first repetition of each mode (cold: caches, page faults, the first process)',
     method: {
         chain: 'the programme\'s own `TRAIN-CHAIN` span (ns, printed by the file), taken in the shape where the chain is built while the program runs: `std::run`. It is the chain the run starts with, and the span is the whole of that build -- nothing is subtracted from it',
+        chain_formula: 'chain = TRAIN-CHAIN of the `std::run` shape (ns / 1e6), as the file prints it. `macro_eval_ms` is a separate quantity and is never added to it, and the two are not a decomposition of one cost',
         whole_opt: 'process wall of `std::macro std::opt std::run` minus the process wall of `std::macro std::run`, minus the optimizer\'s own load (`std::nop std::opt` minus `std::nop`)',
+        whole_opt_formula: 'whole_opt = wall(std::macro std::opt std::run) - wall(std::macro std::run) - (wall(std::nop std::opt) - wall(std::nop))',
+        span_under_macro: 'the span under macro is the residue of a constant evaluation: the pass built the chain before the run, so what that span sees is the constant that is left (a few microseconds), not a cheaper build of the chain -- nothing about the build got cheaper, it moved',
         macro_eval_phase: 'the pass builds the chain before the run, so in the `std::macro std::run` shape its own span is a constant of a few microseconds (recorded as chain_span_under_macro_ns); what that shape pays for the build is the ahead-of-run evaluation phase, recorded beside the two modes as macro_eval_ms and not offered as the chain\'s own number, because every other graph the pass builds ahead of the run is inside it too',
         why_the_chain_is_read_in_the_run_shape: 'under `std::macro` the build has already happened when the program starts, so the file\'s own span cannot see it; the `std::run` shape measures the same build where it happens, and the two shapes print the same `TRAIN` line, so they are the same programme computed two ways',
         load1: 'the load-only wall of the same repetition (`std::nop`): parse and load the stdlib, nothing built and nothing run; recorded beside every row because it is the baseline both differences are taken against',
