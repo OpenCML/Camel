@@ -182,6 +182,10 @@ void Builder::buildEntryCall() {
         auto empty = rootGraph_->addStaticDataNode(Data::null());
         setGraphReturnFromResult(rootGraph_, nodeIdOf(empty), nodeIdOf(empty), Type::Void());
     }
+    // The module's own root graph holds the top-level statements and is finished here, where no
+    // `registerBuiltBody` sees it: an order edge from the module's earlier code into a loop it writes
+    // is written on the loop node like the edges of every other body.
+    rehomeOrderEdges(rootGraph_);
 }
 
 void Builder::registerBuiltBody(const compile_graph_ptr_t &graph) {

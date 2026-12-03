@@ -306,12 +306,17 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setNodeRegion(keep.shown, 0);
         draft.setNodeRegion(stop.shown, 0);
         draft.setNodeRegion(none.shown, 0);
+        // The exit of the program is its own last statement, which writes the console as the printed
+        // statements do: it runs after them, an order edge, and the exit gate waits for them too.
+        const gc_node_ref_t last = draft.exitNode();
         const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
         if (exit != kInvalidNodeRef) {
-            (void)draft.appendWait(exit, collect.shown);
-            (void)draft.appendWait(exit, keep.shown);
-            (void)draft.appendWait(exit, stop.shown);
-            (void)draft.appendWait(exit, none.shown);
+            for (const gc_node_ref_t shown : {collect.shown, keep.shown, stop.shown, none.shown}) {
+                (void)draft.appendWait(exit, shown);
+                if (last != exit) {
+                    (void)draft.appendOrderDependency(last, shown);
+                }
+            }
         }
         os << "EACH_SELFTEST collect=" << collect.each << " keep=" << keep.each
            << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
@@ -432,9 +437,19 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         if (lastWrite != kInvalidNodeRef) {
             draft.setSyncInputs(shown, std::span<const gc_node_ref_t>(&lastWrite, 1));
         }
+        // The statement the exit forwards, behind the gates a phase before this one put on it: the
+        // graph's own last statement, which writes the console as `shown` does and runs after it.
+        gc_node_ref_t last = draft.exitNode();
+        while (last != kInvalidNodeRef && draft.header(last)->kind == camel::runtime::GCNodeKind::Gate &&
+               !draft.normInputsOf(last).empty()) {
+            last = draft.normInputsOf(last).front();
+        }
         const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
         if (exit != kInvalidNodeRef) {
             (void)draft.appendWait(exit, shown);
+            if (last != kInvalidNodeRef && last != exit) {
+                (void)draft.appendOrderDependency(last, shown);
+            }
         }
         try {
             const auto committed      = session.commitChecked();

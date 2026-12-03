@@ -75,6 +75,9 @@ enum class DraftEdgeSlot : uint8_t {
     Order,
     Sync,
 };
+/// How many storage slots a node has: the lists of users and the saved copies of them have one
+/// entry per slot, and a loop over them runs to this.
+inline constexpr size_t kDraftEdgeSlotCount = 4;
 
 /// The storage slot of a `(kind, role)` pair; Data is the only kind with two slots.
 inline DraftEdgeSlot edgeSlotOf(DraftEdgeKind kind, PortRole role = PortRole::Normal) {
@@ -1460,7 +1463,7 @@ class GraphDraft : public camel::graph::Graph {
         gc_node_ref_t id = kInvalidNodeRef;
         DraftNodeHeader header{};
         std::vector<std::byte> tail; // the payload and the five input runs, as the node had them
-        std::vector<gc_node_ref_t> users[5]; // its user lists, when the segment wrote them
+        std::vector<gc_node_ref_t> users[kDraftEdgeSlotCount]; // its user lists, when the segment wrote them
         bool usersRecorded = false;
     };
     struct UndoRegions {
@@ -1720,13 +1723,13 @@ uint32_t aggregateArity(const GraphDraft &draft, gc_node_ref_t ref);
 
 AggregateTailVerdict aggregateTailVerdict(const GraphDraft &draft, gc_node_ref_t ref);
 
-/// One node as a savepoint found it: the body, the tail bytes the body reads and the five lists of
+/// One node as a savepoint found it: the body, the tail bytes the body reads and the lists of
 /// readers that point at it. `present` is false for a node slot the draft had not handed out.
 struct UndoSnapshotNode {
     bool present = false;
     DraftNodeHeader header{};
     std::vector<std::byte> tail;
-    std::array<std::vector<gc_node_ref_t>, 5> users;
+    std::array<std::vector<gc_node_ref_t>, kDraftEdgeSlotCount> users;
 };
 
 /// A whole draft as a savepoint found it (see `takeUndoSnapshot`). The parts are the classes
