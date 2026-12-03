@@ -122,7 +122,19 @@ bool applyMacroRewrite(
     if (draft.returnNode() == draftNodeId) {
         draft.setReturnNode(replacementNodeId, camel::runtime::GCReturnKind::Self);
     }
+    // What the replaced call called is no longer called by this graph: the table of graphs it
+    // depends on says so too, or the graph the macro was written in (a library instance such as the
+    // body of `with_grad`) stays reachable from the program it was expanded out of.
+    const auto *replacedHeader = draft.header(draftNodeId);
+    const bool calledAGraph    = replacedHeader != nullptr &&
+                              (replacedHeader->kind == GCNodeKind::Func ||
+                               replacedHeader->kind == GCNodeKind::Bind);
+    const camel::runtime::GraphId replacedCallee =
+        calledAGraph ? draft.calleeIdOf(draftNodeId) : camel::runtime::kInvalidGraphId;
     draft.eraseNode(draftNodeId);
+    if (camel::runtime::isValid(replacedCallee)) {
+        draft.dropUncalledGraphs(std::span<const camel::runtime::GraphId>(&replacedCallee, 1));
+    }
 
     (void)os;
     CAMEL_LOG_INFO_S(
