@@ -244,53 +244,43 @@ func any_plan_has_hit(plans: (Map<int, int>, int)[]) => bool {
     return hit
 }
 
-// Applies one graph's plan to the draft it belongs to: each node the plan names is replaced by the
-// node it becomes, after the two nodes' attributes have been merged into the one that stays.
+// A round that merged something is the next round's start, and one that merged nothing leaves the
+// program the round started from as the answer. A round that edits nothing hands back the function
+// it was given, so whether it merged anything is whether the block's value is that function.
+//
+// The replacements are written in the block, and not asked of a function the block calls: a call whose
+// value the block leaves unused is a call the compiler does not run. The apply was a `=> bool` with no
+// effect clause, so nothing in its type said it changes a draft, and a round written as
+// `edit d = f { apply_plans(graphs(d), plans) }` merged nothing while reporting no change -- the sweep,
+// and with it the fixpoint of `optimize`, stopped after its first round. `dce` has always written its
+// `erase` where the block is (see `erased`); this does the same with `replace`.
 //
 // The plan's numbers are places in the order the program had before the draft opened, and the draft's
 // own `nodes` is the order its nodes were **made** in -- a different order whenever an edit made a node
 // (`inline` does), which is why the plan is not read off the draft's `nodes`: the transaction refused
 // the replacement that mis-numbering produced ("the replacement is the node itself or is computed from
 // it"). `nodes_before_edits` answers the order the plan was built in, with the draft's own nodes, so a
-// number names one node on both sides. It refuses once an edit removed a node of that order, so it is
-// read before the graph's first `replace`.
-//
-// Every node a plan names becomes one the graph holds (the first writing of its value), so the
-// replacements of one graph can be read in the order the numbers give.
-func apply_plan(g: Graph, plan: (Map<int, int>, int)) => bool {
-    let ns = nodes_before_edits(g)
-    let keep = plan.0
-    var changed = false
-    loop i = 0 while i < len(ns) do {
-        let to = keep->get<i>
-        if to != null then {
-            let kept = ns[to]
-            if merge_attributes(kept, ns[i]) then {
-                replace(ns[i], kept)
-                changed = true
-            }
-        }
-        i + 1
-    }
-    return changed
-}
-
-/// Whether any graph's plan merged something.
-func apply_plans(gs: Graph[], plans: (Map<int, int>, int)[]) => bool {
-    var changed = false
-    loop i = 0 while i < len(gs) && i < len(plans) do {
-        if apply_plan(gs[i], plans[i]) then { changed = true }
-        i + 1
-    }
-    return changed
-}
-
-// A round that merged something is the next round's start, and one that merged nothing leaves the
-// program the round started from as the answer. A round that edits nothing hands back the function
-// it was given, so whether it merged anything is whether the block's value is that function.
+// number names one node on both sides. It refuses once an edit removed a node of that order, so each
+// graph reads its order first, before its own first `replace`. Every node a plan names becomes the one
+// the graph already holds (the first writing of its value), so the replacements of one graph are read
+// in the order the numbers give.
 func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
     let made = edit d = f {
-        apply_plans(graphs(d), plans)
+        let gs = graphs(d)
+        loop gi = 0 while gi < len(gs) && gi < len(plans) do {
+            let plan = plans[gi]
+            let keep = plan.0
+            let ns = nodes_before_edits(gs[gi])
+            loop i = 0 while i < len(ns) do {
+                let to = keep->get<i>
+                if to != null then {
+                    let kept = ns[to]
+                    if merge_attributes(kept, ns[i]) then { replace(ns[i], kept) }
+                }
+                i + 1
+            }
+            gi + 1
+        }
     }
     return if same_function(made !! f, f) then f else made->merge_rounds
 }
