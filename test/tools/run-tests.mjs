@@ -3022,8 +3022,6 @@ async function runVerification(test, result) {
         exit_code: result.exitCode,
         signal: result.signal,
         timed_out: result.timedOut,
-        killed: result.timedOut ? result.killedPid || null : null,
-        // wall_ms is how long it ran before it was ended, not how long the runner waited.
         error_message: result.errorMessage,
         wall_ms: result.wallMs,
         stdout: result.stdout,
@@ -3764,14 +3762,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         // budget: the reason is still recorded, so that `cpu_ms: null` never has to be read as `0`
         // by whoever opens the record later.
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
-    if (proc.timedOut) {
-        // The one line that says a case was cut short and which process was ended for it. A timeout
-        // reported without the pid is what made a process that kept growing look like nobody had ended it.
-        const planLabel = test.plan_path || test.plan || '?'
-        console.error(
-            `[TIMEOUT] ${planLabel} ${test.name} killed: ${proc.killedPid || 'none'} after ${Math.round(proc.wallMs)} ms`,
-        )
-    }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
         tokenWaitMs: noToken ? Math.round(proc.wallMs) : null,
@@ -3779,6 +3769,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
+        killedPid: proc.killedPid || null,
         errorMessage: proc.error ? proc.error.message : null,
         wallMs: proc.wallMs,
         stdout: proc.stdout,
@@ -3989,8 +3980,6 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
-                killed: result.timedOut ? result.killedPid || null : null,
-                // wall_ms is how long it ran before it was ended, not how long the runner waited.
                 error_message: result.errorMessage,
                 verification: result.verification
                     ? {
@@ -6314,6 +6303,20 @@ async function executePlans(plans, options, sharedVars, logDir) {
             entry.timing.status = outcome.status
             entry.timing.timed_out = result.timedOut === true
             entry.timing.rerun = { first_timed_out: first.timedOut === true, status: outcome.status }
+            // The summary is where a timeout is read back, so it says which process the runner ended
+            // for it: a timeout reported without the pid is what made a process that kept growing look
+            // like nobody had ended it. `none` where the pid was already gone before the tree was ended.
+            // The first attempt is where a timeout usually starts: its pid is the one the run ended, and
+            // the second attempt's pid is the answer only when the first one did not end in a timeout.
+            const timed = first.timedOut === true ? first : result.timedOut === true ? result : null
+            entry.timing.killed = timed ? timed.killedPid || null : null
+            if (timed) {
+                console.error(
+                    `${COLORS.red}[TIMEOUT]${COLORS.reset} ${entry.timing.plan_path || '?'} ${entry.test.name} ` +
+                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms`,
+                )
+            }
+
         }
         // One case, one verdict, one line: the summary counts the case once (`total` does not move
         // with an attempt), `rerun` counts the attempt, and the verdict it reached counts once --
