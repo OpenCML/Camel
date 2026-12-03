@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -27,6 +28,42 @@ IndexExpr affineAddress(
 // Lower an owned core view map into row-major storage. The graph instance remains
 // authoritative; strided views are only an optional physical simplification.
 IndexExpr coreViewAddress(const Program &program, const Node &node, const IndexExpr &linear);
+
+// The row gather geometry proved from the call's core index and entry-fault contract.
+struct TakeGeometry {
+    size_t rows;
+    size_t inputRows;
+    size_t rowWidth;
+};
+TakeGeometry takeGeometry(const Program &program, const Node &node);
+
+struct CrossEntropyLabelsGeometry {
+    size_t rows;
+    size_t classes;
+    size_t labels;
+};
+inline bool checksClassLabels(std::string_view op) {
+    return op == "ce_labels_rows" || op == "ce_labels_grad";
+}
+inline bool isCrossEntropyLabelsStage(std::string_view op) {
+    return checksClassLabels(op) || op == "ce_labels_mean";
+}
+CrossEntropyLabelsGeometry crossEntropyLabelsGeometry(const Program &program, const Node &node);
+
+struct SoftmaxGradientGeometry {
+    size_t lanes;
+    size_t extent;
+    size_t stride;
+};
+SoftmaxGradientGeometry softmaxGradientGeometry(const Program &program, const Node &node);
+
+enum class LayerNormStage { Forward, GradInput, Stats, GradGamma, GradBeta };
+std::optional<LayerNormStage> layerNormStage(std::string_view op);
+struct LayerNormGeometry {
+    size_t rows;
+    size_t width;
+};
+LayerNormGeometry layerNormGeometry(const Program &program, const Node &node);
 
 class Predicate {
     struct Node;

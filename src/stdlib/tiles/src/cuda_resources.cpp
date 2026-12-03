@@ -55,9 +55,10 @@ Resources::~Resources() noexcept {
     // Destruction may run on a different thread with no current context. Never
     // throw from cleanup or release handles in an unrelated context.
     const bool active = api.cuCtxPushCurrent(backend->context) == CUDA_SUCCESS;
-    bool drained      = !stream;
+    bool drained      = !stream || (active && drained_);
     if (active && stream) {
-        drained = api.cuStreamSynchronize(stream) == CUDA_SUCCESS;
+        if (!drained)
+            drained = api.cuStreamSynchronize(stream) == CUDA_SUCCESS;
         api.cuStreamDestroy(stream);
     }
     // A failed context activation or drain means kernel or DMA work may still be
@@ -73,19 +74,27 @@ Resources::~Resources() noexcept {
         api.cuCtxPopCurrent(&popped);
     }
 }
-CUdeviceptr Resources::allocate(size_t size) {
+CUdeviceptr Resources::allocate(size_t size, std::string_view purpose) try {
     auto lease                = AllocationLease::device(backend, size);
     const CUdeviceptr pointer = lease->devicePointer();
     // A throwing push_back destroys the shared lease, which returns the block,
     // so a failed owner-vector growth cannot leak it.
     leases.push_back(std::move(lease));
     return pointer;
+} catch (const PoolOutOfMemory &error) {
+    if (purpose.empty())
+        throw;
+    error.raiseFor(purpose);
 }
-void *Resources::allocateHost(size_t size) {
+void *Resources::allocateHost(size_t size, std::string_view purpose) try {
     auto lease    = AllocationLease::host(backend, size);
     void *pointer = lease->hostPointer();
     leases.push_back(std::move(lease));
     return pointer;
+} catch (const PoolOutOfMemory &error) {
+    if (purpose.empty())
+        throw;
+    error.raiseFor(purpose);
 }
 std::shared_ptr<AllocationLease> Resources::shareDevice(CUdeviceptr handle) {
     for (auto &lease : leases)

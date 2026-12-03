@@ -58,7 +58,7 @@ slot_t __iter_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __len_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    Array *arr = norm.get<Array *>(0);
+    Array *arr = norm.arrayValue(0);
     return rtdata::toSlot(static_cast<Int64>(arr->size()));
 }
 
@@ -539,7 +539,7 @@ void scatterSliceGradient(
 slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
-    Array *arr    = norm.get<Array *>(0);
+    Array *arr    = norm.arrayValue(0);
     auto *arrType = tt::as_ptr<ArrayType>(norm.type(0));
     // The step and the mask are the last two words; a call that left them out stands for step 1
     // and "both bounds written" (3), which is the value the declaration defaults them to and the
@@ -559,6 +559,7 @@ slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
         return rtdata::toSlot(
             Array::view(arr, extents, static_cast<uint64_t>(range.start * arr->step(0))));
     }
+    arr->requireHostElements(norm.oper());
     // A slot array has no block to share and is copied (the deviation recorded for slot arrays);
     // so is a stepped slice, and a slice of an axis other than the first.
     Array *res                         = Array::create(mm::autoSpace(), arrType, extents);
@@ -699,7 +700,7 @@ ArrayType *resultArrayType(Type *declared, const Array *values, std::span<const 
 slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
-    auto *const arr     = norm.get<Array *>(0);
+    auto *const arr     = norm.arrayValue(0);
     const Int64 raw     = norm.get<Int64>(1);
     const Int64 axisArg = norm.size() >= 3 ? norm.get<Int64>(2) : 0;
     if (arr->rank() == 0) {
@@ -731,8 +732,9 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
             elementRead ? std::string{"the elements"} : indexDimensionName(at, arr->rank()),
             static_cast<size_t>(extent));
     }
-    if (arr->rank() <= 1) {
+    if (arr->rank() <= 1 || (at == 0 && elementRead)) {
         // A rank-1 array's position is the element itself, which is the slot the array holds.
+        arr->requireHostElements(norm.oper());
         return arr->getSlot(static_cast<uint64_t>(raw));
     }
     if (at == 0) {
@@ -741,13 +743,11 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
         // the type says the read is the element itself, which is how an open-rank value (`f32[..]`)
         // is read as the numbers it holds: that one takes the slot, the element read the value's
         // own type states (design principles 5.4).
-        if (elementRead) {
-            return arr->getSlot(static_cast<uint64_t>(raw));
-        }
         return arr->firstDimensionElement(static_cast<uint64_t>(raw));
     }
     // The result is the value's type with that dimension dropped: every other coordinate is the
     // one it had, so the elements are gathered by the parent's own strides.
+    arr->requireHostElements(norm.oper());
     std::vector<int64_t> extents = arr->shapeVector();
     extents.erase(extents.begin() + static_cast<std::ptrdiff_t>(at));
     std::vector<int64_t> taken         = arr->shapeVector();

@@ -1,0 +1,16 @@
+import { adam, adam_state } from nn
+
+type Model = { weight: float, version: int, stamps: i64[2] }
+
+func main() sync {
+    let p: Model = { weight: 1.0, version: int('-9223372036854775808'), stamps: [17, -9007199254740993] as i64[2] }
+    let g: Model = { weight: 0.5, version: 0, stamps: [64, 0] as i64[2] }
+    let initial = adam_state(p)
+    let first = adam(p, g, initial, -0.25, 0.0, 0.0, 0.5)
+    let second = adam(first.0, g, first.1, -0.25, 0.0, 0.0, 0.5)
+    let repeat = adam(p, g, initial, -0.25, 0.0, 0.0, 0.5)
+    println(p)
+    println(first.0)
+    println(second.0)
+    println(repeat.0)
+}

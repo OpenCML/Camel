@@ -441,7 +441,7 @@ std::string dumpJsonRuntimeGraph(
                     {"index",
                      at == captureRank.end() ? port.index : static_cast<uint32_t>(at->second)}};
             }
-            if (node->kind == GCNodeKind::Func)
+            if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind)
                 value["callee"] = graphId(program.calleeOf(*g, ref));
             if (functionValued) {
                 // What the value is, as data: the graph it stands for and the size of the closure

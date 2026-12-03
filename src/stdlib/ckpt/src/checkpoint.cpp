@@ -134,6 +134,7 @@ NativeNode snapshot(Type *type, slot_t value, const std::string &path, Checkpoin
     std::string extension = ".txt";
     if (tag == "tensor") {
         const auto t       = fromSlot<Array *>(value);
+        t->requireHostElements("ckpt:save");
         const auto bytes   = tensor::tensorToLittleEndian(t);
         node.payload       = tensor::encodeNpy(t->dtype(), t->shapeSpan(), bytes);
         node.spec["dtype"] = tensor::dtypeName(t->dtype());
@@ -325,6 +326,8 @@ slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &) {
         files.emplace_back("manifest.json", manifest.dump(2) + "\n");
         publishCheckpoint(directoryPath, files);
         return makeOk(NullSlot, fallibleVoid());
+    } catch (const core::error::RuntimeFault &) {
+        throw;
     } catch (const std::filesystem::filesystem_error &error) {
         return makeError(kindOf(error.code()), directory + ": " + error.what(), location);
     } catch (const std::system_error &error) {

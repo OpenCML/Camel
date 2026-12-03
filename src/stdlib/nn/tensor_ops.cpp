@@ -708,6 +708,25 @@ std::optional<Type *> softmaxCrossEntropyLabelsInfer(const InferContext &ctx) {
     return Type::Float64();
 }
 
+camel::core::sem::OperatorSemantics classLabelLossSemantics(bool gradient) {
+    namespace sem = camel::core::sem;
+    return {
+        .numeric =
+            {.cls       = sem::NumericClass::Opaque,
+             .compute   = TypeCode::Float64,
+             .algorithm = gradient
+                              ? "scan each row in class order for its maximum and f64 exponential "
+                                "sum, then store (dy / batch) * (probability - target) once in the "
+                                "logits' element type"
+                              : "scan each row in class order for its maximum and f64 exponential "
+                                "sum, then subtract (selected logit - log normalizer) from an f64 "
+                                "accumulator in row order and divide by batch"},
+        .faults = std::vector<sem::FaultSpec>{
+            {sem::FaultKind::ShapeMismatch, 0},
+            {sem::FaultKind::ShapeMismatch, 1},
+            {sem::FaultKind::IndexOutOfRange, 1}}};
+}
+
 const OpTraits kPure{};
 
 // The three convolution operators and the four pooling ones take their window as `with`
@@ -1098,7 +1117,8 @@ std::vector<OpDef> nnTensorOps() {
             .resultDoc = "float",
             .infer     = &softmaxCrossEntropyLabelsInfer,
             .kernel    = &softmaxCrossEntropyLabelsKernel,
-            .traits    = kPure});
+            .traits    = kPure,
+            .semantics = classLabelLossSemantics(false)});
     defs.push_back(
         OpDef{
             .name    = "softmax_cross_entropy_labels_grad",
@@ -1116,8 +1136,9 @@ std::vector<OpDef> nnTensorOps() {
                 const TensorFacts logits = ctx.facts(0);
                 return tensorOf(elementTypeOf(logits), logits.shape);
             },
-            .kernel = &softmaxCrossEntropyLabelsGradKernel,
-            .traits = kPure});
+            .kernel    = &softmaxCrossEntropyLabelsGradKernel,
+            .traits    = kPure,
+            .semantics = classLabelLossSemantics(true)});
     setVjp(defs, "conv2d", &conv2dVjp);
     setVjp(defs, "batch_norm_train", &batchNormTrainVjp);
     setVjp(defs, "max_pool2d", &pool2dVjp<kMaxPoolGradUri>);

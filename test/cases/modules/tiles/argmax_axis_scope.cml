@@ -1,5 +1,4 @@
-import { argmax } from array
-import { reshape } from tensor
+import { argmax, reshape } from tensor
 
 // The position along an axis of the first largest element, as a scope the pass outlines. Its result
 // is a tensor of indices, so the pass has to plan an i64 result rather than answer in the operand's
@@ -9,7 +8,14 @@ func first_biggest(x: f32[2, 3]) => int[2] {
     return x->argmax<1>() as int[2]
 }
 
+func first_biggest_wide(x: f64[2, 3]) => int[2] {
+    return x->argmax<1>() as int[2]
+}
+
 func main() sync {
     let x = reshape<[2, 3]>([1.0, 5.0, 3.0, 4.0, 4.0, 2.0] as f32[]) as f32[2, 3]
     println(first_biggest(x))
+    // Narrowing the first row to f32 creates a tie and changes its answer to 0.
+    let wide = [[16777216.0, 16777217.0, 0.0], [2.0, 3.0, 4.0]] as f64[2, 3]
+    println(first_biggest_wide(wide))
 }

@@ -1,7 +1,7 @@
 # CLI shell：链接 libcamel，提供 camel 命令
 include(${CMAKE_CURRENT_SOURCE_DIR}/../libcamel_tool.cmake)
 
-set(CLI_SRC main.cpp config.cpp opencmlrc.cpp timeit.cpp cpu_report.cpp check.cpp module_failures.cpp build_stamp.cpp)
+set(CLI_SRC main.cpp config.cpp opencmlrc.cpp timeit.cpp cpu_report.cpp check.cpp module_failures.cpp build_stamp.cpp gpu_info.cpp)
 camel_add_tool_objects(camel_objects ${CLI_SRC})
 add_executable(camel $<TARGET_OBJECTS:camel_objects>)
 
@@ -16,3 +16,4 @@ target_link_options(camel PRIVATE $<$<AND:$<CONFIG:RelWithDebInfo>,$<NOT:$<PLATF
 target_include_directories(camel_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(camel_objects PRIVATE nlohmann_json::nlohmann_json)
 target_link_libcamel_with_json(camel)
+target_link_libraries(camel PRIVATE ${CMAKE_DL_LIBS})

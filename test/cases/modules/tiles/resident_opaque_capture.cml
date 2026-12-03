@@ -1,0 +1,31 @@
+import { timed } from time
+import { sum, take } from tensor
+
+#gpu
+func gather(x: f32[...], ids: int[...]) => f32[...] {
+    return take(x, ids)
+}
+
+#gpu
+func twice(x: f32[...]) => f32[...] {
+    return x + x
+}
+
+func make_tape(x: f32[...]) {
+    let saved = twice(x)
+    let pullback = func (dy: f32[...]) => f32[...] { return twice(dy + saved) }
+    return (saved, pullback)
+}
+
+// The program retains this function, but main never calls it.
+func dormant(x: f32[...]) => f32[...] {
+    let tape = make_tape(x)
+    let backward = tape.1
+    return backward(x)
+}
+
+func main() sync {
+    let data = gather([2.0, 5.0] as f32[], [1] as int[])
+    let callback = func (u: int) => f32[...] { return twice(data) }
+    println(sum(timed(callback, 0).0))
+}

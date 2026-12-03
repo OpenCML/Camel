@@ -1,0 +1,43 @@
+import { sgd } from nn
+import { reshape } from tensor
+
+type Model = { weights: (f32[...], f32[...]), version: int, stamps: i64[...] }
+type Precision = { tensor: f32[1], narrow: f32, wide: float }
+
+#gpu
+func step(model: Model, gradient: Model, rate: float) => Model {
+    return sgd(model, gradient, rate)
+}
+
+#gpu
+func precise(model: Precision, gradient: Precision, rate: float) => Precision {
+    return sgd(model, gradient, rate)
+}
+
+func main() sync {
+    let w0 = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    let w1 = [8.0, 12.0, 16.0] as f32[]
+    let dw0 = reshape<[2, 2]>([0.5, -1.0, 2.0, -4.0] as f32[])
+    let dw1 = [-2.0, 1.0, 3.0] as f32[]
+    let model: Model = {
+        weights: (w0, w1),
+        version: int('-9223372036854775808'),
+        stamps: [17, -9007199254740993] as i64[]
+    }
+    let gradient: Model = { weights: (dw0, dw1), version: 0, stamps: [64, 0] as i64[] }
+    let next = step(model, gradient, -0.25)
+    let again = step(next, gradient, 0.125)
+    println('old {}'->format<model>)
+    println('next {}'->format<next>)
+    println('again {}'->format<again>)
+
+    // (1 + 2^-23) * (1 - 2^-23) rounds to 1 at f32. A scalar leaf keeps the f64 product.
+    let lo = 0.9999998807907104
+    let hi = 1.0000001192092896
+    let exact: Precision = { tensor: [1.0] as f32[1], narrow: f32(1.0), wide: 1.0000000000000002 }
+    let slope: Precision = { tensor: [f32(lo)] as f32[1], narrow: f32(lo), wide: 1.0 }
+    let result = precise(exact, slope, hi)
+    println('tensor rounding {}'->format<result.tensor>)
+    println('f32 scalar keeps wide product {}'->format<f32(0.000000000000014210854715202004) == result.narrow>)
+    println('f64 scalar keeps low bit {}'->format<0.0000000000000002220446049250313 == precise(exact, slope, 1.0).wide>)
+}

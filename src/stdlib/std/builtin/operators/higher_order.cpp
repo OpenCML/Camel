@@ -25,7 +25,7 @@ namespace {
 /// is a safepoint, and the operands (traced slots of the caller's frame) are where the
 /// collector moves them to.
 Function *functionOf(ArgsView &with) { return with.get<Function *>(0); }
-Array *arrayOf(ArgsView &norm) { return norm.get<Array *>(0); }
+Array *arrayOf(ArgsView &norm) { return norm.arrayValue(0); }
 
 /// The type of the array a call of `function` on the elements gives.
 const ArrayType *resultArrayType(ArgsView &norm, Function *function) {
@@ -38,7 +38,7 @@ const ArrayType *resultArrayType(ArgsView &norm, Function *function) {
 } // namespace
 
 slot_t __map_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
-    Array *source = arrayOf(norm);
+    Array *source       = norm.hostArray(0);
     const bool useViews = source->isCompact() && source->isAggregateElement();
     const type::DataLayout *viewLayout =
         useViews ? type::pureDataLayout(source->elemType()) : nullptr;
@@ -62,7 +62,7 @@ slot_t __map_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context
 }
 
 slot_t __filter_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
-    Array *source = arrayOf(norm);
+    Array *source       = norm.hostArray(0);
     const bool useViews = source->isCompact() && source->isAggregateElement();
     const type::DataLayout *viewLayout =
         useViews ? type::pureDataLayout(source->elemType()) : nullptr;
@@ -87,7 +87,7 @@ slot_t __filter_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Cont
 }
 
 slot_t __reduce_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
-    Array *source = arrayOf(norm);
+    Array *source       = norm.hostArray(0);
     const bool useViews = source->isCompact() && source->isAggregateElement();
     const type::DataLayout *viewLayout =
         useViews ? type::pureDataLayout(source->elemType()) : nullptr;
@@ -116,7 +116,7 @@ slot_t __reduce_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Cont
 }
 
 slot_t __foreach_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
-    Array *source = arrayOf(norm);
+    Array *source       = norm.hostArray(0);
     const bool useViews = source->isCompact() && source->isAggregateElement();
     const type::DataLayout *viewLayout =
         useViews ? type::pureDataLayout(source->elemType()) : nullptr;

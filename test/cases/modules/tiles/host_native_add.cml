@@ -1,0 +1,43 @@
+/**
+ * A strict addition and an unsupported multiply share the normal outlined CPU entry.
+ * Return raw bytes to expose rounding, signed zero and gradual underflow.
+ */
+import { reshape, from_bytes, to_bytes, zeros, sum } from tensor
+import { from_array, to_array } from bytes
+
+#strict
+#gpu
+func add4(a: f32[4], b: f32[4]) => f32[4] {
+    a + b
+}
+
+#gpu
+func mul4(a: f32[4], b: f32[4]) => f32[4] {
+    a * b
+}
+
+#strict
+#gpu
+func broadcast257(a: f32[257], b: f32[1]) => f32[257] {
+    a + b
+}
+
+#gpu
+func empty(a: f32[0]) => f32[0] {
+    a + a
+}
+
+func main() sync {
+    // (-0, min subnormal, 1, +inf) + (-0, min subnormal, half an ulp at 1, -inf).
+    let a = reshape<[4]>(from_bytes::<f32>(from_array([
+        0, 0, 0, 128, 1, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 127
+    ]), [4]))
+    let b = reshape<[4]>(from_bytes::<f32>(from_array([
+        0, 0, 0, 128, 1, 0, 0, 0, 0, 0, 128, 51, 0, 0, 128, 255
+    ]), [4]))
+    println(to_array(to_bytes(add4(a, b))))
+    println(to_array(to_bytes(add4(a, a))))
+    println(to_array(to_bytes(mul4(a, a))))
+    println(sum(broadcast257(zeros::<f32>([257]), reshape<[1]>([2.0] as f32[]))))
+    println(to_array(to_bytes(empty(zeros::<f32>([0])))))
+}

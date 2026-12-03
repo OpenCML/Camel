@@ -3,8 +3,8 @@
 
 // Scoped execution, resident allocation ownership and GPU benchmark measurements.
 
-#include "tiles/dtype.h"
 #include "tiles/device.h"
+#include "tiles/dtype.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/mixed_gemm.h"
 #include "tiles/internal/profile_hooks.h"
@@ -17,11 +17,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -30,23 +34,52 @@
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_resources.h"
 #include "tiles/internal/cuda_submission.h"
+#include "tiles/internal/kernel_ir.h"
 
 namespace camel::tiles {
 using namespace cuda_detail;
+ScalarUploadKey cuda_detail::scalarUploadKey(const Node &node) {
+    if (!node.shape.empty() || !hostData(node))
+        throw std::invalid_argument("CUDA scalar cache key requires one host element");
+    const auto storage = hostStorage(node);
+    ScalarUploadKey key{.dtype = node.dtype, .bits = 0};
+    std::memcpy(&key.bits, storage.data(), storage.size());
+    return key;
+}
 namespace {
+std::string tensorDescription(DType dtype, const Shape &shape) {
+    std::ostringstream description;
+    description << dtypeName(dtype) << '[';
+    for (size_t axis = 0; axis < shape.size(); ++axis) {
+        if (axis)
+            description << ',';
+        description << shape[axis];
+    }
+    description << ']';
+    return description.str();
+}
+
 // Loop divisions report through the outer program's fault slot and node identity.
 // Allocation and the host-only shortcut must inspect owned bodies as well.
 bool programMayFault(const Program &program) {
-    return std::any_of(program.nodes.begin(), program.nodes.end(), [](const Node &node) {
-        return node.op == "scalar_div" || (node.loop && programMayFault(node.loop->body));
-    });
+    return std::ranges::any_of(
+               program.launches,
+               [](const Launch &launch) {
+                   return launch.implementation == "empty_axis_mean_fault";
+               }) ||
+           std::ranges::any_of(program.nodes, [](const Node &node) {
+               return node.op == "scalar_div" || node.op == "take" ||
+                      kernel::checksClassLabels(node.op) ||
+                      (node.loop && programMayFault(node.loop->body));
+           });
 }
 
 struct ValueDependencies {
     std::vector<size_t> inputs;
     bool relaxed = false;
 };
-ValueDependencies valueDependencies(const Program &program, size_t output);
+ValueDependencies valueDependencies(
+    const Program &program, size_t output, const std::vector<bool> *libraryOutputs = nullptr);
 
 ValueDependencies loopDependencies(const Node &producer, size_t ordinal) {
     const auto &region        = *producer.loop;
@@ -90,15 +123,30 @@ ValueDependencies loopDependencies(const Node &producer, size_t ordinal) {
     };
     Transition selected{std::vector<bool>(ports.size())};
     selected.inputs[ordinal] = true;
-    for (size_t remaining = region.domain.size(); remaining;) {
-        if (remaining & 1)
-            selected = advance(selected);
-        remaining >>= 1;
-        if (remaining) {
-            std::vector<Transition> squared;
-            for (const auto &transition : transitions)
-                squared.push_back(advance(transition));
-            transitions = std::move(squared);
+    if (region.countedWhile) {
+        // The count is a device value. Account for zero rounds and every round
+        // that can run, as well as the two inputs that control termination.
+        selected.inputs[region.countedWhile->counterState]          = true;
+        selected.inputs[states + region.countedWhile->limitCapture] = true;
+        for (;;) {
+            auto expanded = advance(selected);
+            for (size_t port = 0; port < ports.size(); ++port)
+                expanded.inputs[port] = expanded.inputs[port] || selected.inputs[port];
+            if (expanded.inputs == selected.inputs && expanded.relaxed == selected.relaxed)
+                break;
+            selected = std::move(expanded);
+        }
+    } else {
+        for (size_t remaining = region.domain.size(); remaining;) {
+            if (remaining & 1)
+                selected = advance(selected);
+            remaining >>= 1;
+            if (remaining) {
+                std::vector<Transition> squared;
+                for (const auto &transition : transitions)
+                    squared.push_back(advance(transition));
+                transitions = std::move(squared);
+            }
         }
     }
     ValueDependencies result{.relaxed = selected.relaxed};
@@ -108,7 +156,8 @@ ValueDependencies loopDependencies(const Node &producer, size_t ordinal) {
     return result;
 }
 
-ValueDependencies valueDependencies(const Program &program, size_t output) {
+ValueDependencies
+valueDependencies(const Program &program, size_t output, const std::vector<bool> *libraryOutputs) {
     constexpr auto relaxed = core::sem::kReassociate | core::sem::kContract |
                              core::sem::kApproxMath | core::sem::kChangePrecision;
     std::vector<bool> visited(program.nodes.size());
@@ -121,7 +170,7 @@ ValueDependencies valueDependencies(const Program &program, size_t output) {
             continue;
         visited[id]      = true;
         const auto &node = program.nodes[id];
-        if (node.op == "result") {
+        if (node.op == "result" && program.nodes[node.inputs[0]].loop) {
             // A projection selects one state, not every sibling result of its
             // producer. The recurrence container grants no numeric permission.
             const auto dependencies = loopDependencies(
@@ -131,16 +180,13 @@ ValueDependencies valueDependencies(const Program &program, size_t output) {
             pending.insert(pending.end(), dependencies.inputs.begin(), dependencies.inputs.end());
             continue;
         }
-        result.relaxed = result.relaxed || bool(node.permissions & relaxed);
+        result.relaxed = result.relaxed || bool(node.permissions & relaxed) ||
+                         (libraryOutputs && (*libraryOutputs)[id]);
         if (node.op == "input")
             result.inputs.push_back(id);
         pending.insert(pending.end(), node.inputs.begin(), node.inputs.end());
     }
     return result;
-}
-
-bool outputHasRelaxedDependency(const Program &program, size_t output) {
-    return valueDependencies(program, output).relaxed;
 }
 
 // Exported resident storage: a share of one pooled device lease plus the logical
@@ -150,15 +196,21 @@ struct OwnedAllocation final : DeviceStorage {
     std::shared_ptr<AllocationLease> lease;
     size_t logicalBytes = 0;
     CUdeviceptr pointer() const { return lease ? lease->devicePointer() : 0; }
+    bool contains(uint64_t address, size_t bytes) const {
+        if (!lease || !lease->valid() || address < pointer())
+            return false;
+        const auto offset = address - pointer();
+        return offset <= logicalBytes && bytes <= logicalBytes - offset;
+    }
     std::vector<std::byte> read(uint64_t address, size_t bytes) const override {
-        if (!lease || !lease->valid() || pointer() != address || bytes > logicalBytes)
+        if (!contains(address, bytes))
             throw std::runtime_error("resident CUDA storage metadata mismatch");
         const auto &owner = lease->backend();
         Current current(owner->api, owner->context);
         std::vector<std::byte> result(bytes);
         if (!result.empty()) {
             owner->api.check(
-                owner->api.cuMemcpyDtoH(result.data(), pointer(), result.size()),
+                owner->api.cuMemcpyDtoH(result.data(), address, result.size()),
                 "download resident tensor");
             if (profile_hooks::toHost) {
                 profile_hooks::toHost(result.size());
@@ -173,6 +225,31 @@ struct OwnedAllocation final : DeviceStorage {
 };
 
 // Production submissions and benchmarks share allocation, uploads and launches.
+std::optional<GemmPrecision> gemmPrecision(const Launch &stage) {
+    if (stage.implementation == "cublas_f32")
+        return GemmPrecision::F32;
+    if (stage.implementation == "cublas_bf16")
+        return GemmPrecision::BF16;
+    return std::nullopt;
+}
+
+std::string allocationTensor(const Node &node, size_t id) {
+    return "tensor " + tensorDescription(node.dtype, node.shape) + " at node " +
+           std::to_string(id) + " (" + node.op + ")";
+}
+
+[[noreturn]] void
+reportGemmAllocation(const GemmAllocationFailure &error, const Program &program, size_t id) {
+    const auto &node = program.nodes[id];
+    throw std::runtime_error(
+        std::string(error.what()) + " while processing output " + allocationTensor(node, id) +
+        " (" + std::to_string(bytes(node)) + " logical output bytes)");
+}
+
+const GemmFactory defaultGemmFactory = [](std::shared_ptr<Backend> backend, CUstream stream) {
+    return std::make_shared<MixedGemm>(std::move(backend), stream);
+};
+
 // Benchmarks explicitly complete upload before timing; production records one
 // completion after all work. Allocation reuse requires restoring every input.
 class DeviceRun {
@@ -189,31 +266,158 @@ class DeviceRun {
     std::vector<CUdeviceptr> pointers;
     std::vector<CUfunction> kernels;
     std::vector<void *> hostInputs;
+    std::optional<StoragePlan> captureStorage;
+    struct ScalarMiss {
+        size_t node;
+        ScalarUploadKey key;
+    };
+    std::vector<ScalarMiss> scalarMisses;
     CUdeviceptr table;
     CUdeviceptr fault = 0;
-    void *clearFault  = nullptr;
+    kernel::FaultRecord *clearFault = nullptr;
+
+    bool readsInput(size_t id) const {
+        return std::ranges::any_of(program.launches, [&](const Launch &launch) {
+            return kernel::launchWorkItems(program, launch) &&
+                   std::ranges::any_of(launch.members, [&](size_t member) {
+                       const auto &inputs = program.nodes[member].inputs;
+                       return std::ranges::find(inputs, id) != inputs.end();
+                   });
+        });
+    }
+
+    void preserveCapturedInputs(std::span<const size_t> requested) {
+        if (requested.empty())
+            return;
+        std::vector<size_t> live;
+        for (const auto id : requested)
+            if (id != SIZE_MAX && hostInputs.at(id) && readsInput(id))
+                live.push_back(id);
+        auto alternate = planCaptureStorage(program, live, MemoryPool::capacityFor);
+        if (!alternate)
+            return;
+        const auto baseSlots  = program.storage.bytes.size();
+        const auto baseLeases = resources.leases.size();
+        std::vector<CUdeviceptr> extra;
+        extra.reserve(alternate->retainedInputs.size());
+        try {
+            for (const auto input : alternate->retainedInputs) {
+                const auto slot    = baseSlots + extra.size();
+                const auto address = resources.allocate(alternate->storage.bytes[slot]);
+                // The pool can hand a smaller request an oversized idle allocation.
+                if (resources.leases.back()->capacity() >= bytes(program.nodes[input]))
+                    break;
+                extra.push_back(address);
+            }
+        } catch (const PoolOutOfMemory &) {
+            // Only optional allocations are in this block. No work uses them yet.
+        }
+        if (extra.size() != alternate->retainedInputs.size()) {
+            resources.leases.resize(baseLeases);
+            return;
+        }
+        for (size_t id = 0; id < alternate->storage.slots.size(); ++id) {
+            const auto slot = alternate->storage.slots[id];
+            if (slot != SIZE_MAX && slot >= baseSlots)
+                pointers[id] = extra[slot - baseSlots];
+        }
+        captureStorage.emplace(std::move(alternate->storage));
+    }
 
   public:
     DeviceRun(
         std::shared_ptr<const Program> snapshot, Api &a, ModuleLease module,
-        std::shared_ptr<Submission> pending = {})
+        std::shared_ptr<Submission> pending = {}, const GemmFactory &makeGemm = defaultGemmFactory,
+        std::span<const size_t> preserveInputs = {})
         : moduleLease(std::move(module)), programOwner(std::move(snapshot)), program(*programOwner),
           api(a), submission(std::move(pending)),
           ownedResources(submission ? nullptr : std::make_unique<Resources>(moduleLease.backend)),
           resources(submission ? submission->resources() : *ownedResources) {
         const auto &p = program;
+        std::vector<bool> skipUpload(p.nodes.size());
+        std::vector<bool> certifiedRates(p.launches.size());
+        if (std::ranges::any_of(p.launches, [](const Launch &stage) {
+                return stage.implementation == "adam_rates_step";
+            })) {
+            std::vector<size_t> uses(p.nodes.size());
+            for (const auto &node : p.nodes)
+                for (auto id : node.inputs)
+                    ++uses[id];
+            for (auto id : p.outputs)
+                ++uses[id];
+            for (size_t i = 0; i < p.launches.size(); ++i) {
+                if (p.launches[i].implementation != "adam_rates_step")
+                    continue;
+                const auto &node              = p.nodes[p.launches[i].node];
+                const auto &inputs            = node.inputs;
+                const auto &guard             = p.nodes[inputs[5]];
+                const auto exclusiveHostInput = [&](size_t id) {
+                    const auto &input = p.nodes[id];
+                    return uses[id] == 1 && input.op == "input" && !input.resident &&
+                           hostData(input);
+                };
+                // The plan carries authorization from Adam decomposition. Select the entry
+                // using this invocation's bound guard, even when the source came from cache.
+                certifiedRates[i] = !node.attributes.empty() && exclusiveHostInput(inputs[5]) &&
+                                    guard.integerData.size() == 1 &&
+                                    guard.integerData.front() == 1 &&
+                                    exclusiveHostInput(inputs[3]) && exclusiveHostInput(inputs[4]);
+                skipUpload[inputs[5]] = uses[inputs[5]] == 1;
+                if (certifiedRates[i]) {
+                    skipUpload[inputs[3]] = true;
+                    skipUpload[inputs[4]] = true;
+                }
+            }
+        }
+        std::vector<CUdeviceptr> scalarSlots;
+        if (submission) {
+            scalarSlots.resize(p.storage.bytes.size());
+            std::map<std::pair<DType, uint64_t>, CUdeviceptr> sharedScalars;
+            std::vector<size_t> uses(p.storage.bytes.size());
+            for (auto slot : p.storage.slots)
+                if (slot != SIZE_MAX)
+                    ++uses[slot];
+            for (size_t id = 0; id < p.nodes.size(); ++id) {
+                const auto &node = p.nodes[id];
+                const auto slot  = p.storage.slots[id];
+                // The plan never writes an input node, but it can recycle its
+                // physical slot for a later result. Such a slot and any input
+                // returned to callers must stay outside the immutable cache.
+                if (node.op != "input" || !node.shape.empty() || node.resident ||
+                    slot == SIZE_MAX || uses[slot] != 1 || !hostData(node) || skipUpload[id] ||
+                    std::ranges::find(p.outputs, id) != p.outputs.end())
+                    continue;
+                const auto key      = scalarUploadKey(node);
+                auto [entry, first] = sharedScalars.try_emplace(std::pair{key.dtype, key.bits}, 0);
+                if (!first) {
+                    skipUpload[id] = true;
+                } else if (auto hit = moduleLease.backend->readyScalar(key)) {
+                    entry->second = hit->pointer();
+                    submission->keepAlive(std::move(hit));
+                    skipUpload[id] = true;
+                } else {
+                    // This submission owns the lease until completion. Only its first use
+                    // stages a copy, on the same stream as every reader of that address.
+                    entry->second = resources.allocateStorage(p, slot);
+                    scalarMisses.push_back({id, key});
+                }
+                scalarSlots[slot] = entry->second;
+            }
+        }
         std::vector<CUdeviceptr> allocations;
-        for (auto bytes : p.storage.bytes)
-            allocations.push_back(resources.allocate(bytes));
+        allocations.reserve(p.storage.bytes.size());
+        for (size_t slot = 0; slot < p.storage.bytes.size(); ++slot) {
+            const auto scalar = scalarSlots.empty() ? CUdeviceptr{0} : scalarSlots[slot];
+            allocations.push_back(scalar ? scalar : resources.allocateStorage(p, slot));
+        }
         pointers.assign(p.nodes.size(), 0);
         for (size_t id = 0; id < p.nodes.size(); ++id)
             if (p.nodes[id].resident) {
                 auto allocation =
                     std::dynamic_pointer_cast<OwnedAllocation>(p.nodes[id].resident->owner);
-                if (!allocation || !allocation->lease || !allocation->lease->valid() ||
-                    &allocation->lease->backend()->api != &a ||
-                    allocation->pointer() != p.nodes[id].resident->address ||
-                    bytes(p.nodes[id]) > allocation->logicalBytes)
+                if (!allocation ||
+                    !allocation->contains(p.nodes[id].resident->address, bytes(p.nodes[id])) ||
+                    &allocation->lease->backend()->api != &a)
                     throw std::runtime_error("resident input belongs to another CUDA backend");
                 if (p.nodes[id].resident->completion) {
                     if (submission)
@@ -221,28 +425,26 @@ class DeviceRun {
                     else
                         p.nodes[id].resident->completion->wait();
                 }
-                pointers[id] = allocation->pointer();
+                pointers[id] = p.nodes[id].resident->address;
             } else if (p.storage.slots[id] != SIZE_MAX)
                 pointers[id] = allocations[p.storage.slots[id]];
         if (programMayFault(p)) {
-            fault                                = resources.allocate(sizeof(unsigned));
-            clearFault                           = resources.allocateHost(sizeof(unsigned));
-            *static_cast<unsigned *>(clearFault) = UINT_MAX;
+            fault      = resources.allocate(sizeof(*clearFault), "kernel fault record");
+            clearFault = static_cast<kernel::FaultRecord *>(
+                resources.allocateHost(sizeof(*clearFault), "kernel fault upload staging"));
+            *clearFault = {};
             pointers.push_back(fault);
         }
-        table                   = resources.allocate(pointers.size() * sizeof(CUdeviceptr));
         const size_t tableBytes = pointers.size() * sizeof(CUdeviceptr);
-        void *hostTable         = resources.allocateHost(tableBytes);
-        std::memcpy(hostTable, pointers.data(), tableBytes);
-        api.check(
-            api.cuMemcpyHtoDAsync(table, hostTable, tableBytes, resources.stream),
-            "upload argument table");
+        table                   = resources.allocate(tableBytes, "kernel argument table");
+        void *hostTable = resources.allocateHost(tableBytes, "kernel argument table staging");
         // All host inputs of one submission share a single pinned staging region:
         // the forest is copied into it once and every input reaches its own device
         // block on the same stream.
         size_t hostTotal = 0;
-        for (const auto &node : p.nodes) {
-            if (hostData(node)) {
+        for (size_t id = 0; id < p.nodes.size(); ++id) {
+            const auto &node = p.nodes[id];
+            if (p.storage.slots[id] != SIZE_MAX && hostData(node) && !skipUpload[id]) {
                 if (bytes(node) > SIZE_MAX - hostTotal)
                     throw std::overflow_error("Tiles host input staging overflows");
                 hostTotal += bytes(node);
@@ -250,44 +452,99 @@ class DeviceRun {
         }
         hostInputs.assign(p.nodes.size(), nullptr);
         if (hostTotal) {
-            void *hostStaging = resources.allocateHost(hostTotal);
+            void *hostStaging = resources.allocateHost(hostTotal, "kernel input staging");
             size_t hostOffset = 0;
+            auto miss         = scalarMisses.begin();
             for (size_t id = 0; id < p.nodes.size(); ++id) {
                 const auto &node = p.nodes[id];
-                if (!hostData(node))
+                if (p.storage.slots[id] == SIZE_MAX || !hostData(node) || skipUpload[id])
                     continue;
                 // The bytes are the node's own element width: an f32 node copies its bits, a bf16
                 // or f16 node the value rounded once into the element type.
-                const std::vector<std::byte> storage = hostStorage(node);
                 hostInputs[id] = static_cast<std::byte *>(hostStaging) + hostOffset;
-                std::memcpy(hostInputs[id], storage.data(), storage.size());
-                hostOffset += storage.size();
+                const auto size = bytes(node);
+                if (miss != scalarMisses.end() && miss->node == id) {
+                    // The cache key is the same physical encoding sent to CUDA.
+                    std::memcpy(hostInputs[id], &miss->key.bits, size);
+                    ++miss;
+                } else {
+                    const auto storage = hostStorage(node);
+                    std::memcpy(hostInputs[id], storage.data(), storage.size());
+                }
+                hostOffset += size;
             }
         }
-        for (const auto &launch : p.launches) {
-            if (launch.implementation == "cublas_bf16") {
-                if (!mixedGemm) {
-                    mixedGemm = std::make_shared<MixedGemm>(moduleLease.backend, resources.stream);
-                    if (submission)
-                        submission->keepAlive(mixedGemm);
-                }
+        const auto needsBf16 = std::ranges::any_of(p.launches, [](const Launch &s) {
+            return gemmPrecision(s) == GemmPrecision::BF16;
+        });
+        const auto firstGemm = std::ranges::find_if(p.launches, [](const Launch &s) {
+            return gemmPrecision(s).has_value();
+        });
+        if (firstGemm != p.launches.end()) {
+            try {
+                mixedGemm = makeGemm(moduleLease.backend, resources.stream);
+                if (!mixedGemm)
+                    throw std::logic_error("missing cuBLAS handle after initialization");
+            } catch (const GemmUnavailable &) {
+                if (needsBf16)
+                    throw;
+                // The f32 plan includes the canonical kernel for this capability miss.
+            } catch (const GemmAllocationFailure &error) {
+                reportGemmAllocation(error, program, firstGemm->node);
+            }
+            if (mixedGemm && submission)
+                submission->keepGemm(mixedGemm);
+        }
+        for (size_t i = 0; i < p.launches.size(); ++i) {
+            const auto &launch = p.launches[i];
+            if (mixedGemm && gemmPrecision(launch)) {
                 kernels.push_back(nullptr);
                 continue;
             }
             CUfunction kernel;
+            const auto entry = launch.implementation == "adam_rates_step" && !certifiedRates[i]
+                                   ? launch.name + "_reference"
+                                   : launch.name;
             api.check(
-                api.cuModuleGetFunction(&kernel, moduleLease.compiled->module, launch.name.c_str()),
+                api.cuModuleGetFunction(&kernel, moduleLease.compiled->module, entry.c_str()),
                 "resolve kernel");
             kernels.push_back(kernel);
+        }
+        preserveCapturedInputs(preserveInputs);
+        std::memcpy(hostTable, pointers.data(), tableBytes);
+        api.check(
+            api.cuMemcpyHtoDAsync(table, hostTable, tableBytes, resources.stream),
+            "upload argument table");
+    }
+    void cacheCompletedInputs() {
+        if (scalarMisses.empty())
+            return;
+        try {
+            std::vector<std::pair<ScalarUploadKey, std::shared_ptr<AllocationLease>>> leases;
+            leases.reserve(scalarMisses.size());
+            for (const auto &[node, key] : scalarMisses)
+                leases.emplace_back(key, resources.shareDevice(pointers[node]));
+            submission->afterSuccess([backend = moduleLease.backend, leases = std::move(leases)] {
+                for (const auto &[key, lease] : leases)
+                    backend->rememberScalar(key, lease);
+            });
+        } catch (const std::bad_alloc &) {
+            // Retaining an optional cache entry is not needed to execute the submission.
         }
     }
     CUstream stream() const { return resources.stream; }
     CUdeviceptr faultSlot() const { return fault; }
+    std::string_view executedImplementation(size_t stage) const {
+        const auto &launch = program.launches.at(stage);
+        if (launch.implementation == "cublas_f32" && kernels.at(stage))
+            return "standard";
+        return launch.implementation;
+    }
     void upload(bool complete = true) {
         if (fault)
             api.check(
-                api.cuMemcpyHtoDAsync(fault, clearFault, sizeof(unsigned), resources.stream),
-                "clear scalar fault");
+                api.cuMemcpyHtoDAsync(fault, clearFault, sizeof(*clearFault), resources.stream),
+                "clear kernel fault");
         for (size_t id = 0; id < program.nodes.size(); ++id) {
             const auto &n = program.nodes[id];
             if (hostInputs[id]) {
@@ -309,26 +566,30 @@ class DeviceRun {
         void *args[] = {&table};
         for (size_t i = 0; i < program.launches.size(); ++i) {
             const auto &s = program.launches[i];
-            if (!s.elements)
+            if (!kernel::launchWorkItems(program, s))
                 continue;
-            if (s.implementation == "cublas_bf16") {
-                mixedGemm->run(program, program.nodes[s.node], pointers);
-                continue;
+            if (kernels[i]) {
+                api.check(
+                    api.cuLaunchKernel(
+                        kernels[i],
+                        s.gridX,
+                        s.gridY,
+                        1,
+                        s.blockX,
+                        s.blockY,
+                        1,
+                        0,
+                        resources.stream,
+                        args,
+                        nullptr),
+                    "launch kernel");
+            } else {
+                try {
+                    mixedGemm->run(program, program.nodes[s.node], pointers, *gemmPrecision(s));
+                } catch (const GemmAllocationFailure &error) {
+                    reportGemmAllocation(error, program, s.node);
+                }
             }
-            api.check(
-                api.cuLaunchKernel(
-                    kernels[i],
-                    s.gridX,
-                    s.gridY,
-                    1,
-                    s.blockX,
-                    s.blockY,
-                    1,
-                    0,
-                    resources.stream,
-                    args,
-                    nullptr),
-                "launch kernel");
             if (profile_hooks::kernel) {
                 profile_hooks::kernel(s.name.c_str());
             }
@@ -340,10 +601,9 @@ class DeviceRun {
             profile_hooks::synchronise("tiles stream");
         }
         if (fault) {
-            unsigned node;
-            api.check(api.cuMemcpyDtoH(&node, fault, sizeof(node)), "read scalar fault");
-            if (node != UINT_MAX)
-                throw std::runtime_error("division by zero at Tiles node " + std::to_string(node));
+            kernel::FaultRecord status;
+            api.check(api.cuMemcpyDtoH(&status, fault, sizeof(status)), "read kernel fault");
+            kernel::checkFault(program, status);
         }
     }
     std::vector<std::byte> download() {
@@ -355,7 +615,7 @@ class DeviceRun {
         }
         // One pinned region takes every result; the copies are queued before the
         // single synchronisation, so the host waits once for the whole forest.
-        void *pinned  = total ? resources.allocateHost(total) : nullptr;
+        void *pinned  = total ? resources.allocateHost(total, "kernel output staging") : nullptr;
         size_t offset = 0;
         for (auto output : program.outputs) {
             const size_t count = bytes(program.nodes[output]);
@@ -386,9 +646,38 @@ class DeviceRun {
         }
         return result;
     }
-    std::vector<std::shared_ptr<DeviceValue>> retainOutputs(bool complete = true) {
-        if (complete)
-            synchronize();
+    std::shared_ptr<DeviceValue> retainAllocation(size_t id) {
+        const auto &node = program.nodes[id];
+        auto owner       = std::make_shared<OwnedAllocation>();
+        auto value       = std::make_shared<DeviceValue>();
+        value->shape     = node.shape;
+        value->dtype     = node.dtype;
+        value->address   = pointers[id];
+        value->owner     = owner;
+        value->placement = {core::array::kDLCUDA, configuredCudaOrdinal().value_or(0)};
+        // Each exported value keeps its logical byte bound and shares only the lease.
+        // The submission owns that lease until all pending DMA has drained.
+        if (submission)
+            submission->keepAlive(owner);
+        owner->lease = resources.shareDevice(pointers[id]);
+        if (!owner->lease)
+            throw std::runtime_error("resident output allocation is not owned");
+        owner->logicalBytes = bytes(node);
+        return value;
+    }
+    std::shared_ptr<DeviceValue> retainInput(size_t id) {
+        if (id == SIZE_MAX)
+            return {};
+        const auto &node  = program.nodes.at(id);
+        const auto &slots = captureStorage ? captureStorage->slots : program.storage.slots;
+        const size_t slot = slots.at(id);
+        if (node.op != "input" || node.shape.empty() || node.resident || !bytes(node) ||
+            !hostInputs.at(id) || slot == SIZE_MAX || std::ranges::count(slots, slot) != 1)
+            return {};
+        return readsInput(id) ? retainAllocation(id) : nullptr;
+    }
+    std::vector<std::shared_ptr<DeviceValue>>
+    retainOutputs(std::span<const size_t> preserveInputs) {
         std::vector<std::shared_ptr<DeviceValue>> result;
         std::unordered_map<size_t, std::shared_ptr<DeviceValue>> retained;
         for (auto id : program.outputs) {
@@ -406,28 +695,12 @@ class DeviceRun {
                 result.push_back(std::move(value));
                 continue;
             }
-            // Distinct output nodes can resolve to the same allocation. Each
-            // keeps its own shape, dtype and logical byte bound and shares only
-            // the underlying lease, so one node's metadata can never widen
-            // another node's read. Only an identical node reuses its whole value.
-            auto owner     = std::make_shared<OwnedAllocation>();
-            auto value     = std::make_shared<DeviceValue>();
-            value->shape   = node.shape;
-            value->dtype   = node.dtype;
-            value->address = pointers[id];
-            value->owner   = owner;
-            // The submission must retain the exported owner before anything can
-            // throw; Resources keeps its own share for the whole drain, so a
-            // pending DMA can never see this block reused underneath it.
-            if (submission)
-                submission->keepAlive(owner);
-            owner->lease = resources.shareDevice(pointers[id]);
-            if (!owner->lease)
-                throw std::runtime_error("resident output allocation is not owned");
-            owner->logicalBytes = bytes(node);
+            auto value = retainAllocation(id);
             retained.emplace(id, value);
             result.push_back(std::move(value));
         }
+        for (auto id : preserveInputs)
+            result.push_back(retainInput(id));
         return result;
     }
 };
@@ -448,20 +721,78 @@ double elapsed(Clock::time_point start) {
 }
 } // namespace
 
+CUdeviceptr cuda_detail::Resources::allocateStorage(const Program &program, size_t slot) {
+    const size_t size = program.storage.bytes[slot];
+    try {
+        return allocate(size);
+    } catch (const PoolOutOfMemory &error) {
+        // Later, smaller tensors can reuse a slot. Name its largest occupant even if
+        // the plan reserves more bytes than any one occupant uses.
+        size_t largest = SIZE_MAX, logicalBytes = 0;
+        for (size_t id = 0; id < program.nodes.size(); ++id) {
+            if (program.storage.slots[id] != slot)
+                continue;
+            const auto logical = bytes(program.nodes[id]);
+            if (largest == SIZE_MAX || logical > logicalBytes) {
+                largest      = id;
+                logicalBytes = logical;
+            }
+        }
+        if (largest != SIZE_MAX) {
+            auto purpose = allocationTensor(program.nodes[largest], largest);
+            if (logicalBytes != size)
+                purpose += " (" + std::to_string(logicalBytes) + " logical tensor bytes)";
+            error.raiseFor(purpose);
+        }
+        error.raiseFor("storage slot " + std::to_string(slot));
+    }
+}
+CUdeviceptr cuda_detail::Resources::allocateUpload(const HostLeaf &leaf, size_t ordinal) {
+    try {
+        return allocate(leaf.bytes.size());
+    } catch (const PoolOutOfMemory &error) {
+        error.raiseFor(
+            "upload tensor leaf " + std::to_string(ordinal) + " (" +
+            tensorDescription(leaf.dtype, leaf.shape) + ")");
+    }
+}
+
 std::string deviceInfo() { return backend().description; }
+void synchronizeDevice() {
+    auto &b = backend();
+    Current current(b.api, b.context);
+    const auto status = b.api.cuCtxSynchronize();
+    if (profile_hooks::synchronise)
+        profile_hooks::synchronise("tiles device");
+    b.api.check(status, "synchronize selected CUDA device");
+}
+std::string memoryStats() {
+    const PoolStats stats = backend().pool(PoolKind::Device).stats();
+    return nlohmann::json{
+        {"live_bytes", stats.liveBytes},
+        {"idle_bytes", stats.idleBytes},
+        {"reserved_bytes", stats.liveBytes + stats.idleBytes},
+        {"peak_live_bytes", stats.peakLiveBytes},
+        {"peak_idle_bytes", stats.peakIdleBytes},
+        {"peak_reserved_bytes", stats.peakReservedBytes},
+    }
+        .dump();
+}
 std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceValue> value) {
     if (!value)
         throw std::invalid_argument("missing resident value");
     const auto allocation = std::dynamic_pointer_cast<OwnedAllocation>(value->owner);
     const auto target     = sharedBackend();
     if (allocation && allocation->lease && allocation->lease->backend() == target) {
-        if (allocation->pointer() != value->address ||
-            bytes(Node{.shape = value->shape, .dtype = value->dtype}) > allocation->logicalBytes)
+        if (!allocation->contains(
+                value->address,
+                bytes(Node{.shape = value->shape, .dtype = value->dtype})))
             throw std::runtime_error("resident CUDA storage metadata mismatch");
-        if (value->completion)
-            value->completion->wait();
+        // Consumers borrow this lease and join its completion on their own stream.
         return value;
     }
+    if (value->block)
+        throw std::runtime_error("ordinary device array belongs to another CUDA backend");
     return uploadValue(value->shape, value->dtype, downloadValue(*value));
 }
 std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf> values) {
@@ -488,8 +819,9 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
     std::vector<CUdeviceptr> pointers;
     result.reserve(values.size());
     pointers.reserve(values.size());
-    for (const auto &leaf : values) {
-        const CUdeviceptr pointer = staging.allocate(leaf.bytes.size());
+    for (size_t i = 0; i < values.size(); ++i) {
+        const auto &leaf          = values[i];
+        const CUdeviceptr pointer = staging.allocateUpload(leaf, i);
         auto allocation           = std::make_shared<OwnedAllocation>();
         allocation->lease         = staging.shareDevice(pointer);
         if (!allocation->lease)
@@ -500,11 +832,13 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
         value->dtype             = leaf.dtype;
         value->address           = pointer;
         value->owner             = std::move(allocation);
+        value->placement         = {core::array::kDLCUDA, configuredCudaOrdinal().value_or(0)};
         pointers.push_back(pointer);
         result.push_back(std::move(value));
     }
     if (total) {
-        auto *pinned  = static_cast<std::byte *>(staging.allocateHost(total));
+        auto *pinned =
+            static_cast<std::byte *>(staging.allocateHost(total, "tensor upload staging"));
         size_t offset = 0;
         for (size_t i = 0; i < values.size(); ++i) {
             const auto &leaf = values[i];
@@ -526,6 +860,7 @@ std::vector<std::shared_ptr<DeviceValue>> uploadValues(std::span<const HostLeaf>
         if (profile_hooks::synchronise)
             profile_hooks::synchronise("resident upload");
     }
+    staging.markDrained();
     return result;
 }
 std::shared_ptr<DeviceValue>
@@ -553,12 +888,13 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
             value.completion->wait();
             waited.push_back(value.completion.get());
         }
-        if (!value.owner || !value.address)
-            throw std::runtime_error("invalid resident tensor");
         const size_t count    = bytes(Node{.shape = value.shape, .dtype = value.dtype});
+        if (!value.owner || (count && !value.address))
+            throw std::runtime_error("invalid resident tensor");
+        if (!count)
+            continue;
         const auto allocation = std::dynamic_pointer_cast<OwnedAllocation>(value.owner);
-        if (!allocation || !allocation->lease || !allocation->lease->valid() ||
-            allocation->pointer() != value.address || count > allocation->logicalBytes ||
+        if (!allocation || !allocation->contains(value.address, count) ||
             (batchBackend && allocation->lease->backend() != batchBackend)) {
             // Host storage and any foreign or inconsistent CUDA storage keep their
             // own checked read; they cannot share this backend's stream. A foreign
@@ -574,8 +910,7 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
         }
         if (!batchBackend)
             batchBackend = allocation->lease->backend();
-        if (count)
-            copies.push_back({i, allocation->pointer(), count});
+        copies.push_back({i, value.address, count});
     }
     if (copies.empty())
         return result;
@@ -588,7 +923,7 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
             throw std::overflow_error("device download batch is too large");
         total += copy.bytes;
     }
-    auto *pinned  = static_cast<std::byte *>(staging.allocateHost(total));
+    auto *pinned = static_cast<std::byte *>(staging.allocateHost(total, "tensor download staging"));
     size_t offset = 0;
     for (const auto &copy : copies) {
         b->api.check(
@@ -597,6 +932,7 @@ std::vector<std::vector<std::byte>> downloadValues(std::span<const DeviceValue *
         offset += copy.bytes;
     }
     b->api.check(b->api.cuStreamSynchronize(staging.stream), "complete resident download");
+    staging.markDrained();
     if (profile_hooks::synchronise)
         profile_hooks::synchronise("resident download");
     offset = 0;
@@ -662,29 +998,68 @@ std::vector<std::byte> execute(std::shared_ptr<const Program> snapshot) {
     return result;
 }
 
-SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
+SubmittedProgram cuda_detail::submitWithGemmFactory(
+    std::shared_ptr<const Program> snapshot, const GemmFactory &factory,
+    std::span<const size_t> preserveInputs) {
     if (!snapshot)
         throw std::invalid_argument("missing Tiles program snapshot");
     const auto &p = *snapshot;
     validatePlan(p);
     auto b = sharedBackend();
     Current current(b->api, b->context);
-    auto module = b->module(p.source);
+    auto module = b->module(p);
     auto completion =
         std::make_shared<Submission>(b, std::make_unique<Resources>(b), snapshot, module);
-    DeviceRun run(std::move(snapshot), b->api, std::move(module), completion);
+    DeviceRun
+        run(std::move(snapshot), b->api, std::move(module), completion, factory, preserveInputs);
     run.upload(false);
     run.launch();
-    SubmittedProgram submitted{run.retainOutputs(false), completion};
-    for (const auto &output : submitted.outputs)
+    SubmittedProgram submitted{run.retainOutputs(preserveInputs), completion};
+    for (const auto &output : submitted.outputs) {
+        if (!output)
+            continue;
+        // A submitted region can join several producers, even when it only
+        // uploads or forwards inputs. Publish this submission on its outputs
+        // without changing the token of an existing alias.
+        output->block.reset();
+        output->offset     = 0;
         output->completion = completion;
+    }
+    run.cacheCompletedInputs();
     completion->finish(run.faultSlot());
     return submitted;
+}
+
+SubmittedProgram submitProgram(std::shared_ptr<const Program> snapshot) {
+    return cuda_detail::submitWithGemmFactory(std::move(snapshot), defaultGemmFactory);
 }
 
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program> snapshot) {
     auto submitted = submitProgram(std::move(snapshot));
     submitted.completion->wait();
+    return std::move(submitted.outputs);
+}
+
+std::vector<std::shared_ptr<DeviceValue>> executeRegionResident(
+    std::shared_ptr<const Program> snapshot, std::span<const size_t> preserveInputs) {
+    if (!snapshot)
+        throw std::invalid_argument("missing Tiles program snapshot");
+    if (preserveInputs.empty() && !snapshot->outputs.empty() && snapshot->launches.empty() &&
+        snapshot->nodes.size() == 1 && snapshot->nodes.front().op == "input" &&
+        snapshot->nodes.front().resident && snapshot->nodes.front().resident->block) {
+        // Returning existing arrays requires no stream or event. Submitting
+        // an empty job here would synchronise when its last completion drops.
+        validatePlan(*snapshot);
+        auto value = placeOnDevice(snapshot->nodes.front().resident);
+        return {snapshot->outputs.size(), std::make_shared<DeviceValue>(*value)};
+    }
+    // A checked fault must reach the scheduler at the operator even if the
+    // caller drops its value. Other regions can hand ownership to consumers.
+    const bool observe = snapshot->outputs.empty() || programMayFault(*snapshot);
+    auto submitted =
+        cuda_detail::submitWithGemmFactory(std::move(snapshot), defaultGemmFactory, preserveInputs);
+    if (observe)
+        submitted.completion->wait();
     return std::move(submitted.outputs);
 }
 
@@ -699,21 +1074,18 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         }))
         throw std::runtime_error("benchmark requires a nonempty computed output");
     Program reference = program;
-    generate(reference, {.fuseElementwise = false, .parallelMax = false});
+    generate(reference, {.fuseElementwise = false, .parallelMax = false, .libraryMatmul = false});
     auto start              = Clock::now();
     Backend &b              = backend();
     double initializationMs = elapsed(start);
     Current current(b.api, b.context);
-    int driver = 0, major = 0, minor = 0;
-    b.api.check(b.api.cuDriverGetVersion(&driver), "query driver version");
-    b.api.check(b.api.nvrtcVersion(&major, &minor), "query compiler version");
     json report = {
         {"schema", 1},
         {"device", b.description},
-        {"driver_version", driver},
-        {"nvrtc_version", std::to_string(major) + "." + std::to_string(minor)},
+        {"driver_version", b.api.driverVersion()},
+        {"nvrtc_version", b.api.compilerVersion()},
         {"target", b.architecture},
-        {"dtype", "f32"},
+        {"dtype", dtypeName(program.nodes.front().dtype)},
         {"fmad", false},
         {"compile_options", b.compileOptions()},
         {"initialization_host_ms", initializationMs},
@@ -721,14 +1093,14 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         {"repetitions", 21},
         {"timing", "CUDA event span including launch gaps; inputs restored before every sample"},
         {"includes_graph_specialization", false},
-        {"reference_policy", {{"fuse_elementwise", false}, {"parallel_max", false}}},
-        {"identical_device_code", program.source == reference.source}};
+        {"reference_policy",
+         {{"fuse_elementwise", false}, {"parallel_max", false}, {"library_matmul", false}}}};
     report["output_shapes"] = json::array();
     report["output_dtypes"] = json::array();
     for (auto output : program.outputs)
         report["output_dtypes"].push_back(dtypeName(program.nodes[output].dtype));
-    if (std::any_of(program.nodes.begin(), program.nodes.end(), [](const auto &n) {
-            return n.dtype == DType::F64;
+    if (std::any_of(program.nodes.begin(), program.nodes.end(), [&](const auto &n) {
+            return n.dtype != program.nodes.front().dtype;
         }))
         report["dtype"] = "mixed";
     for (auto output : program.outputs)
@@ -744,20 +1116,31 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         std::make_shared<const Program>(std::move(reference))};
     const char *names[] = {"optimized", "unfused"};
     std::unique_ptr<DeviceRun> runs[2];
+    std::vector<bool> libraryOutputs(program.nodes.size());
     for (size_t i = 0; i < 2; ++i) {
         const auto &p                 = *plans[i];
         auto &r                       = report[names[i]];
         r["plan"]                     = json::parse(inspect(p));
-        r["compile_cache_hit"]        = b.cached(p.source);
+        r["compile_cache_hit"]        = b.cached(p);
         start                         = Clock::now();
-        auto module                   = b.module(p.source);
+        auto module                   = b.module(p);
         r["compile_load_host_ms"]     = elapsed(start);
         start                         = Clock::now();
         runs[i]                       = std::make_unique<DeviceRun>(plans[i], b.api, module);
+        r["executed_implementations"] = json::array();
+        for (size_t stage = 0; stage < p.launches.size(); ++stage) {
+            const auto implementation = runs[i]->executedImplementation(stage);
+            r["executed_implementations"].push_back(implementation);
+            if (i == 0 && (implementation == "cublas_f32" || implementation == "cublas_bf16"))
+                libraryOutputs[p.launches[stage].node] = true;
+        }
         r["allocation_setup_host_ms"] = elapsed(start);
         r["device_ms"]                = json::array();
         r["upload_host_ms"]           = json::array();
     }
+    report["identical_device_code"] = plans[0]->source() == plans[1]->source() &&
+                                      report["optimized"]["executed_implementations"] ==
+                                          report["unfused"]["executed_implementations"];
     Event begin(b.api), end(b.api);
     std::vector<std::byte> results[2];
     for (size_t i = 0; i < 2; ++i) {
@@ -768,70 +1151,51 @@ std::string benchmark(std::shared_ptr<const Program> snapshot) {
         report[names[i]]["first_upload_execute_download_host_ms"] = elapsed(start);
     }
     auto compare = [&] {
-        auto decode = [&](const std::vector<std::byte> &raw) {
-            std::vector<double> values;
-            size_t offset = 0;
-            for (auto output : program.outputs) {
-                const auto &node = program.nodes[output];
-                for (size_t i = 0; i < elements(node.shape); ++i) {
-                    if (node.dtype == DType::F64) {
-                        double value;
-                        std::memcpy(&value, raw.data() + offset, sizeof(value));
-                        values.push_back(value);
-                        offset += sizeof(value);
-                    } else {
-                        float value;
-                        std::memcpy(&value, raw.data() + offset, sizeof(value));
-                        values.push_back(value);
-                        offset += sizeof(value);
-                    }
-                }
-            }
-            return values;
-        };
-        const auto actual = decode(results[0]), expected = decode(results[1]);
-        std::vector<bool> exact;
-        std::vector<size_t> offsets, widths;
-        size_t offset = 0;
-        for (auto output : program.outputs) {
-            // Permission is local to each operation. Only dependencies of this
-            // output can justify a relaxed optimized/unfused comparison.
-            const bool bitwise = !outputHasRelaxedDependency(program, output);
-            const auto &node   = program.nodes[output];
-            const size_t width = dtypeWidth(node.dtype);
-            for (size_t i = 0; i < elements(node.shape); ++i) {
-                exact.push_back(bitwise);
-                offsets.push_back(offset);
-                widths.push_back(width);
-                offset += width;
-            }
-        }
+        size_t bitwiseElements = 0, relaxedElements = 0, mismatches = 0, offset = 0;
         double maxAbs = 0, maxRel = 0;
-        size_t mismatches = 0;
-        for (size_t i = 0; i < actual.size(); ++i) {
-            double a = actual[i], r = expected[i];
-            const bool equalBits = std::memcmp(
-                                       results[0].data() + offsets[i],
-                                       results[1].data() + offsets[i],
-                                       widths[i]) == 0;
-            if (exact[i] && !equalBits)
-                ++mismatches;
-            if (!std::isfinite(a) || !std::isfinite(r)) {
-                if (!exact[i] && !(a == r || (std::isnan(a) && std::isnan(r))))
-                    ++mismatches;
+        for (auto output : program.outputs) {
+            const auto &node   = program.nodes[output];
+            const size_t count = elements(node.shape), length = bytes(node);
+            if (length > results[0].size() - offset || length > results[1].size() - offset)
+                throw std::runtime_error("incomplete benchmark output");
+            if (!isFloating(node.dtype) ||
+                !valueDependencies(program, output, &libraryOutputs).relaxed) {
+                bitwiseElements += count;
+                if (length &&
+                    std::memcmp(results[0].data() + offset, results[1].data() + offset, length))
+                    throw std::runtime_error(
+                        "benchmark correctness gate failed against unfused execution");
+                offset += length;
                 continue;
             }
-            double diff = std::abs(a - r);
-            maxAbs      = std::max(maxAbs, diff);
-            maxRel      = std::max(maxRel, diff / std::max(1e-30, std::abs(r)));
-            if (!exact[i] && diff > 1e-6 + 1e-5 * std::abs(r))
-                ++mismatches;
+            relaxedElements += count;
+            const size_t width = dtypeWidth(node.dtype);
+            const auto read    = [&](const std::vector<std::byte> &raw) {
+                kernel::ScalarValue value{node.dtype, 0};
+                std::memcpy(&value.bits, raw.data() + offset, width);
+                return value.asWideF64();
+            };
+            for (size_t i = 0; i < count; ++i, offset += width) {
+                const double a = read(results[0]), r = read(results[1]);
+                if (!std::isfinite(a) || !std::isfinite(r)) {
+                    if (!(a == r || (std::isnan(a) && std::isnan(r))))
+                        ++mismatches;
+                    continue;
+                }
+                const double diff = std::abs(a - r);
+                maxAbs            = std::max(maxAbs, diff);
+                maxRel            = std::max(maxRel, diff / std::max(1e-30, std::abs(r)));
+                if (diff > 1e-6 + 1e-5 * std::abs(r))
+                    ++mismatches;
+            }
         }
+        if (offset != results[0].size() || offset != results[1].size())
+            throw std::runtime_error("unexpected benchmark output size");
         if (mismatches)
             throw std::runtime_error("benchmark correctness gate failed against unfused execution");
         return json{
-            {"bitwise_elements", std::count(exact.begin(), exact.end(), true)},
-            {"relaxed_elements", std::count(exact.begin(), exact.end(), false)},
+            {"bitwise_elements", bitwiseElements},
+            {"relaxed_elements", relaxedElements},
             {"reference", "same-device unfused execution"},
             {"max_abs_error", maxAbs},
             {"max_rel_error", maxRel},
@@ -895,11 +1259,18 @@ std::string deviceInfo() {
             : "tiles was built without CUDA Toolkit headers; install CUDA and rebuild");
 }
 bool available() { return false; }
+void synchronizeDevice() { (void)deviceInfo(); }
+std::string memoryStats() { return deviceInfo(); }
 std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceValue>) {
     (void)deviceInfo();
     return {};
 }
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program>) {
+    (void)deviceInfo();
+    return {};
+}
+std::vector<std::shared_ptr<DeviceValue>>
+executeRegionResident(std::shared_ptr<const Program>, std::span<const size_t>) {
     (void)deviceInfo();
     return {};
 }

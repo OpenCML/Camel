@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 15, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 04, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -21,6 +21,8 @@
 #include <cmath>
 #include <iostream>
 #include <iomanip>
+#include <algorithm>
+#include <cstring>
 #include <sstream>
 #include <limits>
 #include <stdexcept>
@@ -46,6 +48,62 @@ void checkMatrixContracts();
 void attachNativeReduction(Program &program, size_t node);
 
 namespace {
+void checkCountedWhile() {
+    auto region = std::make_shared<LoopRegion>();
+    region->stateInputs = {0, 1};
+    region->captureInputs = {2};
+    region->nextStates = {3, 1};
+    region->countedWhile = LoopRegion::CountedWhile{.counterState = 1, .limitCapture = 0};
+    region->body.nodes = {
+        {.op = "input", .shape = {2}},
+        {.op = "input", .dtype = DType::I64},
+        {.op = "input", .dtype = DType::I64},
+        {.op = "add", .shape = {2}, .inputs = {0, 0}}};
+    region->body.outputs = region->nextStates;
+
+    Program program;
+    program.nodes = {
+        {.op = "input", .shape = {2}, .data = {1, -2}},
+        {.op = "input", .integerData = {0}, .dtype = DType::I64},
+        {.op = "input", .integerData = {0}, .dtype = DType::I64},
+        {.op = "loop", .shape = {2}, .inputs = {0, 1, 2}, .loop = region,
+         .results = {{{2}, DType::F32}, {{}, DType::I64}}},
+        {.op = "result", .shape = {2}, .inputs = {3}, .attributes = {0}},
+        {.op = "result", .inputs = {3}, .attributes = {1}, .dtype = DType::I64}};
+    program.outputs = {4, 5};
+    const auto check = [&](int64_t start, int64_t limit, float multiplier) {
+        program.nodes[1].integerData = {start};
+        program.nodes[2].integerData = {limit};
+        generate(program);
+        auto &launch = program.launches.at(0);
+        const auto body = kernel::loopBody(program, launch);
+        std::vector<kernel::SerialBuffer> buffers;
+        for (const auto &buffer : body.buffers) {
+            const auto &node = program.nodes.at(buffer.slot);
+            buffers.push_back({
+                node.dtype,
+                node.op == "input" ? hostStorage(node)
+                                   : std::vector<std::byte>(buffer.extent * dtypeWidth(node.dtype))});
+        }
+        const auto actual = kernel::serialExecute(
+            body, {launch.blockX, launch.blockY, launch.gridX, launch.gridY}, std::move(buffers));
+        const float expected[] = {multiplier, -2 * multiplier};
+        const int64_t finalCounter = std::max(start, limit);
+        if (actual.faulted || program.launches.size() != 1 ||
+            program.source().find("while(") == std::string::npos ||
+            std::memcmp(actual.buffers[4].bytes.data(), expected, sizeof(expected)) ||
+            std::memcmp(actual.buffers[5].bytes.data(), &finalCounter, sizeof(finalCounter)))
+            throw std::runtime_error("counted while changed the reference state or counter");
+    };
+    check(9007199254740993LL, 9007199254740995LL, 4);
+    const auto code = program.generatedCuda();
+    check(INT64_MAX - 2, INT64_MAX, 4);
+    check(0, -1, 1);
+    if (program.generatedCuda() != code)
+        throw std::runtime_error("counted while specialized on an invocation's bounds");
+    std::cout << "tiles counted while: exact signed bounds and zero rounds in one launch passed\n";
+}
+
 void checkMultiResultStorage() {
     auto region = std::make_shared<LoopRegion>();
     region->domain = {1, 2, 3};
@@ -118,7 +176,7 @@ void checkLoopSourceCache() {
     rebound.nodes[2].data = {6};
     const auto beforeRebind = kernel::generationCacheStats();
     generate(rebound);
-    if (kernel::generationCacheStats().hits != beforeRebind.hits + 1 || rebound.source != original.source)
+    if (kernel::generationCacheStats().hits != beforeRebind.hits + 1 || rebound.source() != original.source())
         throw std::runtime_error("loop runtime inputs changed source cache identity");
     auto mutationRejected = [&](auto mutate, const char *reason) {
         auto changed = original;
@@ -159,11 +217,11 @@ void checkLoopSourceCache() {
         return count;
     };
     for (const auto *program : {&original, &longer})
-        if (occurrences(program->source, "for(unsigned long long k_iteration=") != 1 ||
-            occurrences(program->source, "__fadd_rn(") != 1)
+        if (occurrences(program->source(), "for(unsigned long long k_iteration=") != 1 ||
+            occurrences(program->source(), "__fadd_rn(") != 1)
             throw std::runtime_error("loop source expanded its arithmetic by trip count");
-    if (original.source.find("k_iteration<2ULL") == std::string::npos ||
-        longer.source.find("k_iteration<3ULL") == std::string::npos)
+    if (original.source().find("k_iteration<2ULL") == std::string::npos ||
+        longer.source().find("k_iteration<3ULL") == std::string::npos)
         throw std::runtime_error("loop source lost the exact device trip count");
     auto mutationMisses = [&](auto mutate, bool changesSource) {
         auto changed = original;
@@ -173,7 +231,7 @@ void checkLoopSourceCache() {
         const auto before = kernel::generationCacheStats();
         generate(changed);
         if (kernel::generationCacheStats().misses != before.misses + 1 ||
-            (changesSource && changed.source == original.source))
+            (changesSource && changed.source() == original.source()))
             throw std::runtime_error("loop structure reused an incompatible source cache entry");
     };
     // Adjacent integers above 2^53 must differ even though float(k) rounds alike.
@@ -409,6 +467,7 @@ int main() {
         checkMatrixContracts();
         checkLoopSourceCache();
         checkMultiResultStorage();
+        checkCountedWhile();
         checkCastLikeBoundary();
         checkHostStorage();
         checkNarrowSerialRun();
@@ -551,15 +610,17 @@ int main() {
         scalarCode.nodes.push_back(Node{.op="scalar_add", .shape={}, .inputs={0,1}, .dtype=DType::F64});
         scalarCode.outputs = {2};
         generate(scalarCode);
-        const auto firstSource = scalarCode.source;
+        const auto firstSource = scalarCode.source();
+        const auto firstArtifact = scalarCode.generatedCuda();
         const auto firstStats = kernel::generationCacheStats();
         scalarCode.nodes[0].scalarBits = 0x4000000000000000ULL;
         generate(scalarCode);
-        if (kernel::generationCacheStats().hits != firstStats.hits + 1 || scalarCode.source != firstSource)
+        if (!firstArtifact || scalarCode.generatedCuda() != firstArtifact ||
+            kernel::generationCacheStats().hits != firstStats.hits + 1 || scalarCode.source() != firstSource)
             throw std::runtime_error("runtime scalar changed source-template identity");
         scalarCode.nodes[1].attributes[0] = 0x4000000000000000LL;
         generate(scalarCode);
-        if (kernel::generationCacheStats().misses != firstStats.misses + 1 || scalarCode.source == firstSource)
+        if (kernel::generationCacheStats().misses != firstStats.misses + 1 || scalarCode.source() == firstSource)
             throw std::runtime_error("graph literal reused incompatible source template");
         const auto beforePermission = kernel::generationCacheStats();
         scalarCode.nodes.back().permissions = camel::core::sem::kContract;
@@ -615,7 +676,7 @@ int main() {
         rejects(mappedRow, [](auto &){}, "invalid row region plan");
         generate(mappedRow);
         if(mappedRow.launches.size()<2 || mappedRow.launches[0].implementation!="parallel_max" ||
-           mappedRow.source==rowPlan.source)
+           mappedRow.source()==rowPlan.source())
             throw std::runtime_error("noncanonical reduction incorrectly reused row-local loads");
         std::cout << "tiles row region: shared values and invalid launch mutations checked\n";
         maximumPlan.nodes[1].indexing.reset();
@@ -676,7 +737,7 @@ int main() {
                          {.op="add", .inputs={2,0}, .permissions=sem::kContract}};
         guarded.outputs = {3};
         generate(guarded);
-        if (guarded.source.find("=fmaf(") != std::string::npos)
+        if (guarded.source().find("=fmaf(") != std::string::npos)
             throw std::runtime_error("contracted arithmetic without a core declaration");
         const std::string opaqueUri = "tilestest:opaque";
         const auto opaqueId = operators.intern(opaqueUri);
@@ -685,7 +746,7 @@ int main() {
         guarded.contracts.push_back({.uri=opaqueUri, .key=opaque.key, .declaration=operators.semantics(opaqueId)});
         guarded.nodes[2].semantic = guarded.nodes[3].semantic = 0;
         generate(guarded);
-        if (guarded.source.find("=fmaf(") != std::string::npos)
+        if (guarded.source().find("=fmaf(") != std::string::npos)
             throw std::runtime_error("contracted an opaque operator");
         opaque.key.minor = 1;
         opaque.numeric.cls = sem::NumericClass::CorrectlyRounded;
@@ -695,7 +756,7 @@ int main() {
         guarded.contracts[0].key = opaque.key;
         guarded.contracts[0].declaration = operators.semantics(opaqueId);
         generate(guarded);
-        if (guarded.source.find("=fmaf(") == std::string::npos)
+        if (guarded.source().find("=fmaf(") == std::string::npos)
             throw std::runtime_error("ignored the supported arithmetic declaration");
         std::cout << "tiles operator contracts: absent, replaced and incompatible declarations rejected\n";
         std::weak_ptr<DeviceStorage> cacheOwner;
@@ -705,7 +766,7 @@ int main() {
                              {.op="neg", .shape={1048576}, .inputs={0}}};
             unbound.outputs = {1};
             generate(unbound, {}, InputBindings::Deferred);
-            if (!unbound.nodes[0].data.empty() || unbound.source.empty())
+            if (!unbound.nodes[0].data.empty() || unbound.source().empty())
                 throw std::runtime_error("shape-only planning allocated an input payload");
             bool refused = false;
             try { validatePlan(unbound); } catch (const std::exception &) { refused = true; }
@@ -759,7 +820,7 @@ int main() {
         auto expectedCode = scalarCode;
         expectedCode.nodes[1].attributes[0] = 12345;
         schedule(expectedCode);
-        kernel::emitCUDA(expectedCode);
+        expectedCode.replaceSource(kernel::emitCUDA(expectedCode));
         std::barrier ready(4);
         std::atomic<bool> concurrentFailure = false;
         std::vector<std::thread> workers;
@@ -771,7 +832,7 @@ int main() {
                     for (unsigned iteration = 0; iteration < 16; ++iteration) {
                         local.nodes[0].scalarBits = worker * 16 + iteration;
                         generate(local);
-                        if (local.source != expectedCode.source) concurrentFailure = true;
+                        if (local.source() != expectedCode.source()) concurrentFailure = true;
                     }
                 } catch (const std::exception &) { concurrentFailure = true; }
             });
@@ -790,6 +851,22 @@ int main() {
         validatePlan(p);
         if (p.launches.size() != 3 || p.storage.slots[1] != SIZE_MAX)
             throw std::runtime_error("expected chain fusion and shared-result boundary");
+        auto wide = p;
+        for (auto id : {0, 1, 2, 4})
+            wide.nodes[id].shape = {128};
+        wide.nodes[0].data.assign(128, 1);
+        attachNativeReduction(wide, 3);
+        schedule(wide);
+        const size_t capturedInputs[] = {0};
+        const auto cudaCapacity = [](size_t n) { return (n + 255) / 256 * 256; };
+        const auto retained = planCaptureStorage(wide, capturedInputs, cudaCapacity);
+        const auto inputSlot = wide.storage.slots[0];
+        if (!retained || retained->retainedInputs != std::vector<size_t>{0} ||
+            wide.storage.slots[3] != inputSlot || retained->storage.slots[0] != inputSlot ||
+            retained->storage.slots[3] != wide.storage.bytes.size() ||
+            retained->storage.bytes.back() != sizeof(float) ||
+            planCaptureStorage(p, capturedInputs, cudaCapacity))
+            throw std::runtime_error("capture storage did not preserve the input at a lower cost");
         rejects(p, [](auto &x) { x.nodes[1].inputs[0] = 4; }, "topologically earlier");
         rejects(p, [](auto &x) { x.nodes[1].shape = {5}; }, "binary result shape");
         rejects(p, [](auto &x) { x.nodes[3].indexing->domain.dims[0].role = camel::core::sem::DimRole::Parallel; }, "missing from reduction projection");

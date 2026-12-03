@@ -5,6 +5,8 @@
 
 #include "tiles/internal/scalar_expr.h"
 #include "camel/core/rtdata/half.h"
+#include "src/stdlib/nn/adam_correction.h"
+#include "src/stdlib/tensor/kernels/vmath.h"
 #include <bit>
 #include <cfenv>
 #include <cmath>
@@ -29,6 +31,7 @@ void checkType(ScalarType type) {
     case ScalarType::I32:
     case ScalarType::U32:
     case ScalarType::I64:
+    case ScalarType::Bool:
         return;
     }
     throw std::invalid_argument("invalid scalar type");
@@ -40,6 +43,7 @@ size_t arity(ScalarOp op) {
     case ScalarOp::Exp:
     case ScalarOp::Log:
     case ScalarOp::Sqrt:
+    case ScalarOp::Gelu:
         return 1;
     case ScalarOp::BitAnd:
     case ScalarOp::BitOr:
@@ -51,6 +55,7 @@ size_t arity(ScalarOp op) {
     case ScalarOp::Divide:
     case ScalarOp::Maximum:
     case ScalarOp::Minimum:
+    case ScalarOp::GeluGrad:
         return 2;
     case ScalarOp::Fma:
         return 3;
@@ -79,6 +84,10 @@ template <class T> T compute(ScalarOp op, const std::vector<T> &x) {
         return std::log(x[0]);
     case ScalarOp::Sqrt:
         return std::sqrt(x[0]);
+    case ScalarOp::Gelu:
+        return tensor::kernels::vmath::gelu(static_cast<float>(x[0]));
+    case ScalarOp::GeluGrad:
+        return tensor::kernels::vmath::geluGrad(static_cast<float>(x[0]), static_cast<float>(x[1]));
     case ScalarOp::Add:
         return x[0] + x[1];
     case ScalarOp::Subtract:
@@ -112,6 +121,8 @@ ScalarType::ScalarType(DType type) : kind(F32) {
         kind = BF16;
     else if (type == DType::I64)
         kind = I64; // A tensor element type and a register type with the same width and meaning.
+    else if (type == DType::Bool)
+        kind = Bool;
     else
         throw std::invalid_argument("invalid tensor scalar type");
 }
@@ -121,6 +132,12 @@ ScalarValue ScalarValue::i32(int32_t value) {
 ScalarValue ScalarValue::u32(uint32_t value) { return {ScalarType::U32, value}; }
 ScalarValue ScalarValue::i64(int64_t value) {
     return {ScalarType::I64, std::bit_cast<uint64_t>(value)};
+}
+ScalarValue ScalarValue::boolean(bool value) { return {ScalarType::Bool, value}; }
+bool ScalarValue::asBool() const {
+    if (type != ScalarType::Bool || bits > 1)
+        throw std::invalid_argument("expected scalar bool bits");
+    return bits != 0;
 }
 int64_t ScalarValue::asI64() const {
     if (type != ScalarType::I64)
@@ -196,6 +213,8 @@ ScalarExpr ScalarExpr::literal(ScalarValue value) {
         throw std::invalid_argument("invalid 32-bit scalar payload");
     if (narrow(value.type) && value.bits > UINT16_MAX)
         throw std::invalid_argument("invalid narrow scalar payload");
+    if (value.type == ScalarType::Bool)
+        (void)value.asBool();
     return ScalarExpr(
         std::make_shared<Node>(
             Node{.kind = Node::Kind::Literal, .type = value.type, .value = value}));
@@ -240,11 +259,15 @@ ScalarExpr ScalarExpr::apply(ScalarOp op, std::vector<ScalarExpr> inputs) {
     // existing wrapping 32-bit arithmetic is a separate lowering contract.
     if (type == ScalarType::I64)
         throw std::invalid_argument("unsupported i64 scalar operation");
+    if (type == ScalarType::Bool)
+        throw std::invalid_argument("unsupported bool scalar operation");
     // A narrow element is computed with in f32 and rounded once when it is stored (design
     // principles 7.3). Computing inside the element type would round after every operation, which is
     // the double rounding the language does not define; a body says so with two casts instead.
     if (narrow(type))
         throw std::invalid_argument("a narrow element is computed in f32, not in its own width");
+    if ((op == ScalarOp::Gelu || op == ScalarOp::GeluGrad) && type != ScalarType::F32)
+        throw std::invalid_argument("GELU scalar arithmetic requires f32 operands");
     const bool integer = type == ScalarType::I32 || type == ScalarType::U32;
     const bool bitwise = op == ScalarOp::BitAnd || op == ScalarOp::BitOr ||
                          op == ScalarOp::BitXor || op == ScalarOp::LogicalShiftRight;
@@ -260,6 +283,36 @@ ScalarExpr ScalarExpr::apply(ScalarOp op, std::vector<ScalarExpr> inputs) {
             .op     = op,
             .inputs = std::move(inputs)}));
 }
+ScalarExpr ScalarExpr::countTrue(ScalarExpr count, ScalarExpr selected) {
+    if (count.type() != ScalarType::I64 || selected.type() != ScalarType::Bool)
+        throw std::invalid_argument("counting true requires an i64 count and a bool operand");
+    return ScalarExpr(
+        std::make_shared<Node>(Node{
+            .kind   = Node::Kind::Operation,
+            .type   = ScalarType::I64,
+            .op     = ScalarOp::CountTrue,
+            .inputs = {std::move(count), std::move(selected)}}));
+}
+ScalarExpr ScalarExpr::incrementI64(ScalarExpr value) {
+    if (value.type() != ScalarType::I64)
+        throw std::invalid_argument("clock increment requires i64");
+    return ScalarExpr(
+        std::make_shared<Node>(Node{
+            .kind   = Node::Kind::Operation,
+            .type   = ScalarType::I64,
+            .op     = ScalarOp::IncrementI64,
+            .inputs = {std::move(value)}}));
+}
+ScalarExpr ScalarExpr::adamCorrection(ScalarExpr beta, ScalarExpr step) {
+    if (beta.type() != ScalarType::F64 || step.type() != ScalarType::I64)
+        throw std::invalid_argument("Adam correction requires f64 beta and i64 clock");
+    return ScalarExpr(
+        std::make_shared<Node>(Node{
+            .kind   = Node::Kind::Operation,
+            .type   = ScalarType::F64,
+            .op     = ScalarOp::AdamCorrection,
+            .inputs = {std::move(beta), std::move(step)}}));
+}
 ScalarExpr ScalarExpr::cast(ScalarType type, ScalarExpr input) {
     checkType(type);
     if (input.type() == type)
@@ -270,7 +323,8 @@ ScalarExpr ScalarExpr::cast(ScalarType type, ScalarExpr input) {
         return each == ScalarType::F32 || each == ScalarType::F64 || narrow(each);
     };
     const bool i64ToF64 = type == ScalarType::F64 && input.type() == ScalarType::I64;
-    if (!i64ToF64 && (!floaty(type) || !floaty(input.type())))
+    const bool boolToF32 = type == ScalarType::F32 && input.type() == ScalarType::Bool;
+    if (!i64ToF64 && !boolToF32 && (!floaty(type) || !floaty(input.type())))
         throw std::invalid_argument("numeric conversion involving integers is not supported");
     // A narrow element is rounded from the f32 the arithmetic happens in. An f64 reaches one only
     // through a reduction, which accumulates in f64 and rounds once: that single rounding from f64 is
@@ -287,7 +341,8 @@ ScalarExpr ScalarExpr::cast(ScalarType type, ScalarExpr input) {
 ScalarExpr ScalarExpr::bitcast(ScalarType type, ScalarExpr input) {
     checkType(type);
     if (type == ScalarType::F64 || input.type() == ScalarType::F64 || type == ScalarType::I64 ||
-        input.type() == ScalarType::I64 || narrow(type) || narrow(input.type()))
+        input.type() == ScalarType::I64 || type == ScalarType::Bool ||
+        input.type() == ScalarType::Bool || narrow(type) || narrow(input.type()))
         throw std::invalid_argument("bitcast requires equal 32-bit widths");
     if (type == input.type())
         return input;
@@ -299,6 +354,17 @@ ScalarExpr ScalarExpr::bitcast(ScalarType type, ScalarExpr input) {
             .inputs = {std::move(input)}}));
 }
 ScalarType ScalarExpr::type() const { return node->type; }
+std::optional<std::string_view> ScalarExpr::symbolName() const {
+    if (node->kind == Node::Kind::Symbol)
+        return std::string_view(node->name);
+    return std::nullopt;
+}
+std::span<const ScalarExpr> ScalarExpr::operandsOf(ScalarOp operation) const {
+    if (node->kind == Node::Kind::Operation && node->op == operation)
+        return node->inputs;
+    return {};
+}
+
 ScalarValue
 ScalarExpr::evaluate(const std::unordered_map<std::string, ScalarValue> &bindings) const {
     if (std::fegetround() != FE_TONEAREST)
@@ -329,8 +395,22 @@ ScalarExpr::evaluate(const std::unordered_map<std::string, ScalarValue> &binding
         if (type() != ScalarType::F64 && type() != ScalarType::I64 &&
             found->second.bits > UINT32_MAX)
             throw std::invalid_argument("invalid 32-bit scalar binding");
+        if (type() == ScalarType::Bool)
+            (void)found->second.asBool();
         return found->second;
     }
+    if (node->op == ScalarOp::CountTrue) {
+        const auto count    = node->inputs[0].evaluate(bindings).bits;
+        const auto selected = node->inputs[1].evaluate(bindings).asBool();
+        return {ScalarType::I64, count + static_cast<uint64_t>(selected)};
+    }
+    if (node->op == ScalarOp::IncrementI64)
+        return {ScalarType::I64, node->inputs[0].evaluate(bindings).bits + 1};
+    if (node->op == ScalarOp::AdamCorrection)
+        return ScalarValue::f64(
+            nn::correction::tiles_adam_correction(
+                node->inputs[0].evaluate(bindings).asF64(),
+                node->inputs[1].evaluate(bindings).bits));
     if (node->op == ScalarOp::Bitcast)
         return {type(), node->inputs[0].evaluate(bindings).bits};
     if (type() == ScalarType::I32 || type() == ScalarType::U32) {
@@ -375,6 +455,8 @@ ScalarExpr::evaluate(const std::unordered_map<std::string, ScalarValue> &binding
         const auto value = node->inputs[0].evaluate(bindings);
         if (value.type == ScalarType::I64)
             return ScalarValue::f64(static_cast<double>(value.asI64()));
+        if (value.type == ScalarType::Bool)
+            return ScalarValue::f32(value.asBool() ? 1.0f : 0.0f);
         // One rounding on the way in: a narrow target takes the widened number once, ties to even;
         // a narrow source widens exactly, so nothing is rounded on the way out.
         if (type() == ScalarType::F16)
@@ -441,6 +523,8 @@ std::string ScalarExpr::cuda() const {
         return "tiles_i32(" + std::to_string(node->value.bits) + "U)";
     if (node->kind == Node::Kind::Literal && type() == ScalarType::U32)
         return std::to_string(node->value.bits) + "U";
+    if (node->kind == Node::Kind::Literal && type() == ScalarType::Bool)
+        return node->value.asBool() ? "true" : "false";
     if (node->kind == Node::Kind::Literal)
         return f32 ? "__uint_as_float(" + std::to_string(node->value.bits) + "U)"
                    : "__longlong_as_double(" + std::to_string(node->value.bits) + "ULL)";
@@ -518,6 +602,10 @@ std::string ScalarExpr::cuda() const {
         return call(prefix + "div_rn");
     case ScalarOp::Sqrt:
         return call(prefix + "sqrt_rn");
+    case ScalarOp::Gelu:
+        return call("tiles_vmath::gelu");
+    case ScalarOp::GeluGrad:
+        return call("tiles_vmath::geluGrad");
     case ScalarOp::Neg:
         return "(-(" + x[0] + "))";
     case ScalarOp::Abs:
@@ -535,7 +623,15 @@ std::string ScalarExpr::cuda() const {
     case ScalarOp::Cast:
         if (node->inputs[0].type() == ScalarType::I64)
             return call("__ll2double_rn");
+        if (node->inputs[0].type() == ScalarType::Bool)
+            return "(" + x[0] + "?1.0f:0.0f)";
         return f32 ? call("__double2float_rn") : "((double)(" + x[0] + "))";
+    case ScalarOp::CountTrue:
+        return "tiles_i64(static_cast<unsigned long long>(" + x[0] + ")+(" + x[1] + "?1ULL:0ULL))";
+    case ScalarOp::IncrementI64:
+        return "tiles_i64(static_cast<unsigned long long>(" + x[0] + ")+1ULL)";
+    case ScalarOp::AdamCorrection:
+        return call("tiles_adam_correction");
     default:
         break; // Integer and bitcast operations were handled above.
     }
@@ -552,6 +648,8 @@ const char *comparison(ScalarCompare op) {
         return "<";
     case ScalarCompare::LessEqual:
         return "<=";
+    case ScalarCompare::Greater:
+        return ">";
     }
     throw std::invalid_argument("invalid scalar comparison");
 }
@@ -565,6 +663,8 @@ template <class T> bool compareValues(ScalarCompare compare, T x, T y) {
         return x < y;
     case ScalarCompare::LessEqual:
         return x <= y;
+    case ScalarCompare::Greater:
+        return x > y;
     }
     throw std::invalid_argument("invalid scalar comparison");
 }
@@ -576,6 +676,8 @@ bool ScalarPredicate::evaluate(const std::unordered_map<std::string, ScalarValue
     // An intermediate double would collapse distinct integers above 2^53.
     if (a.type == ScalarType::I64)
         return compareValues(compare, a.asI64(), b.asI64());
+    if (a.type == ScalarType::Bool)
+        return compareValues(compare, a.asBool(), b.asBool());
     auto number = [](ScalarValue value) -> double {
         if (value.type == ScalarType::I32)
             return value.asI32();
@@ -592,12 +694,23 @@ std::string ScalarPredicate::cuda() const {
         throw std::invalid_argument("scalar comparison type mismatch");
     return "(" + lhs.cuda() + comparison(compare) + rhs.cuda() + ")";
 }
+std::optional<ScalarCompare> tensorComparison(std::string_view opcode) {
+    if (opcode == "gt")
+        return ScalarCompare::Greater;
+    if (opcode == "strict_eq")
+        return ScalarCompare::Equal;
+    return std::nullopt;
+}
 ScalarExpr elementwiseExpression(std::string_view op, DType type) {
     const auto a = ScalarExpr::symbol("a", type), b = ScalarExpr::symbol("b", type);
     if (op == "cast_f32")
         return ScalarExpr::cast(DType::F32, ScalarExpr::symbol("a", DType::F64));
     if (op == "cast_f64")
         return ScalarExpr::cast(DType::F64, ScalarExpr::symbol("a", DType::F32));
+    if (op == "cast_bool_f32")
+        return ScalarExpr::cast(DType::F32, ScalarExpr::symbol("a", DType::Bool));
+    if (op == "cast_i64_f64")
+        return ScalarExpr::cast(DType::F64, ScalarExpr::symbol("a", DType::I64));
     if (op == "reshape" || op == "reindex")
         return a;
     for (const auto &[name, operation] : std::vector<std::pair<std::string_view, ScalarOp>>{
@@ -605,6 +718,7 @@ ScalarExpr elementwiseExpression(std::string_view op, DType type) {
              {"subtract", ScalarOp::Subtract},
              {"multiply", ScalarOp::Multiply},
              {"divide", ScalarOp::Divide},
+             {"gelu_grad", ScalarOp::GeluGrad},
              {"maximum", ScalarOp::Maximum},
              {"minimum", ScalarOp::Minimum}})
         if (op == name)
@@ -614,6 +728,7 @@ ScalarExpr elementwiseExpression(std::string_view op, DType type) {
              {"abs", ScalarOp::Abs},
              {"exp", ScalarOp::Exp},
              {"log", ScalarOp::Log},
+             {"gelu", ScalarOp::Gelu},
              {"sqrt", ScalarOp::Sqrt}})
         if (op == name)
             return ScalarExpr::apply(operation, {a});
@@ -629,8 +744,8 @@ ScalarExpr elementwiseExpression(std::string_view op, DType type) {
              ScalarExpr::apply(ScalarOp::Sqrt, {a})});
     throw std::invalid_argument("unknown scalar lowering " + std::string(op));
 }
-std::string scalarCudaPreamble() {
-    return R"CUDA(
+std::string scalarCudaPreamble(bool gelu) {
+    std::string source = R"CUDA(
 __device__ __forceinline__ int tiles_i32(unsigned x) {
     return x <= 0x7fffffffU ? (int)x : -1 - (int)(~x);
 }
@@ -659,5 +774,24 @@ __device__ __forceinline__ double tiles_minimum64(double a, double b) {
     return b < a ? b : a;
 }
 )CUDA";
+    if (gelu) {
+        // NVRTC compiles installed source without access to a source checkout or host headers.
+        // Embed the same arithmetic that Tensor's f32 SIMD loops inline.
+        source += R"CUDA(
+namespace tiles_vmath {
+using int32_t = int;
+using uint32_t = unsigned int;
+__device__ __forceinline__ float floatFromBits(uint32_t bits) { return __uint_as_float(bits); }
+)CUDA"
+#define CAMEL_VMATH_FUNCTION __device__ __forceinline__
+#define CAMEL_VMATH_STRINGIFY(...) #__VA_ARGS__
+#define CAMEL_VMATH_SOURCE(...) CAMEL_VMATH_STRINGIFY(__VA_ARGS__)
+#include "src/stdlib/tensor/kernels/vmath_f32.inl"
+#undef CAMEL_VMATH_SOURCE
+#undef CAMEL_VMATH_STRINGIFY
+#undef CAMEL_VMATH_FUNCTION
+                  "\n} // namespace tiles_vmath\n";
+    }
+    return source;
 }
 } // namespace camel::tiles::kernel

@@ -19,6 +19,28 @@ expect_stdout_exact = "0.0\n0.0\n0.0\n0.0\n0.0\n"
 timeout_ms = 60000
 
 [[tests]]
+name = "untaken_branch_and_uncalled_capture"
+desc = "A host array used by a device branch and captured by a device closure stays on the host until one of them runs. This call takes the other branch and leaves the returned closure uncalled."
+kind = "behavior"
+case = "../../cases/modules/tiles/untaken_capture.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    assert(input.stdout.split(/\r?\n/).includes('0.0'), input.stdout)
+    const file = input.test_tmp + '/profile.json'
+    const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+    assert(fs.existsSync(file) !== unavailable, input.stderr)
+    if (unavailable) return
+    const work = JSON.parse(fs.readFileSync(file, 'utf8')).device_work
+    assert(work.to_device_bytes === 0 && work.kernels === 0, JSON.stringify(work))
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "device_parameter_tree_training"
 kind = "behavior"
 case = "../../cases/modules/tiles/device_tree.cml"

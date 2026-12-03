@@ -1,0 +1,33 @@
+import { OptimizerState, adam, adam_state } from nn
+
+type Pair = (f32[...], OptimizerState)
+
+#gpu
+func advance(pair: Pair, grad: f32[...]) => Pair {
+    return adam(pair.0, grad, pair.1, 0.03125)
+}
+
+#cpu
+func on_host(pair: Pair, grad: f32[...]) => Pair {
+    return adam(pair.0, grad, pair.1, 0.03125)
+}
+
+func main(mixed: bool) sync {
+    let start = [0.125, -0.5] as f32[2]
+    let up = [1.5, -0.25] as f32[2]
+    let down = [-0.75, 0.5] as f32[2]
+    let seed = on_host((start, adam_state(start)), down)
+    let shared = advance(seed, up)
+    let left = advance(shared, up)
+    let right = advance(shared, down)
+    println(left.0)
+    println(right.0)
+    if mixed then sync {
+        let host = on_host(left, down)
+        println(host.0)
+        println(advance(host, up).0)
+    }
+    println(advance(right, up).0)
+    println(shared.0)
+    println(start)
+}

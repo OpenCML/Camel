@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', root / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 binary = root / 'out/latest/bin' / ('camel.exe' if os.name == 'nt' else 'camel')
 env = os.environ.copy()
 env['CAMEL_HOME'] = str(root / 'out/latest')
@@ -51,7 +53,7 @@ def same(actual, expected):
     return len(actual) == len(expected) and all(
         a == e or (is_nan(a) and is_nan(e)) for a, e in zip(actual, expected))
 
-with tempfile.TemporaryDirectory(prefix='camel-extrema-bits-') as folder:
+with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-extrema-bits-') as folder:
     folder = Path(folder)
     env['TILES_TEST_OUT'] = str(folder)
     write(folder / 'a.npy', a, (8,))

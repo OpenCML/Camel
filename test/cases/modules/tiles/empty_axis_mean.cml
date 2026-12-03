@@ -1,0 +1,12 @@
+import { mean, zeros } from tensor
+import { inspect, source } from tiles
+
+func average(x: f32[...]) => f32[...] {
+    return mean<0>(x)
+}
+
+func main() sync {
+    let x = zeros::<f32>([0, 0])
+    println(inspect<average>(x))
+    println(source<average>(x))
+}

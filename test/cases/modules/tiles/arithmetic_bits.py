@@ -9,6 +9,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', ROOT / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test' / 'tools'))
 from camel_arg import camel_from_argv  # noqa: E402
 
@@ -43,7 +45,7 @@ special = [0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000,
 pairs = [(a, b) for a in special for b in special]
 rng = random.Random(241016)
 pairs += [(rng.getrandbits(32), rng.getrandbits(32)) for _ in range(4096)]
-with tempfile.TemporaryDirectory(prefix='camel-arithmetic-bits-') as folder:
+with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-arithmetic-bits-') as folder:
     folder = Path(folder)
     write(folder / 'a.npy', [a for a, _ in pairs])
     write(folder / 'b.npy', [b for _, b in pairs])

@@ -92,3 +92,23 @@
 - 唯一红 `vmap_transform_refuses_a_primitive_of_a_callee.fvm`：`LAW_APPLIED {"law":"vmap_rule_gt","uri":":op/gt_d"}`、`asked=2 found=2 missing=0`，改为拒在 `construct=a branch`。**因果**：四笔让 `:op/gt_d` 有了 `vmap_rule_gt` ⇒ 旧负例（期望 `uri=:op/gt_d asked=1 found=0`）钉的"比较没有规则"这件事已不成立。
 - **协调者判：搬 `df4e7c44cc` + `4560891561`**（负例换成无规则原语 `sin(x)+1.0`，期望 `uri=math:sin_d asked=1 found=0 missing=1`；后一笔是改名后的 `ast_hashes` 跟随）。判词口径：**不是放宽，是换一条还成立的事实来钉**（"没有法则的原语被拒"比"比较没有规则"更强）。
 - 后续：六笔车重跑 `rulesets`+`transforms` 要 `fail 0`，再 `-AsMerge` 只给 `rulesets`；车排在 `D-1202-465` 的 `dm/core-transforms-2@a94484009a` 之后。另：prl 打印点 `368d6126b8` 只编不测已批（走 `-QueueOnTreeLock`）。
+
+## 2026-12-03T19:58+08:00 `lane-witness`：缺陷记录（冻后，`D-1202-728`⑤ 裁定）
+
+**标题**：捕获值在 `vmap` 下被当一行批提升，分支闭合死在 `zip` 形状检查、无具名拒绝。
+
+**现象**：`with <k: f32> func scaled(x: f32) => f32 { if k > 0.0 then x*2.0 else x-1.0 }`，`let g = scaled<1.0>`，`vmap(g)(xs)` 且 `xs: f32[3]` ⇒ 变换**建成了图**（`asked=3 found=3 missing=0 rules=vmap_rule_gt,vmap_rule_mul,vmap_rule_sub`），运行期死在 `prelude.cml:1351:12 [Error]: Invalid argument of 'zip': sequences 1 and 2 have 1 and 3 elements`（`RuntimeDiag::InvalidArgument, 0x04000034`）。**不是按名拒绝**，读者拿不到"这个形状不支持"。
+
+**机制（三趟带插桩探针的实跑读数）**：
+1. `closeBranch` 里 `ZZBRANCH valid=1 constant=0` —— 选臂的值提升有效但**不带常量标志**。
+2. 在 `liftPrimitive` 打印 `gt` 的操作数：`ZZOP uri=:op/gt_f in=0 has=1 const=0`（`in=0` 是捕获的 `k`）、`ZZOP uri=:op/gt_f in=2 has=1 const=1`（字面量 `0.0`）。即**捕获被当"一行批"的端口提升，`constant` 没打上**：`src/stdlib/transforms/reinterp_walk.cpp:468`（`withPort` 那条）与 `:494-498`（`liftConstant` 那条，只有它置 `constant = true`）。
+3. 于是 `gt(k, 0.0)` 经 `vmap_rule_gt` 得到**长度 1 的批**（`src/stdlib/transforms/vmap.cpp` `batchThroughRule` 的注释原话 "a constant becomes the batch of one row"），分支闭合时 `Brch` 用 `zip` 把 1 行条件与 3 行臂并起来 ⇒ 第 1 条的错误。算术规则（`mul`/`sub`）能广播一行所以没事，**分支不能**。
+
+**试过、不成立的最小修**：`batchThroughRule` 之后"所有操作数都 constant ⇒ 结果 constant"，并在 `closeBranch` 加 `cause=shape` 的具名拒绝（`RefusalCause::Shape` + `"shape"`、`construct=a branch on a condition the batch does not vary with`）。**实测不触发**——传播链在源头断在捕获（第 2 条 `const=0`）。相关改动已全部回退，树回到 `1954e8665b`。
+
+**建议修法（倾向第 1 条）**：
+1. **共享走道**：`with` 捕获（以及被 `withPort` 读的捕获）在 `vmap` 下不是批，提升时置 `Lift::constant = true`；随后 `vmap` 侧 `closeBranch` 的具名拒绝自然触发。**拒绝体已写好、可直接复用**（改动只在 `vmap.cpp` 与 `refusal_readings.h`）。
+2. 备选：`closeBranch` 认"条件链读的是捕获端口"就按名拒——能独立成立，但要在 draft 里辨认端口角色，比一句拒绝脏。
+3. **不动** `prelude.cml` 的 `zip`，也不动运行期分支语义（决策者 `728`⑤ 已定）。
+
+**论文口径**：这一格按"**不支持**"写（条件依赖捕获值的分支 `vmap` 不支持，且拒绝时无具名诊断——是缺陷），**不写"已修"**。

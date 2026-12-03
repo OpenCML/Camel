@@ -1,0 +1,28 @@
+import { numel, sum } from tensor
+
+type Pair = { front: f32[...], back: f32[...] }
+
+#gpu
+func make(x: f32[...]) => Pair {
+    return { front: x + 1.0, back: x * 2.0 }
+}
+
+#gpu
+func combine(pair: Pair) => f32[...] {
+    return pair.front + pair.back
+}
+
+#cpu
+func observe(x: f32[...]) sync {
+    println(sum(x))
+}
+
+func main(take: bool) sync {
+    let x = [1.0, 2.0, 3.0] as f32[3]
+    let pair = make(x)
+    println(numel(pair.front))
+    if take then sync {
+        observe(pair.back)
+    }
+    println(combine(pair))
+}

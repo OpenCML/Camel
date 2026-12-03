@@ -1,0 +1,46 @@
+id = "mm.host_array_access"
+tier = "fast"
+tags = ["feat", "mm", "array", "device"]
+desc = "A native test operator returns an ordinary int array whose block is on CUDA device 7. Host operations can inspect its shape and share views, and diagnose element access at the operator."
+
+[defaults]
+kind = "negative"
+case = "../../../cases/modules/host_array_access.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = "[2]\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "shape_and_shared_views"
+kind = "behavior"
+args = ["--arg", "mode=5", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "[2]\n2\n2\n[2]\n"
+
+[[tests]]
+name = "index"
+args = ["--arg", "mode=1", "${case}", "${backend}"]
+expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator ':op/idx_arr'", "CUDA device 7", "host_array_access.cml:11:33"]
+
+[[tests]]
+name = "print"
+args = ["--arg", "mode=3", "${case}", "${backend}"]
+expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'print'", "CUDA device 7", "host_array_access.cml:13:23"]
+
+[[tests]]
+name = "nested_json"
+args = ["--arg", "mode=4", "${case}", "${backend}"]
+expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'json:encode'", "CUDA device 7", "host_array_access.cml:14:31"]
+
+[[tests]]
+name = "bytecode_map"
+backends = ["fvm", "jit"]
+args = ["--arg", "mode=2", "${case}", "${backend}"]
+expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'map'", "CUDA device 7", "host_array_access.cml:12:38"]
+
+[[tests]]
+name = "marked_map"
+backends = ["nvm", "prl"]
+args = ["--arg", "mode=2", "${case}", "${backend}"]
+expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator ':mark/map_arr'", "CUDA device 7", "host_array_access.cml:12:38"]

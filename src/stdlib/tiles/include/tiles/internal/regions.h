@@ -10,7 +10,9 @@
 #include "camel/runtime/graph_txn.h"
 #include "tiles/internal/residency.h"
 #include <cstddef>
+#include <iosfwd>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -46,6 +48,7 @@ struct Segment {
     std::vector<size_t> members; // In dependency order, independent of source node numbering.
     std::vector<size_t> inputs;
     std::vector<size_t> outputs;
+    std::vector<size_t> metadataInputs; // Host-only integer lists used to specialize the plan.
 };
 // Includes CPU nodes in cycle checks. Unreachable nodes are excluded. The caller marks
 // all observable roots (including effect/control roots) and all dependency edge kinds.
@@ -62,9 +65,8 @@ struct RegionDraft {
 // number is decided here, at extraction, and a caller that only reads the result for a report
 // passes kInvalidGraphId and spends none (which is what that path did before there was a choice).
 RegionDraft extractRegion(
-    const runtime::GCGraph &source,
-    const Segment &region,
-    runtime::GraphId id = runtime::kInvalidGraphId);
+    const runtime::GCGraph &source, const Segment &region,
+    runtime::GraphId id = runtime::kInvalidGraphId, bool safeFp = false);
 
 struct SegmentAnalysis {
     std::vector<Segment> regions;
@@ -73,6 +75,12 @@ struct SegmentAnalysis {
     // (`tiles/internal/residency.h`) from the placement facts of the same graph, not from the
     // regions themselves.
     ResidencyPlan residency;
+    struct RuntimeShapeInput {
+        runtime::gc_node_ref_t node;
+        size_t operand;
+    };
+    std::optional<RuntimeShapeInput> runtimeShape;
+    std::vector<runtime::gc_node_ref_t> hostShapeNodes;
 };
 /// The regions of one graph, and why the nodes that are in none are in none. With `scopes`, a
 /// node the `#gpu` scope covers is not excluded for the control edge that orders it in its block
@@ -80,14 +88,11 @@ struct SegmentAnalysis {
 /// segment of that region. Without `scopes` — every graph outside a device scope — the analysis
 /// is the one the pass has always taken.
 SegmentAnalysis analyzeRegions(
-    const runtime::Program &program, const runtime::GCGraph &graph,
-    runtime::fact::FactStore &facts, const GpuScopes *scopes = nullptr);
+    const runtime::Program &program, const runtime::GCGraph &graph, runtime::fact::FactStore &facts,
+    const GpuScopes *scopes = nullptr, bool specializeShapes = false);
 std::string loopEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
     runtime::fact::FactStore &facts);
-/// Whether the device back end has an implementation of `oper`: the declared capability list,
-/// the same one the region compiler lowers. A `#gpu` scope refuses an operator outside it.
-bool deviceCapable(core::OperId oper);
 /// Whether `oper` is one of the forms that computes nothing of its own: a conversion, a
 /// construction, and the two member reads the front end writes as operators (`:op/cast`,
 /// `:op/fill`, `:op/access`, `:op/access_key`). Their result is a value the region already holds,
@@ -107,8 +112,7 @@ bool touchesNothing(core::OperId oper);
 /// The reason a `#gpu` scope must refuse `id`, as the diagnostic prints it, or an empty string
 /// when it must not. `id`'s eligibility answer (`analysis.exclusions[id]`) decides: a shape or
 /// element type the back end refuses is `"no device program for this shape"`; an operator with
-/// no lowering at any shape is `"no device program for this operator"`; an operator no module
-/// offers a device program for is `"the module provides none"`. Unresolved types and index
+/// no lowering at any shape is `"no device program for this operator"`. Unresolved types and index
 /// instances are not refusals (a run with the actual arguments may still produce a program), and
 /// neither are host effects nor the structural host code (branches, calls, loop bodies).
 const char *gpuRefusal(
@@ -116,6 +120,7 @@ const char *gpuRefusal(
 struct SegmentDeviceOps {
     operator_t upload, execute, download;
     std::string uploadUri = "tiles:upload", executeUri, downloadUri = "tiles:download";
+    bool blocks = false;
 };
 void registerRegionPass(SegmentDeviceOps preferred);
 // The pass that reads a program's operator surface and prints it grouped by whether a `#gpu`
@@ -133,8 +138,8 @@ void registerCensusPass();
 const runtime::Program *outlineRegions(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t executor, const std::string &uri, size_t &count,
-    const SegmentDeviceOps *device = nullptr, bool refuseGpuScopes = false,
-    slot_t *error = nullptr, bool outlinesForDevice = false);
+    const SegmentDeviceOps *device = nullptr, bool refuseGpuScopes = false, slot_t *error = nullptr,
+    bool outlinesForDevice = false, bool safeFp = false, std::ostream *placement = nullptr);
 // The declarations over the bodies `outlineRegions` rewrote: it gave them a device submission, and
 // a caller reads what a call reaches from the callee's type, not from its body (analysis 4.1).
 // Every graph whose body now reaches past its clause has the clause widened to say it, then its

@@ -1,0 +1,30 @@
+import { download, inspect, memory_stats, run_preferred_resident } from tiles
+
+type Pair = { left: float, right: float }
+type State = (Pair, float)
+
+func advance(s: State) => State {
+    return ({left: s.0.right, right: s.1}, s.0.left + s.1)
+}
+
+func twice(a: float, b: float, c: float) => State {
+    let initial: State = ({left: a, right: b}, c)
+    return loop s = initial for k in [1, 2] do advance(s)
+}
+
+func empty(a: float, b: float, c: float) => State {
+    let initial: State = ({left: a, right: b}, c)
+    let domain: int[] = []
+    return loop s = initial for k in domain do advance(s)
+}
+
+func main(device: bool = false) sync {
+    println(twice(2.0, 7.0, 11.0))
+    println(empty(2.0, 7.0, 11.0))
+    if device then println(memory_stats() !! 'CUDA memory statistics unavailable')
+    let next = run_preferred_resident<twice>((2.0, 7.0, 11.0))
+    if device then println(memory_stats() !! 'CUDA memory statistics unavailable')
+    println(download(next))
+    println(download(run_preferred_resident<empty>((2.0, 7.0, 11.0))))
+    println(inspect<twice>((2.0, 7.0, 11.0)))
+}

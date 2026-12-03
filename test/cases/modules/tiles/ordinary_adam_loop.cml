@@ -1,0 +1,43 @@
+import { OptimizerState, adam, adam_state } from nn
+import { numel, sum } from tensor
+
+type Model = { weights: f32[...], version: int, stamps: i64[...] }
+
+#gpu
+func initial(model: Model) => OptimizerState {
+    return adam_state(model)
+}
+
+#gpu
+func step(model: Model, gradient: Model, state: OptimizerState) => (Model, OptimizerState) {
+    return adam(model, gradient, state, 0.125)
+}
+
+#gpu
+func loss(model: Model) => float {
+    return float(sum(model.weights))
+}
+
+func main(rounds: int) sync {
+    let model: Model = {
+        weights: [1.0, 0.125] as f32[2],
+        version: 7,
+        stamps: [17, -9007199254740993] as i64[2]
+    }
+    let gradient: Model = {
+        weights: [0.5, -0.125] as f32[2],
+        version: 0,
+        stamps: [64, 0] as i64[2]
+    }
+    let (trained, state, iter, curve) =
+        loop p = model, opt = initial(model), i = 0, values = [] as float[] while i < rounds do {
+            let observed = loss(p)
+            let next = step(p, gradient, opt)
+            (next.0, next.1, i + 1, values->append<observed>)
+        }
+    println(numel(trained.weights))
+    println(iter)
+    println(curve)
+    println(trained)
+    println(model)
+}

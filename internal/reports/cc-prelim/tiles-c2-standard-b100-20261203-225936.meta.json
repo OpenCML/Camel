@@ -1,0 +1,2683 @@
+{
+  "status": "preliminary_not_quiet",
+  "source_commit": "6122c362dd6b7d9942e9965f7817cd56f4ca1222",
+  "result": "complete",
+  "expected_fingerprint": "e12dc86c2e442f71ff95cac29547627916a949a1fbfac8ab113507c8a4c4ad13",
+  "measured_installation": {
+    "sha256": {
+      "bin/camel.exe": "47d06b22296ff721466f924011c8854cd000e3d04bbcf0338c1fa3344fff908b",
+      "stdlib/tiles.cmo": "57613a8efc0de4908bcbe491ffea0c8c73d590c67e6ac99110d594a8a2fa79dd",
+      "libs/libcamel.dll": "b416d33542bb2a0034b7152576bd5652be1ba06bec58cf1f0df6048abe1359ee",
+      "build-info.json": "817999c2f8c322d76186579eb28b636e175e785831356e52eda5e4e582730d89"
+    },
+    "revision": "6122c362dd6b7d9942e9965f7817cd56f4ca1222",
+    "dirty": false,
+    "built_at": "2026-12-03T14:51:55.093Z",
+    "source_fingerprint": "e12dc86c2e442f71ff95cac29547627916a949a1fbfac8ab113507c8a4c4ad13",
+    "config": "RelWithDebInfo"
+  },
+  "profile_installation": {
+    "sha256": {
+      "bin/camel.exe": "47d06b22296ff721466f924011c8854cd000e3d04bbcf0338c1fa3344fff908b",
+      "stdlib/tiles.cmo": "57613a8efc0de4908bcbe491ffea0c8c73d590c67e6ac99110d594a8a2fa79dd",
+      "libs/libcamel.dll": "b416d33542bb2a0034b7152576bd5652be1ba06bec58cf1f0df6048abe1359ee",
+      "build-info.json": "817999c2f8c322d76186579eb28b636e175e785831356e52eda5e4e582730d89"
+    },
+    "revision": "6122c362dd6b7d9942e9965f7817cd56f4ca1222",
+    "dirty": false,
+    "built_at": "2026-12-03T14:51:55.093Z",
+    "source_fingerprint": "e12dc86c2e442f71ff95cac29547627916a949a1fbfac8ab113507c8a4c4ad13",
+    "config": "RelWithDebInfo"
+  },
+  "dataset_manifest": "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203\\manifest.json",
+  "sha256": {
+    "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_prelim.py": "04b967eeac0381b2ced5350bfe6527649cb82c6d8f0989c142a5ab068149aaca",
+    "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py": "e47e705093510b2cd0c3b4969bf28ed81089646513b066bfcf960c90bc2534b8",
+    "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203\\manifest.json": "7c5bae9b33afc9af7c81292477974d78ef2e0c6aa2e06615011a3dfd4b170b82"
+  },
+  "build_logs": {
+    "D:\\Temp\\camel-adam-residency\\profile-6122c362dd.log": "a9e99c84cab6f71f1188b7ee14f777b256a742a3c05417f9be1960603a6d9b34"
+  },
+  "rows": 44,
+  "csv": "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tiles-c2-standard-b100-20261203-225936.csv",
+  "raw": "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tiles-c2-standard-b100-20261203-225936.raw.json",
+  "runs": [
+    {
+      "launcher_pid": 42464,
+      "workers": [
+        {
+          "pid": 42464,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538447872
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T22:59:38.576624+08:00",
+      "finished": "2026-12-03T22:59:39.264567+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538447872,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 51180,
+      "workers": [
+        {
+          "pid": 33308,
+          "name": "python.exe",
+          "ppid": 51180,
+          "peak_working_set_bytes": 1155944448
+        },
+        {
+          "pid": 51180,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4698112
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T22:59:39.270208+08:00",
+      "finished": "2026-12-03T22:59:44.522553+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155944448,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 26
+    },
+    {
+      "launcher_pid": 45124,
+      "workers": [
+        {
+          "pid": 33724,
+          "name": "python.exe",
+          "ppid": 45124,
+          "peak_working_set_bytes": 1156272128
+        },
+        {
+          "pid": 45124,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4698112
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T22:59:44.656063+08:00",
+      "finished": "2026-12-03T22:59:47.219718+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156272128,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 32424,
+      "workers": [
+        {
+          "pid": 32424,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538804224
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T22:59:47.230876+08:00",
+      "finished": "2026-12-03T22:59:47.945648+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538804224,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 5888,
+      "workers": [
+        {
+          "pid": 5888,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538562560
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T22:59:47.962640+08:00",
+      "finished": "2026-12-03T22:59:48.630333+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538562560,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 36352,
+      "workers": [
+        {
+          "pid": 4300,
+          "name": "python.exe",
+          "ppid": 36352,
+          "peak_working_set_bytes": 1155915776
+        },
+        {
+          "pid": 36352,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4698112
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T22:59:48.635334+08:00",
+      "finished": "2026-12-03T22:59:51.195041+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155915776,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 4000,
+      "workers": [
+        {
+          "pid": 4000,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        },
+        {
+          "pid": 25420,
+          "name": "python.exe",
+          "ppid": 4000,
+          "peak_working_set_bytes": 1155481600
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T22:59:51.206155+08:00",
+      "finished": "2026-12-03T22:59:53.914225+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155481600,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 15
+    },
+    {
+      "launcher_pid": 18236,
+      "workers": [
+        {
+          "pid": 18236,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538349568
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T22:59:53.924902+08:00",
+      "finished": "2026-12-03T22:59:54.627135+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538349568,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 34496,
+      "workers": [
+        {
+          "pid": 34496,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538353664
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T22:59:54.657239+08:00",
+      "finished": "2026-12-03T22:59:55.346553+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538353664,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 37200,
+      "workers": [
+        {
+          "pid": 35396,
+          "name": "python.exe",
+          "ppid": 37200,
+          "peak_working_set_bytes": 1155837952
+        },
+        {
+          "pid": 37200,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T22:59:55.351553+08:00",
+      "finished": "2026-12-03T22:59:58.153305+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155837952,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 37636,
+      "workers": [
+        {
+          "pid": 9564,
+          "name": "python.exe",
+          "ppid": 37636,
+          "peak_working_set_bytes": 1155858432
+        },
+        {
+          "pid": 37636,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T22:59:58.160298+08:00",
+      "finished": "2026-12-03T23:00:00.816386+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155858432,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 30968,
+      "workers": [
+        {
+          "pid": 30968,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538476544
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:00.826387+08:00",
+      "finished": "2026-12-03T23:00:01.527332+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538476544,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 41052,
+      "workers": [
+        {
+          "pid": 41052,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 539418624
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:01.543341+08:00",
+      "finished": "2026-12-03T23:00:02.219650+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 539418624,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 49092,
+      "workers": [
+        {
+          "pid": 49092,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4775936
+        },
+        {
+          "pid": 52144,
+          "name": "python.exe",
+          "ppid": 49092,
+          "peak_working_set_bytes": 1155674112
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T23:00:02.224465+08:00",
+      "finished": "2026-12-03T23:00:05.024793+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155674112,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 52956,
+      "workers": [
+        {
+          "pid": 25380,
+          "name": "python.exe",
+          "ppid": 52956,
+          "peak_working_set_bytes": 1156128768
+        },
+        {
+          "pid": 52956,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T23:00:05.045793+08:00",
+      "finished": "2026-12-03T23:00:07.608130+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156128768,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 20744,
+      "workers": [
+        {
+          "pid": 20744,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 539025408
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:07.627130+08:00",
+      "finished": "2026-12-03T23:00:08.365463+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 539025408,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 33696,
+      "workers": [
+        {
+          "pid": 33696,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538378240
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:08.400972+08:00",
+      "finished": "2026-12-03T23:00:09.114713+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538378240,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 53508,
+      "workers": [
+        {
+          "pid": 3636,
+          "name": "python.exe",
+          "ppid": 53508,
+          "peak_working_set_bytes": 1155723264
+        },
+        {
+          "pid": 53508,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4714496
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T23:00:09.120668+08:00",
+      "finished": "2026-12-03T23:00:11.793785+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155723264,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 51820,
+      "workers": [
+        {
+          "pid": 14696,
+          "name": "python.exe",
+          "ppid": 51820,
+          "peak_working_set_bytes": 1155493888
+        },
+        {
+          "pid": 51820,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T23:00:11.807862+08:00",
+      "finished": "2026-12-03T23:00:14.420830+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155493888,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 48668,
+      "workers": [
+        {
+          "pid": 48668,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 539058176
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:14.430837+08:00",
+      "finished": "2026-12-03T23:00:15.134110+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 539058176,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 36064,
+      "workers": [
+        {
+          "pid": 36064,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538488832
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:15.151117+08:00",
+      "finished": "2026-12-03T23:00:15.832200+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538488832,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 21552,
+      "workers": [
+        {
+          "pid": 21552,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4710400
+        },
+        {
+          "pid": 39140,
+          "name": "python.exe",
+          "ppid": 21552,
+          "peak_working_set_bytes": 1155510272
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0"
+      ],
+      "started": "2026-12-03T23:00:15.853731+08:00",
+      "finished": "2026-12-03T23:00:18.548999+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155510272,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 48568,
+      "workers": [
+        {
+          "pid": 48568,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538529792
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:18.566508+08:00",
+      "finished": "2026-12-03T23:00:19.319105+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538529792,
+      "gpu_dedicated_peak_bytes": 128851968,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 30560,
+      "workers": [
+        {
+          "pid": 30560,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 538599424
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "std::profile",
+        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\cuda-profile-1.json",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:19.354105+08:00",
+      "finished": "2026-12-03T23:00:20.045928+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 538599424,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 33312,
+      "workers": [
+        {
+          "pid": 33312,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        },
+        {
+          "pid": 49088,
+          "name": "python.exe",
+          "ppid": 33312,
+          "peak_working_set_bytes": 1182650368
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "1",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0",
+        "--torch-trace",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-trace.json"
+      ],
+      "started": "2026-12-03T23:00:20.052928+08:00",
+      "finished": "2026-12-03T23:00:22.798748+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1182650368,
+      "gpu_dedicated_peak_bytes": 202256384,
+      "gpu_samples": 15
+    },
+    {
+      "launcher_pid": 41780,
+      "workers": [
+        {
+          "pid": 41780,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 199659520
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=0",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
+        "--arg",
+        "warmup=0",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_cold_control.cml",
+        "std::profile",
+        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\cuda-profile-0.json",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:22.811748+08:00",
+      "finished": "2026-12-03T23:00:23.034209+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 199659520,
+      "gpu_dedicated_peak_bytes": 112070656,
+      "gpu_samples": 2
+    },
+    {
+      "launcher_pid": 48460,
+      "workers": [
+        {
+          "pid": 22996,
+          "name": "python.exe",
+          "ppid": 48460,
+          "peak_working_set_bytes": 789143552
+        },
+        {
+          "pid": 48460,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "0",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "0",
+        "--torch-trace",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-control.json"
+      ],
+      "started": "2026-12-03T23:00:23.040775+08:00",
+      "finished": "2026-12-03T23:00:25.614211+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 789143552,
+      "gpu_dedicated_peak_bytes": 124653568,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 48124,
+      "workers": [
+        {
+          "pid": 48124,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 542769152
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:25.801493+08:00",
+      "finished": "2026-12-03T23:00:26.538237+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 542769152,
+      "gpu_dedicated_peak_bytes": 156114944,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 48660,
+      "workers": [
+        {
+          "pid": 38944,
+          "name": "python.exe",
+          "ppid": 48660,
+          "peak_working_set_bytes": 1156755456
+        },
+        {
+          "pid": 48660,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:26.546125+08:00",
+      "finished": "2026-12-03T23:00:29.089487+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156755456,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 53292,
+      "workers": [
+        {
+          "pid": 51668,
+          "name": "python.exe",
+          "ppid": 53292,
+          "peak_working_set_bytes": 1155948544
+        },
+        {
+          "pid": 53292,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:29.101493+08:00",
+      "finished": "2026-12-03T23:00:31.793792+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155948544,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 51804,
+      "workers": [
+        {
+          "pid": 51804,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 542871552
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:31.803327+08:00",
+      "finished": "2026-12-03T23:00:32.589406+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 542871552,
+      "gpu_dedicated_peak_bytes": 135143424,
+      "gpu_samples": 9
+    },
+    {
+      "launcher_pid": 14904,
+      "workers": [
+        {
+          "pid": 14904,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 542339072
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:32.605802+08:00",
+      "finished": "2026-12-03T23:00:33.327142+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 542339072,
+      "gpu_dedicated_peak_bytes": 156114944,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 53304,
+      "workers": [
+        {
+          "pid": 8504,
+          "name": "python.exe",
+          "ppid": 53304,
+          "peak_working_set_bytes": 1156640768
+        },
+        {
+          "pid": 53304,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:33.333190+08:00",
+      "finished": "2026-12-03T23:00:35.964447+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156640768,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 46248,
+      "workers": [
+        {
+          "pid": 46248,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        },
+        {
+          "pid": 53524,
+          "name": "python.exe",
+          "ppid": 46248,
+          "peak_working_set_bytes": 1156591616
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:35.977132+08:00",
+      "finished": "2026-12-03T23:00:38.710533+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156591616,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 15
+    },
+    {
+      "launcher_pid": 31028,
+      "workers": [
+        {
+          "pid": 31028,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 541474816
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:38.720534+08:00",
+      "finished": "2026-12-03T23:00:39.475243+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 541474816,
+      "gpu_dedicated_peak_bytes": 156114944,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 53036,
+      "workers": [
+        {
+          "pid": 53036,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 541892608
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:39.490749+08:00",
+      "finished": "2026-12-03T23:00:40.211581+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 541892608,
+      "gpu_dedicated_peak_bytes": 154017792,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 15948,
+      "workers": [
+        {
+          "pid": 15948,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        },
+        {
+          "pid": 53436,
+          "name": "python.exe",
+          "ppid": 15948,
+          "peak_working_set_bytes": 1156669440
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:40.217582+08:00",
+      "finished": "2026-12-03T23:00:42.860284+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156669440,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 39140,
+      "workers": [
+        {
+          "pid": 39140,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        },
+        {
+          "pid": 49568,
+          "name": "python.exe",
+          "ppid": 39140,
+          "peak_working_set_bytes": 1156481024
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:42.871571+08:00",
+      "finished": "2026-12-03T23:00:45.442912+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156481024,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 29712,
+      "workers": [
+        {
+          "pid": 29712,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 543371264
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:45.449911+08:00",
+      "finished": "2026-12-03T23:00:46.147254+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 543371264,
+      "gpu_dedicated_peak_bytes": 154017792,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 41628,
+      "workers": [
+        {
+          "pid": 41628,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 542765056
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:46.164261+08:00",
+      "finished": "2026-12-03T23:00:46.865639+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 542765056,
+      "gpu_dedicated_peak_bytes": 126754816,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 46600,
+      "workers": [
+        {
+          "pid": 3104,
+          "name": "python.exe",
+          "ppid": 46600,
+          "peak_working_set_bytes": 1156816896
+        },
+        {
+          "pid": 46600,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:46.868638+08:00",
+      "finished": "2026-12-03T23:00:49.513427+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156816896,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 42464,
+      "workers": [
+        {
+          "pid": 41284,
+          "name": "python.exe",
+          "ppid": 42464,
+          "peak_working_set_bytes": 1156816896
+        },
+        {
+          "pid": 42464,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4685824
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:49.521427+08:00",
+      "finished": "2026-12-03T23:00:52.109891+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156816896,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 3948,
+      "workers": [
+        {
+          "pid": 3948,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 542535680
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:52.121895+08:00",
+      "finished": "2026-12-03T23:00:52.838215+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 542535680,
+      "gpu_dedicated_peak_bytes": 154017792,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 36412,
+      "workers": [
+        {
+          "pid": 36412,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 543571968
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:52.855220+08:00",
+      "finished": "2026-12-03T23:00:53.561250+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 543571968,
+      "gpu_dedicated_peak_bytes": 137240576,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 48172,
+      "workers": [
+        {
+          "pid": 35172,
+          "name": "python.exe",
+          "ppid": 48172,
+          "peak_working_set_bytes": 1155866624
+        },
+        {
+          "pid": 48172,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:53.565251+08:00",
+      "finished": "2026-12-03T23:00:56.108427+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1155866624,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 36228,
+      "workers": [
+        {
+          "pid": 36228,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        },
+        {
+          "pid": 39108,
+          "name": "python.exe",
+          "ppid": 36228,
+          "peak_working_set_bytes": 1156120576
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:00:56.129433+08:00",
+      "finished": "2026-12-03T23:00:58.580321+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156120576,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 46512,
+      "workers": [
+        {
+          "pid": 46512,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 543588352
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:58.591329+08:00",
+      "finished": "2026-12-03T23:00:59.303905+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 543588352,
+      "gpu_dedicated_peak_bytes": 135143424,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 53212,
+      "workers": [
+        {
+          "pid": 53212,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 543031296
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:00:59.321620+08:00",
+      "finished": "2026-12-03T23:01:00.034508+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 543031296,
+      "gpu_dedicated_peak_bytes": 156114944,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 33152,
+      "workers": [
+        {
+          "pid": 6924,
+          "name": "python.exe",
+          "ppid": 33152,
+          "peak_working_set_bytes": 1156169728
+        },
+        {
+          "pid": 33152,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4689920
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4"
+      ],
+      "started": "2026-12-03T23:01:00.041798+08:00",
+      "finished": "2026-12-03T23:01:02.541654+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1156169728,
+      "gpu_dedicated_peak_bytes": 174993408,
+      "gpu_samples": 13
+    },
+    {
+      "launcher_pid": 2588,
+      "workers": [
+        {
+          "pid": 2588,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 541487104
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=1",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:01:02.557925+08:00",
+      "finished": "2026-12-03T23:01:03.317873+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 541487104,
+      "gpu_dedicated_peak_bytes": 135143424,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 50876,
+      "workers": [
+        {
+          "pid": 50876,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 542883840
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=16",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::profile",
+        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\cuda-profile-16.json",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:01:03.358487+08:00",
+      "finished": "2026-12-03T23:01:04.084735+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 542883840,
+      "gpu_dedicated_peak_bytes": 156114944,
+      "gpu_samples": 8
+    },
+    {
+      "launcher_pid": 3984,
+      "workers": [
+        {
+          "pid": 3984,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        },
+        {
+          "pid": 44972,
+          "name": "python.exe",
+          "ppid": 3984,
+          "peak_working_set_bytes": 1193246720
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "16",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4",
+        "--torch-trace",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-trace.json"
+      ],
+      "started": "2026-12-03T23:01:04.091726+08:00",
+      "finished": "2026-12-03T23:01:06.644397+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1193246720,
+      "gpu_dedicated_peak_bytes": 202256384,
+      "gpu_samples": 14
+    },
+    {
+      "launcher_pid": 52012,
+      "workers": [
+        {
+          "pid": 52012,
+          "name": "camel.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 540106752
+        }
+      ],
+      "command": [
+        "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+        "--devices",
+        "0",
+        "-t",
+        "1",
+        "--arg",
+        "data=D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--arg",
+        "steps=0",
+        "--arg",
+        "batch=100",
+        "--arg",
+        "lr=0.001",
+        "--arg",
+        "warmup=4",
+        "--arg",
+        "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "std::profile",
+        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\cuda-profile-0.json",
+        "std::macro",
+        "tiles::compile",
+        "std::fvm"
+      ],
+      "started": "2026-12-03T23:01:06.673600+08:00",
+      "finished": "2026-12-03T23:01:07.330622+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 540106752,
+      "gpu_dedicated_peak_bytes": 130949120,
+      "gpu_samples": 7
+    },
+    {
+      "launcher_pid": 28600,
+      "workers": [
+        {
+          "pid": 28600,
+          "name": "python.exe",
+          "ppid": 38172,
+          "peak_working_set_bytes": 4694016
+        },
+        {
+          "pid": 39732,
+          "name": "python.exe",
+          "ppid": 28600,
+          "peak_working_set_bytes": 1176076288
+        }
+      ],
+      "command": [
+        "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+        "D:\\Projects\\Camel\\benchmarks\\e16gpu\\c2_cuda.py",
+        "--torch-child",
+        "--data",
+        "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+        "--device",
+        "0",
+        "--steps",
+        "0",
+        "--batch",
+        "100",
+        "--lr",
+        "0.001",
+        "--phase",
+        "step",
+        "--checkpoint",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-checkpoint",
+        "--step-windows",
+        "--prewindow",
+        "4",
+        "--torch-trace",
+        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-control.json"
+      ],
+      "started": "2026-12-03T23:01:07.337631+08:00",
+      "finished": "2026-12-03T23:01:09.861392+08:00",
+      "returncode": 0,
+      "peak_working_set_bytes": 1176076288,
+      "gpu_dedicated_peak_bytes": 187576320,
+      "gpu_samples": 13
+    }
+  ],
+  "measurement_scope": {
+    "timing": "preliminary absolute timings with a process sampler; no speed ratio",
+    "working_set": "highest observed Windows kernel lifetime peak among launcher and workers",
+    "device_memory": "sampled process-tree peak dedicated bytes across WDDM adapters; null if unavailable",
+    "traffic": "separate profile runs with matched measurement windows; bytes and total CUDA host waits"
+  },
+  "camel_gpu_info": {
+    "command": [
+      "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+      "--gpu-info"
+    ],
+    "returncode": 0,
+    "output": "{\"device_count\":1,\"driver_version\":13040,\"nvrtc_version\":\"12.6\",\"reason\":null,\"status\":\"available\"}",
+    "stderr": ""
+  },
+  "cuda_capabilities": {
+    "device_count": 1,
+    "driver_version": 13040,
+    "nvrtc_version": "12.6",
+    "reason": null,
+    "status": "available"
+  },
+  "working_set_sample_interval_seconds": 0.05,
+  "command": [
+    "--step-windows",
+    "--out",
+    "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tiles-c2-standard-b100-20261203-225936.raw.json",
+    "--data",
+    "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
+    "--camel",
+    "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+    "--profile-camel",
+    "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+    "--torch-python",
+    "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+    "--workload-profile",
+    "standard",
+    "--stop-before",
+    "2026-12-03T23:58:00",
+    "--batch",
+    "100",
+    "--steps",
+    "16",
+    "--warmup",
+    "4",
+    "--trials",
+    "10",
+    "--device",
+    "0"
+  ],
+  "start": {
+    "at": "2026-12-03T22:59:38.437623+08:00",
+    "system_cpu_percent": 22.2,
+    "cpu_sample_seconds": 0.25,
+    "other_camel_exec_count": 1,
+    "other_camel_process_count": 1,
+    "other_camel": [
+      {
+        "name": "camel.exe",
+        "pid": 46836,
+        "started": 1796309484.7294974,
+        "cpu_seconds": 0.09375
+      }
+    ],
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=index,uuid,name,driver_version,utilization.gpu,memory.used,memory.total",
+        "--format=csv,noheader,nounits"
+      ],
+      "returncode": 0,
+      "output": "0, GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0, NVIDIA GeForce RTX 4060 Ti, 630.20, 2, 2929, 16380",
+      "stderr": ""
+    }
+  },
+  "formal_blockers": [
+    "quiet window not confirmed by operator",
+    "cold: whole-loop to_device_bytes differs by 814204 (Camel minus PyTorch)",
+    "cold: whole-loop syncs differs by -5 (Camel minus PyTorch)",
+    "steady: whole-loop to_device_bytes differs by 2034856 (Camel minus PyTorch)"
+  ],
+  "windows": {
+    "cold": {
+      "timed_steps": 1,
+      "untimed_warmup_steps": 0,
+      "traffic": {
+        "camel": {
+          "to_device_bytes": 1535684,
+          "to_host_bytes": 407088,
+          "syncs": 7
+        },
+        "torch": {
+          "syncs": 12,
+          "wait_apis": [
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaDeviceSynchronize"
+          ],
+          "to_device_bytes": 721480,
+          "to_host_bytes": 407088
+        },
+        "torch_unverified_observations": {},
+        "logical_payload": {
+          "to_device_bytes": 721480,
+          "to_host_bytes": 407088
+        },
+        "parameter_bytes": 407080,
+        "differences": {
+          "to_device_bytes": 814204,
+          "to_host_bytes": 0,
+          "syncs": -5
+        },
+        "camel_control": {
+          "kernels": 0,
+          "kernel_ns": 0,
+          "to_device_bytes": 0,
+          "to_host_bytes": 0,
+          "transfers": 0,
+          "syncs": 2,
+          "compiles": 0,
+          "compile_ns": 0
+        },
+        "camel_nvrtc_compile_delta": 7,
+        "camel_explicit_fences": {
+          "measured": 2,
+          "control": 2
+        },
+        "torch_control": {
+          "syncs": 1,
+          "wait_apis": [
+            "cudaDeviceSynchronize"
+          ],
+          "to_device_bytes": 0,
+          "to_host_bytes": 0
+        },
+        "torch_closing_fence": {
+          "syncs": 1,
+          "wait_apis": [
+            "cudaDeviceSynchronize"
+          ],
+          "to_device_bytes": 0,
+          "to_host_bytes": 0
+        },
+        "reasons": []
+      },
+      "startup_ms": {
+        "camel": {
+          "median_ms": 214.7123,
+          "min_ms": 193.4953,
+          "p95_ms": 239.68868,
+          "median_ci95_ms": [
+            202.63905,
+            220.4903
+          ]
+        },
+        "torch": {
+          "median_ms": 1325.00895,
+          "min_ms": 1278.1506,
+          "p95_ms": 1531.66199,
+          "median_ci95_ms": [
+            1309.3766300000002,
+            1439.7318
+          ]
+        }
+      },
+      "per_step_ms": {
+        "camel": {
+          "median_ms": 402.68859999999995,
+          "min_ms": 395.5857,
+          "p95_ms": 429.525015,
+          "median_ci95_ms": [
+            398.63035,
+            416.3462
+          ]
+        },
+        "torch": {
+          "median_ms": 897.3295499999999,
+          "min_ms": 844.3906,
+          "p95_ms": 945.40327,
+          "median_ci95_ms": [
+            855.5608,
+            932.4121
+          ]
+        }
+      }
+    },
+    "steady": {
+      "timed_steps": 16,
+      "untimed_warmup_steps": 4,
+      "traffic": {
+        "camel": {
+          "to_device_bytes": 7065256,
+          "to_host_bytes": 407208,
+          "syncs": 53
+        },
+        "torch": {
+          "syncs": 53,
+          "wait_apis": [
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaStreamSynchronize",
+            "cudaDeviceSynchronize"
+          ],
+          "to_device_bytes": 5030400,
+          "to_host_bytes": 407208
+        },
+        "torch_unverified_observations": {},
+        "logical_payload": {
+          "to_device_bytes": 5030400,
+          "to_host_bytes": 407208
+        },
+        "parameter_bytes": 407080,
+        "differences": {
+          "to_device_bytes": 2034856,
+          "to_host_bytes": 0,
+          "syncs": 0
+        },
+        "camel_control": {
+          "kernels": 116,
+          "kernel_ns": 0,
+          "to_device_bytes": 2478884,
+          "to_host_bytes": 1221280,
+          "transfers": 43,
+          "syncs": 18,
+          "compiles": 7,
+          "compile_ns": 273503100
+        },
+        "camel_nvrtc_compile_delta": 0,
+        "camel_explicit_fences": {
+          "measured": 2,
+          "control": 2
+        },
+        "torch_control": {
+          "syncs": 1,
+          "wait_apis": [
+            "cudaDeviceSynchronize"
+          ],
+          "to_device_bytes": 0,
+          "to_host_bytes": 0
+        },
+        "torch_closing_fence": {
+          "syncs": 1,
+          "wait_apis": [
+            "cudaDeviceSynchronize"
+          ],
+          "to_device_bytes": 0,
+          "to_host_bytes": 0
+        },
+        "reasons": []
+      },
+      "startup_ms": null,
+      "per_step_ms": {
+        "camel": {
+          "median_ms": 1.4756874999999998,
+          "min_ms": 1.33445,
+          "p95_ms": 1.7680509375,
+          "median_ci95_ms": [
+            1.384390625,
+            1.5714593749999999
+          ]
+        },
+        "torch": {
+          "median_ms": 1.0742500000000001,
+          "min_ms": 0.9039625,
+          "p95_ms": 1.1898134375,
+          "median_ci95_ms": [
+            0.9296125,
+            1.18636875
+          ]
+        }
+      }
+    }
+  },
+  "result_sha256": "67aca426849bd49a20abcf3021f53dda441d0c802ed5cb2501d2aa1d98ab6286",
+  "end": {
+    "at": "2026-12-03T23:01:12.724439+08:00",
+    "system_cpu_percent": 10.0,
+    "cpu_sample_seconds": 0.25,
+    "other_camel_exec_count": 1,
+    "other_camel_process_count": 1,
+    "other_camel": [
+      {
+        "name": "camel.exe",
+        "pid": 46836,
+        "started": 1796309484.7294974,
+        "cpu_seconds": 0.09375
+      }
+    ],
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=index,uuid,name,driver_version,utilization.gpu,memory.used,memory.total",
+        "--format=csv,noheader,nounits"
+      ],
+      "returncode": 0,
+      "output": "0, GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0, NVIDIA GeForce RTX 4060 Ti, 630.20, 10, 2972, 16380",
+      "stderr": ""
+    }
+  }
+}

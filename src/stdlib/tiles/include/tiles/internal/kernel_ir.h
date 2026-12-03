@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -57,22 +58,36 @@ struct Loop {
     Block body;
     bool unroll = false;
 };
+struct While {
+    ScalarPredicate condition;
+    Block body;
+};
 struct Conditional {
     std::variant<Predicate, ScalarPredicate> condition;
     Block body;
     // Both arms have independent lexical scopes and share the incoming bindings.
     Block otherwise;
 };
+// Keep the check in the address conversion: only the success block can use the unsigned index.
+struct CheckedIndex {
+    std::string name;
+    ScalarExpr value;
+    int64_t extent;
+    Block inBounds, otherwise;
+};
 struct Barrier {};
-// Device faults use a separately declared unsigned status word. Smaller source
-// ordinals win; reporting and termination are separate structured operations.
+// A fault ordinal competes for the status record. Only the winning lane runs onWin.
 struct ReportFault {
     uint32_t source;
+    Block onWin;
+};
+struct StoreFaultIndex {
+    ScalarExpr value;
 };
 struct Return {};
 struct Statement : std::variant<
-                       IndexBinding, ScalarBinding, Assignment, Load, Store, Loop, Conditional,
-                       Barrier, ReportFault, Return> {
+                       IndexBinding, ScalarBinding, Assignment, Load, Store, Loop, While,
+                       Conditional, CheckedIndex, Barrier, ReportFault, StoreFaultIndex, Return> {
     using variant::variant;
 };
 struct KernelBody {
@@ -90,15 +105,28 @@ struct ReductionAccess {
     size_t count = 0;
     IndexExpr address;
 };
+inline bool orderedReduction(std::string_view op) {
+    return op == "sum_axis" || op == "mean_axis" || op == "mean_all";
+}
 ReductionAccess reductionAccess(
     const Program &program, const Node &node, const IndexExpr &row, const IndexExpr &reduction);
+bool emptyAxisMean(const Program &program, const Node &node);
 bool canonicalAxisReduction(const Program &program, const Node &node);
 bool canonicalPointwise(const Program &program, const Node &node);
 void validateMatmulContract(const Program &program, const Node &node);
+bool canonicalLibraryMatmul(const Program &program, const Node &node);
+void configureMatmulLaunch(const Program &program, Launch &launch);
 KernelBody scalarBody(const Program &program, Launch &launch);
 KernelBody loopBody(const Program &program, Launch &launch);
 void validateLoopRegion(const Program &program, const Node &node);
 KernelBody parallelMaxBody(const Program &program, Launch &launch);
 KernelBody serialBody(const Program &program, Launch &launch);
+size_t launchWorkItems(const Program &program, const Launch &launch);
+KernelBody takeBody(const Program &program, Launch &launch);
+KernelBody crossEntropyLabelsBody(const Program &program, Launch &launch);
+KernelBody softmaxGradientBody(const Program &program, const Launch &launch);
+KernelBody layerNormBody(const Program &program, const Launch &launch);
+KernelBody adamLeafBody(const Program &program, const Launch &launch);
+KernelBody adamRatesBody(const Program &program, const Launch &launch, bool certified);
 KernelBody matmulBody(const Program &program, Launch &launch);
 } // namespace camel::tiles::kernel

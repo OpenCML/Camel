@@ -4,6 +4,8 @@
 // Validation and final CUDA printing for structured physical statements.
 
 #include "tiles/internal/kernel_ir.h"
+#include "tiles/internal/kernel_fault.h"
+#include <cstddef>
 #include <cstdint>
 #include <sstream>
 #include <stdexcept>
@@ -64,7 +66,9 @@ const Buffer &access(const KernelBody &kernel, const Access &a, const Scope &sco
     indices(a.mask, scope);
     return kernel.buffers[a.buffer];
 }
-void validateBlock(const KernelBody &kernel, const Block &block, Scope scope, bool uniform) {
+void validateBlock(
+    const KernelBody &kernel, const Block &block, Scope scope, bool uniform,
+    bool winningFault = false) {
     for (const auto &statement : block)
         std::visit(
             [&](const auto &s) {
@@ -100,7 +104,8 @@ void validateBlock(const KernelBody &kernel, const Block &block, Scope scope, bo
                         kernel,
                         s.body,
                         std::move(nested),
-                        uniform && beginUniform && endUniform);
+                        uniform && beginUniform && endUniform,
+                        winningFault);
                 } else if constexpr (std::is_same_v<T, Conditional>) {
                     const bool u = std::visit(
                         [&](const auto &condition) {
@@ -117,13 +122,34 @@ void validateBlock(const KernelBody &kernel, const Block &block, Scope scope, bo
                             }
                         },
                         s.condition);
-                    validateBlock(kernel, s.body, scope, uniform && u);
-                    validateBlock(kernel, s.otherwise, scope, uniform && u);
+                    validateBlock(kernel, s.body, scope, uniform && u, winningFault);
+                    validateBlock(kernel, s.otherwise, scope, uniform && u, winningFault);
+                } else if constexpr (std::is_same_v<T, While>) {
+                    scalar(s.condition.lhs, scope);
+                    scalar(s.condition.rhs, scope);
+                    (void)s.condition.cuda();
+                    // A mutable scalar predicate does not prove block convergence.
+                    validateBlock(kernel, s.body, scope, false, winningFault);
+                } else if constexpr (std::is_same_v<T, CheckedIndex>) {
+                    scalar(s.value, scope);
+                    require(
+                        s.value.type() == ScalarType::I64 && s.extent >= 0,
+                        "index check type or extent");
+                    auto inBounds = scope;
+                    declare(inBounds, s.name, {true, DType::F32, false});
+                    validateBlock(kernel, s.inBounds, std::move(inBounds), false, winningFault);
+                    validateBlock(kernel, s.otherwise, scope, false, winningFault);
                 } else if constexpr (std::is_same_v<T, Barrier>) {
                     require(uniform, "barrier under divergent control flow");
                 } else if constexpr (std::is_same_v<T, ReportFault>) {
                     require(kernel.faultSlot.has_value(), "fault resource is not declared");
                     require(s.source != UINT32_MAX, "reserved fault source");
+                    require(!winningFault, "nested fault report");
+                    validateBlock(kernel, s.onWin, scope, false, true);
+                } else if constexpr (std::is_same_v<T, StoreFaultIndex>) {
+                    require(winningFault, "fault index store requires a winning report");
+                    scalar(s.value, scope);
+                    require(s.value.type() == ScalarType::I64, "fault index must be i64");
                 }
             },
             statement);
@@ -140,6 +166,8 @@ std::string typeName(ScalarType type) {
         return "unsigned";
     case ScalarType::I64:
         return "long long";
+    case ScalarType::Bool:
+        return "unsigned char";
     case ScalarType::F16:
     case ScalarType::BF16:
         // A narrow element is a physical type the body holds two bytes of. What it has no spelling
@@ -160,6 +188,7 @@ bool physical(ScalarType type) {
     case ScalarType::I32:
     case ScalarType::U32:
     case ScalarType::I64:
+    case ScalarType::Bool:
         return true;
     }
     return false;
@@ -212,31 +241,79 @@ void printBlock(std::ostream &out, const KernelBody &kernel, const Block &block)
                         printBlock(out, kernel, s.otherwise);
                     }
                     out << "}\n";
+                } else if constexpr (std::is_same_v<T, While>) {
+                    out << "while(" << s.condition.cuda() << "){\n";
+                    printBlock(out, kernel, s.body);
+                    out << "}\n";
+                } else if constexpr (std::is_same_v<T, CheckedIndex>) {
+                    const auto value = s.value.cuda();
+                    out << "if((" << value << ")>=0LL&&(" << value << ")<" << s.extent << "LL){\n";
+                    if (!s.inBounds.empty()) {
+                        out << "const unsigned long long " << s.name
+                            << "=static_cast<unsigned long long>(" << value << ");\n";
+                        printBlock(out, kernel, s.inBounds);
+                    }
+                    if (!s.otherwise.empty()) {
+                        out << "}else{\n";
+                        printBlock(out, kernel, s.otherwise);
+                    }
+                    out << "}\n";
                 } else if constexpr (std::is_same_v<T, Barrier>)
                     out << "__syncthreads();\n";
-                else if constexpr (std::is_same_v<T, ReportFault>)
+                else if constexpr (std::is_same_v<T, ReportFault>) {
+                    static_assert(offsetof(FaultRecord, source) == 0);
+                    if (!s.onWin.empty())
+                        out << "if(";
                     out << "atomicMin(reinterpret_cast<unsigned*>(v[" << *kernel.faultSlot << "]),"
-                        << s.source << "U);\n";
-                else if constexpr (std::is_same_v<T, Return>)
+                        << s.source << "U)";
+                    if (s.onWin.empty())
+                        out << ";\n";
+                    else {
+                        out << ">" << s.source << "U){\n";
+                        printBlock(out, kernel, s.onWin);
+                        out << "}\n";
+                    }
+                } else if constexpr (std::is_same_v<T, StoreFaultIndex>) {
+                    static_assert(offsetof(FaultRecord, index) % sizeof(int64_t) == 0);
+                    out << "reinterpret_cast<long long*>(v[" << *kernel.faultSlot << "])["
+                        << offsetof(FaultRecord, index) / sizeof(int64_t) << "]=" << s.value.cuda()
+                        << ";\n";
+                } else if constexpr (std::is_same_v<T, Return>)
                     out << "return;\n";
             },
             statement);
 }
-// Without a reconvergence proof, any early exit may strand peers at a later
-// barrier (even when the return itself is nested in a different branch).
-void controlKinds(const Block &block, bool &returns, bool &barriers) {
+// Summarize synchronization and fault reporting across lexical scopes.
+struct ControlKinds {
+    bool returns = false, barriers = false;
+    bool faultPayload = false, multipleFaultSources = false;
+    std::optional<uint32_t> faultSource;
+};
+void controlKinds(const Block &block, ControlKinds &kinds) {
     for (const auto &statement : block)
         std::visit(
             [&](const auto &s) {
                 using T = std::decay_t<decltype(s)>;
                 if constexpr (std::is_same_v<T, Return>)
-                    returns = true;
+                    kinds.returns = true;
                 else if constexpr (std::is_same_v<T, Barrier>)
-                    barriers = true;
-                else if constexpr (std::is_same_v<T, Loop> || std::is_same_v<T, Conditional>)
-                    controlKinds(s.body, returns, barriers);
+                    kinds.barriers = true;
+                else if constexpr (
+                    std::is_same_v<T, Loop> || std::is_same_v<T, While> ||
+                    std::is_same_v<T, Conditional>)
+                    controlKinds(s.body, kinds);
                 if constexpr (std::is_same_v<T, Conditional>)
-                    controlKinds(s.otherwise, returns, barriers);
+                    controlKinds(s.otherwise, kinds);
+                else if constexpr (std::is_same_v<T, CheckedIndex>) {
+                    controlKinds(s.inBounds, kinds);
+                    controlKinds(s.otherwise, kinds);
+                } else if constexpr (std::is_same_v<T, ReportFault>) {
+                    if (kinds.faultSource && *kinds.faultSource != s.source)
+                        kinds.multipleFaultSources = true;
+                    kinds.faultSource = s.source;
+                    kinds.faultPayload |= !s.onWin.empty();
+                    controlKinds(s.onWin, kinds);
+                }
             },
             statement);
 }
@@ -258,11 +335,15 @@ void validateBody(const KernelBody &body) {
         } else
             require(b.constants.empty(), "nonconstant buffer has static payload");
     }
-    bool returns = false, barriers = false;
-    controlKinds(body.statements, returns, barriers);
+    ControlKinds kinds;
+    controlKinds(body.statements, kinds);
+    // An early return may strand peers at a later barrier, even if it is in another branch.
     require(
-        !(returns && barriers),
+        !(kinds.returns && kinds.barriers),
         "early return in a barrier kernel requires reconvergence proof");
+    require(
+        !(kinds.faultPayload && kinds.multipleFaultSources),
+        "one kernel cannot publish a fault payload for multiple sources");
     if (body.faultSlot)
         for (const auto &buffer : body.buffers)
             require(

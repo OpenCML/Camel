@@ -1,0 +1,18 @@
+import { reshape, shape } from tensor
+
+#gpu
+func matching(x: f32[...], target: f32[...]) => f32[...] {
+    return reshape<shape(target)>(x) + 1.0
+}
+
+#gpu
+func arbitrary(x: f32[...], extents: int[]) => f32[...] {
+    return reshape<extents>(x) + 1.0
+}
+
+func main(mode: int) sync {
+    let flat = [1.0, 2.0, 3.0, 4.0] as f32[4]
+    let target = [[1.0, 2.0], [3.0, 4.0]] as f32[2, 2]
+    if mode == 0 then sync { println(matching(flat, target)) }
+    else sync { println(arbitrary(flat, [2, 2])) }
+}

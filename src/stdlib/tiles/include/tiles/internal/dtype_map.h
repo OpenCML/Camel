@@ -29,6 +29,8 @@ inline std::optional<DType> dtypeOfElementType(core::type::TypeCode code) {
         return DType::F16;
     case core::type::TypeCode::Int64:
         return DType::I64;
+    case core::type::TypeCode::Bool:
+        return DType::Bool;
     default:
         return std::nullopt;
     }
@@ -48,6 +50,8 @@ inline core::type::TypeCode elementTypeOf(DType dtype) {
         return core::type::TypeCode::Float16;
     case DType::I64:
         return core::type::TypeCode::Int64;
+    case DType::Bool:
+        return core::type::TypeCode::Bool;
     }
     return core::type::TypeCode::Float32;
 }

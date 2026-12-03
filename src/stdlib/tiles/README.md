@@ -35,11 +35,26 @@ The rewrite itself does not initialize CUDA; runtime prefers CUDA and falls back
 to the original CPU graph for missing capability. Faults after target selection
 are not retried. No special import or test environment variable is required.
 
-Current limits: dynamically shaped tensors, symbolic dimensions and unsupported
-operators remain outside selected regions; CPU fallback interprets the region
-through the current scheduler. Compiled CPU kernels, device cost-based placement
-and shape-polymorphic compilation are not yet implemented. Use `tiles::compile std::gir`
-or `tiles::compile std::jgir` to inspect the rewritten graph.
+Required GPU regions can specialize open tensor shapes from their actual arguments.
+Each compiled device program has concrete extents. Runtime index attributes that
+require tensor data remain host boundaries. CPU fallback interprets the region through
+the current scheduler. Use `tiles::compile std::gir` or `tiles::compile std::jgir`
+to inspect the rewritten graph.
+
+`tiles::census` lists the distinct `tensor` and `nn` operators in the graphs the program reaches.
+`TILES_CENSUS_DEVICE` names an operator with a device lowering recipe, while `TILES_CENSUS_GAP`
+names one without a recipe. `TILES_CENSUS_STATIC` lists queries such as `shape` and `numel` that
+specialization answers from known operand shapes. When static queries occur, the summary includes
+their count in `static=` and in the total `ops=`. Eligibility at each call site also depends on
+its operand types, shapes, and index contract. Use `tiles::regions` to inspect those decisions.
+
+`TILES_CENSUS_DECOMPOSED` names an Adam operator with a device-scoped call that the pass can split.
+The count appears as `decomposed=`. The device updates ordinary moment and parameter trees with
+f32 trainable tensors or scalars. The step and opaque `OptimizerState` are handled on the host.
+Both moment trees and the optional device clock can stay on the device across optimizer calls.
+A host observation of the whole state downloads its resident arrays together and preserves the
+original moment type and authoritative step.
+The census omits the internal host operations that unpack and rebuild the state.
 
 A `#gpu` label asks for the device explicitly (design principles 13.4):
 
@@ -92,13 +107,16 @@ Graph revision (including lexical numerical permissions), declaration epoch and
 the CUDA lowering-policy target hash govern validity. A stale fact is dropped;
 later compilation rebuilds it rather than executing an old declaration. Native
 declaration revision tokens are process-local and never serialized. Facts contain
-no Camel GC pointers. General call-site specialization with captures keeps its
-existing fresh-extraction path; captured region boundaries are fresh parameters.
-Symbolic and unknown shapes do not use this regional path.
-The outlined execution entry explicitly requests a static template, so a cache
-clear or another fact reader dropping a stale entry cannot permanently disable
-reuse. The per-call specialization (`source`, `inspect`, `benchmark`,
-`run_preferred_resident`) does not infer eligibility from a cache miss.
+no Camel GC pointers. Captured region boundaries are fresh parameters.
+For required regions with open tensor shapes, the invocation supplies the extents
+and element types used by the same compiler. The execution entry still requests
+a template for static signatures after fact invalidation. For an open signature,
+an available GPU either runs the specialized region or reports the lowering failure.
+
+A GPU call through a fixed field of a known returned closure can extend its scope
+to the closure body when the factory call and the closure's use are unique. An
+explicit CPU placement, a shared factory or an escaping closure keeps its existing
+placement.
 
 Templates live until replacement, explicit fact invalidation/clear, or destruction
 of their execution context. Replacing a revision reuses its graph's fact entry.
@@ -227,25 +245,27 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   nonempty computed output. `output_shapes` lists all leaves in aggregate order;
   the existing `output_shape` field is also present for a single leaf.
   `output_dtypes` distinguishes f32 tensor storage from f64 scalar storage.
-  Scalar f64 outputs must match the reference exactly; f32 outputs retain the
-  reported tolerance policy.
+  Each schedule lists its actual launches in `executed_implementations`. The
+  unfused reference uses the generated CUDA matmul. Discrete outputs and strict
+  floating-point outputs are compared bitwise. The report gives the number of
+  floating-point elements compared with a tolerance in `relaxed_elements`.
 - `regions<fn>()` reports the graph without CUDA: one entry per region the pass would
   cut, the boundaries it extracts, its transfers and why each node outside them is in
   none.
-- A scope a pass has cut is a wrapper of exec calls, one per segment, each carrying the
-  graph of its segment. `inspect`, `source`, `benchmark` and `regions` read those
-  segments -- one plan each, generated from the types its parameters carry -- and say
-  that a segment's inputs are unbound, because the call that runs the segment binds
-  them while the scope runs. `benchmark` reports the plan and not samples for that
-  reason. Without a cut scope the four read the whole graph, as before.
+- A scope a pass has cut is a wrapper of exec calls, one per segment. The report
+  reads each segment's graph. `inspect` and `benchmark` report the template for a
+  static signature and `"specialization":"at_invocation"` for an open signature.
+  `source` prints each available template's CUDA source. Segment inputs are unbound
+  in these reports. The call binds them while the scope runs, so a segmented
+  `benchmark` reports the plans without taking samples.
 - `available()` reports whether driver/NVRTC initialization succeeds. A successful
   result does not guarantee a subsequent compilation or memory allocation succeeds.
 - `device()` reports the selected GPU, or raises a diagnostic explaining failure.
-- `upload(tensor)` returns an immutable `Device<f32[..]>` owning f32 GPU
+- `upload(tensor)` returns an immutable `Device<T>` owning f32, i64 or bool GPU
   storage. Static dtype/shape refinements are retained. `download(deviceValue)`
   returns a host tensor. Both transfers complete before returning; repeated
   downloads preserve the device value. Empty tensors are supported.
-  `upload(float)` and `download(Device<float>)` preserve all f64 bits.
+  Scalar transfers preserve f32, f64 and i64 bits.
   Device storage is owned through Camel's foreign-resource control blocks; that
   ownership ends with finalization or end-of-run cleanup, while the physical
   native block may remain cached in its backend's pool until a trim or the
@@ -265,14 +285,42 @@ the body by executing it and never silently falls back to CPU execution.
 
 ## Supported subset
 
-Contiguous f32 tensor inputs and outputs, including nested tuple/struct
-construction and field access; direct nonrecursive function calls;
+Contiguous f32 and i64 tensors, including nested tuple/struct construction and
+field access, and direct nonrecursive function calls. The i64 path preserves
+the exact bits of inputs, views and position-reduction outputs. Shape and
+permutation lists are read as static attributes at those operand positions.
+The f32 computation path accepts
 captured tensors and supported numeric/static attributes; broadcasting arithmetic
 (`+`, `-`, `*`, `/`, minimum, maximum); negation, abs, exp, log, sqrt, rsqrt, relu;
-axis sum/max/mean with static attributes; reshape with static shape; rank-2 matmul.
-Softmax is expressed as max/subtract/exp/sum/divide, not recognized by function name.
+axis sum/max/mean/argmax/argmin with static attributes; reshape with static shape;
+f32 matrix multiplication over compatible batch axes.
+Axis mean over a zero-length reduction axis raises `InvalidArgument` at the
+mean. A zero-length dimension outside a nonempty reduction axis produces an
+empty output.
+For f32 and i64 data, `take` gathers first-axis rows using a rank-one i64
+index array. It preserves index order and repeated rows. The first invalid
+index faults even when the rows have no elements.
+The device can compare f32 operands with broadcasting and test i64 equality
+exactly. A comparison yields a bool array. `cast_like` can convert a bool mask
+to f32 zeros and ones. `sum` of a bool array counts true values in i64.
+The class-label form of `softmax_cross_entropy` and its logits gradient accept
+f32 logits and one i64 label per row. They compute in f64. The forward stage
+returns an f64 mean in batch order, and the gradient stores f32.
+The f32 path supports softmax, GELU, layer normalization, and their gradients.
+Softmax uses the canonical max/subtract/exp/sum/divide definition. Layer
+normalization uses the trailing block shared by gamma and beta, and its device
+gradient requires the input to contain complete rows of gamma's element count.
+Layer normalization accepts the default epsilon or an f32, f64, or i64 scalar.
 Unsupported graph nodes, effects, mutable parameters, dynamic attributes, other
 element types, and unsupported tensor operations produce diagnostics.
+
+Region analysis, scope refusals and direct compilation share the operator
+lowering table. `tiles::census` reports which operators have a lowering. Region
+analysis also checks the call's concrete types, static attributes and index
+contract. Shape and element-count queries supply static attributes to
+specialization. A `shape` value used only by a `sum_to` in the same device region
+comes from the input tensor's extents. An escaping shape list or a runtime list
+argument follows its ordinary host path.
 
 Boolean `if` conditions already known at specialization (for example, a captured
 configuration flag) select exactly one arm. Only that arm is translated; an
@@ -336,8 +384,12 @@ that are also returned. Multiple outputs execute as one graph, preserving shared
 work. Result reconstruction briefly excludes GC while assembling aggregates and
 uses the normal typed write barriers; no GC pointers survive in the CUDA cache.
 Plan validation checks topology, shapes, stage boundaries, launch dimensions,
-storage capacities and nonoverlapping lifetimes. Matmul uses masked 16x16 shared-memory tiles and explicit
-f32 FMA. Last-axis maximum uses a block-parallel implementation for widths of at
+storage capacities and nonoverlapping lifetimes. For contiguous rank-two f32
+matmul with nonzero dimensions, the default schedule can use full-precision
+cuBLAS GEMM. A `#strict` contraction or `tiles::compile safe_fp=true` uses
+the generated CUDA kernel, which accumulates f32 FMAs in increasing k order
+across masked 16×16 tiles. This kernel also runs when the optional cuBLAS
+library is unavailable. Last-axis maximum uses a block-parallel implementation for widths of at
 least 128. Extrema propagate any NaN to the canonical f32 `0x7fc00000` today and
 order negative zero below positive zero, matching the CPU result on the tested
 platforms. A NaN's payload and signalling bit are not part of the value, so no
@@ -370,6 +422,11 @@ raw handle only, so a pool can never extend its backend's lifetime. A released
 block that exceeds the idle byte budget or slot count is freed immediately; all
 other idle memory is freed only by an explicit trim, by the same-kind trim that an
 out-of-memory retry performs, or when the owning backend is destroyed.
+`memory_stats()` reports the selected device pool's current and peak live, idle,
+and reserved capacity in bytes. Reserved capacity counts live and idle blocks
+held at the same time. If the allocation still runs out of memory after reclaim
+and retry, the diagnostic reports the requested bytes and names the tensor and
+node, upload leaf, or staging allocation that needed them.
 `inspect`'s `allocated_bytes` remains a planning metric for device storage; it
 does not describe cached or otherwise idle native memory. If draining a stream or
 activating the owning context fails during cleanup, both pools permanently
@@ -405,9 +462,21 @@ a missing one is reported even when the program never reaches a device
 operation. `CAMEL_TILES_DEVICE`, which selected the ordinal before, is no longer
 read.
 
-- `CAMEL_TILES_NVRTC`: preferred NVRTC library path.
-- Windows also searches `CUDA_PATH/bin` and the Toolkit directory found at build
-  time. Linux uses the loader search path and the configured Toolkit library path.
+- `CAMEL_TILES_NVRTC`: preferred NVRTC library path. Next comes the exact runtime
+  path selected at configure time. Windows then searches `CUDA_PATH/bin/x64`,
+  `CUDA_PATH/bin` and DLL names on the loader path. Linux falls back to the
+  loader's search path for `libnvrtc.so` and its supported versioned names.
+- `camel --gpu-info` reports the installed backend's status, CUDA Driver API
+  version, NVRTC version and visible device count as JSON. It opens no CUDA
+  context. The build stamp's `gpu` field records this query on the build host.
+
+Compiled regions carry ordinary tensor arrays backed by device blocks. The
+array's type, shape and view offset remain host metadata. A following Tiles
+region borrows the block's bounded native byte range and producer completion.
+A host consumer needs the download edge inserted by the pass. An unplanned
+CPU element read raises `HostArrayAccess`. The explicit public `upload` and
+`download` functions still accept the existing `Device<T>` interface. Region
+scalar leaves also continue to use that interface.
 
 ## Verification
 

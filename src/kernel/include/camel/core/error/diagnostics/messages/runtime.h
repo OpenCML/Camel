@@ -96,6 +96,7 @@ enum class RuntimeDiag : uint32_t {
     // of replaying the graph on the host (GPU design 6.1). That discovery is the run's own, so it is a
     // runtime fault and stays a diagnostic.
     GpuScopeNoDeviceProgram = 0x0001A7,
+    HostArrayAccess         = 0x000227,
     // An operator the device back end has no use of, asked for by an operator that needs one
     // (`inspect`, `source`, `benchmark`, `regions`). No `#gpu` scope is claimed: the graph may be a
     // function no tag covers (`source<noisy>`) or one segment of a scope the pass has cut, and a

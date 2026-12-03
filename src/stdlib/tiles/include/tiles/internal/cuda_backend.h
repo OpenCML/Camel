@@ -6,6 +6,7 @@
 
 #pragma once
 #ifdef CAMEL_TILES_CUDA
+#include "tiles/dtype.h"
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -15,8 +16,15 @@
 #include <memory>
 #include <mutex>
 #include <nvrtc.h>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
+
+namespace camel::tiles {
+struct GeneratedCuda;
+struct Program;
+} // namespace camel::tiles
 
 namespace camel::tiles::cuda_detail {
 class Library {
@@ -30,9 +38,9 @@ class Library {
     Library(const Library &) = delete;
     template <class T> T symbol(const char *name) { return reinterpret_cast<T>(findSymbol(name)); }
 };
-struct Api {
-    Library driver, rtc;
-    Api();
+struct DriverApi {
+    Library driver;
+    DriverApi();
     decltype(&::cuInit) cuInit;
     decltype(&::cuDriverGetVersion) cuDriverGetVersion;
     decltype(&::cuDeviceGet) cuDeviceGet;
@@ -43,6 +51,7 @@ struct Api {
     decltype(&::cuDevicePrimaryCtxRelease) cuDevicePrimaryCtxRelease;
     decltype(&::cuCtxPushCurrent) cuCtxPushCurrent;
     decltype(&::cuCtxPopCurrent) cuCtxPopCurrent;
+    decltype(&::cuCtxSynchronize) cuCtxSynchronize;
     decltype(&::cuGetErrorName) cuGetErrorName;
     decltype(&::cuGetErrorString) cuGetErrorString;
     decltype(&::cuModuleLoadData) cuModuleLoadData;
@@ -67,6 +76,13 @@ struct Api {
     decltype(&::cuEventSynchronize) cuEventSynchronize;
     decltype(&::cuEventQuery) cuEventQuery;
     decltype(&::cuEventElapsedTime) cuEventElapsedTime;
+    void check(CUresult result, const char *action);
+    std::string failureText(CUresult result);
+    int driverVersion();
+};
+struct NvrtcApi {
+    Library rtc;
+    NvrtcApi();
     decltype(&::nvrtcCreateProgram) nvrtcCreateProgram;
     decltype(&::nvrtcVersion) nvrtcVersion;
     decltype(&::nvrtcCompileProgram) nvrtcCompileProgram;
@@ -78,8 +94,12 @@ struct Api {
     decltype(&::nvrtcGetErrorString) nvrtcGetErrorString;
     decltype(&::nvrtcGetNumSupportedArchs) nvrtcGetNumSupportedArchs;
     decltype(&::nvrtcGetSupportedArchs) nvrtcGetSupportedArchs;
-    void check(CUresult result, const char *action);
     void check(nvrtcResult result, const char *action);
+    std::string compilerVersion();
+};
+struct Api : DriverApi, NvrtcApi {
+    using DriverApi::check;
+    using NvrtcApi::check;
 };
 struct Current {
     Api &api;
@@ -89,16 +109,21 @@ struct Current {
 struct Compiled {
     Api &api;
     CUcontext context;
-    std::string source;
+    const std::shared_ptr<const GeneratedCuda> generated;
+    const std::string rawSource;
     std::vector<std::string> options;
     CUmodule module = nullptr;
     Compiled(
         Api &api, CUcontext context, const std::string &source,
-        const std::vector<std::string> &options);
+        const std::vector<std::string> &options, std::shared_ptr<const GeneratedCuda> generated);
+    const std::string &source() const;
+    bool matches(const std::string &source, const std::shared_ptr<const GeneratedCuda> &code) const;
     ~Compiled();
     Compiled(const Compiled &) = delete;
 };
 class Backend;
+class GemmHandles;
+class MixedGemm;
 
 // Which backend-private free list a block belongs to. Device and pinned-host
 // blocks are never interchangeable, so a pool is also isolated by kind.
@@ -118,18 +143,23 @@ struct MemoryPolicy {
     static MemoryPolicy uncached();
 };
 
-// Native observability for tests. Never part of the graph, a public API or a
-// cache key.
+class PoolOutOfMemory : public std::runtime_error {
+  public:
+    PoolOutOfMemory(PoolKind kind, size_t requested, size_t capacity);
+    [[noreturn]] void raiseFor(std::string_view purpose) const;
+};
+
+// Counters for one physical pool. Never part of the graph or a cache key.
 struct PoolStats {
     size_t idleEntries   = 0;
     size_t idleBytes     = 0;
-    // The high-water marks. `peakLive*` is the working set: the most blocks and bytes this pool has
-    // had checked out at one moment, which is what a bound has to hold. `peakIdleBytes` is the
-    // pool's own footprint: the most it has held idle. A cap that adapts (docs/design/gpu/plan.cn.md
-    // G3-3) is read against these two and not against a fixed budget.
-    size_t peakLiveBlocks = 0;
-    size_t peakLiveBytes  = 0;
-    size_t peakIdleBytes  = 0;
+    size_t liveBytes     = 0;
+    // `peakLive*` tracks the working set, `peakIdleBytes` the cache, and `peakReservedBytes`
+    // the largest combined capacity held at any one moment.
+    size_t peakLiveBlocks    = 0;
+    size_t peakLiveBytes     = 0;
+    size_t peakIdleBytes     = 0;
+    size_t peakReservedBytes = 0;
     uint64_t checkouts   = 0;
     uint64_t reuses      = 0;
     uint64_t allocations = 0;
@@ -140,6 +170,12 @@ struct PoolStats {
     uint64_t abandoned   = 0;
     bool disabled        = false;
 };
+
+// Optional owner of allocations that can become idle between checkouts. The callback
+// polls already-finished work and may return leases to either pool. It must not wait
+// for work or allocate from a CUDA pool.
+using PressureReclaimer = void (*)() noexcept;
+PressureReclaimer exchangePressureReclaimer(PressureReclaimer reclaim) noexcept;
 
 // A ready-only free list of raw blocks of one kind. An idle entry holds only a
 // raw handle and its capacity, never a Backend reference: a backend's own pool
@@ -154,7 +190,8 @@ class MemoryPool {
         size_t capacity = 0;
     };
 
-    MemoryPool(Api &api, PoolKind kind, PoolPolicy policy) noexcept;
+    MemoryPool(
+        Api &api, PoolKind kind, PoolPolicy policy, Backend *pressureOwner = nullptr) noexcept;
     ~MemoryPool() noexcept;
     MemoryPool(const MemoryPool &)            = delete;
     MemoryPool &operator=(const MemoryPool &) = delete;
@@ -187,14 +224,16 @@ class MemoryPool {
     // Both run under `mutex_` and never touch the driver.
     bool absorbLocked(Block block) noexcept;
     Block takeIdleLocked(size_t wanted) noexcept;
+    void accountCheckoutLocked(Block block) noexcept;
     void freeBlock(Block block) noexcept;
     size_t drainIdle() noexcept;
-    Block allocate(size_t wanted);
+    Block allocate(size_t wanted, size_t requested);
     CUresult allocateRaw(void **handle, size_t bytes) noexcept;
 
     Api &api_;
     PoolKind kind_ = PoolKind::Device;
     PoolPolicy policy_;
+    Backend *pressureOwner_ = nullptr;
     CUcontext context_ = nullptr;
     mutable std::mutex mutex_;
     // Guarded by `mutex_` so a concurrent release either caches a block before
@@ -203,14 +242,13 @@ class MemoryPool {
     std::array<Block, kMaxIdleEntries> idle_{};
     size_t idleCount_ = 0;
     size_t idleBytes_ = 0;
-    // The working set and the two high-water marks it and `idleBytes_` have reached. Guarded by
-    // `mutex_`: a checkout adds to the set, a release takes from it whichever way it goes, and both
-    // already take that lock.
-    size_t liveBlocks_     = 0;
-    size_t liveBytes_      = 0;
-    size_t peakLiveBlocks_ = 0;
-    size_t peakLiveBytes_  = 0;
-    size_t peakIdleBytes_  = 0;
+    // The working set and byte high-water marks, guarded by `mutex_`.
+    size_t liveBlocks_        = 0;
+    size_t liveBytes_         = 0;
+    size_t peakLiveBlocks_    = 0;
+    size_t peakLiveBytes_     = 0;
+    size_t peakIdleBytes_     = 0;
+    size_t peakReservedBytes_ = 0;
     std::atomic<uint64_t> checkouts_{0}, reuses_{0}, allocations_{0}, cached_{0}, freed_{0},
         trims_{0}, oomRetries_{0}, abandoned_{0};
 };
@@ -242,6 +280,7 @@ class AllocationLease {
     const std::shared_ptr<Backend> &backend() const noexcept { return backend_; }
 
   private:
+    friend class Backend;
     AllocationLease(
         std::shared_ptr<Backend> backend, PoolKind kind, MemoryPool::Block block) noexcept;
     static std::shared_ptr<AllocationLease>
@@ -249,6 +288,29 @@ class AllocationLease {
 
     std::shared_ptr<Backend> backend_;
     PoolKind kind_ = PoolKind::Device;
+    MemoryPool::Block block_{};
+};
+
+struct ScalarUploadKey {
+    DType dtype;
+    uint64_t bits;
+    bool operator==(const ScalarUploadKey &) const = default;
+};
+
+// A read-only pool block shared by one Backend and its active submissions.
+// Each submission separately retains that Backend, so the block can reach
+// its pool on release without owning the Backend through the cache.
+class ReadyScalar {
+  public:
+    explicit ReadyScalar(MemoryPool &pool) : pool_(pool) {}
+    ~ReadyScalar() { pool_.release(block_); }
+    ReadyScalar(const ReadyScalar &)            = delete;
+    ReadyScalar &operator=(const ReadyScalar &) = delete;
+    CUdeviceptr pointer() const { return reinterpret_cast<CUdeviceptr>(block_.handle); }
+
+  private:
+    friend class Backend;
+    MemoryPool &pool_;
     MemoryPool::Block block_{};
 };
 
@@ -275,16 +337,33 @@ class Backend : public std::enable_shared_from_this<Backend> {
     explicit Backend(MemoryPolicy policy = {});
     ~Backend();
     std::vector<std::string> compileOptions() const;
-    bool cached(const std::string &source);
+    bool cached(const Program &program);
+    ModuleLease module(const Program &program);
     ModuleLease module(const std::string &source);
     MemoryPool &pool(PoolKind kind) noexcept;
+    std::shared_ptr<ReadyScalar> readyScalar(ScalarUploadKey key);
+    // Only after successful completion, and only for an input slot with no writer or output.
+    void
+    rememberScalar(ScalarUploadKey key, const std::shared_ptr<AllocationLease> &lease) noexcept;
+    void clearReadyScalars() noexcept;
     // Stop reuse on both pools. Called before any owner drops a lease, so a
     // failed drain can never let a pending block be cached or freed.
     void disableReuse() noexcept;
 
   private:
+    ModuleLease module(const std::string &source, std::shared_ptr<const GeneratedCuda> code);
+    struct ScalarEntry {
+        ScalarUploadKey key{};
+        std::shared_ptr<ReadyScalar> value;
+    };
+    static constexpr size_t kReadyScalarCount = 32;
+    friend class MixedGemm;
+    std::shared_ptr<GemmHandles> gemmHandles_;
     MemoryPool devicePool_;
     MemoryPool hostPool_;
+    std::mutex scalarMutex_;
+    std::array<ScalarEntry, kReadyScalarCount> readyScalars_{};
+    bool scalarCacheOpen_;
 };
 std::shared_ptr<Backend> sharedBackend();
 Backend &backend();

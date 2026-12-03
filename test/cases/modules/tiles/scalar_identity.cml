@@ -1,0 +1,11 @@
+import { download, inspect, run_preferred_resident } from tiles
+
+func same(x: float, y: f32, z: int) => (float, f32, int) {
+    return (float(x), f32(y), int(z))
+}
+
+func main(device: bool) sync {
+    let args = (1.0000000000000002, f32(-0.0), 9007199254740995)
+    println(if device then download(run_preferred_resident<same>(args)) else same(args.0, args.1, args.2))
+    println(inspect<same>(args))
+}

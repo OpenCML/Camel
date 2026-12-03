@@ -36,9 +36,10 @@
 
 #include "base.h"
 #include "camel/core/mm/block.h"
+#include "camel/core/oper_id.h"
 #include "camel/core/rtdata/aggregate.h"
-#include "camel/core/type/composite/array.h"
 #include "camel/core/rtdata/view.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/pure.h"
 
 #include <algorithm>
@@ -49,6 +50,7 @@
 #include <ostream>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -777,6 +779,21 @@ class Array : public rtdata::Object {
     void adoptBlock(Block *block, size_t newBytes);
     /// The array's current block, or null for a slot array / an inline compact array.
     Block *block() const { return block_; }
+
+    /// Bind an array for a host consumer before entering its element loop. Reading the
+    /// shape or handing a device pointer to its own backend does not need this binding.
+    template <typename Operator> void requireHostElements(Operator op) const {
+        if (block_ && block_->device().device_type != camel::core::array::kDLCPU) [[unlikely]]
+            reportHostAccess(op);
+    }
+
+  private:
+    [[noreturn]] void reportHostAccess(camel::core::OperId op) const;
+    [[noreturn]] void reportHostAccess(std::string_view op) const;
+
+  public:
+    /// Byte offset from the start of the block, or zero for an inline or slot array.
+    size_t blockOffset() const noexcept { return offset_; }
     /// Copies inline data into a block if it is not block-backed yet. Called before a pointer
     /// is handed to code that may outlive the array (a view, DLPack export).
     void ensureBlock();

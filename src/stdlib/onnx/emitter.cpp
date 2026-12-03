@@ -488,6 +488,7 @@ std::string Emitter::constantOperand(const Value &value, std::optional<TypeCode>
         if (auto it = initializerByKey_.find(key); it != initializerByKey_.end()) {
             return it->second;
         }
+        t->requireHostElements("onnx:export");
         TensorValue tv;
         tv.type = elemTypeOf(target);
         tv.dims = tensor::kernelExtents(*facts.shape);

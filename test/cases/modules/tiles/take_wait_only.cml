@@ -1,0 +1,12 @@
+import { take } from tensor
+
+#gpu
+func gather(xs: int[3], indices: int[1]) sync {
+    // The result has no data reader. The sync block still waits for the bounds check.
+    let _ = take(xs, indices)
+    println('after take')
+}
+
+func main(index: int) sync {
+    gather([11, 22, 33] as int[3], [index] as int[1])
+}

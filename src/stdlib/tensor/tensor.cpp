@@ -53,6 +53,7 @@ Array *viewTensor(
         Array *copy = createTensor(source->dtype(), shape, allocator, false);
         const size_t bytes = copy->byteSize();
         if (bytes > 0) {
+            source->requireHostElements("tensor view copy");
             std::memcpy(
                 copy->rawData(),
                 source->rawData() + elementOffset * source->elementSize(),

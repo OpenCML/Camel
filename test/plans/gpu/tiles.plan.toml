@@ -13,6 +13,189 @@ tags = ["gpu", "modules", "tiles"]
 cuda_free_device = true
 
 [[tests]]
+name = "dynamic_gpu_shapes"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/dynamic_gpu_shapes.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["dynamic GPU shapes passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "projected_closures"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/projected_closures.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["projected closure scopes passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "returned_closure_captures"
+kind = "behavior"
+case = "../../cases/modules/tiles/returned_closure_captures.cml"
+args = ["--devices", "0", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_exact = "true\n[15.0, 38.0, 71.0]\n"
+timeout_ms = 60000
+
+[[tests]]
+name = "adam_tree"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/adam_tree.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["Adam tree decomposition passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "f32_gemm_dispatch"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/f32_gemm_dispatch.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["f32 GEMM dispatch passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "label_loss_and_faults"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/label_loss.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["label loss: forward and gradient passed for 6 input cases on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "label_loss_device_outputs"
+kind = "behavior"
+case = "../../cases/modules/tiles/label_loss.cml"
+args = ["--devices", "0", "--arg", "domain=0", "--arg", "first=1", "--arg", "second=1", "--arg", "backward=false", "--arg", "measure=true", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const [host, device, gradient, measurement] = input.stdout.trim().split('\n')
+    assert(host === '667.5020727510375' && device === host, 'device loss differs from NodeVM')
+    assert(gradient === '[[0.12587859, -0.11087349, -0.015005096], [-0.055555556, 0.11111111, -0.055555556], [-0.16666667, 0.16666667, -0.0]]', 'scaled device gradient differs')
+    const report = JSON.parse(measurement)
+    assert(JSON.stringify(report.output_dtypes) === '["f64","f32"]', 'wrong output widths')
+    assert(JSON.stringify(report.output_shapes) === '[[],[3,3]]', 'wrong loss or gradient shape')
+    const operators = report.optimized.plan.operator_contracts.map(c => c.identity.split('@')[0])
+    for (const operator of ['nn:softmax_cross_entropy_labels', 'nn:softmax_cross_entropy_labels_grad'])
+        assert(operators.includes(operator), 'benchmarked program is missing ' + operator)
+    assert(report.optimized.plan.kernels > 0 && report.optimized.device_ms.length > 0, 'no CUDA kernel samples')
+    for (const check of [report.correctness_before, report.correctness_after])
+        assert(check.bitwise_elements === 10 && check.relaxed_elements === 0 && check.mismatches === 0,
+               'optimized and unfused device results differ')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "mask_count_resident"
+kind = "behavior"
+case = "../../cases/modules/tiles/mask_count.cml"
+args = ["--devices", "0", "--arg", "on_device=true", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[false, true, true, false]\n2.0\n0.0\n[false, true, true, false]\n2\n[false, true, true, false]"]
+timeout_ms = 60000
+
+[[tests]]
+name = "mask_count_benchmark"
+kind = "behavior"
+case = "../../cases/modules/tiles/mask_count.cml"
+args = ["--devices", "0", "--arg", "on_device=true", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const report = JSON.parse(input.stdout.trim().split('\n').at(-1))
+    assert(JSON.stringify(report.output_dtypes) === '["bool","i64"]', 'unexpected output types')
+    for (const check of [report.correctness_before, report.correctness_after])
+        assert(check.bitwise_elements === 5 && check.relaxed_elements === 0 && check.mismatches === 0,
+               'every mask element and the i64 count must compare exactly')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "matmul_relu_gradient"
+kind = "behavior"
+case = "../../cases/modules/tiles/matmul_relu_gradient.cml"
+args = ["--devices", "0", "--arg", "measure=false", "${case}", "std::macro", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
+timeout_ms = 60000
+
+[[tests]]
+name = "matmul_relu_gradient_benchmark"
+kind = "behavior"
+case = "../../cases/modules/tiles/matmul_relu_gradient.cml"
+args = ["--devices", "0", "--arg", "measure=true", "${case}", "std::macro", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const [host, device, planText, reportText] = input.stdout.trim().split('\n')
+    const expected = '{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }'
+    assert(host === expected && device === expected, 'gradient differs from the hand-computed result')
+    const plan = JSON.parse(planText)
+    const identities = plan.operator_contracts.map(c => c.identity.split('@')[0])
+    for (const name of ['gt', 'cast_like', 'matmul_grad_lhs', 'matmul_grad_rhs'])
+        assert(identities.includes('tensor:' + name), 'whole pullback plan is missing ' + name)
+    const report = JSON.parse(reportText)
+    assert(report.optimized.plan.kernels > 0 && report.optimized.device_ms.length > 0,
+           'no timed device kernels')
+    const matmuls = report.optimized.plan.stages.flatMap((stage, i) =>
+        stage.implementation === 'cublas_f32' ? [report.optimized.executed_implementations[i]] : [])
+    assert(matmuls.length === 3 && matmuls.every(x => x === 'standard' || x === 'cublas_f32'),
+           'expected one forward product and two gradient products')
+    // Each six-element gradient depends on the forward ReLU mask and its own matrix product.
+    const relaxed = matmuls.slice(1).filter(x => matmuls[0] === 'cublas_f32' || x === 'cublas_f32').length * 6
+    for (const check of [report.correctness_before, report.correctness_after])
+        assert(check.bitwise_elements === 12 - relaxed && check.relaxed_elements === relaxed &&
+               check.max_abs_error === 0 && check.max_rel_error === 0 && check.mismatches === 0,
+               'gradient comparison policy or exact values for these integer inputs differ')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "take_rows"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/take_rows.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["take: 8 input cases passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
+name = "i64_slice_resident_roundtrip"
+kind = "behavior"
+case = "../../cases/modules/tiles/i64_slice_resident.cml"
+args = ["--devices", "0", "--arg", "on_device=true", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[9007199254740993, -9007199254740995, -7]\n[9007199254740993, -9007199254740995, -7]\n[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]\n[11, 9007199254740993, 22, -9007199254740995, 33, -7]"]
+timeout_ms = 60000
+
+[[tests]]
 name = "runtime_scalars"
 kind = "behavior"
 tool = "python"
@@ -31,6 +214,37 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["std::nvm: fused reduction bytes", "std::fvm: fused reduction bytes", "std::jit: fused reduction bytes"]
 timeout_ms = 180000
+
+[[tests]]
+name = "whole_mean_fusion"
+kind = "behavior"
+case = "../../cases/modules/tiles/whole_mean_fusion.cml"
+args = ["--devices", "0", "${case}", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(String.fromCharCode(10));
+    assert(lines.slice(0, 4).map(line => line.trim()).join('|') ===
+        '(8388608.0, 8388608.0)|(0.0, 0.0)|(true, true)|(true, true)',
+        'whole mean changed rounding, accumulation order, or NaN propagation');
+    const reports = lines.slice(4).map(line => JSON.parse(line));
+    assert(reports.length === 2, 'missing direct and tape benchmarks');
+    for (const [index, report] of reports.entries()) {
+        assert(report.optimized.plan.kernels === index + 1 &&
+            report.unfused.plan.kernels === index + 2 &&
+            report.optimized.executed_implementations.at(-1) === 'ordered_reduce',
+            'whole mean must eliminate one launch');
+        assert(report.optimized.plan.outputs.length === index + 1,
+            'the square saved for the Transformer pullback must remain an output');
+        for (const c of [report.correctness_before, report.correctness_after]) {
+            assert(c.bitwise_elements === 2 * index + 1 && c.mismatches === 0 &&
+                c.relaxed_elements === 0, 'strict whole mean must match the unfused CUDA reference');
+        }
+    }
+}
+"""
+timeout_ms = 60000
 
 [[tests]]
 name = "matmul_rounding.nvm"
@@ -118,7 +332,9 @@ for (const r of records) {
   }
 }
 assert(records[0].optimized.plan.kernels === 1 && records[0].unfused.plan.kernels === 5, 'missing unfused control')
-assert(records[2].identical_device_code === true, 'matmul must be the same-code noise control')
+assert(records[2].identical_device_code === true, 'strict matmul must be the same-code noise control')
+assert(records[2].optimized.executed_implementations.join(',') === 'standard' &&
+       records[2].unfused.executed_implementations.join(',') === 'standard', 'noise control must execute the generated kernel twice')
 assert(records[3].optimized.plan.stages[0].implementation === 'parallel_max', 'missing parallel reduction')
 assert(records[3].unfused.plan.stages[0].implementation === 'standard', 'missing serial reduction control')
 }
@@ -1134,6 +1350,29 @@ expect_stdout_contains = ["std::nvm: LOOP", "std::fvm: LOOP", "std::jit: LOOP", 
 timeout_ms = 180000
 
 [[tests]]
+name = "counted_while_device"
+desc = "Runtime i64 bounds drive five rounds and zero rounds of the same device recurrence. Each call launches once and only final state is downloaded."
+kind = "behavior"
+case = "../../cases/modules/tiles/counted_while_device.cml"
+args = ["--devices", "0", "--arg", "start=9007199254740993", "--arg", "first=9007199254740998", "--arg", "second=9007199254740992", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["tiles:exec_block", "[32.0, -64.0, 16.0]\n9007199254740998\n[1.0, -2.0, 0.5]\n9007199254740993"]
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const file = input.test_tmp + '/profile.json'
+    const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+    assert(fs.existsSync(file) !== unavailable, input.stderr)
+    if (unavailable) return
+    const { device_work: work } = JSON.parse(fs.readFileSync(file, 'utf8'))
+    assert(work.kernels === 2 && work.compiles === 1, JSON.stringify(work))
+    assert(work.to_host_bytes === 40 && work.to_device_bytes <= 56, JSON.stringify(work))
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "loop_boundaries_faults_permissions"
 kind = "behavior"
 tool = "python"
@@ -1158,6 +1397,27 @@ expect_stdout_contains = ["std::nvm: multi-state LOOP", "std::fvm: multi-state L
 timeout_ms = 180000
 
 [[tests]]
+name = "nested_loop_state"
+desc = "A static loop carries one tuple containing a struct and a scalar. State leaves advance simultaneously, two rounds reconstruct the tree, and an empty domain returns the initial value."
+kind = "behavior"
+case = "../../cases/modules/tiles/loop_nested_state.cml"
+args = ["--devices", "0", "--arg", "device=true", "${case}", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({input, assert}) => {
+  const [cpu, zero, before, resident, gpu, empty, program] = input.stdout.trim().split(/\r?\n/)
+  assert(cpu === '({ left: 11.0, right: 13.0 }, 20.0)' && gpu === cpu, input.stdout)
+  assert(zero === '({ left: 2.0, right: 7.0 }, 11.0)' && empty === zero, input.stdout)
+  assert(JSON.parse(resident).live_bytes > JSON.parse(before).live_bytes,
+         'The nonempty recurrence must retain its result on CUDA')
+  const plan = JSON.parse(program)
+  assert(plan.kernels === 1 && plan.outputs.length === 3 &&
+         new Set(plan.outputs).size === 3, program)
+}
+"""
+
+[[tests]]
 name = "core_view_maps"
 kind = "behavior"
 
@@ -1178,7 +1438,7 @@ tool = "python"
 case = "../../cases/modules/tiles/async_submission.py"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
+expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles f32 GEMM: missing library runs the generated kernel and other errors propagate", "tiles async take: wait and ready preserve the first invalid i64 index on empty rows", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1203,15 +1463,20 @@ kind = "behavior"
 case = "../../cases/gpu/nofallback/supported.cml"
 # Every operator in the scope has a device program for its static shapes: the pass accepts it and
 # the region runs on the device (one kernel), not on the host.
-args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
+args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
-const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-assert(input.stdout.includes('14.0'), input.stdout)
+const file = input.test_tmp + '/profile.json'
+const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+assert(fs.existsSync(file) !== unavailable, input.stderr)
+assert(input.stdout.trim().split(/\r?\n/).includes('14.0'), input.stdout)
+assert(input.stdout.includes('Function(graph=scale/tiles.region/'), input.stdout)
+if (unavailable) return
+const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 assert(report.device_work.kernels >= 1, JSON.stringify(report.device_work))
 }
 """
@@ -1230,7 +1495,7 @@ args = ["${case}", "--camel", "${camel}"]
 cuda_free_device = true
 # A host with no card at all is not a busy host (docs/test-plans.md, "A card that is not device 0"):
 # the runner hands out nothing there, so this case says for itself that it needs one.
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
 expect_exit = 0
 expect_stdout_contains = ["scope reuse:"]
 timeout_ms = 120000
@@ -1268,14 +1533,20 @@ kind = "behavior"
 case = "../../cases/gpu/nofallback/host.cml"
 # The same program without the tag: no placement fact, and the matmul runs on the host. Pinned
 # as it is today; the host side of the preference path is scheduled for deletion.
-args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
+args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
+cuda_free_device = false
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
-const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-assert(input.stdout.includes('21.0'), input.stdout)
+const file = input.test_tmp + '/profile.json'
+const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+assert(fs.existsSync(file) !== unavailable, input.stderr)
+assert(input.stdout.trim().split(/\r?\n/).includes('21.0'), input.stdout)
 assert(!input.stdout.includes('TILES_PLACEMENT'), input.stdout)
+assert(input.stdout.includes('tensor:matmul') && !input.stdout.includes('Function(graph=product/tiles.region/'), input.stdout)
+if (unavailable) return
+const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 const row = report.operator_rows.find((r) => r.uri === 'tensor:matmul')
 assert(row && row.device === 'cpu', JSON.stringify(report.operator_rows))
 }
@@ -1288,15 +1559,20 @@ kind = "behavior"
 case = "../../cases/gpu/nofallback/shape_generic.cml"
 # the type-only template cannot fix the shapes, so the run retries with the actual arguments
 # and still gets a device program. A refusal here would break a call the device can serve.
-args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
+args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
-const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-assert(input.stdout.includes('14.0'), input.stdout)
+const file = input.test_tmp + '/profile.json'
+const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+assert(fs.existsSync(file) !== unavailable, input.stderr)
+assert(input.stdout.trim().split(/\r?\n/).includes('14.0'), input.stdout)
+assert(input.stdout.includes('Function(graph=square/tiles.region/'), input.stdout)
+if (unavailable) return
+const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 assert(report.device_work.kernels >= 1, JSON.stringify(report.device_work))
 }
 """
@@ -1308,13 +1584,14 @@ kind = "negative"
 case = "../../cases/gpu/nofallback/runtime_refusal.cml"
 # The signature does not fix the rank, so the compile pass defers; the actual arguments are rank 1
 # and the device refuses them. The run reports it instead of replaying the graph on the host.
-args = ["${case}", "tiles::compile", "std::nvm"]
+args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 # A run with no device is not a refusal: it is the host path `--devices cpu` names on purpose.
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GpuScopeNoDeviceProgram"
-expect_output_contains = ["`#gpu` scope 'product'", "operator 'tensor:matmul'", "no device program for this shape"]
+expect_output_contains = ["`#gpu` scope 'product/tiles.region/", "operator 'tensor:matmul'", "no device program for this shape"]
+expect_output_not_contains = ["operator context arguments are not supported yet"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1716,3 +1993,106 @@ compare_to = "devices.ordinal_runs_on_device_zero"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "take_wait_only_reports_fault"
+desc = "The sync block waits for an out-of-bounds take whose result has no data reader."
+kind = "negative"
+case = "../../cases/modules/tiles/take_wait_only.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "index=9", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::IndexOutOfRange", "Index 9 is out of range for the first dimension of the input tensor of length 3", "let _ = take(xs, indices)"]
+expect_stdout_not_contains = ["after take"]
+timeout_ms = 60000
+
+[[tests]]
+name = "take_wait_only_valid_continues"
+desc = "A valid take whose result is discarded leaves the following sync statement reachable."
+kind = "behavior"
+case = "../../cases/modules/tiles/take_wait_only.cml"
+args = ["--devices", "0", "--arg", "index=1", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["after take"]
+timeout_ms = 60000
+
+[[tests]]
+name = "scalar_identity"
+desc = "Same-width scalar conversions preserve the declared payloads and introduce zero kernels."
+kind = "behavior"
+case = "../../cases/modules/tiles/scalar_identity.cml"
+args = ["--devices", "0", "--arg", "device=true", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
+
+[[tests]]
+name = "gpu_scope.static_aggregate_arguments"
+desc = "Rebind a compiled nested Model on CUDA. Empty and nonnumeric siblings use the host member-read boundary."
+kind = "behavior"
+case = "../../cases/modules/tiles/gpu_scope_aggregate.cml"
+args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["model first [10.0, 21.0, 36.0]", "model second [6.0, 16.0, 30.0]", "model repeated [10.0, 21.0, 36.0]", "empty leaf [2.0, 4.0, 6.0]", "string leaf [5.0, 7.0, 9.0]"]
+expect_output_not_contains = ["no device for a #gpu scope"]
+timeout_ms = 60000
+
+[[tests]]
+name = "gpu_scope.sgd_tree"
+desc = "Run native SGD on dynamic f32 tensor leaves and f32/f64 scalar leaves, preserving the old model and discrete fields."
+kind = "behavior"
+case = "../../cases/modules/tiles/sgd_tree.cml"
+args = ["--devices", "0", "${case}", "tiles::compile", "std::gir", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["Function(graph=step/tiles.region/", "Function(graph=precise/tiles.region/", "old { weights: ([[1.0, 2.0], [3.0, 4.0]], [8.0, 12.0, 16.0]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "next { weights: ([[1.125, 1.75], [3.5, 3.0]], [7.5, 12.25, 16.75]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "again { weights: ([[1.0625, 1.875], [3.25, 3.5]], [7.75, 12.125, 16.375]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "tensor rounding [0.0]", "f32 scalar keeps wide product true", "f64 scalar keeps low bit true"]
+expect_output_not_contains = ["no device for a #gpu scope"]
+timeout_ms = 60000
+
+[[tests]]
+name = "empty_axis_mean_with_nonempty_output"
+kind = "negative"
+case = "../../cases/modules/tiles/empty_axis_mean_runtime.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=0", "--arg", "index=9", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::InvalidArgument", "Invalid argument of 'mean': a reduction over no elements", "return mean<0>(x)"]
+
+[[tests]]
+name = "empty_axis_mean_with_empty_output_faults_when_waited"
+kind = "negative"
+case = "../../cases/modules/tiles/empty_axis_mean_runtime.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=1", "--arg", "index=9", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::InvalidArgument", "Invalid argument of 'mean': a reduction over no elements", "let _ = mean<0>(x)"]
+expect_stdout_not_contains = ["after mean"]
+
+[[tests]]
+name = "empty_axis_mean_preserves_earlier_gather_fault"
+kind = "negative"
+case = "../../cases/modules/tiles/empty_axis_mean_runtime.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=2", "--arg", "index=9", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "Index 9 is out of range for the first dimension of the input tensor of length 2", "return mean<1>(take(x, indices))"]
+expect_output_not_contains = ["a reduction over no elements"]
+
+[[tests]]
+name = "untaken_axis_mean_and_nonempty_axis_with_empty_output"
+kind = "behavior"
+case = "../../cases/modules/tiles/empty_axis_mean_runtime.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=3", "--arg", "index=9", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[7.0]\n[0]"]
+
+[[tests]]
+name = "selected_branch_reports_empty_axis_mean"
+kind = "negative"
+case = "../../cases/modules/tiles/empty_axis_mean_runtime.cml"
+args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=4", "--arg", "index=9", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::InvalidArgument", "Invalid argument of 'mean': a reduction over no elements", "if selected then mean<0>(x)"]

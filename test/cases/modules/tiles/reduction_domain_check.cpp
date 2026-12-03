@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 04, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -154,7 +154,7 @@ void checkReductionDomains() {
     instance.domain.dims[1].extent = instance.exprs.constant(2);
     const auto before = generationCacheStats();
     generate(changed);
-    if (generationCacheStats().misses != before.misses + 1 || changed.source == program.source ||
+    if (generationCacheStats().misses != before.misses + 1 || changed.source() == program.source() ||
         reductionAccess(changed, changed.nodes[1], IndexExpr(0), IndexExpr(0)).count != 2)
         throw std::runtime_error("domain contribution count was omitted from generated source/cache");
     Program interleaved;
@@ -240,7 +240,7 @@ void checkReductionDomains() {
     const auto source = emitBody(body);
     if (source.find("k_pos=((long long)(k_r));") == std::string::npos ||
         source.find("long long k_pos=") == std::string::npos ||
-        positional.source.find("k_pos=((long long)(k_r));") == std::string::npos)
+        positional.source().find("k_pos=((long long)(k_r));") == std::string::npos)
         throw std::runtime_error("the planned position reduction does not store its loop index");
     std::cout << "tiles position reduction: an argmax plan keeps the value and stores the loop index "
                  "as i64 in its planned body and source\n";

@@ -1,0 +1,34 @@
+import { softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { zeros } from tensor
+import { benchmark, download, run_preferred_resident } from tiles
+
+#gpu
+func loss(x: f32[...], labels: int[]) => float {
+    return softmax_cross_entropy(x, labels)
+}
+
+#gpu
+func gradient(x: f32[...], labels: int[], dy: float) => f32[...] {
+    return softmax_cross_entropy_grad(x, labels, dy)
+}
+
+func outputs(x: f32[...], labels: int[], dy: float) => (float, f32[...]) {
+    return (softmax_cross_entropy(x, labels), softmax_cross_entropy_grad(x, labels, dy))
+}
+
+func main(domain: int, first: int, second: int, backward: bool, measure: bool) sync {
+    let x = if domain == 1 then zeros::<f32>([0, 3])
+    else if domain == 2 then zeros::<f32>([3, 0])
+    else [[1000.0, 1001.0, 999.0], [-1000.0, -1000.0, -1000.0], [1000.0, -1000.0, 0.0]] as f32[3, 3]
+    let labels = if domain == 1 then zeros::<int>([0]) as int[]
+    else if domain == 3 then [first, second] as int[] else [0, first, second] as int[]
+    let dy = -0.5
+    if backward then sync { println(gradient(x, labels, dy)) }
+    else sync { println(loss(x, labels)) }
+    if measure then sync {
+        let result = download(run_preferred_resident<outputs>((x, labels, dy)))
+        println(result.0)
+        println(result.1)
+        println(benchmark<outputs>((x, labels, dy)))
+    }
+}

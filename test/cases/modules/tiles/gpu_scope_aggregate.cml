@@ -1,0 +1,39 @@
+import { reshape } from tensor
+
+type Model = { pair: (f32[3], f32[3]), scale: f32[3] }
+type WithEmpty = { value: f32[3], marker: {} }
+type WithLabel = { pair: (f32[3], f32[3]), label: string }
+
+#gpu
+func model_step(model: Model) => f32[3] {
+    return (model.pair.0 + model.pair.1) * model.scale
+}
+
+#gpu
+func empty_leaf(model: WithEmpty) => f32[3] {
+    return model.value + model.value
+}
+
+#gpu
+func string_leaf(model: WithLabel) => f32[3] {
+    return model.pair.0 + model.pair.1
+}
+
+func vector(values: f32[]) => f32[3] {
+    return reshape<[3]>(values) as f32[3]
+}
+
+func main() sync {
+    let a = vector([1.0, 2.0, 3.0] as f32[])
+    let b = vector([4.0, 5.0, 6.0] as f32[])
+    let c = vector([2.0, 3.0, 4.0] as f32[])
+    let first: Model = { pair: (a, b), scale: c }
+    let second: Model = { pair: (b, c), scale: a }
+    let empty: WithEmpty = { value: a, marker: {} }
+    let labeled: WithLabel = { pair: (a, b), label: 'host field' }
+    println('model first {}'->format<model_step(first)>)
+    println('model second {}'->format<model_step(second)>)
+    println('model repeated {}'->format<model_step(first)>)
+    println('empty leaf {}'->format<empty_leaf(empty)>)
+    println('string leaf {}'->format<string_leaf(labeled)>)
+}

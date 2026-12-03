@@ -61,7 +61,15 @@ bool NnModule::load() {
     }
     context_->registerExecutorFactory("nn", [ctx = context_]() { return createNnExecutor(ctx); });
     // The optimizers are functions of their arguments: they return new trees and states.
-    for (const char *uri : {"nn:sgd", "nn:adam_state", "nn:adam"}) {
+    for (const char *uri :
+         {"nn:sgd",
+          "nn:adam_state",
+          "nn:adam",
+          "nn:adam_zero_trees",
+          "nn:adam_unpack",
+          "nn:adam_rates_step",
+          "nn:adam_update_trees",
+          "nn:adam_pack"}) {
         camel::core::OperatorTable::instance().set(uri, {.pure = true, .elementwise = false});
     }
     // And they reuse the storage of the tree they are handed. `sgd(params, g, lr)` answers a
