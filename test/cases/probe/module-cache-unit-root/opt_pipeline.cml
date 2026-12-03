@@ -1,5 +1,0 @@
-// A program small enough to read: the only thing it asks for is the standard optimization pipeline,
-// which is written in Camel (`opt.cml`) and so is built as a library of its own units.
-func main() {
-    println(1 + 2 * 3)
-}

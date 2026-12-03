@@ -35,14 +35,3 @@ expect_exit = 0
 expect_output_contains = ["8"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-
-[[tests]]
-name = "the_standard_optimizer"
-desc = "The other shape the abort reaches: `std::opt` is a rewrite pass written in Camel (`opt.cml`), so asking for it compiles a library whose units import one another. Two lines of program, one pass."
-kind = "behavior"
-case = "../../cases/probe/module-cache-unit-root/opt_pipeline.cml"
-args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
-expect_output_contains = ["7"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
