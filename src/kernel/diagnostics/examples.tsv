@@ -62,6 +62,10 @@ SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/
 SemanticDiag::ArgumentsMismatch	test/cases/consistency/attempt/bad_call_argument.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
+SemanticDiag::AtomicListedUntouched	test/cases/effects/atomic_list_untouched.cml
+SemanticDiag::AtomicNested	test/cases/effects/err_atomic_nested.cml
+SemanticDiag::AtomicUnknownFootprint	test/cases/effects/err_atomic_unknown_footprint.cml
+SemanticDiag::AtomicUnlistedExclusive	test/cases/effects/atomic_exclusive_unlisted.cml
 SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/probe/editview/body_return.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
@@ -114,6 +118,8 @@ SemanticDiag::EnumTypeArgumentNotInferred	test/cases/compile/enum/type_argument_
 SemanticDiag::EnumVariantCaseRepeated	test/cases/compile/enum/warn_duplicate_case.cml
 SemanticDiag::EnumVariantFieldCount	test/cases/compile/enum/err_field_count.cml
 SemanticDiag::EnumWrittenWhereATypeIsExpected	test/cases/compile/semantic/enum_where_type_expected.cml
+SemanticDiag::ExclusiveReadonlyResource	test/cases/effects/err_resource_exclusive_readonly.cml
+SemanticDiag::ExclusiveUnorderedResource	test/cases/effects/err_resource_exclusive_unordered.cml
 SemanticDiag::ExitInUnusedBranch	test/cases/compile/diag_json/warning_with_error.cml
 SemanticDiag::ExpressionNestedTooDeep	test/cases/compile/long_expression/var_chain_5000.cml
 SemanticDiag::ExtentNotADimension	test/cases/compile/extents/computed_negative.cml

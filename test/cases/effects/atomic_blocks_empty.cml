@@ -1,0 +1,7 @@
+/**
+ * The program `test::atomic` is run over: it holds nothing of its own. The pass drafts the graphs
+ * it checks (an EACH body that reads an exclusive resource) and runs the lock manager.
+ */
+func main() {
+    println(1)
+}

@@ -331,6 +331,7 @@ bool ParserImpl::startsStmt(TK kind) const {
     case TK::At:
     case TK::Hash:
     case TK::KwStatic:
+    case TK::KwAtomic:
         return true;
     default:
         return startsExpr(kind);
@@ -484,6 +485,8 @@ void ParserImpl::parseStmt() {
         }
         return parseExpr();
     }
+    case TK::KwAtomic:
+        return parseStmtBlock();
     case TK::KwStatic:
         // `static for` is a statement; `static loop` is an expression with a value, and is
         // read by parseExpr (`static` never starts anything else).
@@ -535,11 +538,20 @@ void ParserImpl::parseStmtList() {
     }
 }
 
-/// stmtBlock : 'sync'? '{' stmtList? '}'
+/// stmtBlock : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
+/// The list after `atomic` names the resources the block locks (design concurrency, layer 4); each
+/// entry is an expression, read where the block is built.
 void ParserImpl::parseStmtBlock() {
     Depth depth(*this);
     const size_t m = mark();
-    eat(TK::KwSync);
+    if (eat(TK::KwAtomic)) {
+        if (eat(TK::LParen)) {
+            parseDataList(TK::RParen);
+            expect(TK::RParen);
+        }
+    } else {
+        eat(TK::KwSync);
+    }
     if (!eat(TK::LBrace)) {
         unexpected({e(TK::LBrace), e(TK::KwSync)});
         return close(m, NK::StmtBlock);
@@ -560,7 +572,7 @@ void ParserImpl::parseStmtBlock() {
 /// The block is the first alternative: `{}` is the empty block here. `{ name: ...`, `{ ...` and
 /// `{ static for...` are expressions: a struct literal or a struct comprehension.
 void ParserImpl::parseBlockExpr() {
-    if ((cur_ == TK::KwSync && peek(1) == TK::LBrace) ||
+    if ((cur_ == TK::KwSync && peek(1) == TK::LBrace) || cur_ == TK::KwAtomic ||
         (cur_ == TK::LBrace && !braceIsStruct(0))) {
         return parseStmtBlock();
     }
@@ -758,7 +770,8 @@ void ParserImpl::parseAnnotatedStmt() {
     if (atFactDecl(0)) {
         return parseFactDeclRest(m);
     }
-    if (cur_ == TK::LBrace || (cur_ == TK::KwSync && peek(1) == TK::LBrace)) {
+    if (cur_ == TK::LBrace || cur_ == TK::KwAtomic ||
+        (cur_ == TK::KwSync && peek(1) == TK::LBrace)) {
         parseStmtBlock();
         return close(m, NK::BlockStmt);
     }
@@ -1253,18 +1266,19 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
 }
 
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents
-///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed')*)?
+///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
 ///
 /// A resource declaration (design effects plan 3.1, design principles 3.3): `resource fs` names
 /// an ambient resource of the module, `resource io = [console, fs]` a group of resources and other
 /// groups, and the words after a single name are the modifiers of the resource -- the table
 /// `kResourceModifierWords` (`parse/ast/resource_modifiers.h`) is the list of them, written out in
 /// this production because a production is a specification and has to name what it accepts -- which
-/// say which equalities an access to it satisfies (design principles 3.3, "资源修饰词说明写满足哪些等式").
-/// They are written in any order and may be combined; a combination that cannot hold of one
-/// resource is reported by the semantic layer at the declaration, not here, so the parser accepts
-/// the words and nothing more. `resource` and those words are contextual: they are not reserved
-/// words, and a declaration starts with `resource` only when a name follows it.
+/// say which equalities an access to it satisfies (design principles 3.3,
+/// "资源修饰词说明写满足哪些等式"). They are written in any order and may be combined; a
+/// combination that cannot hold of one resource is reported by the semantic layer at the
+/// declaration, not here, so the parser accepts the words and nothing more. `resource` and those
+/// words are contextual: they are not reserved words, and a declaration starts with `resource` only
+/// when a name follows it.
 void ParserImpl::parseResourceDecl() {
     const size_t m = mark();
     eat(TK::KwExport);

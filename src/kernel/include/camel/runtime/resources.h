@@ -48,6 +48,7 @@
 #include "graph/graph_view.h"
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <optional>
@@ -439,6 +440,8 @@ enum class CommitCheck : uint8_t {
     // resource the declaration does not name, and the violation names that resource.
     DeclaredSignature = 2,
     DeclaredEffect    = 3,
+    // an `exclusive` resource used in an each-family body outside an `atomic` block
+    Exclusive = 4,
 };
 
 std::string_view commitCheckName(CommitCheck check);
@@ -612,6 +615,21 @@ class CommitCheckWalks {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/// Whether node `node` of `graph` is in the body (or the condition) of an each-family node whose
+/// rounds are declared unordered (the payload's `unordered` flag), looked for through the regions
+/// around it. This is the answer the commit gives `exclusiveOutsideAtomic`.
+bool nodeInUnorderedEachBody(const GCGraph &graph, gc_node_ref_t node);
+
+/// The use-site rule of the resource qualifier `exclusive` (design concurrency,
+/// "资源声明自己允许怎样的 并发"): an exclusive resource used in an each-family body must be used
+/// inside an `atomic` block. The nodes of `scope` that touch an `exclusive` resource, for which
+/// `inEachFamilyBody` holds, and that are in no Atomic region are refused, the first of them by
+/// name. The one entry of the rule: the commit asks it (`commitViolation`), and so does any caller
+/// that holds the graph.
+std::optional<CommitViolation> exclusiveOutsideAtomic(
+    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> scope,
+    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody);
 
 /// Whether a commit of `graph` added an access: some node `made` names carries an access (or an
 /// effect outside the program). This is the first half of the tier; the

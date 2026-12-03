@@ -12,6 +12,7 @@
 #include "camel/core/tags.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/gir_metadata.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
@@ -313,6 +314,8 @@ std::string dumpJsonRuntimeGraph(
                     return "inline";
                 case GCRegionKind::Block:
                     return "block";
+                case GCRegionKind::Atomic:
+                    return "atomic";
                 case GCRegionKind::EachBody:
                     return "each_body";
                 case GCRegionKind::EachCond:
@@ -377,6 +380,12 @@ std::string dumpJsonRuntimeGraph(
                             camel::core::type::sourceTypeSpelling(
                                 region.params->normTypeAt(i)->toString()));
                     entry["params"] = json{{"with", std::move(with)}, {"norm", std::move(norm)}};
+                }
+                if (region.kind == GCRegionKind::Atomic) {
+                    json locks = json::array();
+                    for (const auto &lock : atomicLocksOf(*g, r))
+                        locks.push_back(lock.name);
+                    entry["locks"] = std::move(locks);
                 }
                 if (region.attrs != camel::core::attr::kNoAttrs) {
                     entry["attrs"] = attrSetJson(region.attrs);

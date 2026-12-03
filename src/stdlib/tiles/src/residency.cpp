@@ -67,6 +67,8 @@ const char *regionClassName(GCRegionKind kind) {
         return "inline";
     case GCRegionKind::Block:
         return "block";
+    case GCRegionKind::Atomic:
+        return "atomic";
     case GCRegionKind::Dead:
         return "dead";
     }
