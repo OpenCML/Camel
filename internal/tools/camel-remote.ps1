@@ -4553,7 +4553,7 @@ if [ '$NoBuild' != 'True' ]; then
     if [ -f "`$build_progress" ]; then
         build_errors=`$(grep -nE '(^|: )(error|fatal error): |^\[FAIL\]|^Error: ' "`$build_progress" | head -5)
     fi
-    build_ms=`$(( (`$(date +%s%N) - build_started_ns) / 1000000 ))
+    build_ms=`$(( (`$(date +%s%N) - `${build_started_ns:-`$(date +%s%N)}) / 1000000 ))
     # The plan runner folds this into its [SPLIT] line; it is the build's own clock, not this
     # script's (which also carries the npm wrapper).
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
