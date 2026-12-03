@@ -1,0 +1,27 @@
+# The lane's two count readings, on one clean tip build.
+#
+#   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
+#       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8 -NoGpuWatch \
+#       -FetchFile pass/rq3-l3/rq3_l3.n1_commit_count/stdout.txt -FromThisRun
+#
+# The one entry is the reading driver. It takes the N1 chain's commit count (the commit-count entry
+# of `READINGS-SPEC.md`) over three variants -- the spec's literal pipeline, the same with
+# `std::macro` in front, and a rewriting-pass control -- and records the R2 probe's `[camel] spaces:`
+# line for the facts-per-version row of the runtime-cost table, which on this tree has a reason and
+# no value. It prints its three blocks (CSV, runtime-cost CSV, META JSON) on stdout so one fetch
+# carries the whole reading back; the blocks are also written under `out/readings-rq3-l3/`.
+#
+# Everything here is a count, so the host's load does not enter the numbers; the load is still
+# recorded per round in the meta.
+
+tier = "all"
+
+[[tests]]
+name = "rq3_l3.n1_commit_count"
+desc = "The training program of Fig. sup-training through the chain's pipeline, three rounds per variant (`jit::compile tiles::compile std::fvm` as the spec orders them; the same with `std::macro` in front, which the program's own header names; and `std::opt std::fvm` as a control that the counter fires), with `std::profile commit_check_counts=true`: one `[commit-check-count]` line per commit, the host's one-minute load sampled per round, plus the R2 probe's `[camel] spaces:` line at two graph-space budgets."
+kind = "behavior"
+tool = "python"
+case = "rq3-l3-driver.py"
+args = ["${case}", "--rounds", "3"]
+expect_exit = 0
+timeout_ms = 1800000

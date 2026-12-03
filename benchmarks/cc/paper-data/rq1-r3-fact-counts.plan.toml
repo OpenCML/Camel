@@ -1,0 +1,28 @@
+tier = "all"
+
+# RQ1-R3, "facts per version", read in one case on one tip: the fact store's own dump
+# (`camel inspect --facts`: every FACT line names the graph revision it was computed for, so a
+# version's count is the number of lines naming it) and the R2 probe's `[camel] spaces:` line at the
+# default graph-space budget and at `--spaces graph_mb=64` (how many versions were alive at once).
+#
+# The store's `counts()` is an operation count (puts, hits, misses, stale, revalidated, computed),
+# not an entry count per version: `src/kernel/runtime/facts.h` and
+# `src/kernel/facts/include/camel/facts/facts.h` both declare `Counts` that way. The dump is
+# therefore the vehicle for the counts, and the operation counters are quoted only as such.
+#
+# The counting class is not a timing reading: `v1_version_live.cml`'s header says so, and nothing
+# here is timed. `-Build release` reads this tree's Release install; `-NoBuild` needs one already
+# built at this tip.
+#
+# The output comes back with:
+#   -FetchFile 'pass/rq1-r3-fact-counts/all/stdout.txt' -FromThisRun
+
+[[tests]]
+name = "all"
+desc = "Facts per graph version from the store's dump, and the probe's live version counts beside it"
+kind = "behavior"
+tool = "python"
+case = "rq1-r3-fact-counts.py"
+args = ["${case}", "all"]
+expect_exit = 0
+timeout_ms = 1200000

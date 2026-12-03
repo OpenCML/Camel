@@ -1,0 +1,19 @@
+tier = "all"
+
+# Counts the labels the Tiles public pass leaves in the graph, without asserting any number: the
+# case which asserts one (`test/cases/modules/tiles/public_pass_graph.py`) prints nothing before the
+# assertion holds, so a failure there leaves the count unread. Runs the case's own command.
+#
+# `-Build release` reads this tree's Release install; `-NoBuild` needs one already built at this tip.
+# The case's output comes back with:
+#   -FetchFile 'pass/tiles-label-counts/labels/stdout.txt' -FromThisRun
+
+[[tests]]
+name = "labels"
+desc = "The label counts of the public Tiles pass's graph dump, printed instead of asserted"
+kind = "behavior"
+tool = "python"
+case = "tiles-label-counts.py"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 600000
