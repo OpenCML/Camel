@@ -366,6 +366,46 @@ if [ -n "$integration_pushes" ]; then
     check_integration_readings
 fi
 
+# --- a change to the owner's rules says which order made it ----------------------
+#
+# `internal/collab/owner-rules.md` and the test that holds it are the owner's constraints, not a
+# lane's preference: a commit that changes them carries `Owner-Rule-Change: <dispatch id>`, and a
+# push without it is refused. The line is what a reader follows back to the order; without it the
+# change reads as a lane editing the rules on itself.
+check_owner_rule_change() {
+    paths='internal/collab/owner-rules.md test/tools/owner-rules.test.mjs'
+    while IFS=' ' read -r local_ref local_sha remote_sha; do
+        [ "$local_ref" != '(delete)' ] || continue
+        [ -n "$local_sha" ] || continue
+        case "$local_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        case "$remote_sha" in
+            '' | *[!0]*) : ;;
+            *) continue ;;
+        esac
+        commits=$(git rev-list "$remote_sha..$local_sha" -- $paths 2>/dev/null)
+        if [ $? -ne 0 ]; then
+            echo "pre-push: refusing to push $local_ref: the commits that touch the owner's rules could not be listed" >&2
+            exit 1
+        fi
+        for one in $commits; do
+            if ! git log -n 1 --format=%B "$one" | grep -qE '^Owner-Rule-Change:[[:space:]]*[^[:space:]]'; then
+                echo "pre-push: refusing to push $local_ref to $integration_ref: $one changes the owner's rules without saying which order did" >&2
+                echo "pre-push: add a line 'Owner-Rule-Change: <dispatch id>' to that commit's message." >&2
+                exit 1
+            fi
+        done
+    done <<EOF3
+$integration_pushes
+EOF3
+}
+
+if [ -n "$integration_pushes" ]; then
+    check_owner_rule_change
+fi
+
 # --- the item files this push carries must read ---------------------------------
 #
 # `internal/work/<id>/item.toml` is the channel's table of what is in flight, and one reader reads it

@@ -13,7 +13,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { mkdirSync, existsSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { pathToFileURL } from 'node:url'
 
@@ -77,18 +77,13 @@ const DELIVERY_BRANCH = /^(lane|dm)\//
 // takes its own files: `git show`, written under the hot directory by blob hash, imported from there.
 // A blob already imported is not fetched again. When it cannot be had the reason is returned, not thrown.
 const SCOPE_FILES = ['scripts/lib/reading-scope.mjs', 'scripts/common.js'] // the module and what it imports
-// Only the current tip's module is kept. An ES module that has been imported is never released, so a map
-// keyed by blob would keep one whole module scope per commit watched, for as long as the plugin process
-// lives -- and it lives for days. One key replaces the last; a blob that comes back is imported again in
-// its own directory rather than being kept alive by a cache that costs a scope per key.
-let SCOPE_KEY = ''
-let SCOPE_ARRIVAL = null
+const SCOPE_MODULES = new Map() // the blobs' names -> arrivalClass
 async function readingScope(git, line) {
     try {
         const blobs = []
         for (const file of SCOPE_FILES) blobs.push((await git(['rev-parse', `${line}:${file}`])).trim())
         const key = blobs.map((blob) => blob.slice(0, 12)).join('-')
-        if (SCOPE_KEY !== key) {
+        if (!SCOPE_MODULES.has(key)) {
             // The two files keep their relative places under one directory named by their blobs; the
             // directory is a module scope of its own, so common.js is read as a module there.
             const dir = path.join(os.homedir(), '.camel-oversight', 'hot', `reading-scope-${key}`)
@@ -100,22 +95,9 @@ async function readingScope(git, line) {
                 }
                 writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
             }
-            SCOPE_ARRIVAL = (await import(pathToFileURL(entry).href)).arrivalClass
-            SCOPE_KEY = key
-            // The scopes of older commits are weight on disk and nowhere else now: they are removed, so a
-            // host that watched a thousand tips does not keep a thousand directories.
-            const hot = path.join(os.homedir(), '.camel-oversight', 'hot')
-            try {
-                for (const old of readdirSync(hot, { withFileTypes: true })) {
-                    if (old.isDirectory() && old.name.startsWith('reading-scope-') && old.name !== `reading-scope-${key}`) {
-                        rmSync(path.join(hot, old.name), { recursive: true, force: true })
-                    }
-                }
-            } catch {
-                // A directory that cannot be read is not a reason to stop reading the tip.
-            }
+            SCOPE_MODULES.set(key, (await import(pathToFileURL(entry).href)).arrivalClass)
         }
-        return { arrivalClass: SCOPE_ARRIVAL, error: null }
+        return { arrivalClass: SCOPE_MODULES.get(key), error: null }
     } catch (error) {
         return { arrivalClass: null, error: `reading-scope.mjs could not be taken from ${line}: ${error.message}` }
     }
@@ -447,6 +429,63 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 head: await git(['rev-parse', '--short=9', 'origin/integration']),
                 ageMinutes: Math.round((Date.now() / 1000 - Number(await git(['log', '-1', '--format=%ct', 'origin/integration']))) / 60),
                 developBehind: Number(await git(['rev-list', '--count', 'origin/develop..origin/integration'])),
+            }
+        }),
+        // The newest commit on integration that changed the owner's rules, and whether it says which
+        // order changed them: those two files are his constraints, and the line is where he says so.
+        ownerRuleChange: await remote(async () => {
+            const paths = ['internal/collab/owner-rules.md', 'test/tools/owner-rules.test.mjs']
+            const log = await git(['log', '-1', '--format=%H%x1f%ct%x1f%B', 'origin/integration', '--', ...paths])
+            if (!log) return { none: true }
+            const parts = log.split('\x1f')
+            if (parts.length < 3) return { unreadable: 'the log of the owner-rule files came back in a shape this reader does not know' }
+            const sha = parts[0].trim()
+            const at = Number(parts[1])
+            const body = parts.slice(2).join('\x1f')
+            return {
+                sha,
+                ageMinutes: Number.isFinite(at) ? Math.round((Date.now() / 1000 - at) / 60) : null,
+                marked: /^Owner-Rule-Change:[ \t]*\S/m.test(body),
+                subject: body.split('\n')[0],
+            }
+        }),
+        // The reds the newest promotion added to the table, and how long they have stood. A red the
+        // promotion found is either fixed or the merge that brought it is reverted; until one of the
+        // two happens it holds the line, so the age is the clock the rule watches. Read from the
+        // pushed line, like everything else here: a workspace on another branch cannot answer for it.
+        newReds: await remote(async () => {
+            const dir = 'internal/reports'
+            const listing = (await git(['ls-tree', '--name-only', 'origin/integration', `${dir}/`])).split('\n').filter(Boolean)
+            const found = listing
+                .map((one) => /-promotion-(\d+)\.record\.json$/.exec(one))
+                .filter(Boolean)
+                .map((one) => ({ n: Number(one[1]), name: one[0] }))
+                .sort((a, b) => b.n - a.n)
+            if (found.length < 2) return { unreadable: 'integration holds fewer than two promotion records' }
+            const [newest, previous] = found
+            const tableOf = async (one) => {
+                const name = `${dir}/${one.name.replace(/\.record\.json$/, '-reds.tsv')}`
+                if (!listing.includes(name)) return null
+                const text = await git(['show', `origin/integration:${name}`])
+                return new Set(
+                    text
+                        .split(/\r?\n/)
+                        .filter((line) => line.trim() && !line.startsWith('#'))
+                        .map((line) => line.split('\t').slice(0, 2).join('\t')),
+                )
+            }
+            const now = await tableOf(newest)
+            const before = await tableOf(previous)
+            if (!now || !before) return { unreadable: `a promotion table of ${newest.n} or ${previous.n} is not on integration` }
+            const added = [...now].filter((key) => !before.has(key)).map((key) => key.split('\t'))
+            const at = Number(await git(['log', '-1', '--format=%ct', 'origin/integration', '--', `${dir}/${newest.name}`]))
+            return {
+                promotion: newest.n,
+                reds: added,
+                sinceMinutes: at ? Math.round((Date.now() / 1000 - at) / 60) : null,
+                // The merges landed since that record: the range a bisect splits, when no bisect
+                // result names the one commit yet.
+                mergesSince: Number(await git(['rev-list', '--count', '--merges', `--since=${at}`, 'origin/integration'])),
             }
         }),
         // The newest whole-tree reading (every layer, the slow one included), by the commit that

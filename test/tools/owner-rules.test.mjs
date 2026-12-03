@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The owner's rules, asserted where a program can answer for them: the merge seat runs no plan, a
+ * hand-written `Lane-Reading` line does not land, a reading taken behind the newest promotion does not
+ * land, and a red the promotion found becomes an emergency at two hours instead of a nudge.
+ *
+ * Every check builds its own throwaway repository, so a red here is one of these rules and not the
+ * state of the checkout it was run in.
+ *
+ * Usage: node test/tools/owner-rules.test.mjs
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { DEFAULT_LIMITS, RULES } from '../../internal/tools/camel-oversight/rules.js'
+
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+const root = path.join(os.tmpdir(), `owner-rules-${process.pid}`)
+const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs')
+const recordCheck = path.resolve(here, '..', '..', 'scripts', 'hooks', 'reading-record-check.mjs')
+const hook = path.resolve(here, '..', '..', 'scripts', 'hooks', 'pre-push')
+
+let checks = 0
+let failed = 0
+function check(name, ok, detail = '') {
+    checks += 1
+    if (ok) {
+        console.log(`ok   ${name}`)
+        return
+    }
+    failed += 1
+    console.log(`FAIL  ${name}`)
+    for (const line of String(detail).split('\n').slice(0, 20)) if (line.trim()) console.log(`      ${line}`)
+}
+
+function run(command, args, options = {}) {
+    const result = spawnSync(command, args, { encoding: 'utf8', ...options })
+    return { status: result.status ?? -1, out: `${result.stdout ?? ''}${result.stderr ?? ''}` }
+}
+
+function git(cwd, args) {
+    const result = run('git', ['-C', cwd, ...args])
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.out}`)
+    return result.out.trim()
+}
+
+fs.rmSync(root, { recursive: true, force: true })
+fs.mkdirSync(root, { recursive: true })
+
+// --- 1. the merge seat builds once and runs no plan ---------------------------------
+// The default build is a command on `internal/tools/camel-remote.ps1` in the seat, so the seat holds a
+// fake one that records the arguments it was given. A plan run would be a second call with `-Plan`.
+{
+    const dir = path.join(root, 'seat')
+    fs.mkdirSync(path.join(dir, 'internal', 'tools'), { recursive: true })
+    const log = path.join(root, 'calls.log')
+    fs.writeFileSync(
+        path.join(dir, 'internal', 'tools', 'camel-remote.ps1'),
+        `Add-Content -Path '${log.replace(/'/g, "''")}' -Value ($args -join ' ')\nexit 0\n`,
+    )
+    run('git', ['init', '--bare', '--quiet', path.join(root, 'seat-remote.git')])
+    run('git', ['init', '--quiet', dir])
+    git(dir, ['config', 'user.email', 't@t'])
+    git(dir, ['config', 'user.name', 't'])
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'base\n')
+    git(dir, ['add', '-A'])
+    git(dir, ['commit', '--quiet', '-m', 'base'])
+    git(dir, ['branch', '-M', 'integration'])
+    git(dir, ['remote', 'add', 'origin', path.join(root, 'seat-remote.git')])
+    git(dir, ['push', '--quiet', 'origin', 'integration'])
+    git(dir, ['checkout', '--quiet', '-b', 'lane/a'])
+    fs.writeFileSync(path.join(dir, 'x.txt'), 'lane\n')
+    git(dir, ['add', '-A'])
+    git(dir, ['commit', '--quiet', '-m', 'adds x'])
+    git(dir, ['checkout', '--quiet', 'integration'])
+    const batch = run('node', [tool, '--seat', dir, '--lane', 'lane/a=camel-read/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '--no-fetch', '--build-timeout', '120'])
+    const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []
+    check(
+        'a batch calls the build once and runs no plan reading',
+        calls.length === 1 && calls[0].includes('-Build') && !calls[0].includes('-Plan'),
+        `${batch.out}\ncalls: ${JSON.stringify(calls)}`,
+    )
+    check('the batch that ran no reading still exits 0', batch.status === 0, batch.out)
+}
+
+// --- a repository with a remote, a merge, and one record ---------------------------
+function fixture(name) {
+    const base = path.join(root, name)
+    fs.mkdirSync(base, { recursive: true })
+    const remote = path.join(base, 'remote.git')
+    const seed = path.join(base, 'seed')
+    const seat = path.join(base, 'seat')
+    run('git', ['init', '--bare', '--quiet', remote])
+    run('git', ['init', '--quiet', seed])
+    git(seed, ['config', 'user.email', 't@t'])
+    git(seed, ['config', 'user.name', 't'])
+    fs.writeFileSync(path.join(seed, 'a.txt'), 'base\n')
+    // The check the hook runs lives in the tree, so it is committed there like any other file and the
+    // seat that clones this remote is a clean tree.
+    fs.mkdirSync(path.join(seed, 'scripts', 'hooks'), { recursive: true })
+    fs.copyFileSync(recordCheck, path.join(seed, 'scripts', 'hooks', 'reading-record-check.mjs'))
+    git(seed, ['add', '-A'])
+    git(seed, ['commit', '--quiet', '-m', 'base'])
+    git(seed, ['branch', '-M', 'integration'])
+    git(seed, ['remote', 'add', 'origin', remote])
+    git(seed, ['push', '--quiet', 'origin', 'integration'])
+    git(seed, ['checkout', '--quiet', '-b', 'lane/a'])
+    fs.writeFileSync(path.join(seed, 'x.txt'), 'lane\n')
+    git(seed, ['add', '-A'])
+    git(seed, ['commit', '--quiet', '-m', 'adds x'])
+    git(seed, ['push', '--quiet', 'origin', 'lane/a'])
+    git(seed, ['checkout', '--quiet', 'integration'])
+    run('git', ['init', '--quiet', seat])
+    git(seat, ['config', 'user.email', 't@t'])
+    git(seat, ['config', 'user.name', 't'])
+    git(seat, ['remote', 'add', 'origin', remote])
+    git(seat, ['fetch', '--quiet', 'origin', '+refs/heads/*:refs/remotes/origin/*'])
+    git(seat, ['checkout', '--quiet', '-B', 'integration', 'origin/integration'])
+    // The hook the repository installs, so the push is the repository's own rule.
+    const hooksDir = path.resolve(seat, git(seat, ['rev-parse', '--git-path', 'hooks']))
+    fs.mkdirSync(hooksDir, { recursive: true })
+    fs.copyFileSync(hook, path.join(hooksDir, 'pre-push'))
+    return { base, remote, seed, seat, common: path.join(seat, '.git') }
+}
+
+// --- 2. a hand-written Lane-Reading line does not land -----------------------------
+{
+    const f = fixture('no-record')
+    // The line names a record nobody wrote: the shape is right, the record is missing.
+    const made = run('node', [tool, '--seat', f.seat, '--lane', 'origin/lane/a=camel-read/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', '--build', 'node -p 1', '--no-fetch', '--push'])
+    const landed = git(f.remote, ['log', '-1', '--format=%s', 'refs/heads/integration'])
+    check(
+        'a merge whose Lane-Reading names a record nobody wrote is refused by the hook',
+        made.status !== 0 && made.out.includes('does not stand') && made.out.includes('there is no record') && landed === 'base',
+        `${made.out}\nremote integration tip: ${landed}`,
+    )
+}
+
+// --- 3. a reading taken behind the newest promotion does not land -------------------
+{
+    const f = fixture('behind')
+    const old = git(f.seat, ['rev-parse', 'HEAD'])
+    fs.writeFileSync(path.join(f.seat, 'x.txt'), 'lane\n')
+    git(f.seat, ['add', '-A'])
+    git(f.seat, ['commit', '--quiet', '-m', 'adds x'])
+    const tip = git(f.seat, ['rev-parse', 'HEAD'])
+    fs.mkdirSync(path.join(f.seat, 'internal', 'reports'), { recursive: true })
+    for (const n of [1, 2]) {
+        fs.writeFileSync(path.join(f.seat, 'internal', 'reports', `2026-01-0${n}-promotion-${n}-reds.tsv`), '')
+        fs.writeFileSync(
+            path.join(f.seat, 'internal', 'reports', `2026-01-0${n}-promotion-${n}.record.json`),
+            JSON.stringify({ kind: 'promotion', promotion: n, tip }),
+        )
+        git(f.seat, ['add', '-A'])
+        git(f.seat, ['commit', '--quiet', '-m', `promotion ${n}`])
+    }
+    fs.mkdirSync(path.join(f.common, 'camel-read'), { recursive: true })
+    fs.writeFileSync(
+        path.join(f.common, 'camel-read', `${tip}.lane`),
+        `commit=${tip}\ntree=${git(f.seat, ['rev-parse', 'HEAD^{tree}'])}\nmode=named\nbase=${old}\ndirty=0\ncases=whole\nplans=test/plans/a.plan.toml\ntier=fast\ntotal=1\npass=1\nfail=0\nnew=0\n`,
+    )
+    const outcome = run('node', [recordCheck, f.seat, f.common, `camel-read/${tip}`])
+    check(
+        'a record whose base is behind the newest promotion is refused',
+        outcome.status !== 0 && outcome.out.includes('behind the newest promotion'),
+        outcome.out,
+    )
+}
+
+// --- 4. two hours of a new red is an emergency ------------------------------------
+{
+    const rule = RULES.find((one) => one.id === 'unfixed-new-red')
+    const due = RULES.find((one) => one.id === 'promotion-due')
+    const read = (minutes) => ({
+        newReds: { promotion: 129, reds: [['plan_a', 'case_x']], sinceMinutes: minutes, mergesSince: 3 },
+        integration: { head: 'abcdef123', ageMinutes: 90, developBehind: 4 },
+        develop: { head: 'fedcba321', ageMinutes: minutes },
+    })
+    const at100 = rule ? rule.check({ m: read(100), limits: DEFAULT_LIMITS }) : null
+    const at121 = rule ? rule.check({ m: read(121), limits: DEFAULT_LIMITS }) : null
+    check('the emergency does not fire before two hours', at100 === null, JSON.stringify(at100))
+    check(
+        'a red unfixed for two hours is an emergency naming the reds and the bisect',
+        Boolean(at121) && at121.text.includes('121 分钟') && at121.text.includes('bisect-merge'),
+        JSON.stringify(at121),
+    )
+    const promotion = due ? due.check({ m: read(121), limits: DEFAULT_LIMITS }) : null
+    check('a promotion is due at 120 minutes, not 180', Boolean(promotion), JSON.stringify(promotion))
+    check('the promotion limit is 120 minutes', DEFAULT_LIMITS.promotionMinutes === 120 && DEFAULT_LIMITS.unfixedRedMinutes === 120)
+    const unreadable = rule ? rule.check({ m: { newReds: { unreadable: 'no two tables' } }, limits: DEFAULT_LIMITS }) : null
+    check('a missing reading is reported, not passed over', Boolean(unreadable) && unreadable.text.includes('no two tables'))
+}
+
+fs.rmSync(root, { recursive: true, force: true })
+console.log(`owner-rules: ${checks} checks, ${failed} failed`)
+process.exit(failed === 0 ? 0 : 1)
