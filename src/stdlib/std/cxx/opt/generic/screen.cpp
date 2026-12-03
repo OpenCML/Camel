@@ -16,6 +16,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/graph.h"
+#include "graph/chain_place.h"
 #include "graph/graph_view.h"
 
 #include <algorithm>
@@ -125,7 +126,7 @@ bool mayFold(const GCGraph &graph) {
         const auto with         = graph.withInputsOf(ref);
         // The fold stage also erases the chain gates nothing reads or follows
         // (`eraseOrphanedChainGates`), so a graph holding one is a graph it writes.
-        if (isOrphanedChainGate(graph, ref)) {
+        if (camel::graph::isOrphanedChainGate(graph.view(), ref)) {
             return true;
         }
         if (const GCNode *face = graph.node(ref);

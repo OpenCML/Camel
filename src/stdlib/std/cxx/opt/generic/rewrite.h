@@ -9,6 +9,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm/root_handle.h"
+#include "camel/core/operator_table.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
@@ -44,19 +45,17 @@ using MergeKey = std::tuple<
 
 namespace merge_key_detail {
 
-/// The value a gate forwards, on a draft: the node it reads, past the gates that only forward.
-inline gc_node_ref_t ungated(const camel::runtime::GraphDraft &draft, gc_node_ref_t ref) {
-    return camel::runtime::ungated(draft, ref);
-}
-
-/// The same on a frozen graph, which the screens read: a gate forwards the value it reads and
-/// changes nothing else (`camel/runtime/draft.h`), which is a walk over the graph as it stands.
-inline gc_node_ref_t ungated(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
+/// The value a gate forwards: the node it reads, past the gates that only forward -- a gate
+/// forwards the value it reads and changes nothing else (`camel/runtime/draft.h`). Asked of the
+/// view, so a draft and a frozen graph answer through one walk.
+inline gc_node_ref_t ungated(const camel::graph::Graph &graph, gc_node_ref_t ref) {
+    const camel::graph::GraphView &view = graph.view();
     for (size_t budget = 128; budget; --budget) {
-        const camel::runtime::GCNode *node = graph.node(ref);
-        const auto inputs                  = graph.normInputsOf(ref);
-        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Gate ||
-            inputs.size() != 1) {
+        if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Gate) {
+            return ref;
+        }
+        const auto inputs = view.inputs(ref, camel::graph::PortGroup::Normal);
+        if (inputs.size() != 1) {
             return ref;
         }
         ref = inputs.front();
@@ -64,10 +63,9 @@ inline gc_node_ref_t ungated(const camel::runtime::GCGraph &graph, gc_node_ref_t
     return ref;
 }
 
-inline camel::core::type::Type *
-dataTypeOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
-    const auto *header = draft.header(id);
-    return header != nullptr ? header->dataType : nullptr;
+inline camel::core::type::Type *dataTypeOf(const camel::graph::Graph &graph, gc_node_ref_t id) {
+    const auto &view = graph.view();
+    return view.contains(id) ? const_cast<camel::core::type::Type *>(view.typeOf(id)) : nullptr;
 }
 
 inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
@@ -75,12 +73,14 @@ inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph,
     return node != nullptr ? node->dataType() : nullptr;
 }
 
-inline std::string_view operUriOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
-    const auto *header = draft.header(id);
-    if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper) {
+inline std::string_view operUriOf(const camel::graph::Graph &graph, gc_node_ref_t id) {
+    const auto &view = graph.view();
+    if (!view.contains(id) || view.kindOf(id) != camel::graph::NodeKind::Oper) {
         return {};
     }
-    return reinterpret_cast<const camel::runtime::GCOperBody *>(draft.payloadOf(id).data())->uri();
+    const camel::core::OperId oper = view.operatorOf(id);
+    return oper == camel::core::kNoOper ? std::string_view{}
+                                        : camel::core::OperatorTable::instance().uri(oper);
 }
 
 inline std::string_view operUriOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
@@ -365,13 +365,6 @@ bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_nod
 
 /// Removes chain GATEs left with no value user, no sync successor, and no block result.
 size_t eraseOrphanedChainGates(camel::runtime::GraphTransaction &transaction);
-
-/// Whether `eraseOrphanedChainGates` would take GATE `ref` out of the frozen graph `graph`: it waits
-/// for statements, nothing is written after it, and neither it nor anything that reads it is the
-/// value of a block. The same question `GraphDraft::eraseOrphanedChainGates` asks of a draft
-/// (`reachesBlockValue`), asked of the graph a screen reads, so that a screen which must admit what
-/// the pass writes (`check_screens`) asks the pass's own question.
-bool isOrphanedChainGate(const camel::runtime::GCGraph &graph, gc_node_ref_t ref);
 
 /**
  * The graphs the passes of one run found nothing to rewrite in. What a pass of this file does to

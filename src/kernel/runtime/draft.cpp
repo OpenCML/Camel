@@ -12,6 +12,7 @@
  */
 
 #include "camel/runtime/draft.h"
+#include "graph/chain_place.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/runtime/draft_writes.h"
 #include "runtime/graph_build.h"
@@ -1398,43 +1399,7 @@ ChainPlaceEnds prepareChainPlace(
     std::span<const gc_node_ref_t> users);
 
 bool reachesBlockValue(const GraphDraft &draft, gc_node_ref_t id) {
-    const auto isOwnBlockValue = [&](gc_node_ref_t current) {
-        const uint32_t actual = statementRegionOf(draft, current);
-        if (actual == 0 && (draft.exitNode() == current || draft.outputNode() == current ||
-                            draft.returnNode() == current)) {
-            return true;
-        }
-        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
-            const GCRegion &record = draft.region(region);
-            if (record.kind == GCRegionKind::Dead || record.result != current) {
-                continue;
-            }
-            uint32_t block = region;
-            while (block != 0 && draft.region(block).kind == GCRegionKind::Inline) {
-                block = draft.region(block).parent;
-            }
-            if (block == actual) {
-                return true;
-            }
-        }
-        return false;
-    };
-    std::vector<gc_node_ref_t> work{id};
-    std::unordered_set<gc_node_ref_t> seen;
-    while (!work.empty()) {
-        const gc_node_ref_t current = work.back();
-        work.pop_back();
-        if (!seen.insert(current).second || !draft.alive(current)) {
-            continue;
-        }
-        if (isOwnBlockValue(current)) {
-            return true;
-        }
-        for (auto users : {draft.normUsersOf(current), draft.withUsersOf(current)}) {
-            work.insert(work.end(), users.begin(), users.end());
-        }
-    }
-    return false;
+    return camel::graph::reachesBlockValue(draft.view(), id);
 }
 
 } // namespace
@@ -2523,8 +2488,7 @@ size_t GraphDraft::eraseOrphanedChainGates() {
     size_t removed = 0;
     for (gc_node_ref_t id = 0; id < nodeSlotCount(); ++id) {
         const DraftNodeHeader *header = this->header(id);
-        if (header == nullptr || header->kind != GCNodeKind::Gate || syncInputsOf(id).empty() ||
-            !syncUsersOf(id).empty() || reachesBlockValue(*this, id)) {
+        if (header == nullptr || !camel::graph::isOrphanedChainGate(view(), id)) {
             continue;
         }
         const gc_node_ref_t value =

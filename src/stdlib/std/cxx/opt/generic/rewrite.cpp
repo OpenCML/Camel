@@ -675,64 +675,6 @@ size_t eraseOrphanedChainGates(camel::runtime::GraphTransaction &transaction) {
     return transaction.edit().eraseOrphanedChainGates();
 }
 
-bool isOrphanedChainGate(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
-    using camel::runtime::GCNodeKind;
-    using camel::runtime::GCRegionKind;
-    const auto *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Gate || graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty() ||
-        !graph.syncUsersOf(ref).empty()) {
-        return false;
-    }
-    // The block a node's statements belong to: its region, looking through the Inline regions.
-    const auto statementRegion = [&](gc_node_ref_t n) {
-        uint32_t region = graph.nodeRegion(n);
-        while (region != 0 && graph.region(region) != nullptr &&
-               graph.region(region)->kind == GCRegionKind::Inline) {
-            region = graph.region(region)->parent;
-        }
-        return region;
-    };
-    const auto isOwnBlockValue = [&](gc_node_ref_t current) {
-        const uint32_t actual = statementRegion(current);
-        if (actual == 0 && (graph.exitNodeRef() == current || graph.outputNodeRef() == current ||
-                            graph.returnNodeRef() == current)) {
-            return true;
-        }
-        for (uint32_t r = 1; r < graph.regionCount(); ++r) {
-            const auto *record = graph.region(r);
-            if (record == nullptr || record->kind == GCRegionKind::Dead ||
-                record->result != current) {
-                continue;
-            }
-            uint32_t block = r;
-            while (block != 0 && graph.region(block)->kind == GCRegionKind::Inline) {
-                block = graph.region(block)->parent;
-            }
-            if (block == actual) {
-                return true;
-            }
-        }
-        return false;
-    };
-    std::vector<gc_node_ref_t> work{ref};
-    std::vector<gc_node_ref_t> seen;
-    while (!work.empty()) {
-        const gc_node_ref_t current = work.back();
-        work.pop_back();
-        if (std::ranges::find(seen, current) != seen.end()) {
-            continue;
-        }
-        seen.push_back(current);
-        if (isOwnBlockValue(current)) {
-            return false;
-        }
-        for (auto users : {graph.normUsersOf(current), graph.withUsersOf(current)}) {
-            work.insert(work.end(), users.begin(), users.end());
-        }
-    }
-    return true;
-}
-
 namespace {
 
 /// A hash of what a draft decoded from `graph` holds: the node records and their columns, the

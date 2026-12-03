@@ -227,6 +227,10 @@ enum class RegionKind : std::uint8_t {
     EachBody = 4,
     /// The condition of an EACH: which rounds the value keeps (`[e for x in xs if c]`).
     EachCond = 5,
+    /// Code that came from another function's body, which a splice put in a region of its own
+    /// inside the region of the call: it runs with the region around it, and a reader that asks
+    /// which block a statement belongs to looks through it (edges.cn.md 5.7).
+    Inline = 6,
 };
 
 /**
