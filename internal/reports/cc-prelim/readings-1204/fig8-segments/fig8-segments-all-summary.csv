@@ -1,0 +1,17 @@
+pipeline,segment,median_ns,min_ns,max_ns,spread_pct,verdict
+C0,read,110771,102335,147261,40.6,jitter: ranges overlap every other pipeline
+C1,read,107756,104759,118035,12.3,jitter: ranges overlap every other pipeline
+C3p,read,126451,95653,886260,625.1,jitter, with one 886.3 us outlier in round 1
+Rjit,read,120550,104048,136300,26.7,jitter: ranges overlap every other pipeline
+C0,scalar,74351,61668,139656,104.8,not established: C0's own low run (61.7 us) is below C1's median
+C1,scalar,69282,62479,73170,15.4,not established: median 6.8% below C0 but the ranges overlap
+C3p,scalar,71106,62810,81495,26.3,not established: same spread as the others
+Rjit,scalar,73349,67228,82998,21.5,not established: same spread as the others
+C0,train,88493134,84232705,97754067,15.3,not separable: ranges overlap every other pipeline
+C1,train,88520965,85534970,109284481,26.8,not separable: ranges overlap every other pipeline
+C3p,train,88865753,86443804,90576109,4.6,not separable: C3p runs C1's train code
+Rjit,train,90041516,89210530,100878424,13.0,not separable: ranges overlap every other pipeline
+C0,inference,235449,225259,295273,29.7,baseline: direct call
+C1,inference,235198,232503,300744,29.0,not separable from C0 or Rjit
+C3p,inference,19078770,16674223,92639674,398.4,established as magnitude only: 81x the direct median, 5.6x own spread
+Rjit,inference,237022,230770,289953,25.0,not separable from C0 or C1

@@ -158,6 +158,35 @@
     "absolute_level": "this window is slower overall than the sequential one (medians 88.236 / 90.081 / 89.126 ms against 84.622 / 82.710 / 84.995 ms), so the absolute values move with the host and only the relation between the pipelines is read",
     "does_not_change_the_table": "the four rows of the table are unchanged; this round refines the conclusion about the `train` segment, not the cells"
   },
+  "all_segments_round": {
+    "what_this_is": "the same window shape as `train_interleaved`, widened to the four segments and the four pipelines, so the argument 'each pipeline changes only the segment it targets' can be read off one table",
+    "files": {
+      "per_run": "fig8-segments-all-runs.csv",
+      "per_cell": "fig8-segments-all-summary.csv"
+    },
+    "install": {
+      "id": "_gf555af72e1",
+      "profile_version": "Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)",
+      "bin_camel_sha256": "e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458"
+    },
+    "order": "C0 C1 C3' Rjit, five rounds, 20 runs; every run takes all four sections (read, scalar, train, eval) in its own directory, and all four spans are read from those four logs",
+    "window": "2026-12-04T07:42:04+08:00 .. 2026-12-04T07:42:28+08:00",
+    "load_1m_per_run": [15.99, 15.27, 15.27, 15.27, 15.27, 17.41, 17.41, 17.41, 17.41, 16.66, 16.66, 16.66, 16.66, 16.20, 16.20, 16.20, 16.20, 15.79, 15.79, 15.79],
+    "cells_ns": {
+      "C0": {"read": {"median": 110771, "min": 102335, "max": 147261}, "scalar": {"median": 74351, "min": 61668, "max": 139656}, "train": {"median": 88493134, "min": 84232705, "max": 97754067}, "inference": {"median": 235449, "min": 225259, "max": 295273}},
+      "C1": {"read": {"median": 107756, "min": 104759, "max": 118035}, "scalar": {"median": 69282, "min": 62479, "max": 73170}, "train": {"median": 88520965, "min": 85534970, "max": 109284481}, "inference": {"median": 235198, "min": 232503, "max": 300744}},
+      "C3prime": {"read": {"median": 126451, "min": 95653, "max": 886260}, "scalar": {"median": 71106, "min": 62810, "max": 81495}, "train": {"median": 88865753, "min": 86443804, "max": 90576109}, "inference": {"median": 19078770, "min": 16674223, "max": 92639674}},
+      "Rjit": {"read": {"median": 120550, "min": 104048, "max": 136300}, "scalar": {"median": 73349, "min": 67228, "max": 82998}, "train": {"median": 90041516, "min": 89210530, "max": 100878424}, "inference": {"median": 237022, "min": 230770, "max": 289953}}
+    },
+    "verdicts": {
+      "train": "not separable: medians 88.49 / 88.52 / 88.87 / 90.04 ms, every pair of ranges overlaps, largest median gap 1.8%",
+      "read": "not separable: medians 110.8 / 107.8 / 126.5 / 120.6 us, ranges overlap (C3' contributes one 886.3 us outlier in the first round)",
+      "C3prime_inference": "established as a magnitude only: median 19.08 ms against the direct call's 235.4 us is 81x, but its own five runs span 16.67 to 92.64 ms (5.6x), so nothing finer than 'tens of milliseconds against a quarter of a millisecond' is supported",
+      "C1_scalar": "NOT established: median 69.3 us against C0's 74.4 us is 6.8% lower, but C0 has a 61.7 us run below C1's median, the ranges overlap, and Rjit (which also compiles with jit) reads 73.3 us like C0. The criterion written before the run (disjoint ranges and at least 5%) fails, and the before-fix 75.7 to 62.8 us was one sample per cell",
+      "C1_inference": "not separable from C0 or Rjit (235.2 / 235.4 / 237.0 us), so C1's targeting has no repeated support in any of the four segments",
+      "the_argument_itself": "the claim that each pipeline changes only the segment it targets is supported only for C3' and its inference segment, and only at the magnitude level; the jit-scalar half does not hold; train and read are indeed the same across all four"
+    }
+  },
   "conclusion": {
     "where_the_difference_lands": "nowhere in this table: on the fixed install the `train` segment of the three CPU pipelines is not separable, and `read`/`scalar`/`inference` differ by 20 to 43 us, which is jitter",
     "the_one_sentence": "修后的装上，三档 CPU 流水线的 `train` 段落在同一片抖动里，分不开——连跑五次与同一窗口内交替五轮都这么读；修前那套单次样本里的 C1 -10.4% / Rjit -11.5% 在修后的装上没有再现",
@@ -219,6 +248,7 @@
     "logs": "/tmp/fig8b/{C0,C1,Rjit,C3p}/{read,scalar,train,eval}.log",
     "train_repetitions": "/tmp/fig8b/{C0,C1,Rjit}/train-rep{1..5}.log",
     "train_interleaved": "/tmp/fig8b/inter/{1..15}-<pipeline>.log",
+    "all_segments": "/tmp/fig8b/all/runs.csv, /tmp/fig8b/all/window.txt and /tmp/fig8b/all/log/<round>-<pipeline>-<section>.log",
     "release_cross_check_logs": "/tmp/fig8b-rel/{C0,C1,Rjit,C3p}/*.log",
     "stop_point_logs": "/tmp/fig8b/stop-tiles/t.log and /tmp/fig8b/stop-jit-tiles/t.log",
     "before_fix_logs": "/tmp/fig8/{C0,C1,Rjit,C3p}/*.log, /tmp/fig8/C3p-rep/rep{1..5}.log, /tmp/fig8/C1-rep/rep{1..5}.log",
