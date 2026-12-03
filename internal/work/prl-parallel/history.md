@@ -632,3 +632,13 @@ db7d934528   10-21   0.666         66.6
 - 2026-12-03 07:45（协调者） **口径澄清（`lane-stdlib-reds` 查证）**：`prl_handoff_functional` 计划文件里是 **4 条**（`four_threads_shapes`、`nested_depth_three`、`gc_stress_generational`、`gc_stress_major`）；history 早先写的 **6/6 红是"6 次运行"不是"6 个条目"**——`gc_stress_generational` 与 `gc_stress_major` **各跑 3 次**，2×3=6 全红。`prl_stats` 的 `stats_on/off` 属另一个计划文件（`prl_stats.plan.toml`），不在该计划内。**两个数字不并存，口径钉死为"4 条 / 其中 gc_stress 两条各跑 3 次"。**
 - 2026-12-03 07:45（协调者） **③ 的判据口径（定稿，不改）**：`等待占比 = Σ_线程 joinWaitNs / (wallNs × workers)`——分子是各线程等待时间之和、分母是"墙钟 × 线程数"= 本轮可用线程时间总量，与 `busyNs` 同量纲；另附只读不判的主线程版 `主线程 joinWaitNs / wallNs`。**明确不用"等待 / (等待+计算)"**（该分母排掉池内等待、会抬高占比）。5 轮取中位，两组（默认 28 线程；`-t 20` + `0x0FFF5555`）各写清。`< 5%` ⇒ ③ 只做 `done.wait(0)` + `mm::BlockingWaitScope`（去掉手动 `region->leave()/enter()`）；`≥ 5%` ⇒ 再加"等待期间扫 `handles_` 认领并跑"。
 - 2026-12-03 07:45（协调者） **二进制比对口径**：跨 commit **只比 `tree` sha**（`build_stamp.cpp` 把 commit id 编进二进制，tree 相同而二进制 sha 不同属正常）；库位置写"随可执行文件收在 `out/latest/bin/` 旁、从那里加载"，不再取库 sha。
+
+## 08:07 prl 验收第一窗：两组都未达（A 4.949×、B 4.548×），跑器中位算法记一笔缺陷
+
+- **口径**（`D-1202-454`/`D-1202-480`，一字不动）：A 组 `std::prl` 默认 28 线程、无掩码，分母**同轮** `std::fvm -t 1`；B 组 `-t 20` + 掩码 `0x0fff5555`，分母同掩码；**5 轮中位、预热 1 轮不计**；判 A 组 ≥ 5.0×，B 组照报。
+- **读数**（窗口 08:00:48–08:06:42，二进制 `8ccce729` / sha256 `E37859D0F830A2F3`）：
+  - A：预热 `4.842`；五轮 `4.725 / 4.949 / 4.813 / 5.14 / 5.21` ⇒ **中位 4.949×**（NOT MET）。
+  - B：预热 `4.255`；五轮 `4.681 / 4.553 / 4.543 / 4.744 / 4.174` ⇒ **中位 4.548×**（NOT MET，照报不判）。
+  - 分母 8.5–9.25 s 稳定、分子 1.67–2.18 s 波动；**后两轮明显更快**（热机成分），**多个核只跑到 10–50%**（28 线程 / 20 物理核 = 每核 1.4 线程）。
+- **跑器缺陷**（决策者 `D-1202-482` 点名）：`RESULT A-default: n=6 median=4.896x` **把预热轮算进了中位**。改法：只取正式轮、打印 `n=5 (warmup excluded)` 与被排除的预热值。**改的是统计，不是判定口径。**
+- **下一步**：`task-697`（`lane-stdlib-reds`）用枝上 `joinWaitNs`（`03018ce781`，`if constexpr (kProfile)`）出每轮**等待占比** `Σ joinWaitNs / (wallNs × workers)`：**≥5%** ⇒ 只做 `done.wait(0)` + `mm::BlockingWaitScope`（去掉手动 `region->leave()/enter()`）；**<5%** ⇒ 走并行效率/亲和性（不改语义）。改完同窗重测，报每轮与中位。
