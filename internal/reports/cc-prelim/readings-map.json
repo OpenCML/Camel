@@ -136,9 +136,12 @@
     "note": "fold 14/14, cse 14/14, dce 14/14 by std::jgir canonical=true"
   },
   "RQ2-8": {
-    "status": "pending",
-    "files": [],
-    "note": ""
+    "status": "prelim",
+    "files": [
+      "rq2-programs.meta.json"
+    ],
+    "meta": "rq2-programs.meta.json",
+    "note": "facts of the RQ2 programs, each field with value, source and from; two nulls are facts (the four-section program is not a port; training and evaluation use the same data)"
   },
   "RQ3-O1": {
     "status": "prelim",
