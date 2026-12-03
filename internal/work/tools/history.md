@@ -785,3 +785,9 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 - 推 docs 时被 `check-process-traces` 拒（`process traces in commit messages: 1`），点名的正是我写的 `C-1203-1` / `C-1203-2` 编号一行：钩子的口径是"**日子、谁裁的、角色、宿主、重构步号、工作项编号、派工号都不属于 commit message**"（消息说"改了什么、为什么"，文档页名与测量树可以）。
 - 处理：`commit --amend` 重写消息（未推、本地），把编号改成叙述（"a `Cell<T>` still stands for a `var` parameter…"），合并消息带 `Lane-Reading: docs-only`，推成功 `dade83cc1c..a8bdf037d1`。
 - **记给后人**：文档与代码一致——`internal/` 下要引用编号，就写在**文档正文**里，别写在提交标题/正文的"哪条派工/哪张卡"那种句式上。
+
+- 2026-12-03 09:15（协调者） **`camel-remote` 三条读数口径（`cap-probe` 实测，可核查）**：
+  1) `-TokenClass` 的取值集只有 `funnel|build|test|batch`（`internal/tools/camel-remote.ps1` 的 ValidateSet）——**没有 `readings`**；给错值是参数校验直接拒（原文 `参数"readings"不属于 ValidateSet 属性指定的集"funnel,build,test,batch"`）。读数类的跑用 `test`（与计划跑同池）；`batch` 那档若不建不跑会回 `state=build-not-made`、exit 2。
+  2) `-FromThisRun` 只读**本次调用自己那一跑**的目录（`camel-remote.ps1:557-563`、`:5225-5248`），**不存在"只取既有 run 目录、不起新跑"的开关** ⇒ `-FetchFile` 必须与**产生该文件的那一次 run 同批**，事后补取拿不到。
+  3) `-FetchFile` 回 `run <id> has no <path>; nothing was written` **不等于失败**：它的语义是"这一跑里没有这个文件"；`fail/<plan>/<entry>/stdout.txt` 只在失败时存在，PASS 的那一跑本来没有 `fail/` 目录 ⇒ 判绿看 `[SUMMARY]` 与计划 exit。
+  附两条读数纪律：计划自己声明"单独跑、属读数"时，**load 先写进读数头再用数**（`cap-probe` 本轮 `[load] 28.75 … → 36.06 …`、工具警告 `1m load > 8 -- not comparable` ⇒ 三个时间数不作数）；首跑失败要判**可复现性**（同树、`-NoBuild`、同一二进制 sha256 重跑为 PASS 且 `TREE_STATE=clean`）才可定性为"瞬时失败、非枝面引入"。
