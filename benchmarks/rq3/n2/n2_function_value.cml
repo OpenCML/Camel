@@ -1,0 +1,19 @@
+import { max } from array
+import { vmap as row_vmap } from array
+import { abs } from tensor
+import rulesets.vmap
+import { vmap } from transforms
+
+func work(x: f32) => f32 {
+    let scale = func (y: f32) { y * 2.0 + 1.0 }
+    return scale(x) + scale(x * 3.0)
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 4.0]
+    let batched = vmap(work)(xs)
+    let looped = row_vmap(work)(xs)
+    println(`batched ${batched}`)
+    println(`looped ${looped}`)
+    println(`maxdiff ${max(abs(batched - looped))}`)
+}
