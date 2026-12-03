@@ -1586,7 +1586,7 @@ function Get-CamelCancelMarker([string]$RelDir) {
     # quotes would turn it into a directory name that does not exist -- the marker would read as absent
     # and a cancelled run would be fetched as if it had finished.
     $cmd = 'cat "' + $hostDir + '/CANCELLED" 2>/dev/null'
-    return ((& $sshExe -o ConnectTimeout=20 $sshHost $cmd) 2>&1 | Out-String).Trim()
+    return Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost -Command $cmd
 }
 function Write-CamelCancelled([string]$Marker) {
     Write-Host '[camel-remote] this run was cancelled: it is not a reading'
@@ -3436,12 +3436,14 @@ else
         gpu_reds=`$(printf '%s\n' "`$gpu_clean" | sed -nE 's/^\[FAIL\] ([^ ]+).*/\1/p')
         gpu_nfail=`$(printf '%s\n' "`$gpu_reds" | grep -c . || true)
         # EVERY name, not the first twenty. A truncated list was read as the whole list by the
-        # ratchet below, and that made `no longer red ... can be trimmed` print for recorded names
-        # that were red in the very same run. The count is in `fail=`;
-        # `red_more` now says how many names the line withheld, and it is 0. `printf "%s", $0`, not
-        # `printf "%s"`: a missing argument prints nothing, which read as "no red names" while
-        # `fail=` said sixteen. The `$0` is escaped because this text is a PowerShell here-string and
-        # an unescaped `$0` arrives at the host as nothing at all.
+        # ratchet below, and that made 'no longer red ... can be trimmed' print for recorded names
+        # that were red in the very same run. The count is in 'fail=';
+        # 'red_more' now says how many names the line withheld, and it is 0. The awk prints each name
+        # with an explicit format and the whole record, not with a bare format: a missing argument prints
+        # nothing, which read as "no red names" while 'fail=' said sixteen. This text is a PowerShell
+        # here-string, so a backtick followed by a letter is an escape ('n' is a line break) and every
+        # dollar sign the host must see is escaped; a comment is not exempt from either, so it carries
+        # neither.
         gpu_red=`$(printf '%s\n' "`$gpu_reds" | awk 'NR>1{printf ","} {printf "%s", `$0}')
         # The skipped names, so the local side can tell "not red because it passed" from "not red
         # because it did not run": only the first lets a recorded name go.
@@ -3778,7 +3780,7 @@ phase_mark() {
 }
 phase_mark script-start
 R=`$HOME/camel-work/$name
-# The host has one pool script, and a run loads the installed copy of it -- `bin/host-tokens.sh`, put there
+# The host has one pool script, and a run loads the installed copy of it -- 'bin/host-tokens.sh', put there
 # by `camel-run.sh install` -- not the copy in whichever tree it was told to run. A lane tree carries the
 # bytes its branch changed, and a pool served by two versions of its own taker breaks its own queue: the
 # tickets one version writes are not the tickets the other reads, so free seats sit unused while a ticket
@@ -3830,7 +3832,7 @@ tree_holder() {
         printf 'host=%s pid=%s since=%s run=%s cmd=%s (that pid is gone: a process it started may still hold the lock)' "`${host:-?}" "`$pid" "`${since:-?}" "`${run:-?}" "`${cmd:-?}"
     fi
 }
-# Which processes have the lock file open, named by pid and command. `flock` says the lock is taken
+# Which processes have the lock file open, named by pid and command. 'flock' says the lock is taken
 # and the record in the file says which run took it; neither says who is holding it *now*. Those are
 # different facts exactly when the run has died and something it started lives on: the record names a
 # pid that is gone, the lock is still held, and a message that stops there leaves a reader nothing to
@@ -3924,11 +3926,11 @@ phase_mark cleanup
 # Other runs' scratch directories in /tmp are not this run's to remove (rule 12): the run that left
 # one an hour ago may still be the tree a person is reading, and a directory older than a day is not
 # evidence that nobody is using it. Name what is old and leave it; the run's own scratch goes at the
-# end of the run (see the `rm -rf` beside `exit`), and its name carries its own run id.
-# One `find` for the whole sweep. The per-entry `find` this replaces forked once per old scratch
+# end of the run (see the 'rm -rf' beside 'exit'), and its name carries its own run id.
+# One 'find' for the whole sweep. The per-entry 'find' this replaces forked once per old scratch
 # directory -- several hundred on this host, every run, for a list that is only printed -- and the
 # batch form reads the same field (`-mmin +1440` on the directory itself) in one process. `-print0`
-# and `read -d ''` keep a worktree name with a space in it one name, which the glob did not.
+# and a read with an empty delimiter keep a worktree name with a space in it one name, which the glob did not.
 while IFS= read -r -d '' old; do
     echo "[camel-remote] leaving old scratch `$old: not created by this run (remove it yourself when you know it is done)"
 done < <(find /tmp -mindepth 1 -maxdepth 1 -name 'camel-remote-*' -type d -mmin +1440 -print0 2>/dev/null)
@@ -3944,7 +3946,7 @@ fi
 size_mb=`$(cat "`$sizecache" 2>/dev/null)
 # `[ "" -lt 5242880 ]` is an error, not a small number: bash takes the else branch and the disk
 # guard silently does not run, which is a broken reading that looks like "there is room". Say so
-# instead, and never print the empty answer as `0 GB free`.
+# instead, and never print the empty answer as '0 GB free'.
 case "`$freekb" in
     ''|*[!0-9]*)
         echo "[camel-remote] host: free space unknown (df answered '`$freekb'), `${size_mb:-?} MB of checkouts; the low-disk guard did not run"
@@ -4027,7 +4029,7 @@ else
 fi
 $fetchStamp
 # --- the tree under test, as it was handed over -----------------------------
-# The baseline for `tree_probe` below, taken once the tree is in the state this run asked for: the
+# The baseline for 'tree_probe' below, taken once the tree is in the state this run asked for: the
 # commit, this run's own uncommitted change (the patch above), and its untracked files. A porcelain
 # line that shows up in a later reading but not in this one was written *during* this run, which is
 # the question -- a lane's own dirty tree is its business, not the build's doing.
@@ -4037,7 +4039,7 @@ git -C "`$R" status --porcelain --untracked-files=no > "`$tree_handover" 2>/dev/
 phase_mark handover
 # `--untracked-files=no` is the discrimination the whole probe rests on: build outputs are ignored or
 # untracked by construction, so they never appear here, while the tracked generated files
-# (`registry.tsv`, `semantic.cpp`) are exactly what a generator that runs inside the build must not
+# ('registry.tsv', 'semantic.cpp') are exactly what a generator that runs inside the build must not
 # touch. Dropping the flag would turn the probe into noise about `out/`, and a wall that reds on
 # build outputs is one readers learn to skip.
 tree_probe() {
@@ -4235,7 +4237,7 @@ if [ '$NoBuild' = 'True' ]; then
     # place to look. It is not the only place: a checkout that was renamed, or removed and cloned
     # again, leaves the install of the same sources under its old name, and a run that refuses there
     # is refusing an install it already has. What makes an install this tree's is the stamp inside it
-    # checked against these sources (`build-info.js check --install <dir> --root $R`) -- never its
+    # checked against these sources ('build-info.js check --install <dir> --root the checkout') -- never its
     # directory name or its branch, because two checkouts of one commit are the same sources and two
     # branches of one checkout are not.
     #
@@ -4454,7 +4456,7 @@ if [ '$NoBuild' != 'True' ]; then
     # as soon as they are given back, and a full rebuild uses every token nobody else is using.
     #
     # What the generator is told to start at a time is the width the pool hands this build now, not the
-    # pool's size: the build asks for the pool's width (`take-up-to`, which reports what it got and
+    # pool's size: the build asks for the pool's width ('take-up-to', which reports what it got and
     # gives it straight back) and runs the generator at that number. On a host where the merge seat is
     # running, a build that started at the size of the pool would fill the machine with jobs that can
     # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
@@ -4633,7 +4635,7 @@ run_note plan
 $jobsBudget
 # Taken before this run's own runner starts: every process this counts is a plan running BESIDE this
 # one. A run started by hand over ssh holds no tokens, so this is the number that says whether the
-# reading about to be taken was taken in company. One line, and the caller carries it into `busy`.
+# reading about to be taken was taken in company. One line, and the caller carries it into 'busy'.
 echo "HOST_TEST_PROCS_AT_START=`$(pgrep -fc 'run-tests\.mjs' 2>/dev/null || echo 0)"
 $planMarker
 # The plan's stderr is folded into its own stdout here, on the host, before it leaves this script.
@@ -4681,7 +4683,7 @@ $checkBlocks
 fi
 # --- the generated-file step (only with -Generate) ---------------------------
 # After the checkers and before the exit code: a file whose own check still fails after being
-# regenerated makes this run fail, and the caller's `rc=0` is then its exit condition. It touches
+# regenerated makes this run fail, and the caller's 'rc=0' is then its exit condition. It touches
 # `code` and not `checkfail`: it is not one of the -Check rows and must not be counted as one.
 $generateStage
 # --- the gpu observation ----------------------------------------------------
@@ -4700,13 +4702,13 @@ if [ -n "`${symlinked_install:-}" ]; then
 fi
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (`/tmp/camel-remote-<name>-<stamp>`, made above by `scp -r`), so this is the one
-# `rm -rf` here that removes a directory this run created -- a run that dies before this line
+# 'rm -rf' here that removes a directory this run created -- a run that dies before this line
 # leaves its own directory behind, and a later run names it instead of deleting it.
 cd /tmp && rm -rf '$remoteScratch'
 # The exit code travels in-band, on its own line, as the run's last output.
 #
 # Why: the caller reads `$LASTEXITCODE` on the line after the ssh pipeline, so a session that never
-# closes takes the code with it -- and `exit $code` closes the shell, not the fd that every process the
+# closes takes the code with it -- and 'exit' closes the shell, not the fd that every process the
 # run started inherited. On 2026-11-25 four runs printed every reading and hung there, and the record
 # that has to name the run's exit could not be written. This line is written after the scratch
 # directory is removed, so a marker means the run finished; the caller takes the code from it, cuts
@@ -5648,7 +5650,7 @@ function Get-CamelCancelMarker([string]$RelDir) {
     # quotes would turn it into a directory name that does not exist -- the marker would read as absent
     # and a cancelled run would be fetched as if it had finished.
     $cmd = 'cat "' + $hostDir + '/CANCELLED" 2>/dev/null'
-    return ((& $sshExe -o ConnectTimeout=20 $sshHost $cmd) 2>&1 | Out-String).Trim()
+    return Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost -Command $cmd
 }
 function Write-CamelCancelled([string]$Marker) {
     Write-Host '[camel-remote] this run was cancelled: it is not a reading'
@@ -5666,9 +5668,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
     $remoteLogRoot = '$HOME/camel-work/{0}/test/results/log' -f $name
     $runPath = ''
     try {
-        $runPath = ((& $sshExe -o ConnectTimeout=20 $sshHost `
-                        (New-CamelRunDirCommand -LogRootOnHost $remoteLogRoot -Run $runName)) 2>&1 |
-                    Out-String).Trim()
+        $runPath = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
+            -Command (New-CamelRunDirCommand -LogRootOnHost $remoteLogRoot -Run $runName)
     } catch {
         $runPath = ''
     }
@@ -5926,8 +5927,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 Write-Host "[camel-remote] gpu-plans: the reading named only part of its reds ($($gpuReading.redMore) not named), so a recorded name it did not print is not shown to have stopped: nothing was called no longer red"
             }
             if ($gpuChanged.Count -gt 0) {
-                foreach ($name in $gpuChanged) {
-                    Write-Host "[camel-remote] gpu-plans: RED FOR ANOTHER REASON: $name was recorded for '$($gpuReason[$name])', red now for '$($gpuEvidence[$name])' -- the entry no longer says what is wrong, so this is news and not a known red"
+                foreach ($changedName in $gpuChanged) {
+                    Write-Host "[camel-remote] gpu-plans: RED FOR ANOTHER REASON: $changedName was recorded for '$($gpuReason[$changedName])', red now for '$($gpuEvidence[$changedName])' -- the entry no longer says what is wrong, so this is news and not a known red"
                 }
                 if ($code -eq 0) { $code = 5 }
             }
