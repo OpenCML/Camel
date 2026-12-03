@@ -17,8 +17,10 @@
  * and both are that half of the split).
  *
  * The per-pass counts come from the `<Opt>` lines of a verbose run of the optimizing shape:
- * `std::cxx::<pass>: N rewrite(s)` per round, summed over the rounds. What each column means is
- * written down where the numbers are, in the meta document:
+ * `std::cxx::<pass>: N rewrite(s)` per round, summed over the rounds. They are the whole-program
+ * `std::opt` counts and not per-graph counts of the step's graphs: the only per-graph number in the
+ * table is `nodes`. What each column means is written down where the numbers are, in the meta
+ * document:
  *
  *   cse      the rewrites of `std::cxx::cse`, over the whole graph;
  *   folded   the rewrites of `std::cxx::fold`;
@@ -253,6 +255,7 @@ const meta = {
         ])
     ),
     note: 'Counts only: nodes are the node counts of the named graphs in the jgir document, and the per-pass numbers are the rewrite counts the pipeline printed. Nothing here is a time.',
+    counters_scope: 'The cse, fold, dce and order columns are the whole-program `std::opt` rewrite counts -- one pass\'s `N rewrite(s)` lines summed over the rounds of one `-vv` run -- and not per-graph counts of the step\'s graphs. The only per-graph number in the table is `nodes`; the four counters are what the whole pipeline did to the graph it was handed.',
 };
 
 writeFileSync(outFile, `${csv}\n`, 'utf8');
