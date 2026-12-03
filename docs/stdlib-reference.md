@@ -6895,7 +6895,7 @@ The source origin id of the node, 0 when unknown. This is *spelling*: it is wher
 written, so reading it needs a declaration that writes `spelling` in its clause (design
 principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
 
-- Example: `origin(nodes(graph_of(func (x: int) => int { x + 1 }))[0])`
+- Example: `view d = (func (x: int) => int { x + 1 }) { origin(nodes(d)[0]) }`
 
 #### `constant`
 
@@ -6906,7 +6906,7 @@ constant: (n: Node) => T? when is_ordered::<T>()
 The value of a constant node as the type T (a number, a bool or a string), null for a node
 that is no constant of that type. T is written (`constant::<int>(n)`).
 
-- Example: `constant::<int>(nodes(graph_of(func (x: int) => int { 7 }))[0])` gives `7: the root is that constant`
+- Example: `view d = (func (x: int) => int { 7 }) { constant::<int>(nodes(d)[0]) }` gives `7: the root is that constant`
 
 ### Regions
 
@@ -6955,7 +6955,7 @@ The node on one line: its id, kind, operator and type. The text is *spelling*: i
 number the node was created with, so reading it needs a declaration that writes `spelling` in
 its clause (design principles 9.5). Diagnostics and the debugger declare it.
 
-- Example: `show(nodes(graph_of(func (x: int) => int { x + 1 }))[0])` gives `the node's spelling`
+- Example: `view d = (func (x: int) => int { x + 1 }) { show(nodes(d)[0]) }` gives `the node's spelling`
 
 #### `id`
 
@@ -6989,7 +6989,7 @@ NodeId or the OperId. It is stable for the program, and it is *spelling*: it say
 program was written in, which a transform may not depend on. Reading it needs a declaration that
 writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
 
-- Example: `creation_id(nodes(graph_of(func (x: int) => int { x + 1 }))[0])`
+- Example: `view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }`
 
 ### Facts
 
