@@ -328,6 +328,68 @@ export const RULES = [
         },
     },
     {
+        // A red the newest promotion added: fixed, or the merge that brought it reverted. Until one of
+        // the two happens nothing else on the line is judged against a clean table, so the clock is
+        // the point of the reminder -- and two hours of it is the emergency, not a nudge.
+        id: 'unfixed-new-red',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 60,
+        check: ({ m, limits }) => {
+            const read = m.newReds
+            if (!read) return null
+            if (read.unreadable) {
+                return {
+                    key: 'unreadable',
+                    text: `晋级新红读不出来（${read.unreadable}）：要么补读数，要么查清为什么 integration 上没有两张可比的晋级表。`,
+                }
+            }
+            if (!read.reds || read.reds.length === 0) return null
+            if (read.sinceMinutes === null) {
+                return {
+                    key: `p${read.promotion}`,
+                    text: `晋级 ${read.promotion} 新增红 ${read.reds.length} 条，但那张表落进 integration 的时刻读不出来：查一下它是什么时候落的。`,
+                }
+            }
+            if (read.sinceMinutes <= limits.unfixedRedMinutes) return null
+            const names = read.reds
+                .slice(0, 5)
+                .map((row) => `${row[0]}\t${row[1]}`)
+                .join('；')
+            return {
+                key: `p${read.promotion}-${read.reds.length}`,
+                text:
+                    `晋级 ${read.promotion} 出的新红已经站了 ${read.sinceMinutes} 分钟（起算：那张表落进 integration 的时刻），` +
+                    `${read.reds.length} 条：${names}。两小时内既没修好也没撤回，就报决策者：` +
+                    `用 scripts/bisect-merge.mjs 在那 ${read.mergesSince} 笔合并里二分出那一笔，报它的 sha、红名和起算时刻；` +
+                    '修不动就 revert -m 1 那一笔。',
+            }
+        },
+    },
+    {
+        // The owner's rules change when he says so, and the commit that changes them names the order.
+        // A change without the line is a lane editing the constraints on itself, which nobody ordered.
+        id: 'owner-rule-change',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 60,
+        check: ({ m, limits }) => {
+            const read = readable(m.ownerRuleChange) && m.ownerRuleChange
+            if (!read || read.none) return null
+            if (read.unreadable) {
+                return { key: 'unreadable', text: `owner-rules 的最新改动读不出来（${read.unreadable}）：补一次读数。` }
+            }
+            if (read.marked) return null
+            if (read.ageMinutes === null || read.ageMinutes > limits.ownerRuleMinutes) return null
+            return {
+                key: read.sha,
+                text:
+                    `integration 上 ${read.sha.slice(0, 12)}（${read.ageMinutes} 分钟前，${read.subject}）改了 owner-rules，` +
+                    '提交里却没有 "Owner-Rule-Change: <派工号>" 行：这是主人的规矩，改它要在提交里写明是哪张派工单让改的。',
+            }
+        },
+    },
+    {
         id: 'fsh-dev-ahead',
         level: 'quiet',
         hold: 30,
@@ -657,7 +719,12 @@ export const DEFAULT_LIMITS = {
     mergedLocal: 20,
     developStallMinutes: 25,
     staleMinutes: 120,
-    promotionMinutes: 180,
+    promotionMinutes: 120,
+    // How long a red the newest promotion found may stay unfixed before it is an emergency: two hours.
+    unfixedRedMinutes: 120,
+    // How long a change to the owner's rules without the order line is still worth an emergency: a
+    // change older than half a day is history, and the reminder would be about nothing anybody can fix.
+    ownerRuleMinutes: 720,
     staleShown: 5,
     slotWaitMinutes: 30,
     // Pure test-phase minutes a merge reading and a promotion reading may run before the alert, and
