@@ -2665,6 +2665,10 @@ class Builder {
     void numberBodyPorts(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
         const FunctionType &type) const;
+    /// A write of the draft through a handle the body computed (see the definition).
+    void addDraftUseThroughHandles(
+        BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
+        camel::core::sem::AccessMode mode) const;
     void addParamUse(
         BodyReach &walk, size_t index, camel::core::sem::ResourceClass cls, const std::string &name,
         camel::core::sem::AccessMode mode) const;

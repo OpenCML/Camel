@@ -289,12 +289,9 @@ func apply_plans(gs: Graph[], plans: (Map<int, int>, int)[]) => bool {
 // round that finds nothing left to merge is the one `merge_rounds` answers with the function it was
 // given. The result is not compared with the function the round started from: when the merges are
 // in the functions it reaches, its entry graph is the same one and the comparison says "unchanged".
-//
-// The body is a branch on what the round did, not the call alone: a body whose value is read by
-// nothing is not run, and the call here returns a plain `bool` over handles.
 func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
     let made = edit d = f {
-        if apply_plans(graphs(d), plans) then { 1 } else { 0 }
+        apply_plans(graphs(d), plans)
     }
     return (made !! f)->merge_rounds
 }

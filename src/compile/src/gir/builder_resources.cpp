@@ -425,7 +425,11 @@ bool Builder::readCalleeSignature(
         const auto port = walk.ports.find(operand);
         if (port == walk.ports.end()) {
             // The operand is a value the body computed, not one of its caller's: a use through it
-            // is not a use of a resource the caller still holds.
+            // is not a use of a resource the caller still holds -- except a draft, which a handle
+            // computed from a parameter belongs to (see `addDraftUseThroughHandles`).
+            if (use.cls == sem::ResourceClass::Handle && use.name == kDraftResourceName) {
+                addDraftUseThroughHandles(walk, transaction, use.mode);
+            }
             continue;
         }
         addParamUse(walk, port->second, use.cls, use.name, use.mode);
@@ -694,6 +698,25 @@ std::optional<sem::ResultAlias> Builder::resultAliasOf(
     return std::nullopt;
 }
 
+void Builder::addDraftUseThroughHandles(
+    BodyReach &walk, const runtime::GraphTransaction &transaction, sem::AccessMode mode) const {
+    // A handle taken from a draft is an access to the draft (`draftKeyOf`), and a body that
+    // edits through a handle it computed from one of its parameters (`nodes(g)[i]` of a `g` it was
+    // handed) edits the draft that parameter came from. The use is written on the parameters that
+    // can hold a handle, by type, as a call that takes a handle is ordered by type
+    // (`reachOfFunc`): without it the body measures as pure and a call of it whose result nothing
+    // reads is dropped with its edits.
+    const auto &draft = transaction.graph();
+    for (const auto &[port, index] : walk.ports) {
+        if (!draft.alive(port)) {
+            continue;
+        }
+        if (mentionsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(port))))) {
+            addParamUse(walk, index, sem::ResourceClass::Handle, kDraftResourceName, mode);
+        }
+    }
+}
+
 void Builder::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string_view resourceName) const {
@@ -915,7 +938,12 @@ bool Builder::reachOfOper(
         }
         const auto port = walk.ports.find(inputs[at]);
         if (port == walk.ports.end()) {
-            continue; // a value the body computed, not one of its caller's
+            // a value the body computed, not one of its caller's; a draft is the exception
+            if (access.resource.cls == sem::ResourceClass::Handle &&
+                access.resource.name == kDraftResourceName) {
+                addDraftUseThroughHandles(walk, transaction, access.mode);
+            }
+            continue;
         }
         addParamUse(walk, port->second, access.resource.cls, access.resource.name, access.mode);
     }
