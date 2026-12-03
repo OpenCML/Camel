@@ -1,3 +1,4 @@
+7a43c71255e3e56d ok test/cases/feat/mm/gc/graph_space_vjp.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -4434,7 +4435,7 @@ d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 7980b0a8e37b9454 ok test/cases/opt/camel_optimize/optimize.cml
-bccdee79d4bcb9eb ok test/cases/opt/camel_optimize/rounds.cml
+cf2ebf8624e82b39 ok test/cases/opt/camel_optimize/rounds.cml
 381941c3d2590bea ok test/cases/opt/camel_optimize/stages.cml
 8873f301931fc186 ok test/cases/opt/camel_optimize/word.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
@@ -4915,6 +4916,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
 540da4debd08c0ad ok test/cases/trans/jgir_loop_state_port.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
+b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml

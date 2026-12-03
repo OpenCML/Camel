@@ -43,39 +43,39 @@ expect_stdout_exact = "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n"
 # only after the sweep of its round, so the two additions become one node in the next round.
 [[tests]]
 name = "camel_optimize.rounds.by_cpp"
-desc = "The reference: `std::opt` runs rounds until the program stops changing and leaves nine nodes."
+desc = "The reference: `std::opt` runs rounds until the program stops changing and leaves twelve nodes, the body of `f` inlined into the entry graph and folded."
 kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["\"nodes\":9,"]
+expect_stdout_contains = ["\"nodes\":12,"]
 
 [[tests]]
 name = "camel_optimize.rounds.by_camel"
-desc = "`opt::optimize` repeats its stages until a round leaves the function as it was, and reaches the same nine nodes."
+desc = "`opt::optimize` repeats its stages until a round leaves the function as it was, and reaches the same body: fourteen nodes, the twelve of the reference and the two of the entry graph, which the Camel pass does not inline `main` into."
 kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["\"nodes\":9,"]
+expect_stdout_contains = ["\"nodes\":14,"]
 
 [[tests]]
 name = "camel_optimize.rounds.one_round_is_not_enough"
-desc = "The stages once each leave thirteen nodes: the second round is what removes the repeated addition."
+desc = "The stages once each leave eighteen nodes: the second round is what removes the repeated addition."
 kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "opt::inline", "opt::fold", "opt::cse", "opt::algebra", "opt::dce", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["\"nodes\":13,"]
+expect_stdout_contains = ["\"nodes\":18,"]
 
 [[tests]]
 name = "camel_optimize.rounds.max_rounds"
-desc = "`max_rounds=1` is one round of the stages: the same thirteen nodes."
+desc = "`max_rounds=1` is one round of the stages: the same eighteen nodes."
 kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "opt::optimize max_rounds=1", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["\"nodes\":13,"]
+expect_stdout_contains = ["\"nodes\":18,"]
 
 [[tests]]
 name = "camel_optimize.growth_budget_reaches_the_inliner"

@@ -1006,7 +1006,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/region_target.cml"
 args = ["${case}", "std::cxx::inline", "regionprobe::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
+expect_stdout_exact = "2\n2\n0\n2\n9\n4\n4\n9\n3\n"
 timeout_ms = 20000
 
 

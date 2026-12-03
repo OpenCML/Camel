@@ -189,7 +189,7 @@ verify_script = """
 ({ input, assert }) => {
 // Nodes of graph `name` itself (nested graphs excluded), as [kind, label] pairs.
 const nodesOf = (text, name) => {
-  const stack = []; const own = []
+  const stack = []; const own = []; const top = []
   for (const line of text.split('\n')) {
     if (line.includes('subgraph')) { stack.push(null); continue }
     const label = line.match(/label="([^"]*)";/)
@@ -197,8 +197,11 @@ const nodesOf = (text, name) => {
     if (line.trim() === '}' && stack.length) { stack.pop(); continue }
     const node = line.match(/^\s*[NO][0-9A-F]+ \[label="([^"]*)", type="([A-Z_]+)"/)
     if (node && stack[stack.length - 1] === name) own.push([node[2], node[1]])
+    if (node && stack.length === 0) top.push([node[2], node[1]])
   }
-  return own
+  // A function inlined into its caller and named by nothing else is no cluster of the dump: its
+  // nodes are the entry graph's, which the dump prints outside every cluster.
+  return own.length ? own : top
 }
 const own = nodesOf(input.normalized.stdout, 'main')
 assert(own.length > 0, 'no main graph in the dump')
@@ -239,7 +242,7 @@ verify_script = """
 ({ input, assert }) => {
 // Nodes of graph `name` itself (nested graphs excluded), as [kind, label] pairs.
 const nodesOf = (text, name) => {
-  const stack = []; const own = []
+  const stack = []; const own = []; const top = []
   for (const line of text.split('\n')) {
     if (line.includes('subgraph')) { stack.push(null); continue }
     const label = line.match(/label="([^"]*)";/)
@@ -247,8 +250,11 @@ const nodesOf = (text, name) => {
     if (line.trim() === '}' && stack.length) { stack.pop(); continue }
     const node = line.match(/^\s*[NO][0-9A-F]+ \[label="([^"]*)", type="([A-Z_]+)"/)
     if (node && stack[stack.length - 1] === name) own.push([node[2], node[1]])
+    if (node && stack.length === 0) top.push([node[2], node[1]])
   }
-  return own
+  // A function inlined into its caller and named by nothing else is no cluster of the dump: its
+  // nodes are the entry graph's, which the dump prints outside every cluster.
+  return own.length ? own : top
 }
 const own = nodesOf(input.normalized.stdout, 'forward')
 assert(own.some(([kind]) => kind === 'OPER'), `forward has no operators: ${JSON.stringify(own)}`)
@@ -298,6 +304,7 @@ for (const line of input.normalized.stdout.split('\n')) {
   if (label && stack.length && stack[stack.length - 1] === null) { stack[stack.length - 1] = unwrap(label[1]); graphs[unwrap(label[1])] = []; continue }
   if (line.trim() === '}' && stack.length) { stack.pop(); continue }
   const node = line.match(/^\s*[NO][0-9A-F]+ \[label="([^"]*)", type="([A-Z_]+)"/)
+  if (node && !stack.length) { (graphs[''] = graphs[''] || []).push([node[2], unwrap(node[1])]) }
   if (node && stack.length && stack[stack.length - 1]) {
     // The rich dump wraps a label to two short lines and cuts it with '...' (`run$tsp\nec6$...`),
     // and keeps the whole label in the tooltip before the record: read the name from there.
@@ -310,7 +317,9 @@ for (const line of input.normalized.stdout.split('\n')) {
 // instance its call takes, whatever shape the argument has, so the specialization is the
 // recursion it calls -- one instance per static key, and the call reuses the instance of its own
 // caller (the fixed point) instead of taking a copy per level.
-const forward = graphs['forward']
+// `forward` is called once, so it is inlined into the entry graph and is no cluster of the dump: its
+// nodes are the ones the dump prints outside every cluster.
+const forward = graphs['forward'] || graphs['']
 assert(forward, `forward not in the dump: ${Object.keys(graphs)}`)
 assert(!forward.some(([k]) => k === 'BRCH'), `forward branches: ${JSON.stringify(forward)}`)
 // The extent a declaration leaves open is not a type argument either: the call does not create an
@@ -1871,7 +1880,9 @@ const out = input.normalized.stdout
 // URI with type OPER, not the deleted node kind CAST. Two nodes, one site: std::opt leaves the
 // program graph and the `main` graph it reached, and the view prints both.
 const conversions = out.split('\n').filter((line) => line.includes('label=":op/cast"') && line.includes('type="OPER"'))
-assert(conversions.length === 2, `the failing conversion must stay in the graph: ${conversions.length} ':op/cast' OPER nodes, expected 2 (one conversion site, printed in the main cluster and at the top level)`)
+// `main` is inlined into the entry graph and is not a graph of its own, so the one conversion site is
+     // printed once (it used to be printed in the main cluster and again at the top level).
+     assert(conversions.length === 1, `the failing conversion must stay in the graph: ${conversions.length} ':op/cast' OPER nodes, expected 1 (the one conversion site)`)
 assert(!out.includes('label="CAST"'), 'the view prints the deleted node kind CAST, so this reading no longer names the node it was written for (af3c6c9bdd moved the label to the operator URI)')
 }
 """
