@@ -1,6 +1,6 @@
 case,devices,passes,stage,device,kernels,compiles,compile_ms,transfers,host_to_device,device_to_host,run_ms,loss,inference_ns,exit
-c2-eval-1,--devices 0,"std::macro jit::compile tiles::compile std::fvm",eval,cuda:0,8,1,56.83,12,"37.3 KiB","8.0 KiB",252.79,0.29990963406186544,243675000,0
-c2-eval-2,--devices 0,"std::macro jit::compile tiles::compile std::fvm",eval,cuda:0,8,1,57.21,12,"37.3 KiB","8.0 KiB",,0.29990963406186544,245384100,0
-c2-eval-cpu,--devices cpu,"std::macro jit::compile tiles::compile std::fvm",eval,cpu,0,0,,0,,,,0.29990962848831626,211900,0
-c0-eval,--devices 0,"std::macro std::fvm",eval,cpu,0,0,,0,,,,0.29990962848831626,871200,0
-c1-eval,--devices 0,"std::macro jit::compile std::fvm",eval,cpu,0,0,,0,,,,0.29990962848831626,221200,0
+c2-eval-1,--devices 0,"std::macro jit::compile tiles::compile std::fvm",eval,cuda:0,8,1,66.39,12,"37.3 KiB","8.0 KiB",273.66,0.29990962848831626,269938584,0
+c2-eval-2,--devices 0,"std::macro jit::compile tiles::compile std::fvm",eval,cuda:0,8,1,66.44,12,"37.3 KiB","8.0 KiB",280.21,0.29990962848831626,276903994,0
+c2-eval-cpu,--devices cpu,"std::macro jit::compile tiles::compile std::fvm",eval,cpu,0,0,,0,,,,0.29990962848831626,256883,0
+c0-eval,--devices 0,"std::macro std::fvm",eval,cpu,0,0,,0,,,,0.29990962848831626,251753,0
+c1-eval,--devices 0,"std::macro jit::compile std::fvm",eval,cpu,0,0,,0,,,,0.29990962848831626,387192,0
