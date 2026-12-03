@@ -2101,7 +2101,7 @@ void resolvePlaceForks(GraphDraft &draft) {
         const gc_node_ref_t pred = draft.syncInputsOf(gate).front();
         std::vector<gc_node_ref_t> statements;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
-            if (user != gate && isFollower(user) && inBlock(user, pred)) {
+            if (user != gate && isStatement(user) && inBlock(user, pred)) {
                 statements.push_back(user);
             }
         }
@@ -2109,11 +2109,13 @@ void resolvePlaceForks(GraphDraft &draft) {
             continue;
         }
         if (waitsOn(statements.front(), gate)) {
-            // The statement reads what the gate hands on, so it stands after the gate: the gate
-            // keeps the place it holds and the statement follows it, which keeps the statement in
-            // the chain without writing a place that waits on itself.
-            const gc_node_ref_t after[1] = {gate};
-            draft.setSyncInputs(statements.front(), after);
+            // The statement that follows reads what the gate hands on, so the place cannot move
+            // behind it: its own place is dropped. A gate that follows is a join that waits for
+            // other statements too, and it keeps every wait it has.
+            const DraftNodeHeader *followerHeader = draft.header(statements.front());
+            if (followerHeader != nullptr && followerHeader->kind != GCNodeKind::Gate) {
+                draft.setSyncInputs(statements.front(), {});
+            }
             continue;
         }
         const gc_node_ref_t only[1] = {statements.front()};
