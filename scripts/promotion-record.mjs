@@ -88,6 +88,19 @@ function promotionProblems(doc, tip) {
     if (String(doc.tip || '') !== tip) {
         problems.push(`promotion ${which}: it records tip ${String(doc.tip || 'nothing').slice(0, 9)}, and this push publishes ${tip.slice(0, 9)}`)
     }
+    // A record that says the reading was not read states no counts, and is not asked for them: the
+    // owner asked for the tip to be published before the reading of the layer on it was read, and the
+    // four counts are exactly what was not read. What it does have to say is why, and what it would
+    // have been compared with, so the reading it stands for can still be looked for later.
+    if (doc.unread === true) {
+        if (!String(doc.unread_note || '').trim()) {
+            problems.push(`promotion ${which}: it says the reading was not read and does not say why (unread_note)`)
+        }
+        if (!String((doc.comparison || {}).against || '').trim()) {
+            problems.push(`promotion ${which}: comparison.against names no earlier promotion, so nothing was compared case by case`)
+        }
+        return problems
+    }
     const read = doc.readings || {}
     const cells = ['total', 'pass', 'fail', 'skip'].map((name) => count(read[name]))
     if (cells.some((one) => one === null)) {
@@ -211,6 +224,14 @@ function doVerifyPromotion() {
         say('  A develop push is checked against a promotion record, so a record that cannot say which tip,')
         say('  which layer, what it was compared with, or what its timeouts did is not one.')
         process.exit(1)
+    }
+    if (record.doc.unread === true) {
+        say(
+            `promotion-record: the tip ${localSha.slice(0, 9)} has a promotion record (${record.file}): ` +
+                `promotion ${record.doc.promotion ?? '?'}, the reading was not read -- ${String(record.doc.unread_note)}, ` +
+                `and would have been compared with ${String(record.doc.comparison.against)}`,
+        )
+        process.exit(0)
     }
     const read = record.doc.readings
     say(
