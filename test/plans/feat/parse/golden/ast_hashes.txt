@@ -357,7 +357,7 @@ a412028040665411 ok benchmarks/cc/paper-data/msort-layer-timed.cml
 fa26263eb919f791 ok benchmarks/cc/paper-data/startup-timed-main.cml
 3a26d8cfadcb9e1c ok benchmarks/cc/paper-data/train-timed.cml
 a0ba545b98a5c050 ok benchmarks/cc/paper-data/training-residual-chain-inproc.cml
-b90aadbbd24f0514 ok benchmarks/cc/paper-data/training-residual-chain-timed.cml
+27a30bfed0c8f10f ok benchmarks/cc/paper-data/training-residual-chain-timed.cml
 313d7d15bb855fb2 ok benchmarks/cc/paper-data/training-residual-chain.cml
 4622a525083ee735 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
 caabe9d7119677ae ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
@@ -2526,7 +2526,7 @@ c7253265c5c71714 ok test/cases/consistency/attempt/effects.cml
 4d87cfb96ae30a01 ok test/cases/consistency/attempt/fault_in_argument.cml
 f93be0ba33188a3e ok test/cases/consistency/attempt/fault_outside.cml
 c043a35322663980 ok test/cases/consistency/attempt/forms.cml
-3b3fd9c88f935683 ok test/cases/consistency/attempt/in_macro.cml
+bdb8774c0db775bd ok test/cases/consistency/attempt/in_macro.cml
 c8323ffad27ef4b7 ok test/cases/consistency/attempt/kinds.cml
 3ee21b251ca3078e ok test/cases/consistency/attempt/library.cml
 75f8697063d794b9 ok test/cases/consistency/attempt/lowest_index.cml
