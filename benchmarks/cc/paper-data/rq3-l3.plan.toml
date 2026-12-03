@@ -1,47 +1,27 @@
-# The N1 chain's commit count, and the R2 probe's run, on one clean tip build.
+# The lane's two count readings, on one clean tip build.
 #
 #   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
-#       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8 \
-#       -FetchFile out/readings-rq3-l3/n1-commits.csv -FromThisRun
+#       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8 -NoGpuWatch \
+#       -FetchFile pass/rq3-l3/rq3_l3.n1_commit_count/stdout.txt -FromThisRun
 #
-# Entry 1 is the reading itself (the commit-count entry of `READINGS-SPEC.md`): the training program
-# of Fig. sup-training through the full pipeline, with `std::profile commit_check_counts=true`
-# asking the profile build for one `[commit-check-count]` line per commit. It writes
-# `out/readings-rq3-l3/n1-commits.csv` and `out/readings-rq3-l3/meta.json`.
+# The one entry is the reading driver. It takes the N1 chain's commit count (the commit-count entry
+# of `READINGS-SPEC.md`) over three variants -- the spec's literal pipeline, the same with
+# `std::macro` in front, and a rewriting-pass control -- and records the R2 probe's `[camel] spaces:`
+# line for the facts-per-version row of the runtime-cost table, which on this tree has a reason and
+# no value. It prints its three blocks (CSV, runtime-cost CSV, META JSON) on stdout so one fetch
+# carries the whole reading back; the blocks are also written under `out/readings-rq3-l3/`.
 #
-# The two probe entries are the program the facts-per-version entry names ("the R2 probe, same
-# run"): they carry the `[camel] spaces:` line that question is read against. That entry itself has
-# no reading on this tree -- the fact store keeps no byte counter -- and the reason goes in the
-# reading's meta, not here.
+# Everything here is a count, so the host's load does not enter the numbers; the load is still
+# recorded per round in the meta.
 
 tier = "all"
 
 [[tests]]
 name = "rq3_l3.n1_commit_count"
-desc = "The training program of Fig. sup-training through `jit::compile tiles::compile std::fvm`, three rounds at the default graph-space budget, with `std::profile commit_check_counts=true`: one `[commit-check-count]` line per commit, the host's one-minute load sampled per round, written as `out/readings-rq3-l3/n1-commits.csv` and `meta.json`. A count reading, insensitive to host load."
+desc = "The training program of Fig. sup-training through the chain's pipeline, three rounds per variant (`jit::compile tiles::compile std::fvm` as the spec orders them; the same with `std::macro` in front, which the program's own header names; and `std::opt std::fvm` as a control that the counter fires), with `std::profile commit_check_counts=true`: one `[commit-check-count]` line per commit, the host's one-minute load sampled per round, plus the R2 probe's `[camel] spaces:` line at two graph-space budgets."
 kind = "behavior"
 tool = "python"
 case = "rq3-l3-driver.py"
 args = ["${case}", "--rounds", "3"]
-expect_exit = 0
-timeout_ms = 1800000
-
-[[tests]]
-name = "rq1_r3.r2_probe_default_budget"
-desc = "The R2 probe at the default graph-space budget (`camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, the command of the version-lifetime entry), run so the `[camel] spaces:` line the facts-per-version question is read against is in the same reading."
-kind = "behavior"
-tool = "camel"
-case = "../probes/v1_version_live.cml"
-args = ["${case}", "std::profile gc_stats=1 report=false", "std::fvm"]
-expect_exit = 0
-timeout_ms = 1800000
-
-[[tests]]
-name = "rq1_r3.r2_probe_graph_mb_64"
-desc = "The R2 probe at the small fixed budget `--spaces graph_mb=64`, the second half of that entry's command; same reading of the spaces line."
-kind = "behavior"
-tool = "camel"
-case = "../probes/v1_version_live.cml"
-args = ["--spaces", "graph_mb=64", "${case}", "std::profile gc_stats=1 report=false", "std::fvm"]
 expect_exit = 0
 timeout_ms = 1800000
