@@ -191,6 +191,22 @@ def readings(raw):
                            audited_waits=work.get('syncs'))
 
 
+def correctness(raw):
+    windows = {}
+    for name, definition in raw['windows'].items():
+        payload = Path(definition['report']).read_bytes()
+        report = json.loads(payload)
+        pairs = []
+        for pair in report['pairs']:
+            losses = zip(pair['camel']['losses'], pair['torch']['losses'], strict=True)
+            pairs.append(dict(pair=pair['pair'], discarded=pair['discarded'],
+                              max_abs_loss_error=max(abs(a - b) for a, b in losses),
+                              final_parameter_max_abs_error=pair['final_parameter_max_abs_error']))
+        windows[name] = dict(atol=report['args']['atol'], rtol=report['args']['rtol'],
+                             raw_sha256=hashlib.sha256(payload).hexdigest(), pairs=pairs)
+    return windows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('data', 'camel', 'profile-camel', 'torch-python', 'output-prefix', 'evidence-dir'):
@@ -284,7 +300,7 @@ def main():
             for kind, entry in raw['windows'].items()
         }
         result = dict(status=about['status'], source_commit=args.source_commit,
-                      formal_blockers=raw['formal_blockers'], samples=rows,
+                      formal_blockers=raw['formal_blockers'], samples=rows, correctness=correctness(raw),
                       windows={kind: {k: v for k, v in entry.items() if k != 'report'}
                                for kind, entry in raw['windows'].items()})
         with result_path.open('x', encoding='utf8') as stream:
