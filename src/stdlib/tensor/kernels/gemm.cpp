@@ -11,23 +11,25 @@
  * operator uses it (matmul's canonical algorithm, design principles 7.1).
  * `sgemmLibrary` calls an OpenBLAS the process opened at run time
  * (openblas_library.h) when there is one; the tensor:matmul kernel takes that
- * path when the node's `tensor.kernel` attribute says
- * "library", which tensor::fuse writes for a matmul the 7.3 rule permits (the
- * operator stays `matmul`, design principles 9.6). The library path keeps the
- * canonical kernel below a measured size (libraryPays), so a batched attention
- * product does not pay a per-call library overhead it cannot repay.
+ * path when the node's `tensor.kernel` attribute says "library", which
+ * tensor::fuse writes for a matmul the 7.3 rule permits (the operator stays
+ * `matmul`, design principles 9.6). The library path keeps the canonical kernel
+ * below a measured size (libraryPays), so a batched attention product does not
+ * pay a per-call library overhead it cannot repay, and it is the canonical
+ * kernel whenever no library was opened -- the reading says which, and why.
  *
- * The thread count is the run's budget, and the tensor pool spends it. The
- * library's own pool is one thread for every call: a whole-work product splits
- * its output rows over the tensor pool, one library thread per chunk, and a
- * product inside a batch loop that splits over the pool is one library thread
- * per batch chunk because the pool already spends the budget. Rows only, never
- * K: every output element's accumulation stays inside one call. The curve that
- * decided this (the library's own pool beside the tensor pool loses from four
- * threads up, and one library thread beats the canonical kernel at -t 1) is in
- * docs/technical/25_tensor_stack_and_onnx_export.md, "The library GEMM's
- * thread budget"; `gemmThreadsUsed()` and `gemmLibraryThreadsUsed()` are what a
- * program can observe.
+ * The thread count is the run's budget: `-t`, through `setGemmThreads`. A product
+ * that is the whole work is one library call whose own pool takes the budget; a
+ * batched product gives the tensor pool the budget and the library one thread per
+ * call (`OneLibraryThread`), because its calls run beside each other; the
+ * canonical kernel splits its output tiles over the tensor pool. The two counts
+ * are never multiplied in any of the three, so `-t 8` puts eight threads on the
+ * product, not sixty-four. Rows only, never K, in the canonical split:
+ * every output element's accumulation stays inside one call. The curve that
+ * decided the split (docs/technical/25_tensor_stack_and_onnx_export.md, "The
+ * library GEMM's thread budget") was measured against a library whose pool could
+ * not be given the budget; `gemmThreadsUsed()` and `gemmLibraryThreadsUsed()` are
+ * what a program can observe.
  */
 
 #include "gemm.h"
@@ -44,7 +46,6 @@
 #include <optional>
 #include <stdexcept>
 #include <vector>
-
 
 namespace camel::tensor::kernels {
 
@@ -174,38 +175,16 @@ std::atomic<int> gGemmThreadsUsed{1};
 void noteGemmThreads(int threads) { gGemmThreadsUsed.store(std::max(threads, 1)); }
 
 /// The library's own thread count for the most recent call (gemm.h, `gemmLibraryThreadsUsed`):
-/// 1 when a library call ran, 0 when the canonical kernel did.
+/// the count the library answered with, or 0 when the canonical kernel ran.
 std::atomic<int> gGemmLibraryThreadsUsed{1};
+
+/// The run's budget, as `setGemmThreads` last set it: what the library's pool goes back to when a
+/// scope that held it at one thread ends (`OneLibraryThread`).
+std::atomic<int> gLibraryBudget{1};
 
 void noteGemmLibraryThreads(int threads) {
     gGemmLibraryThreadsUsed.store(std::max(threads, 0));
 }
-
-/**
- * The library GEMM's own pool: one thread, for the duration of one matmul and after it.
- *
- * Letting the library take the run's whole budget when the product is the whole work (one call,
- * as the large 2-D products of a training step are) would make a second pool beside the tensor
- * pool, and on a loaded host the two pools compete for the same cores: the curve in
- * `docs/technical/25_tensor_stack_and_onnx_export.md` has the uncapped library losing to the
- * canonical kernel from four threads up, while one library thread beats the canonical
- * kernel at `-t 1` (3921 against 7260 ms on the 1024^3 cell). So the budget stays with the tensor
- * pool and the library runs one thread per call: a whole-work product splits its output rows over
- * the pool (one library call per chunk), and a batched product gives the pool the budget and each
- * library call one thread.
- *
- * The library's initial count is one before it loads as well: OpenBLAS creates its worker pool in
- * a constructor, at the machine's count, and a setting applied later leaves those threads alive
- * and unused (measured with `strace`: 31 threads at `-t 1` without the seed). The seed is
- * `camel::initialize()`; see the note there.
- */
-class LibraryThreads {
-  public:
-    LibraryThreads() { applyLibraryThreads(1); }
-    ~LibraryThreads() { applyLibraryThreads(1); }
-    LibraryThreads(const LibraryThreads &)            = delete;
-    LibraryThreads &operator=(const LibraryThreads &) = delete;
-};
 
 } // namespace
 
@@ -272,16 +251,34 @@ bool libraryPays(int64_t M, int64_t N, int64_t K) {
 }
 
 /**
- * One library call, with the library's own pool at one thread: the unit a row block hands to the
- * library. `gemm_threads()` reports the tensor-pool chunks that split the product, not this call;
- * `gemm_library_threads()` reports this one thread.
+ * The library's own pool at one thread for the duration of one batched product, and back to the
+ * run's budget after it.
+ *
+ * A batched product is not one call: the tensor pool splits the batch, so each call runs beside the
+ * others, and a call that also took the whole budget would put `batches x budget` threads on
+ * `budget` cores. The batch is where the pool spends the budget, so the library takes one thread
+ * there; a product that is the whole work (one call, nothing else running) takes the budget instead.
+ * The two arrangements are alternatives, and which one a call is in is decided by its caller.
+ */
+class OneLibraryThread {
+  public:
+    OneLibraryThread() { applyLibraryThreads(1); }
+    ~OneLibraryThread() { applyLibraryThreads(gLibraryBudget.load()); }
+    OneLibraryThread(const OneLibraryThread &)            = delete;
+    OneLibraryThread &operator=(const OneLibraryThread &) = delete;
+};
+
+/**
+ * One library call: the whole product, with the library's own pool at the thread count it holds --
+ * the run's budget outside a batch, one thread inside one (`OneLibraryThread`). `gemm_threads()`
+ * reports the pool that split the product: 1 here, because the library's pool is the one that
+ * spends the budget. `gemm_library_threads()` reports the count the library says it has.
  */
 void sgemmLibraryCall(
     bool transA, bool transB, int64_t M, int64_t N, int64_t K, float alpha, const float *A,
     int64_t lda, const float *B, int64_t ldb, float beta, float *C, int64_t ldc) {
     const blas::Library &opened = blas::library();
     if (opened.opened && opened.sgemm != nullptr) {
-        noteGemmLibraryThreads(1);
         opened.sgemm(
             blas::kRowMajor,
             transA ? blas::kTranspose : blas::kNoTranspose,
@@ -297,10 +294,11 @@ void sgemmLibraryCall(
             beta,
             C,
             static_cast<int>(ldc));
+        noteGemmLibraryThreads(opened.getThreads != nullptr ? std::max(opened.getThreads(), 1) : 1);
         return;
     }
     // No library, or one that opened without a cblas_sgemm: the canonical kernel, which reports
-    // itself as 0 library threads (`openblas_library.h#statusLine` says which and why).
+    // itself as 0 library threads (openblas_library.h#statusLine says which and why).
     noteGemmLibraryThreads(0);
     builtinBackend().fn(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
 }
@@ -312,42 +310,19 @@ void sgemmLibrary(
     int64_t lda, const float *B, int64_t ldb, float beta, float *C, int64_t ldc) {
     const blas::Library &opened = blas::library();
     if (!opened.opened || opened.sgemm == nullptr || !libraryPays(M, N, K)) {
+        // (the threshold is a whole-work decision: a product this small is not a place where the
+        // library's pool earns its start-up, and the pool below splits rows instead)
         // No library open, or a product below the library's threshold: the canonical kernel,
         // through `sgemm` so that `gemm_threads()` reports the pool it actually split over.
         sgemm(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
         return;
     }
-    // A product that is the whole work splits its output rows over the tensor pool: the pool
-    // spends the run's budget, one library thread per chunk. Rows only, never K, so every output
-    // element's accumulation stays inside one call and the bits are the ones one library call
-    // would produce. Inside a batch chunk the caller is already in the pool region,
-    // `parallelWouldSplit` is false, and the call is the one thread the pool left it.
-    if (parallelWouldSplit(M, 1)) {
-        std::atomic<int> chunks{0};
-        parallelFor(M, 1, [&](int64_t begin, int64_t end) {
-            // A row block: with A transposed the rows of C are the columns of A, so the block
-            // starts one element in, not one leading dimension in. C's block always starts a
-            // leading dimension in. B does not depend on the row.
-            const int64_t aOffset = transA ? begin : begin * lda;
-            sgemmLibraryCall(
-                transA,
-                transB,
-                end - begin,
-                N,
-                K,
-                alpha,
-                A + aOffset,
-                lda,
-                B,
-                ldb,
-                beta,
-                C + begin * ldc,
-                ldc);
-            chunks.fetch_add(1, std::memory_order_relaxed);
-        });
-        noteGemmThreads(chunks.load(std::memory_order_relaxed));
-        return;
-    }
+    // One whole call, and the library's own pool takes the run's budget (`setGemmThreads`). The
+    // rows are not split over the tensor pool as well: with the library's pool spending the
+    // budget there is one pool and not two, and two pools at `-t 8` would be sixty-four threads
+    // over eight cores. The two-thread arrangement this replaces (rows split over the pool, one
+    // library thread per chunk) was for a library whose own pool could not be given the budget;
+    // the fallback kernel still spends the pool that way.
     noteGemmThreads(1);
     sgemmLibraryCall(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
 }
@@ -355,8 +330,8 @@ void sgemmLibrary(
 std::string_view gemmBackendName() { return builtinBackend().name; }
 
 std::string_view libraryGemmName() {
-    // `openblas@<path>` when the run opened one, the builtin kernel's name when it did not.
-    // `gemmLibraryStatus()` is the same line with the version and the digest.
+    // `openblas@bin/openblas.dll` when the run opened one, the builtin kernel's name when it did
+    // not. `gemmLibraryStatus()` is the same line with the version and the digest.
     if (blas::library().opened) {
         return blas::statusLine();
     }
@@ -366,14 +341,12 @@ std::string_view libraryGemmName() {
 std::string_view gemmLibraryStatus() { return blas::statusLine(); }
 
 void setGemmThreads(int threads) {
-    // The run's budget is the tensor pool's: `-t`, whatever it is. The library's own pool does not
-    // take a share of it: one thread per library call, so the process has one pool, not two.
-    // The parameter is the caller's budget and is deliberately not applied to the library; it
-    // stays in the signature because `setNumThreads` is the one caller and the declaration is
-    // the module's. The library's own count is 1; `gemm_threads()` reports the pool chunks that
-    // split a whole-work product, and `gemm_library_threads()` reports this one.
-    (void)threads;
-    applyLibraryThreads(1);
+    gLibraryBudget.store(std::max(threads, 1));
+    // The run's budget is `-t`. A product that is the whole work is one library call whose pool
+    // takes it; a batched product gives the tensor pool the budget and the library one thread
+    // (`OneLibraryThread`); a run with no library opened splits over the tensor pool. The two counts
+    // are never multiplied in any of the three.
+    applyLibraryThreads(std::max(threads, 1));
     noteGemmThreads(1);
 }
 
@@ -421,12 +394,15 @@ Array *matmul(
 
     const int64_t batches = static_cast<int64_t>(numelOf(plan.batchShape));
     const int64_t aSize = plan.M * plan.K, bSize = plan.K * plan.N, cSize = plan.M * plan.N;
-    // One pool: the tensor pool spends the run's budget for a batched product, and a library call
-    // is one thread whether the product is the whole work or one chunk of the batch. The library's
-    // own pool was the second one; `LibraryThreads` keeps it at one for these calls.
-    std::optional<LibraryThreads> libraryThreads;
-    if (compute == TypeCode::Float32 && library) {
-        libraryThreads.emplace();
+    // A batched product's calls run beside each other, one per batch chunk of the tensor pool, so
+    // the library keeps one thread here and the pool spends the budget. The library takes the whole
+    // budget only for a product that is the whole work (`sgemmLibrary`, one call and nothing else
+    // running): `batches x budget` threads on `budget` cores would be the second pool.
+    // (a 2-D product is one batch of one, and it is the whole work: it goes through
+    // `sgemmLibrary` below, where the library takes the budget)
+    std::optional<OneLibraryThread> oneLibraryThread;
+    if (batches > 1 && compute == TypeCode::Float32 && library) {
+        oneLibraryThread.emplace();
     }
     // Many small matrices: parallelize over the batch (inner GEMMs then run serially).
     parallelFor(batches, 1, [&](int64_t begin, int64_t end) {

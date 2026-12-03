@@ -71,11 +71,9 @@ std::string_view libraryGemmName();
 /// `builtin (openblas not opened: <every candidate, with the loader's error>)`.
 std::string_view gemmLibraryStatus();
 
-/// Sets the library GEMM's own pool to one thread: the run's budget belongs to the tensor pool,
-/// and a second pool beside it competes for the same cores (the measured curve is in `gemm.cpp`
-/// and docs/technical/25_tensor_stack_and_onnx_export.md). The argument is the run's budget, not
-/// applied to the library. A build without a library does nothing, and `libraryGemmName()` then
-/// reports the builtin kernel.
+/// Sets the run's thread budget (`-t`) on the library GEMM: the library's own pool when one was
+/// opened, because the product is then one whole call and the library spends the budget; the
+/// canonical kernel's tensor pool otherwise. The two are never multiplied -- see `sgemmLibrary`.
 void setGemmThreads(int threads);
 
 /// The thread count the GEMM path had for its most recent call: the tensor-pool chunks that split
@@ -84,9 +82,10 @@ void setGemmThreads(int threads);
 /// `gemm_threads()`.
 int gemmThreadsUsed();
 
-/// The library's own thread count for the most recent call: 1 when a library call ran (each
-/// chunk's call is one thread), 0 when the canonical kernel did. What a program sees as the
-/// tensor module's `gemm_library_threads()`.
+/// The library's own thread count for the most recent call, as the library reports it
+/// (`openblas_get_num_threads`): the run's budget for a product that is the whole work, one thread
+/// for a call inside a batched product (`OneLibraryThread`), 0 when the canonical kernel ran. What a
+/// program sees as the tensor module's `gemm_library_threads()`.
 int gemmLibraryThreadsUsed();
 
 /// Whether `sgemmLibrary` would run the library GEMM, or the canonical kernel, for a product of
