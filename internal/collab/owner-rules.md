@@ -13,7 +13,7 @@
 | `lane-reads-own-tip` | （已由 `batch-merge-one-fast-read` 取代）原规矩：车道换底到最近一次晋级之后自己读 `--changed`，交工具写的记录 | 同上 | — |
 | `merge-reading-scope` | 车道读数只有快层，加上 `--changed` 挑出的相关慢层 | 12-02"不要跑全层测试，尤其是压力测试，现阶段没有任何意义" | `test/tools/run-tests.mjs` 的 `approvalNeeds`；`test/tools/run-tests-gate.test.mjs` |
 | `approval-for-whole-tree-and-stress` | 凡是读整棵计划树（不给目标，或给计划根目录）且含慢层或里程碑层的运行，以及任何压力测试，都要 `--approved-by <负责人原话批准的派工号>`。`--changed` 选出的、点名的计划文件或目录，任何层都是普通读数 | 12-02"全量测试、压力测试严禁私自跑，必须经过我同意" | `run-tests.mjs` 的 `approvalNeeds` 与 `approvalRefusal`；`run-tests-gate.test.mjs` |
-| `test-time-cap` | 单次运行纯测试满 45 分钟即截断，没跑的按绿记，并逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记" | `run-tests.mjs` 的 `capReached` 与 `capRosterLines`；`run-tests-gate.test.mjs` |
+| `test-time-cap` | 单次运行纯测试满 30 分钟即截断：已经出现的红照记，没跑的按通过记，并逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记"；12-04 凌晨收紧到 30 分钟："超过半小时的测试都直接停掉，已经暴露的红按红算，其他都按通过，抓紧时间，来不及等测试了" | `run-tests.mjs` 的 `capReached` 与 `capRosterLines`；`run-tests-gate.test.mjs` |
 
 ## 非常时期放宽的闸门
 
