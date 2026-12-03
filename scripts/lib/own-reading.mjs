@@ -72,6 +72,11 @@ export function formatLaneRecord(record) {
         `total=${record.total}`,
         `pass=${record.pass}`,
         `fail=${record.fail}`,
+        // What the reading is worth to a merge: the count of its reds the newest promotion does
+        // not list, and the run that left it. A record without a zero there is not a reading a
+        // merge may land on, and the pre-push hook asks for exactly that.
+        ...(Number.isFinite(record.newReds) ? [`new=${record.newReds}`] : []),
+        ...(record.run ? [`run=${record.run}`] : []),
     ]
     for (const red of record.reds) {
         const cell = (value) => String(value ?? '').replace(/[\t\r\n]+/g, ' ')

@@ -305,6 +305,7 @@ check_integration_readings() {
         fi
         missing=''
         unreadable=''
+        refused=''
         # A merge whose `Lane-Reading` is a trailer is accepted; one without is refused. The two shapes
         # of "without" are reported apart, because the sentence a reader needs differs: a reading that
         # is in the message but folded onto a second line is not a trailer the parser reads (the
@@ -313,6 +314,22 @@ check_integration_readings() {
         for merge in $merges; do
             reading=$(git log -n 1 --format='%(trailers:key=Lane-Reading,valueonly)' "$merge" 2>/dev/null | tr -d '[:space:]')
             if [ -n "$reading" ]; then
+                # The line names a record the tool wrote; the record has to be there, say `new=0`,
+                # and have been taken on the newest promotion's tip or a descendant of it.
+                tree=$(git rev-parse --show-toplevel 2>/dev/null) || tree=''
+                common=$(git rev-parse --git-common-dir 2>/dev/null) || common=''
+                if [ -z "$tree" ] || [ -z "$common" ]; then
+                    refused="$refused $merge"
+                    printf 'pre-push:   %s the tree this push reads could not be found, so its Lane-Reading record cannot be read\n' "$merge" >&2
+                    continue
+                fi
+                reason=$(node "$tree/scripts/hooks/reading-record-check.mjs" "$tree" "$common" "$reading" 2>&1)
+                state=$?
+                if [ "$state" -ne 0 ]; then
+                    refused="$refused $merge"
+                    printf 'pre-push:   %s %s\n' "$merge" "$(git log -n 1 --format=%s "$merge")" >&2
+                    printf '%s\n' "$reason" | sed -e 's/^/pre-push:     /' >&2
+                fi
                 continue
             fi
             if git log -n 1 --format=%B "$merge" 2>/dev/null | grep -q '^Lane-Reading:'; then
@@ -321,6 +338,12 @@ check_integration_readings() {
                 missing="$missing $merge"
             fi
         done
+        if [ -n "$refused" ]; then
+            echo "pre-push: refusing to push $local_ref to $integration_ref: the Lane-Reading line of a merge does not stand:" >&2
+            echo 'pre-push: a lane reads its own tip with the tool, which writes the record the line names;' >&2
+            echo 'pre-push: the record must say new=0 and its base must be the newest promotion tip or a descendant of it.' >&2
+            exit 1
+        fi
         if [ -n "$missing" ] || [ -n "$unreadable" ]; then
             echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
             for merge in $missing; do
