@@ -27,6 +27,8 @@ libcamel.dll   sha256 59C242E86A73B893AD5DA1ECAFA09212673BFAB282B98773E68C3BFCBB
 **安装说明（照实写，不抹平）**：这是我在工作站上从 `550498a39c` 用 `npm run build` 出的干净 Release 装（`dirty=false`）。
 它的 `--version` 尾巴在本机读作 **`_g550498a39c`**，**不是**你给的宿主装那两枚标签（`_g4ee729ab82c6` / `_gf886ae41e65f`）——
 同一 revision 在两台机上打出的标签不同，这一点在 meta 里也写明。构建机的装是 ELF，不能在工作站计时。
+**计数与机器无关**（图与节点数是同一 `revision` 的属性），**计时必须在 Windows 工作站上取**；本页两者（计数与步时）的装都是本机自建，
+`_g` 尾巴 = `revision`。引用计数时请引 `revision`（`550498a39c`），不要引 build stamp。
 
 ## 表：三条 ×（前向图节点 / 反向图节点 / step 时间）
 
