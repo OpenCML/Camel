@@ -248,7 +248,7 @@
 
 - 编码后的 `GCGraph` 只读：任何追加运行时/静态槽、改邻接、改依赖边的路径都必须先 `GraphDraft::decode()` 到可写副本。
 - 运行期入口（FastVM/JIT/Taskflow/Macro）不再补全布局，只接受编码完成的 `GCGraph`。
-- 裁剪子图由改写遍自己负责：内联删掉 `FUNC` 路径后，用 `GraphDraft::dropUncalledGraphs(graphs)` 把已无人调用的图从依赖表与子图表里去掉（`kernel/runtime/draft.cpp#dropUncalledGraphs`），并同步更新受影响的输入/输出边。
+- 子图引用表由提交按活节点推出：依赖表来自活的 `FUNC`/`BIND` 节点所指的图（`GraphDraft::namedGraphOf`，`kernel/runtime/draft.cpp#namedGraphOf`），静态引用来自活节点读到的常量，没有活节点读的静态槽在提交时释放；改写遍删掉节点后不用另行裁剪，已无人指的图不再属于程序。
 - `GCGraph` 析构不承担"自动修复依赖关系"的职责；依赖与子图引用表的一致性必须在改写时收口。
 
 ### 7.4 RuntimeGraphDraftSession

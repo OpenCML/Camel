@@ -788,6 +788,22 @@ std::optional<MacroEvalResult> MacroEvaluator::tryExecuteIndirectCall(
     return anchorResult(value, node->dataType(), node->flags);
 }
 
+namespace {
+
+/// The graph a closure is made of, when `ref` is a BIND: the code is the graph the node names, the
+/// captured values are its context inputs. Only the code is static; the values are whatever the
+/// program computes. nullptr when `ref` is not a BIND.
+GCGraph *
+closureCodeOf(const camel::runtime::Program &program, const GCGraph *graph, gc_node_ref_t ref) {
+    const auto bound = camel::runtime::bindOf(*graph, ref);
+    if (!bound.has_value() || !camel::runtime::isValid(bound->target)) {
+        return nullptr;
+    }
+    return program.graph(bound->target);
+}
+
+} // namespace
+
 std::optional<MacroEvalResult>
 MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef, std::ostream &os) {
     const auto *node = ownerGraph ? ownerGraph->node(nodeRef) : nullptr;
@@ -798,8 +814,33 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
     if (!body || !node->isMacro()) {
         return std::nullopt;
     }
-    if (!areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->withInputsOf(nodeRef)) ||
+    // One operand may be a closure over run-time values: a macro operator reads the code of the
+    // functions it is handed and never the values a closure captures, so the code being a
+    // constant is what makes the call evaluable. The operand then stands as its code's own function
+    // value (whose closure slots are unset), and the answer is closed over the same captures
+    // again (applyMacroRewrite).
+    gc_node_ref_t closureOperand = camel::runtime::kInvalidNodeRef;
+    GCGraph *closureCode         = nullptr;
+    bool staticInputs =
+        areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->withInputsOf(nodeRef));
+    if (staticInputs &&
         !areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
+        // A norm input the constant reading cannot name may still be the code of a closure: the
+        // operator reads that code, so what the closure captured is no part of the call's value.
+        for (gc_node_ref_t in : ownerGraph->normInputsOf(nodeRef)) {
+            if (constantSlotOf(*program_, ownerGraph, in).has_value()) {
+                continue;
+            }
+            GCGraph *code = closureCodeOf(*program_.get(), ownerGraph, in);
+            if (code == nullptr || closureOperand != camel::runtime::kInvalidNodeRef) {
+                staticInputs = false;
+                break;
+            }
+            closureOperand = in;
+            closureCode    = code;
+        }
+    }
+    if (!staticInputs) {
         noteNotStatic(
             ownerGraph,
             nodeRef,
@@ -831,6 +872,18 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         for (gc_node_ref_t in : normInputs) {
             indices.push_back(dataIndexOf(ownerGraph, in));
         }
+        if (closureOperand != camel::runtime::kInvalidNodeRef) {
+            // The closure stands as its code's own function value, with the closure slots unset:
+            // the operator reads the code and never the captured values.
+            frame->set(
+                dataIndexOf(ownerGraph, closureOperand),
+                toSlot(
+                    ::Function::create(
+                        program_,
+                        closureCode->id(),
+                        closureCode->closureTupleType(),
+                        mm::autoSpace())));
+        }
         size_t normCount = indices.size();
         for (gc_node_ref_t in : withInputs) {
             indices.push_back(dataIndexOf(ownerGraph, in));
@@ -858,9 +911,48 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         }
         slot_t value = callNativeOperator(op, body->oper, withView, normView);
         framePool_.release(frame);
+        if (closureOperand != camel::runtime::kInvalidNodeRef) {
+            // The answer has to be a function over the closure's own layout, or there is nothing to
+            // close over the captures again.
+            const auto *answer = fromSlot<::Function *>(value);
+            if (answer == nullptr || answer->tuple() == nullptr ||
+                answer->tuple()->size() != ownerGraph->withInputsOf(closureOperand).size()) {
+                return std::nullopt;
+            }
+            MacroEvalResult result = anchorResult(value, node->dataType(), node->flags);
+            result.closureOperand  = closureOperand;
+            return result;
+        }
         return anchorResult(value, node->dataType(), node->flags);
     } catch (...) {
         framePool_.release(frame);
+        // A refusal of the code is the program's to meet where the value is used (the run-time
+        // transform says the same thing), so it is not a failure of the expansion here.
+        if (closureOperand != camel::runtime::kInvalidNodeRef) {
+            // Said at the info level so a call that stays a run-time call can be asked why.
+            try {
+                throw;
+            } catch (const RuntimeFault &fault) {
+                std::string args;
+                for (const std::string &arg : fault.formatArgs()) {
+                    args += (args.empty() ? "" : "; ") + arg;
+                }
+                CAMEL_LOG_INFO_S(
+                    "Macro",
+                    "'{}' over a closure stays a run-time call: {}: {}",
+                    std::string(body->uri()),
+                    getDiagInfo(fault.diag()).name,
+                    args);
+            } catch (const std::exception &e) {
+                CAMEL_LOG_INFO_S(
+                    "Macro",
+                    "'{}' over a closure stays a run-time call: {}",
+                    std::string(body->uri()),
+                    e.what());
+            } catch (...) {
+            }
+            return std::nullopt;
+        }
         throw;
     }
 }

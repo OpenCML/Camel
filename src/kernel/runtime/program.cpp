@@ -27,11 +27,13 @@
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/facts/facts.h"
+#include "camel/profile/build_mode.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <iostream>
 #include <unordered_set>
 #include <utility>
 
@@ -554,6 +556,61 @@ void GCGraphManager::collect() {
     mm::autoSpace().collectGraphSpace();
 }
 
+void GCGraphManager::reportLiveVersionHolders() const {
+    const auto marked = [](const void *object) {
+        return reinterpret_cast<const mm::ObjectHeader *>(object)[-1].marked();
+    };
+    const auto graphsOf = [](std::span<const Program *const> programs) {
+        std::unordered_set<const GCGraph *> graphs;
+        for (const Program *program : programs) {
+            if (program != nullptr) {
+                for (GCGraph *graph : program->graphs()) {
+                    graphs.insert(graph);
+                }
+            }
+        }
+        return graphs;
+    };
+    const std::vector<const Program *> current = {current_};
+    std::unordered_set<const GCGraph *> rooted;
+    const auto line = [&](const char *name, const std::vector<const Program *> &list) {
+        const auto graphs = graphsOf(list);
+        std::cerr << " " << name << "_programs=" << list.size() << " " << name
+                  << "_graphs=" << graphs.size();
+        rooted.insert(graphs.begin(), graphs.end());
+    };
+    std::cerr << "[camel] live-version-holders:";
+    line("current", current);
+    line("detached", detached_);
+    line("pinned", pinned_);
+    line("provisional", provisional_);
+    line("run", runRoots_);
+    size_t markedGraphs               = 0;
+    size_t markedProgramsOutsideRoots = 0;
+    size_t heldByHeapOnly             = 0;
+    for (const GCGraph *graph : graphs_) {
+        if (marked(graph)) {
+            ++markedGraphs;
+            if (!rooted.contains(graph)) {
+                ++heldByHeapOnly;
+            }
+        }
+    }
+    std::unordered_set<const Program *> rootedPrograms;
+    for (const auto *list : {&current, &detached_, &pinned_, &provisional_, &runRoots_}) {
+        rootedPrograms.insert(list->begin(), list->end());
+    }
+    for (const Program *program : programs_) {
+        if (marked(program) && !rootedPrograms.contains(program)) {
+            ++markedProgramsOutsideRoots;
+        }
+    }
+    std::cerr << " rooted_graphs=" << rooted.size() << " marked_graphs=" << markedGraphs
+              << " marked_graphs_outside_roots=" << heldByHeapOnly
+              << " marked_programs_outside_roots=" << markedProgramsOutsideRoots
+              << " programs=" << programs_.size() << "\n";
+}
+
 void GCGraphManager::sweepMarked() {
     const auto started = std::chrono::steady_clock::now();
     std::lock_guard lock(mutex_);
@@ -580,6 +637,9 @@ void GCGraphManager::sweepMarked() {
         if (!marked(graph)) {
             deadGraphs.push_back(graph);
         }
+    }
+    if constexpr (camel::profile::kProfile) {
+        reportLiveVersionHolders();
     }
     freeDead(deadPrograms, deadGraphs);
     mm::noteGraphSpaceCollection(

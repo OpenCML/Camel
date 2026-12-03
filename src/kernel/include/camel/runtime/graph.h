@@ -571,10 +571,13 @@ struct GCRegion {
     GraphId inlineOf       = kInvalidGraphId; // Inline: the function whose body this is
     gc_node_ref_t callSite = kInvalidNodeRef; // Inline: the call it replaced; Arm: the call of the
                                               // graph that is the arm, until it is inlined
-    // The bytes between `callSite` and the pointer after it, named so that no byte of a region
-    // is padding: a region is compared and hashed as the bytes it is (the content hash of a graph,
-    // `RewriteMemo`), and four bytes the compiler left unwritten made equal regions differ.
-    uint32_t reserved2 = 0;
+    // Inline: the name of that function as an interned symbol (`core::SymId`), taken when the body
+    // was inlined. The function may be no graph of the program afterwards (nothing calls it any
+    // more, so the reference tables do not name it), and a reader of the region -- a dump, a
+    // debugger -- still says which function the body is a copy of. It also fills the four bytes
+    // between `callSite` and the pointer after it, so that no byte of a region is padding: a region
+    // is compared and hashed as the bytes it is (the content hash of a graph, `RewriteMemo`).
+    uint32_t inlineName = 0;
     // The names and types of the form ports, in order, as the arguments of a function type (the
     // loop parts; null where the ports are unnamed).
     const ::camel::core::type::FunctionType *params = nullptr;
@@ -1588,6 +1591,10 @@ class GCGraphManager {
     void noteGrowth();
     void collectIfGrown();
     void noteSwept();
+    /// Profile builds only: who holds the graphs a sweep leaves alive. Counted per root list the
+    /// manager keeps (the current program, the detached, pinned, provisional and run roots) and for
+    /// what no list reaches, which only the heap holds (a function value, a fact).
+    void reportLiveVersionHolders() const;
 };
 
 /// A Program a holder in C++ keeps, and the root that keeping it takes.

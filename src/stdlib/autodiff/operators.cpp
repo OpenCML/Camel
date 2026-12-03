@@ -261,7 +261,7 @@ void registerOperatorMetadata() {
          {"autodiff:grad", "autodiff:grad_aux", "autodiff:with_grad", "autodiff:with_grad_aux"}) {
         camel::core::OperatorTable::instance().set(
             name,
-            {.pure = true, .readsGraphs = true, .macro = true});
+            {.pure = true, .readsGraphs = true, .macro = true, .operandAsCompiled = true});
     }
     // `stop_gradient` used to be declared in `stdlib/autodiff.cml` with its kernel and its rule
     // here, which made deleting this engine delete a name a program can call. All three are the

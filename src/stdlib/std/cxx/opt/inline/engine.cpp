@@ -443,6 +443,11 @@ MacroOperandGraphs collectMacroOperandGraphs(
             if (!node || node->kind != GCNodeKind::Oper || !node->isMacro()) {
                 continue;
             }
+            const auto *operBody = graph->nodeBodyAs<camel::runtime::GCOperBody>(it.ref());
+            if (operBody == nullptr ||
+                !camel::core::OperatorTable::instance().keepsOperandAsCompiled(operBody->oper)) {
+                continue;
+            }
             result.present = true;
             for (auto inputs : {graph->normInputsOf(it.ref()), graph->withInputsOf(it.ref())}) {
                 for (gc_node_ref_t input : inputs) {
@@ -954,7 +959,10 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
         if (config.enableInlining) {
             if (closureChanged) {
                 for (auto *runtimeGraph : closure) {
-                    if (!runtimeGraph) {
+                    // A graph this session has a draft of is read through the draft: the closure
+                    // follows the draft's live nodes, and the published graph still holds the calls
+                    // the draft has since erased.
+                    if (!runtimeGraph || session.hasDraft(runtimeGraph)) {
                         continue;
                     }
                     for (auto it = runtimeGraph->nodes().begin(); it != runtimeGraph->nodes().end();

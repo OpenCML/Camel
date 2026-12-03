@@ -16,12 +16,15 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
-#include "camel/runtime/facts.h"
+#include "camel/runtime/graph.h"
 #include "camel/utils/type.h"
 
 #include <iostream>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 namespace camel::transforms {
 
@@ -426,58 +429,59 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
     return namedShape();
 }
 
-/// The member `transpose(f)` built for one graph version, and the program it is a graph of.
+/// The member `transpose(f)` built for one graph version.
 ///
 /// `transpose` answers a graph built by reading another one (`buildTransposeGraph`), and what the
 /// walk reads is that graph and every graph it refers to -- never the value of any call. Two calls
 /// that hand it the same graph version therefore ask for the same member, and building it again is
 /// work with no answer to show for it. The cut is already made once, where `vjp(f)` and `grad(f)`
-/// are evaluated (`lib/vjp/vjp.cml#vjp`); this is the other half of
-/// that step: `lin` is a new value on every call of a reading and always one of the same graph, so
-/// the walk runs once for that graph and the calls after it name the member the walk built:
-/// the transposition is a cost of the transform, not of every call.
+/// are evaluated (`lib/vjp/vjp.cml#vjp`); this is the other half of that step: `lin` is a new value
+/// on every call of a reading and always one of the same graph, so the walk runs once for that
+/// graph and the calls after it name the member the walk built.
 ///
 /// What a call still does per call is what only it can do: `Function::create` over the member's
-/// graph, closed over the residuals *this* call's `lin` carries. The residuals are values, they are
-/// read off the body (`residualsOf`) rather than stated in a type, so they cannot be a parameter of
-/// the member and cannot be known before the forward half has run.
+/// graph, closed over the residuals *this* call's `lin` carries.
 ///
-/// Kept as a fact of the source graph (`camel/runtime/facts.h`), stamped by `closureRevision` --
-/// the number that changes when the graph or anything below it does -- so a rewritten graph reads
-/// as absent and is built again, rather than answered with a member of the version before it.
-/// `program` is held because the member is a graph of a program of its own
-/// (`buildTransposeGraph` reserves one), and the fact outlives the call that made it.
-struct TransposeMember {
-    camel::runtime::ProgramHold program;
-    camel::runtime::GraphId graph = camel::runtime::kInvalidGraphId;
-    /// What the walk printed when it built the member: the reading describes *this* member, and a
-    /// caller that asked about the same version is handed it again rather than a second walk's
-    /// reading of a member that would have been built beside it.
-    std::string reading;
+/// The table holds the member's graph by address and does not keep it alive: a member that no value
+/// reaches is garbage like any graph, and a table that rooted it would keep every transpose a run
+/// ever made (a program that takes a gradient in each of its rounds held every round's graphs, and
+/// each sweep walked them all). A graph the manager frees is told to the table
+/// (`FreedGraphWatch`), which drops the entries that named it as the source or as the member.
+struct TransposeMemo {
+    struct Entry {
+        const camel::runtime::GCGraph *member = nullptr;
+        camel::runtime::GraphId id            = camel::runtime::kInvalidGraphId;
+        /// What the walk printed when it built the member: the reading describes *this* member,
+        /// and a caller that asked about the same version is handed it again.
+        std::string reading;
+    };
+    std::mutex mutex;
+    std::unique_ptr<camel::runtime::FreedGraphWatch> watch;
+    std::unordered_map<const camel::runtime::GCGraph *, Entry> bySource;
 
-    /// What "the same member" means for a reader of the store: the graph, the program it is a graph
-    /// of, and the reading. `registerKind` requires the comparison to exist; no kind without a
-    /// `compute` has one called (`verify` answers nothing for it), so this is written for the
-    /// shapes the store would ask about and not as a rule about members.
-    bool operator==(const TransposeMember &other) const {
-        return graph == other.graph && program.get() == other.program.get() &&
-               reading == other.reading;
+    /// Forgets what the manager has freed since the last look. Under `mutex`.
+    void dropFreed() {
+        if (!watch->pending()) {
+            return;
+        }
+        for (const camel::runtime::GCGraph *freed : watch->take()) {
+            bySource.erase(freed);
+            std::erase_if(bySource, [&](const auto &entry) {
+                return entry.second.member == freed;
+            });
+        }
+        watch->settled();
     }
 };
 
-/// The kind the members are kept under. Registered on first use, once per process.
-camel::runtime::fact::KindId transposeMemberKind() {
-    static const auto kind = camel::runtime::fact::registerKind<TransposeMember>(
-        {.key               = "transforms.transpose_member",
-         .owner             = "transforms",
-         .cls               = camel::runtime::fact::FactClass::Derived,
-         .scope             = camel::runtime::fact::Scope::Graph,
-         .readsDeclarations = true,
-         .print             = [](const TransposeMember &member) {
-             return std::string("the transposed member, graph=") +
-                    camel::runtime::toText(member.graph);
-         }});
-    return kind;
+TransposeMemo &transposeMemoOf(Context &ctx) {
+    std::shared_ptr<void> &slot = ctx.libraryState("transforms.transpose_members");
+    if (!slot) {
+        auto memo   = std::make_shared<TransposeMemo>();
+        memo->watch = ctx.watchFreedGraphs();
+        slot        = std::move(memo);
+    }
+    return *static_cast<TransposeMemo *>(slot.get());
 }
 
 /// The function value of the member `graph` of `program`, closed over `source`'s closure -- the
@@ -503,19 +507,19 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "transforms: transpose needs a function value");
     }
-    // The member this graph version's walk already built, when it has run. Asked before the walk,
-    // because the answer to "what is the transpose of this graph" is a function of the graph: the
-    // reading is written again rather than re-derived -- it is what the walk said about *this*
-    // member, and this is that member.
-    const camel::runtime::fact::KindId kind = transposeMemberKind();
-    const camel::runtime::fact::Anchor anchor{function->program(), function->graph()};
-    camel::runtime::fact::FactStore &facts = ctx.facts();
-    if (const std::shared_ptr<const TransposeMember> known =
-            facts.get<TransposeMember>(kind, anchor)) {
-        readings() << known->reading;
-        // The two arity refusals below are not repeated: they are questions about the member the
-        // walk built, and the member stored under this anchor is the one they were asked of.
-        return transposeMemberValue(function, known->program.get(), known->graph);
+    // The member this graph version's walk already built, when it has run and is still alive.
+    TransposeMemo &memo = transposeMemoOf(ctx);
+    {
+        std::lock_guard lock(memo.mutex);
+        memo.dropFreed();
+        if (const auto known = memo.bySource.find(function->graph());
+            known != memo.bySource.end()) {
+            if (const camel::runtime::Program *program =
+                    ctx.programOfRuntimeGraph(*known->second.member)) {
+                readings() << known->second.reading;
+                return transposeMemberValue(function, program, known->second.id);
+            }
+        }
     }
     // The reading log is what a reader greps and what the plan's cases assert, so it is captured
     // and then forwarded: a tee, not a replacement. *Why* the build refused is not read back out of
@@ -690,13 +694,13 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
         }
     }
     const slot_t value = transposeMemberValue(function, built.program, built.graph->id());
-    // The member is now this graph version's answer, so the call sites after this one name it
-    // instead of walking the body again. Written after the value is made: `built.program` is moved
-    // into the fact, and the fact is what keeps the member's program alive from here on.
-    facts.put<TransposeMember>(
-        kind, anchor,
-        TransposeMember{
-            std::move(built.program), built.graph->id(), walked + op.str()});
+    // The member is now this graph version's answer, so the calls after this one name it instead
+    // of walking the body again, for as long as a value reaches the member.
+    {
+        std::lock_guard lock(memo.mutex);
+        memo.bySource[function->graph()] =
+            TransposeMemo::Entry{built.graph, built.graph->id(), walked + op.str()};
+    }
     return value;
 }
 

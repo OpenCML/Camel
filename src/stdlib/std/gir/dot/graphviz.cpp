@@ -3,8 +3,9 @@
 
 #include "graphviz.h"
 #include "camel/core/node_attrs.h"
-#include "camel/core/tags.h"
 #include "camel/core/operator_semantics.h"
+#include "camel/core/symbol.h"
+#include "camel/core/tags.h"
 #include "camel/passes/trans/gir_metadata.h"
 
 #include "camel/core/rtdata/base.h"
@@ -440,7 +441,9 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 break;
             case camel::runtime::GCRegionKind::Inline: {
                 const auto *source = program_->graph(region.inlineOf);
-                title              = "inlined " + (source ? source->name() : string("?"));
+                title = "inlined " + (region.inlineName != 0
+                                          ? string(camel::core::symbolText(region.inlineName))
+                                          : (source ? source->name() : string("?")));
                 break;
             }
             case camel::runtime::GCRegionKind::Block:

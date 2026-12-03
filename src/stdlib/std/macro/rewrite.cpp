@@ -11,8 +11,11 @@
 
 #include "runtime.h"
 
+#include "camel/core/rtdata/func.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 
+#include <span>
 #include <vector>
 
 namespace camel::execute::macro_runtime {
@@ -81,8 +84,33 @@ bool applyMacroRewrite(
         return false;
     }
 
-    const gc_node_ref_t valueNodeId =
-        draft.materializeStaticValue(result.value(), result.type, result.runtimeFlags);
+    gc_node_ref_t valueNodeId = camel::runtime::kInvalidNodeRef;
+    if (result.closureOperand != camel::runtime::kInvalidNodeRef) {
+        // The answer is the code of a closure whose captures are values of the program: the same
+        // captures, closed over the answer's code.
+        const gc_node_ref_t operand = draft.draftIdOfSourceRef(result.closureOperand);
+        if (operand == camel::runtime::kInvalidNodeRef || !draft.alive(operand)) {
+            return false;
+        }
+        const auto bound = camel::runtime::bindOf(draft, operand);
+        auto *answer     = camel::core::rtdata::fromSlot<::Function *>(result.value());
+        if (!bound.has_value() || answer == nullptr || answer->graph() == nullptr) {
+            return false;
+        }
+        // The answer is a graph of a program of its own (the transform reserves one), and the
+        // graphs it calls live there too: the session takes all of them in, so the bind names a
+        // graph the commit encodes with everything it reaches.
+        if (answer->program() != nullptr) {
+            session.adoptProgram(*answer->program());
+        }
+        session.adoptGraph(answer->graph());
+        valueNodeId = draft.addBindNode(answer->graph()->id(), result.type, bound->captures);
+        draft.addDependency(answer->graph()->id());
+        draft.setNodeRegion(valueNodeId, draft.nodeRegion(draftNodeId));
+    } else {
+        valueNodeId =
+            draft.materializeStaticValue(result.value(), result.type, result.runtimeFlags);
+    }
     const gc_node_ref_t replacementNodeId =
         bridgeMacroRewriteControl(transaction, draftNodeId, valueNodeId);
 

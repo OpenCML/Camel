@@ -79,7 +79,9 @@ name = "permissions.strict_algebra"
 desc = "The strict policy allows no permission, so it must not turn `x*0.1 + x*0.1` into `x*0.2`: that reassociation changes the rounding path and needs `reassociate`. It may still use exact transformations -- common-subexpression merging, and the exact doubling `x + x => x*2.0` that needs no permission (7.4, stdlib/rules.cml) -- so the strict functions may keep the sum or carry the doubled product. `tightPair` has two different coefficients, where no exact transformation exists: the reassociating combine does not fire there, while the default policy folds the same expression into `x*0.4`."
 kind = "behavior"
 case = "../../../cases/compile/tags/strict_algebra.cml"
-args = ["${case}", "std::opt", "std::gir", "std::nop"]
+# The stages without the inliner: every function of the case is called with constants and
+# `std::opt` inlines each into `main`, where they are no graphs to read the algebra of.
+args = ["${case}", "std::cxx::fold", "std::cxx::cse", "std::cxx::algebra", "std::cxx::dce", "std::gir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {

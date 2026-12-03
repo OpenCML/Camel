@@ -2528,24 +2528,6 @@ void GraphDraft::replaceAllValueUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
     replaceAllWithUses(oldId, newId);
 }
 
-void GraphDraft::dropUncalledGraphs(std::span<const GraphId> graphs) {
-    ++mutations_;
-    std::vector<GraphId> called;
-    for (gc_node_ref_t id = 0; id < nodesById_.size(); ++id) {
-        const DraftNodeHeader *h = header(id);
-        if (h && (h->kind == GCNodeKind::Func || h->kind == GCNodeKind::Bind)) {
-            called.push_back(calleeIdOf(id));
-        }
-    }
-    const auto gone = [&](GraphId graph) {
-        return std::ranges::find(graphs, graph) != graphs.end() &&
-               std::ranges::find(called, graph) == called.end();
-    };
-    std::erase_if(dependencies_, gone);
-    std::erase_if(subGraphs_, gone);
-    touchRefs();
-}
-
 size_t GraphDraft::eraseOrphanedChainGates() {
     size_t removed = 0;
     for (gc_node_ref_t id = 0; id < nodeSlotCount(); ++id) {
@@ -2945,6 +2927,15 @@ GraphId GraphDraft::calleeIdOf(gc_node_ref_t id) const {
             "holds is not a graph index",
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
+    return payloadGraphAt(DraftNodeView::payloadAs<GCFuncRef>(draftNode)->ref);
+}
+
+GraphId GraphDraft::namedGraphOf(gc_node_ref_t id) const {
+    const DraftNode *draftNode = node(id);
+    if (draftNode == nullptr || (draftNode->header.kind != GCNodeKind::Func &&
+                                 draftNode->header.kind != GCNodeKind::Bind)) {
+        return kInvalidGraphId;
+    }
     return payloadGraphAt(DraftNodeView::payloadAs<GCFuncRef>(draftNode)->ref);
 }
 

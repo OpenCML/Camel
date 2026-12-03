@@ -8,7 +8,8 @@
  * rewrite's business, not the type swap's (camel/runtime/retype.h). So the four back ends have to
  * print the same bytes here, and exactly the bytes the program prints without the pass, while the
  * rebuilt graphs -- the static `float` constants, the `*` of `twice`, the call and its signature --
- * all run.
+ * all run. `c` is read (by a comparison that holds whatever the bits are), because a call whose
+ * result nothing reads is no node of the program and `twice` would be no graph of it.
  */
 
 func twice(x: float) => float {
@@ -19,4 +20,5 @@ func main() sync {
     let a: float = 1.5
     let c = twice(a)
     println('retype kept the graph; printed value=', 1 + 1)
+    println(c == c)
 }

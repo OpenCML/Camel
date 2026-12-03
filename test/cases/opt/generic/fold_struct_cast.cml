@@ -3,7 +3,8 @@
  * CAST is left. `mk` returns an anonymous struct value in a position declared `P`; the value
  * is computed (a call and a literal), so the front end converts it at the return instead of
  * building it in the declared type. Once `three` is inlined and the struct is folded, the
- * conversion re-types a constant and moves nothing.
+ * conversion re-types a constant and moves nothing. `main` prints the struct itself, so the folded
+ * constant (of type P) is still a node of the program after `mk` is inlined into it.
  */
 
 type P = { a: int, b: float }
@@ -18,6 +19,7 @@ func mk() => P {
 
 func main() sync {
     let p = mk()
+    println(p)
     println(p.a)
     println(p.b)
 }

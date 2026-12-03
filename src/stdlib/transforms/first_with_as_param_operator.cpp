@@ -390,7 +390,7 @@ void registerFirstWithAsParamOperatorMetadata() {
     // operator_table.h).
     camel::core::OperatorTable::instance().set(
         "transforms:first_with_as_param",
-        {.pure = true, .readsGraphs = true, .foldable = false});
+        {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
     // How a call is written: one function and no `with` parameters of its own.
     camel::core::OperatorTable::instance().declareCallForm(
         "transforms:first_with_as_param",

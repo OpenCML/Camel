@@ -412,18 +412,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-const start = out.indexOf('label="grad(h)";')
-assert(start >= 0, `no grad(h) graph in: ${out}`)
-// The graph's own nodes are indented one level below its label; nested clusters are deeper.
-const body = out.slice(start).split('\n').slice(1)
-const own = []
-for (const line of body) {
-  if (/^ {8}\}/.test(line)) break
-  if (/^ {12}[NO][0-9A-F]+ \[/.test(line)) own.push(line)
-}
-assert(own.length > 0, `empty grad(h) graph`)
+// The derivative of `h` is collapsed into the code that uses it, and nothing calls `grad(h)` any
+// more, so it is no graph of the program: what is read is the whole program, which holds no call,
+// closure or tuple, and no graph but the root.
+const nodes = out.split('\n').filter(l => /^ *[NO][0-9A-F]+ \[/.test(l))
+assert(nodes.length > 0, `empty program: ${out}`)
+assert(!out.includes('label="grad(h)";'), `grad(h) is still a graph of the program: ${out}`)
 for (const kind of ['CALL', 'FUNC', 'FILL', 'ACCS']) {
-  assert(!own.some(l => l.includes(`type="${kind}"`)), `grad(h) still has ${kind}: ${own.join('\n')}`)
+  assert(!nodes.some(l => l.includes(`type="${kind}"`)), `the program still has ${kind}: ${nodes.join('\n')}`)
 }
 }
 """
