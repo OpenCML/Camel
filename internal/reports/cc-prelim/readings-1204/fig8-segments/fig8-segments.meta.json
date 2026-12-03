@@ -1,8 +1,8 @@
 {
   "citation_notes": [
     {
-      "quotes": ["**结论只落在 `train` 段**：C1 比 C0 少 **10.855 ms（10.4%）**、Rjit 少 **12.000 ms（11.5%）**；`read`/`scalar`/`inference` 三段差 2–16 µs，是抖动"],
-      "source": "来自定版页收窄前 §2.6",
+      "quotes": ["**写进论文的那句**：在定版装上，分段 `time::timed` 的三档（C0/C1/Rjit）在 `train` 段分不开"],
+      "source": "本页 §结论（定版页收窄前 §2.6 的口径句已按本页重测结果更新：原句引的是修前单次样本的 10.4%/11.5%，重复后不成立）",
       "note": "the page's opening rule -- compare span to span, not whole-process wall clock -- is this caveat in the page's own words"
     },
     {
@@ -16,35 +16,36 @@
       "note": "why C3' is an eval-stage variant and not a pipeline of its own"
     }
   ],
-  "reading": "figure 8, per-segment spans",
-  "question": "Where in the training program does each pipeline differ: read, scalar, train, inference, or nowhere?",
-  "criterion_not": "跨流水线比较只比分段跨度、不比整进程墙钟——整进程墙钟含编译/加载/首次分配，分段跨度是 `time::timed` 圈住的段。",
+  "reading": "fig 8, read by segment: the four-section training program run once per pipeline in one window, each `time::timed` span taken on its own",
+  "question": "where does the difference between the pipelines land, when the whole-process wall clock is not the thing compared",
+  "criterion_not": "跨流水线比较只比分段跨度、不比整进程墙钟——整进程墙钟含编译/加载/首次分配，分段跨度是 `time::timed` 圈住的段",
   "reading_tree": {
-    "branch": "docsgen/rq2-1-fig8-segments",
-    "based_on": "a5207ab34a70909ad1e01d172790140779641121",
-    "path": "internal/reports/cc-prelim/readings-1204/fig8-segments/"
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "state": "detached HEAD, clean: `git status --porcelain -uall` printed 0 lines before and after both builds",
+    "what_it_carries_that_matters_here": "the transpose fix (`65c57258a1` and its parent `8ddc6b285e`, merged by `b97cabbe79`): `src/stdlib/autodiff/pullback.cpp` +31 and `src/stdlib/transforms/transpose/walk.cpp` +12 against the install the earlier reading round used",
+    "where_the_fix_lands": "the stdlib module objects, not the core library: the build compiles `src/stdlib/transforms/CMakeFiles/transforms_cmo_objects.dir/.../transpose/walk.cpp.o` and `src/stdlib/autodiff/CMakeFiles/autodiff_cmo_objects.dir/.../pullback.cpp.o` into `stdlib/transforms.cmo` and `stdlib/autodiff.cmo`. `libs/libcamel.so` is byte-identical to the earlier install's (`288a0ef3…`) because it does not contain those two translation units; a swap test (each install with the other's two `.cmo` files) moves the diagnostic both ways, so the fix is in the module objects and the unchanged core library is correct, not a stale artifact"
   },
   "program": {
+    "path_in_tree": "benchmarks/rq2/four_stage.cml",
+    "sha256_as_run": "fbaa3ce62577b6f41a48424ac2a57a074388d59a8e7438989d8fa69b90e7af51",
     "path_on_host": "/tmp/rq2-c2.cml",
-    "sha256": "fbaa3ce62577b6f41a48424ac2a57a074388d59a8e7438989d8fa69b90e7af51",
-    "bytes": 12858,
-    "origin": "the RQ2-1 four-stage program (`benchmarks/rq2/four_stage.cml` as the ablation tree carries it, blob 210cd0ff34a9e8ccd23649db968966006644764c) with the one `#gpu` line written above `func logits`",
-    "sections": ["read", "scalar", "train", "eval"],
-    "timed_spans": {
-      "read": "read_ns: the six load_npy calls of the read section",
-      "scalar": "scalar_ns: the standardization, without its load and its write",
-      "train": "train_ns: the first loss, the training loop and the last loss",
-      "inference": "inference_ns: the forward pass and the loss over the trained parameters"
+    "sections": "read, scalar, train, eval; `CAMEL_RQ2_STAGE` picks one per run",
+    "why_one_section_per_run": "each section writes what the next one reads (`x_std.npy`, the trained parameters), so a section cannot be read on its own without the sections before it having run in the same directory",
+    "spans": {
+      "read": "the six `load_npy` calls of the read section",
+      "scalar": "the standardization of the read section's matrix, without its load and its write",
+      "train": "the first loss, the training loop and the last loss, without loads and the write",
+      "inference": "the forward pass and the loss over the trained parameters, without loads and the write"
     },
-    "untimed": "the eight loads and the writes are outside every span but `read`, which is the reading of the files itself",
+    "untimed": "the loads and the writes are outside every span but `read`, which is the reading of the files itself",
     "train_ms": "the program also prints train_ms, the same time::timed interval in milliseconds; it is a cross-check of train_ns, not a second reading"
   },
   "program_c3prime": {
     "path_in_tree": "benchmarks/rq2/c3p_onnx_eval.cml",
     "sha256_in_tree": "34f2d7138ce6fc1dee5bc461084507544d837089335d52cec21f971b65067859",
-    "sha256_as_run": "992e1e79f52b39208295152ff3b5d91ebfa442f6b5e76bc319148217171236c3",
-    "line_endings": "the tree stores the file with LF (`sha256_in_tree`, 11994 bytes); the run of record used the CRLF copy the page's table came from (`sha256_as_run`, 14313 bytes), which is the same text with a longer header. The tree's file was then run on the host twice (once as 64bff0bc, once as 34f2d713 after its header was cut down to the project's comment rules) and both printed the same loss and the same logits, so the differences are line endings and header prose, not a different program.",
-    "path_on_host": "/tmp/rq2-c3p.cml (the run of record), /tmp/rq2-c3p-lf.cml and /tmp/rq2-c3p-final.cml (the in-tree file, run to verify it)",
+    "sha256_as_run": "34f2d7138ce6fc1dee5bc461084507544d837089335d52cec21f971b65067859",
+    "line_endings": "this page's run used the tree's file itself (LF, 11994 bytes), so `sha256_as_run` and `sha256_in_tree` are the same value. The earlier reading round ran a CRLF copy (`992e1e79…`) of the same program; that copy's numbers are in `before_fix`.",
+    "path_on_host": "/tmp/rq2-c3p-final.cml",
     "diff_from_program": "59 insertions, 57 deletions, and most of that is the file's own header in place of the base program's: the import line gains `model, run` and `section_eval` is replaced, while the `read`, `scalar`, `train` and `main` functions are the base program's text unchanged",
     "what_it_changes": "`section_eval` builds `model(forward, xs)`, times that build, runs the session twice and takes the second (warm) run as the `inference` span; the first run's span and the build's span are printed on a line of their own. The loss beside the logits is the direct call's, so the numeric cells stay comparable.",
     "why_a_program_variant": "`onnx::run` is an operator, not a pipeline pass: `src/stdlib/onnx/module.cpp:704` registers `{\"run\", &runKernel}` in the operator table, and the module registers one pass only (`onnx::export_model`, `src/stdlib/onnx/passes/export.cpp:56`). A pipeline word `onnx::run` is refused: `error[RuntimeDiag::InvalidPassParameter]: Invalid pass specification 'onnx::run': 'onnx::run' is not one non-generic function.` So the ONNX column is an eval-section variant of the same program, run on C1's pipeline.",
@@ -52,76 +53,134 @@
   },
   "installs": {
     "profile": {
-      "path": "/home/zjwei/camel-work/edges-s3s7/out/install-Profile-5504",
-      "version": "Camel v0.2.50 (Build f886ae41e65f_archive/bare_integration_20261128_7751_g550498a39c)",
+      "path": "/home/zjwei/camel-work/f0800/out/install-Profile-f555a",
+      "version": "Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)",
       "config": "RelWithDebInfo",
       "dirty": false,
-      "builtAt": "2026-12-03T22:06:29.599Z",
-      "bin_camel_sha256": "cc3e22f1fd960be80c49f96fd2c786ad6de6d7688162755861f1e4f7ecb0d8c4",
+      "dirtyCount": 0,
+      "builtAt": "2026-12-03T23:29:49.518Z",
+      "bin_camel_sha256": "e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458",
       "libcamel_so_sha256": "cfe01d43dcda6805a424de103d4ae2e370271816b4670bf36fcfec66a801b36f",
       "role": "every span in the table is taken on this install"
     },
     "release": {
-      "path": "/home/zjwei/camel-work/edges-s3s7/out/install-Release-5504",
-      "version": "Camel v0.2.50 (Build 4ee729ab82c6_archive/bare_integration_20261128_7751_g550498a39c)",
+      "path": "/home/zjwei/camel-work/f0800/out/install-Release-f555a",
+      "version": "Camel v0.2.50 (Build 257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1)",
       "config": "Release",
       "dirty": false,
-      "builtAt": "2026-12-03T22:04:02.881Z",
-      "bin_camel_sha256": "99bfc0c2cd9aedf433145ffdae2f280dedd751fa8e9af5ab82d387818a11c785",
+      "dirtyCount": 0,
+      "builtAt": "2026-12-03T23:30:33.386Z",
+      "bin_camel_sha256": "fce4ff099816fe485a25203b44dfdf15df4d284ffbf3ce478dc377c49dc4677e",
       "libcamel_so_sha256": "288a0ef31ea0e28d28a004718707898d95d5a39a3e755e64f53481fc505e663b",
-      "role": "numeric cross-check only: loss_first, loss_last and the logits agree digit for digit with the profile install, so the program each span was taken from is the same program the other pages read"
+      "role": "numeric cross-check only: loss_first, loss_last and the logits agree digit for digit with the profile install; its spans are not the readings in the table and are not compared with them"
+    },
+    "build_conditions": {
+      "host_load_during_build": "62 to 82 on a 32-core host (other lanes were building and running at the time)",
+      "consequence": "构建期宿主 load 62–82，两次构建的时长不可比；读数本身不受影响，但若有人拿这两次构建的编译时间说事，要算上这一条",
+      "stale_lock": "the first profile build was refused with exit 4 (`state=build-not-made`) because the previous run's checkout lock was still recorded with its process gone; `internal/tools/camel-remote.ps1 -Cancel -CancelCheckout f0800` cleared the stale record as its own message instructs, and the rebuild succeeded. No lock was bypassed by hand."
     }
+  },
+  "before_fix": {
+    "what_this_is": "the same reading taken on the install of the tree before the transpose fix, kept as the contrast the paper's 'silent vs named' example needs. Nothing here is mixed into the table.",
+    "revision": "550498a39c",
+    "install": {
+      "profile_path": "/home/zjwei/camel-work/edges-s3s7/out/install-Profile-5504",
+      "profile_version": "Camel v0.2.50 (Build f886ae41e65f_archive/bare_integration_20261128_7751_g550498a39c)",
+      "release_path": "/home/zjwei/camel-work/edges-s3s7/out/install-Release-5504",
+      "release_version": "Camel v0.2.50 (Build 4ee729ab82c6_archive/bare_integration_20261128_7751_g550498a39c)"
+    },
+    "readings_ns": {
+      "C0": {"read": 114258, "scalar": 75745, "train": 103938587, "inference": 263504, "train_ms": 103.938587},
+      "C1": {"read": 112334, "scalar": 62820, "train": 93083532, "inference": 247323, "train_ms": 93.083532},
+      "Rjit": {"read": 121613, "scalar": 70806, "train": 91940426, "inference": 274255, "train_ms": 91.940426},
+      "C3prime": {"read": 124809, "scalar": 58853, "train": 97016686, "inference": 13741150, "train_ms": 97.016686, "onnx_build_ns": 55024074, "onnx_first_ns": 48272717}
+    },
+    "table_file": "fig8-segments-before-fix.csv",
+    "diagnostics_before_fix": {
+      "C2_and_C3": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter.",
+      "note": "same two pipelines, same section, same exit code 1: the missing segment was reported as a shape check instead of naming the step that has no transpose"
+    },
+    "conclusion_before_fix": "that round read the difference as landing only in `train`: C1 -10.855 ms (-10.4%) and Rjit -12.000 ms (-11.5%) against C0",
+    "why_it_does_not_carry_over": "on the fixed install the same comparison does not reproduce: the medians of five `train` runs sit within 2.3% of each other and every pair of ranges overlaps. Both are single-window readings; the before-fix one was one run per cell, so its 10% was never more than one sample either."
   },
   "host": {
     "hostname": "tangshan88",
     "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
     "cpu": "AMD EPYC 7343, 32 cores",
     "gpu": "8 x RTX 3090, driver 13000, nvrtc 12.3",
-    "why": "the same machine and the same shared device the other readings of this round used"
+    "why": "the same machine the other readings of this round used"
   },
   "environment": {
-    "CAMEL_HOME": "the install named in `installs`",
-    "CAMEL_RQ2_DATA": "/tmp/rq2data (the seven `.npy` and `manifest.json` the read section loads; the checkout's `benchmarks/artifacts/rq2` is not in the tree)",
-    "CAMEL_RQ2_OUT": "/tmp/fig8/<pipeline>",
-    "CAMEL_RQ2_STEPS": "200 (set)",
-    "CAMEL_RQ2_CALLS": "1 (set)",
-    "CAMEL_RQ2_LR": "0.05 (set:false, the program's default)",
-    "CAMEL_RQ2_STAGE": "read, scalar, train, eval (one per process)",
-    "CAMEL_RQ2_EXPORT": "unset (no row here exports)",
-    "devices": "no --devices flag; the pipelines that do not call tiles::compile run entirely on the cpu frames"
+    "CAMEL_HOME": "the install named above",
+    "CAMEL_RQ2_DATA": "/tmp/rq2data",
+    "CAMEL_RQ2_OUT": "/tmp/fig8b/<pipeline>",
+    "CAMEL_RQ2_STEPS": "200",
+    "CAMEL_RQ2_CALLS": "1",
+    "CAMEL_RQ2_LR": "not set: the program's default 0.05",
+    "CAMEL_RQ2_EXPORT": "not set: no row of this table exports",
+    "window_load": "22 at the start of the window and 15 at its end (the builds had just finished); not a quiet-host window"
   },
   "commands": {
-    "C0": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c2.cml std::macro std::profile json=/tmp/fig8/C0.json std::fvm",
-    "C1": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c2.cml std::macro jit::compile std::profile json=/tmp/fig8/C1.json std::fvm",
-    "Rjit": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c2.cml std::macro std::profile json=/tmp/fig8/Rjit.json std::jit",
-    "C3prime": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c3p.cml std::macro jit::compile std::profile json=/tmp/fig8/C3p.json std::fvm",
-    "note": "`<section>` is read, scalar, train, eval in that order in one directory, because `train` and `eval` load the `x_std.npy` the `scalar` run writes"
+    "one_section": "CAMEL_HOME=<install> CAMEL_RQ2_DATA=/tmp/rq2data CAMEL_RQ2_OUT=/tmp/fig8b/<pipeline> CAMEL_RQ2_STEPS=200 CAMEL_RQ2_CALLS=1 CAMEL_RQ2_STAGE=<read|scalar|train|eval> <install>/bin/camel <program> <passes>",
+    "order": "read, then scalar, then train, then eval, in the same directory",
+    "pipelines": {
+      "C0": "/tmp/rq2-c2.cml std::macro std::fvm",
+      "C1": "/tmp/rq2-c2.cml std::macro jit::compile std::fvm",
+      "Rjit": "/tmp/rq2-c2.cml std::macro std::jit",
+      "C3prime": "/tmp/rq2-c3p-final.cml std::macro jit::compile std::fvm",
+      "C2": "/tmp/rq2-c2.cml std::macro tiles::compile std::fvm",
+      "C3": "/tmp/rq2-c2.cml std::macro jit::compile tiles::compile std::fvm"
+    },
+    "builds": "internal/tools/camel-remote.ps1 -Path <worktree> -Build release|profile, from the workstation to the host"
   },
   "readings_ns": {
-    "C0": {"read": 114258, "scalar": 75745, "train": 103938587, "inference": 263504},
-    "C1": {"read": 112334, "scalar": 62820, "train": 93083532, "inference": 247323},
-    "Rjit": {"read": 121613, "scalar": 70806, "train": 91940426, "inference": 274255},
-    "C3prime": {"read": 124809, "scalar": 58853, "train": 97016686, "inference": 13741150, "onnx_build": 55024074, "onnx_first": 48272717, "onnx_warm": 13741150}
+    "C0": {"read": 90493, "scalar": 74192, "train": 81382398, "inference": 249027, "train_ms": 81.382398},
+    "C1": {"read": 111103, "scalar": 83230, "train": 97531456, "inference": 228588, "train_ms": 97.531456},
+    "Rjit": {"read": 133927, "scalar": 60747, "train": 84617731, "inference": 240390, "train_ms": 84.617731},
+    "C3prime": {"read": 143394, "scalar": 74412, "train": 88713780, "inference": 29727927, "train_ms": 88.71378, "onnx_build_ns": 61442856, "onnx_first_ns": 43795571, "onnx_warm_ns": 29727927}
+  },
+  "train_repetitions": {
+    "file": "fig8-train-reps.csv",
+    "C0": {"runs": [84076405, 82551345, 86132780, 84621578, 87133145], "median": 84621578, "range": "82.551345 to 87.133145 ms", "spread": "5.5%"},
+    "C1": {"runs": [84394324, 79618813, 82379507, 83769007, 82710490], "median": 82710490, "range": "79.618813 to 84.394324 ms", "spread": "6.0%"},
+    "Rjit": {"runs": [81481397, 86759140, 99456010, 92511679, 84995334], "median": 84995334, "range": "81.481397 to 99.456010 ms", "spread": "22.0%"},
+    "statement": "medians: C0 84.622 ms, C1 82.710 ms, Rjit 84.995 ms; C1 is 2.3% below C0 and Rjit 0.4% above, both inside their own ranges, and every pair of ranges overlaps (79.6-99.5 ms in all). Five runs per pipeline do not separate the three."
+  },
+  "train_interleaved": {
+    "file": "fig8-train-interleaved.csv",
+    "why": "the five runs above were taken one pipeline after another, so a pipeline could be reading its own warm state. This round alternates the three inside one window, C0 C1 Rjit, five rounds, and records the host load with every run.",
+    "window": "2026-12-04T07:35:52+08:00 .. 2026-12-04T07:35:58+08:00, load 8.61 then 11.29",
+    "C0": {"runs": [92565342, 84259055, 88235996, 92012104, 87372343], "median": 88235996, "range": "84.259055 to 92.565342 ms", "spread": "9.4%"},
+    "C1": {"runs": [90932768, 92899511, 90080517, 86401305, 85457679], "median": 90080517, "range": "85.457679 to 92.899511 ms", "spread": "8.3%"},
+    "Rjit": {"runs": [89546605, 93278156, 89126210, 89042529, 86115528], "median": 89126210, "range": "86.115528 to 93.278156 ms", "spread": "8.0%"},
+    "criterion_written_before_the_run": "medians pairwise below half of each spread and the ranges overlapping -> not separable; a stable 5% C1 advantage with disjoint ranges would be a difference and would mean the sequential round read its own warm state",
+    "verdict": "not separable: C1-C0 is +1.845 ms, Rjit-C0 +0.890 ms, Rjit-C1 -0.955 ms, all below half of each spread (4.153 / 3.721 / 3.581 ms), and all three ranges overlap. C1 is 2.1% above C0 here, so the sequential round's C1 advantage does not come back.",
+    "absolute_level": "this window is slower overall than the sequential one (medians 88.236 / 90.081 / 89.126 ms against 84.622 / 82.710 / 84.995 ms), so the absolute values move with the host and only the relation between the pipelines is read",
+    "does_not_change_the_table": "the four rows of the table are unchanged; this round refines the conclusion about the `train` segment, not the cells"
   },
   "conclusion": {
-    "where_the_pipelines_differ": "in the train segment only: 103.939 ms for C0, 93.084 ms for C1 (-10.855 ms, -10.4%) and 91.940 ms for Rjit (-12.000 ms, -11.5%)",
-    "where_they_do_not": "read (112-125 us), scalar (59-76 us) and inference (247-274 us) stay in one band; their differences are microseconds and are not a difference between pipelines",
-    "repeatability": "the C3' variant's train segment runs the same code as C1 and reads 97.017 ms, 4.2% above C1's 93.084 ms, which is the run-to-run spread of one reading; the 10.4% and 11.5% above C0 are wider than that spread, the microsecond rows are not"
+    "where_the_difference_lands": "nowhere in this table: on the fixed install the `train` segment of the three CPU pipelines is not separable, and `read`/`scalar`/`inference` differ by 20 to 43 us, which is jitter",
+    "the_one_sentence": "修后的装上，三档 CPU 流水线的 `train` 段落在同一片抖动里，分不开——连跑五次与同一窗口内交替五轮都这么读；修前那套单次样本里的 C1 -10.4% / Rjit -11.5% 在修后的装上没有再现",
+    "paper_sentence": "在定版装上，分段 `time::timed` 的三档（C0/C1/Rjit）在 `train` 段分不开——每档五次的中位数 84.6 / 82.7 / 85.0 ms（连跑）与 88.2 / 90.1 / 89.1 ms（交替），区间两两相交；`jit/tiles 让训练快 10%` 这个说法没有装支撑，不写。",
+    "train_ms_is_only_a_side_note": "the whole-process `train_ms` does not support the claim either: in the RQ2-1 page's own reading C1 91.31, C0 95.67 and Rjit 101.33 ms, where Rjit is the slowest. It is kept as a side note, not as a conclusion.",
+    "what_changed_between_the_installs": "all three moved between the two installs (C0 103.939 to 81.382 ms on one run and 84.622 ms over five; C1 93.084 to 97.531 ms on one run and 82.710 ms over five; Rjit 91.940 to 84.618 ms on one run and 84.995 ms over five). The two are not one experiment before and after: different installs, different sample counts, different host states, so no claim is made that the fix 'closed the gap'.",
+    "the_old_sentence_is_not_supported": "the earlier read ('the difference lands only in `train`, C1 10.4% and Rjit 11.5% faster') was one run per cell on an install without the transpose fix. Five runs per cell on the fixed install, sequential and interleaved, put all three inside one spread. A figure that says 'jit/tiles makes training 10% faster' is not supported by either install's segment reading",
+    "consistency_check": "C3' runs exactly C1's `train` code (the variant changes only `eval`); this window it read 88.714 ms, inside the same spread as the three CPU pipelines"
   },
   "onnx_column": {
-    "inference_ns": 13741150,
-    "direct_inference_ns": 247323,
-    "build_ns": 55024074,
-    "first_run_ns": 48272717,
-    "statement": "the ONNX column's inference span is the warm `run` on the same features and the same trained parameters: 13.741 ms in the run of record, against the direct call's 0.247 ms; the build that opens the session (55.024 ms) and the first run (48.273 ms) are reported separately and are not part of that span",
+    "inference_ns": 29727927,
+    "direct_inference_ns": 228588,
+    "build_ns": 61442856,
+    "first_run_ns": 43795571,
+    "statement": "the ONNX column's inference span is the warm `run` on the same features and the same trained parameters: 29.728 ms in this window's run, against the direct call's 0.229 ms; the build that opens the session (61.443 ms) and the first run (43.796 ms) are reported separately and are not part of that span",
     "span_is_not_stable": {
-      "warm_run_ns_over_7_runs": [13741150, 37280115, 42837719, 78981279, 22714654, 14386959, 9567909],
+      "warm_run_ns_over_8_runs": [13741150, 37280115, 42837719, 78981279, 22714654, 14386959, 9567909, 29727927],
       "warm_run_range": "9.568 ms to 78.981 ms, median 22.715 ms",
       "direct_call_ns_over_6_runs": [247323, 242424, 333097, 317647, 241211, 239117],
       "direct_call_range": "239.117 us to 333.097 us, median 244.868 us",
       "why": "the ONNX session's warm call swings by a factor of eight across processes on the same install, while the direct call stays inside 1.4x; the ONNX run therefore supports an order-of-magnitude statement only",
-      "statement": "the ONNX run costs tens of milliseconds per call against a quarter of a millisecond direct: every one of the seven runs is at least 28x the slowest direct call, and the ratio reaches about 330x at the other end. No single factor is a reading, and the table's 13.741 ms is one run of that spread rather than the ONNX column's stable value.",
-      "build_and_first_run_stability": "the build stays at 55.0-62.7 ms and the first run at 48.5-68.6 ms across the same seven runs: those two are stable, the warm run is not"
+      "statement": "the ONNX run costs tens of milliseconds per call against a quarter of a millisecond direct: every run is at least 28x the slowest direct call and the ratio reaches about 330x at the other end. No single factor is a reading, and the table's 29.728 ms is one run of that spread rather than the ONNX column's stable value.",
+      "build_and_first_run_stability": "the build stays at 55.0-62.7 ms and the first run at 43.8-68.6 ms across the runs: those two are stable, the warm run is not"
     },
     "numeric_agreement": "loss 0.29990962848831626, logits_sum -192.71596, logits_mean -0.18819918: identical to the direct call's in every run, so the span is the same computation on another engine"
   },
@@ -130,36 +189,41 @@
       "pipeline": "std::macro tiles::compile std::fvm",
       "section": "train",
       "exit": 1,
-      "diagnostic": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter."
+      "diagnostic": "error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function: a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`) is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space, and the family holds no rule for the step.",
+      "on_the_install_before_the_fix": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter."
     },
     "C3": {
       "pipeline": "std::macro jit::compile tiles::compile std::fvm",
       "section": "train",
       "exit": 1,
-      "diagnostic": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter."
+      "diagnostic": "error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function: a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`) is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space, and the family holds no rule for the step.",
+      "on_the_install_before_the_fix": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter."
     },
-    "expected_on_a_tree_with_the_transpose_fix": "on an install that carries the fix to the transpose member that records a refusal, the same two pipelines stop on the named diagnostic `transpose has no transpose for this function` instead of this shape check: the silence becomes a named refusal, the exit code and the missing cells stay",
-    "why_it_matters_here": "C2 and C3 have no train segment to report, so they have no row in the table; the two rows they would have contributed are the reason the table has a C3' row instead"
+    "why_it_matters_here": "C2 and C3 have no train segment to report, so they have no row in the table; the two rows they would have contributed are the reason the table has a C3' row instead. The pair of diagnostics is the published form of the fix: same place, same exit code, the missing segment now named instead of answered with a shape error."
   },
   "release_cross_check": {
-    "C0": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918},
-    "C1": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918},
-    "Rjit": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918},
-    "C3prime": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918, "onnx_build_ns": 57488312, "onnx_first_ns": 68572068, "onnx_warm_ns": 42430793},
+    "C0": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918, "train_ns": 81715206},
+    "C1": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918, "train_ns": 75315918},
+    "Rjit": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918, "train_ns": 80152565},
+    "C3prime": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918, "train_ns": 76586219, "onnx_build_ns": 55362479, "onnx_first_ns": 45372469, "onnx_warm_ns": 6629909},
     "note": "the Release install reproduces every numeric cell of the profile install; its spans are not the readings in the table and are not compared with them"
   },
   "limits": {
-    "single_run": "every cell of the table is one run of its section; there is no repetition and no interval, so the table supports a difference of the size the train segment shows and nothing smaller",
-    "one_column_was_repeated": "the ONNX column's warm run was repeated after the table was taken, because its span looked too good in the first run; the repetition is what turned 13.741 ms into a range (see `onnx_column.span_is_not_stable`). The direct call's inference was repeated in the same window and stayed inside 239-333 us.",
+    "single_run": "every cell of the table is one run of its section. The `train` segment was repeated five times per pipeline afterwards (fig8-train-reps.csv) and that repetition is what the conclusion rests on; the other three segments were not repeated",
+    "one_column_was_repeated": "the ONNX column's warm run was repeated after the table was taken, because its span looked too good in the first run; the repetition is what turned a single number into a range (see `onnx_column.span_is_not_stable`). The direct call's inference was repeated in the same window and stayed inside 239-333 us.",
     "windows": "the four pipelines ran in one window, one after another, on the same machine, in the same directory layout; the profiles' `std::profile json=` files are kept beside the logs",
-    "train_is_the_dominated_segment": "the train segment is two orders of magnitude wider than the other three, so the whole-process wall clock is dominated by it and is not what this table compares"
+    "train_is_the_dominated_segment": "the train segment is two orders of magnitude wider than the other three, so the whole-process wall clock is dominated by it and is not what this table compares",
+    "cross_install": "this window ran on a host whose load had just come down from builds (22 to 15); the before-fix window ran quiet. Absolute train spans therefore moved between the two installs, and no cross-install difference is claimed from that move"
   },
   "artifacts_on_the_host": {
-    "logs": "/tmp/fig8/{C0,C1,Rjit,C3p}/{read,scalar,train,eval}.log",
-    "profiles": "/tmp/fig8/{C0,C1,Rjit,C3p}.json",
-    "release_cross_check_logs": "/tmp/fig8/rel-{C0,C1,Rjit}/{scalar,train,eval}.log and /tmp/fig8/rel/C3p_*.log",
-    "repetitions": "/tmp/fig8/C3p-rep/rep{1..5}.log and /tmp/fig8/C1-rep/rep{1..5}.log, plus /tmp/fig8/C3p-lf/eval.log for the in-tree file",
-    "programs": "/tmp/rq2-c2.cml (the base program), /tmp/rq2-c3p.cml (the CRLF copy that is the run of record), /tmp/rq2-c3p-lf.cml (the in-tree file)"
+    "logs": "/tmp/fig8b/{C0,C1,Rjit,C3p}/{read,scalar,train,eval}.log",
+    "train_repetitions": "/tmp/fig8b/{C0,C1,Rjit}/train-rep{1..5}.log",
+    "train_interleaved": "/tmp/fig8b/inter/{1..15}-<pipeline>.log",
+    "release_cross_check_logs": "/tmp/fig8b-rel/{C0,C1,Rjit,C3p}/*.log",
+    "stop_point_logs": "/tmp/fig8b/stop-tiles/t.log and /tmp/fig8b/stop-jit-tiles/t.log",
+    "before_fix_logs": "/tmp/fig8/{C0,C1,Rjit,C3p}/*.log, /tmp/fig8/C3p-rep/rep{1..5}.log, /tmp/fig8/C1-rep/rep{1..5}.log",
+    "install_identity_checks": "/tmp/f0800-check, /tmp/f0800-swap, /tmp/f0800-swap2",
+    "programs": "/tmp/rq2-c2.cml (the base program), /tmp/rq2-c3p-final.cml (the tree's variant, as run)"
   },
-  "taken_at": "2026-12-04T06:30:29+08:00 .. 2026-12-04T06:33:08+08:00; the ONNX repetition and the in-tree verification ran 06:37 .. 06:41"
+  "taken_at": "2026-12-04T07:33:20+08:00 .. 2026-12-04T07:33:25+08:00 for the table; the train repetitions ran right after it, and the Release cross-check at 07:34"
 }
