@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 83 name(s)
+**`Built-in functions`** — no import — 84 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -145,6 +145,7 @@ zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
 append: <value: T> (xs: T[]) => T[]
 map: <f: (item: T) => U> (xs: T[]) => U[]
 filter: <f: (item: T) => bool> (xs: T[]) => T[]
+select: (c: bool[], a: T[], b: T[]) => T[]
 reduce: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U
 foreach: <f: (item: T) => void> (xs: T[]) => void
 fail: (kind: string, message: string = '') => never panic
@@ -928,7 +929,7 @@ bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
 bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
 ```
 
-**`rulesets.vmap`** — import { ... } from rulesets.vmap — 28 name(s)
+**`rulesets.vmap`** — import { ... } from rulesets.vmap — 33 name(s)
 
 ```text
 lift: (x: T) => Lift<T>
@@ -937,6 +938,11 @@ vmap_sub: (a: T[], b: T[]) => T[] when is_numeric::<T>()
 vmap_mul: (a: T[], b: T[]) => T[] when is_numeric::<T>()
 vmap_div: (a: T[], b: T[]) => T[] when is_numeric::<T>()
 vmap_neg: (a: T[]) => T[] when is_numeric::<T>()
+vmap_gt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+vmap_ge: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+vmap_lt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+vmap_le: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+select_choice: (c: bool[], a: T[], b: T[]) => T[]
 vmap_mul_tensor: (a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
 idx_batch: (xs: Lift<T[]>, i: int[]) => Lift<T>
 vmap_matmul: (lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>()

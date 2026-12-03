@@ -2875,6 +2875,8 @@ ec394b9e6a75f5ee ok test/cases/effects/callback_captured_handle_opt.cml
 2c02e36484562718 ok test/cases/effects/declared.cml
 0ee49082071a0596 ok test/cases/effects/effect_through_parameter.cml
 86145ed1e9956c0f ok test/cases/effects/entries_read_external.cml
+fc6f8a3f2e5dcab5 ok test/cases/effects/err_atomic_nested.cml
+8377d843681079b8 ok test/cases/effects/err_atomic_unknown_footprint.cml
 6ff5d6348cf5ed22 ok test/cases/effects/err_callee_clause_reaches.cml
 9443abb49edbfc69 ok test/cases/effects/err_capture_escapes.cml
 b3332428e68234f2 ok test/cases/effects/err_closure_capture_pure.cml
@@ -2894,6 +2896,8 @@ e3bdd0faaabb42da ok test/cases/effects/err_pure_parameter_write.cml
 550c76882bf9c087 ok test/cases/effects/err_pure_var.cml
 0208dc22c9668bbb ok test/cases/effects/err_read_entry_writes.cml
 29b54821d67e564e ok test/cases/effects/err_recursive_pure.cml
+7505ae25e72a7859 ok test/cases/effects/err_resource_exclusive_readonly.cml
+05dcd6d9c79a0010 ok test/cases/effects/err_resource_exclusive_unordered.cml
 2a195571d0326ef6 ok test/cases/effects/err_resource_not_imported.cml
 7debbd61cf5fbb2b ok test/cases/effects/err_resource_observed_readonly.cml
 0faea2ba43342ebe ok test/cases/effects/err_resource_readonly_write_word.cml
@@ -3742,7 +3746,9 @@ f030fea347b850e7 ok test/cases/modules/onnx/export_var_compound_save.cml
 c771f085022c1117 ok test/cases/modules/onnx/export_var_local_save.cml
 eeb0a9020c4ded14 ok test/cases/modules/onnx/export_var_parameter.cml
 602d71050176c25c ok test/cases/modules/onnx/export_with_after_norm.cml
+35d8b74f38776977 ok test/cases/modules/onnx/model_mlp_run.cml
 deafd3f4805f88b5 ok test/cases/modules/onnx/model_run_mlp.cml
+060f757ecc149994 ok test/cases/modules/onnx/model_run_scalar.cml
 6f1299b076b10c36 ok test/cases/modules/onnx/model_run_wrong_shape.cml
 627476e3920a06d7 ok test/cases/modules/onnx/model_save.cml
 5d81696e3900f446 ok test/cases/modules/onnx/model_save_refused.cml
@@ -4719,7 +4725,7 @@ be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 17a10ffbb10f1685 ok test/cases/para/core/console_file_whole_writes.cml
 8f92e08e525666e9 ok test/cases/para/core/file_chunk_hash.cml
-b8aafd72754e5ce1 ok test/cases/para/core/filter_keeps_all.cml
+dd094c0d8665b36a ok test/cases/para/core/keep_keeps_every_round.cml
 64dd722937c1a18f ok test/cases/para/core/map_chunks.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 7f217ca1ac8b5be0 ok test/cases/para/core/map_result_order.cml
