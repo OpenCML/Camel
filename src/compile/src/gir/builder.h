@@ -352,6 +352,14 @@ class Builder {
     // functions only the entry module's, so that what the program does not use of the
     // modules it imports is not part of it.
     std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphOwners_;
+    // The unit whose source a root subgraph is written in, where that is not the unit whose build
+    // made it: the instance of a top-level generic is made by whoever asked for it and its nodes
+    // are written in the file the template is declared in. What the program keeps is read from here
+    // -- a program is the entry module's graphs plus what its calls reach, and a body an imported
+    // module declared is dropped as imported -- while the ownership table above answers which
+    // unit's output a graph belongs to, the reading a compile per unit starts from. A graph with no
+    // entry here is the build's own, so the table above answers for it.
+    std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphDeclarers_;
     // The root subgraphs that are instances of a generic function. Their body is the template's, so
     // the unit they belong to is the one that asked for the instance and the file their nodes are
     // written in is the template's: a reader that compares the two has to know them apart from a

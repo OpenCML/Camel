@@ -1581,10 +1581,21 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
 
     std::vector<compile_graph_ptr_t> imported;
     for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
-        const auto owner        = rootSubGraphOwners_.find(graph.get());
+        // What drops a graph is the source it is written in, which is the declaring unit where the
+        // build's own owner would answer differently: the instance of a top-level generic is made
+        // by whoever asked for it but its nodes are the template's, so it leaves with the module
+        // that declared the template, as a graph that module wrote does.
+        const ModuleUnit *owner = nullptr;
+        const auto declared     = rootSubGraphDeclarers_.find(graph.get());
+        if (declared != rootSubGraphDeclarers_.end()) {
+            owner = declared->second;
+        } else if (
+            const auto built = rootSubGraphOwners_.find(graph.get());
+            built != rootSubGraphOwners_.end()) {
+            owner = built->second;
+        }
         const bool semanticBody = (graph->view().flags() & camel::runtime::kGraphFlagImplBody) != 0;
-        if (owner != rootSubGraphOwners_.end() && owner->second != nullptr &&
-            !owner->second->entry && !semanticBody) {
+        if (owner != nullptr && !owner->entry && !semanticBody) {
             imported.push_back(graph);
         }
     }
