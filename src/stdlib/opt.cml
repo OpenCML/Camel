@@ -285,14 +285,18 @@ func apply_plans(gs: Graph[], plans: (Map<int, int>, int)[]) => bool {
     return changed
 }
 
-// A round that merged something is the next round's start, and one that merged nothing leaves the
-// program the round started from as the answer. A round that edits nothing hands back the function
-// it was given, so whether it merged anything is whether the block's value is that function.
+// A round is called only when a plan merges something, so its result is the next round's start; the
+// round that finds nothing left to merge is the one `merge_rounds` answers with the function it was
+// given. The result is not compared with the function the round started from: when the merges are
+// in the functions it reaches, its entry graph is the same one and the comparison says "unchanged".
+//
+// The body is a branch on what the round did, not the call alone: a body whose value is read by
+// nothing is not run, and the call here returns a plain `bool` over handles.
 func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
     let made = edit d = f {
-        apply_plans(graphs(d), plans)
+        if apply_plans(graphs(d), plans) then { 1 } else { 0 }
     }
-    return if same_function(made !! f, f) then f else made->merge_rounds
+    return (made !! f)->merge_rounds
 }
 
 // The rounds of one sweep: a round reads the merges the whole program needs off the program itself,
