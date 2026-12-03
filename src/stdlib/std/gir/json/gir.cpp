@@ -3,6 +3,7 @@
 
 // Export the materialized runtime graph: IDs and references are data, never parsed labels.
 
+#include "camel/core/symbol.h"
 #include "camel/passes/trans/json/gir.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
@@ -343,7 +344,11 @@ std::string dumpJsonRuntimeGraph(
                 if (region.result != kInvalidNodeRef)
                     entry["result"] = nodeId(g, region.result);
                 if (region.kind == GCRegionKind::Inline) {
-                    if (const GCGraph *source = program.graph(region.inlineOf))
+                    // The name the region recorded when the body was inlined; the function may be
+                    // no graph of the program by now.
+                    if (region.inlineName != 0)
+                        entry["inlined"] = std::string(camel::core::symbolText(region.inlineName));
+                    else if (const GCGraph *source = program.graph(region.inlineOf))
                         entry["inlined"] = source->name();
                 }
                 // The region's boundary ports and parameters, as the comparison form writes them:

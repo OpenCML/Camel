@@ -1255,7 +1255,9 @@ class GraphDraft : public camel::graph::Graph {
     void setRegionResult(uint32_t id, gc_node_ref_t result);
     void setRegionPorts(uint32_t id, std::span<const gc_node_ref_t> ports);
     void setRegionOrigin(uint32_t id, uint32_t origin);
-    void setRegionInline(uint32_t id, GraphId callee, gc_node_ref_t callSite);
+    /// `name` is the interned name of the function when the caller has it (a copy of a region), 0
+    /// when it is to be read from the callee's graph as the region is made.
+    void setRegionInline(uint32_t id, GraphId callee, gc_node_ref_t callSite, uint32_t name = 0);
     void setRegionAttrs(uint32_t id, uint32_t attrs);
     void setRegionParams(uint32_t id, const camel::core::type::FunctionType *params);
     /// The control regions that node `id` owns end with it: what they held is in the region
