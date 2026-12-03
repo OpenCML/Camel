@@ -883,6 +883,9 @@ class GraphDraft : public camel::graph::Graph {
     gc_node_ref_t addFuncNode(
         GraphId calleeGraph, camel::core::type::Type *type, uint8_t runtimeFlags = 0,
         gc_slot_idx_t dataIndex = 0, uint16_t tangentArgs = 0);
+    /// Records which of the FUNC node's arguments are tangents (the `tangentArgs` of `addFuncNode`)
+    /// on a node already made: a copy of a call carries what its source recorded.
+    void setFuncTangentArgs(gc_node_ref_t id, uint16_t tangentArgs);
     /// A LOOP node (camel/runtime/loop.h): its form, its collection count and its iterable form.
     /// The caller links its inputs and writes the body's regions on the draft it is made in.
     gc_node_ref_t

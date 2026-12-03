@@ -5059,6 +5059,7 @@ f62aef52f18739e0 ok test/cases/trans/profile/alloc_count.cml
 ee93b4820f84274c ok test/cases/trans/spelling/declared.cml
 317e90eb64ad41b5 ok test/cases/trans/spelling/greedy.cml
 935dbd44687abdf9 ok test/cases/trans/spelling/undeclared.cml
+c7afd3d018aaf0bd ok test/cases/transforms/compositions/grad_of_grad_quartic.cml
 374f44fb568e9bd9 ok test/cases/transforms/compositions/grad_vjp_g_zero.cml
 c0fe117e6c698644 ok test/cases/transforms/compositions/grad_vmap_f.cml
 ea37224a490652b0 ok test/cases/transforms/compositions/hessian_of_a_quadratic.cml

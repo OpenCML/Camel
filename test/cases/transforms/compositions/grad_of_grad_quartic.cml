@@ -1,0 +1,24 @@
+/**
+ * The second derivative through the library's `grad` nested: `f(x) = x^4`, so `f'(x) = 4 x^3` and
+ * `f''(x) = 12 x^2`. At x = 2 the first line is 32 and the second 48, the number a central
+ * difference of the analytic first derivative gives (h = 1e-4: (4 (2.0001)^3 - 4 (1.9999)^3) / 2e-4
+ * = 48.00000004). The inner `grad` hands the outer one a closure that captures the forward half's
+ * residuals, and the outer transform lifts and cuts it by the one rule closures follow in all three
+ * operators.
+ */
+import { grad } from vjp
+
+with <x: float>
+func f() => float {
+    return x * x * x * x
+}
+
+with <x: float>
+func df() => float {
+    return grad(f)<x>()
+}
+
+func main() sync {
+    println(grad(f)<2.0>())
+    println(grad(df)<2.0>())
+}

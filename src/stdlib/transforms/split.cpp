@@ -131,8 +131,66 @@ gc_node_ref_t ungated(const rt::GCGraph *graph, gc_node_ref_t ref) {
 /// one of the face's kinds -- what a join carries out of its arms is one of its context ports and a
 /// cut has to carry it -- and `test::view_ports` pins that answer against the graph's own, node by
 /// node, which is what lets this function name no representation at all.
+std::optional<ClosureCallShape>
+closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
+    if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Call) {
+        return std::nullopt;
+    }
+    const std::span<const gc_node_ref_t> with = view.inputs(ref, camel::graph::PortGroup::Context);
+    const std::span<const gc_node_ref_t> norm = view.inputs(ref, camel::graph::PortGroup::Normal);
+    if (with.size() != 1 || norm.size() % 2 != 0 || !view.contains(with.front()) ||
+        view.kindOf(with.front()) != camel::graph::NodeKind::Bind) {
+        return std::nullopt;
+    }
+    const std::span<const gc_node_ref_t> held =
+        view.inputs(with.front(), camel::graph::PortGroup::Context);
+    // The closure holds the captured values and then a direction for each of them: every capture
+    // has a tangent space, or the lifted closure has no direction for it and the call is not one
+    // this reads.
+    if (held.size() % 2 != 0) {
+        return std::nullopt;
+    }
+    const size_t captures = held.size() / 2;
+    for (size_t i = 0; i < captures; ++i) {
+        const camel::core::type::Type *type = view.typeOf(held[i]);
+        if (type == nullptr ||
+            !camel::core::tangentSpaceOf(const_cast<camel::core::type::Type *>(type)).hasSpace()) {
+            return std::nullopt;
+        }
+    }
+    return ClosureCallShape{with.front(), norm.size() / 2, captures};
+}
+
+/// The arguments of a call through a closure, in the order of the lifted signature of its code with
+/// the captures as parameters: the argument values, the captured values, the argument tangents, the
+/// captures' directions.
+static std::vector<gc_node_ref_t>
+closureCallInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref, const ClosureCallShape &shape) {
+    const std::span<const gc_node_ref_t> norm = view.inputs(ref, camel::graph::PortGroup::Normal);
+    const std::span<const gc_node_ref_t> held =
+        view.inputs(shape.bind, camel::graph::PortGroup::Context);
+    std::vector<gc_node_ref_t> regrouped;
+    regrouped.reserve(norm.size() + held.size());
+    regrouped.insert(regrouped.end(), norm.begin(), norm.begin() + shape.values);
+    regrouped.insert(regrouped.end(), held.begin(), held.begin() + shape.captures);
+    regrouped.insert(regrouped.end(), norm.begin() + shape.values, norm.end());
+    regrouped.insert(regrouped.end(), held.begin() + shape.captures, held.end());
+    return regrouped;
+}
+
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
+    if (const auto shape = closureCallShapeOf(view, ref)) {
+        return closureCallInputsOf(view, ref, *shape);
+    }
     return view.predecessors(ref, camel::graph::EdgeKind::Data);
+}
+
+std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
+    if (closureCallShapeOf(graph.view(), ref).has_value()) {
+        return {};
+    }
+    const auto with = graph.withInputsOf(ref);
+    return std::vector<gc_node_ref_t>(with.begin(), with.end());
 }
 
 /// A construction that makes the tuple `type` out of `members`, in order: the static template is
@@ -185,7 +243,8 @@ camel::core::type::FunctionType *liftedSignatureOf(const camel::core::type::Type
 /// `split(v)` -- instead of reading it.
 camel::core::type::FunctionType *
 callValueSignatureOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
-    if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Call) {
+    if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Call ||
+        closureCallShapeOf(view, ref).has_value()) {
         return nullptr;
     }
     const std::span<const gc_node_ref_t> with = view.inputs(ref, camel::graph::PortGroup::Context);
@@ -373,6 +432,11 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     if (program == nullptr) {
         return nullptr;
     }
+    if (const auto shape = closureCallShapeOf(graph.view(), ref)) {
+        // The code of the closure with its captures as parameters: the graph the cut reads.
+        const GraphId code = graph.calleeIdOf(shape->bind);
+        return rt::isValid(code) ? closureCodeAsParams(program, code) : nullptr;
+    }
     const GraphId callee = graph.calleeIdOf(ref);
     return rt::isValid(callee) ? program->graph(callee) : nullptr;
 }
@@ -399,6 +463,9 @@ bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_nod
         return false;
     }
     if (graph.node(ref)->kind == rt::GCNodeKind::Call) {
+        if (closureCallShapeOf(graph.view(), ref).has_value()) {
+            return answersAPair(calleeGraphOf(graph, program, ref));
+        }
         return answersAPairByValueAt(graph.view(), ref);
     }
     if (graph.node(ref)->kind != rt::GCNodeKind::Func) {
@@ -426,7 +493,7 @@ bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_nod
 std::vector<gc_node_ref_t>
 tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
     const std::vector<gc_node_ref_t> all = dataInputsOf(graph.view(), ref);
-    const size_t withCount               = graph.withInputsOf(ref).size();
+    const size_t withCount               = callCarriesOf(graph, ref).size();
     const size_t ordinary                = all.size() > withCount ? all.size() - withCount : 0;
     const size_t half                    = ordinary / 2;
     const auto *callee                   = calleeGraphOf(graph, program, ref);
@@ -1005,12 +1072,9 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
     // list -- a value that only a tangent argument reads is not before the cut, and the forward
     // half, which copies by value arguments alone, never computes it.
     const auto valueInputsOf = [&](gc_node_ref_t ref, std::vector<gc_node_ref_t> &onward) -> bool {
-        const GraphId lateCalleeId                 = lifted.calleeIdOf(ref);
-        const auto *lateCallee                     = program != nullptr && rt::isValid(lateCalleeId)
-                                                         ? program->graph(lateCalleeId)
-                                                         : nullptr;
+        const auto *lateCallee                     = calleeGraphOf(lifted, program, ref);
         const std::vector<gc_node_ref_t> arguments = dataInputsOf(lifted.view(), ref);
-        const size_t withArguments                 = lifted.withInputsOf(ref).size();
+        const size_t withArguments                 = callCarriesOf(lifted, ref).size();
         const size_t ordinary =
             arguments.size() > withArguments ? arguments.size() - withArguments : 0;
         if (answersAPair(lateCallee) || answersAPairByValueAt(lifted.view(), ref)) {
@@ -1305,10 +1369,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 // The port branch below is the one that states what a port
                 // contributes: the value port of its own parameter, which is the only thing the
                 // forward half can hand over.
-                const GraphId calleeId  = lifted.calleeIdOf(ref);
-                const auto *calleeGraph = program != nullptr && rt::isValid(calleeId)
-                                              ? program->graph(calleeId)
-                                              : nullptr;
+                const auto *calleeGraph = calleeGraphOf(lifted, program, ref);
                 if (!answersAPair(calleeGraph) && !answersAPairByValueAt(lifted.view(), ref)) {
                     found.push_back(ref);
                     continue;
@@ -1321,7 +1382,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 // arguments are added after them. Anything the tangent half reads *beyond* these
                 // values is a residual the cut carries, decided by what the callee reads
                 // (`residualsOf` above), never by where a parameter stands.
-                const size_t withArguments = lifted.withInputsOf(ref).size();
+                const size_t withArguments = callCarriesOf(lifted, ref).size();
                 const size_t valueArguments =
                     arguments.size() > withArguments ? arguments.size() - withArguments : 0;
                 const camel::core::type::FunctionType *calleeType =
@@ -1418,8 +1479,7 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 // is `lin`, which only exists because the forward half made that call.
                 return false;
             }
-            const GraphId calleeId  = lifted.calleeIdOf(ref);
-            const auto *calleeGraph = rt::isValid(calleeId) ? program->graph(calleeId) : nullptr;
+            const auto *calleeGraph = calleeGraphOf(lifted, program, ref);
             return answersAPair(calleeGraph) || answersAPairByValueAt(lifted.view(), ref);
         });
     }
@@ -1601,22 +1661,19 @@ pairCalleesOnValueChain(const rt::GCGraph &graph, const rt::Program *program) {
         stack.pop_back();
         std::vector<gc_node_ref_t> inputs;
         if (answersAPairAt(graph, program, ref)) {
-            const GraphId calleeId = graph.calleeIdOf(ref);
-            if (program != nullptr && rt::isValid(calleeId) &&
-                program->graph(calleeId) != nullptr) {
-                callees.push_back(program->graph(calleeId));
+            const auto *callee = calleeGraphOf(graph, program, ref);
+            if (callee != nullptr) {
+                callees.push_back(const_cast<rt::GCGraph *>(callee));
             }
             const std::vector<gc_node_ref_t> all = dataInputsOf(graph.view(), ref);
             // The values the caller passes, read from the callee's signature (`valuePortsOf`), and
             // then the call's `with` arguments, which that reading does not name.
-            const auto *callee =
-                program != nullptr && rt::isValid(calleeId) ? program->graph(calleeId) : nullptr;
             const camel::core::type::FunctionType *calleeType =
                 callValueSignatureOf(graph.view(), ref);
             if (calleeType == nullptr && callee != nullptr) {
                 calleeType = callee->funcType();
             }
-            const size_t withCount = graph.withInputsOf(ref).size();
+            const size_t withCount = callCarriesOf(graph, ref).size();
             const size_t ordinary  = all.size() > withCount ? all.size() - withCount : 0;
             for (size_t port : valuePortsOf(calleeType)) {
                 if (port < ordinary) {
@@ -2185,7 +2242,7 @@ pairCallValueInputsOf(const rt::GCGraph &function, const rt::Program *program, g
             values.push_back(all[port]);
         }
     }
-    for (gc_node_ref_t input : function.withInputsOf(ref)) {
+    for (gc_node_ref_t input : callCarriesOf(function, ref)) {
         values.push_back(input);
     }
     return values;
@@ -3163,12 +3220,146 @@ std::string branchName(const rt::GCGraph &graph, gc_node_ref_t branch) {
     return "brch/" + std::to_string(arms);
 }
 
+namespace {
+
+/// What one cut keeps of the closures it reads: the code of each, regrouped (`closureCodeAsParams`),
+/// and the programs those graphs were made in, held until the cut ends. A cut is one transform call
+/// and a nested cut is made inside it, so the scope is the outermost call's and the nested ones read
+/// it.
+struct ClosureScope {
+    camel::core::context::context_ptr_t context;
+    const rt::Program *program = nullptr;
+    std::unordered_map<GraphId, const rt::GCGraph *> codes;
+    std::vector<rt::ProgramHold> holds;
+};
+thread_local ClosureScope *gClosureScope = nullptr;
+
+struct ClosureScopeGuard {
+    ClosureScope scope;
+    bool owner = false;
+    ClosureScopeGuard(const camel::core::context::context_ptr_t &context, const rt::Program *program) {
+        if (gClosureScope == nullptr) {
+            scope.context = context;
+            scope.program = program;
+            gClosureScope = &scope;
+            owner         = true;
+        }
+    }
+    ~ClosureScopeGuard() {
+        if (owner) {
+            gClosureScope = nullptr;
+        }
+    }
+};
+
+const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGraph &source) {
+    FunctionType *own = source.funcType();
+    if (own == nullptr || scope.context == nullptr) {
+        return nullptr;
+    }
+    rt::GraphDraftGroup group(scope.context, scope.program);
+    const std::string name = std::format("{}__closure_params", source.name());
+    const rt::GraphId made = group.reserve(name, name);
+    {
+        auto &transaction = group.transaction(made);
+        auto &draft       = transaction.edit();
+        const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphIntoDraft(transaction, &source);
+        const size_t half = cloned.normPorts.size() / 2;
+        if (cloned.normPorts.size() % 2 != 0 || cloned.closureNodes.size() % 2 != 0) {
+            return nullptr;
+        }
+        const size_t captures = cloned.closureNodes.size() / 2;
+        // The signature: argument values, captured values, argument tangents, directions.
+        camel::core::type::param_vec_t params;
+        const auto typeOfNode = [&draft](gc_node_ref_t node) -> camel::core::type::Type * {
+            const rt::DraftNodeHeader *header = draft.header(node);
+            return header != nullptr ? const_cast<camel::core::type::Type *>(header->dataType)
+                                     : nullptr;
+        };
+        for (size_t i = 0; i < half; ++i) {
+            params.emplace_back(own->normTypeAt(i), false);
+        }
+        for (size_t j = 0; j < captures; ++j) {
+            if (typeOfNode(cloned.closureNodes[j]) == nullptr) {
+                return nullptr;
+            }
+            params.emplace_back(typeOfNode(cloned.closureNodes[j]), false);
+        }
+        for (size_t i = half; i < 2 * half; ++i) {
+            params.emplace_back(own->normTypeAt(i), false);
+        }
+        for (size_t j = 0; j < captures; ++j) {
+            if (typeOfNode(cloned.closureNodes[captures + j]) == nullptr) {
+                return nullptr;
+            }
+            params.emplace_back(typeOfNode(cloned.closureNodes[captures + j]), false);
+        }
+        camel::core::type::param_vec_t withs;
+        for (size_t i = 0; i < own->withTypesCount(); ++i) {
+            withs.emplace_back(own->withTypeAt(i), false);
+        }
+        draft.setFuncType(
+            FunctionType::create(withs, params, own->exitType())->withResources(own->resources()));
+        for (size_t i = 0; i < half; ++i) {
+            draft.appendNormPort(cloned.normPorts[i]);
+        }
+        for (size_t j = 0; j < captures; ++j) {
+            draft.appendNormPort(cloned.closureNodes[j]);
+        }
+        for (size_t i = half; i < 2 * half; ++i) {
+            draft.appendNormPort(cloned.normPorts[i]);
+        }
+        for (size_t j = 0; j < captures; ++j) {
+            draft.appendNormPort(cloned.closureNodes[captures + j]);
+        }
+        for (const gc_node_ref_t port : cloned.withPorts) {
+            draft.appendWithPort(port);
+        }
+        if (cloned.entryNode != rt::kInvalidNodeRef) {
+            draft.setEntryNode(cloned.entryNode);
+        }
+        if (cloned.exitNode != rt::kInvalidNodeRef) {
+            draft.setExitNode(cloned.exitNode);
+        }
+        if (cloned.outputNode != rt::kInvalidNodeRef) {
+            draft.setOutputNode(cloned.outputNode);
+        }
+        if (cloned.returnNode != rt::kInvalidNodeRef) {
+            draft.setReturnNode(cloned.returnNode, cloned.returnKind);
+        }
+        draft.setFlags(source.flags());
+    }
+    group.encode();
+    const rt::GCGraph *encoded = group.encoded(made);
+    if (encoded != nullptr) {
+        scope.holds.emplace_back(*scope.context, group.program());
+    }
+    return encoded;
+}
+
+} // namespace
+
+const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code) {
+    ClosureScope *scope = gClosureScope;
+    if (scope == nullptr || program == nullptr || scope->program != program) {
+        return nullptr;
+    }
+    if (const auto known = scope->codes.find(code); known != scope->codes.end()) {
+        return known->second;
+    }
+    const rt::GCGraph *source = program->graph(code);
+    const rt::GCGraph *built  = source != nullptr ? buildClosureCodeAsParams(*scope, *source) : nullptr;
+    scope->codes.emplace(code, built);
+    return built;
+}
+
 SplitGraph buildSplitGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     rt::GCGraph *function, std::ostream &os) {
     if (program == nullptr || function == nullptr) {
         return SplitGraph{};
     }
+    ClosureScopeGuard closureScope(context, program);
     {
         SplitGraph recursion;
         if (refuseRecursion(*function, *program, os, recursion)) {
