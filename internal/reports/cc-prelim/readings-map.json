@@ -76,11 +76,11 @@
     "note": "n=512/1024 and PyTorch at 20 threads under the mask still to come"
   },
   "RQ1-R1": {
-    "status": "void",
+    "status": "prelim",
     "files": [
       "runtime-cost.csv"
     ],
-    "note": "--commit-check all asks only the graphs of the committed delta (1), not the program's (up to 211): a defect, fix ordered; re-read after it"
+    "note": "use the R1-a rows (tiered: the graphs the pass hands back), 0.29-0.37 ms from 10^2 to 10^6 nodes, tree 28d89986de on the build host; the R1-b (all) rows are void: they asked one graph, and the fixed full check refuses graphs whose type declares no effect. Re-read on the workstation in the readings round"
   },
   "RQ1-R2": {
     "status": "pending",
@@ -88,14 +88,21 @@
     "note": "version lifetime on the vjp path, 10^5 rounds, after the two leak fixes"
   },
   "RQ1-R3": {
-    "status": "pending",
-    "files": [],
-    "note": ""
+    "status": "prelim",
+    "files": [
+      "readings-rq1-r3.md"
+    ],
+    "meta": "readings-rq1-r3.md",
+    "timing": false,
+    "note": "facts per compiled version from the fact store dump: median 2, max 4 (strict 1.5 / 3); the runtime has no per-version count printed; no byte counter"
   },
   "RQ1-R4": {
-    "status": "pending",
-    "files": [],
-    "note": "first execution of a new version: exec:plan + fvm:bytecode per version"
+    "status": "prelim",
+    "files": [
+      "readings-rq1-r4.md"
+    ],
+    "meta": "readings-rq1-r4.md",
+    "note": "Release: first execution (build graph, compile, first run) 0.1039 ms, compile and first run 0.0212 ms, later calls 0.000641 ms (162x / 33x); a new process first round 0.186 ms (290x); a different definition from the first_execution span in R7"
   },
   "RQ1-R5": {
     "status": "pending",
@@ -201,7 +208,7 @@
     "files": [
       "readings-1204/rq3l4/n1-quant.csv"
     ],
-    "note": "three routes: --arg not_executable (a regression, being fixed; do not cite yet, last good output error 0.0238), f32 bound route rewrites=0 (under investigation), f64 runtime route measured (layer error 0.9981/0.9924 of s/2, output 2.09e-2 abs)",
+    "note": "the declared --arg route is not_measured: nn::save_params writes float32 and the int8 rule is declared on float (float64), so binding refuses at entry (EntryArgumentInvalid) and a float32 binding fires no rewrite; the float64 runtime route is measured: rewrites=2, layer error 0.9981/0.9924 of s/2, output 2.0916e-02 abs / 8.609e-03 rel",
     "meta": "readings-1204/rq3l4/n1-quant.meta.json"
   },
   "RQ3-L5": {
@@ -228,11 +235,11 @@
   "RQ1-R7": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq1-r7/runtime-share.csv",
-      "readings-1204/rq1-r7/runtime-share-release.csv"
+      "readings-1204/r7/r7-union-workstation.csv",
+      "readings-1204/r7/r7-union-host.csv"
     ],
-    "note": "lower bound: version management + std::macro = 2.864% of the whole process; the commit and first-execution segments are not counted yet (defect being fixed). Profile against Release on this pipeline: 1.122x, not 14x (14x was the v1 probe)",
-    "meta": "readings-1204/rq1-r7/runtime-share.meta.json"
+    "meta": "readings-1204/r7/four-classes-workstation.meta.json",
+    "note": "union of commit, first execution and the std::macro stage (the passes the program calls), plus graph sweep, over the same run: workstation 6.386% (16.729 / 262.659 ms, 7 rounds), host 5.447%; std::opt (30.69%) is the compiler pipeline and not in R7; the earlier 43% and 10.76% used other definitions"
   },
   "RQ1-M0": {
     "status": "prelim",
