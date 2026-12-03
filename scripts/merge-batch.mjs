@@ -1753,7 +1753,12 @@ function main() {
             }
         }
     }
-    const reading = merged.length === 0 ? { skipped: true, newReds: [] } : pagesOnly ? { skipped: true, newReds: [], pagesOnly: true } : same ? same.reading : readTip(args, baseSha, tip)
+    // A merge is not read here. The reading is the lane's: it is taken on the lane's own branch and
+    // handed in as the `Lane-Reading` trailer the pre-push hook asks for, and the seat's work is to
+    // merge the batch, build it once, run the cheap checks and push. Nothing below can hold a batch for
+    // a red -- that is the owner's trade: a red the merge would have found is found by the promotion
+    // that reads the line, and `scripts/bisect-merge.mjs` names the commit that brought it.
+    const reading = { skipped: true, newReds: [] }
     const held = reading.newReds.length > 0
     if (same && !held) {
         // The hook asks for a build and a reading on the pushed commit's first-parent line; the lane's,
@@ -1911,13 +1916,7 @@ function main() {
     for (const one of skipped) process.stdout.write(`    ${one.branch}: ${one.reason}\n`)
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
-    process.stdout.write(
-`  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records to the lane's tree` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? (reading.pagesOnly ? 'not needed (pages and internal records only; the merge carries Lane-Reading: docs-only)' : 'not needed (no path the build reads)') : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
-    )
-    for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
-    if (reading.newReds.length > 0 && reading.slowMissing) {
-        process.stdout.write(`  baseline  no all-layer baseline: ${reading.slowMissing} -- the daily-all reading (test/plans --tier all) has to run before a slow-layer red can be told from a new one\n`)
-    }
+    process.stdout.write('  reading   not needed (a merge is not read here: the lane\'s reading is the Lane-Reading line it lands with)\n')
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
     process.stdout.write(
         `MERGE_BATCH_RESULT ${JSON.stringify({
