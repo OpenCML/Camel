@@ -1,0 +1,6 @@
+claim(CC2027/eval/DESIGN.md:208): "量化精度符合规格（原 C4）；导出 ONNX 结果一致，含带控制流的程序（原 E6）。"
+program: benchmarks/mlp/model.cml (forward at the initial weights), exported to mlp_forward.onnx
+row 1: max_abs_diff=0.0 -- the file internal/reports/cc-prelim/rq2-c3-onnx-run-prelim.csv, input benchmarks/artifacts/mlp/input.npy float32 (64,784), reference C0 logits float32 (64,10); the file does not record which side ran the ONNX graph.
+row 2: max_abs_diff=1.0728836059570312e-06 -- the train-chain run, Python onnxruntime 1.31.0 CPUExecutionProvider, same input array float32 (64,784) fed as loaded, reference C0 forward.npy float32 (64,10) from benchmarks/rq2/ablation.py.
+both sentences stand as they are: they differ in who executes the ONNX graph (in-language vs a Python ORT session) and in when the reference was produced; neither is used to explain the other away.
+machine: Windows workstation, 28 logical cores, RTX 4060 Ti 16 GB; prelim-not-quiet (load 48% at start, 40% at end)
