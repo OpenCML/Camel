@@ -1,0 +1,57 @@
+{
+  "reading": "RQ1-R5",
+  "program": "benchmarks/cc/paper-data/training-residual-chain-timed.cml",
+  "command": "camel <timed> std::run  (10 rounds, round 1 dropped)",
+  "config": "Release",
+  "revision": "05e5a36a90536547762bbd6264d9445190a9fc69",
+  "binary_sha256": "6A14E64C48A1AEBA397704CFCE20601EBB7F51C60F6C48969C6DE8427AC52341",
+  "metric": "TRAIN-CHAIN ns= (the chain loss->opt::cse->with_grad !! with_grad(loss)) / TRAIN-STEP-STEADY ns= (one steady training step) and / TRAIN-MAIN ns= (the whole main body), all three spans printed by the programme itself",
+  "excludes": "source-to-graph compilation: all three spans are inside the run, they do not cover the compile stage",
+  "blocked_by": "leaks: the leak question is open -- RQ1-R2's leak verdict was withdrawn this day (the counter is threshold-sensitive; A not established, B not excluded), so this reading is reported with that open",
+  "rows": {
+    "chain/step": {
+      "ci": [
+        23.4081,
+        24.8475
+      ],
+      "median": 23.7987
+    },
+    "chain/main": {
+      "ci": [
+        0.1971,
+        0.2079
+      ],
+      "median": 0.2017
+    }
+  },
+  "rounds": 10,
+  "dropped": "round 1",
+  "ci": "95% percentile bootstrap, 10000 resamples, seed 20261204",
+  "load1_sequence": [
+    "45",
+    "57",
+    "43",
+    "34",
+    "28",
+    "31",
+    "26",
+    "17",
+    "28",
+    "43"
+  ],
+  "load_note": "the machine carried other lanes' work throughout (load1 17..57); the span values stayed within a narrow band, but this is not a quiet-machine series",
+  "outputs": [
+    "D:\\Temp\\rq1-m10\\r5-runtime-cost.csv"
+  ],
+  "window": "2026-12-04 02:52:50 +08:00",
+  "camel_version": "Camel v0.2.50 (Build 96d4f16edac7_promotion/130_230_g05e5a36a90)",
+  "camel_sha256": "6A14E64C48A1AEBA397704CFCE20601EBB7F51C60F6C48969C6DE8427AC52341",
+  "libcamel_sha256": "4D05AB52168F91EAE3E0FE23902C508EFDCB45518AB6E0D496B4E0A5D64DE69F",
+  "dirty": false,
+  "build_note": "Release build; the install is D:\\Temp\\m45-tip\\out\\latest and is clean (dirty=false)",
+  "criterion_not": [
+    "the start-up phase decomposition is NOT mixed into the in-program chain/step numbers: the three spans are TRAIN-CHAIN, TRAIN-STEP-STEADY and TRAIN-MAIN, all inside the run",
+    "the chain is NOT the `autodiff` engine and NOT the toy train-timed.cml programme",
+    "timings were not taken on the build host"
+  ]
+}
