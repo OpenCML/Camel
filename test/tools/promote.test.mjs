@@ -151,7 +151,7 @@ fs.appendFileSync(process.argv[2], 'cleaned\\n')
 `,
 )
 
-const row = (plan, test, status, extra = {}) => ({ plan, plan_path: `test/plans/${plan}.plan.toml`, test, status, red: isRedStatus(status), timed_out: false, child_ms: 10, slot_ms: 12, ...extra })
+const row = (plan, test, status, extra = {}) => ({ plan, plan_path: `test/plans/${plan}.plan.toml`, test, tier: 'fast', status, red: isRedStatus(status), timed_out: false, child_ms: 10, slot_ms: 12, ...extra })
 const BASE_ROWS = [
     row('p', 'ok', 'pass'),
     row('p', 'old_red', 'fail'),
@@ -317,6 +317,46 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     promote('start', s.args)
     const { job } = await until(s, ended)
     check('a reading of the all tier against a fast promotion is refused, naming both tiers', job.phase === 'failed' && /measured the all tier and promotion 4 the fast tier/.test(job.error || ''), `${job.phase} ${job.error ?? ''}`)
+}
+// A layer run may hold more layers than the promotion before it (a merge reading of `fast,slow` after
+// a promotion of `fast`). Its extra layer was never measured, so a red there is a first reading of it,
+// not a case this promotion made red: refused as another tier, a legal reading is thrown away and the
+// promotion is not published at all.
+{
+    const s = scenario({
+        tier: 'fast,slow',
+        rows: [...BASE_ROWS, row('q', 'only_read_now', 'fail', { tier: 'slow' })],
+    })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check('a reading that adds a layer is compared over the layers both readings hold, not refused', job.phase === 'done' && job.verdict === 'no new red', `${job.phase} ${job.verdict} ${job.error ?? ''}`)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
+    check(
+        'a red of the added layer is recorded as a first reading of it: neither new nor known, and named',
+        record.comparison?.new_reds === 0 &&
+            record.comparison.first_read_reds === 1 &&
+            record.comparison.first_read_names?.join() === 'q only_read_now' &&
+            record.comparison.tier_previous === 'fast' &&
+            record.comparison.tier_this_reading === 'fast,slow' &&
+            record.comparison.layers_added?.join() === 'slow' &&
+            record.comparison.layers_compared?.join() === 'fast',
+        JSON.stringify(record.comparison),
+    )
+}
+{
+    // The same widened reading, with a red the layer both readings hold: that one is new and stops it.
+    const s = scenario({
+        tier: 'fast,slow',
+        rows: [...BASE_ROWS, row('q', 'only_read_now', 'fail', { tier: 'slow' }), row('p', 'brand_new', 'fail')],
+    })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check(
+        'in a reading that adds a layer, a red of a layer both readings hold is still new',
+        job.verdict === 'new red' && job.newReds?.join() === 'p brand_new' && !job.newReds.includes('q only_read_now'),
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`,
+    )
 }
 {
     const s = scenario({})
