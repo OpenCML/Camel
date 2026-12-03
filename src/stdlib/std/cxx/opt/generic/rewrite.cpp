@@ -553,21 +553,8 @@ void replaceNode(
             draft.setReturnNode(stood, draft.returnKind());
         }
     }
-    for (gc_node_ref_t user : users) {
-        if (std::ranges::find(syncUsers, user) != syncUsers.end()) {
-            // Its place in the chain orders it, and eraseNode writes the edge that says so.
-            continue;
-        }
-        for (gc_node_ref_t pred : preds) {
-            // A wait that came through the chain is handed on in that kind: the consumer that is a
-            // statement of the block follows the same predecessor through a sync edge.
-            if (std::ranges::find(chainWait, pred) != chainWait.end() &&
-                handOverSyncWait(transaction, pred, user)) {
-                continue;
-            }
-            camel::runtime::appendWait(transaction, pred, user);
-        }
-    }
+    // The readers of the value keep their data edge and nothing more: what the node waited for
+    // is waited for by the chain that closes over it (`eraseNode`), not by whoever reads its value.
     // An effect this node was the last reader of keeps running where the node stood (design
     // principles 3.4, 9.7): the statements of a `sync` block happen where they are written, and the
     // effect is inside one of them whatever layer of its expression it is at. `println(5) - 1`

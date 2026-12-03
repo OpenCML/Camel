@@ -2539,7 +2539,6 @@ size_t GraphDraft::eraseOrphanedChainGates() {
                     (void)appendChainStatement(user, pred);
                     continue;
                 }
-                (void)appendWait(user, pred);
             }
         }
         if (value != kInvalidNodeRef) {
