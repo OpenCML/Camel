@@ -76,6 +76,7 @@
 // The binary is `$CAMEL_HOME/bin/camel` when that exists, else `camel` on `PATH`. The reading is
 // only worth what the line 1 provenance says: the machine's binary and the tree it was built from.
 
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

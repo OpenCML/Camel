@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+import './git-env.mjs';
 import fs from 'fs'
 import path from 'path'
 import os from 'os'

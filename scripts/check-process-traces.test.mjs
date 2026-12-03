@@ -23,6 +23,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+// The scratch repositories below are made with `cwd` and the caller's environment, so a `GIT_DIR`
+// inherited from a hook would point every `git config user.*` at the real checkout's config instead
+// of the fixture. This import scrubs it before the first child (test/tools/git-env.mjs).
+import '../test/tools/git-env.mjs';
 
 const checker = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-process-traces.mjs');
 

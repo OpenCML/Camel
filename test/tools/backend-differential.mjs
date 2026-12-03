@@ -116,6 +116,7 @@
  * that it produced a reading (`test/plans/feat/linear/backend_differential.plan.toml`).
  */
 
+import './git-env.mjs';
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
