@@ -5,11 +5,12 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：502 页（`<日期>-<主题>.cn.md`）
+## 索引：503 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-03 | [`2026-12-03-freeze-night-plan.cn`](2026-12-03-freeze-night-plan.cn.md) — 冻结夜（2026-12-03）执行计划 |
+| 2026-12-03 | [`2026-12-03-parallel-readings-masks.cn`](2026-12-03-parallel-readings-masks.cn.md) — 并行读数的掩码、线程数与折算物理核数 |
 | 2026-12-02 | [`2026-12-02-b7-ref-release-point.cn`](2026-12-02-b7-ref-release-point.cn.md) — B7 地基：`each` 里读同一个 `Ref`、之后再读它，在 `std::prl` 上的不变式违约 |
 | 2026-12-02 | [`2026-12-02-claims-h2-fault-shapes.cn`](2026-12-02-claims-h2-fault-shapes.cn.md) — H2：故障注入驱动与 13 种形状的计数（prelim） |
 | 2026-12-02 | [`2026-12-02-copynodeof-and-arm-gate-are-two-things.cn`](2026-12-02-copynodeof-and-arm-gate-are-two-things.cn.md) — `copyNodeOf` 的四个调用点与臂闸门的错副本是两件事 |

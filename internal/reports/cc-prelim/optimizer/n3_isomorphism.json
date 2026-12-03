@@ -1,0 +1,86 @@
+{
+  "program": "p3_call.cml",
+  "program_source": "func f(x: int) => int {\n    return x * x + 1\n}\n\nfunc g(x: int) => int {\n    return f(x) + f(x + 1)\n}\n\nfunc h(x: int) => int {\n    return f(x * 2) - 3\n}\n\nfunc main() sync {\n    let (r, _) = loop s = 0, i = 0 while i < 100000 do (s + g(i) + h(i), i + 1)\n    println(r)\n}",
+  "definition": "f is called from g (twice) and from h (once); main loops calling g and h",
+  "stats_before": {
+    "graphs": 5,
+    "nodes": 40,
+    "edges": 40,
+    "opers": 12,
+    "direct_calls": 5,
+    "indirect_calls": 1,
+    "closures": 0,
+    "branches": 0,
+    "loops": 1,
+    "eaches": 0,
+    "bytes": 1544,
+    "specializations": 0,
+    "cycle_dropped_sessions": 0,
+    "graph_names": [
+      "__root__",
+      "main",
+      "f",
+      "g",
+      "h"
+    ],
+    "macro": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "stats_after_inline": {
+    "graphs": 5,
+    "nodes": 60,
+    "edges": 67,
+    "opers": 28,
+    "direct_calls": 0,
+    "indirect_calls": 1,
+    "closures": 0,
+    "branches": 0,
+    "loops": 1,
+    "eaches": 0,
+    "bytes": 2428,
+    "specializations": 0,
+    "cycle_dropped_sessions": 0,
+    "graph_names": [
+      "__root__",
+      "main",
+      "f",
+      "g",
+      "h"
+    ],
+    "macro": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "delta": {
+    "nodes": 20,
+    "edges": 27,
+    "opers": 16,
+    "direct_calls": -5
+  },
+  "canonical_sha256_before": "12ab74b890b3e78189ed98e7c823d378f1b56ae74bef117f2b97e9acd01a407b",
+  "canonical_sha256_after_inline": "b0d9a33696d3f897767d4a2ed0b00fb367cd5481233f8c8e3f45b23cc7bdbdfa",
+  "canonical_identical": false,
+  "isomorphic_before_vs_after": {
+    "ok": false,
+    "message": "node count mismatch: actual=48, expected=68"
+  },
+  "isomorphism_meaning": "false = the inlined graph is not the same shape as the graph before inlining (inlining is meant to change it); the question \"are the two call sites the same shape\" is answered by the balanced counts in canonical_sha256_before/after plus delta",
+  "binary_sha256": "42a03c24b333675c626dbae8a5876dd1a9d9727031361e32a8337e92caa964d5",
+  "install": {
+    "revision": "8277a0359f39683c971ecdbadad2334e4f6634d3",
+    "tag": "promotion/123",
+    "built_at": "2026-12-02T12:51:59.406Z"
+  },
+  "load": 45.0,
+  "taken": "2026-12-03T17:15:57",
+  "discipline": "prelim-not-quiet"
+}

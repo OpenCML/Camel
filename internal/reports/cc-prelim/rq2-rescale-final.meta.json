@@ -1,0 +1,50 @@
+{
+  "csv": "rq2-rescale-final.csv",
+  "kind": "prelim",
+  "marker": "prelim-not-quiet",
+  "items": "RQ2-1: C0 and C1 on three sizes; RQ2-2: the training figure is time::timed's interval; RQ2-3: the derivative is vjp::with_grad; RQ2-4: three sizes from make_data.py's explicit options; RQ2-5: C2 on the small size -- read, scalar and eval measured, train refused; RQ2-6: C3 as a whole-program wall clock only, not on the same scale as the per-stage figures",
+  "program": "benchmarks/rq2/four_stage.cml (four-stage program; the mlp ablation harness was not used)",
+  "timing": "time::timed around one call of the loop wrapped as a function; train_ns is that interval",
+  "derivative": "vjp::with_grad",
+  "c2_arm": "#gpu above logits (variant kept outside the tree), pipeline std::macro tiles::compile std::jit",
+  "install": "D:\\Temp\\rq2-install (a copy of out/latest, taken so the binary could not change under the sweep)",
+  "install_copied_at": "2026-12-03T18:58:44+08:00",
+  "install_sha256": "8fa6d06838f42ec59e45cde045f0d452b2acb0788d03cfd732cd7eee6ccaa038",
+  "install_config": "Release",
+  "tree": "2217e3476c7c344bd0be312bf1e83e14888e85d1",
+  "tree_base": "8a2cf2aecf028dbb72ebe24ec4414a4a1fb0f96c plus the generator options and the program timing",
+  "cuda": "nvcc release 12.6 V12.6.85; driver 630.20",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti, 16380 MiB",
+  "machine": "KOGLER-WORKSTATION, Intel Core i7-14700K",
+  "pinning": {
+    "affinity_mask": "0x0FFF5555",
+    "priority": "High"
+  },
+  "power_plan": "high performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)",
+  "load_samples": "when,arm,size,s1,s2,s3 | before,c0,small,23.84,29.08,28.65 | after,c0,small,31.21,18.74,27.33 | before,c1,small,38.5,32.54,29.2 | after,c1,small,26.42,29.14,32.2 | before,c0,medium,31.55,30.79,32.14 | after,c0,medium,37.71,24.27,28.95 | before,c1,medium,36.71,35.26,32.33 | after,c1,medium,33.09,31.21,26.52 | before,c0,large,35.17,31.27,32.27 | after,c0,large,22.59,21.93,36.77 | before,c1,large,52.6,42.32,45.33 | after,c1,large,22.52,20.55,37.71",
+  "sizes": [
+    "small rows=256 features=16 classes=4 hidden=32",
+    "medium rows=4096 features=16 classes=4 hidden=128",
+    "large rows=16384 features=32 classes=8 hidden=256"
+  ],
+  "strokes": 56,
+  "reps": 2,
+  "findings": [
+    "changing the derivative to vjp::with_grad raised the training interval about five times against the earlier reading: 117 to 590-613 ms on the small size, 700 to 1847-2013 ms on the medium, 3175 to 6846-7071 ms on the large",
+    "C1 (std::jit) is not faster than C0 on the training section at any size",
+    "C2 with #gpu above logits is refused on the training section: READING_REFUSAL {\"transform\":\"jvp\",\"function\":\"logits\",\"cause\":\"tangent\"}, transforms: jvp has no forward transform for this function",
+    "C2 on the evaluation section is slower than C0 (642-658 ms against 158-167 ms of the whole process), which is the small-graph case the earlier reading also saw"
+  ],
+  "not_measured": {
+    "C2 train": "refused by the tree: jvp has no forward transform for a gpu-required function (the text is in findings)"
+  },
+  "c3_whole_program_ms": [
+    825.05,
+    821.16
+  ],
+  "c3_note": "C3 is the whole program at once with the four stages together and the forward pass exported to ONNX, two runs; its wall clock includes the four sections and cannot be split into them, so it is not comparable with the per-stage numbers",
+  "c3_load_samples": "before,c3,small,28.24,24.11,26.03 | after,c3,small,22.6,23.44,25.88 (rq2-load-final2.csv; the C3 runs were taken after the C2 sweep, in the same window)",
+  "marker_note": "every wall figure here is a prelim-not-quiet number: the 1m load samples range from 18 to 68 %; the training figures are the timed intervals the spec asks for, and they are the rows to read",
+  "invalidated_by_pipeline": "the program built the transform inside the loop (four_stage.cml:116 before a10c135273); its figures measure that writing, not the library path",
+  "invalidated_at": "2026-12-03"
+}

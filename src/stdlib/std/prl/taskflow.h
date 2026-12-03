@@ -354,11 +354,23 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<std::vector<camel::execute::RuntimeBranchArmRegion>> branchArms;
     };
 
+    /// The executor's worker count: what the run may use, capped by the cores it may run on.
+    ///
+    /// Two rules, both about a run that cannot use more threads than it has cores:
+    ///
+    /// - A request above the permitted cores starts workers that have nothing to run but still
+    ///   take their turns on the cores that are left (`-t 40` under a mask of twenty started 41
+    ///   threads before this). The pool is capped at `hardwareThreadCount()`, which is the mask's
+    ///   count, not the machine's.
+    /// - A count of one means the run is single-threaded: one worker and the thread that drives it,
+    ///   which is what Taskflow requires (`Executor::corun` from a thread that is not one of its
+    ///   workers needs at least one). That worker is cheap now that an idle steal sleeps after a
+    ///   burst of four (`cmake/TaskflowWorkerStack.cmake`); before the spin was cut, it spent the
+    ///   run's wall time stealing from the core the serial part was on.
     static size_t workerCount(const ctx::context_ptr_t &ctx, size_t requested) {
-        if (requested != 0) {
-            return std::max<size_t>(1, requested);
-        }
-        return ctx ? ctx->threadLimit() : ctx::hardwareThreadCount();
+        const size_t permitted = std::max<size_t>(1, ctx::hardwareThreadCount());
+        const size_t wanted    = requested != 0 ? requested : (ctx ? ctx->threadLimit() : permitted);
+        return std::min(std::max<size_t>(1, wanted), permitted);
     }
     /// Runs `flow` to completion on the pass's executor, from any thread.
     void runOnExecutor(tf::Taskflow &flow);
@@ -634,6 +646,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the GC gate's waits). A Release build prints the line that says these are not recorded
     // instead of a zero.
     void reportThreads();
+    // The wait for a handed-off activation, in the shape the workstation's runner reads it:
+    // `[prl-join] join_wait_ns=<n> workers=<n> wall_ns=<n>` and the reporting thread's own
+    // `[prl-join-main] join_wait_ns=<n> wall_ns=<n>`. Printed by every profile run of this pass,
+    // not only by the ones that ask for `gc_stats`: it is the reading, not a diagnostic counter.
+    void reportJoinWait();
     // How deep a recursion may still split into task graphs: a scope whose activation is below more
     // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
     // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode

@@ -1,0 +1,8 @@
+func fib(n: int) => int {
+    if n < 2 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    let (r, _) = loop s = 0, i = 0 while i < 20 do (s + fib(i), i + 1)
+    println(r)
+}

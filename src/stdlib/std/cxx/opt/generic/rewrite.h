@@ -17,9 +17,11 @@
 #include <algorithm>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -27,6 +29,95 @@
 namespace camel::passes::generic {
 
 using camel::runtime::gc_node_ref_t;
+
+/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
+/// the gates that only forward), the region it stands in and the numeric permissions it was
+/// granted. The permissions are part of the key: two otherwise identical operations granted
+/// different permissions (design principles 7.5) may compute different bits, and merging them
+/// would give one of them permissions it was not granted, or take some away. They are not merged
+/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
+/// key says whether two nodes that differ in it may become one and what the one keeps
+/// (attr::merge).
+using MergeKey = std::tuple<
+    std::string, camel::core::type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
+    std::vector<uint64_t>, uint8_t>;
+
+namespace merge_key_detail {
+
+/// The value a gate forwards, on a draft: the node it reads, past the gates that only forward.
+inline gc_node_ref_t ungated(const camel::runtime::GraphDraft &draft, gc_node_ref_t ref) {
+    return camel::runtime::ungated(draft, ref);
+}
+
+/// The same on a frozen graph, which the screens read: a gate forwards the value it reads and
+/// changes nothing else (`camel/runtime/draft.h`), which is a walk over the graph as it stands.
+inline gc_node_ref_t ungated(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
+    for (size_t budget = 128; budget; --budget) {
+        const camel::runtime::GCNode *node = graph.node(ref);
+        const auto inputs                  = graph.normInputsOf(ref);
+        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Gate ||
+            inputs.size() != 1) {
+            return ref;
+        }
+        ref = inputs.front();
+    }
+    return ref;
+}
+
+inline camel::core::type::Type *
+dataTypeOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
+    const auto *header = draft.header(id);
+    return header != nullptr ? header->dataType : nullptr;
+}
+
+inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
+    const auto *node = graph.node(id);
+    return node != nullptr ? node->dataType() : nullptr;
+}
+
+inline std::string_view operUriOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
+    const auto *header = draft.header(id);
+    if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper) {
+        return {};
+    }
+    return reinterpret_cast<const camel::runtime::GCOperBody *>(draft.payloadOf(id).data())->uri();
+}
+
+inline std::string_view operUriOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
+    const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(id);
+    return body != nullptr ? body->uri() : std::string_view{};
+}
+
+} // namespace merge_key_detail
+
+/// The merge key of node `id` in `graph`, built the same way whether `graph` is the draft the merge
+/// edits or the frozen graph a screen reads: one construction of the key, so that the passes and
+/// the screens that must admit their rewrites cannot drift apart (the fold screen admits a graph
+/// holding two expressions of one key, and `mergeIntoEarlier` merges exactly those).
+template <class Graph>
+MergeKey mergeKeyOf(
+    const Graph &graph, gc_node_ref_t id, std::vector<uint64_t> region,
+    const camel::core::sem::PermissionMask permissions) {
+    const auto norm = graph.normInputsOf(id);
+    const auto with = graph.withInputsOf(id);
+    std::vector<gc_node_ref_t> normKey;
+    std::vector<gc_node_ref_t> withKey;
+    normKey.reserve(norm.size());
+    withKey.reserve(with.size());
+    for (gc_node_ref_t in : norm) {
+        normKey.push_back(merge_key_detail::ungated(graph, in));
+    }
+    for (gc_node_ref_t in : with) {
+        withKey.push_back(merge_key_detail::ungated(graph, in));
+    }
+    return MergeKey{
+        std::string(merge_key_detail::operUriOf(graph, id)),
+        merge_key_detail::dataTypeOf(graph, id),
+        std::move(normKey),
+        std::move(withKey),
+        std::move(region),
+        static_cast<uint8_t>(permissions)};
+}
 
 /// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
 /// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
@@ -313,10 +404,13 @@ class RewriteMemo {
 uint64_t graphContentHash(const camel::runtime::GCGraph &graph);
 
 /**
- * Whether the pass named may rewrite something in a graph, read from the frozen graph. They are
- * necessary conditions, not exact ones: false means the pass would find nothing, true means it
- * might. Opening a draft of a graph costs more than looking at it, and most graphs have nothing
- * for a given pass.
+ * Whether the pass named may rewrite something in a graph, read from the frozen graph. The contract
+ * is a superset, not an approximation: the screen answers true whenever any fact its pass reads is
+ * present, so false means the pass would find nothing, while true only means it might. A condition
+ * that is merely nearby -- one the pass does not read, or one read differently -- is a defect of
+ * the screen, and `check_screens` is the test that reports it. Opening a draft of a graph costs
+ * more than looking at it, and most graphs have nothing for a given pass; that is what the screens
+ * buy, and it is bought with a superset of the pass's facts rather than with a shorter list.
  */
 /// What makes two constants of a value type with no identity one value: the text of a string, the
 /// elements of an array of scalars. A program cannot tell two such objects apart, so the merge of

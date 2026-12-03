@@ -1,0 +1,1129 @@
+{
+  "canonical": true,
+  "decls": [],
+  "entry": "g1",
+  "format": "camel.gir",
+  "graphs": [
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n1",
+      "id": "g0",
+      "nodes": [
+        {
+          "callee": "g1",
+          "id": "n0",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 1,
+          "value": {
+            "graph": "g1",
+            "k": "func"
+          }
+        },
+        {
+          "id": "n1",
+          "inputs": [
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n0"
+            }
+          ],
+          "kind": "CALL",
+          "payload": {
+            "call": "indirect"
+          },
+          "type": 4
+        }
+      ],
+      "normalPorts": [],
+      "regions": [],
+      "root": true,
+      "signature": 1
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n34",
+      "id": "g1",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 0
+          }
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 0
+          }
+        },
+        {
+          "id": "n2",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 5,
+          "value": {
+            "elems": [
+              {
+                "k": "i64",
+                "v": 0
+              },
+              {
+                "k": "i64",
+                "v": 0
+              }
+            ],
+            "k": "tuple"
+          }
+        },
+        {
+          "id": "n3",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": ""
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n4",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": ""
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n5",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n4"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n6",
+          "inputs": [],
+          "kind": "DATA",
+          "region": 2,
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n7",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n5"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n6"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n8",
+          "inputs": [],
+          "kind": "DATA",
+          "region": 2,
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n9",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n8"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n10",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n9"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n9"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n11",
+          "inputs": [],
+          "kind": "DATA",
+          "region": 2,
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n12",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n10"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n11"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n13",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n7"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n12"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n14",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n13"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n15",
+          "inputs": [],
+          "kind": "DATA",
+          "region": 2,
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 2
+          }
+        },
+        {
+          "id": "n16",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n15"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n17",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n16"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n16"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n18",
+          "inputs": [],
+          "kind": "DATA",
+          "region": 2,
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n19",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n17"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n18"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n20",
+          "inputs": [],
+          "kind": "DATA",
+          "region": 2,
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 3
+          }
+        },
+        {
+          "id": "n21",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n19"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n20"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/sub_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n22",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n14"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n21"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n23",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n24",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n23"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "region": 2,
+          "type": 4
+        },
+        {
+          "id": "n25",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n2"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n22"
+            },
+            {
+              "kind": "context",
+              "slot": 1,
+              "source": "n24"
+            }
+          ],
+          "kind": "FILL",
+          "payload": {
+            "fill": "tuple",
+            "slots": [
+              0,
+              1
+            ]
+          },
+          "region": 2,
+          "type": 5
+        },
+        {
+          "id": "n26",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": ""
+          },
+          "region": 1,
+          "type": 4
+        },
+        {
+          "id": "n27",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 100000
+          }
+        },
+        {
+          "id": "n28",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n26"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n27"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/lt_l@1.0"
+          },
+          "region": 1,
+          "type": 3
+        },
+        {
+          "id": "n29",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": ""
+          },
+          "type": 4
+        },
+        {
+          "id": "n30",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n1"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n25"
+            },
+            {
+              "kind": "context",
+              "slot": 1,
+              "source": "n28"
+            },
+            {
+              "kind": "context",
+              "slot": 2,
+              "source": "n29"
+            }
+          ],
+          "kind": "LOOP",
+          "loop": {
+            "bodyRegion": 2,
+            "collectionCount": 0,
+            "conditionRegion": 1,
+            "kind": "while"
+          },
+          "type": 5
+        },
+        {
+          "id": "n31",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 0
+          }
+        },
+        {
+          "id": "n32",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n30"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n31"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/access"
+          },
+          "type": 4
+        },
+        {
+          "id": "n33",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n32"
+            },
+            {
+              "kind": "control",
+              "slot": 0,
+              "source": "n30"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":io/println@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n34",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n33"
+            },
+            {
+              "kind": "control",
+              "slot": 0,
+              "source": "n33"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n33"
+            }
+          ],
+          "kind": "GATE",
+          "type": 4
+        },
+        {
+          "id": "n35",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": ""
+          },
+          "region": 1,
+          "type": 4
+        }
+      ],
+      "normalPorts": [],
+      "regions": [
+        {
+          "id": 1,
+          "index": 0,
+          "kind": "loop_cond",
+          "owner": "n30",
+          "params": {
+            "norm": [
+              4,
+              4
+            ],
+            "with": []
+          },
+          "parent": 0,
+          "ports": [
+            "n35",
+            "n26"
+          ],
+          "result": "n28"
+        },
+        {
+          "id": 2,
+          "index": 1,
+          "kind": "loop_body",
+          "owner": "n30",
+          "params": {
+            "norm": [
+              4,
+              4
+            ],
+            "with": []
+          },
+          "parent": 0,
+          "ports": [
+            "n3",
+            "n4"
+          ],
+          "result": "n25"
+        }
+      ],
+      "signature": 1
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n7",
+      "id": "g2",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "normal"
+          },
+          "type": 4
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 2
+          }
+        },
+        {
+          "id": "n2",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n1"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n3",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n2"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n2"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n4",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n5",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n4"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n6",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 3
+          }
+        },
+        {
+          "id": "n7",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n5"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n6"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/sub_l@1.0"
+          },
+          "type": 4
+        }
+      ],
+      "normalPorts": [
+        "n0"
+      ],
+      "regions": [],
+      "signature": 2
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n3",
+      "id": "g3",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "normal"
+          },
+          "type": 4
+        },
+        {
+          "id": "n1",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n0"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n2",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n3",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n1"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n2"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 4
+        }
+      ],
+      "normalPorts": [
+        "n0"
+      ],
+      "regions": [],
+      "signature": 2
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n9",
+      "id": "g4",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "normal"
+          },
+          "type": 4
+        },
+        {
+          "id": "n1",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n0"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n2",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n3",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n1"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n2"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n4",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n5",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n4"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n6",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n5"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n5"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n7",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 4,
+          "value": {
+            "k": "i64",
+            "v": 1
+          }
+        },
+        {
+          "id": "n8",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n6"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n7"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 4
+        },
+        {
+          "id": "n9",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n8"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 4
+        }
+      ],
+      "normalPorts": [
+        "n0"
+      ],
+      "regions": [],
+      "signature": 2
+    }
+  ],
+  "root": "g0",
+  "tags": [],
+  "types": [
+    {
+      "k": "none"
+    },
+    {
+      "exit": 4,
+      "k": "func",
+      "norm": [],
+      "rest": false,
+      "with": []
+    },
+    {
+      "exit": 4,
+      "k": "func",
+      "norm": [
+        {
+          "type": 4,
+          "var": false
+        }
+      ],
+      "rest": false,
+      "with": []
+    },
+    {
+      "k": "bool"
+    },
+    {
+      "k": "int"
+    },
+    {
+      "elems": [
+        4,
+        4
+      ],
+      "k": "tuple",
+      "tag": "plain"
+    }
+  ],
+  "version": 2
+}

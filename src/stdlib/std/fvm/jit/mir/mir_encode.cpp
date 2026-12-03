@@ -690,7 +690,7 @@ void encodeMirBuffer(
             enc.emitBytes({0x41, 0x80, 0x3b, 0x00}); // cmp byte [r11], 0
             enc.asmLineAt(at, "cmp byte [r11], 0  ; safepoint requested?");
             const size_t skipRel = enc.jccRel32(Encoder::kCondE, 0);
-            emitExitToDriver(m.imm32, JitExitKind::Tail);
+            emitExitToDriver(m.imm32, static_cast<JitExitKind>(m.disp));
             enc.patchRel32At(skipRel, static_cast<int32_t>(enc.here() - (skipRel + 4)));
             break;
         }
@@ -748,6 +748,23 @@ void encodeMirBuffer(
                 if (opcode == 0x5e && (m.imm64 & 1) != 0)
                     emitFloatDivisorCheck(rr, isDouble, static_cast<uint32_t>(m.imm64 >> 1));
                 emitFloatArith(dr, lr, rr, isDouble, opcode);
+            }
+            break;
+        }
+        case MirOp::VXmmSqrt:
+        case MirOp::VCvtI2D: {
+            const int dr = pregFor(static_cast<VRegId>(m.r0));
+            const int sr = pregFor(static_cast<VRegId>(m.r1));
+            if (dr >= 0 && sr >= 0) {
+                if (m.op == MirOp::VXmmSqrt) {
+                    // sqrtsd xmm0, xmm1: the operand goes through xmm1, as the right-hand side of
+                    // the binary operations does.
+                    enc.movqXmmFromReg(1, u8(sr));
+                    enc.sseArithXmm0Xmm1(true, 0x51);
+                } else {
+                    enc.cvtsi2sdXmm0FromReg(u8(sr));
+                }
+                enc.movqRegFromXmm(u8(dr), 0);
             }
             break;
         }

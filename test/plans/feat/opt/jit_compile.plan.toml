@@ -41,7 +41,6 @@ case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
 expect_exit = 0
 expect_stdout_contains = ["49"]
-expect_stdout_not_contains = ["JitExecHasNoKernel"]
 
 [[tests]]
 name = "run.exec.reuses"
@@ -66,25 +65,22 @@ expect_output_contains = ["<JIT>"]
 timeout_ms = 60000
 
 [[tests]]
-name = "run.interpreter.refused"
-desc = "The bytecode interpreter is not a backend `#jit` may use: `jit::compile std::fvm` is refused with `JitExecHasNoKernel` and the function's value is never printed, because `std::fvm` has no code generator and a `#jit` function is never replayed on the interpreter. A quiet 49 here would be the interpreter doing the work while the tag promised machine code. The refusal names the function, and the operator when the backend named one."
+name = "run.interpreter.falls.back"
+desc = "`jit:exec` means: call the original graph. On `std::fvm`, which has no code generator, the call of the `#jit` function runs the graph as it is and prints 49, the value the program printed before the rewrite. The machine code is that graph made faster and never a different meaning, so a program that went through `jit::compile` gives the same answer where there is no machine code."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::fvm"]
-expect_exit = 1
-expect_stdout_not_contains = ["49"]
-expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]
-expect_diagnostic_name = "RuntimeDiag::JitExecHasNoKernel"
+expect_exit = 0
+expect_stdout_exact = "49\n"
 
 [[tests]]
-name = "run.no.fastvm"
-desc = "A backend that is not the fast VM has no machine code for this call: `jit::compile std::nvm` is refused with `JitExecHasNoKernel` and prints nothing the function would have printed. The refusal names what could not be compiled -- the function `square`, and the operator when the backend named one, which this one does not -- so a refusal is a finding about a function and not a bare 'this failed'. A `#jit` function is never replayed on the interpreter: a refusal is the promise, and silence would be a lie about which machine ran."
+name = "run.no.fastvm.falls.back"
+desc = "A back end that is not the fast VM has no machine code, and the call of the `#jit` function runs the original graph: `jit::compile std::nvm` prints 49, the answer of `std::fvm` and of the program without the pass."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
-expect_exit = 1
-expect_stdout_not_contains = ["49"]
-expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]
+expect_exit = 0
+expect_stdout_exact = "49\n"
 
 [[tests]]
 name = "rewrite.with.jgir"
@@ -138,7 +134,6 @@ case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
 expect_exit = 0
 expect_stdout_contains = ["21", "35"]
-expect_stdout_not_contains = ["JitExecHasNoKernel"]
 
 [[tests]]
 name = "run.exec.with.reuses"
@@ -152,11 +147,21 @@ expect_output_contains = ["reused its prepared version"]
 timeout_ms = 60000
 
 [[tests]]
-name = "run.interpreter.refused.with"
-desc = "The promise holds for the with-binding call too: `jit::compile std::fvm` refuses it with `JitExecHasNoKernel` and prints neither 21 nor 35, because the interpreter has no machine code and a `#jit` function is never replayed on it. Passing the `with` values through the operator is not a second execution path -- the refusal is the same one, naming the same function."
+name = "run.interpreter.falls.back.with"
+desc = "The fallback keeps the `with` values of the call: `jit::compile std::fvm` prints 21 and 35, the values of `scale<3>(7)` and `scale<5>(7)`, as the program printed before the rewrite."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::fvm"]
-expect_exit = 1
-expect_stdout_not_contains = ["21", "35"]
-expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'scale'"]
+expect_exit = 0
+expect_stdout_contains = ["21", "35"]
+
+[[tests]]
+name = "run.compiles.before.main"
+desc = "The machine code of a `#jit` function exists before `main` runs, with no call to make it: `square` is called in a branch that is not taken, and `hot_threshold=1000` would leave it to the interpreter anyway, yet the code generator's dump of `square` is in the log. The tag is the programmer's explicit choice, so the pass that starts the run compiles the function then and not at its first call."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/eager_before_main.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=1000"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+expect_output_contains = ["JIT executed code for graph 'square'"]
+timeout_ms = 60000

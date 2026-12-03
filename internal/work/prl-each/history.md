@@ -60,3 +60,22 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
   - **关键**：`std::prl diag=true` 原文 `[taskflow] graph 'round_nop' is serial: runs as bytecode` ⇒ 每轮已走 `handoff_->call` 字节码，**不是逐节点解释**；原线索 `fillClosureCallFrame` 不是这条路径（直接调用走 `fillFrameForDirectInvoke` 的缓存路径）。rdtsc 归因：`executeCallNode` 1004 cycles/轮、`callGraph` 885（88%）。
   - 结论：机械层到不了 1.05×（**要省 55.6 ns/轮（harness）/ 65.8 ns/轮（探针）**），只能靠 A1′（调度器驱动轮）。
 - 2026-12-03 05:45（协调者） **实验获批（`D-1202-422`）**：只做"**块内复用 hosted 帧**"、**scope 不许跨轮常驻**（会让 fork/GC 语义变味），止损线 **≥40 ns/轮**（122.7→≤82.7）。**结案口径**：做不到记"差 N ns/轮、卡在调用边界"，后果写明——**map 内核与 `:mark/*_arr` 冻结前不删、two-spellings 顺延到冻结后、不为凑 1.05× 改判据**。
+
+- 2026-12-03 05:55（协调者） **B7② 按结案口径关闭**（`task-680`）：实验未能开始，卡点是结构性的——hosted 帧的**归还点**在 `src/stdlib/std/fvm/hosted.cpp:75-77`（`callHosted` 里 `framePool_.release(result.rootFrame)`），`label_RETN` 对 root 帧只 `return CallResult{result, currFrame}`（`gotovm.cpp:341-343`）⇒ "块内复用同一帧"在 `handoff.h`+`taskflow.cpp` 两个文件里表达不出来；而 `FramePool::acquire` 已吃掉的栈顶同 layout 复用（`frame.h:510-529`）使上限只剩边界的一小段 ⇒ **≈20 ns/轮 < 40 ns 止损线**。**不为凑 1.05× 去动 fvm**（那是 A1′ 设计层，冻结前不碰）。
+  **新增硬读数**（同窗 `-t 1`、min/7）：每多一次调用，**each +149.0 ns、map +110.4 ns** ⇒ **EACH 的调用包装比 map 多 38.6 ns/轮**，边界本体 ~110 ns 两边都付；`each_call2/map_call2 = 1.546×`。
+  **后果**：map 内核与 `:mark/*_arr` **冻结前不删**、two-spellings 顺延冻结后。`feat/para` 干净绿（`total 88 / pass 48 / fail 0 / skip 40`、`RUN_EXIT=0`、`TREE_STATE=clean`）；`test/plans/feat/linear/loops.plan.toml` 待 07:15 后跑（起错名 `test/plans/feat/loops` 被拒 exit 2、未往宿主发东西）。
+  **结案读数（最终稿）**：harness `map_call 35.53 / each_call 48.43 ms ⇒ 1.363×`（`inline 1.133×`、`heavy 1.046×`）⇒ 到 1.05× **差 55.6 ns/轮**；探针口径 **差 65.8 ns/轮**。边界构成（rdtsc 仪器，已回退）：取帧 16% / 填参 20% / 3 个 scope+`beginHostedCall` 24% / `callHosted` 入口 32% / 其余 8%。`check-process-traces --root` 在当尖上 `rc=1`（444 条、scanned 7426 files），树零改动 ⇒ **与尖同红、0 新增**，已记 backlog 待判。
+
+- 2026-12-03 09:45（协调者） **ref 交还（(C) 方案）从"手测三条"升级为机器守卫**（车道 `lane-kinds-oper`，枝 `lane/ref-giveback-per-reader`）。三笔已落（均未推）：
+  - `22fe18c914` 链接步**为每条 shaped 指令记下它承载的行的计划位置**；
+  - `7724fe608e` 运行后**报告哪些位置没有任何行被应用**（5 文件 +100/−1）；
+  - `8912a21470`（本日 A 步）**期望只在"该位置至少一行落在计数句柄上"时成立**（`posSeen / posWithCountedRow / appliedShaped / appliedOperator` 四列分开打）。
+
+  **读数口径（三列分开，这是这条守卫的要点）**：`unappliedShaped = posWithCountedRow − appliedShaped`；`appliedOperator` **只作诊断、不豁免**（否则 `callOperator` 路应用过的同一位置会掩盖 shaped 的漏）。实测 arm `posSeen=3 → posWithCountedRow=2 → appliedShaped=2 → unappliedShaped=0`；绿探针 `5 → 3 → 4 → 0`；arm 箱子读数 `created=2 counted=2 released=2 live=0`（`released=2 live=0` 维持）。
+
+  **两条否定结论（都比原预期有用）**：
+  1. **没有"第五个绕过 `callOperator` 的 opcode"**——上一轮"每例差 1/差 2"被 `ROWS_PC` 定性：arm `pos=3` 是 `CONSTRUCT`、探针 `pos=6` 是 `CONSTRUCT`、其余是 `ACCS`，都在已接线的四个之内；差的那些位置**行全在非计数槽**（`isCountedHandle` 合法跳过），所以 `expected` 侧的计数句柄过滤是**必须的**、不是掩盖。
+  2. **`appliedShaped` 可以大于 `posWithCountedRow`**（探针 4 vs 3）：形位应用是**位置级**的（会把该位置所有行过一遍，非计数槽被跳过），`expected` 只收"至少一行计数"的位置 ⇒ **两列不要求严格相等**，闸门只问"期望位置有没有被应用过"。
+
+  **未解回归**：`tuple_twice` **SIGABRT（rc=134）**，判为"同一位置被两条路各应用一次 ⇒ 多归还一次"。两次错误尝试已记录，避免再犯：① 全局/`thread_local` "该位置应用过就跳过"——循环里同一位置会执行多次，会漏归还；② 用 `NEXT()` 当"指令 tick"——`NEXT()` 在**指令结束**、形位应用在**指令体内** ⇒ `mark == tick` 恒成立，**永久跳过**（表现为 `appliedShaped=0` 的假绿）。**正解 (B)**：`Frame` 上放"本指令已应用位置"标记，**清除点在"取到指令、未进 case"那一刻**（不是 `NEXT()`），**进入新帧时也清零**；判据 `tuple_twice` `exit 0` 且 `appliedShaped` 非 0。
+  **同轮附带发现**：`compileRuntimeGraph` 会把调用方的 `localPcNodes` **repoint** 到版本状态（`compile.cpp:127`）且只在 `--gc-check` 要求计数块时非空 ⇒ **链接步读调用方的 `localPcNodes` 永远是空**（`expected` 恒 0 的根因）；应读 `fastVmStateOf(*graph).nodeAtPc`。`gotovm.cpp` 被 `inspectvm.cpp` 直接 `#include` ⇒ 新增成员函数必须 `inline`。

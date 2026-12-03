@@ -1,0 +1,11 @@
+config,section,ns_median,ms_median,reps,note,marker
+C0,read,4796600,4.797,3,instrumented version,prelim-not-quiet
+C0,scalar,4812300,4.812,3,instrumented version,prelim-not-quiet
+C0,train,122349800,122.35,3,instrumented version,prelim-not-quiet
+C0,eval,5411100,5.411,3,instrumented version,prelim-not-quiet
+C1,read,3754000,3.754,3,instrumented version,prelim-not-quiet
+C1,scalar,4108500,4.109,3,instrumented version,prelim-not-quiet
+C1,train,122365300,122.365,3,instrumented version,prelim-not-quiet
+C1,eval,4876800,4.877,3,instrumented version,prelim-not-quiet
+C2,eval,6075600,6.076,3,"tiles::compile on device 0; instrumented version",prelim-not-quiet
+C3,eval,,,0,"not timed: the design's C3 run is driven from Python over the exported ONNX and produces no span; the checker verified it agrees with C0 (logits_vs_C0=same, max_abs_diff 0)",prelim-not-quiet

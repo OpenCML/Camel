@@ -31,8 +31,9 @@
  * `publish` is the publish step of a finished job that was started without --publish, run on the
  * reading the job already has instead of measuring again. It publishes what `start --publish` would
  * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
- * that is not finished, whose reading is not a complete reading of the whole layer, whose tier
- * differs from the previous promotion's, that found a new red, that already published, or when the
+ * that is not finished, whose reading is not a complete reading of the whole layer, whose layers do not
+ * hold the previous promotion's (a reading that drops a layer loses the comparison; one that adds a
+ * layer keeps it, over the layers both hold), that found a new red, that already published, or when the
  * remote's develop is not an ancestor of the measured commit. It takes the promotion lock while it
  * publishes (exit 3 when a live promotion holds it) and adds to the job and to its promotion record
  * that the publish came after the measurement, by this subcommand.
@@ -53,7 +54,21 @@
  *                           reading at all: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
- *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json
+ *
+ * note-tip-reds --tip <sha> --reds <file> [--reason <text>]
+ *   Registers reds that were read on the tip and are already known, so `publish` does not count them as
+ *   new. Each row of the file says plan, test, the run it was read in, the load it was read at, whether
+ *   the baseline binary was red the same way, and the work item that owns the fix. A row with any of the
+ *   six missing is refused: a registration without evidence is a red with its evidence deleted. An
+ *   optional seventh column names the commit whose fix the item holds (`fixed_by`): once that commit is
+ *   on the measured tip, the registration stops counting -- the fix is there, so a red still red is a
+ *   red this reading is the first to find. A registration also stops counting when its item is closed.
+ *   The same `--reds`/`--reason` pair on `start` registers before the layer runs, which is what a
+ *   `start --publish` needs: nothing can run between its measurement and its push.
+ *   `publish` prints every red it excused, with the reason the registration gave.
+ *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
+ *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
+ *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -92,6 +107,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
+import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
+import { releaseRefusal } from './lib/promotion-build.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
@@ -124,8 +141,12 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 
 // `-NoGpuWatch`: the gpu observation never decides green or red, and with it the layer can wait up to
 // half an hour for a second slot after the plan itself has finished.
+//
+// `-Build release`: the build is named here rather than left to the tool's default. A promotion's red
+// table is what every lane compares against, and a profile build reports some cases as green that
+// Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -Build release -NoGpuWatch -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -149,7 +170,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
+        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'reds', 'reason',
     ])
     const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -518,7 +539,45 @@ function toolsThatDiffer(orchestrator, repo, sha) {
     return differ
 }
 
+// The id an approval is named by, the same shape the runner takes: `D-`, the four-digit date, `-`, a
+// sequence number.
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+
+/**
+ * The layer a promotion reads is the whole fast layer, and that is not a default anybody may widen by
+ * accident: the slow and milestone cases are hours of a shared host, and a promotion that read them
+ * would take the host away from the lanes for work the owner did not ask for. `--layer` is a command
+ * line rather than a tier, so the tier is read out of the command it carries, and a command that names
+ * another tier -- `fast,slow`, `slow`, `all` -- is refused unless the owner's dispatch id comes with it.
+ * A command that names no tier at all is refused the same way: a plan run with no tier reads the plan
+ * file's own default, which is exactly the value nobody here can see.
+ */
+function tierNamedBy(command) {
+    const hit = /(?:^|\s)-{1,2}Tier\s+(\S+)/.exec(command)
+    return hit ? hit[1] : null
+}
+
+function refuseUnapprovedLayer(flags) {
+    const layer = flags.layer || DEFAULT_LAYER
+    const tier = tierNamedBy(layer)
+    const approved = flags['approved-by']
+    if (approved !== undefined && !APPROVED_BY_PATTERN.test(String(approved))) {
+        fail(2, `--approved-by needs a dispatch id such as D-1202-340, got '${approved}'`)
+    }
+    if (approved !== undefined && tier === 'fast') {
+        say(`promote: approval id ${approved} not used: the whole fast layer needs no approval`)
+        return
+    }
+    if (approved !== undefined) return
+    if (tier === 'fast') return
+    fail(
+        2,
+        `晋级只读整树快层：这一趟的 --layer 读的是 ${tier ?? '计划自己声明的层'}，需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`,
+    )
+}
+
 function doStart(flags) {
+    refuseUnapprovedLayer(flags)
     const repo = path.resolve(flags.repo || SCRIPT_REPO)
     const root = stateRootOf(flags, repo)
     const remote = flags.remote || 'origin'
@@ -585,6 +644,24 @@ function doStart(flags) {
         fail(2, `the orchestrating tree (${SCRIPT_REPO}) is not at the measured commit ${tip.slice(0, 12)} for the files that decide the verdict; these differ: ${differ.join(', ')}. Move the orchestrating tree to the measured commit first, or start from a checkout of the measured commit.`)
     }
 
+    // A red registered on this tip with its evidence (`--reds`) is known before the reading and is not
+    // new when this promotion finds it again -- including on the `start --publish` road, where no
+    // `note-tip-reds` can run between the measurement and the push. The rows are checked here, before
+    // the layer runs: a registration without its evidence would otherwise excuse a red after a
+    // measured layer, which is a red with its evidence deleted.
+    let tipReds = null
+    if (flags.reds !== undefined) {
+        const reason = String(flags.reason || '').trim()
+        if (!reason) fail(2, '--reds needs --reason <text>: why these reds are let through')
+        const { rows, refused } = readTipRedRows(String(flags.reds))
+        if (refused.length > 0) {
+            for (const why of refused) console.error(`--reds refused: ${why}`)
+            fail(2, '--reds: every row needs plan, test, run, load, baseline_same_red and item; nothing was measured')
+        }
+        if (rows.length === 0) fail(2, '--reds: no rows to register')
+        tipReds = { rows, reason, registeredAt: new Date().toISOString() }
+    }
+
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
     const id = `${stamp}-${tip.slice(0, 8)}`
     const mine = { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }
@@ -624,6 +701,7 @@ function doStart(flags) {
             kind: 'promotion',
             tip,
             tipRef: flags.tip || null,
+            tipReds,
             phase: 'queued',
             worker: null,
             children: [],
@@ -1023,6 +1101,11 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
+        // A tree that carries a build already is read as that build: whatever it was configured for,
+        // that is what the layer would measure. The run builds Release below; a reused tree built for
+        // something else stops here, and the refusal names the configuration it found.
+        const offConfig = releaseRefusal(tree)
+        if (offConfig) fail(2, offConfig)
         const reading = config.batchReading
             ? {
                   list: config.batchReading.backends ?? null,
@@ -1118,16 +1201,28 @@ async function runWorker(flags) {
         } catch (error) {
             previousError = error
         }
-        // Like with like: a red table of one tier against a reading of another calls every case the
-        // other tier holds new or fixed.
-        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
-            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
+        // The comparison is made over the layers both readings hold. A reading may hold a layer the
+        // promotion before it did not (a layer run of `fast,slow` after one of `fast`): the cases of that
+        // layer were never measured, so calling their reds new would be comparing against a table that
+        // has no row for them -- they are a first reading of that layer. A reading that drops a layer is
+        // refused, because every case of the dropped layer would read as fixed without being measured.
+        const layers = rows && readTier && previous && previous.n > 0 ? layerChange(previous, readTier) : { refusal: null, kept: [], added: [] }
+        if (layers.refusal) problems.push(layers.refusal)
+        if (layers.added.length > 0) {
+            appendLog(
+                dir,
+                `[layer] promotion ${previous.n} read ${previous.tier} and this reading reads ${readTier}: ` +
+                    `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
+            )
         }
         const accepted = new Set(config.acceptMissing || [])
         // Cases of the previous reading that this one does not hold but the plan tree still does
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
+        // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
+        // reading adds (a first reading of it) from a red of a layer both readings held (new).
+        let inTree = new Map()
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
@@ -1158,7 +1253,6 @@ async function runWorker(flags) {
             let gone = lost
             let listingFailed = null
             if (lost.length) {
-                let inTree = new Map()
                 try {
                     inTree = listPlanTree(config, tree, values)
                 } catch (error) {
@@ -1197,8 +1291,14 @@ async function runWorker(flags) {
         setPhase('compare')
         // The runner has already re-run every case that timed out (once, alone, at twice its
         // limit) and its row carries the final verdict; a case that timed out twice is a fail row.
-                const red = new Set()
-        for (const row of rows) if (row.red !== false) red.add(KEY(row.plan, row.test))
+        // The layer a case belongs to, from the reading's own rows: the runner writes the plan tier on
+        // every row it measured, so a red of a layer this reading adds is placed without a second
+        // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
+        // cannot be placed is judged as new: a defect is named, not excused.
+        const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
+        const tierOfCase = (key) => tierOfRow.get(key) ?? null
+        const judged = judgeReading(rows, { known: previous.names, added: layers.added, tierOfCase })
+        const red = judged.red
         const green = []
         const stillRed = []
         for (const row of rows.filter((one) => one.rerun)) {
@@ -1211,7 +1311,16 @@ async function runWorker(flags) {
                 })
             }
         }
-        const newReds = [...red].filter((key) => !previous.names.has(key)).sort()
+        // A red registered with `start --reds` is known on this tip: this reading did not find it, the
+        // job did. A registration the tip has outlived (its item closed, or its fix committed there) is
+        // not accepted, and the red it named is judged new again.
+        const acceptedAtStart = (first.tipReds?.rows || []).filter((row) => !tipRedVoid(repo, tip, row))
+        const acceptedAtStartKeys = new Set(acceptedAtStart.flatMap(tipRedKeys))
+        const found = judged.newReds.slice().sort()
+        const named = (key) => key.replace('\t', ' ')
+        const newReds = found.filter((key) => !acceptedAtStartKeys.has(key) && !acceptedAtStartKeys.has(named(key)))
+        for (const row of acceptedAtStart) appendLog(dir, `[accepted] ${row.plan}/${row.test}: known on this tip (${first.tipReds.reason}); owned by ${row.item}`)
+        const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
         const readings = {
@@ -1297,6 +1406,19 @@ async function runWorker(flags) {
                 new_reds: newReds.length,
                 vanished_reds: vanished.length,
                 red_names_file: `${config.reports}/${redsName}`,
+                // What this reading measured that the one before it did not. A layer added is a first
+                // reading of it: its reds are named, and they are neither known (nothing measured them
+                // before) nor new (nothing made them so in this promotion).
+                ...(layers.added.length > 0
+                    ? {
+                          tier_previous: previous.tier,
+                          tier_this_reading: readTier,
+                          layers_compared: layers.kept,
+                          layers_added: layers.added,
+                          first_read_reds: firstRead.length,
+                          first_read_names: firstRead.map(display),
+                      }
+                    : {}),
             },
             // Read from the plan runner's rows. The promotion itself re-ran nothing.
             timeouts_rerun: {
@@ -1311,6 +1433,16 @@ async function runWorker(flags) {
             ...(acceptedAbsent.length ? { accepted_missing_cases: acceptedAbsent } : {}),
             ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
             ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
+            // The reds this promotion knew before it measured, with the evidence and the item that owns
+            // them: `publish` reads the same list, so a `start --publish` and a later `publish` excuse
+            // the same reds for the same reason.
+            ...(acceptedAtStart.length
+                ? {
+                      accepted_tip_reds: acceptedAtStart,
+                      accepted_tip_reds_reason: first.tipReds.reason,
+                      accepted_tip_reds_registered_at: first.tipReds.registeredAt,
+                  }
+                : {}),
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
             durations_file: `${config.reports}/${durationsName}`,
@@ -1326,7 +1458,13 @@ async function runWorker(flags) {
             red_table_rows: red.size,
             files: [redsName, durationsName, recordName],
         })
-        appendLog(dir, `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${green.length}/${green.length + stillRed.length} re-run timeouts green`)
+        appendLog(
+            dir,
+            `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
+                `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
+                `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
+        )
+        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (its layer was not read by promotion ${previous.n})`)
 
         // ---- publish
         if (willPublish) {
@@ -1637,7 +1775,17 @@ async function publishLater(flags) {
         } catch {
             record = null
         }
-        const reds = (job.newReds || []).length
+        // A red registered on this tip with its evidence, and whose item is still open and whose fix has
+        // not landed on the tip, is not a reason to refuse: the record says it was known before the
+        // reading and who owns it. Each one let through is printed with the record's reason, so the
+        // publish echo says which reds it excused and why.
+        const acceptedTip = (record?.accepted_tip_reds || []).filter((row) => !tipRedVoid(repo, tip, row))
+        const acceptedReason = String(record?.accepted_tip_reds_reason || '').trim()
+        for (const row of acceptedTip) {
+            say(`accepted red: ${row.plan}/${row.test} — ${acceptedReason || `known on this reading, owned by ${row.item}`}`)
+        }
+        const acceptedKeys = new Set(acceptedTip.flatMap(tipRedKeys))
+        const unaccepted = (job.newReds || []).filter((name) => !acceptedKeys.has(name))
         let previous = null
         if (record) {
             try {
@@ -1651,9 +1799,9 @@ async function publishLater(flags) {
         const why =
             job.published ? `it already published ${job.published.sha.slice(0, 12)}`
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
-            : reds > 0 || job.verdict !== 'no new red' ? `it found ${reds} new red(s)`
+            : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s)`
             : previous.error ? previous.error
-            : previous.n > 0 && previous.tier !== record.tier ? `it measured the ${record.tier} tier and promotion ${previous.n} the ${previous.tier} tier`
+            : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
         if (why) {
             outcome = { refused: why }
@@ -1690,6 +1838,207 @@ async function publishLater(flags) {
     say(`published ${outcome.published.slice(0, 12)} to develop from job ${id} (promotion ${outcome.record})`)
 }
 
+// A registration is a record edit, so it resolves the tree and the state root the way `status` does.
+function doNoteTipReds(flags) {
+    const repo = path.resolve(flags.repo || SCRIPT_REPO)
+    const root = stateRootOf(flags, repo)
+    noteTipReds({ stateDir: root }, repo, flags)
+}
+
+// The six columns a registered tip red carries. A row with any empty is not a record of a reading.
+// The seventh, `fixed_by`, is optional: it names the commit whose fix the item holds, and the
+// registration stops counting once that commit is on the tip the next reading measures.
+const TIP_RED_COLUMNS = ['plan', 'test', 'run', 'load', 'baseline_same_red', 'item']
+const TIP_RED_OPTIONAL = ['fixed_by']
+
+function parseTipRedRows(text) {
+    const rows = []
+    const refused = []
+    for (const [index, raw] of text.split('\n').entries()) {
+        const line = raw.replace(/\s+$/, '')
+        if (!line.trim() || line.trimStart().startsWith('#')) continue
+        const cells = line.split('\t').map((cell) => cell.trim())
+        if (cells.length < TIP_RED_COLUMNS.length) {
+            refused.push(`line ${index + 1}: needs ${TIP_RED_COLUMNS.length} columns (${TIP_RED_COLUMNS.join(', ')}), got ${cells.length}`)
+            continue
+        }
+        if (cells.length > TIP_RED_COLUMNS.length + TIP_RED_OPTIONAL.length) {
+            refused.push(
+                `line ${index + 1}: at most ${TIP_RED_COLUMNS.length + TIP_RED_OPTIONAL.length} columns ` +
+                    `(${[...TIP_RED_COLUMNS, ...TIP_RED_OPTIONAL].join(', ')}), got ${cells.length}`,
+            )
+            continue
+        }
+        const row = Object.fromEntries(TIP_RED_COLUMNS.map((key, i) => [key, cells[i]]))
+        row.fixed_by = cells[TIP_RED_COLUMNS.length] || ''
+        const blank = TIP_RED_COLUMNS.filter((key) => !row[key])
+        if (blank.length) {
+            refused.push(`line ${index + 1}: ${blank.join(', ')} empty`)
+            continue
+        }
+        rows.push(row)
+    }
+    return { rows, refused }
+}
+
+// The work item that owns the fix, and whether it is still open. Items under `internal/work` say
+// their state in `stage` (`完成`, `收口…` when the work is wrapped up); a `status = closed` field is
+// read too, for an item that ever says it that way. An item whose file cannot be read is open: a
+// missing item does not excuse a red, and this answers only "may the registration still count".
+const ITEM_CLOSED_STAGE = /^(完成|收口|done|closed|complete)/
+
+function itemState(repo, item) {
+    try {
+        const text = fs.readFileSync(path.join(repo, 'internal', 'work', item, 'item.toml'), 'utf8')
+        const stage = /^\s*stage\s*=\s*["']([^"']*)["']\s*$/m.exec(text)?.[1] || ''
+        const status = /^\s*status\s*=\s*["']([^"']*)["']\s*$/m.exec(text)?.[1] || ''
+        return { stage, status }
+    } catch {
+        return { stage: '', status: '' }
+    }
+}
+
+function itemClosed(repo, item) {
+    const { stage, status } = itemState(repo, item)
+    return ITEM_CLOSED_STAGE.test(stage.trim()) || /^(closed|done|complete)/i.test(status.trim())
+}
+
+// The ways a job names a red, and the ways a registration's plan/test pair can match one.
+function tipRedKeys(row) {
+    return [`${row.plan}\t${row.test}`, `${row.plan}/${row.test}`, `${row.plan} ${row.test}`]
+}
+
+// A registration stops counting when it no longer says "this red is known and owned": its item is
+// closed, or its fix (`fixed_by`) is already on the tip this reading measures. Either way a red still
+// red on that tip is a red this reading is the first to find, and it is counted as new.
+function tipRedVoid(repo, tip, row) {
+    if (!row || !row.item) return true
+    if (itemClosed(repo, row.item)) return true
+    if (row.fixed_by) {
+        // `git()` answers null exactly when merge-base exits non-zero, i.e. when the fix is not on the tip.
+        const landed = git(repo, ['merge-base', '--is-ancestor', row.fixed_by, tip], { allowFailure: true })
+        if (landed !== null) return true
+    }
+    return false
+}
+
+// The rows of a `--reds` argument: the file it names when there is one, else the text itself.
+function readTipRedRows(redsArg) {
+    const text = fs.existsSync(redsArg) ? fs.readFileSync(redsArg, 'utf8') : redsArg
+    return parseTipRedRows(text)
+}
+
+function tipRedRecord(root, tip) {
+    const found = []
+    const walkDir = (dir) => {
+        let entries
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true })
+        } catch {
+            return
+        }
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) walkDir(full)
+            else if (entry.name.endsWith('.record.json')) {
+                try {
+                    const record = JSON.parse(fs.readFileSync(full, 'utf8'))
+                    if (record.kind === 'promotion' && record.tip === tip) found.push({ file: full, record })
+                } catch {
+                    /* an unreadable record is not this tip's */
+                }
+            }
+        }
+    }
+    walkDir(root)
+    return found
+}
+
+// The newest promotion record under a state root, whatever tip it names: a registration aimed at the
+// wrong tip has to say which tip the records do name.
+function newestPromotionRecord(root) {
+    let newest = null
+    const consider = (record) => {
+        if (!record || record.kind !== 'promotion' || !record.tip) return
+        if (!newest) {
+            newest = record
+            return
+        }
+        const mine = Number(record.promotion) || 0
+        const theirs = Number(newest.promotion) || 0
+        if (mine > theirs || (mine === theirs && String(record.measured_at || '') > String(newest.measured_at || ''))) newest = record
+    }
+    const walkDir = (dir) => {
+        let entries
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true })
+        } catch {
+            return
+        }
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) walkDir(full)
+            else if (entry.name.endsWith('.record.json')) {
+                try {
+                    consider(JSON.parse(fs.readFileSync(full, 'utf8')))
+                } catch {
+                    /* an unreadable record names no tip */
+                }
+            }
+        }
+    }
+    walkDir(root)
+    return newest
+}
+
+function noteTipReds(config, repo, flags) {
+    const tipAsked = String(flags.tip || '').trim()
+    if (!tipAsked) fail(2, 'note-tip-reds needs --tip <sha>')
+    const redsArg = String(flags.reds || '').trim()
+    if (!redsArg) fail(2, 'note-tip-reds needs --reds <file> (six tab-separated columns per row)')
+    const reason = String(flags.reason || '').trim()
+    if (!reason) fail(2, 'note-tip-reds needs --reason <text>: why these reds are let through')
+    const tip = git(repo, ['rev-parse', '--verify', `${tipAsked}^{commit}`], { allowFailure: true })
+    if (!tip || !tip.trim()) fail(2, `note-tip-reds: cannot read ${tipAsked} as a commit`)
+    const text = fs.existsSync(redsArg) ? fs.readFileSync(redsArg, 'utf8') : redsArg
+    const { rows, refused } = parseTipRedRows(text)
+    if (refused.length > 0) {
+        for (const why of refused) console.error(`note-tip-reds: refused: ${why}`)
+        fail(2, 'note-tip-reds: every row needs plan, test, run, load, baseline_same_red and item; nothing was written')
+    }
+    if (rows.length === 0) fail(2, 'note-tip-reds: no rows to register')
+    const root = config.stateDir
+    const found = tipRedRecord(root, tip.trim())
+    if (found.length === 0) {
+        // A registration is read against the tip that was measured: another tip's record has other reds,
+        // and excusing this batch against them would excuse reds nobody read. Both shas are printed so
+        // the caller can see which record the batch was aimed at.
+        const newest = newestPromotionRecord(root)
+        if (newest) {
+            fail(
+                2,
+                `note-tip-reds: no promotion record names the tip ${tip.trim().slice(0, 12)}; the newest one names ` +
+                    `${String(newest.tip).slice(0, 12)} -- nothing was written, because a registration counts only ` +
+                    'against the tip it was measured on',
+            )
+        }
+        fail(2, `note-tip-reds: no promotion record names the tip ${tip.trim().slice(0, 12)} under ${root}; nothing was written`)
+    }
+    if (found.length !== 1) {
+        fail(2, `note-tip-reds: found ${found.length} promotion record(s) naming the tip ${tip.trim().slice(0, 12)} under ${root}; it needs exactly one`)
+    }
+    const { file, record } = found[0]
+    if (record.tip !== tip.trim()) {
+        fail(2, `note-tip-reds: the record names the tip ${String(record.tip).slice(0, 12)}, not ${tip.trim().slice(0, 12)}`)
+    }
+    record.accepted_tip_reds = rows.map((row) => ({ ...row }))
+    record.accepted_tip_reds_reason = reason
+    record.accepted_tip_reds_registered_at = new Date().toISOString()
+    fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n')
+    for (const row of rows) console.log(`[note-tip-reds] ${row.plan}/${row.test}  run=${row.run} load=${row.load} baseline_same_red=${row.baseline_same_red} item=${row.item}${row.fixed_by ? ` fixed_by=${row.fixed_by}` : ''}`)
+    console.log(`note-tip-reds: registered ${rows.length} known tip red(s) in ${path.relative(repo, file) || file} (${reason})`)
+}
+
 // ---------------------------------------------------------------- dispatch
 
 const [command, ...rest] = process.argv.slice(2)
@@ -1699,4 +2048,4 @@ else if (command === 'status') doStatus(flags, positional)
 else if (command === 'cancel') doCancel(flags, positional)
 else if (command === 'publish') await publishLater(flags)
 else if (command === 'run') await runWorker(flags)
-else fail(2, 'usage: promote.mjs start|status|cancel|publish|run (see the header of this file)')
+else if (command === 'note-tip-reds') doNoteTipReds(flags)

@@ -1,0 +1,135 @@
+{
+  "csv": "lib-compare-autodiff.csv",
+  "what": "f(x) = sum(x*x) over f32[1024]: forward time and gradient time on std::fvm and on a #jit twin (jit::compile + std::jit), 1 untimed warm-up call + 10 timed calls per run, 3 runs per arm; the gradient against a central difference (f32 and f64 legs)",
+  "units": "ns (time::timed answers whole nanoseconds); the value column is the measured f32 result",
+  "backend_and_tier": "std::fvm release build of D:\\Projects\\Camel\\out\\latest; the #jit arm is the same program with #jit on loss/fwd and the pipeline `jit::compile std::jit`. std::fvm alone cannot run a #jit function (RuntimeDiag::JitExecHasNoKernel: \"the back end named no operator\"), which is why the pair is fvm against jit, not fvm against fvm-with-a-tag",
+  "tree": "784ee536b753ac31ecee3bb8c58132c2bad0a050 (D:\\Projects\\Camel HEAD; dirty files at reading time: 28; the binary is the main checkout's out/latest build, mtime below)",
+  "binary": "D:\\Projects\\Camel\\out\\latest\\bin\\camel.exe sha256=46622f2f5984f264e6d2abc57958f863c38be899d8beaea27119126af6a27a6a mtime=2026-12-03 01:03:34",
+  "reps": "3 process runs per arm x (1 warm-up + 10 timed) = 30 timed samples per (arm, leg); median and range are over those 30",
+  "summary_ns": [
+    {
+      "group": "#jit (jit::compile std::jit) | forward",
+      "n": 30,
+      "median": 5100,
+      "min": 2900,
+      "max": 12900
+    },
+    {
+      "group": "#jit (jit::compile std::jit) | gradient",
+      "n": 30,
+      "median": 224300,
+      "min": 203900,
+      "max": 295600
+    },
+    {
+      "group": "std::fvm | forward",
+      "n": 30,
+      "median": 3700,
+      "min": 2900,
+      "max": 18000
+    },
+    {
+      "group": "std::fvm | gradient",
+      "n": 30,
+      "median": 245000,
+      "min": 216100,
+      "max": 602100
+    }
+  ],
+  "peak_memory": {
+    "basis": "whole-process peak working set (Win32 PeakWorkingSet64), polled every 5 ms while the process ran",
+    "per_run_mb": [
+      {
+        "arm": "std::fvm",
+        "run": 1,
+        "exit": 0,
+        "peak_ws_mb": 79.578
+      },
+      {
+        "arm": "std::fvm",
+        "run": 2,
+        "exit": 0,
+        "peak_ws_mb": 80.508
+      },
+      {
+        "arm": "std::fvm",
+        "run": 3,
+        "exit": 0,
+        "peak_ws_mb": 76.684
+      },
+      {
+        "arm": "#jit (jit::compile std::jit)",
+        "run": 1,
+        "exit": 0,
+        "peak_ws_mb": 81.809
+      },
+      {
+        "arm": "#jit (jit::compile std::jit)",
+        "run": 2,
+        "exit": 0,
+        "peak_ws_mb": 80.75
+      },
+      {
+        "arm": "#jit (jit::compile std::jit)",
+        "run": 3,
+        "exit": 0,
+        "peak_ws_mb": 81.391
+      }
+    ],
+    "note": "the program's own --time-phases file reports peak_rss_kb=0 with alloc_shim=false in this build, so no RSS column is readable there; the process peak working set is the stated basis, and it is a whole-process number (parse, compile and run together), not the forward leg alone"
+  },
+  "residual": {
+    "f32_leg": [
+      "RESID 1.246001613e-02",
+      "RESID_COORD 0 -3.051757668e-02 -1.805756055e-02",
+      "RESID_COORD 137 1.434326104e+00 1.425205231e+00",
+      "RESID_COORD 271 -6.713866869e-01 -6.656122208e-01",
+      "RESID_COORD 409 -6.103515335e-02 -6.653214246e-02",
+      "RESID_COORD 512 -7.324218402e-01 -7.296156883e-01",
+      "RESID_COORD 683 -1.953124907e+00 -1.952005386e+00",
+      "RESID_COORD 811 -1.296997009e+00 -1.297522545e+00",
+      "RESID_COORD 997 -9.155273003e-01 -9.094796181e-01"
+    ],
+    "f64_leg": [
+      "RESID_F64_COORD 0 -1.805756256e-02 -1.805756000e-02",
+      "RESID_F64_COORD 137 1.425205227e+00 1.425205240e+00",
+      "RESID_F64_COORD 271 -6.656122196e-01 -6.656122200e-01",
+      "RESID_F64_COORD 409 -6.653215223e-02 -6.653214000e-02",
+      "RESID_F64_COORD 512 -7.296156639e-01 -7.296156800e-01",
+      "RESID_F64_COORD 683 -1.952005391e+00 -1.952005380e+00",
+      "RESID_F64_COORD 811 -1.297522545e+00 -1.297522540e+00",
+      "RESID_F64_COORD 997 -9.094796098e-01 -9.094796200e-01",
+      "RESID_F64 1.611414802e-08"
+    ],
+    "note": "the f32 leg residual (~1.2e-2) is dominated by f32 rounding inside the finite difference (a sum near 3.3e2 carries ~1e-5 of it and the step is 2e-3), so it measures the arithmetic; the f64 twin (1.6e-8) is the derivative check, a central difference of a quadratic being exact up to rounding"
+  },
+  "timing": "program-internal only: every time cell comes from `time::timed` inside the program; the driver starts no clock of its own except the process memory poll",
+  "machine_and_window": {
+    "host": "KOGLER-WORKSTAT",
+    "platform": "win32 10.0.26340",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_cpus": 28,
+    "memory_gb": 63.7,
+    "load_1m_5m_15m": "not available on win32 (there is no loadavg); the recorded proxy is \\Processor(_Total)\\% Processor Time averaged over 3 x 1 s samples, taken before and after each batch"
+  },
+  "load": {
+    "load_percentage_at_start": "61.7%",
+    "load_percentage_at_end": "41.6%",
+    "load_1m_5m_15m": "not available on win32"
+  },
+  "reading_class": "prelim-not-quiet: measured on the workstation as it was (no quiet window waited for); the numbers are the reading, not a discarded attempt",
+  "commands": [
+    "camel --time-phases=<raw>\\deriv-std__fvm-runN.time-phases.txt D:\\Temp\\cc-eval\\lib-compare\\ad_fvm.cml std::fvm",
+    "camel --time-phases=<raw>\\deriv-jit-runN.time-phases.txt D:\\Temp\\cc-eval\\lib-compare\\ad_jit.cml jit::compile std::jit"
+  ],
+  "files": [
+    "ad_fvm.cml",
+    "ad_jit.cml",
+    "gen_ad.ps1",
+    "run_deriv.ps1",
+    "raw\\deriv-*.stdout.txt",
+    "raw\\deriv-*.time-phases.txt"
+  ],
+  "driver": "run_deriv.ps1 (3 runs per arm, parses FWD_NS/GRAD_NS/RESID lines, polls the peak working set)"
+}

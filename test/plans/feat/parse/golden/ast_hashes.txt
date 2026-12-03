@@ -611,7 +611,7 @@ bc15f3e20ce8c502 ok src/stdlib/fs.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-032121244ecbdba4 ok src/stdlib/jit.cml
+1ff36ef4b96d5820 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
@@ -4574,6 +4574,7 @@ a708dab73378d9aa ok test/cases/opt/generic/fold_constant_fault.cml
 27b4560b87a03b84 ok test/cases/opt/generic/fold_constant_loop.cml
 ed38588d93f13eb9 ok test/cases/opt/generic/fold_constant_loop_effect.cml
 eb78462081c244c5 ok test/cases/opt/generic/fold_fail_is_intended.cml
+bcf5ff7a0983203a ok test/cases/opt/generic/fold_merges_equal_expressions.cml
 aee88670ba1810e5 ok test/cases/opt/generic/fold_struct_cast.cml
 1eafda1d4f6c54cd ok test/cases/opt/generic/gate_branch_wait.cml
 7a96a6b5a51bcd97 ok test/cases/opt/generic/gate_value_dependency.cml
@@ -4623,6 +4624,7 @@ f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 70f8b0aa09edffdf ok test/cases/opt/inline/var_array_loop_then_write.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
+887803bdf3910802 ok test/cases/opt/jit_compile/eager_before_main.cml
 c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 c5f18e5f29d31fd7 ok test/cases/opt/jit_compile/scale_with.cml
 a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml
@@ -4823,6 +4825,11 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
 b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
+65c1ddc15ceac4ea ok test/cases/probe/module-cache-unit-root/fn_only_lib.cml
+a729a56094d40a1a ok test/cases/probe/module-cache-unit-root/single.cml
+4a96b5229ad8da84 ok test/cases/probe/module-cache-unit-root/use_fn_only.cml
+2062870f72e87f20 ok test/cases/probe/module-cache-unit-root/use_value_lib.cml
+64b0e9ac586a4667 ok test/cases/probe/module-cache-unit-root/value_lib.cml
 d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
 2481df1d2bfbc749 ok test/cases/probe/n4-chain/n4_nodes_forward.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
@@ -4849,6 +4856,8 @@ fb0ded8f776e5246 ok test/cases/regress/nested_loop_counter_in_index.cml
 033a2196e8695e77 ok test/cases/resources/conflict_per_resource.cml
 1d8195e737281964 ok test/cases/resources/effects.cml
 c45ab6f734e65bc5 ok test/cases/resources/names.cml
+79d6e33486f81e93 ok test/cases/runtime/jit_direct_call.cml
+37de25ae84612a73 ok test/cases/runtime/jit_native_rounds.cml
 e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
 fa6d351f1eff365d ok test/cases/runtime/add_param/one_parameter.cml
 7d73d2a9ac73d29e ok test/cases/runtime/add_param/one_parameter_runs.cml

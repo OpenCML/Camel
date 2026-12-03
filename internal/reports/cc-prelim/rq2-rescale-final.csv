@@ -1,0 +1,59 @@
+arm,size,stage,rep,exit,wall_ms,detail
+c0,small,read,1,0,195.88,samples=256 x_sum=2215.0764
+c0,small,read,2,0,159.9,samples=256 x_sum=2215.0764
+c0,small,scalar,1,0,161.84,features=16 sum_of_means=8.652643
+c0,small,scalar,2,0,158.09,features=16 sum_of_means=8.652643
+c0,small,train,1,0,816.39,steps=200 train_ns=593015500
+c0,small,train,2,0,923.58,steps=200 train_ns=679118600
+c0,small,eval,1,0,208.37,samples=256 logits_sum=-192.71596
+c0,small,eval,2,0,236.83,samples=256 logits_sum=-192.71596
+c1,small,read,1,0,185.08,samples=256 x_sum=2215.0764
+c1,small,read,2,0,154.57,samples=256 x_sum=2215.0764
+c1,small,scalar,1,0,165.44,features=16 sum_of_means=8.652643
+c1,small,scalar,2,0,161.04,features=16 sum_of_means=8.652643
+c1,small,train,1,0,855.75,steps=200 train_ns=607159500
+c1,small,train,2,0,891.44,steps=200 train_ns=651330600
+c1,small,eval,1,0,174.14,samples=256 logits_sum=-192.71596
+c1,small,eval,2,0,166.19,samples=256 logits_sum=-192.71596
+c0,medium,read,1,0,174.52,samples=4096 x_sum=33302.016
+c0,medium,read,2,0,160.19,samples=4096 x_sum=33302.016
+c0,medium,scalar,1,0,162.77,features=16 sum_of_means=8.130375
+c0,medium,scalar,2,0,193.1,features=16 sum_of_means=8.130375
+c0,medium,train,1,0,1997.46,steps=200 train_ns=1774726400
+c0,medium,train,2,0,1978.47,steps=200 train_ns=1765336800
+c0,medium,eval,1,0,155.44,samples=4096 logits_sum=2031.066
+c0,medium,eval,2,0,158.74,samples=4096 logits_sum=2031.066
+c1,medium,read,1,0,210.01,samples=4096 x_sum=33302.016
+c1,medium,read,2,0,194.83,samples=4096 x_sum=33302.016
+c1,medium,scalar,1,0,198.35,features=16 sum_of_means=8.130375
+c1,medium,scalar,2,0,190.36,features=16 sum_of_means=8.130375
+c1,medium,train,1,0,2460.83,steps=200 train_ns=2190004900
+c1,medium,train,2,0,2472.93,steps=200 train_ns=2204944500
+c1,medium,eval,1,0,195.33,samples=4096 logits_sum=2031.066
+c1,medium,eval,2,0,197,samples=4096 logits_sum=2031.066
+c0,large,read,1,0,164.34,samples=16384 x_sum=262131.84
+c0,large,read,2,0,158.22,samples=16384 x_sum=262131.84
+c0,large,scalar,1,0,157.32,features=32 sum_of_means=15.999258
+c0,large,scalar,2,0,163.17,features=32 sum_of_means=15.999258
+c0,large,train,1,0,7648.4,steps=200 train_ns=7390529600
+c0,large,train,2,0,8106.81,steps=200 train_ns=7821003600
+c0,large,eval,1,0,225.24,samples=16384 logits_sum=-43298.938
+c0,large,eval,2,0,232.04,samples=16384 logits_sum=-43298.938
+c1,large,read,1,0,159.63,samples=16384 x_sum=262131.84
+c1,large,read,2,0,156.02,samples=16384 x_sum=262131.84
+c1,large,scalar,1,0,158.49,features=32 sum_of_means=15.999258
+c1,large,scalar,2,0,158.62,features=32 sum_of_means=15.999258
+c1,large,train,1,0,7126.34,steps=200 train_ns=6860124600
+c1,large,train,2,0,7212.66,steps=200 train_ns=6976048300
+c1,large,eval,1,0,172.7,samples=16384 logits_sum=-43298.938
+c1,large,eval,2,0,197.94,samples=16384 logits_sum=-43298.938
+c2,small,read,1,0,221.09,samples=256 x_sum=2215.0764
+c2,small,read,2,0,213.82,samples=256 x_sum=2215.0764
+c2,small,scalar,1,0,213.36,features=16 sum_of_means=8.652643
+c2,small,scalar,2,0,202.12,features=16 sum_of_means=8.652643
+c2,small,train,1,1,519.31,ERR: READING_REFUSAL {"transform":"jvp";"function":"logits";"cause":"tangent"} error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: jvp has no f
+c2,small,train,2,1,507.16,ERR: READING_REFUSAL {"transform":"jvp";"function":"logits";"cause":"tangent"} error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: jvp has no f
+c2,small,eval,1,0,518.01,samples=256 logits_sum=-192.71596
+c2,small,eval,2,0,544.01,samples=256 logits_sum=-192.71596
+c3,small,whole,1,0,825.05,whole program; four stages together
+c3,small,whole,2,0,821.16,whole program; four stages together

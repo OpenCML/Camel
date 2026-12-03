@@ -5,7 +5,11 @@
  * Screens of the generic optimization passes (see rewrite.h): conditions read from a frozen graph
  * that every rewrite of the pass needs, so that a graph without them is not opened as a draft.
  * Each one must stay at least as permissive as the pass it screens for: when a pass learns a new
- * rewrite, its screen has to admit the graphs that rewrite applies to.
+ * rewrite, its screen has to admit the graphs that rewrite applies to. A screen is therefore a
+ * superset of the facts its pass reads, never an approximation of them -- a necessary condition
+ * that is merely nearby is a screen that skips a graph the pass would rewrite, which
+ * `check_screens` reports as an internal error. Where two passes read the same fact, one screen
+ * asks the other's question rather than keeping a second copy of it (`mayFold` asks `mayMerge`).
  */
 
 #include "rewrite.h"
@@ -109,11 +113,39 @@ bool mayFold(const GCGraph &graph) {
     if (!graph.hasNodePayload()) {
         return true;
     }
+    // A fold also merges: two nodes with the same pure operator over the same inputs are one value
+    // after it (`MergeSeen` in `foldDraft`), so a graph holding such a pair is a graph the fold
+    // rewrites with no constant in it at all. That is the fact `mayMerge` reads, and the two
+    // screens are not allowed to be written apart -- this one asks the same question rather than
+    // keeping a second copy of it (a fold that merges two equal expressions over parameters failed
+    // the `check_screens` gate until it did).
+    if (mayMerge(graph)) {
+        return true;
+    }
     const auto &table = OperatorTable::instance();
+    // The fold stage merges an equal earlier expression into this one before folding it
+    // (`mergeIntoEarlier`, generic.cpp): the merge keeps the gate's place and the wait it carried,
+    // and the merge stage does not repeat it for a computation that carries a wait. A graph
+    // holding two expressions of one key is therefore one this pass writes even when nothing
+    // folds, and the screen has to admit it (the contract this file opens with). The key is the
+    // merge's own (`mergeKeyOf`, rewrite.h), so the pass and this screen cannot drift apart. The
+    // region is left out of the key here: two expressions under different arms are admitted too,
+    // which only costs this pass a draft it then leaves alone.
+    std::map<MergeKey, gc_node_ref_t> expressions;
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         const auto norm         = graph.normInputsOf(ref);
         const auto with         = graph.withInputsOf(ref);
+        if (const GCNode *face = graph.node(ref);
+            face != nullptr && face->kind == GCNodeKind::Oper) {
+            if (!expressions
+                     .emplace(
+                         mergeKeyOf(graph, ref, {}, camel::core::tag::permissionsOf(graph, ref)),
+                         ref)
+                     .second) {
+                return true; // two expressions of one key: the fold stage merges them
+            }
+        }
         // A conversion, a copy, a construction and a member read are asked by their shape, not by
         // the node kind that still spells them: the shape is the question the operator record
         // answers, and asking it here is what lets the four kinds go.

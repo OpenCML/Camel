@@ -324,3 +324,32 @@ merge-batch: regenerate on the host took 23.5 s (exit 0)
 
 - **`lane/pass-as-function-deep-recursion @ 6458eb2f2c` 内容已在尖上，按存档后删**：落点是 `3e905f699d Merge lane/pass-as-function-deep-recursion-v2 into integration` + `808a0ec694`（"a program that calls the bytecode VM on a function value is refused by name"）+ `bd63acba39`（"a long chain is refused by the stack's usage, not a count"，`--stat` 与原枝那笔逐行相同：11 files `+138/−1`）。三重证据：`git cherry` 对 `6458eb2f2c` 是 `-`（patch-id 等价）；逐行包含只缺"注释 2 行 + `docs/diagnostics.md` 生成计数 1 行"；`pass_call_operator.cpp:143-145` 的守卫在尖上逐字存在（`+17/−15` 只是注释折行）。⇒ 标签 `archive/pass-as-function-deep-recursion-6458eb2f2c`（drop 理由写进标签消息）后删；**不 rebase、不跑空转的 `-AsMerge`**。
 - 附带事实：`docs/diagnostics.md` 是生成物、**不由车道提交**（合并时统一重生成）；`long_expression.plan.toml` 的 add/add 两份**语义完全相同**（非注释行各 36 行、逐行无差异），只差文件头注释 2 行。
+
+## 任务板归档（2026-12-03，`D-1202-469` 批量清旧卡）
+
+- `task-205`（owner `lane-editview-a`，`in_progress`）：**C2（CC 六格）：遍即函数 第 3 步（程序里调用遍）+ 第 5 步（调度遍调用诊断）**。删除理由：所属事项 `pass-as-function` **stage = 等冻结**（`node scripts/work.mjs`，2d11h），卡内容已由 `lane/pass-as-function-*` 系列与 `std::run` 那条路收口；本卡要的"程序里调用遍与命令行跑规范 jgir 逐字节相同"读数见 `history.md` 对应条目。
+
+## 任务板归档（2026-12-03，`D-1202-469`/`470` 批量清旧卡，批 1）
+
+删除理由：本事项 stage = **等冻结**（`node scripts/work.mjs`；CC 六格 = 本事项的 C1/C2/C4/C5/C6/C7 各格），各卡的最后读数已在下面的条目里；卡本身的 subject 逐条摘记如下。
+
+- `task-207`（owner `lane-block-hash`，in_progress）：C4（CC 六格）：主案例反向 —— with_grad + 局部优化 + 倒序读残差 + 导出反向 Loop + ORT/nvm 对照
+- `task-212`（owner `lane-oper-shape-guard`，in_progress）：C4 续（改判）：循环 tape 收残差的值而非闭包，之后才是导出器的数组→scan
+- `task-218`（owner `lane-oper-shape-guard`，in_progress）：C4（A，D-1127-75）：第一步抽 PairShape，槽数仍 2
+- `task-230`（owner `lane-editview-commit`，in_progress）：C1 解析面：pass 解析按声明的 #op 找实现
+- `task-243`（owner `lane-kinds-oper`，in_progress）：C1 收口：给约 79 条遍声明补 #op，再删 isPassDeclaration 豁免
+- `task-250`（owner `lane-witness`，in_progress）：C1 step 2: pass kernels live under the #op URI as an OperId
+- `task-252`（owner `lane-parked-rebase`，in_progress）：C4 step 2: a residual slot is read backwards
+- `task-261`（owner `lane-backend-speed`，in_progress）：C5 续：lane/abort-fix 七处红按类各一笔（A/B/C），sec2_log 单判平台差异
+
+
+- `task-324`（owner `lane-block-hash`，`in_progress`）：C2: a pass called from a program is the same pass, byte for byte
+- `task-326`（owner `lane-ssa-residue`，`in_progress`）：C7: build an ONNX model inside a program and run it through ORT
+- `task-343`（owner `lane-block-hash`，`in_progress`）：C1 step 2 (register passes by URI) and then C2 step 3 (a core pass written as a body-less declaration)
+- `task-349`（owner `seat-merge-2`，`in_progress`）：Paper readings: run the two-file pass-as-function program, and show the graph after each pass
+- `task-365`（owner `lane-arrangeable`，`in_progress`）：C4: the third source of a loop's round count
+- `task-368`（owner `lane-ssa-residue`，`in_progress`）：CC 第二段格 2（C7）：``model``/``save``/``run`` 作为程序里的普通算子 + 五族迁移清单
+- `task-447`（owner `lane-oper-shape-guard`，`in_progress`）：D-1128-171②：C2 开工（程序里 f->std::cxx::cse 跑通；程序里调调度遍必须有诊断，五遍逐个）
+
+（同一归档批：删除理由同上——本事项 stage = 等冻结。）
+

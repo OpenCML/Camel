@@ -1,0 +1,43 @@
+/**
+ * Loops whose rounds hold what goes through the runtime -- an element read, an element write, a
+ * member read, a value made every round -- and loops inside loops. On `std::jit` each round runs as
+ * native code and polls the collector at its back edge; the answers are the interpreter's.
+ */
+
+type Cell = { weight: int, name: string }
+
+func triangle(n: int) => int {
+    let r = loop i = 0, total = 0 while i < n do {
+        let inner = loop j = 0, row = 0 while j <= i do (j + 1, row + j)
+        (i + 1, total + inner.1)
+    }
+    return r.1
+}
+
+func column_sums(rows: int[][], width: int) => int[] {
+    var sums: int[] = [0, 0, 0]
+    let n = len(rows)
+    loop r = 0 while r < n do {
+        loop c = 0 while c < width do {
+            sums[c] = sums[c] + rows[r][c]
+            c + 1
+        }
+        r + 1
+    }
+    return sums
+}
+
+func made_every_round(n: int) => int {
+    let r = loop i = 0, acc = 0 while i < n do {
+        let pair = [i, i + 1, i + 2]
+        let cell: Cell = { weight: pair[1], name: "x" }
+        (i + 1, acc + pair[2] + cell.weight)
+    }
+    return r.1
+}
+
+func main() sync {
+    println(triangle(300))
+    println(made_every_round(20000))
+    println(column_sums([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 3))
+}
