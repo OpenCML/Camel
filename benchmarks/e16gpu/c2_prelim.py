@@ -208,9 +208,11 @@ def main():
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
     prefix = args.output_prefix.resolve()
-    meta_path, csv_path = (prefix.with_name(prefix.name + suffix) for suffix in ('.meta.json', '.csv'))
+    meta_path = prefix.with_name(prefix.name + '.meta.json')
+    result_path = prefix.with_name(prefix.name + '.json')
+    csv_path = args.evidence_dir.resolve() / (prefix.name + '.csv')
     raw_path = args.evidence_dir.resolve() / (prefix.name + '.raw.json')
-    if any(path.exists() for path in (meta_path, csv_path, raw_path)):
+    if any(path.exists() for path in (meta_path, result_path, csv_path, raw_path)):
         parser.error('output-prefix must be new')
     prefix.parent.mkdir(parents=True, exist_ok=True)
 
@@ -275,13 +277,21 @@ def main():
             writer.writeheader()
             writer.writerows(rows)
         about['rows'] = len(rows)
-        about['result'] = 'complete'
         about['formal_blockers'] = raw['formal_blockers']
         about['windows'] = {
             kind: dict(timed_steps=entry['timed_steps'], untimed_warmup_steps=entry['untimed_warmup_steps'],
                        traffic=entry['traffic'], startup_ms=entry['startup_ms'], per_step_ms=entry['per_step_ms'])
             for kind, entry in raw['windows'].items()
         }
+        result = dict(status=about['status'], source_commit=args.source_commit,
+                      formal_blockers=raw['formal_blockers'], samples=rows,
+                      windows={kind: {k: v for k, v in entry.items() if k != 'report'}
+                               for kind, entry in raw['windows'].items()})
+        with result_path.open('x', encoding='utf8') as stream:
+            json.dump(result, stream, indent=2, allow_nan=False)
+            stream.write('\n')
+        about['result_sha256'] = hashlib.sha256(result_path.read_bytes()).hexdigest()
+        about['result'] = 'complete'
     except Exception as error:
         about['error'] = str(error)
         raise

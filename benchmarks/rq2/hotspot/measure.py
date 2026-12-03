@@ -107,6 +107,8 @@ def collect_window(args, camel, folder, observer):
         with subprocess.Popen(args, env=environment(camel), cwd=folder, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=errors, text=True,
                               encoding="utf-8", errors="replace") as child:
+            pid = child.pid
+
             def stop():
                 if child.poll() is None:
                     child.kill()
@@ -128,7 +130,7 @@ def collect_window(args, camel, folder, observer):
             finally:
                 watchdog.cancel()
                 stop()
-    return ready_ns, markers(stdout.read_text(encoding="utf-8"))
+    return pid, ready_ns, markers(stdout.read_text(encoding="utf-8"))
 
 
 def run_window(camel, device, program, inputs, folder, shape, warm, *, profile=False, observer=None):
@@ -146,14 +148,14 @@ def run_window(camel, device, program, inputs, folder, shape, warm, *, profile=F
     if profile:
         args.extend(("std::profile", f"json={profile_file}"))
     args.append("std::fvm")
-    startup_ns, readout = collect_window(args, camel, folder, observer)
+    pid, startup_ns, readout = collect_window(args, camel, folder, observer)
     elapsed = int(readout["HOTSPOT_NS"])
     if elapsed <= 0 or ("HOTSPOT_WARM" in readout) != warm or ("HOTSPOT_POOL" in readout) != cuda:
         raise ValueError(f"incorrect measurement markers in {folder}")
     output = np.load(result_file, allow_pickle=False)
     if output.dtype != np.dtype("<f4") or output.shape != shape or not np.isfinite(output).all():
         raise ValueError(f"invalid output array in {folder}")
-    row = {"device": device, "command": args, "warmup_windows": int(warm),
+    row = {"pid": pid, "device": device, "command": args, "warmup_windows": int(warm),
            "startup_ns": startup_ns, "elapsed_ns": elapsed, "result": file_fact(result_file)}
     if cuda:
         row["pool"] = json.loads(readout["HOTSPOT_POOL"])
@@ -191,9 +193,11 @@ def summary(pairs):
              for _ in range(BOOTSTRAP_DRAWS)]
     result = {}
     metrics = ("cpu_ns", "cuda_ns", "paired_speedup", "cpu_startup_ns", "cuda_startup_ns")
-    for label, median, distribution in zip(metrics, center, zip(*draws)):
+    cpu, cuda, cpu_start, cuda_start = zip(*measurements)
+    observed = (cpu, cuda, [x / y for x, y in zip(cpu, cuda)], cpu_start, cuda_start)
+    for label, median, sample, distribution in zip(metrics, center, observed, zip(*draws)):
         values = sorted(distribution)
-        result[label] = {"median": median, "bootstrap_percentile_95":
+        result[label] = {"samples": list(sample), "median": median, "min": min(sample), "bootstrap_percentile_95":
                          [values[int((len(values) - 1) * p)] for p in (0.025, 0.975)]}
     result["paired_samples"] = len(measurements)
     return result
@@ -306,41 +310,45 @@ def measure(args):
         "data": data, "rodinia_source_url": RODINIA,
         "rodinia_original_cuda_executable": (file_fact(args.rodinia_cuda)
                                             if args.rodinia_cuda else "not supplied"),
-        "machine_before": snapshot(), "cold": {}, "warm_pairs": [],
+        "machine_before": snapshot(), "pair_window_order": [], "cold_pairs": [], "warm_pairs": [],
     }
-    cold_arrays = {}
-    for backend, device in (("cpu", "cpu"), ("cuda", args.device)):
-        report["cold"][backend], cold_arrays[backend] = run_window(
-            args.camel, device, program, inputs, args.out / f"cold-{backend}", SHAPE, False)
-    report["cold"]["max_absolute_error"] = compare(cold_arrays["cpu"], cold_arrays["cuda"])
-
-    for k in range(args.pairs):
-        arrangement = [("cpu", "cpu"), ("cuda", args.device)]
-        if k % 2:
-            arrangement.reverse()
-        pair = {"index": k + 1, "discarded": k == 0, "order": [name for name, _ in arrangement]}
-        for backend, device in arrangement:
-            pair[backend], output = run_window(
-                args.camel, device, program, inputs, args.out / f"warm-{k + 1:02d}-{backend}", SHAPE, True)
-            pair[backend]["max_error_vs_cold_cpu"] = compare(cold_arrays["cpu"], output)
-        report["warm_pairs"].append(pair)
+    first_cpu = None
+    for index in range(1, args.pairs + 1):
+        phases = [("cold", False), ("warm", True)]
+        if index % 2 == 0:
+            phases.reverse()
+        report["pair_window_order"].append([phase for phase, _ in phases])
+        for phase, warm in phases:
+            arrangement = [("cpu", "cpu"), ("cuda", args.device)]
+            if (index % 2 == 0) != warm:
+                arrangement.reverse()
+            pair = {"index": index, "discarded": index == 1, "order": [name for name, _ in arrangement]}
+            for backend, device in arrangement:
+                pair[backend], output = run_window(
+                    args.camel, device, program, inputs, args.out / f"{phase}-{index:02d}-{backend}", SHAPE, warm)
+                if first_cpu is None:
+                    assert backend == "cpu"
+                    first_cpu = output
+                pair[backend]["max_error_vs_first_cpu"] = compare(first_cpu, output)
+            report[f"{phase}_pairs"].append(pair)
 
     report["machine_after"] = snapshot()
-    retained = [pair for pair in report["warm_pairs"] if not pair["discarded"]]
-    report["warm_summary"] = summary(retained)
-    report["warm_summary"]["process_pool_high_water_max_bytes"] = {
-        name: max(pair["cuda"]["pool"][name] for pair in retained)
-        for name in ("peak_live_bytes", "peak_reserved_bytes")
-    }
+    for phase in ("cold", "warm"):
+        retained = [pair for pair in report[f"{phase}_pairs"] if not pair["discarded"]]
+        report[f"{phase}_summary"] = summary(retained)
+        report[f"{phase}_summary"]["process_pool_high_water_max_bytes"] = {
+            name: max(pair["cuda"]["pool"][name] for pair in retained)
+            for name in ("peak_live_bytes", "peak_reserved_bytes")
+        }
     write_json(args.out / "report.json", report)
-    report["separate_memory_audit"] = memory_audit(args, program, inputs, cold_arrays["cpu"])
+    report["separate_memory_audit"] = memory_audit(args, program, inputs, first_cpu)
     if args.profile_camel:
         audit, output = run_window(args.profile_camel, args.device, program, inputs,
                                    args.out / "cuda-profile-audit", SHAPE, False, profile=True)
         audit.pop("elapsed_ns")
         audit.pop("startup_ns")
         audit["camel"] = file_fact(args.profile_camel)
-        audit["max_error_vs_cold_cpu"] = compare(cold_arrays["cpu"], output)
+        audit["max_error_vs_first_cpu"] = compare(first_cpu, output)
         report["separate_profile_audit"] = audit
     write_json(args.out / "report.json", report)
 
@@ -351,7 +359,7 @@ def main():
     parser.add_argument("--source", type=Path, default=HERE / "hotspot.cml")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--device", default="0")
-    parser.add_argument("--pairs", type=int, default=11, help="number before discarding first pair")
+    parser.add_argument("--pairs", type=int, default=11, help="pairs per window before discarding its first pair")
     parser.add_argument("--profile-camel", type=Path, help="separate optional CUDA kernel/transfer audit")
     parser.add_argument("--rodinia-inputs", type=Path, nargs=2, metavar=("TEMP", "POWER"))
     parser.add_argument("--input-provenance", help="source and version of the provided Rodinia inputs")
