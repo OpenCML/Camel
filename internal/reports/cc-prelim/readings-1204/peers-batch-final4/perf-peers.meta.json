@@ -210,5 +210,14 @@
     "platform": "win32 10.0.26340",
     "logical_cpus": 28,
     "node": "v24.21.0"
+  },
+  "camel_side": {
+    "what": "the Camel column of every row is derived, not re-measured in this window: it is read from the matrix counts CSV named below",
+    "source_csv": "internal/reports/cc-prelim/rq1-matrix/matrix-resized-prelim-b1.csv",
+    "install_revision": "no install: the matrix was read on a lane-tree build, not a tip install (see the matrix meta tree_note)",
+    "camel_exe_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
+    "tree_sha": "af0891a010886c8ba019bd7479892f50537179dd",
+    "tree_sha_basis": "lane/rq1-matrix-runner, the build the matrix counts CSV was produced by (source: internal/reports/cc-prelim/rq1-matrix/matrix-resized-prelim-b1.meta.json)",
+    "note": "the reading records this line on 2026-12-04 to answer \"which Camel build is behind the Camel column\". No number in the CSV changed."
   }
 }
