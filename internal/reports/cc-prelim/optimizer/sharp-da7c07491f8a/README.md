@@ -71,11 +71,12 @@
 | 遍 | 同构/总数 |
 |---|---|
 | `opt::fold` | **14/14** |
-| `opt::cse` | **13/14**（`f04` 记 `no`：程序里那侧打出来是**扁平 `digraph`、没有 `subgraph cluster_` 块**，无法与带名块对位） |
+| `opt::cse` | **13/14**（论文正文按 **13/14 + 脚注** 落笔） |
+
 | `opt::dce` | **14/14** |
 
 `method`：命令行侧 `camel n3_many.cml opt::<pass> std::gir std::nop`；程序里侧 `let g = <fn>-><pass>->gir !! <fn>; println(g(3))`，**必须用会执行的后端 `std::fvm` 收尾** —— `std::nop` 不执行程序，程序里的打印遍不会跑（这是本轮踩到的坑，照实写在这里）。逐函数按 `cluster_Fnn` 的 `label` 对位；`sha256` 是**结构指纹**（节点 `类型|标签` 与边，去掉 span/origin）；同构判定用 `test/tools/gir-dot.mjs#compareGirDotIsomorphic`。
-`f04/cse` 复核（`n3-cse-f04-recheck.json`）：把扁平图直接与命令行侧的簇比，**结构指纹相同、`ok:true`** ⇒ 表里那个 `no` 是程序里那侧**打印形状**的限制，不是图不同；**没有为了凑 14/14 改动任何归一化**。
+**脚注（论文照此写，表不改）**：`cse` 的 `f04` 那一格是**打印形状**差异——程序里那侧打出来的是**扁平 `digraph`、没有 `subgraph cluster_` 块**，因此无法与带名块对位，记 `no`。把那张扁平图直接与命令行侧的 `f04` 簇比对：**结构指纹相同（`634c4825f8e0`）、6 个节点 6 条边、`compareGirDotIsomorphic` 返回 `ok:true`**（出处 `n3-cse-f04-recheck.json`）⇒ **两张图是同一张，只是程序里那侧打印时没有簇**。**表保持 `13/14`，不改 `14/14`，也不动任何归一化。**
 
 **旧表 `n3-cxx-vs-lang-isomorphism.csv`（C++ 遍 vs Lang 遍，另有用处，保留）**：`fold 14/14`、`cse 14/14`、`dce 14/14`。
 

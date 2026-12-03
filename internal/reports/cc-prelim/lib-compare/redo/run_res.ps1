@@ -59,8 +59,8 @@ $resLine = $stdout | Where-Object { $_ -like 'RES *' } | Select-Object -First 1
 }
 [void]$log.Add('window_end=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 [void]$log.Add('load_after=' + (Load-Now))
-$log | Set-Content (Join-Path $out 'residual.') -Encoding utf8
-        $log | Set-Content (Join-Path $out ('residual-' + $Tag + '.runlog.txt')) -Encoding utf8
+if ($Write) { $rows | Export-Csv (Join-Path $out ('lib-compare-residual-redo-' + $Tag + '.csv')) -Encoding utf8 }
+$log | Set-Content (Join-Path $out ('residual-' + $Tag + '.runlog.txt')) -Encoding utf8
 
 '  === 存活块字节（allocator 自己的计数）:'
 $rows | ForEach-Object { '   {0,-13} rounds={1,2} live_blocks={2,3} live_bytes={3,7} peak={4,7}' -f $_.leg, $_.rounds, $_.live_blocks, $_.live_bytes, $_.peak_bytes }
