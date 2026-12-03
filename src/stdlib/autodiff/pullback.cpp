@@ -4861,6 +4861,16 @@ void Engine::build(Pending &pending) {
     }
     forward.setFuncType(forwardType);
 
+    // The pullback carries the tags of the source's body. A derived graph runs the source's code,
+    // and placement is one of the tags a body carries -- `#gpu` written on the function is a fact of
+    // its body region, and the back end reads it there -- so the backward of a device function is
+    // device code, not a host graph to run node by node. The decoded source keeps its body's tags;
+    // the pullback is opened empty, so it is given them here, where the two graphs are handed over.
+    const camel::core::attr::AttrSetId sourceTags = pending.source->graph().region(0).attrs;
+    if (sourceTags != camel::core::attr::kNoAttrs) {
+        pullback.setRegionAttrs(0, sourceTags);
+    }
+
     group_.define(plan.forward, std::move(pending.source));
     group_.define(plan.pullback, std::move(pullbackOwner));
 }
