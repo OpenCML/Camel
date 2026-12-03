@@ -13,7 +13,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
+import { mkdirSync, existsSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import { pathToFileURL } from 'node:url'
 
@@ -77,13 +77,18 @@ const DELIVERY_BRANCH = /^(lane|dm)\//
 // takes its own files: `git show`, written under the hot directory by blob hash, imported from there.
 // A blob already imported is not fetched again. When it cannot be had the reason is returned, not thrown.
 const SCOPE_FILES = ['scripts/lib/reading-scope.mjs', 'scripts/common.js'] // the module and what it imports
-const SCOPE_MODULES = new Map() // the blobs' names -> arrivalClass
+// Only the current tip's module is kept. An ES module that has been imported is never released, so a map
+// keyed by blob would keep one whole module scope per commit watched, for as long as the plugin process
+// lives -- and it lives for days. One key replaces the last; a blob that comes back is imported again in
+// its own directory rather than being kept alive by a cache that costs a scope per key.
+let SCOPE_KEY = ''
+let SCOPE_ARRIVAL = null
 async function readingScope(git, line) {
     try {
         const blobs = []
         for (const file of SCOPE_FILES) blobs.push((await git(['rev-parse', `${line}:${file}`])).trim())
         const key = blobs.map((blob) => blob.slice(0, 12)).join('-')
-        if (!SCOPE_MODULES.has(key)) {
+        if (SCOPE_KEY !== key) {
             // The two files keep their relative places under one directory named by their blobs; the
             // directory is a module scope of its own, so common.js is read as a module there.
             const dir = path.join(os.homedir(), '.camel-oversight', 'hot', `reading-scope-${key}`)
@@ -95,9 +100,22 @@ async function readingScope(git, line) {
                 }
                 writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
             }
-            SCOPE_MODULES.set(key, (await import(pathToFileURL(entry).href)).arrivalClass)
+            SCOPE_ARRIVAL = (await import(pathToFileURL(entry).href)).arrivalClass
+            SCOPE_KEY = key
+            // The scopes of older commits are weight on disk and nowhere else now: they are removed, so a
+            // host that watched a thousand tips does not keep a thousand directories.
+            const hot = path.join(os.homedir(), '.camel-oversight', 'hot')
+            try {
+                for (const old of readdirSync(hot, { withFileTypes: true })) {
+                    if (old.isDirectory() && old.name.startsWith('reading-scope-') && old.name !== `reading-scope-${key}`) {
+                        rmSync(path.join(hot, old.name), { recursive: true, force: true })
+                    }
+                }
+            } catch {
+                // A directory that cannot be read is not a reason to stop reading the tip.
+            }
         }
-        return { arrivalClass: SCOPE_MODULES.get(key), error: null }
+        return { arrivalClass: SCOPE_ARRIVAL, error: null }
     } catch (error) {
         return { arrivalClass: null, error: `reading-scope.mjs could not be taken from ${line}: ${error.message}` }
     }
