@@ -888,6 +888,10 @@ class GraphDraft : public camel::graph::Graph {
     /// hands on carries the new version of each (camel::runtime::GCFuncRef::reserved).
     uint32_t funcWriteMaskOf(gc_node_ref_t id) const;
     void setFuncWriteMask(gc_node_ref_t id, uint32_t writtenCaptures);
+        gc_slot_idx_t dataIndex = 0, uint16_t tangentArgs = 0);
+    /// Records which of the FUNC node's arguments are tangents (the `tangentArgs` of `addFuncNode`)
+    /// on a node already made: a copy of a call carries what its source recorded.
+    void setFuncTangentArgs(gc_node_ref_t id, uint16_t tangentArgs);
     /// A LOOP node (camel/runtime/loop.h): its form, its collection count and its iterable form.
     /// The caller links its inputs and writes the body's regions on the draft it is made in.
     gc_node_ref_t

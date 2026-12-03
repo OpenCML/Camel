@@ -357,6 +357,14 @@ gc_node_ref_t GraphDraft::addCallNode(
         });
 }
 
+void GraphDraft::setFuncTangentArgs(gc_node_ref_t id, uint16_t tangentArgs) {
+    requireOneWriting("setFuncTangentArgs");
+    ++mutations_;
+    DraftNode *draftNode = node(id);
+    GUARD(draftNode != nullptr, "the call has no node record");
+    draftNode->header.tangentArgs = tangentArgs;
+}
+
 gc_node_ref_t GraphDraft::addFuncNode(
     GraphId calleeGraph, camel::core::type::Type *type, uint8_t runtimeFlags,
     gc_slot_idx_t dataIndex, uint32_t writtenCaptures, uint16_t tangentArgs) {

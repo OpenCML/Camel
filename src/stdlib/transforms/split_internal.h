@@ -95,6 +95,31 @@ bool refuseRecursion(
 /// The node's data inputs: its norm inputs followed by its with inputs, in order.
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
 
+/// A call through a closure this lift made over values that move (nested-transforms 2.5): a CALL
+/// whose one `with` input is a BIND of the lifted code over the captures followed by their
+/// directions. `values` is the number of ordinary parameters the code has, and `captures` the
+/// number of captured values (the directions are as many again). The cut reads such a call as a
+/// call of the code with the captures as extra parameters -- see `closureCallInputsOf`.
+struct ClosureCallShape {
+    gc_node_ref_t bind = rt::kInvalidNodeRef;
+    size_t values      = 0;
+    size_t captures    = 0;
+};
+std::optional<ClosureCallShape>
+closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
+
+/// The code of a closure with its captured values and their directions as parameters after the
+/// declared ones, in the order of a lifted signature (argument values, captured values, argument
+/// tangents, directions): the graph a call through the closure is cut as. Built once per code in
+/// the cut that asks, from the lifted code, by cloning it and declaring its capture ports as
+/// ordinary ones; null when `code` is not a graph of the program or its captures do not come with
+/// their directions.
+const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code);
+
+/// The `with` arguments of a call that are *arguments*: all of them, except that the callee of a
+/// call through a closure is the closure itself and not a value the callee takes.
+std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref);
+
 /// Whether the node waits for a statement: an order or sync edge, or a control edge from anything
 /// but a branch. A control edge from a branch to a node of one of its arms is where the node lives
 /// (the arm's region), not a statement it waits for.
@@ -447,11 +472,7 @@ struct Half {
 
     /// The graph a call node names, or null when it names none (or the program does not have it).
     const rt::GCGraph *calleeOf(gc_node_ref_t ref) const {
-        if (program == nullptr) {
-            return nullptr;
-        }
-        const GraphId callee = source->calleeIdOf(ref);
-        return rt::isValid(callee) ? program->graph(callee) : nullptr;
+        return calleeGraphOf(*source, program, ref);
     }
 
     /// The source inputs this half takes from `ref`: a call to a function that answers a pair takes
@@ -534,7 +555,7 @@ struct Half {
         // the value ports and not these places the last value it did take in the `with` slot, which
         // is a call the runtime refuses by name (for example `FUNC node 2 passing 0
         // arguments and 1 'with' arguments to 'weighted', which takes 1 and 1`).
-        for (gc_node_ref_t input : source->withInputsOf(ref)) {
+        for (gc_node_ref_t input : callCarriesOf(*source, ref)) {
             values.push_back(input);
         }
         return values;
@@ -691,7 +712,7 @@ struct Half {
     /// arguments to 'weighted', which takes 1 and 1`.
     void placeCallArguments(
         gc_node_ref_t made, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &placed) {
-        size_t withCount = source->withInputsOf(ref).size();
+        size_t withCount = callCarriesOf(*source, ref).size();
         if (withCount > placed.size()) {
             withCount = placed.size();
         }
@@ -700,6 +721,63 @@ struct Half {
         draft.setWithInputs(
             made,
             std::span<const gc_node_ref_t>(placed.data() + normCount, withCount));
+    }
+
+    /// The call at `ref`, which answers the pair, as the value half writes it: a call of `split`'s
+    /// forward half of the callee, at the values the caller passes.
+    bool copyPairCall(
+        gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs, SplitGraph &refusal) {
+        const rt::GCNode *node = source->node(ref);
+        // The callee answers the pair (value, tangent) by its content (`answersAPair`), so
+        // the value half answers the call with **`split`'s forward half of that callee**:
+        // the same values in, `(result, lin)` out. `lin` is the callee's own linear half,
+        // closed over whatever its body reads, so the call site never sees those values --
+        // `residualsOf` names `lin` itself for the backward half to call.
+        const auto *calleeGraph = calleeOf(ref);
+        CutMember nested;
+        if (calleeCuts != nullptr && calleeGraph != nullptr) {
+            // A callee is the function its id names: the table is keyed by it.
+            const auto known = calleeCuts->find(calleeGraph->id());
+            if (known != calleeCuts->end()) {
+                nested = known->second;
+            }
+        }
+        if (nested.answer == nullptr) {
+            return refuseAt(
+                refusal,
+                source->view(),
+                ref,
+                "a call to a function that answers the pair",
+                "the cut of that callee has not been made here, so the value half has no "
+                "forward half of it to call -- a branch or a loop body builds its members "
+                "one "
+                "at a time, and this call is inside one");
+        }
+        // A call that writes captured variables hands on, after what the callee's forward half
+        // answers, the new version of each (`callValueTypeOf`): the source's own type lists them
+        // after the pair, and they are the same variables at the same types, so the copy keeps
+        // them and the mask that names them.
+        const uint32_t writeMask = rt::funcWriteMaskOf(*source, ref);
+        Type *answerType         = nested.answer;
+        if (writeMask != 0 && node->dataType() != nullptr &&
+            node->dataType()->code() == TypeCode::Tuple) {
+            const auto *sourceType = static_cast<const TupleType *>(node->dataType());
+            std::vector<Type *> parts{nested.answer};
+            for (size_t part = 1; part < sourceType->size(); ++part) {
+                parts.push_back(sourceType->typeAt(part));
+            }
+            answerType = TupleType::create(std::move(parts));
+        }
+        const gc_node_ref_t made = draft.addFuncNode(
+            nested.forwardId,
+            answerType,
+            0,
+            draft.allocateRuntimeSlot(answerType),
+            writeMask);
+        placeCallArguments(made, ref, inputs);
+        draft.addDependency(nested.forwardId);
+        copyOf[ref] = made;
+        return true;
     }
 
     /// The copy of one source node, its inputs already copied. The kinds below are the tier the
@@ -1073,6 +1151,21 @@ struct Half {
             return true;
         }
         case NodeCase::Call: {
+            // A call through a closure the lift made over values that move: a call of the closure's
+            // code with the captures as parameters, so it is cut like the call of any callee that
+            // answers the pair (`calleeGraphOf` reads the code with its captures regrouped).
+            if (closureCallShapeOf(source->view(), ref).has_value()) {
+                if (tangent || !answersAPairAt(*source, program, ref)) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a call through a closure",
+                        "the code of the closure does not answer the pair, or the backward half "
+                        "reads the call itself and not the linear half of it");
+                }
+                return copyPairCall(ref, inputs, refusal);
+            }
             // A rule's right side reaches the transform as a call: the operands are its ordinary
             // inputs and the rule's own graph is the function value on its context port (`jvp.cpp`
             // builds exactly that shape). The callee is a graph of the program and is not copied,
@@ -1160,56 +1253,7 @@ struct Half {
                 return true;
             }
             if (answersAPairAt(*source, program, ref) && !tangent) {
-                // The callee answers the pair (value, tangent) by its content (`answersAPair`), so
-                // the value half answers the call with **`split`'s forward half of that callee**:
-                // the same values in, `(result, lin)` out. `lin` is the callee's own linear half,
-                // closed over whatever its body reads, so the call site never sees those values --
-                // `residualsOf` names `lin` itself for the backward half to call.
-                const auto *calleeGraph = calleeOf(ref);
-                CutMember nested;
-                if (calleeCuts != nullptr && calleeGraph != nullptr) {
-                    // A callee is the function its id names: the table is keyed by it.
-                    const auto known = calleeCuts->find(calleeGraph->id());
-                    if (known != calleeCuts->end()) {
-                        nested = known->second;
-                    }
-                }
-                if (nested.answer == nullptr) {
-                    return refuseAt(
-                        refusal,
-                        source->view(),
-                        ref,
-                        "a call to a function that answers the pair",
-                        "the cut of that callee has not been made here, so the value half has no "
-                        "forward half of it to call -- a branch or a loop body builds its members "
-                        "one "
-                        "at a time, and this call is inside one");
-                }
-                // A call that writes captured variables hands on, after what the callee's forward
-                // half answers, the new version of each (`callValueTypeOf`): the source's own
-                // type lists them after the pair, and they are the same variables at the same
-                // types, so the copy keeps them and the mask that names them.
-                const uint32_t writeMask = rt::funcWriteMaskOf(*source, ref);
-                Type *answerType         = nested.answer;
-                if (writeMask != 0 && node->dataType() != nullptr &&
-                    node->dataType()->code() == TypeCode::Tuple) {
-                    const auto *sourceType = static_cast<const TupleType *>(node->dataType());
-                    std::vector<Type *> parts{nested.answer};
-                    for (size_t part = 1; part < sourceType->size(); ++part) {
-                        parts.push_back(sourceType->typeAt(part));
-                    }
-                    answerType = TupleType::create(std::move(parts));
-                }
-                const gc_node_ref_t made = draft.addFuncNode(
-                    nested.forwardId,
-                    answerType,
-                    0,
-                    draft.allocateRuntimeSlot(answerType),
-                    writeMask);
-                placeCallArguments(made, ref, inputs);
-                draft.addDependency(nested.forwardId);
-                copyOf[ref] = made;
-                return true;
+                return copyPairCall(ref, inputs, refusal);
             }
             // A fact about the call, not about the half it is copied into: whatever the rule's
             // expansion recorded on the call it produced, the copy is the same call and says the
