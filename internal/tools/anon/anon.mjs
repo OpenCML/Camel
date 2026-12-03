@@ -640,19 +640,45 @@ else()
 endif()
 `
 
+// `--version` prints `Build <footprint>`, and the build script hands configure a footprint of
+// `key.slice(0,12) + '_' + git describe` -- a hash of the machine's repository, its ref and, when
+// the ref is a branch of a working tree, a commit id. None of that belongs in a copy that is meant
+// to be read as an artifact. The rule `scripts/common.js` follows is not changed here; the name this
+// copy builds under is pinned, which is what the packager would otherwise pass on the command line.
+const FOOTPRINT_BLOCK = `
+# The version string names the source content, never the machine that built it. A checkpoint of this
+# tree cannot print a repository name, a date or a commit id, and a \`-DBUILD_FOOTPRINT\` handed to
+# configure by the build script is replaced as well: this is a \`CACHE ... FORCE\` set, so it wins.
+set(BUILD_FOOTPRINT "anonymous" CACHE STRING "build name this copy prints" FORCE)
+set(BUILD_FOOTPRINT_FOR_CLI "anonymous" CACHE STRING "build name the CLI compiles in" FORCE)
+`
+
 function hardenBuild(out) {
     const file = path.join(out, 'CMakeLists.txt')
-    if (!fs.existsSync(file)) return false
-    const text = fs.readFileSync(file, 'utf8')
-    if (text.includes('CMAKE_SOURCE_DIR}=.')) return false
-    // After `project(...)`, because `add_compile_options` reaches the targets defined after it.
-    const at = text.search(/^\s*project\s*\(/m)
-    if (at < 0) return false
-    const close = text.indexOf(')', text.indexOf('(', at))
-    if (close < 0) return false
-    const end = text.indexOf('\n', close) + 1
-    fs.writeFileSync(file, text.slice(0, end) + PREFIX_MAP_BLOCK + text.slice(end))
-    return true
+    if (!fs.existsSync(file)) return { paths: false, footprint: false }
+    let text = fs.readFileSync(file, 'utf8')
+    const paths = !text.includes('CMAKE_SOURCE_DIR}=.')
+    if (paths) {
+        // After `project(...)`, because `add_compile_options` reaches the targets defined after it.
+        const at = text.search(/^\s*project\s*\(/m)
+        if (at < 0) return { paths: false, footprint: false }
+        const close = text.indexOf(')', text.indexOf('(', at))
+        if (close < 0) return { paths: false, footprint: false }
+        const end = text.indexOf('\n', close) + 1
+        text = text.slice(0, end) + PREFIX_MAP_BLOCK + text.slice(end)
+    }
+    // Before the first `configure_file`, and after the defaults: a forced cache value must overwrite
+    // the one configure received.
+    let footprint = false
+    if (!text.includes('BUILD_FOOTPRINT "anonymous"')) {
+        const at = text.indexOf('set(CMAKE_EXPORT_COMPILE_COMMANDS ON)')
+        if (at >= 0) {
+            text = text.slice(0, at) + FOOTPRINT_BLOCK.trimStart() + '\n' + text.slice(at)
+            footprint = true
+        }
+    }
+    if (paths || footprint) fs.writeFileSync(file, text)
+    return { paths, footprint }
 }
 
 function knownShortIds(commit) {
@@ -783,7 +809,7 @@ function main() {
     console.log(`dropped     = ${dropped.join(', ') || '(nothing)'}`)
     console.log(`renamed     = ${renames} file(s) .cml -> .lang`)
     console.log(`paths       = ${pathRenames} name(s) carrying the old project name renamed`)
-    console.log(`build       = ${hardened ? 'source and build paths mapped out of the binary' : 'CMakeLists.txt not found, nothing to harden'}`)
+    console.log(`build       = ${hardened.paths ? 'source and build paths mapped to . and build' : 'CMakeLists.txt not found, paths not mapped'}; ${hardened.footprint ? 'footprint pinned to "anonymous"' : 'footprint not pinned'}`)
     console.log(`commit ids  = ${commitHits} occurrence(s) replaced with the null id`)
     console.log(`manifest    = ${file}`)
     console.log(`links       = ${links.hits.length} third-party link(s) listed in ${knownHits}; ${links.own.length} link(s) to the rewritten repository name`)

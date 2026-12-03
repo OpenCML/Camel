@@ -132,16 +132,27 @@ the sidecars).
 
 **The version string is the packager's, not this tool's.** `--version` prints
 `Build <footprint>`, and `scripts/common.js` builds the footprint from the first 12 hex
-digits of the source key plus `_gitVersion` when `git describe` answers. So:
+digits of the source key plus `_gitVersion` when `git describe` answers -- which in a
+checkout is the repository's own ref, and in a worktree of one is a commit id as well.
 
-- build the export as it stands: a tree that carries no repository answers no
-  `git describe`, and the string is `Build <12 hex>` -- a name for the source content, not
-  for the machine that built it;
-- or pin it: configure with `-DBUILD_FOOTPRINT=<value>` (the top of `CMakeLists.txt` keeps
-  a `BUILD_FOOTPRINT` that is already `DEFINED`).
+The generator therefore injects one thing into the copy's build configuration: after the
+`if(NOT DEFINED BUILD_FOOTPRINT)` defaults at the top of `CMakeLists.txt` it sets
 
-This tool does not rewrite the version string, and neither should a later pass: the string
-is how a reading names the binary that produced it.
+```cmake
+set(BUILD_FOOTPRINT "anonymous" CACHE STRING "build name this copy prints" FORCE)
+set(BUILD_FOOTPRINT_FOR_CLI "anonymous" CACHE STRING "build name the CLI compiles in" FORCE)
+```
+
+so the copy prints `Lang v<version> (Build anonymous)` whatever the machine's repository
+says. It is a `CACHE ... FORCE` set, so it replaces the `-DBUILD_FOOTPRINT` the build
+script hands configure. Nothing outside the generated tree changes, the rule in
+`scripts/common.js` is untouched, and a checkout that is not run through this tool keeps
+its own footprint -- the readings that name a binary by `_g<sha>` depend on that.
+
+A packager who wants a different name edits that one line (`-DBUILD_FOOTPRINT=<value>`),
+or builds an export with no repository at all, where `git describe` answers nothing and the
+string is the 12 hex digits alone. This tool does not rewrite the version string, and
+neither should a later pass: the string is how a reading names the binary that produced it.
 
 ## Compliance, every time
 
