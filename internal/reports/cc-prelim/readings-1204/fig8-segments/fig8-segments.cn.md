@@ -1,0 +1,114 @@
+# 图 8：按段读的训练时间
+
+图 8 现在只有整进程的 `train_ms`。这一页把同一份四段程序在同一窗口里按流水线跑一遍，取每段的
+`time::timed` 跨度，取代整进程墙钟作为比较的根据：
+
+> 跨流水线比较只比分段跨度、不比整进程墙钟——整进程墙钟含编译/加载/首次分配，分段跨度是
+> `time::timed` 圈住的段。
+
+程序、装、机器、参数与复跑命令都在 `fig8-segments.meta.json` 里；数在 `fig8-segments.csv` 里，
+本页是它们的读法。
+
+## 表：流水线 × 段
+
+`read`、`scalar`、`inference` 用微秒，`train` 用毫秒；两列单位不同是因为 `train` 比其余三段宽两个数量级。
+
+| 流水线 | passes | `read` | `scalar` | `train` | `inference` |
+|---|---|---|---|---|---|
+| C0 | `std::macro std::fvm` | 114.3 µs | 75.7 µs | **103.939 ms** | 263.5 µs |
+| C1 | `std::macro jit::compile std::fvm` | 112.3 µs | 62.8 µs | **93.084 ms** | 247.3 µs |
+| Rjit | `std::macro std::jit` | 121.6 µs | 70.8 µs | **91.940 ms** | 274.3 µs |
+| C3′ | `std::macro jit::compile std::fvm`（推理走 ONNX Runtime） | 124.8 µs | 58.9 µs | **97.017 ms** | **13 741 µs** |
+
+`train_ms`：103.939 / 93.084 / 91.940 / 97.017。它与 `train` 是同一个 `time::timed` 区间的毫秒写法，
+只是对照，不是第二份读数。
+
+表的第二列把每行的流水线逐字写出来，名字与 passes 不靠记忆对：`C0`、`C1`、`Rjit` 是三档不开设备
+的流水线，`C3′` 是 ONNX 那一档（下一节说它为什么是 `eval` 段变体而不是一条 `tiles::compile` 之外的
+流水线）。四行的 `loss_first`、`loss_last`、`logits_sum`、`logits_mean` 逐位相同
+（`1.2039867487005156`、`0.29990962848831626`、`-192.71596`、`-0.18819918`），所以四行跑的是同一份程序、
+同一个训练。
+
+## 结论：差别只落在 `train` 段
+
+C0 与 C1 的 `read`、`scalar`、`inference` 三段差 2 µs 到 16 µs，Rjit 相对 C0 在 `scalar` 上少 5 µs、
+在 `read` 和 `inference` 上多 7 µs 和 11 µs——都是微秒级的抖动，不能当流水线之间的差别。真正分开三个
+流水线的是 `train`：C1 比 C0 少 10.855 ms（10.4%），Rjit 少 12.000 ms（11.5%）。
+
+单次读数的重复性有界：C3′ 那一行的 `train` 段跑的是与 C1 完全相同的代码（变体只改了 `eval`），它读
+97.017 ms，比 C1 的 93.084 ms 高 4.2%。这就是一次读数的抖动幅度——10.4% 和 11.5% 在它之外，微秒级
+那几格在它之内。所以图 8 的结论写成"流水线差别只落在 `train` 段"，而不是"三段都有差别"。
+
+四个 `train` 段与各自 `train_ms` 的对应关系，以及四行数值格的逐位一致，也说明 `train` 段不是被某个流水线
+压掉或绕开的：它一直是程序里最宽的那段。
+
+## C3′：先导出、不经 tiles 的那一档
+
+`onnx::run` 是**算子**，不是流水线 pass：`src/stdlib/onnx/module.cpp:704` 在算子里注册
+`{"run", &runKernel}`，模块注册的 pass 只有 `onnx::export_model`（`src/stdlib/onnx/passes/export.cpp:56`）。
+流水线里写 `onnx::run` 会被拒：
+
+```
+error[RuntimeDiag::InvalidPassParameter]: Invalid pass specification 'onnx::run':
+'onnx::run' is not one non-generic function.
+```
+
+所以 C3′ 是**同一份程序的 `eval` 段变体**：`read`、`scalar`、`train` 与 `main` 一字不动，只把
+`section_eval` 的推理换成 `model(forward, xs)` + `v->run<model: md>`，流水线仍是 C1
+（`std::macro jit::compile std::fvm`），**不打 `tiles::compile`**。取第二次（warm）`run` 作 `inference`
+段，`build` 与第一次 `run` 单独印在另一行。
+
+| C3′ 的四个数 | ns |
+|---|---|
+| 打开会话的 `build` | 55 024 074 |
+| 第一次 `run` | 48 272 717 |
+| 第二次 `run`（= 表里的 `inference`） | 13 741 150 |
+
+同一份特征、同一份训练好的参数上，直调前向是 0.247 ms，经 ONNX Runtime 是 13.741 ms（约 55.6 倍）；
+而两条路的损失和 logits 逐位相同，所以这一格比的是同一次计算在另一台引擎上。`build` 的 55 ms 不进
+`inference`：它是开一次会话，不是一次推理。
+
+这一档正是 C3 导出被拒之后选定的替代：它先导出、不经 `tiles::compile`，因此不会碰到
+`ExportUnsupported: impure operator 'tiles:download_block'`。旧装在同样位置导出成功，是因为那时 tiles
+没把块放上设备（静默退回），不是因为那里的导出器更宽松——所以这一档与那条拒绝不是同一件事，页里不把
+它们混成一个读数。
+
+## C2 与 C3：没有 `train` 段
+
+两档都带 `tiles::compile`，都停在 `train` 段、退出码 1：
+
+```
+error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter.
+```
+
+在这份装上，它们是**该流水线没有这一段**，不是"取了但取不到零"。含那条把静默的转置成员改成点名诊断的修
+之后，预期它们停在同一位置、同一条流水线的这句上：
+
+```
+transpose has no transpose for this function
+```
+
+——退出码与缺失的格都不变，只是"静默的零"变成"点名的拒绝"。图 8 因此用 C3′ 作设备/导出侧的第三档，
+C2 与 C3 在表里没有行。
+
+## 复跑
+
+```
+CAMEL_HOME=<install> CAMEL_RQ2_DATA=/tmp/rq2data CAMEL_RQ2_OUT=/tmp/fig8/<pipeline> \
+CAMEL_RQ2_STEPS=200 CAMEL_RQ2_CALLS=1 \
+CAMEL_RQ2_STAGE=<read|scalar|train|eval> \
+  <install>/bin/camel /tmp/rq2-c2.cml std::macro jit::compile std::fvm
+```
+
+`<section>` 按 `read`、`scalar`、`train`、`eval` 的顺序跑在同一个目录里，因为 `train` 与 `eval` 要读
+`scalar` 那次写下的 `x_std.npy`；`CAMEL_RQ2_LR` 没有设，取程序默认的 0.05。C3′ 把程序换成
+`/tmp/rq2-c3p.cml`，其余不变。四档的日志与 `std::profile json=` 文件留在宿主
+`/tmp/fig8/` 下，程序的两个 sha256 在 meta 里。
+
+## 限制
+
+- 每格一次读数，没有重复、没有区间：表支持的差别是 `train` 段那么大的差别，更小的（微秒那几格）不支
+  持结论。
+- 四档在同一个窗口里先后跑在同一个宿主、同一套装上；`train` 段的抖动以上面那 4.2% 为界。
+- Release 装只用来核数值：四行的损失与 logits 与 profile 装逐位一致；它的跨度不是本页的表里的数，也不
+  与表里的数相比。
