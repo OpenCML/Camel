@@ -14,5 +14,7 @@
   ],
   "instrument": "size-sweep driver, whole-process wall clock per size, backend by backend",
   "install_revision_best_effort": "9e62d629ed",
-  "install_revision_best_effort_basis": "the only install on the build host that night: the same one the 22:37 batch and the m45 window name. The run itself recorded nothing, so this is the likely build and not a proved one."
+  "install_revision_best_effort_basis": "the only install on the build host that night: the same one the 22:37 batch and the m45 window name. The run itself recorded nothing, so this is the likely build and not a proved one.",
+  "install_revision_line": "`_g9e62d629ed` (best effort only: the run recorded no version line, no build line and no tree sha; see install_revision_best_effort_basis). Not to be quoted as the build the numbers came from.",
+  "tree_line": "the run recorded no tree sha either; the tip it was taken on is not recoverable from the three artefacts. If this row is needed as evidence about a particular build, it has to be re-taken on a clean install."
 }
