@@ -2182,8 +2182,8 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     // A GATE waits through sync edges, from any statement of its own region and in any number: it
     // is where a block or a region hands its value on, and the sync edge is what keeps the
     // statement it waits for used.
-    if (header(user)->kind == GCNodeKind::Gate && controlRegionOf(*this, pred) == controlRegionOf(*this, user) &&
-        isChainStatement(*this, pred)) {
+    if (header(user)->kind == GCNodeKind::Gate &&
+        controlRegionOf(*this, pred) == controlRegionOf(*this, user)) {
         appendInput(DraftEdgeKind::Sync, user, pred);
         return true;
     }

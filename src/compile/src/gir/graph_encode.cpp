@@ -415,6 +415,11 @@ class EncodeSession {
         // end never writes one, and only a pass that erased a region's writes can leave one.
         graph->edit().normalizeChainPlaces();
         graph->edit().dissolveUnorderedGates();
+        // An order edge whose two ends are in different control regions is written on the node that
+        // owns the deeper region (docs/design/effects/edges.cn.md 4.6): the commit does it for a
+        // rewrite, and this is the freeze's half, for a body whose builder did not (the module's
+        // own root graph, which no  sees).
+        graph->edit().rehomeOrderEdges();
 
         // The runtime graph is the part of the draft that its roots reach; the draft keeps the
         // rest (a rewrite need not have erased a node nothing reads) and the graph does not name

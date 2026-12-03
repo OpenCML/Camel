@@ -64,6 +64,9 @@ NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostre
             draft.setNormInputs(call, draft.normInputsOf(id));
             draft.setNodeOrigin(call, owner->nodeOrigin(id));
             draft.replaceAllValueUses(id, call);
+            // The call takes the place the helper held in its block's chain and the order edges that met
+            // at it: the replacement keeps what ordered the node it replaces.
+            draft.takeStatementPlace(id, call);
             draft.replaceCompletionRefs(id, call);
             if (draft.outputNode() == id)
                 draft.setOutputNode(call);
