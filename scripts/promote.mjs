@@ -31,8 +31,9 @@
  * `publish` is the publish step of a finished job that was started without --publish, run on the
  * reading the job already has instead of measuring again. It publishes what `start --publish` would
  * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
- * that is not finished, whose reading is not a complete reading of the whole layer, whose tier
- * differs from the previous promotion's, that found a new red, that already published, or when the
+ * that is not finished, whose reading is not a complete reading of the whole layer, whose layers do not
+ * hold the previous promotion's (a reading that drops a layer loses the comparison; one that adds a
+ * layer keeps it, over the layers both hold), that found a new red, that already published, or when the
  * remote's develop is not an ancestor of the measured commit. It takes the promotion lock while it
  * publishes (exit 3 when a live promotion holds it) and adds to the job and to its promotion record
  * that the publish came after the measurement, by this subcommand.
@@ -53,7 +54,9 @@
  *                           reading at all: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
- *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json
+ *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
+ *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
+ *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -92,6 +95,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
+import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
+import { releaseRefusal } from './lib/promotion-build.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
@@ -124,8 +129,12 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 
 // `-NoGpuWatch`: the gpu observation never decides green or red, and with it the layer can wait up to
 // half an hour for a second slot after the plan itself has finished.
+//
+// `-Build release`: the build is named here rather than left to the tool's default. A promotion's red
+// table is what every lane compares against, and a profile build reports some cases as green that
+// Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -Build release -NoGpuWatch -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -149,7 +158,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
+        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by',
     ])
     const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -518,7 +527,45 @@ function toolsThatDiffer(orchestrator, repo, sha) {
     return differ
 }
 
+// The id an approval is named by, the same shape the runner takes: `D-`, the four-digit date, `-`, a
+// sequence number.
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+
+/**
+ * The layer a promotion reads is the whole fast layer, and that is not a default anybody may widen by
+ * accident: the slow and milestone cases are hours of a shared host, and a promotion that read them
+ * would take the host away from the lanes for work the owner did not ask for. `--layer` is a command
+ * line rather than a tier, so the tier is read out of the command it carries, and a command that names
+ * another tier -- `fast,slow`, `slow`, `all` -- is refused unless the owner's dispatch id comes with it.
+ * A command that names no tier at all is refused the same way: a plan run with no tier reads the plan
+ * file's own default, which is exactly the value nobody here can see.
+ */
+function tierNamedBy(command) {
+    const hit = /(?:^|\s)-{1,2}Tier\s+(\S+)/.exec(command)
+    return hit ? hit[1] : null
+}
+
+function refuseUnapprovedLayer(flags) {
+    const layer = flags.layer || DEFAULT_LAYER
+    const tier = tierNamedBy(layer)
+    const approved = flags['approved-by']
+    if (approved !== undefined && !APPROVED_BY_PATTERN.test(String(approved))) {
+        fail(2, `--approved-by needs a dispatch id such as D-1202-340, got '${approved}'`)
+    }
+    if (approved !== undefined && tier === 'fast') {
+        say(`promote: approval id ${approved} not used: the whole fast layer needs no approval`)
+        return
+    }
+    if (approved !== undefined) return
+    if (tier === 'fast') return
+    fail(
+        2,
+        `晋级只读整树快层：这一趟的 --layer 读的是 ${tier ?? '计划自己声明的层'}，需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`,
+    )
+}
+
 function doStart(flags) {
+    refuseUnapprovedLayer(flags)
     const repo = path.resolve(flags.repo || SCRIPT_REPO)
     const root = stateRootOf(flags, repo)
     const remote = flags.remote || 'origin'
@@ -1023,6 +1070,11 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
+        // A tree that carries a build already is read as that build: whatever it was configured for,
+        // that is what the layer would measure. The run builds Release below; a reused tree built for
+        // something else stops here, and the refusal names the configuration it found.
+        const offConfig = releaseRefusal(tree)
+        if (offConfig) fail(2, offConfig)
         const reading = config.batchReading
             ? {
                   list: config.batchReading.backends ?? null,
@@ -1118,16 +1170,28 @@ async function runWorker(flags) {
         } catch (error) {
             previousError = error
         }
-        // Like with like: a red table of one tier against a reading of another calls every case the
-        // other tier holds new or fixed.
-        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
-            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
+        // The comparison is made over the layers both readings hold. A reading may hold a layer the
+        // promotion before it did not (a layer run of `fast,slow` after one of `fast`): the cases of that
+        // layer were never measured, so calling their reds new would be comparing against a table that
+        // has no row for them -- they are a first reading of that layer. A reading that drops a layer is
+        // refused, because every case of the dropped layer would read as fixed without being measured.
+        const layers = rows && readTier && previous && previous.n > 0 ? layerChange(previous, readTier) : { refusal: null, kept: [], added: [] }
+        if (layers.refusal) problems.push(layers.refusal)
+        if (layers.added.length > 0) {
+            appendLog(
+                dir,
+                `[layer] promotion ${previous.n} read ${previous.tier} and this reading reads ${readTier}: ` +
+                    `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
+            )
         }
         const accepted = new Set(config.acceptMissing || [])
         // Cases of the previous reading that this one does not hold but the plan tree still does
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
+        // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
+        // reading adds (a first reading of it) from a red of a layer both readings held (new).
+        let inTree = new Map()
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
@@ -1158,7 +1222,6 @@ async function runWorker(flags) {
             let gone = lost
             let listingFailed = null
             if (lost.length) {
-                let inTree = new Map()
                 try {
                     inTree = listPlanTree(config, tree, values)
                 } catch (error) {
@@ -1197,8 +1260,14 @@ async function runWorker(flags) {
         setPhase('compare')
         // The runner has already re-run every case that timed out (once, alone, at twice its
         // limit) and its row carries the final verdict; a case that timed out twice is a fail row.
-                const red = new Set()
-        for (const row of rows) if (row.red !== false) red.add(KEY(row.plan, row.test))
+        // The layer a case belongs to, from the reading's own rows: the runner writes the plan tier on
+        // every row it measured, so a red of a layer this reading adds is placed without a second
+        // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
+        // cannot be placed is judged as new: a defect is named, not excused.
+        const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
+        const tierOfCase = (key) => tierOfRow.get(key) ?? null
+        const judged = judgeReading(rows, { known: previous.names, added: layers.added, tierOfCase })
+        const red = judged.red
         const green = []
         const stillRed = []
         for (const row of rows.filter((one) => one.rerun)) {
@@ -1211,7 +1280,8 @@ async function runWorker(flags) {
                 })
             }
         }
-        const newReds = [...red].filter((key) => !previous.names.has(key)).sort()
+        const newReds = judged.newReds.slice().sort()
+        const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
         const readings = {
@@ -1297,6 +1367,19 @@ async function runWorker(flags) {
                 new_reds: newReds.length,
                 vanished_reds: vanished.length,
                 red_names_file: `${config.reports}/${redsName}`,
+                // What this reading measured that the one before it did not. A layer added is a first
+                // reading of it: its reds are named, and they are neither known (nothing measured them
+                // before) nor new (nothing made them so in this promotion).
+                ...(layers.added.length > 0
+                    ? {
+                          tier_previous: previous.tier,
+                          tier_this_reading: readTier,
+                          layers_compared: layers.kept,
+                          layers_added: layers.added,
+                          first_read_reds: firstRead.length,
+                          first_read_names: firstRead.map(display),
+                      }
+                    : {}),
             },
             // Read from the plan runner's rows. The promotion itself re-ran nothing.
             timeouts_rerun: {
@@ -1326,7 +1409,13 @@ async function runWorker(flags) {
             red_table_rows: red.size,
             files: [redsName, durationsName, recordName],
         })
-        appendLog(dir, `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${green.length}/${green.length + stillRed.length} re-run timeouts green`)
+        appendLog(
+            dir,
+            `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
+                `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
+                `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
+        )
+        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (its layer was not read by promotion ${previous.n})`)
 
         // ---- publish
         if (willPublish) {
@@ -1653,7 +1742,7 @@ async function publishLater(flags) {
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
             : reds > 0 || job.verdict !== 'no new red' ? `it found ${reds} new red(s)`
             : previous.error ? previous.error
-            : previous.n > 0 && previous.tier !== record.tier ? `it measured the ${record.tier} tier and promotion ${previous.n} the ${previous.tier} tier`
+            : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
         if (why) {
             outcome = { refused: why }

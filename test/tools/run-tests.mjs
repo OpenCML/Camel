@@ -1207,24 +1207,26 @@ const LAYER_NAMES = ['fast', 'slow', 'milestone', 'debug']
 const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
 
 /**
- * What in a run needs the owner's approval, as one sentence each: the full test run (the whole suite
- * at every layer: no target, or the plans root itself, at `--tier all` or a list naming every layer),
- * and any stress plan among the plans the run selected. A named plan or subdirectory at `--tier all`
- * is an ordinary reading and needs none; the test-time cap still bounds it. A run that
- * needs none returns an empty list. The full tier and the stress plans cost hours of a shared host, so
- * the runner itself refuses them without a dispatch id (`--approved-by`); a caller that forgot the
- * flag cannot start one by accident, and a plugin or wrapper is not what enforces it.
+ * What in a run needs the owner's approval, as one sentence each: a slow or milestone layer read over
+ * the whole plan tree (no target, or the plans root itself), and any stress plan among the plans the run
+ * selected. The layers are the point and not the target: slow and milestone are cheap on the plans a
+ * change selected (`--changed`), and they are hours of a shared host when they read the whole tree, so a
+ * whole-tree run needs the owner's dispatch id for them whether the tier says `all`, `slow` or
+ * `fast,slow`. A named plan file, a named directory and a `--changed` selection are ordinary readings and
+ * need none at any layer; the test-time cap still bounds them, and a run that needs none returns an empty
+ * list. The runner itself refuses the ones that do without a dispatch id (`--approved-by`); a caller that
+ * forgot the flag cannot start one by accident, and a plugin or wrapper is not what enforces it.
  */
 export function approvalNeeds(options, plans = []) {
     const needs = []
     const layers = tierLayers(options.tier)
-    const everyLayer = layers.has('fast') && layers.has('slow') && layers.has('milestone')
     const targets = options.targets || []
     const wholeSuite =
         targets.length === 0
             ? options.selectionEmpty !== true && !options.selectionCases
             : targets.some((target) => path.resolve(target) === path.resolve(PLANS_ROOT))
-    if (everyLayer && wholeSuite) needs.push('全量测试（整棵计划树，--tier all）')
+    const broad = ['slow', 'milestone'].filter((one) => layers.has(one))
+    if (wholeSuite && broad.length > 0) needs.push(`全量测试（整棵计划树，含 ${broad.join('/')} 层）`)
     const stress = plans.filter((plan) => planKindOf(plan.__planPath || '', PLANS_ROOT) === 'stress')
     if (stress.length > 0) needs.push(`压力测试计划（${stress.length} 个，如 ${path.basename(stress[0].__planPath)}）`)
     return needs
@@ -1252,8 +1254,14 @@ function tierLayers(tier) {
     return new Set(layers)
 }
 
-/** The same value, written one way: layers in the order above, a selection of its own as it is. */
-function canonicalTier(tier) {
+/**
+ * The same value, written one way: layers in the order above, a selection of its own as it is.
+ *
+ * Exported because `test/runner.mjs` decides by it whether the `--tier` a caller wrote names the same
+ * layer the merge selection does, and that decision must be *this* rule: a second copy of "which
+ * layers `all` means, and in which order" is a copy that drifts from `--tier`.
+ */
+export function canonicalTier(tier) {
     if (tier === 'all' || tier === 'debug') return tier
     const layers = tierLayers(tier)
     return LAYER_NAMES.filter((layer) => layers.has(layer)).join(',')
@@ -1294,7 +1302,7 @@ const KNOWN_ARGV = [
     '--selection-cases[=<file>]',
     '--selection-empty',
     '--relevance-order  (start plans in the order the targets are given: the plans a change names first; the test-time cap then cuts the least relevant)',
-    '--approved-by <dispatch id>  (D-1202-340; required for the full run (the whole plan tree at --tier all) and for any stress plan; a named plan or directory at --tier all needs none, and the run says so in its header)',
+    '--approved-by <dispatch id>  (D-1202-340; required for any layer that includes slow or milestone when the run reads the whole plan tree (no target, or test/plans), and for any stress plan; --changed, a named plan file and a named directory need none at any layer, and the run says so in its header)',
 ]
 
 /**

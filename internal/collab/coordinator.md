@@ -179,8 +179,11 @@ node 20.20.2；docker 可用
 ## 4. 构建与测试：只走 `camel-remote.ps1`
 
 ```powershell
-# 全量闸门（合并前）：smoke + feat 全层
-pwsh -NoProfile -File D:\Projects\Camel-wt\camel-remote.ps1 -Path D:\Projects\Camel-wt\verify -Plan smoke,test/plans/feat -Jobs 8
+# 合并读数（合并前）：快层 + --changed 挑出的相关慢层计划（负责人 12-02："能不跑就不跑"）
+pwsh -NoProfile -File D:\Projects\Camel-wt\camel-remote.ps1 -Path D:\Projects\Camel-wt\verify -Changed -Tier fast,slow -Jobs 8
+
+# 晋级读数：整树快层（含慢层或 milestone 的全层跑须负责人批准的派工号 --approved-by）
+pwsh -NoProfile -File D:\Projects\Camel-wt\camel-remote.ps1 -Path D:\Projects\Camel-wt\verify -Tier fast -Jobs 8
 
 # 单项验证
 pwsh -NoProfile -File ... -Path <wt> -Plan test/plans/feat/modules/graph.plan.toml -Jobs 8
@@ -216,7 +219,7 @@ pwsh -NoProfile -File ... -Path <wt> -Clean                        # 收尾：�
 6. **生成物折进合并提交**：合并前在主机重录 `ast_hashes.txt` / `docs/stdlib-reference.md`，
    作为合并提交的一部分入库——**不要再单独提交 `chore: regenerate`**（那 16 个提交是纯噪音，
    而且"每个提交都绿"照样成立）。
-7. **闸门**：§4 全量；**0 fail 才算绿**，14 个 skip 是正常的。
+7. **闸门**：合并 = 快层 + `--changed` 挑出的相关慢层；晋级 = 整树快层；**全量与压力须负责人批准号**；**0 fail 才算绿**，skip 是正常的。
 8. **推送**：`git push origin HEAD:develop`（verify 游离）；主检出 `git pull --ff-only`。
 9. **报告走 git notes**：
    ```powershell

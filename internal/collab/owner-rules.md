@@ -1,16 +1,60 @@
-# 负责人定的规矩与强制它们的检查
+# The owner's rules, and the machine that holds them
 
-本页列负责人亲口定下的流程规矩。每条都有一条可执行的检查（`test/tools/owner-rules.test.mjs` 里同名的一项），推 `integration` 时 pre-push 钩子必跑这组检查，任何一笔让工具违反其中一条的改动都推不上去。
+The owner of this repository answers for the host the lanes build on. A rule he lays down is not a
+matter of taste that the next lane may improve on: it is a constraint somebody paid for with a day of
+work, and it is in force until he changes it. Each rule below names the machine that holds it, so
+"the rule still stands" is something a program answers rather than a sentence in a handover.
 
-改本页或那组检查，提交说明里必须带 `Owner-Rule-Change: <负责人原话批准的派工号>`，插件同时把这笔改动作为急件报给负责人。为了保险、为了判得准而加重测试或合并流程，不算改规矩的理由。
+These files are protected: a change to this page or to `test/tools/owner-rules.test.mjs` carries an
+`Owner-Rule-Change: <dispatch id>` line in its commit message, and the pre-push hook refuses a push to
+integration whose commits change them without one. The owner's rules change when he says so, and the
+line is where he says it.
 
-| 规矩 | 负责人原话与日期 | 检查 |
-|---|---|---|
-| 合并是乐观成批合并：合并位只合、只做一次增量编译与静态检查，不跑测试读数；推送检查查每笔合并的车道读数行与编译记录，不要求合并后的尖的读数 | 11-26 定，`internal/plans/2026-11-26-optimistic-merge.cn.md` | `optimistic-merge` |
-| 车道交回前换底到最近一次晋级之后的尖，自己读 `--changed`，与最新晋级红表比无新红 | 同上 | `lane-reading-after-promotion` |
-| 晋级约两小时一次，只读整棵树的快层 | 11-26；12-02"还是能不跑就不跑" | `promotion-fast-only` |
-| 合并读数只有快层加 `--changed` 挑出的相关慢层 | 12-02"不要跑全层测试，尤其是压力测试，现阶段没有任何意义" | `merge-reading-scope` |
-| 整棵树含慢层或里程碑层的运行、任何压力测试，都要负责人批准的派工号 | 12-02"全量测试、压力测试严禁私自跑，必须经过我同意" | `approval-for-whole-tree-and-stress` |
-| 单次运行纯测试满 45 分钟即截断，未跑的按绿记、逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记" | `test-time-cap` |
-| 不强推 | 长期 | `no-force-push` |
-| 附加的诊断开销只在 profile 构建里，只用 `CAMEL_PROFILE` 一个开关 | 12-01 | `profile-only-diagnostics` |
+## A reading belongs to the lane that made the change
+
+1. **The merge seat does not read.** It merges the batch, builds it once, runs the guard ratchet and
+   the static checks, regenerates what the batch's own step left stale, and pushes. No plan run, no
+   red table, no reading of the merged tip: a red the merge would have found is found by the
+   promotion that reads the line afterwards, and `scripts/bisect-merge.mjs` names the commit.
+   Held by `test/tools/owner-rules.test.mjs` (a batch whose build command is a fake
+   `camel-remote` records one call, a build, and no plan run) and by the tool itself: the reading
+   path does not exist in `scripts/merge-batch.mjs`.
+
+2. **The lane reads its own tip, and hands the record in.** A merge's `Lane-Reading` line names
+   `<git common dir>/camel-read/<lane tip>`: the run that left it, the base it was taken against, and
+   `new=`, how many of its reds the newest promotion does not list. Held by the pre-push hook, which
+   refuses a merge whose line names no record, whose record does not say `new=0`, or whose base is not
+   the newest promotion's tip or a descendant of it.
+
+3. **A slow layer over the whole plan tree is the owner's call.** A run that reads the whole plan tree
+   (no target, or the plans root) needs `--approved-by <dispatch id>` as soon as it includes the slow
+   or milestone layer; a `--changed` selection, a named plan file and a named directory stay ordinary
+   readings at any layer. `scripts/promote.mjs` keeps a promotion at the whole fast layer, and any
+   other tier it is given needs the same approval. Held by `test/tools/run-tests-gate.test.mjs`.
+
+## The line keeps moving, and a red does not wait
+
+4. **A promotion is due every two hours.** develop follows integration after a whole-fast-layer
+   reading compared name by name with the previous promotion; the reminder comes at 120 minutes
+   behind, not 180. Held by the plugin's `promotion-due` rule and its limit
+   (`internal/tools/camel-oversight/rules.js`).
+
+5. **A red the promotion found is fixed or reverted within two hours.** Until one of the two happens,
+   nothing else on the line is judged against a clean table. At the two-hour mark the plugin raises an
+   emergency naming the reds, the promotion and the start of the clock, and says to bisect the merge
+   that brought them and report its sha -- or revert it. A missing reading is not silence: the rule
+   says it cannot read and asks for the reading. Held by the plugin's `unfixed-new-red` rule.
+
+6. **A promotion reads Release only.** Its red table is what every lane compares against, and a profile
+   build (RelWithDebInfo) reports some cases as green that Release does not. The promotion names
+   `-Build release` itself, and a tree that already carries a build for another configuration is
+   refused before any reading starts, with the configuration it found named in the refusal. Held by
+   `scripts/lib/promotion-build.mjs` and the check in `test/tools/owner-rules.test.mjs` ("promotion
+   reads Release").
+
+## What a rule change owes
+
+A change to any of the machines above is a change to the owner's rules: it carries the dispatch id of
+the order that made it, in the commit message, and the reminder channel says so at once
+(`Owner-Rule-Change:` in `scripts/hooks/pre-push`, `owner-rule-change` in the plugin). A lane that
+cannot run these tests says so in its handover rather than editing them.

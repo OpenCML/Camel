@@ -48,7 +48,9 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     check('a list naming every layer is the full tier', approvalNeeds({ tier: 'fast,slow,milestone', targets: [] }).length === 1)
     check('a named directory at --tier all needs none', approvalNeeds({ tier: 'all', targets: [path.join(repo, 'test', 'plans', 'feat', 'trans')] }).length === 0)
     check('perf plans at --tier all need none', approvalNeeds({ tier: 'all', targets: [path.join(repo, 'test', 'plans', 'perf')] }).length === 0)
-    check('a merge reading (fast,slow) needs none', approvalNeeds({ tier: 'fast,slow' }).length === 0)
+    check('a merge reading (fast,slow) needs none', approvalNeeds({ tier: 'fast,slow', selectionCases: path.join(repo, 'test', '.selection.json') }).length === 0)
+    check('a slow layer over the whole tree needs approval even without milestone', approvalNeeds({ tier: 'slow', targets: [] }).length === 1)
+    check('a merge reading (fast,slow) over the whole tree needs approval', approvalNeeds({ tier: 'fast,slow', targets: [] }).length === 1)
     const stress = { __planPath: path.join(repo, 'test', 'plans', 'stress', 'mm', 'gc.plan.toml') }
     const feat = { __planPath: path.join(repo, 'test', 'plans', 'feat', 'x.plan.toml') }
     check('a stress plan needs approval', approvalNeeds({ tier: 'fast' }, [feat, stress]).length === 1)
