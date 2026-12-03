@@ -16,16 +16,16 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
-| RQ1-M10 | pending | — | — | — | — | — | — |
-| RQ1-R1 | prelim | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
+| RQ1-M10 | prelim | `readings-1204/m10/m10-graph-counts.csv`<br>`readings-1204/m10/m10-step-time-batch1.csv`<br>`readings-1204/m10/m10-step-time-batch2.csv` | 05e5a36a90 | clean | workstation | — | — |
+| RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | 0fdf7459b9 | DIRTY | workstation | — | readings-1204/r1-tiered-workstation.meta.json: dirty tree |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | — | — | workstation | — | readings-rq1-r4.md: names no tree |
-| RQ1-R5 | pending | — | — | — | — | — | — |
+| RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
-| RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | — |
-| RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
+| RQ2-1 | prelim | `readings-1204/rq2-1/rq2-1-ablations.csv`<br>`readings-1204/rq2-1/rq2-1-c2-eval.csv` | 0fdf7459b9 | DIRTY | workstation | — | readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree; readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree |
+| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
 | RQ2-4 | pending | — | — | — | — | — | — |
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
@@ -121,14 +121,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
 
-- **Status:** pending — waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation
+- **Status:** prelim — graph sizes of the std::macro-built gradient graph before and after std::opt (GRAPH_STATS, three identical runs) and step times; install 05e5a36a90 (clean); see m10.cn.md
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
 
 ### RQ1-R1 Commit at 10^6 nodes
 
-- **Status:** prelim — use the R1-a rows (tiered: the graphs the pass hands back), 0.29-0.37 ms from 10^2 to 10^6 nodes, tree 28d89986de on the build host; the R1-b (all) rows are void: they asked one graph, and the fixed full check refuses graphs whose type declares no effect. Re-read on the workstation in the readings round
+- **Status:** prelim — tiered commit cost on the workstation, 10^2 to 10^6 nodes, --reps 10: 316.2/316.9/319.2/373.1/937.7 us with an fvm control; the all tier refuses on a build with the full check fixed (correctness only); the old runtime-cost.csv rows are superseded; see r1-tiered.cn.md
 - **Claim:** "From 10^2 to 10^5 nodes, selective commit and full checking both take about 0.3 ms. At 10^6 nodes, they take `\mock{?}` and `\mock{?}`." s4: "A generated family of programs grows from 10^2 to 10^6 nodes (`\mock{family}`)."
 - **Reproduce:** `node benchmarks/cc/paper-data/e8-commit-cost.mjs --camel <bin> --sizes 100,1000,10000,100000,1000000 --reps 10`, once per `--commit-check tiered|all`.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` rows 1/2 at each size; meta names the family (generator + parameters).
@@ -156,7 +156,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R5 In-program passes in the training program
 
-- **Status:** pending — stage share of a training step and of the whole run
+- **Status:** prelim — chain build against one steady step and against main, from the program own time::timed spans in one run; install 05e5a36a90 (clean); see r5.cn.md
 - **Claim:** "In the training program, evaluating `loss->opt::cse->with_grad` takes `\mock{?}` of one training step and `\mock{?}` of the program's run."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/runtime-cost.csv` rows "chain/step", "chain/main".
@@ -177,14 +177,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-1 Training program, cumulative ablation
 
-- **Status:** prelim — C0 and the automatic std::jit row are usable; C1 as measured is std::macro std::jit, which the spec excludes, so C1 (jit::compile std::fvm) is re-run; C2 (jit::compile tiles::compile, training accepted) comes from the Tiles side after the macro fix lands; part time is the time::timed span of each section
+- **Status:** prelim — every configuration starts with std::macro: C0, C1 (jit::compile std::fvm) and Rjit agree bit for bit; C2 eval segment on the device (kernels 8, cuda:0), C2 train segment stops: the transposition of the lowered blocks gives zero gradients (a refusal is being made to name it); see rq2-1.cn.md
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
 
 ### RQ2-2 `onnx::run` against the direct call
 
-- **Status:** pending — the listed file is from an older binary; in-program onnx::run re-read after the onnx:run resource declaration lands
+- **Status:** prelim — Release: onnx::run against the direct call, first call 718x (154-1524), direct median 0.1119 ms; outputs agree max_abs 0; the 746x/470x/0.1093 set was a profile run, not cited; see rq2-2.cn.md
 - **Claim:** "It takes `\mock{?}` ms on `std::fvm` against 2.1 ms for the direct call". Answer: "Handing the small trained network to ONNX Runtime makes inference `\mock{?}`x slower than the direct call."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (C3 rows) + `<batch>/onnx-run-vs-direct.csv`.
@@ -380,5 +380,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ## Problems
 
+- RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
 - RQ1-R4: readings-rq1-r4.md: names no tree
+- RQ2-1: readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree; readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
