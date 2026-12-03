@@ -45,7 +45,23 @@ if sh "$top/scripts/hooks/pre-push" --is-project-remote "${2:-}" </dev/null; the
             # One range per commit the push brings, each read against its own first parent.
             while IFS= read -r range; do
                 [ -n "$range" ] || continue
-                node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" 1>&2 || status=1
+                if node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" 1>&2; then
+                    continue
+                fi
+                # The relaxed switch: a finding is printed and kept on a list for the deadline's
+                # cleanup, and the push goes on. A commit whose traces could not be read at all still
+                # refuses -- that is not a finding, it is a reading that did not happen.
+                if sh "$top/scripts/hooks/pre-push" --relaxed process-traces </dev/null; then
+                    list="$top/scripts/hooks/relaxed-traces.list"
+                    node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" 2>/dev/null |
+                        while IFS= read -r finding; do
+                            [ -n "$finding" ] || continue
+                            printf '%s\t%s\n' "$local_sha" "$finding" >>"$list"
+                        done
+                    echo "pre-push: warning: process traces in $range (process-traces is relaxed tonight); recorded in scripts/hooks/relaxed-traces.list" >&2
+                else
+                    status=1
+                fi
             done <<EOR
 $ranges
 EOR

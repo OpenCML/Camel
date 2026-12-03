@@ -109,7 +109,23 @@ function promotionProblems(doc, tip) {
     if (count(cmp.new_reds) === null || count(cmp.vanished_reds) === null) {
         problems.push(`promotion ${which}: comparison.new_reds and comparison.vanished_reds have to be counts`)
     } else if (count(cmp.new_reds) > 0) {
-        problems.push(`promotion ${which}: comparison.new_reds is ${cmp.new_reds}, and a tip with new reds is not a basis to publish`)
+        // The same rule the push applies to a merge, at the develop layer: a red the newest promotion
+        // did not list is a red a lane owns and has named, not a refusal by itself. What refuses is a
+        // new red nobody answered for -- and then the sentence names it and the plan it lives in, so
+        // the repair is one `attribute=` line.
+        const attributed = count(cmp.attributed_reds)
+        const unanswered = Array.isArray(cmp.unattributed_reds) ? cmp.unattributed_reds.filter((one) => String(one).trim()) : null
+        if (attributed === null || unanswered === null) {
+            problems.push(
+                `promotion ${which}: comparison.new_reds is ${cmp.new_reds}, so the record has to say how many of them name a lane ` +
+                    '(comparison.attributed_reds) and which name none (comparison.unattributed_reds)',
+            )
+        } else if (unanswered.length > 0 || attributed < count(cmp.new_reds)) {
+            const named = unanswered.length > 0 ? `: ${unanswered.join(', ')}` : ''
+            problems.push(
+                `promotion ${which}: comparison.new_reds is ${cmp.new_reds}, and ${unanswered.length > 0 ? unanswered.length : count(cmp.new_reds) - attributed} of them name no lane that owns them${named}`,
+            )
+        }
     }
     // A timeout is not a red until it was run alone and failed again: that is the one thing this
     // field has to show, and the two lists are what makes "every timeout accounted for" checkable

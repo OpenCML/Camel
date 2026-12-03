@@ -43,7 +43,9 @@ export function formatLaneRecord(record) {
         `commit=${record.commit}`,
         `tree=${record.tree}`,
         `mode=${record.mode}`,
-        `base=${record.base ?? ''}`,
+        // Absent when there is no base to name: a root commit has no first parent, and an empty
+        // `base=` reads like a base of the empty string rather than like "none".
+        ...(record.base ? [`base=${record.base}`] : []),
         `dirty=${record.dirty}`,
         // The change a dirty run carried, by content: `dirty=` says how many paths, this says which change.
         // Two readings of one HEAD with different patches under them are not the same reading, and without

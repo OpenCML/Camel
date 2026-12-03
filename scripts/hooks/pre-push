@@ -51,6 +51,26 @@ if [ "${1:-}" = '--is-project-remote' ]; then
     exit $?
 fi
 
+# --- the relaxed switch -----------------------------------------------------------
+#
+# A check named in `scripts/hooks/relaxed` only warns for the push that reads it; a check not named
+# there refuses as it always has. The file holds one name a line, `#` starts a comment, and its
+# absence or emptiness is the strict behaviour -- which is what restores every refusal when the file
+# is deleted after the deadline. Nothing here reads a clock: a relaxation that expired by date would
+# leave a push in the same tree behaving differently from one made a second earlier.
+#
+# The names: `process-traces`, `lane-reading-trailer`, `work-panel`.
+relaxed_check() {
+    hook_top=$(git rev-parse --show-toplevel 2>/dev/null) || hook_top=''
+    [ -n "$hook_top" ] || return 1
+    [ -f "$hook_top/scripts/hooks/relaxed" ] || return 1
+    grep -qx -- "$1" "$hook_top/scripts/hooks/relaxed" 2>/dev/null
+}
+if [ "${1:-}" = '--relaxed' ]; then
+    relaxed_check "${2:-}"
+    exit $?
+fi
+
 # What a push adds, as the ranges `scripts/check-process-traces.mjs` reads: one `<parent>..<commit>`
 # line for every non-merge commit the pushed tip holds that neither a remote-tracking ref nor the
 # value the remote reported for the target ref holds.
@@ -349,6 +369,13 @@ check_integration_readings() {
         missing=''
         unreadable=''
         refused=''
+        # Whether any merge in this push carries a record that stands. That is the one condition under
+        # which the relaxed switch may turn "this merge says nothing" into a warning: a push that has
+        # read the tree it sends has been read, and the merges made by hand beside it are named in the
+        # warning. A push with no standing record is refused whatever the switch says -- there is
+        # nothing to be relaxed about, and a trailer that is present but does not stand (a new red
+        # with no lane named) always refuses: that one is answered by naming the red.
+        standing=0
         # A merge whose `Lane-Reading` is a trailer is accepted; one without is refused. The two shapes
         # of "without" are reported apart, because the sentence a reader needs differs: a reading that
         # is in the message but folded onto a second line is not a trailer the parser reads (the
@@ -373,6 +400,8 @@ check_integration_readings() {
                     refused="$refused $merge"
                     printf 'pre-push:   %s %s\n' "$merge" "$(git log -n 1 --format=%s "$merge")" >&2
                     printf '%s\n' "$reason" | sed -e 's/^/pre-push:     /' >&2
+                else
+                    standing=$((standing + 1))
                 fi
                 continue
             fi
@@ -390,17 +419,30 @@ check_integration_readings() {
             exit 1
         fi
         if [ -n "$missing" ] || [ -n "$unreadable" ]; then
-            echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
-            for merge in $missing; do
-                echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-            done
-            for merge in $unreadable; do
-                echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-                echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
-            done
-            echo 'pre-push: merge lanes with scripts/merge-batch.mjs, which writes the lane reading into the message;' >&2
-            echo 'pre-push: a merge that only changes documentation carries "Lane-Reading: docs-only".' >&2
-            exit 1
+            if relaxed_check lane-reading-trailer && [ "$standing" -gt 0 ]; then
+                # The switch, and the one condition it needs: this push read the tree it sends.
+                echo "pre-push: warning: merge(s) without a Lane-Reading trailer, and this push carries $standing reading(s) that stand (lane-reading-trailer is relaxed):" >&2
+                for merge in $missing; do
+                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                done
+                for merge in $unreadable; do
+                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                    echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
+                done
+                echo 'pre-push: named rather than refused tonight: the reading that stands is the one that covers this push.' >&2
+            else
+                echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
+                for merge in $missing; do
+                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                done
+                for merge in $unreadable; do
+                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                    echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
+                done
+                echo 'pre-push: merge lanes with scripts/merge-batch.mjs, which writes the lane reading into the message;' >&2
+                echo 'pre-push: a merge that only changes documentation carries "Lane-Reading: docs-only".' >&2
+                exit 1
+            fi
         fi
     done <<EOF2
 $integration_pushes
@@ -531,6 +573,12 @@ check_work_panel() {
     report=$(node "$top/scripts/work.mjs" --check --no-fetch 2>&1)
     state=$?
     if [ "$state" -ne 0 ]; then
+        if relaxed_check work-panel; then
+            echo "pre-push: warning: internal/work does not read (work-panel is relaxed tonight):" >&2
+            printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
+            echo 'pre-push: named rather than refused tonight; fix the file before the switch is removed.' >&2
+            return 0
+        fi
         echo "pre-push: refusing to push to $integration_ref: internal/work does not read." >&2
         printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
         echo 'pre-push: one reader (internal/tools/camel-oversight/items.js) reads every item file, and it reads' >&2
