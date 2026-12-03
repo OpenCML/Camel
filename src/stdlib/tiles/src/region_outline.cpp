@@ -609,13 +609,38 @@ void declareBodiesOverDrafts(
 }
 } // namespace
 
+// A function can return a device-computable field alongside a value whose representation
+// the host owns. Delaying the first field's download can keep it in a caller's loop even
+// when keeping the complete result resident would prevent a later host observation.
+static std::vector<runtime::gc_node_ref_t> mixedResultFields(const runtime::GCGraph &graph) {
+    const auto value = runtime::valueBehindGates(graph, graph.returnNodeRef());
+    if (value == runtime::kInvalidNodeRef)
+        return {};
+    const auto fields = transforms::fillPayloadOf(graph, value);
+    if (!fields || blockDownloadType(graph.node(value)->dataType()))
+        return {};
+    std::vector<runtime::gc_node_ref_t> result;
+    for (const auto field : fields->values) {
+        const auto source = runtime::valueBehindGates(graph, field);
+        if (source == runtime::kInvalidNodeRef)
+            continue;
+        auto *type = graph.node(source)->dataType();
+        if (const auto *resident = blockResidentType(type); resident && resident->equals(type))
+            result.push_back(source);
+    }
+    return result;
+}
+
+enum class BlockFlow { All, MixedResultFields, None };
+
 static const runtime::Program *outlineRegionsAttempt(
     core::context::Context &context, const runtime::Program *program, runtime::GCGraph *root,
     operator_t run, const std::string &uri, size_t &count, const SegmentDeviceOps *device,
     bool refuseGpuScopes, slot_t *error, bool outlinesForDevice, bool safeFp,
-    std::ostream *placement, bool tryBlockFlow, bool &flowRefused, bool tryInputExports,
-    bool &exportsRefused) {
-    namespace rt = runtime;
+    std::ostream *placement, BlockFlow flow, bool &flowRefused, bool tryInputExports,
+    bool &exportsRefused, bool &hasMixedResultField) {
+    namespace rt            = runtime;
+    const bool tryBlockFlow = flow != BlockFlow::None;
     rt::RuntimeGraphDraftSession session(context.shared_from_this(), program, root);
     count             = 0;
     // Every graph this pass names by a function constant, with the graph that holds the constant.
@@ -900,6 +925,8 @@ static const runtime::Program *outlineRegionsAttempt(
         const auto &analysis = analyses.at(graph);
         if (analysis.regions.empty())
             continue;
+        const auto resultFields =
+            tryBlockFlow ? mixedResultFields(*graph) : std::vector<rt::gc_node_ref_t>{};
         auto &txn   = session.edit(graph);
         auto &draft = txn.edit();
         // The edit record's high-side entry: whatever this block writes is one outline edit of the
@@ -1218,7 +1245,12 @@ static const runtime::Program *outlineRegionsAttempt(
                         // The proof can keep ordinary array blocks behind the
                         // existing type. Scalar wrappers still cross a download
                         // before they rejoin the surrounding graph.
-                        const auto mode     = tryBlockFlow     ? TransferMode::RestoreScalars
+                        const bool resultField =
+                            std::ranges::find(resultFields, old) != resultFields.end();
+                        hasMixedResultField |= resultField;
+                        const bool delay    = flow == BlockFlow::All ||
+                                              (flow == BlockFlow::MixedResultFields && resultField);
+                        const auto mode     = delay            ? TransferMode::RestoreScalars
                                               : device->blocks ? TransferMode::Blocks
                                                                : TransferMode::Legacy;
                         const auto download = transferAggregate(
@@ -1351,63 +1383,41 @@ const runtime::Program *outlineRegions(
     static std::mutex rewriteMutex;
     std::lock_guard rewriteLock(rewriteMutex);
     core::mm::NoCollectionScope noCollection;
-    bool flowRefused     = false;
-    bool exportsRefused  = false;
-    const auto *outlined = outlineRegionsAttempt(
-        context,
-        program,
-        root,
-        run,
-        uri,
-        count,
-        device,
-        refuseGpuScopes,
-        error,
-        outlinesForDevice,
-        safeFp,
-        placement,
-        device && device->blocks,
-        flowRefused,
-        true,
-        exportsRefused);
-    if (exportsRefused) {
-        outlined = outlineRegionsAttempt(
+    bool flowRefused = false, exportsRefused = false, hasMixedResultField = false;
+    const auto attempt = [&](BlockFlow flow, bool exports, std::ostream *report) {
+        flowRefused = exportsRefused = hasMixedResultField = false;
+        size_t regions                                     = 0;
+        const auto *result                                 = outlineRegionsAttempt(
             context,
             program,
             root,
             run,
             uri,
-            count,
+            regions,
             device,
             refuseGpuScopes,
             error,
             outlinesForDevice,
             safeFp,
-            placement,
-            device && device->blocks,
+            report,
+            flow,
             flowRefused,
-            false,
-            exportsRefused);
-    }
-    if (!flowRefused)
-        return outlined;
-    return outlineRegionsAttempt(
-        context,
-        program,
-        root,
-        run,
-        uri,
-        count,
-        device,
-        refuseGpuScopes,
-        error,
-        outlinesForDevice,
-        safeFp,
-        nullptr,
-        false,
-        flowRefused,
-        false,
-        exportsRefused);
+            exports,
+            exportsRefused,
+            hasMixedResultField);
+        count = result == program ? 0 : regions;
+        return result;
+    };
+    const auto flow = device && device->blocks ? BlockFlow::All : BlockFlow::None;
+    // The placement diagnostic describes the original graph, shared by every attempt.
+    const auto *outlined = attempt(flow, true, placement);
+    if (exportsRefused)
+        outlined = attempt(flow, false, nullptr);
+    if (flowRefused && hasMixedResultField)
+        outlined = attempt(BlockFlow::MixedResultFields, false, nullptr);
+    if (flowRefused)
+        outlined = attempt(BlockFlow::None, false, nullptr);
+    return outlined;
 }
 
 const runtime::Program *
