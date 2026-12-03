@@ -1,55 +1,71 @@
 {
   "_about": "Which files answer each READINGS-SPEC entry, and their status. Edited by the decision-maker; READINGS-LIST.md is generated from this by tools/readings-list.mjs.",
   "RQ1-M1": {
-    "status": "pending",
-    "files": [],
-    "note": "CPython peer: the AWFY programs must start from the collection's own layout and harness; not yet measured"
+    "status": "prelim",
+    "files": [
+      "readings-1204/peers-batch-final4/perf-peers.csv",
+      "readings-1204/peers-batch-final4/work-units.csv"
+    ],
+    "note": "clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
+    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
   },
   "RQ1-M2": {
-    "status": "pending",
-    "files": [],
-    "note": "Node peer: as RQ1-M1"
+    "status": "prelim",
+    "files": [
+      "readings-1204/peers-batch-final4/perf-peers.csv"
+    ],
+    "note": "Node column of the same batch as RQ1-M1",
+    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
   },
   "RQ1-M3": {
-    "status": "pending",
-    "files": [],
-    "note": "handwritten C++ (clang) peer: as RQ1-M1"
+    "status": "prelim",
+    "files": [
+      "readings-1204/peers-batch-final4/perf-peers.csv"
+    ],
+    "note": "clang column of the same batch as RQ1-M1",
+    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
   },
   "RQ1-M4": {
-    "status": "void",
+    "status": "prelim",
     "files": [
-      "rq1-matrix/matrix-resized-prelim-b1.csv"
+      "readings-1204/m45/perf-prl.csv"
     ],
-    "note": "void: the published prl cells were taken before the fixes of this evening, when prl had a slow mode of 10-30 s that came and went (old tip 7d52c20186, three alternating repeats: a1 prl_plain 0.95/17.0/17.1 s, a1 prl_opt 24.9/26.1/30.0 s, c4 prl_plain 1.1/2.1/10.3 s); on 9131c7e707 the slow mode is gone (a1 0.47-0.50 s, c4 0.44-0.46 s). Do not cite the old cells or a speed-up over them. Re-read with the matrix runner after the prl fork-fault hang (a regression, -t 4 only) is fixed"
+    "note": "prl column, 36 cells in window 2, after the prl fixes of the evening",
+    "meta": "readings-1204/m45/perf-prl.meta.json"
   },
   "RQ1-M5": {
-    "status": "void",
+    "status": "prelim",
     "files": [
-      "rq1-matrix/alt-lang-table.csv"
+      "readings-1204/m45/perf-jit-opt.csv"
     ],
-    "note": "in 27 of 39 cells opt minus plain equals the optimizer's own run (timing boundary); re-read with the time::timed work-segment drivers after they land; the jit run-start compile fix is on the tip (bd511bc085)"
+    "note": "jit and +opt columns, 18 cells in window 2, with the time::timed drivers",
+    "meta": "readings-1204/m45/perf-jit-opt.meta.json"
   },
   "RQ1-M6": {
     "status": "prelim",
     "files": [
-      "perf-startup-three-numbers.csv"
+      "readings-1204/m6-peers/startup-peers.csv"
     ],
-    "note": "one program (b1), one size: a sample, not the full start-up row"
+    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used",
+    "meta": "readings-1204/m6-peers/startup-peers.meta.json"
   },
   "RQ1-M7": {
     "status": "prelim",
     "files": [
-      "rq1-matrix/matrix-resized-prelim-b1.csv",
-      "rq1-matrix/matrix-resized-prelim-b2.csv"
+      "readings-1204/rq1m7/perf-matrix-ci.csv",
+      "readings-1204/rq1m7/perf-sizes.csv"
     ],
-    "note": "resized matrix on a lane branch (drivers and cpp time::timed not yet on the tip); a2 under-measured, do not use; prl cells void (RQ1-M4)"
+    "note": "per-cell intervals and the setup facts; sizes are the protocol sizes now in programs.tsv",
+    "meta": "readings-1204/rq1m7/perf-matrix.meta.json"
   },
   "RQ1-M8": {
-    "status": "void",
+    "status": "prelim",
     "files": [
-      "perf-bounds.csv"
+      "readings-1204/rq1m8/perf-bounds.csv",
+      "readings-1204/rq1m8/rq1-m8-structure.csv"
     ],
-    "note": "computes a time ratio; the paper counts nodes for the bound (spec: forbidden substitute)"
+    "note": "bound = work / critical path, both in graph nodes, computed by the Lang library through view (spec RQ1-M8); the structure file is the graph statistics beside it",
+    "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
   },
   "RQ1-M9": {
     "status": "prelim",
@@ -166,9 +182,12 @@
     "note": "row-wise vmap against the per-example loop, same binary"
   },
   "RQ3-L2": {
-    "status": "pending",
-    "files": [],
-    "note": "general batching through branches, relu and reductions: landing before the freeze; loops out of scope"
+    "status": "prelim",
+    "files": [
+      "readings-1204/rq3l2/n2.csv"
+    ],
+    "note": "general batching corpus",
+    "meta": "readings-1204/rq3l2/n2.meta.json"
   },
   "RQ3-L3": {
     "status": "pending",
@@ -180,19 +199,26 @@
   "RQ3-L4": {
     "status": "prelim",
     "files": [
-      "lib-compare/redo/lib-compare-quantization-arg-rev.csv"
+      "readings-1204/rq3l4/n1-quant.csv"
     ],
-    "note": "--arg path green after the with-parameter specialization fix; same error as the literal version (0.0238 output, 0.9976/0.9884 of s/2)"
+    "note": "three routes: --arg not_executable (a regression, being fixed; do not cite yet, last good output error 0.0238), f32 bound route rewrites=0 (under investigation), f64 runtime route measured (layer error 0.9981/0.9924 of s/2, output 2.09e-2 abs)",
+    "meta": "readings-1204/rq3l4/n1-quant.meta.json"
   },
   "RQ3-L5": {
-    "status": "pending",
-    "files": [],
-    "note": "full Lang library chain with in-program ONNX: waits on the onnx:run resource declaration"
+    "status": "prelim",
+    "files": [
+      "readings-1204/rq3-l5/n4-chain.csv"
+    ],
+    "note": "four steps ran; onnx::run against std::fvm forward max abs 0.0; gradient against JAX 4.40e-8, against finite differences 1.11e-4",
+    "meta": "readings-1204/rq3-l5/meta.json"
   },
   "SUP-1": {
-    "status": "pending",
-    "files": [],
-    "note": "correctness run on the build host from 46886d4471 plus the program: reading twice / once / once-and-nothing-else, scores 5.7 and 10.8 all ways, direct_calls 12 -> 11 -> 0; the record run is on a clean tip that holds the program (after fsh-dev e0f7b2591e lands)"
+    "status": "prelim",
+    "files": [
+      "readings-1204/sup1/macro-reads-config.txt"
+    ],
+    "note": "std::macro reads the configuration once; all five criteria met",
+    "meta": "readings-1204/sup1/macro-reads-config.meta.json"
   },
   "RQ1-M10": {
     "status": "pending",
@@ -200,9 +226,13 @@
     "note": "waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation"
   },
   "RQ1-R7": {
-    "status": "pending",
-    "files": [],
-    "note": "needs the macro-chain fix on the tip (batch 6) and a profile install at that tip on the workstation"
+    "status": "prelim",
+    "files": [
+      "readings-1204/rq1-r7/runtime-share.csv",
+      "readings-1204/rq1-r7/runtime-share-release.csv"
+    ],
+    "note": "lower bound: version management + std::macro = 2.864% of the whole process; the commit and first-execution segments are not counted yet (defect being fixed). Profile against Release on this pipeline: 1.122x, not 14x (14x was the v1 probe)",
+    "meta": "readings-1204/rq1-r7/runtime-share.meta.json"
   },
   "RQ1-M0": {
     "status": "prelim",
@@ -218,19 +248,20 @@
     "note": "re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix"
   },
   "RQ1-M12": {
-    "status": "void",
+    "status": "prelim",
     "files": [
-      "perf-b1-size.csv",
-      "perf-b1-size-cpp.csv"
+      "readings-1204/m12/rq1-m12-b1.csv"
     ],
-    "note": "std::opt ran in front of every cell on a tree from before the opt specialization fix (B1 is self-recursive); re-read on a tip with the fix. The cpp column includes about 1.6 s of clang"
+    "note": "B1 size sweep re-read on a tree with the opt specialization fix: 119 ok, 1 timeout (nvm at 1600, 60 s cost gate)",
+    "meta": "readings-1204/m12/rq1-m12-b1.meta.json"
   },
   "RQ1-M13": {
-    "status": "void",
+    "status": "prelim",
     "files": [
-      "perf-matrix.csv"
+      "readings-1204/rq1-m13/m13-classd.csv"
     ],
-    "note": "the matrix batch records no CPU mask for PyTorch (16 threads unpinned) and its tree is inferred; re-read the D rows with the mask in the meta"
+    "note": "class D against PyTorch under the CPU mask: D1 13.2% slower, D2 11.4x faster, D3 17.3x faster (D3 spread 90%, in the meta)",
+    "meta": "readings-1204/rq1-m13/m13-classd.meta.json"
   },
   "RQ3-O3": {
     "status": "prelim",
@@ -263,23 +294,27 @@
     "note": ""
   },
   "RQ3-L8": {
-    "status": "pending",
-    "files": [],
-    "note": "e3_loc.py on the frozen tip"
+    "status": "prelim",
+    "files": [
+      "readings-1204/rq3-l8-paper/count-library-lines-paper.csv"
+    ],
+    "note": "the paper's five rows",
+    "meta": "readings-1204/rq3-l8-paper/count-library-lines-paper.meta.json"
   },
   "FAULT-1": {
     "status": "prelim",
     "files": [
-      "fault-injection/fault-shapes-by-stage-b2.csv",
-      "fault-injection/fault-stages-b2.csv"
+      "readings-1204/fault-826/fault-shapes-by-stage-b3.csv"
     ],
-    "note": "final batch: both tiers re-run on the tip (D-1202-826)",
-    "meta": "fault-injection/fault-b2.meta.json"
+    "note": "final batch b3: identical to b2 cell by cell",
+    "meta": "readings-1204/fault-826/fault-b3.meta.json",
+    "timing": false
   },
   "FAULT-2": {
     "status": "prelim",
     "files": [],
-    "note": "archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)"
+    "note": "archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)",
+    "timing": false
   },
   "TILES-1": {
     "status": "pending",

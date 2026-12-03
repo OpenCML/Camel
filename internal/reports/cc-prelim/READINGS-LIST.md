@@ -7,14 +7,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 | ID | Status | Files | Tree | Clean | Machine | Binary | Problems |
 |---|---|---|---|---|---|---|---|
-| RQ1-M1 | pending | — | — | — | — | — | — |
-| RQ1-M2 | pending | — | — | — | — | — | — |
-| RQ1-M3 | pending | — | — | — | — | — | — |
-| RQ1-M4 | void | `rq1-matrix/matrix-resized-prelim-b1.csv` | af0891a010 | — | workstation | e89386c34beb | — |
-| RQ1-M5 | void | `rq1-matrix/alt-lang-table.csv` | c6edb3e9cf | — | workstation | e89386c34beb | — |
-| RQ1-M6 | prelim | `perf-startup-three-numbers.csv` | 28d89986de | — | workstation | — | — |
-| RQ1-M7 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
-| RQ1-M8 | void | `perf-bounds.csv` | — | — | workstation | — | — |
+| RQ1-M1 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | af0891a010 | — | workstation | — | — |
+| RQ1-M2 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
+| RQ1-M3 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
+| RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | 9e62d629ed | — | HOST | — | — |
+| RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 9e62d629ed | — | HOST | — | readings-1204/m45/perf-jit-opt.meta.json: timed on the build host |
+| RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
+| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | pending | — | — | — | — | — | — |
 | RQ1-R1 | void | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
@@ -23,7 +23,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R4 | pending | — | — | — | — | — | — |
 | RQ1-R5 | pending | — | — | — | — | — | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
-| RQ1-R7 | pending | — | — | — | — | — | — |
+| RQ1-R7 | prelim | `readings-1204/rq1-r7/runtime-share.csv`<br>`readings-1204/rq1-r7/runtime-share-release.csv` | 1865808a18 | clean | — | 53F8695637CB | — |
 | RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | — |
 | RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
@@ -35,21 +35,21 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
-| RQ3-L2 | pending | — | — | — | — | — | — |
+| RQ3-L2 | prelim | `readings-1204/rq3l2/n2.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
-| RQ3-L4 | prelim | `lib-compare/redo/lib-compare-quantization-arg-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
-| RQ3-L5 | pending | — | — | — | — | — | — |
-| SUP-1 | pending | — | — | — | — | — | — |
+| RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
+| RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | — | — | — |
+| SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
-| RQ1-M12 | void | `perf-b1-size.csv`<br>`perf-b1-size-cpp.csv` | 2e9c7ee4f1 | clean | workstation | — | — |
-| RQ1-M13 | void | `perf-matrix.csv` | db6b366e65 | clean | workstation | — | — |
+| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | HOST | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
+| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv` | 9e62d629ed | — | — | 6E38F00D7D3A | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
-| RQ3-L8 | pending | — | — | — | — | — | — |
-| FAULT-1 | prelim | `fault-injection/fault-shapes-by-stage-b2.csv`<br>`fault-injection/fault-stages-b2.csv` | — | — | — | — | fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree |
+| RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
+| FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
 | TILES-1 | pending | — | — | — | — | — | — |
 | RQ3-L9 | pending | — | — | — | — | — | — |
@@ -58,56 +58,56 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M1 CPython peer, class A
 
-- **Status:** pending — CPython peer: the AWFY programs must start from the collection's own layout and harness; not yet measured
+- **Status:** prelim — clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix
 - **Claim:** "On class A, `std::fvm` with `std::opt` runs 2.2--9.8x faster than ... `std::nvm`, while CPython runs `\mock{?}`x faster than that baseline." Table perf-matrix, column CPython, rows A1--A4 (`\mock{?}`). Answer RQ1: "the distance to the peers is `\mock{?}`".
 - **Reproduce:** `node benchmarks/cc/paper-data/crosslang-timing.mjs` (fix it to run at the Camel row's size); Camel: `camel <prog> std::nvm`.
 - **Output named by the spec:** `<batch>/perf-peers.csv` (+ `.meta.json`), column `cpython`.
 
 ### RQ1-M2 Node peer, class B
 
-- **Status:** pending — Node peer: as RQ1-M1
+- **Status:** prelim — Node column of the same batch as RQ1-M1
 - **Claim:** "On class B, `std::jit` reaches 1.3--27x against Node's `\mock{?}`x." Table perf-matrix, column Node, rows B1--B4.
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-peers.csv`, column `node`.
 
 ### RQ1-M3 Handwritten C++ (clang) peer, classes A and B
 
-- **Status:** pending — handwritten C++ (clang) peer: as RQ1-M1
+- **Status:** prelim — clang column of the same batch as RQ1-M1
 - **Claim:** "On classes A and B, `std::cpp` reaches 3.5--572x against `\mock{?}`x for handwritten C++ compiled by clang." Table perf-matrix, column clang, rows A1--B4.
 - **Reproduce:** build with `clang++ -std=c++20 -O2 -ffp-contract=off`; `std::chrono` around the segment.
 - **Output named by the spec:** `<batch>/perf-peers.csv`, column `clang`.
 
 ### RQ1-M4 `std::prl` columns
 
-- **Status:** void — void: the published prl cells were taken before the fixes of this evening, when prl had a slow mode of 10-30 s that came and went (old tip 7d52c20186, three alternating repeats: a1 prl_plain 0.95/17.0/17.1 s, a1 prl_opt 24.9/26.1/30.0 s, c4 prl_plain 1.1/2.1/10.3 s); on 9131c7e707 the slow mode is gone (a1 0.47-0.50 s, c4 0.44-0.46 s). Do not cite the old cells or a speed-up over them. Re-read with the matrix runner after the prl fork-fault hang (a regression, -t 4 only) is fixed
+- **Status:** prelim — prl column, 36 cells in window 2, after the prl fixes of the evening
 - **Claim:** "On class C, `std::prl` reaches `\mock{?}`x". Table perf-matrix, columns `std::prl` -opt and +opt, all 16 rows (`\mock{?}`).
 - **Reproduce:** `camel <prog> [std::opt] std::prl -t 20`, mask `0x0FFF5555`, interleaved with the other strategies.
 - **Output named by the spec:** `<batch>/perf-prl.csv`.
 
 ### RQ1-M5 `std::jit` with `std::opt`, and the `std::opt` ratio on `std::jit`
 
-- **Status:** void — in 27 of 39 cells opt minus plain equals the optimizer's own run (timing boundary); re-read with the time::timed work-segment drivers after they land; the jit run-start compile fix is on the tip (bd511bc085)
+- **Status:** prelim — jit and +opt columns, 18 cells in window 2, with the time::timed drivers
 - **Claim:** Table perf-matrix, B1 `std::jit` +opt (`\mock{?}`). "On `std::jit` the ratio is `\mock{?}`x." (ratio = time without `std::opt` / time with it, classes A to C).
 - **Reproduce:** `camel <prog> std::jit` and `camel <prog> std::opt std::jit`, interleaved.
 - **Output named by the spec:** `<batch>/perf-jit-opt.csv`.
 
 ### RQ1-M6 Start-up row
 
-- **Status:** prelim — one program (b1), one size: a sample, not the full start-up row
+- **Status:** prelim — the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used
 - **Claim:** Table perf-matrix, row "Start-up (ms)": `std::cpp` -opt and +opt, CPython, Node, clang, tensor peer (`\mock{?}`).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-startup.csv` (columns `column,ms,ms_opt`).
 
 ### RQ1-M7 Program sizes, setup facts, per-cell intervals
 
-- **Status:** prelim — resized matrix on a lane branch (drivers and cpp time::timed not yet on the tip); a2 under-measured, do not use; prl cells void (RQ1-M4)
+- **Status:** prelim — per-cell intervals and the setup facts; sizes are the protocol sizes now in programs.tsv
 - **Claim:** tab:sup-programs column Size (`\mock{--}` x16); "The evaluated performance configuration is pinned to `\mock{commit}`"; versions of CPython, Node, clang, NumPy, PyTorch, OpenBLAS (`\mock{version}`); "with `\mock{number}` resamples"; "every cell of the performance matrix with its 95% interval (`\mock{table}`)".
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-sizes.csv`, `<batch>/perf-matrix-ci.csv`, versions in every meta.
 
 ### RQ1-M8 Graph-derived parallelism bound
 
-- **Status:** void — computes a time ratio; the paper counts nodes for the bound (spec: forbidden substitute)
+- **Status:** prelim — bound = work / critical path, both in graph nodes, computed by the Lang library through view (spec RQ1-M8); the structure file is the graph statistics beside it
 - **Claim:** s4: "Monte Carlo sampling reaches 1.77x with 8 threads ... against a graph-derived bound of `\mock{?}`." "Parallel fib reaches only 0.99x despite a bound of `\mock{?}`." "A Lang library computes the bound with `view`. It divides the graph's work by its critical-path length, both counted in nodes." Fig. perf-dynamics (c) caption: "The bounds ... have no reading yet."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-bounds.csv` (columns `program,bound`).
@@ -170,7 +170,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R7 The runtime's own costs as a share of a run
 
-- **Status:** pending — needs the macro-chain fix on the tip (batch 6) and a profile install at that tip on the workstation
+- **Status:** prelim — lower bound: version management + std::macro = 2.864% of the whole process; the commit and first-execution segments are not counted yet (defect being fixed). Profile against Release on this pipeline: 1.122x, not 14x (14x was the v1 probe)
 - **Claim:** RQ1 runtime cost: "Together, commit, version management, the first execution of new versions and the passes inside the program take mock{?} of a run."
 - **Reproduce:** profile build, `--time-phases` and `std::profile gc_stats=1` on the same run; the same pipeline on the Release build for the whole-run time only.
 - **Output named by the spec:** `<batch>/runtime-share.csv` + meta.
@@ -254,7 +254,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L2 N2, general batching (`transforms::vmap`)
 
-- **Status:** pending — general batching through branches, relu and reductions: landing before the freeze; loops out of scope
+- **Status:** prelim — general batching corpus
 - **Claim:** "N2 compares batching with per-example evaluation on `\mock{?}` programs. ... programs with loops, branches, ReLU or reductions are rejected by name, `\mock{?}` in all, and the others agree within `\mock{?}`." Table libraries, Batching: "agree within `\mock{?}`". s4: "applies `transforms::vmap` ... to `\mock{?}` programs whose loop counts and selected branches can differ between examples."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n2.csv` (check=transform).
@@ -268,21 +268,21 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L4 Quantization through `--arg` on the trained network
 
-- **Status:** prelim — --arg path green after the with-parameter specialization fix; same error as the literal version (0.0238 output, 0.9976/0.9884 of s/2)
+- **Status:** prelim — three routes: --arg not_executable (a regression, being fixed; do not cite yet, last good output error 0.0238), f32 bound route rewrites=0 (under investigation), f64 runtime route measured (layer error 0.9981/0.9924 of s/2, output 2.09e-2 abs)
 - **Claim:** "In the second run, the quantized weights have largest absolute error `\mock{?}` within the declared `\mock{s/2}` bound, and the network's output error is `\mock{?}`." tab:library-implementation, Quantization: "error against the float result `\mock{?}`".
 - **Reproduce:** `camel --arg w1=... --arg w2=... <second-run>.cml std::opt std::fvm`.
 - **Output named by the spec:** `<batch>/n1-quant.csv`.
 
 ### RQ3-L5 N4: full Lang library chain with in-program ONNX
 
-- **Status:** pending — full Lang library chain with in-program ONNX: waits on the onnx:run resource declaration
+- **Status:** prelim — four steps ran; onnx::run against std::fvm forward max abs 0.0; gradient against JAX 4.40e-8, against finite differences 1.11e-4
 - **Claim:** Answer RQ3: "N1 checks the measured optimization and execution chain, while the full `\lang{}` library chain has outcome `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n4-chain.csv`.
 
 ### SUP-1 A macro that reads a configuration file
 
-- **Status:** pending — correctness run on the build host from 46886d4471 plus the program: reading twice / once / once-and-nothing-else, scores 5.7 and 10.8 all ways, direct_calls 12 -> 11 -> 0; the record run is on a clean tip that holds the program (after fsh-dev e0f7b2591e lands)
+- **Status:** prelim — std::macro reads the configuration once; all five criteria met
 - **Claim:** supplement: a `#macro` reads a configuration file before the run and builds the code that handles run-time input from it; with `std::macro` the file is read exactly once, in the macro pass, and the output equals the run without it.
 - **Reproduce:** `camel <prog> std::run`; `camel <prog> std::macro std::nop`; `camel <prog> std::macro std::run`; `camel <prog> std::macro std::opt std::run`; each with `std::stats std::nop` in place of the run for the graph counts.
 - **Output named by the spec:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
@@ -303,14 +303,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M12 Figure 7(a): the B1 size sweep
 
-- **Status:** void — std::opt ran in front of every cell on a tree from before the opt specialization fix (B1 is self-recursive); re-read on a tip with the fix. The cpp column includes about 1.6 s of clang
+- **Status:** prelim — B1 size sweep re-read on a tree with the opt specialization fix: 119 ok, 1 timeout (nvm at 1600, 60 s cost gate)
 - **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ### RQ1-M13 Class D against PyTorch and NumPy
 
-- **Status:** void — the matrix batch records no CPU mask for PyTorch (16 threads unpinned) and its tree is inferred; re-read the D rows with the mask in the meta
+- **Status:** prelim — class D against PyTorch under the CPU mask: D1 13.2% slower, D2 11.4x faster, D3 17.3x faster (D3 spread 90%, in the meta)
 - **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -345,14 +345,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L8 Library sizes
 
-- **Status:** pending — e3_loc.py on the frozen tip
+- **Status:** prelim — the paper's five rows
 - **Claim:** tables/gen/libraries-rows.tex: lines of Lang and of C++ per library.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ### FAULT-1 Injected stage faults
 
-- **Status:** prelim — final batch: both tiers re-run on the tip (D-1202-826)
+- **Status:** prelim — final batch b3: identical to b2 cell by cell
 - **Claim:** tables/gen/stage-faults-injected.tex, sections/05-evaluation.tex:36 (72 refused) and supplement s4:118 (7 to 9 times).
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -380,4 +380,5 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ## Problems
 
-- FAULT-1: fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree
+- RQ1-M5: readings-1204/m45/perf-jit-opt.meta.json: timed on the build host
+- RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
