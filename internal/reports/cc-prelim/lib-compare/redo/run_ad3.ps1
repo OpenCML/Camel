@@ -1,7 +1,8 @@
 # Runs ad_three.cml three times on the shared reading install; -Write records the csv.
 param(
     [Parameter(Mandatory = $true)][string]$Install,
-    [switch]$Write
+    [switch]$Write,
+    [string]$Tag = ''
 )
 $out = 'D:\Temp\cc-eval\lib-compare\redo'
 $raw = Join-Path $out 'raw'
@@ -29,9 +30,10 @@ $log = New-Object System.Collections.Generic.List[string]
 [void]$log.Add('window_start=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 
 for ($k = 1; $k -le 3; $k++) {
-    $so = Join-Path $raw ("ad3-run{0}.stdout.txt" -f $k)
-    $se = Join-Path $raw ("ad3-run{0}.stderr.txt" -f $k)
-    $ph = Join-Path $raw ("ad3-run{0}.time-phases.txt" -f $k)
+    $prefix = if ($Tag) { $Tag + '-' } else { '' }
+    $so = Join-Path $raw ($prefix + 'ad3-run' + $k + '.stdout.txt')
+    $se = Join-Path $raw ($prefix + 'ad3-run' + $k + '.stderr.txt')
+    $ph = Join-Path $raw ($prefix + 'ad3-run' + $k + '.time-phases.txt')
     $p = Start-Process -FilePath $exe -ArgumentList @("--time-phases=$ph", (Join-Path $out 'ad_three.cml'), 'std::fvm') -PassThru -NoNewWindow `
         -RedirectStandardOutput $so -RedirectStandardError $se
     $p.WaitForExit()
@@ -45,8 +47,9 @@ for ($k = 1; $k -le 3; $k++) {
 }
 [void]$log.Add('window_end=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 [void]$log.Add('load_after=' + (Load-Now))
-if ($Write) { $rows | Export-Csv -Path (Join-Path $out 'lib-compare-autodiff-redo.csv') -Encoding utf8 }
-$log | Set-Content -Path (Join-Path $out 'lib-compare-autodiff-redo.runlog.txt') -Encoding utf8
+$suffix = if ($Tag) { '-' + $Tag } else { '' }
+if ($Write) { $rows | Export-Csv -Path (Join-Path $out ('lib-compare-autodiff-redo' + $suffix + '.csv')) -Encoding utf8 }
+$log | Set-Content -Path (Join-Path $out ('lib-compare-autodiff-redo' + $suffix + '.runlog.txt')) -Encoding utf8
 
 '  === 汇总:'
 $rows | Group-Object program, leg | ForEach-Object {
@@ -56,3 +59,4 @@ $rows | Group-Object program, leg | ForEach-Object {
 }
 '  === 值/负载:'
 $log | ForEach-Object { '   '+$_ }
+
