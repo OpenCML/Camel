@@ -350,11 +350,14 @@ cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
 0c3dcfed6b53c738 ok benchmarks/cc/paper-data/bounds-timed.cml
 1e820b9baed9f8da ok benchmarks/cc/paper-data/image-pipeline.cml
+6192f2686c2f43fe ok benchmarks/cc/paper-data/macro-reads-config.cml
 1c6f837f10bf0137 ok benchmarks/cc/paper-data/mlp-e-size.cml
 a412028040665411 ok benchmarks/cc/paper-data/msort-layer-timed.cml
 9e20ce8cefc13796 ok benchmarks/cc/paper-data/rewrite-timed.cml
 fa26263eb919f791 ok benchmarks/cc/paper-data/startup-timed-main.cml
 3a26d8cfadcb9e1c ok benchmarks/cc/paper-data/train-timed.cml
+a0ba545b98a5c050 ok benchmarks/cc/paper-data/training-residual-chain-inproc.cml
+313d7d15bb855fb2 ok benchmarks/cc/paper-data/training-residual-chain.cml
 4622a525083ee735 ok benchmarks/cc/paper-data/bounds/fib-timed.cml
 caabe9d7119677ae ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
 022108c81f21870e ok benchmarks/cc/paper-data/bounds/mandelbrot_rows-timed.cml
