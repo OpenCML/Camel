@@ -1,7 +1,6 @@
 {
   "round": "run-a (pre-protocol)",
   "tree": "D:\\Projects\\Camel-wt\\perf-rq1",
-  "tree_sha": "66a844bed3",
   "binary_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
   "build": "release, npm run build, 14:11-14:35 (first attempt OOM at builder_call.cpp with 28-way parallelism; rerun CMAKE_BUILD_PARALLEL_LEVEL=4)",
   "mark": "prelim-not-quiet / pre-protocol",
@@ -69,12 +68,23 @@
       "run 2: + --python G:\\DevEnvs\\Python\\Python312\\python.exe --cxx G:\\DevEnvs\\LLVM\\bin\\clang++.exe -> 0 of 80",
       "run 3: + --cxx-flags \"-O2 -std=c++17 -I<clone>\\benchmarks\\C++ -I<clone>\\benchmarks\\C++\\harness\" -> 0 of 80"
     ],
-    "gap": "not measured: the reference programs need the collection harness (AWFY 23a67e76d396e0e28e877dbe3cff766f61b1b523) and this machine has no g++ (clang++ supplied with --cxx). Tried --python, --cxx, --cxx-flags and PYTHONPATH=<clone>\\benchmarks\\Python. cpython: with PYTHONPATH the harness import resolves (from benchmark import Benchmark), then the manifest entry `Queens().run` raises AttributeError - at that revision the class exposes benchmark()/verify_result(), so the manifest entry names a method this revision does not have. node: queens.js exits 1 at line 24. gxx: the clone has benchmarks\\C++\\src\\harness.cpp and no harness.h, so the driver-generated .cpp cannot include the harness header."
+    "gap": "not measured: the reference programs need the collection harness (AWFY 23a67e76d396e0e28e877dbe3cff766f61b1b523) and this machine has no g++ (clang++ supplied with --cxx). Tried --python, --cxx, --cxx-flags and PYTHONPATH=<clone>\\benchmarks\\Python. cpython: with PYTHONPATH the harness import resolves (from benchmark import Benchmark), then the manifest entry `Queens().run` raises AttributeError - at that revision the class exposes benchmark()/verify_result(), so the manifest entry names a method this revision does not have. node: queens.js exits 1 at line 24. gxx: the clone has benchmarks\\C++\\src\\harness.cpp and no harness.h, so the driver-generated .cpp cannot include the harness header.",
+    "d2_detail": "same size (image-pipeline steps=64, batch 8, same tensors and weights), NumPy measures its pipeline body with numpy inside the process (pipeline_ns), Camel measures the scheduling pass of the same body (exec_ms = the depth-0 pass row of --time-phases); Camel 28.5-31.0 ms vs NumPy 111.1 ms median; the printed sha256 checksum 7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61 is identical on both sides",
+    "d3_detail": "same size (n=64) and same steps (8000), PyTorch times train_ns inside the program, Camel times the scheduling pass; Camel 0.43 s vs PyTorch 2.47 s median; the loss each side reaches is 2.81e-14 (Camel) and 2.96e-14 (PyTorch), i.e. both at zero within f32 tolerance - compared by tolerance, not textually",
+    "awfy_harness_readings": "the collections own harnesses do run on this machine (Python: Queens 3079us, Permute 6116us, Sieve 4648us, Mandelbrot 12us total for 5 iterations; Node: 680/660/1449/64us), but at the collections own sizes, not at the protocol sizes, so they are not comparable with the Camel cells of this table and are recorded as a feasibility note only"
   },
   "expected_source": {
     "A/B/C0-C2,C4": "reference.py - computed from the problem statement, not through the compiler",
     "C3": "all back ends agree with fvm; not an independent reference",
     "D2": "numpy program output (tolerance-compared), checksum identical",
     "D1,D3": "pytorch program output (tolerance-compared); the in-tree expected file is camel fvm at the same size, so a `same` on those two rows is self-consistent, not an independent check"
+  },
+  "tree_sha": "66a844bed3 (worktree D:\\Projects\\Camel-wt\\perf-rq1, branch lane/rq1-matrix-runner a3e071961e for the harness only)",
+  "camel_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
+  "leak_fix_absent": "this build does not include the leak fix (dm/core-macro-transforms-2@35db8347c8 is not on this tip)",
+  "host_load": {
+    "build_host_before": "61.48 / 69.52 / 65.46 (1m/5m/15m)",
+    "build_host_after": "71.05 / 62.08 / 61.12",
+    "workstation": "cells ran serially on the workstation, one camel.exe at a time, priority High; the workstation load was not sampled per cell - the readings of this table are serial single-process readings"
   }
 }
