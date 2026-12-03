@@ -188,11 +188,11 @@ def main():
                  f'{max(diffs_jax):.6g}' if diffs_jax else '', 'abs',
                  'jax unavailable, so the cell stays empty' if jaxref is None else 'float32'])
 
-    runline = [e for e in n4.get('run', []) if 'absdiff' in e]
+    runline = [e for e in n4.get('run', []) if 'maxabs' in e]
     if runline:
-        diffs = [float(v) for v in runline[0]['absdiff'].split(',') if v]
         rows.append(['onnx::run vs std::fvm forward, max abs', 'in-program onnx::run',
-                     f'{max(diffs):.6g}', 'abs (float32)', 'one sample, 4 outputs'])
+                     runline[0]['maxabs'], 'abs (float32)',
+                     'over ' + runline[0].get('outputs', '?') + ' outputs of the trained net'])
 
     csv_text = '\n'.join(','.join('"%s"' % str(c).replace('"', "'") for c in row) for row in rows) + '\n'
 
