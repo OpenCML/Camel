@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -155,41 +156,61 @@ std::string digestOf(const std::string &path) {
     return camel::utils::sha256Hex(bytes);
 }
 
-Library openLibrary() {
-    Library result;
-    std::string failures;
-
-    const std::filesystem::path exeDir = executableDirectory();
-
-    struct Candidate {
-        std::string name; // as tried, and as the failure message writes it
-        std::string path; // what the loader is given
-    };
-    std::vector<Candidate> candidates;
-    for (const char *name : kLibraryNames) {
-        if (!exeDir.empty()) {
-            candidates.push_back(
-                {name, (exeDir / name).string()});
+/// Every path tried, in order: `$CAMEL_HOME/lib` (and, on Windows, `$CAMEL_HOME/bin`), then the
+/// bare names the system loader resolves (`PATH` on Windows, `LD_LIBRARY_PATH` on Linux). The same
+/// shape as the ONNX Runtime loader (`src/stdlib/onnx/ort_library.h`), so a missing optional
+/// library is reported the same way whichever one it is.
+std::vector<std::string> candidatePaths() {
+    std::vector<std::string> paths;
+    const char *home = std::getenv("CAMEL_HOME");
+    if (home != nullptr && *home != '\0') {
+        const std::filesystem::path root(home);
+        for (const char *name : kLibraryNames) {
+            paths.push_back((root / "lib" / name).string());
+#ifdef _WIN32
+            paths.push_back((root / "bin" / name).string());
+#endif
         }
     }
     for (const char *name : kLibraryNames) {
-        candidates.push_back({name, name});
+        paths.push_back(name);
     }
+    return paths;
+}
+
+/// The text of a failed load: every path tried, and the two ways to make it found (the ONNX
+/// loader's wording, `ort_library.h#failureMessage`).
+std::string failureMessage(const std::vector<std::string> &tried) {
+    std::string text = "tried ";
+    for (size_t i = 0; i < tried.size(); ++i) {
+        if (i != 0) {
+            text += ", ";
+        }
+        text += tried[i];
+    }
+    text += ". Put the library in $CAMEL_HOME/lib (Windows: %CAMEL_HOME%\\bin is looked in too), "
+            "or where the system loader finds it (Windows: PATH; Linux: LD_LIBRARY_PATH).";
+    return text;
+}
+
+Library openLibrary() {
+    Library result;
+
+    const std::vector<std::string> candidates = candidatePaths();
 
     void *handle = nullptr;
     std::string openedAs;
-    for (const Candidate &candidate : candidates) {
+    std::vector<std::string> tried;
+    for (const std::string &candidate : candidates) {
         std::string error;
-        handle = openHandle(candidate.path, error);
+        handle = openHandle(candidate, error);
         if (handle != nullptr) {
-            openedAs = candidate.path;
+            openedAs = candidate;
             break;
         }
-        if (!failures.empty()) {
-            failures += ", ";
-        }
-        failures += "\"" + candidate.name + "\" (" + error + ")";
+        tried.push_back(candidate);
     }
+    const std::string failures = tried.empty() ? std::string() : failureMessage(tried);
 
     if (handle == nullptr) {
         result.display = "builtin";
@@ -224,9 +245,6 @@ Library openLibrary() {
     if (result.setThreads != nullptr) {
         result.setThreads(1);
     }
-    if (result.getThreads != nullptr) {
-        result.threads = std::max(result.getThreads(), 0);
-    }
 
     if (result.sgemm == nullptr) {
         result.opened = false;
@@ -243,14 +261,28 @@ const Library &library() {
 }
 
 const std::string &statusLine() {
-    static const std::string line = [] {
-        const Library &opened = library();
-        if (!opened.opened) {
-            return std::string("builtin (openblas not opened: tried ") + opened.statusSuffix + ")";
+    // The file's half of the line is read once (the digest reads the whole file), and the thread
+    // count is asked of the library on every call: `-t` can change the pool after the load, and a
+    // reading that wrote the count the pool had when it was opened would be a stale reading.
+    static const std::string opened = [] {
+        // The one library the process opened, not a second load: opening again would seed the pool
+        // to one again, which would undo the budget the run set and make this line report the
+        // seeding rather than the run.
+        const Library &library = camel::tensor::kernels::blas::library();
+        if (!library.opened) {
+            return std::string("builtin");
         }
-        return "openblas@" + opened.display + " version=" + opened.version +
-               " sha256=" + digestOf(opened.path);
+        return "openblas@" + library.display + " version=" + library.version +
+               " sha256=" + digestOf(library.path);
     }();
+    static thread_local std::string line;
+    if (!library().opened) {
+        line = "builtin (openblas not opened: " + library().statusSuffix + ")";
+        return line;
+    }
+    line = opened;
+    line += " threads=";
+    line += std::to_string(libraryThreads());
     return line;
 }
 

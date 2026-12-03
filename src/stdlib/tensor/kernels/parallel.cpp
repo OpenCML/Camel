@@ -282,10 +282,11 @@ void setNumThreads(int threads) {
     if (WorkerPool *created = poolSlot()) {
         created->resize(threads);
     }
-    // The run's thread budget is the tensor pool's. The library GEMM's own pool is one thread
-    // whatever this number is (gemm.cpp): a second pool beside this one competed for the
-    // same cores, and one library thread is what the measured cells support. setGemmThreads is a
-    // no-op without a library.
+    // The run's thread budget is this pool's, and the same number is what the GEMM's library pool
+    // is given (gemm.cpp#setGemmThreads): one number, one knob, never two pools multiplied. Inside
+    // a batch chunk the library call is held at one thread while this pool splits the batch; a
+    // product that is the whole work hands this budget to the library instead.
+    // setGemmThreads is a no-op when no library was opened.
     setGemmThreads(threads);
 }
 

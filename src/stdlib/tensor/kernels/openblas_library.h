@@ -64,10 +64,8 @@ struct Library {
     /// The version from `openblas_get_config()` ("0.3.34" for "OpenBLAS 0.3.34 …"), "unknown" when
     /// the function is absent or its string does not start with "OpenBLAS".
     std::string version;
-    /// The most recent thread count the library reported, and 0 before the first call.
-    int threads = 0;
-    /// The loader's own account of the failure, each candidate name with its error, or the reason
-    /// an opened file is unusable (no `cblas_sgemm`): part of `statusLine()`.
+    /// The loader's own account of the failure, every path tried with the loader's error for it, or
+    /// the reason an opened file is unusable (no `cblas_sgemm`): part of `statusLine()`.
     std::string statusSuffix;
     /// The loader's handle, kept for the run (`dlclose`/`FreeLibrary` never runs: the library's
     /// statics must outlive everything the run does).
@@ -81,13 +79,14 @@ struct Library {
 /// The one library this process opened, opened by the first call and kept for the run.
 const Library &library();
 
-/// The whole story, as a reading writes it: `openblas@<display> version=<v> sha256=<h>`, or
-/// `builtin (openblas not opened: tried "<a>" (<error>), …)` — every candidate name, in the order
-/// tried, with the loader's own error for each. The sha256 is the one the file was opened from,
-/// read once, the first time this is asked; nothing computes it during a timed region.
+/// The whole story, as a reading writes it: `openblas@<display> version=<v> sha256=<h> threads=<n>`,
+/// or `builtin (openblas not opened: tried <path>, …)`: every path tried, in the order tried, and
+/// the two ways to make the library found. The file's half (path, version, digest) is read once,
+/// the first time this is asked; the thread count is asked of the library on every call, because a
+/// budget set after the load changes it and a reading must not carry the count from the load.
 const std::string &statusLine();
 
-/// Asks the library how many threads it has, caches it, and answers it: what a reading of
+/// Asks the library how many threads it has right now and answers it: what a reading of
 /// "the BLAS thread count" is, rather than our own bookkeeping of what was requested.
 int libraryThreads();
 

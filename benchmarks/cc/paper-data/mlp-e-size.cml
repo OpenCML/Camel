@@ -111,10 +111,12 @@ func main(n: int) sync {
         n, total, r.0, r.1, nanoseconds
     >->println
     // The GEMM source of this row, in the words a reading meta carries: the file the run opened,
-    // its version and digest, and the thread counts. A row whose product is below the library's
-    // threshold still names the library the run would have used, and `lib_threads=0` says those
-    // numbers came from the canonical kernel.
-    'GEMM gemm={} threads={} lib_threads={}'->format<
+    // its version, its digest and its own thread count (`gemm=` carries all four), then the run's
+    // budget and what each library call got. The names are distinct so the line parses without
+    // guessing which thread count is which. A row whose product is below the library's threshold
+    // still names the library the run would have used, and `lib_threads=0` says those numbers came
+    // from the canonical kernel.
+    'GEMM gemm={} budget_threads={} lib_threads={}'->format<
         gemm_library_status(), num_threads(), gemm_library_threads()
     >->println
 }
