@@ -337,7 +337,7 @@ check('a red base costs the batch build and one build of the base (2 builds)', r
 // Each scenario is its own remote. Reverting a lane's merge on integration and merging the lane's
 // newer tip leaves the files the first merge added deleted; the tool must stop and name them, and
 // must let a deletion by a later lane of the same batch through, naming that lane.
-function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }, extraArgs = [], buildCommand = `node ${buildStub}`) {
+function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }, extraArgs = [], buildCommand = `node ${buildStub}`, viaWorktree = false) {
     const dir = path.join(root, `added-${tag}`);
     const bare = path.join(dir, 'remote.git');
     const work = path.join(dir, 'maker');
@@ -353,15 +353,21 @@ function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }, extra
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    let runIn = seatDir;
+    if (viaWorktree) {
+        runIn = path.join(dir, 'linked');
+        git(seatDir, ['worktree', 'add', '--quiet', '--detach', runIn, 'integration']);
+        identity(runIn);
+    }
     fs.rmSync(buildLog, { force: true });
     // One record per lane, and distinct: a batch of two has to say both, comma separated.
     const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
-    const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', buildCommand, ...extraArgs], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [tool, '--seat', runIn, ...laneArgs, '--build', buildCommand, ...extraArgs], { encoding: 'utf8' });
     return {
         status: result.status ?? -1,
         out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
         built: fs.existsSync(buildLog),
-        seatDir,
+        seatDir: runIn,
     };
 }
 function laneOn(work, name, from, files, note) {
@@ -429,11 +435,11 @@ const paceScript =
     `}\n`;
 // No step line at all: the stub does arithmetic for longer than the limit, so only its CPU says it works.
 const busyScript =
-    `const until = Date.now() + 3000;\n` +
+    `const until = Date.now() + 8000;\n` +
     `let spin = 0;\n` +
     `while (Date.now() < until) { spin += Math.sqrt(spin + 1); }\n` +
     `if (spin < 0) process.stdout.write('unreachable\\n');\n`;
-const stall = (tag, source) => {
+const stall = (tag, source, seconds = '3') => {
     const file = path.join(root, `${tag}-build.mjs`);
     fs.writeFileSync(file, source);
     return addedScenario(
@@ -444,7 +450,7 @@ const stall = (tag, source) => {
             return ['lane/a'];
         },
         { 'base.txt': 'base\n' },
-        ['--build-timeout', '3'],
+        ['--build-timeout', seconds],
         `node "${file}"`,
     );
 };
@@ -457,7 +463,7 @@ check(
     pacedSteps.length === 6 && !paced.out.includes('timed out'),
     `steps ${JSON.stringify(pacedSteps)}\n${paced.out}`,
 );
-const busy = stall('build-busy', busyScript);
+const busy = stall('build-busy', busyScript, '6');
 check(
     'a build with no finished step but a busy tree is not timed out',
     !busy.out.includes('timed out') && busy.out.includes('build (1 merge(s)) exit'),
@@ -504,6 +510,26 @@ check(
     'the landing commit carries the formatted file, so the pushed tree is the formatted one',
     fmtOne.status === 0 && fs.readFileSync(path.join(fmtOne.seatDir, 'a.fmt'), 'utf8') === 'formatted\n',
     fmtOne.out,
+);
+// The same batch in a linked worktree: `<seat>/.git` there is a file pointing at the checkout that owns
+// the worktree, so a path built from it is not a directory. The formatting step has to ask git where its
+// git directory is, or the list it writes lands nowhere.
+const fmtLinked = addedScenario(
+    'format-linked',
+    (work) => {
+        laneOn(work, 'lane/a', 'integration', { 'c.fmt': 'unformatted\n' }, 'lane/a adds another unformatted file');
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/a'];
+    },
+    { 'base.txt': 'base\n', 'scripts/format.js': fmtScript },
+    [],
+    `node "${buildStub}"`,
+    true,
+);
+check(
+    'the formatting step also runs in a linked worktree, where <seat>/.git is a file',
+    fmtLinked.status === 0 && fs.readFileSync(path.join(fmtLinked.seatDir, 'c.fmt'), 'utf8') === 'formatted\n',
+    `${fmtLinked.out}\nformat.js in the seat: ${fs.existsSync(path.join(fmtLinked.seatDir, 'scripts', 'format.js'))}`,
 );
 const fmtClean = addedScenario(
     'format-clean',
