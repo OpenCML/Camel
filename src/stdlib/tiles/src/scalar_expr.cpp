@@ -354,6 +354,17 @@ ScalarExpr ScalarExpr::bitcast(ScalarType type, ScalarExpr input) {
             .inputs = {std::move(input)}}));
 }
 ScalarType ScalarExpr::type() const { return node->type; }
+std::optional<std::string_view> ScalarExpr::symbolName() const {
+    if (node->kind == Node::Kind::Symbol)
+        return std::string_view(node->name);
+    return std::nullopt;
+}
+std::span<const ScalarExpr> ScalarExpr::operandsOf(ScalarOp operation) const {
+    if (node->kind == Node::Kind::Operation && node->op == operation)
+        return node->inputs;
+    return {};
+}
+
 ScalarValue
 ScalarExpr::evaluate(const std::unordered_map<std::string, ScalarValue> &bindings) const {
     if (std::fegetround() != FE_TONEAREST)

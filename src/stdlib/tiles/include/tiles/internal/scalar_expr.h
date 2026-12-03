@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -96,6 +97,8 @@ class ScalarExpr {
     static ScalarExpr cast(ScalarType type, ScalarExpr input);
     static ScalarExpr bitcast(ScalarType type, ScalarExpr input);
     ScalarType type() const;
+    std::optional<std::string_view> symbolName() const;
+    std::span<const ScalarExpr> operandsOf(ScalarOp operation) const;
     // The index this register reads, or nullptr for every other expression.
     const IndexExpr *index() const;
     ScalarValue evaluate(const std::unordered_map<std::string, ScalarValue> &bindings) const;

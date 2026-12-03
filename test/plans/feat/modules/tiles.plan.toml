@@ -1839,3 +1839,28 @@ verify_script = """
 }
 """
 timeout_ms = 30000
+
+[[tests]]
+name = "native_host_addition"
+timeout_ms = 60000
+kind = "behavior"
+case = "../../../cases/modules/tiles/host_native_add.cml"
+args = ["--trace", "plan", "--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "-e", "process.exit(process.arch === 'x64' && ['win32','linux'].includes(process.platform) ? 0 : 1)"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(String.fromCharCode(10)).map(line => line.trim())
+    const values = lines.slice(-5).map(line => JSON.parse(line))
+    const asWords = bytes => Array.from({ length: bytes.length / 4 }, (_, i) =>
+        bytes.slice(i * 4, i * 4 + 4).reduce((word, byte, j) => word + byte * 2 ** (8 * j), 0))
+    const first = asWords(values[0])
+    assert(first[0] === 0x80000000 && first[1] === 2 && first[2] === 0x3f800000, 'signed zero, subnormal or ties-to-even mismatch')
+    assert((first[3] & 0x7f800000) === 0x7f800000 && (first[3] & 0x007fffff) !== 0, 'expected NaN')
+    assert(asWords(values[1]).join() === [0x80000000,2,0x40000000,0x7f800000].join(), 'new inputs did not reach the cached addition')
+    assert(asWords(values[2]).join() === [0,0,0x3f800000,0x7f800000].join(), 'multiply fallback changed')
+    assert(values[3] === 514 && values[4].length === 0, 'broadcast or empty result changed')
+    const stores = Array.from(input.stderr.matchAll(/TILES_HOST_KERNEL implementation=x64_sse_f32_add native_stores=([0-9]+)/g), match => Number(match[1]))
+    assert(stores.join() === [4,4,257,0].join(), 'unexpected native calls or store counts: ' + stores)
+}
+"""

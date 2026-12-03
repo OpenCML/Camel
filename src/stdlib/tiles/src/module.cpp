@@ -13,6 +13,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/trace.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/native.h"
@@ -30,6 +31,7 @@
 #include "tiles/internal/capability.h"
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/graph_values.h"
+#include "tiles/internal/host_jit.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/profile_hooks.h"
 #include "tiles/internal/regions.h"
@@ -609,6 +611,40 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
             return false;
         }
     });
+    if (blocks && with.size() == 1 && execute::selectedDevices().cpu) {
+        auto *fn   = with.get<::Function *>(0);
+        auto *type = static_cast<FunctionType *>(with.type(0))->exitType();
+        if (deviceArrayType(type) && isQueuedRegion(fn, ctx.facts()) &&
+            canCompileRegionTemplate(fn, ctx.facts())) {
+            std::string reason;
+            std::optional<kernel::HostResult> result;
+            checked([&] {
+                std::shared_ptr<const kernel::HostKernel> image;
+                std::optional<Program> bound;
+                try {
+                    core::mm::NoCollectionScope noCollection;
+                    image = kernel::hostExecutable(fn, ctx.facts(), reason);
+                    if (image)
+                        bound = prepare(with, norm, ctx, true);
+                } catch (const UnsupportedComputation &miss) {
+                    reason = miss.what();
+                }
+                if (bound)
+                    result = kernel::executeHostProgram(*image, *bound, reason);
+                return slot_t{};
+            });
+            if (result) {
+                if (core::traceEnabled(core::TraceArea::Plan))
+                    core::trace(core::TraceArea::Plan)
+                        << "TILES_HOST_KERNEL implementation=x64_sse_f32_add native_stores="
+                        << result->stores << '\n';
+                core::mm::NoCollectionScope noCollection;
+                return hostLeafValue(type, result->shape, result->dtype, result->bytes);
+            }
+            if (core::traceEnabled(core::TraceArea::Plan))
+                core::trace(core::TraceArea::Plan) << "TILES_HOST_FALLBACK " << reason << '\n';
+        }
+    }
     if (device) {
         auto *segment = with.get<::Function *>(0);
         // The pass already selected and ordered the device regions. Calling this
