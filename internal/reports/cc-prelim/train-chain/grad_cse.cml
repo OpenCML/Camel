@@ -1,0 +1,53 @@
+/**
+ * The reading `D-1202-659` (3) item 1 asks for: the gradient of one training step with and without
+ * CSE, and whether rewriting changes it.
+ *
+ * The step is `with_grad` of a small loss whose body writes the same product twice and the same
+ * scaled sum twice, so the common subexpressions are there to be found. The differentiated parameter
+ * is the weight vector `w`; the program prints the gradient's two components, their sum, and the
+ * time of ten steps one by one. The driver runs it under the pass lists below and compares what is
+ * printed:
+ *
+ *   std::macro std::fvm                 no rewriting at all
+ *   std::macro opt::cse std::fvm        CSE alone, the pass written in Camel
+ *   std::macro std::cxx::cse std::fvm   CSE alone, the C++ counterpart
+ *   std::macro std::opt std::fvm        the standard pipeline (CSE among its stages)
+ */
+
+import { with_grad } from autodiff
+import { now } from time
+
+with <w: f32[2]>
+func loss(x: f32[2]) => f32 {
+    let a = x[0] * x[1]
+    let b = x[0] * x[1]
+    let s = a + b
+    let t = a + b
+    return s * w[0] + t * w[1]
+}
+
+/// Ten timed steps, one `now()` pair per step: `time::timed`'s own reading rather than the wall
+/// clock of the process, so the driver can take the median of what it printed.
+func timed_steps(step: (x: f32[2]) => (f32, f32[2]), x: f32[2], i: int, total: int) => () sync {
+    return if i >= total then () else {
+        let t0 = now()
+        let _again = step(x)
+        let elapsed = now() - t0
+        'CAMEL_CSE step_ms={}'->format<elapsed * 1000.0>->println
+        return timed_steps(step, x, i + 1, total)
+    }
+}
+
+func main() => string! sync {
+    let w0 = [1.5, -2.0] as f32[2]
+    let x = [0.25, -0.75] as f32[2]
+    let step = with_grad(loss)
+    let pair = step<w0>(x)
+    let value = pair.0
+    let g = pair.1
+    let total = g[0] + g[1]
+    print(`CAMEL_CSE value=${value} g0=${g[0]} g1=${g[1]} gsum=${total}`)
+    let _warm = step<w0>(x) // one untimed step, so the ten below are not the first
+    timed_steps(step<w0>, x, 0, 10)
+    return 'ok'
+}

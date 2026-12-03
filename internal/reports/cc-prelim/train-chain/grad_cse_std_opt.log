@@ -1,0 +1,7 @@
+[variant] the reference trace cannot use the type of a Variant: the type it was traced with has code 1610612746, which is not an enum's
+[variant]   value=000001DEEEF95E90 type=000001DEF7006EF8 tag=0 fields=0
+[variant]   the type is the one the scan carried down from the slot the value was found
+[variant]   in, not the value's own: a type that reads as no enum means the slot does not
+[variant]   hold what it says; a pointer that cannot be read means the value outlived its
+[variant]   type. Neither is a shape the value was written with.
+[variant]   the type reads as: <w: f32[2]> (x: f32[2]) => (f32, f32[2]) pure
