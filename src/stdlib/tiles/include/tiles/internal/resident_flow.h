@@ -22,9 +22,9 @@ struct BlockObservation {
     /// An invalid reader marks a value that crosses the program's host return boundary.
     runtime::gc_node_ref_t reader;
     runtime::PortRole role;
-    /// For a private closure at an opaque call, materialize this capture and rebuild the
+    /// For a private closure at an opaque call, materialize these captures and rebuild the
     /// closure on the reader's edge. All other captures are forwarded as they were.
-    runtime::gc_node_ref_t hostCapture = runtime::kInvalidNodeRef;
+    std::vector<runtime::gc_node_ref_t> hostCaptures{};
 };
 
 /// Same-typed replacement operands for a BIND in the prepared graph.

@@ -331,34 +331,37 @@ void writeBlockObservations(
             if (!draft.alive(value) ||
                 (observation->reader != rt::kInvalidNodeRef && !draft.alive(reader)))
                 throw std::logic_error("Tiles residency observation did not map to its draft");
-            if (observation->hostCapture != rt::kInvalidNodeRef) {
-                const auto capture        = draftRef(observation->hostCapture);
+            if (!observation->hostCaptures.empty()) {
                 const auto where          = control.controlOf(observation->reader);
                 const auto originalInputs = draft.withInputsOf(value);
                 std::vector<rt::gc_node_ref_t> inputs(originalInputs.begin(), originalInputs.end());
-                if (!draft.alive(capture) || std::ranges::find(inputs, capture) == inputs.end())
-                    throw std::logic_error("Tiles host closure capture did not map to its draft");
                 draft.setInsertRegion(where);
-                auto *type      = draft.header(capture)->dataType;
-                const auto host = draft.addOperNode(
-                    type,
-                    device.download,
-                    device.downloadUri,
-                    draft.allocateRuntimeSlot(type));
-                draft.setNormInputs(host, std::span(&capture, 1));
-                draft.setNodeOrigin(host, draft.nodeOrigin(capture));
-                // Preserve the reader's existing prerequisites. The new BIND makes the
-                // download a data dependency of just this opaque invocation.
-                const auto after = [&](rt::gc_node_ref_t predecessor) {
-                    if (control.controlOf(predecessor) == where)
-                        effects.readsBefore(draftRef(predecessor), host);
-                };
-                for (auto predecessor : frozen->waitInputsOf(observation->reader))
-                    after(predecessor);
-                for (const auto &edge : frozen->orderPredsOf(observation->reader))
-                    after(edge.pred);
-                effects.wrote(where, reader, host);
-                std::ranges::replace(inputs, capture, host);
+                for (auto frozenCapture : observation->hostCaptures) {
+                    const auto capture = draftRef(frozenCapture);
+                    if (!draft.alive(capture) || std::ranges::find(inputs, capture) == inputs.end())
+                        throw std::logic_error(
+                            "Tiles host closure capture did not map to its draft");
+                    auto *type      = draft.header(capture)->dataType;
+                    const auto host = draft.addOperNode(
+                        type,
+                        device.download,
+                        device.downloadUri,
+                        draft.allocateRuntimeSlot(type));
+                    draft.setNormInputs(host, std::span(&capture, 1));
+                    draft.setNodeOrigin(host, draft.nodeOrigin(capture));
+                    // Preserve the reader's existing prerequisites. The new BIND makes the
+                    // download a data dependency of just this opaque invocation.
+                    const auto after = [&](rt::gc_node_ref_t predecessor) {
+                        if (control.controlOf(predecessor) == where)
+                            effects.readsBefore(draftRef(predecessor), host);
+                    };
+                    for (auto predecessor : frozen->waitInputsOf(observation->reader))
+                        after(predecessor);
+                    for (const auto &edge : frozen->orderPredsOf(observation->reader))
+                        after(edge.pred);
+                    effects.wrote(where, reader, host);
+                    std::ranges::replace(inputs, capture, host);
+                }
                 const auto target = frozen->calleeIdOf(observation->value);
                 auto *closureType = draft.header(value)->dataType;
                 const auto closure = draft.addBindNode(
