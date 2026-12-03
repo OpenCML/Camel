@@ -209,6 +209,14 @@ WHO="${CAMEL_TOKEN_WHO:-$$}"
 # `CAMEL_HOST_HOME` is what makes the lock testable: a test points it at a temporary directory and
 # starts real serves there without touching the host's own lock or pool. That is also why the
 # installed-only rule below stands aside when it is set: a host home of its own is a pool of its own.
+#
+# Two things keep the lock with the installed copy after the start (D-1204-71), because a serve that is
+# not the installed one can still appear while the host runs: `install` finds a serve that is running
+# with *no* lock -- a copy that kept none, or one whose lock was removed under it -- and stops each whose
+# command line names another copy (saying `stopped <pid> started by <script> (cwd <dir>)` before it stops
+# it) instead of refusing; and a running serve reads the lock every $SERVE_LOCK_CHECK_S (30 s by default)
+# and takes it back from a lock that names another copy. A lock that names the *installed* copy with
+# another PID is a restart of the host's own serve, and neither of them stops it.
 HOST_HOME="${CAMEL_HOST_HOME:-${HOME:-/tmp}/.cache/camel-host}"
 SERVE_LOCK="$HOST_HOME/tokens/serve.lock"
 SERVE_LOCK_HELD=0
@@ -300,12 +308,37 @@ probe_held() {
     return 0
 }
 
-# A "serve" that is running but that no lock describes: reported and refused, never killed -- this
-# script cannot know what it is or whose it is. Only the refusal reads process names; killing never.
+# The script a process's command line names: the first word that is a copy of this file. Prints nothing when
+# there is none (a process this script cannot read, or one whose command line names it another way).
+proc_script_of() {
+    local field
+    while IFS= read -r field; do
+        case "$field" in
+            *host-tokens.sh)
+                printf '%s\n' "$field"
+                return 0
+                ;;
+        esac
+    done <<<"$(tr '\0' '\n' <"/proc/$1/cmdline" 2>/dev/null)"
+    return 0
+}
+
+# A "serve" that is running under this user, for *this* pool, and what started it: its PID, the script its
+# command line names, and its cwd. This is the reading `install` uses when the lock is missing (D-1204-71);
+# stopping is `install`'s decision, never this function's, and only a serve whose script is not the installed
+# copy's is stopped there. A serve whose `CAMEL_HOST_HOME` names another pool is not this install's kind: the
+# pool is what a serve serves, and stopping another pool's serve would take a home this script was not asked
+# about. A command line this script cannot read a name from is reported as `unknown`.
 serve_strays() {
-    pgrep -f 'host-tokens\.sh serve' 2>/dev/null | while IFS= read -r one; do
+    pgrep -u "$(id -u)" -f 'host-tokens\.sh serve' 2>/dev/null | while IFS= read -r one; do
         [ "$one" = "$$" ] && continue
-        printf '%s\t%s\n' "$one" "$(tr '\0' ' ' <"/proc/$one/cmdline" 2>/dev/null)"
+        local cmd script dir their_home
+        their_home=$(tr '\0' '\n' <"/proc/$one/environ" 2>/dev/null | sed -n 's/^CAMEL_HOST_HOME=//p' | head -1)
+        [ "${their_home:-}" = "${CAMEL_HOST_HOME:-}" ] || continue
+        cmd=$(tr '\0' ' ' <"/proc/$one/cmdline" 2>/dev/null)
+        script=$(proc_script_of "$one")
+        dir=$(readlink "/proc/$one/cwd" 2>/dev/null)
+        printf '%s\t%s\t%s\t%s\n' "$one" "${script:-unknown}" "${dir:-unknown}" "$cmd"
     done
 }
 
@@ -382,6 +415,40 @@ serve_lock_release() {
     [ "$(serve_lock_pid)" = "$$" ] || return 0
     rm -rf "$SERVE_LOCK" 2>/dev/null
     SERVE_LOCK_HELD=0
+}
+
+# The lock this serve took can be taken from outside: an `acquire` removes a lock whose PID is gone, so a
+# checkout's serve started while this one slept takes the directory that way. The host's serve is the
+# installed copy's only (D-1204-58), so a lock that names another copy is taken back -- that serve is said
+# and stopped by the PID the lock names, and the lock is written again for this one. A lock that names the
+# installed copy with another PID is a restart: that serve is the host's own, and it is left alone
+# (D-1204-71 -- stopping it would be the one thing worse than losing the lock).
+serve_lock_selfcheck() {
+    [ "$SERVE_SINGLE" = 1 ] || return 0
+    local pid script want
+    pid=$(serve_lock_pid)
+    [ -n "$pid" ] && [ "$pid" != "$$" ] || return 0
+    kill -0 "$pid" 2>/dev/null || return 0
+    script=$(cat "$SERVE_LOCK/script" 2>/dev/null)
+    # A lock written before the field existed has no script; the process's own command line says the same
+    # thing. When neither does, this cannot tell the installed copy from another one, and a lock whose owner
+    # cannot be named is left alone rather than guessed at.
+    [ -n "$script" ] || script=$(proc_script_of "$pid")
+    [ -n "$script" ] || return 0
+    want=$(installed_path)
+    [ "$script" = "$want" ] && return 0
+    echo "host-tokens: lock held by $pid running ${script:-unknown}; that is not the installed copy, stopping it and taking the lock back" >&2
+    kill "$pid" 2>/dev/null
+    local waited=0
+    while [ "$waited" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -9 "$pid" 2>/dev/null
+    fi
+    rm -rf "$SERVE_LOCK" 2>/dev/null
+    serve_lock_acquire
 }
 
 # Milliseconds since the epoch, in a variable and not on stdout: a `$(date +%s%N)` costs a fork and
@@ -1560,6 +1627,10 @@ LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
 # second by default: a ticket left by a killed run costs the next caller at most this much, and the
 # sweep itself is a `stat` per file.
 SERVE_POLL_S="${CAMEL_TOKEN_POLL_S:-1}"
+# How often a serve reads the lock it took, and takes it back from a copy that is not the installed one
+# (D-1204-71). A `cat` and a `kill -0` unless it fires; the restart of the installed copy names it and is
+# not touched.
+SERVE_LOCK_CHECK_S="${CAMEL_SERVE_LOCK_CHECK_S:-30}"
 serve() {
     local line verb rest rc
     # The host's serve is the installed copy's: a checkout that finds no serve does not become one.
@@ -1578,16 +1649,14 @@ serve() {
     echo ready
     # The caller asks every second (its lease reads the pool on a timer), so silence is a caller that is
     # stopped or wedged: its tokens come back after $LEASE_SILENCE_S without a line, as they do when it dies.
-    #
-    # The read is short on purpose. A serve that only looked when a line arrived would leave a ticket of a
-    # killed run in the queue until the next caller happened to sweep, and the caller that arrives in the
-    # meantime queues behind a process that has already returned: the wait is then one full poll interval
-    # longer than it needs to be. So every SERVE_POLL_S the loop wakes with no line, sweeps, and goes back
-    # to sleep -- the sweep is one `stat` per ticket, and the tokens themselves are already back, because
-    # the kernel released their flock when the holder died.
-    local idle=0
+    # Between lines the lock is read every $SERVE_LOCK_CHECK_S: that is how a lock a copy took outside is
+    # noticed (D-1204-71), and the queue is swept every $SERVE_POLL_S (a ticket left by a killed run costs
+    # the next caller at most one poll). A `read` that times out is a check and not a stop; the silence is
+    # counted from the last line.
+    local last=$SECONDS idle=0 check=$SECONDS
     while :; do
         if IFS= read -r -t "$SERVE_POLL_S" line; then
+            last=$SECONDS
             idle=0
         else
             rc=$?
@@ -1595,8 +1664,12 @@ serve() {
                 # EOF: the caller closed the pipe without saying `quit`. The trap reaps on the way out.
                 exit 0
             fi
-            idle=$((idle + SERVE_POLL_S))
+            idle=$((SECONDS - last))
             reap_gone
+            if [ $((SECONDS - check)) -ge "$SERVE_LOCK_CHECK_S" ]; then
+                check=$SECONDS
+                serve_lock_selfcheck
+            fi
             [ "$idle" -lt "$LEASE_SILENCE_S" ] || exit 0
             continue
         fi
@@ -1649,8 +1722,10 @@ serve() {
 # `install` stops the old serve first, and only then
 # starts the new one.
 #
-# The old serve is found the way it was started: through the lock's PID, never by process name. A
-# serve that is running with no lock is not this script's to kill -- it reports the PID and refuses.
+# The old serve is found the way it was started: through the lock's PID. A serve that is running with no
+# lock is found by name among this user's processes (`serve_strays`) and stopped there when its command
+# line names another copy of this script, one line per PID said before the stop (D-1204-71); a serve that
+# names the installed copy's own script is that copy's own, running without its lock, and is left alone.
 # A serve whose lock names another copy of this script (a checkout's) is this script's to replace: it
 # says which one it was, and stops it by the PID the lock gave (D-1204-58 -- that is the serve every
 # other lane could not lease against while the pool had free tokens).
@@ -1722,17 +1797,33 @@ install_tokens() {
             rm -rf "$SERVE_LOCK" 2>/dev/null
         fi
     else
-        # No lock: a serve that is running now was started by something else, or by a version that kept
-        # no lock. Neither is this script's to stop, and guessing is how the wrong process gets killed.
-        local stray
+        # No lock: a serve is running now that the lock does not describe -- a copy that kept no lock, or one
+        # whose lock was removed under it. The installed copy is the only serve the host runs (D-1204-58), so
+        # a serve whose command line names another copy is replaced here: it is said and stopped by its PID,
+        # and the install goes on (D-1204-71 -- refusing left a host where the lock had been cleaned and the
+        # install still would not go). One that names the installed copy's own script is that copy's own
+        # serve, running without its lock, and is left alone.
+        local stray one script dir cmd
         stray=$(serve_strays)
         if [ -n "$stray" ]; then
-            echo "host-tokens: refusing to install: a serve is running with no lock in $SERVE_LOCK" >&2
-            printf '%s\n' "$stray" | while IFS="$(printf '\t')" read -r one cmd; do
-                echo "host-tokens:   pid $one cwd $(pwd) command $cmd" >&2
-            done
-            echo "host-tokens: stop it yourself, or start it once with this script so the lock describes it" >&2
-            exit 3
+            while IFS="$(printf '\t')" read -r one script dir cmd; do
+                [ -n "$one" ] || continue
+                if [ "$script" = "$target" ]; then
+                    echo "host-tokens: serve pid $one runs the installed copy's own script with no lock (cwd $dir); leaving it" >&2
+                    continue
+                fi
+                echo "host-tokens: stopped $one started by ${script:-unknown} (cwd ${dir:-unknown})" >&2
+                kill "$one" 2>/dev/null
+                local waited=0
+                while [ "$waited" -lt 100 ] && kill -0 "$one" 2>/dev/null; do
+                    sleep 0.1
+                    waited=$((waited + 1))
+                done
+                if kill -0 "$one" 2>/dev/null; then
+                    echo "host-tokens: pid $one did not stop after 10 s; sending KILL" >&2
+                    kill -9 "$one" 2>/dev/null
+                fi
+            done <<< "$stray"
         fi
     fi
     cp "$0" "$target" || die "the script could not be copied to $target"
