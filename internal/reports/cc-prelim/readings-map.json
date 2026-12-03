@@ -30,21 +30,23 @@
     "files": [
       "readings-1204/m45/perf-prl.csv"
     ],
-    "note": "prl column, 36 cells in window 2, after the prl fixes of the evening"
+    "note": "prl column, 36 cells in window 2, after the prl fixes of the evening",
+    "meta": "readings-1204/m45/perf-prl.meta.json"
   },
   "RQ1-M5": {
     "status": "prelim",
     "files": [
       "readings-1204/m45/perf-jit-opt.csv"
     ],
-    "note": "jit and +opt columns, 18 cells in window 2, with the time::timed drivers"
+    "note": "jit and +opt columns, 18 cells in window 2, with the time::timed drivers",
+    "meta": "readings-1204/m45/perf-jit-opt.meta.json"
   },
   "RQ1-M6": {
     "status": "prelim",
     "files": [
       "readings-1204/m6-peers/startup-peers.csv"
     ],
-    "note": "the start-up row uses this batch for every column (Lang engines, prl, cpp, peers); the two std::cpp cells are still being read; M7's per-row start-up values are not used",
+    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used",
     "meta": "readings-1204/m6-peers/startup-peers.meta.json"
   },
   "RQ1-M7": {
@@ -59,9 +61,10 @@
   "RQ1-M8": {
     "status": "prelim",
     "files": [
+      "readings-1204/rq1m8/perf-bounds.csv",
       "readings-1204/rq1m8/rq1-m8-structure.csv"
     ],
-    "note": "graph-derived parallelism bound: c1 1.6667, c2 2.5385, c4 2.0",
+    "note": "bound = work / critical path, both in graph nodes, computed by the Lang library through view (spec RQ1-M8); the structure file is the graph statistics beside it",
     "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
   },
   "RQ1-M9": {

@@ -10,11 +10,11 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M1 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | af0891a010 | — | workstation | — | — |
 | RQ1-M2 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
 | RQ1-M3 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
-| RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | — | — | — | — | no meta for readings-1204/m45/perf-prl.csv |
-| RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | — | — | — | — | no meta for readings-1204/m45/perf-jit-opt.csv |
+| RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | 9e62d629ed | — | HOST | — | — |
+| RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 9e62d629ed | — | HOST | — | readings-1204/m45/perf-jit-opt.meta.json: timed on the build host |
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
-| RQ1-M8 | prelim | `readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | pending | — | — | — | — | — | — |
 | RQ1-R1 | void | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
@@ -42,7 +42,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
-| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | — | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
+| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | HOST | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv` | 9e62d629ed | — | — | 6E38F00D7D3A | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
@@ -93,7 +93,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M6 Start-up row
 
-- **Status:** prelim — the start-up row uses this batch for every column (Lang engines, prl, cpp, peers); the two std::cpp cells are still being read; M7's per-row start-up values are not used
+- **Status:** prelim — the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used
 - **Claim:** Table perf-matrix, row "Start-up (ms)": `std::cpp` -opt and +opt, CPython, Node, clang, tensor peer (`\mock{?}`).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-startup.csv` (columns `column,ms,ms_opt`).
@@ -107,7 +107,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M8 Graph-derived parallelism bound
 
-- **Status:** prelim — graph-derived parallelism bound: c1 1.6667, c2 2.5385, c4 2.0
+- **Status:** prelim — bound = work / critical path, both in graph nodes, computed by the Lang library through view (spec RQ1-M8); the structure file is the graph statistics beside it
 - **Claim:** s4: "Monte Carlo sampling reaches 1.77x with 8 threads ... against a graph-derived bound of `\mock{?}`." "Parallel fib reaches only 0.99x despite a bound of `\mock{?}`." "A Lang library computes the bound with `view`. It divides the graph's work by its critical-path length, both counted in nodes." Fig. perf-dynamics (c) caption: "The bounds ... have no reading yet."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-bounds.csv` (columns `program,bound`).
@@ -380,6 +380,5 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ## Problems
 
-- RQ1-M4: no meta for readings-1204/m45/perf-prl.csv
-- RQ1-M5: no meta for readings-1204/m45/perf-jit-opt.csv
+- RQ1-M5: readings-1204/m45/perf-jit-opt.meta.json: timed on the build host
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
