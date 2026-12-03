@@ -18,7 +18,9 @@
 #      the lock over instead of being locked out for ever;
 #   5. the lock is released when the serve ends;
 #   6. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
-#      it refuses with the install sentence (exit 4) and starts nothing (D-1204-58).
+#      it refuses with the install sentence (exit 4) and starts nothing (D-1204-58);
+#   7. two per-run leases at once, from two differently named trees, both hold their tokens: the lock is
+#      the daemon's, and `lane=` is a label over one pool, not a pool per tree.
 #
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
 # Exit: 0 when every reading holds, 1 otherwise.
@@ -170,6 +172,38 @@ if [ "$refused_code" -eq 4 ] &&
     check ok 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing'
 else
     check fail 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing' "exit=$refused_code lock=$([ -d "$h6/.cache/camel-host/tokens/serve.lock" ] || [ -d "$h6/tokens/serve.lock" ] && echo yes || echo no) text=$(printf '%s' "$refused" | tr '\n' ' ')"
+fi
+
+# 7. Two per-run leases at once, from two differently named trees, both hold their tokens (D-1204-58).
+# The one-serve lock is the daemon's; a per-run lease turns it off (`CAMEL_TOKENS_SERVE_SINGLE=0`, which
+# `test/tools/lease.mjs` sets), because the second run of an evening to lease otherwise exited at the
+# lock and its cases were `notoken` after `tokenWaitSeconds=0.0` -- it never asked -- while the pool
+# showed free tokens. The `lane=` the pool prints is the reading process's own name (the directory it
+# runs in, or `CAMEL_LANE`), so two trees are two labels over one pool, never two pools.
+h7=$(fresh_home)
+pool7="$h7/pool"
+mkdir -p "$pool7" "$h7/tree-a" "$h7/tree-b"
+lease_7() {
+    # `$1` is the tree to run in; the sequence asks for one token, grows to two, and leaves.
+    ( cd "$1" && printf 'hold\ngrow 2\nquit\n' |
+        CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" CAMEL_TOKENS=4 \
+            CAMEL_TOKENS_SERVE_SINGLE=0 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_FUNNEL_RESERVE=0 \
+            CAMEL_LEASE_SILENCE_S=10 bash "$tool" serve >"$2" 2>&1 )
+}
+lease_7 "$h7/tree-a" "$h7/lease-a.log" &
+lease_a=$!
+lease_7 "$h7/tree-b" "$h7/lease-b.log" &
+lease_b=$!
+wait "$lease_a" "$lease_b" 2>/dev/null
+lane_a=$(cd "$h7/tree-a" && env CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" CAMEL_TOKENS=4 bash "$tool" show 2>/dev/null |
+    sed -n 's/^pool: .* lane=\([^ ]*\).*/\1/p' | head -1)
+lane_b=$(cd "$h7/tree-b" && env CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" CAMEL_TOKENS=4 bash "$tool" show 2>/dev/null |
+    sed -n 's/^pool: .* lane=\([^ ]*\).*/\1/p' | head -1)
+if grep -q '^held 2' "$h7/lease-a.log" && grep -q '^held 2' "$h7/lease-b.log" &&
+    [ "$lane_a" = 'tree-a' ] && [ "$lane_b" = 'tree-b' ]; then
+    check ok 'two leases at once, in two differently named trees, both hold two tokens'
+else
+    check fail 'two leases at once, in two differently named trees, both hold two tokens' "a=$(tr '\n' ' ' <"$h7/lease-a.log") b=$(tr '\n' ' ' <"$h7/lease-b.log") lane_a=$lane_a lane_b=$lane_b"
 fi
 
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
