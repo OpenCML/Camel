@@ -1,0 +1,7 @@
+pipeline,run,status,graphs,nodes,edges,opers,closures,direct_calls,indirect_calls,branches,bytes
+macro,1,ok,191,1278,1255,509,35,65,13,47,50292
+macro,2,ok,191,1278,1255,509,35,65,13,47,50292
+macro,3,ok,191,1278,1255,509,35,65,13,47,50292
+macro+opt,1,ok,191,3208,3979,1695,15,3,7,229,135212
+macro+opt,2,ok,191,3208,3979,1695,15,3,7,229,135212
+macro+opt,3,ok,191,3208,3979,1695,15,3,7,229,135212
