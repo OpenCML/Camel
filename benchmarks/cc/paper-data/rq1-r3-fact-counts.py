@@ -115,7 +115,10 @@ def probe_run(label, extra):
 
 
 def main():
-    which = sys.argv[1] if len(sys.argv) > 1 else 'facts'
+    which = sys.argv[1] if len(sys.argv) > 1 else 'all'
+    if which == 'all':
+        codes = [fact_counts(), probe_run('default', []), probe_run('graph_mb64', ['--spaces', 'graph_mb=64'])]
+        return 0 if all(code == 0 for code in codes) else 1
     if which == 'facts':
         return fact_counts()
     if which == 'probe_default':

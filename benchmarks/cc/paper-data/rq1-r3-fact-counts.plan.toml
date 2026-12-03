@@ -1,46 +1,28 @@
 tier = "all"
 
-# RQ1-R3, "facts per version", read two ways in one run on one tip: the fact store's own dump
-# (`--facts`: every FACT line names the graph revision it was computed for, so a version's count is
-# the number of lines naming it) and the R2 probe's `[camel] spaces:` line (how many versions were
-# alive at once). The store's `counts()` is an operation count, not an entry count per version, so
-# the dump is the vehicle for the counts.
+# RQ1-R3, "facts per version", read in one case on one tip: the fact store's own dump
+# (`camel inspect --facts`: every FACT line names the graph revision it was computed for, so a
+# version's count is the number of lines naming it) and the R2 probe's `[camel] spaces:` line at the
+# default graph-space budget and at `--spaces graph_mb=64` (how many versions were alive at once).
+#
+# The store's `counts()` is an operation count (puts, hits, misses, stale, revalidated, computed),
+# not an entry count per version: `src/kernel/runtime/facts.h` and
+# `src/kernel/facts/include/camel/facts/facts.h` both declare `Counts` that way. The dump is
+# therefore the vehicle for the counts, and the operation counters are quoted only as such.
 #
 # The counting class is not a timing reading: `v1_version_live.cml`'s header says so, and nothing
 # here is timed. `-Build release` reads this tree's Release install; `-NoBuild` needs one already
 # built at this tip.
 #
-# Outputs come back with, from one run each:
-#   -FetchFile 'pass/rq1-r3-fact-counts/facts/stdout.txt'
-#   -FetchFile 'pass/rq1-r3-fact-counts/probe_default/stdout.txt'
-#   -FetchFile 'pass/rq1-r3-fact-counts/probe_small_graph_space/stdout.txt'
+# The output comes back with:
+#   -FetchFile 'pass/rq1-r3-fact-counts/all/stdout.txt' -FromThisRun
 
 [[tests]]
-name = "facts"
-desc = "Facts stored per graph version, counted from the store's dump, with median and max"
+name = "all"
+desc = "Facts per graph version from the store's dump, and the probe's live version counts beside it"
 kind = "behavior"
 tool = "python"
 case = "rq1-r3-fact-counts.py"
-args = ["${case}", "facts"]
+args = ["${case}", "all"]
 expect_exit = 0
-timeout_ms = 900000
-
-[[tests]]
-name = "probe_default"
-desc = "The R2 probe at the default graph-space budget: versions alive, graph-space peak"
-kind = "behavior"
-tool = "python"
-case = "rq1-r3-fact-counts.py"
-args = ["${case}", "probe_default"]
-expect_exit = 0
-timeout_ms = 900000
-
-[[tests]]
-name = "probe_small_graph_space"
-desc = "The R2 probe at `--spaces graph_mb=64`: versions alive, graph-space peak"
-kind = "behavior"
-tool = "python"
-case = "rq1-r3-fact-counts.py"
-args = ["${case}", "probe_small_graph_space"]
-expect_exit = 0
-timeout_ms = 900000
+timeout_ms = 1200000
