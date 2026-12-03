@@ -13,7 +13,7 @@
 **两套各自标机、不混算。** 两台机量的不是同一台机器上的同一份时间，只有"相位数与计数器"可以逐项对齐。
 
 - 尖：`3c95c41494`（`80e4eeb93e` 并入了本车道那两个计时点；**含** `af74abda3b`；**不含 b4**）
-- **b4 与本页无关**：b4 = `a2611d8d5c`（合并 `d9f438f210`）。`git merge-base --is-ancestor a2611d8d5c 3c95c41494` **为假**——它不在尖上；b4 当晚 04:34 才落地，落地后因语义回归正在 `revert -m 1`。本页早先版本把 b4 写成"尖上含有的那笔"，是**归因错误**，已改（详见"计数器：旧尖 → 现尖"一节）。
+- **b4 与本页无关**：b4 = `a2611d8d5c`（合并 `d9f438f210`）。`git merge-base --is-ancestor a2611d8d5c 3c95c41494` **为假**——它不在尖上；b4 当晚 04:34 才落地，**已决定回退 b4（`D-1204-91`），回退提交落地后本页读数不受影响**（本页读数取自 `3c95c41494`，它不含 b4）。本页早先版本把 b4 写成"尖上含有的那笔"，是**归因错误**，已改（详见"计数器：旧尖 → 现尖"一节）。
 - 程序与命令（两套相同）：
   `camel benchmarks/cc/paper-data/training-residual-chain.cml std::profile gc_stats=1 std::macro std::opt std::fvm --time-phases=<json>`
 - 同一进程出四类：`--time-phases` 的相位、spaces 行（`graph_sweep_ms` 与版本计数器）、`TRAIN` 行，都来自那一次运行；**不跨运行相加**。
@@ -92,7 +92,7 @@ programs_max       41        两台逐轮相同
 
 **结论：`collections 2 → 1` 与 `versions_max 1204 → 146` 是尖的内容变了，但"是 b4 省的"这个归因不成立，`af74abda3b` 也不成立。**
 
-- **b4 不在尖上**：b4 = `a2611d8d5c`（合并 `d9f438f210`），`git merge-base --is-ancestor a2611d8d5c 3c95c41494` **为假**；它当晚 04:34 才落地、落地后因语义回归正在 `revert -m 1`，与本页读数无关。
+- **b4 不在尖上**：b4 = `a2611d8d5c`（合并 `d9f438f210`），`git merge-base --is-ancestor a2611d8d5c 3c95c41494` **为假**；它当晚 04:34 才落地，**已决定回退（`D-1204-91`）**——回退提交落地后本页读数不受影响（本页读数取自 `3c95c41494`，与 b4 无关）。
 - **`af74abda3b` 解释不了这个差**：它（"Write nested array elements of a loop state in place"）确实在尖上，但**在 `8ea5191831` 与 `169b04d46d` 两个旧尖里也都在**（`--is-ancestor` 为真）——旧尖已含它，就不能由它解释旧尖 → 现尖的变化。
 - **变化落在 `169b04d46d..3c95c41494` 这 126 个提交里**。这段里动"图引用 / 版本存活"的两笔是 `2b49acec4f`（"A graph refers to what its live nodes name, and a profile build counts who holds the live versions"：`draft_session.cpp` 113 行、`program.cpp` +60 行、`macro/rewrite.cpp` 12 行）与 `c2618ddb66`（"macro: the rewrite leaves the graphs the replaced call named"，经合并 `191f122537` 进尖）。**这两笔是候选，未钉死**——钉死要逐笔构建与测量，本任务是"不重测"。
 
