@@ -250,7 +250,8 @@ void Builder::claimRootNodes(size_t firstNode) {
     }
 }
 
-const ModuleUnit *Builder::topNodeOwner(const compile_graph_ptr_t &top, draft_node_ref_t id) const {
+const Builder::ModuleUnit *
+Builder::topNodeOwner(const compile_graph_ptr_t &top, draft_node_ref_t id) const {
     if (top == nullptr) {
         return nullptr;
     }
