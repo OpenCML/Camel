@@ -1,0 +1,17 @@
+id = "probe.module_cache_unit_root"
+tier = "fast"
+tags = ["probe"]
+desc = "What a program of two units is made of, as `std::stats` reads it: the graph count and the per-graph node counts of a program whose entry unit imports one other. It is the reading of a lane that gives each unit a top level of its own: on a tree where every unit's top level is the program's one root, the count is the program's single graph; where a unit has a top of its own, the imported unit's top is a graph of the program as well. The case is the tree's own two-unit fixture, so nothing is written here that the branch adds."
+
+[[tests]]
+name = "two_units.graph_stats"
+desc = "`test/cases/compile/module_imports/d1_ok.cml` imports `mi_values`: two units, one of them the entry. `std::stats` prints the composition and `std::nop` drops the graph, so stdout is the reading and nothing runs."
+kind = "snapshot"
+case = "../../cases/compile/module_imports/d1_ok.cml"
+args = ["${case}", "std::stats", "std::nop"]
+expect_exit = 0
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/module_cache_unit_root/two_units.stats.txt"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
