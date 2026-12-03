@@ -1,0 +1,6 @@
+import { take_a } from use_a
+import { take_b } from use_b
+
+func main() sync {
+    println(take_a() + take_b())
+}

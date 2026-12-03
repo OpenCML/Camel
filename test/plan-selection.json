@@ -72,7 +72,7 @@
         },{
             "comment": "The probe corpus is read by the probe plans, which are named by hand and never by an ordinary change: the rule names the plans the generic rule gives this directory beside the ones the corpus feeds.",
             "paths": ["test/cases/probe/"],
-            "plans": ["feat/probe/dpack.plan.toml", "feat/probe/dpack5.plan.toml", "feat/parse/frontend.plan.toml", "probe/blockscope.plan.toml", "probe/editview.plan.toml", "probe/editview_ast.plan.toml", "probe/editview_jgir.plan.toml", "probe/fill_slots.plan.toml", "probe/foreach_lambda.plan.toml", "probe/foreach_lambda_family.plan.toml", "probe/inplace_append/arm.plan.toml", "probe/inplace_append/ssa.plan.toml", "probe/jvp_discrete_zero.plan.toml", "probe/pools.plan.toml", "probe/ssa-path-write/branch_carry.plan.toml", "probe/t317_axis_read.plan.toml", "probe/t345_blocks_passes.plan.toml", "feat/compile/edit_view.plan.toml"]
+            "plans": ["feat/probe/dpack.plan.toml", "feat/probe/dpack5.plan.toml", "feat/parse/frontend.plan.toml", "probe/blockscope.plan.toml", "probe/editview.plan.toml", "probe/editview_ast.plan.toml", "probe/editview_jgir.plan.toml", "probe/fill_slots.plan.toml", "probe/foreach_lambda.plan.toml", "probe/foreach_lambda_family.plan.toml", "probe/inplace_append/arm.plan.toml", "probe/inplace_append/ssa.plan.toml", "probe/jvp_discrete_zero.plan.toml", "probe/module_cache_ownership.plan.toml", "probe/pools.plan.toml", "probe/ssa-path-write/branch_carry.plan.toml", "probe/t317_axis_read.plan.toml", "probe/t345_blocks_passes.plan.toml", "feat/compile/edit_view.plan.toml"]
         },
         {
             "comment": "The onnx C++-API programs are read by the two plans of that door beside the plans the directory already names.",

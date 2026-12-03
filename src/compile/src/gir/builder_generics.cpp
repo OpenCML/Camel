@@ -2687,10 +2687,16 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             graph->setName(qualifiedName(*declaring->second, instanceName));
         }
         if (currGraph_ == rootGraph_) {
-            // The instance of a top-level generic function belongs to the module declaring it.
-            const auto declaring = units_.find(tmpl->module.get());
-            rootSubGraphOwners_[graph.get()] =
-                declaring != units_.end() ? declaring->second.get() : unit_;
+            // The instance of a top-level generic function belongs to the unit that asked for it:
+            // what the instance is made of is the template's body, but which unit's output carries
+            // it is answered by who needed it. Where the template was declared is a fact of the
+            // source, not of the graph -- and it is what the program keeps its graphs by, so it is
+            // recorded beside the owner.
+            rootSubGraphOwners_[graph.get()] = unit_;
+            const auto declarer              = units_.find(tmpl->module.get());
+            rootSubGraphDeclarers_[graph.get()] =
+                declarer != units_.end() ? declarer->second.get() : unit_;
+            genericInstanceGraphs_.insert(graph.get());
         }
         tmpl->instances.push_back({bindings, constas, extents, graph, false});
         // A generic `#impl` function's executor is chosen here, at instantiation, because this

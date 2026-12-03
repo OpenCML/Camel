@@ -233,8 +233,10 @@ class StateModule final : public BuiltinModule {
             // The three atomic operations answer a number or a bool that is not in the box any
             // more: a fresh value, and one access of the reference each.
             ResourceSpec atomic = writes;
-            atomic.result       = camel::core::sem::ResultAlias{};
-            atomic.result.kind  = camel::core::sem::ResultAlias::Kind::Fresh;
+            atomic.accesses     = {
+                operandAccess(ResourceClass::Handle, 0, AccessMode::AtomicUpdate, name)};
+            atomic.result      = camel::core::sem::ResultAlias{};
+            atomic.result.kind = camel::core::sem::ResultAlias::Kind::Fresh;
 
             table.declareResources(
                 "state",

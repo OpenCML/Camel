@@ -117,11 +117,16 @@ struct ResourceRegion {
     bool operator==(const ResourceRegion &) const = default;
 };
 
-enum class AccessMode : uint8_t { Read, Write, ReadModifyWrite };
+/// `AtomicUpdate` is a read and a write made as one indivisible access that takes only values
+/// (`fetch_add`, `set_if_null`, `compare_and_set`). Written one after the other they keep their
+/// order like any two writes; the rounds of an `each` have no order to keep, and there two of them
+/// do not conflict, because each is whole whichever runs first (`roundConflictsWithItself`).
+/// Against a plain read or write of the resource it conflicts like a read-modify-write.
+enum class AccessMode : uint8_t { Read, Write, ReadModifyWrite, AtomicUpdate };
 
 std::string_view accessModeName(AccessMode mode);
 
-/// True for Write and ReadModifyWrite.
+/// True for Write, ReadModifyWrite and AtomicUpdate.
 inline bool writes(AccessMode mode) { return mode != AccessMode::Read; }
 
 /// The access two uses of one resource amount to: the wider one. The same access stays itself, and

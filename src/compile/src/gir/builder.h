@@ -12,6 +12,7 @@
 #include "name_layers.h"
 
 #include <string_view>
+#include <unordered_set>
 
 namespace camel::compile::gir {
 
@@ -351,6 +352,19 @@ class Builder {
     // functions only the entry module's, so that what the program does not use of the
     // modules it imports is not part of it.
     std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphOwners_;
+    // The unit whose source a root subgraph is written in, where that is not the unit whose build
+    // made it: the instance of a top-level generic is made by whoever asked for it and its nodes
+    // are written in the file the template is declared in. What the program keeps is read from here
+    // -- a program is the entry module's graphs plus what its calls reach, and a body an imported
+    // module declared is dropped as imported -- while the ownership table above answers which
+    // unit's output a graph belongs to, the reading a compile per unit starts from. A graph with no
+    // entry here is the build's own, so the table above answers for it.
+    std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphDeclarers_;
+    // The root subgraphs that are instances of a generic function. Their body is the template's, so
+    // the unit they belong to is the one that asked for the instance and the file their nodes are
+    // written in is the template's: a reader that compares the two has to know them apart from a
+    // graph a unit wrote.
+    std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
     // What is being built on demand, outermost first: a top-level value or function. A value
     // asked for while it is in here depends on itself (ModuleValueCycle).
     std::vector<TopLevelDeclaration *> buildStack_;
@@ -461,6 +475,26 @@ class Builder {
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
+    // Notes the nodes of the root graph added since `firstNode` as nodes of the module each one is
+    // written in, and of the current module when it is written in no module's file (a port, a
+    // constant the build made): the build does not make a node of one unit while it is being a
+    // piece of another, so tracing the origin is the answer that stays right when the node is made
+    // outside any unit's body. Used where the nodes are not made by one unit's build -- linking.
+    void claimRootNodesFromSource(size_t firstNode);
+    // Reads the two ownership tables against the source each root node and root subgraph came from,
+    // and logs the counts. A root node whose owner module is not the module its origin is written
+    // in names a piece of one unit that a build of another unit produced; the same for a subgraph.
+    // That count is the reading a compile per unit starts from, and it is zero or the split is not
+    // sound.
+    void reportUnitOwnership() const;
+    // Reads the program the build froze (`freezeProgram`) as the segments a compile per unit would
+    // cut it on, and logs what the segments are made of and which of their graph references leave
+    // them. A graph names another graph one way only -- an entry of its reference table, by
+    // `GraphId` -- so a reference that lands in another segment is the one a segment cannot carry
+    // alone: it would have to name a graph the loaded program numbers. A reference to a graph the
+    // frozen program does not hold is counted apart, because pruning can take a graph a body still
+    // names. Called after the freeze, where the program is the graphs it linked.
+    void reportProgramReferences() const;
     // Makes the root graph the first time a module is declared.
     void ensureRootGraph();
     // The exit of the root graph: the call of the entry function — `main` for a program, the
@@ -2705,6 +2739,8 @@ class Builder {
         // orderEffectsOnOneResourceIn alone; a signature names its resources by parameter, and that
         // is what `reach` above holds.
         std::vector<std::string> valueKeys;
+        /// The access each key was named by, in step with `valueKeys`.
+        std::vector<camel::core::sem::AccessMode> valueModes;
         bool unplaceable = false;
     };
     // The walk of one body, in the named steps it is made of: the body's ports, the uses one node
@@ -2820,7 +2856,8 @@ class Builder {
     // reader for both, so a call site names its resource and not which key function to call.
     void handleAccessKey(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value, std::string_view resourceName) const;
+        draft_node_ref_t value, std::string_view resourceName,
+        camel::core::sem::AccessMode mode = camel::core::sem::AccessMode::ReadModifyWrite) const;
     // How a node's result relates to its operands' resources, read from the operator or the callee
     // the node names -- the reading handleKeyOf needs to see through a value handed back.
     std::optional<camel::core::sem::ResultAlias> resultAliasOf(
@@ -2837,7 +2874,8 @@ class Builder {
     // it does not.
     std::optional<camel::core::sem::ResourceSignature> footprintOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
-        std::vector<std::string> *valueKeys = nullptr) const;
+        std::vector<std::string> *valueKeys                   = nullptr,
+        std::vector<camel::core::sem::AccessMode> *valueModes = nullptr) const;
     // Once every body is built: measures each one and settles the measurements against each other
     // (a callee may be written after its caller, in another module, and a body may call itself).
     // The measurements start empty and grow, so a recursive function settles at the least set its

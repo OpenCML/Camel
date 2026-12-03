@@ -2552,6 +2552,7 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 7e58edf34db2f52b ok test/cases/consistency/cleanup/python_output_normal.cml
 2f6b5cbae4cfc8d9 ok test/cases/consistency/cleanup/unflushed_print_exit.cml
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
+b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 8945da848ef92e5a ok test/cases/consistency/comprehension/each_effect_joins.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
@@ -2575,6 +2576,7 @@ c00826a99292a8c1 ok test/cases/consistency/comprehension/race_with_a_function_va
 a16dccad7d2393ac ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 89d67b7fd18e192d ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
+3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
 0a95f4362763b9b4 ok test/cases/consistency/declared_type/same_type.cml
@@ -4891,6 +4893,12 @@ a729a56094d40a1a ok test/cases/probe/module-cache-unit-root/single.cml
 4a96b5229ad8da84 ok test/cases/probe/module-cache-unit-root/use_fn_only.cml
 2062870f72e87f20 ok test/cases/probe/module-cache-unit-root/use_value_lib.cml
 64b0e9ac586a4667 ok test/cases/probe/module-cache-unit-root/value_lib.cml
+93f08fa3b4fc097c ok test/cases/probe/module-cache/gen.cml
+ccfb561ef72680d2 ok test/cases/probe/module-cache/lib.cml
+3986c387033a236f ok test/cases/probe/module-cache/main.cml
+093766c55a8a98a5 ok test/cases/probe/module-cache/main_generic.cml
+f87965614f747850 ok test/cases/probe/module-cache/use_a.cml
+98432ccefb2e9e7a ok test/cases/probe/module-cache/use_b.cml
 d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
 2481df1d2bfbc749 ok test/cases/probe/n4-chain/n4_nodes_forward.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml

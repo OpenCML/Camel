@@ -414,7 +414,7 @@ bool Builder::readCalleeSignature(
             operand = norm[at];
         }
         if (use.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, operand, use.name);
+            handleAccessKey(walk, graph, transaction, operand, use.name, use.mode);
         }
         if (walk.captured.contains(operand)) {
             if (!placeCapturedUse(walk, graph, transaction, operand, use.mode)) {
@@ -595,6 +595,7 @@ void Builder::mergeKnownClosureReach(
     for (const std::string &key : handleKeys) {
         if (!key.empty()) {
             walk.valueKeys.push_back(key);
+            walk.valueModes.push_back(sem::AccessMode::ReadModifyWrite);
         }
     }
     for (const auto &use : measured.ambient) {
@@ -696,7 +697,8 @@ std::optional<sem::ResultAlias> Builder::resultAliasOf(
 
 void Builder::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t value, std::string_view resourceName) const {
+    draft_node_ref_t value, std::string_view resourceName,
+    camel::core::sem::AccessMode mode) const {
     // A handle access names a value, not a parameter of this body (design effects plan 3.2): the
     // key is the container that value belongs to, read off it (handleKeyOf), and it is read before
     // any port test, because a handle this body made itself is no port of the caller and still has
@@ -712,6 +714,7 @@ void Builder::handleAccessKey(
                            ? draftKeyOf(walk, graph, transaction, value, key)
                            : handleKeyOf(walk, graph, transaction, value, key);
     walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
+    walk.valueModes.push_back(mode);
 }
 
 bool Builder::handleKeyOf(
@@ -905,7 +908,13 @@ bool Builder::reachOfOper(
             return false;
         }
         if (access.resource.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, inputs[at], access.resource.name);
+            handleAccessKey(
+                walk,
+                graph,
+                transaction,
+                inputs[at],
+                access.resource.name,
+                access.mode);
         }
         if (walk.captured.contains(inputs[at])) {
             if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
@@ -1067,7 +1076,8 @@ bool Builder::reachOfCall(
 
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
-    std::vector<std::string> *valueKeys) const {
+    std::vector<std::string> *valueKeys,
+    std::vector<camel::core::sem::AccessMode> *valueModes) const {
     FunctionType *type = graph->funcType();
     if (type == nullptr) {
         return std::nullopt; // the body did not build (an error was reported)
@@ -1125,6 +1135,9 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         // the signature -- a signature names its resources by parameter -- and only the ordering of
         // the effects on one resource reads them.
         *valueKeys = std::move(walk.valueKeys);
+    }
+    if (valueModes != nullptr) {
+        *valueModes = std::move(walk.valueModes);
     }
     std::sort(walk.reach.params.begin(), walk.reach.params.end(), [](const auto &a, const auto &b) {
         return a.index < b.index;
@@ -1388,7 +1401,8 @@ bool Builder::eachRoundsConflict(
         }
         made.push_back(id);
         std::vector<std::string> valueKeys;
-        const auto reach = footprintOf(graph, id, &valueKeys);
+        std::vector<camel::core::sem::AccessMode> valueModes;
+        const auto reach = footprintOf(graph, id, &valueKeys, &valueModes);
         // A reach the walk cannot place is read conservatively, as the ordering walk reads it: the
         // round may touch anything, so it may write. What the walk can name but not tell apart
         // (`anyOf`) is the same answer, for the reason the commit's refusal takes it: an unnamed
@@ -1403,8 +1417,18 @@ bool Builder::eachRoundsConflict(
             conflict = true;
             nameReason("unnamed");
         }
+        // A box the rounds reach by a handle (a `Ref`) is one value, whichever round names it: a
+        // write to it that is not one atomic update is the same access in another round, and
+        // conflicts with itself. The box is not asked for its modifiers -- a handle names a box,
+        // not a declaration.
+        for (size_t i = 0; i < valueModes.size(); ++i) {
+            if (camel::runtime::roundConflictsWithItself({}, valueModes[i])) {
+                conflict = true;
+                nameReason("writes");
+            }
+        }
         for (const ResourceKey &key : named.keys) {
-            if (camel::runtime::roundConflictsWithItself(key.mode)) {
+            if (camel::runtime::roundConflictsWithItself(key.modifiers, key.mode)) {
                 conflict = true;
                 nameReason("writes");
             }

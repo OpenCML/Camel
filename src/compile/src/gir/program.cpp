@@ -37,6 +37,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
+#include "graph/draft_view.h"
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
@@ -233,6 +234,53 @@ Builder &Builder::of(const context_ptr_t &context) {
     return *std::static_pointer_cast<Builder>(session);
 }
 
+void Builder::claimRootNodesFromSource(size_t firstNode) {
+    const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
+    const std::size_t count   = rootGraph_->view().nodeSlotCount();
+    if (rootNodeOwners_.size() < count) {
+        rootNodeOwners_.resize(count, nullptr);
+    }
+    if (sourceContext == nullptr) {
+        for (std::size_t id = firstNode; id < count; ++id) {
+            if (rootNodeOwners_[id] == nullptr) {
+                rootNodeOwners_[id] = unit_;
+            }
+        }
+        return;
+    }
+    std::unordered_map<std::string, const ModuleUnit *> unitOfFile;
+    for (const ModuleUnit *unit : unitOrder_) {
+        if (unit->module != nullptr) {
+            unitOfFile.emplace(unit->module->path(), unit);
+        }
+    }
+    const camel::graph::DraftGraphAdapter view(rootGraph_->view());
+    for (std::size_t id = firstNode; id < count; ++id) {
+        if (rootNodeOwners_[id] != nullptr) {
+            continue;
+        }
+        const ModuleUnit *owner = unit_;
+        if (view.contains(static_cast<camel::graph::NodeRef>(id))) {
+            const auto origin = static_cast<camel::source::origin_id_t>(
+                view.originOf(static_cast<camel::graph::NodeRef>(id)));
+            if (origin != camel::source::kInvalidOriginId) {
+                const std::string file = sourceContext->pathForOrigin(origin);
+                if (!file.empty()) {
+                    const auto found = unitOfFile.find(file);
+                    if (found != unitOfFile.end()) {
+                        owner = found->second;
+                    }
+                }
+            }
+        }
+        // A node written in no module's file was made by the build, not by a unit's source: the
+        // link makes capture ports and the call of the entry that way. It is the current unit's,
+        // and the reading counts them apart so that "the current unit's" never quietly becomes a
+        // place a node of another unit hides.
+        rootNodeOwners_[id] = owner;
+    }
+}
+
 void Builder::claimRootNodes(size_t firstNode) {
     const size_t count = rootGraph_->view().nodeSlotCount();
     if (rootNodeOwners_.size() < count) {
@@ -243,6 +291,321 @@ void Builder::claimRootNodes(size_t firstNode) {
             rootNodeOwners_[id] = unit_;
         }
     }
+}
+
+void Builder::reportUnitOwnership() const {
+    // Nothing is walked when the line would not be written: this is a reading, not a build step.
+    if (!::Logger::ShouldEmit(::LogLevel::Info, "UnitOwnership")) {
+        return;
+    }
+    const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
+    if (sourceContext == nullptr || rootGraph_ == nullptr) {
+        return;
+    }
+    // The file an origin is written in: a node's owner is the module that file belongs to, and the
+    // two are one reading only when they name the same path.
+    const auto fileOf = [sourceContext](camel::source::origin_id_t origin) -> std::string {
+        return origin == camel::source::kInvalidOriginId ? std::string{}
+                                                         : sourceContext->pathForOrigin(origin);
+    };
+    size_t nodeCount       = 0;
+    size_t unownedNodes    = 0;
+    size_t sourcelessNodes = 0;
+    size_t crossNodes      = 0;
+    std::string firstCrossNode;
+    // The root read through the face both representations share, so the answers are the graph's
+    // own.
+    const camel::graph::DraftGraphAdapter view(rootGraph_->view());
+    for (const camel::graph::NodeRef ref : view.nodes()) {
+        ++nodeCount;
+        const ModuleUnit *owner = ref < rootNodeOwners_.size() ? rootNodeOwners_[ref] : nullptr;
+        if (owner == nullptr) {
+            ++unownedNodes;
+            continue;
+        }
+        const std::string file =
+            fileOf(static_cast<camel::source::origin_id_t>(view.originOf(ref)));
+        if (file.empty()) {
+            // A node the build made itself (a port, a constant folded out of one) has no file to be
+            // attributed to; it belongs to the unit whose build made it.
+            ++sourcelessNodes;
+            continue;
+        }
+        if (file == owner->module->path()) {
+            continue;
+        }
+        ++crossNodes;
+        if (firstCrossNode.empty()) {
+            firstCrossNode = std::format(
+                "node {} owned by {} but written in {}",
+                ref,
+                owner->module->name(),
+                file);
+        }
+    }
+    size_t graphCount     = 0;
+    size_t unownedGraphs  = 0;
+    size_t crossGraphs    = 0;
+    size_t instanceGraphs = 0;
+    std::string instanceOwners;
+    std::string firstCrossGraph;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        ++graphCount;
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : nullptr;
+        if (owner == nullptr) {
+            ++unownedGraphs;
+            continue;
+        }
+        // An instance's body is the template's: it belongs to the unit that asked for it while its
+        // nodes are written in the declaring unit's file, and the two naming different files is the
+        // point. Who asked is the reading a unit's piece of the program needs, so it is named here.
+        if (genericInstanceGraphs_.contains(graph.get())) {
+            ++instanceGraphs;
+            if (instanceOwners.find(owner->module->name()) == std::string::npos) {
+                instanceOwners += instanceOwners.empty() ? "" : ",";
+                instanceOwners += owner->module->name();
+            }
+            continue;
+        }
+        const std::string file = fileOf(
+            static_cast<camel::source::origin_id_t>(
+                sourceContext->debugMap().graphOrigin(graph->graphId())));
+        if (file.empty() || file == owner->module->path()) {
+            continue;
+        }
+        ++crossGraphs;
+        if (firstCrossGraph.empty()) {
+            firstCrossGraph = std::format(
+                "graph {} owned by {} but written in {}",
+                camel::runtime::toText(graph->graphId()),
+                owner->module->name(),
+                file);
+        }
+    }
+    // ---- The segments: a unit's piece of the program, and whether those pieces refer to each
+    // other ----
+    //
+    // A segment is a unit's part of the program: the root subgraphs it owns and the graphs nested
+    // in them (an inner function of a body is the body's unit's). This is the boundary a compile
+    // per unit and a cache entry are cut on, so the reading below answers the two questions the
+    // cache design turns on: how many segments there are, and whether a segment's graphs refer to
+    // another segment's.
+    std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
+    std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
+    // A graph is walked once: a body that is also listed as a nested graph of another would
+    // otherwise be counted twice and its children walked twice with it.
+    std::unordered_set<const DraftGraphBuilder *> walked;
+    std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> claim;
+    claim = [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
+        if (!walked.insert(graph.get()).second) {
+            return;
+        }
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
+        ownerOfGraphId[graph->graphId()] = owner;
+        if (owner != nullptr) {
+            ++segmentGraphs[owner];
+        }
+        for (const compile_graph_ptr_t &child : graph->subGraphs()) {
+            claim(child, owner);
+        }
+    };
+    ownerOfGraphId[rootGraph_->graphId()] = unit_;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        claim(graph, unit_);
+    }
+    std::size_t segmentTotal = 0;
+    std::string segmentNames;
+    for (const ModuleUnit *unit : unitOrder_) {
+        const auto found = segmentGraphs.find(unit);
+        if (found == segmentGraphs.end()) {
+            continue;
+        }
+        segmentTotal += found->second;
+        if (!segmentNames.empty()) {
+            segmentNames += ",";
+        }
+        segmentNames += unit->module->name();
+    }
+    // A call names its callee by value as a `GraphId`, so a reference that lands in another segment
+    // is one a segment cannot carry alone: it would have to name a graph the loaded program
+    // numbers, and the number only exists once the segments are one program again.
+    std::size_t crossRefs   = 0;
+    std::size_t callSites   = 0;
+    std::size_t payloadRefs = 0;
+    std::string firstCrossRef;
+    std::unordered_set<const DraftGraphBuilder *> scanned;
+    std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> scan;
+    scan = [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
+        if (!scanned.insert(graph.get()).second) {
+            return;
+        }
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
+        // A graph names another graph in a node payload: a call names its callee, an operator body
+        // names the graphs it runs. Those are the numbers a segment would have to carry, so they
+        // are what this reading counts -- once per graph, from the payload table the draft keeps.
+        const camel::graph::DraftGraphAdapter view(graph->view());
+        for (const camel::graph::NodeRef ref : view.nodes()) {
+            if (view.kindOf(ref) == camel::graph::NodeKind::Call) {
+                ++callSites;
+            }
+        }
+        for (const camel::runtime::GraphId referenced : graph->view().payloadGraphs()) {
+            ++payloadRefs;
+            const auto target = ownerOfGraphId.find(referenced);
+            if (target == ownerOfGraphId.end() || target->second == owner) {
+                continue;
+            }
+            ++crossRefs;
+            if (firstCrossRef.empty()) {
+                const std::string from =
+                    owner != nullptr ? owner->module->name() : std::string("?");
+                const std::string to =
+                    target->second != nullptr ? target->second->module->name() : std::string("?");
+                firstCrossRef = std::format(
+                    "graph {} ({}) names graph {} ({}) in a payload",
+                    camel::runtime::toText(graph->graphId()),
+                    from,
+                    camel::runtime::toText(referenced),
+                    to);
+            }
+        }
+        for (const compile_graph_ptr_t &child : graph->subGraphs()) {
+            scan(child, owner);
+        }
+    };
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        scan(graph, unit_);
+    }
+    CAMEL_LOG_INFO_S(
+        "UnitOwnership",
+        "root nodes {} (unowned {}, no file {}, cross-unit {}); root subgraphs {} (unowned {}, "
+        "cross-unit {}, generic instances {}, asked by {}); segments {} ({}); segment graphs {}; "
+        "payload graph refs {} (cross-segment {}); call sites {}; first cross-unit: {}{}{}",
+        nodeCount,
+        unownedNodes,
+        sourcelessNodes,
+        crossNodes,
+        graphCount,
+        unownedGraphs,
+        crossGraphs,
+        instanceGraphs,
+        instanceOwners.empty() ? std::string("none") : instanceOwners,
+        segmentGraphs.size(),
+        segmentNames.empty() ? std::string("none") : segmentNames,
+        segmentTotal,
+        payloadRefs,
+        crossRefs,
+        callSites,
+        firstCrossNode.empty() ? std::string("none") : firstCrossNode,
+        firstCrossGraph.empty() ? "" : "; ",
+        firstCrossRef.empty() ? firstCrossGraph : firstCrossRef);
+}
+
+void Builder::reportProgramReferences() const {
+    if (!programFrozen_ || programGraphs_.empty()) {
+        return;
+    }
+    if (!::Logger::ShouldEmit(::LogLevel::Info, "ProgramReferences")) {
+        return;
+    }
+    // The program is the graphs the freeze recorded, and its segments are the units those graphs
+    // belong to. A graph's owner is the unit whose build made it (`rootSubGraphOwners_`); a graph
+    // the table does not name belongs to the entry unit, because that is the unit the program is
+    // built from.
+    std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
+    std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
+    for (const compile_graph_ptr_t &graph : programGraphs_) {
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : unit_;
+        ownerOfGraphId[graph->graphId()] = owner;
+        if (owner != nullptr) {
+            ++segmentGraphs[owner];
+        }
+    }
+    std::size_t segmentTotal = 0;
+    std::string segmentNames;
+    for (const ModuleUnit *unit : unitOrder_) {
+        const auto found = segmentGraphs.find(unit);
+        if (found == segmentGraphs.end()) {
+            continue;
+        }
+        segmentTotal += found->second;
+        if (!segmentNames.empty()) {
+            segmentNames += ",";
+        }
+        segmentNames += unit->module->name();
+    }
+    // One reference per entry of a graph's reference table. What it means for the cache: the same
+    // segment, another segment (the reference the segment cannot carry alone), or a graph the
+    // frozen program does not hold (pruning took it, and the body still names it).
+    std::size_t sameSegment   = 0;
+    std::size_t crossSegment  = 0;
+    std::size_t notInProgram  = 0;
+    std::size_t namelessFuncs = 0;
+    std::string firstCross;
+    std::string firstNotInProgram;
+    for (const compile_graph_ptr_t &graph : programGraphs_) {
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : unit_;
+        const camel::graph::DraftGraphAdapter view(graph->view());
+        for (const camel::graph::NodeRef ref : view.nodes()) {
+            if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
+                continue;
+            }
+            if (camel::runtime::isValid(graph->view().calleeIdOf(ref))) {
+                continue;
+            }
+            // A FUNC node that names no callee yet. It calls nothing the graph stores: whatever it
+            // becomes is decided when the function value is built, so it is not a reference of the
+            // graph and is counted here so that an empty reference count is read as what it is.
+            ++namelessFuncs;
+        }
+        for (const camel::runtime::GraphId referenced : graph->view().payloadGraphs()) {
+            const auto target = ownerOfGraphId.find(referenced);
+            if (target == ownerOfGraphId.end()) {
+                ++notInProgram;
+                if (firstNotInProgram.empty()) {
+                    firstNotInProgram = std::format(
+                        "graph {} ({}) names graph {} (no graph of the frozen program)",
+                        camel::runtime::toText(graph->graphId()),
+                        owner != nullptr ? owner->module->name() : std::string("?"),
+                        camel::runtime::toText(referenced));
+                }
+                continue;
+            }
+            if (target->second == owner) {
+                ++sameSegment;
+                continue;
+            }
+            ++crossSegment;
+            if (firstCross.empty()) {
+                firstCross = std::format(
+                    "graph {} ({}) names graph {} ({}) in its reference table",
+                    camel::runtime::toText(graph->graphId()),
+                    owner != nullptr ? owner->module->name() : std::string("?"),
+                    camel::runtime::toText(referenced),
+                    target->second != nullptr ? target->second->module->name() : std::string("?"));
+            }
+        }
+    }
+    CAMEL_LOG_INFO_S(
+        "ProgramReferences",
+        "program graphs {}; segments {} ({}); graph references {} (same segment {}, cross-segment "
+        "{}, not in program {}); funcs naming no callee {}; first cross-segment: {}; first not in "
+        "program: {}",
+        programGraphs_.size(),
+        segmentGraphs.size(),
+        segmentNames.empty() ? std::string("none") : segmentNames,
+        sameSegment + crossSegment + notInProgram,
+        sameSegment,
+        crossSegment,
+        notInProgram,
+        namelessFuncs,
+        firstCross.empty() ? std::string("none") : firstCross,
+        firstNotInProgram.empty() ? std::string("none") : firstNotInProgram);
 }
 
 // ---- Step one: declare ----
@@ -1132,7 +1495,11 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             diags_->add(std::move(d));
             ok = false;
         }
-        claimRootNodes(firstNode);
+        claimRootNodesFromSource(firstNode);
+        // The tables are complete here and this is the last moment the whole program is in them:
+        // the prunings below drop the graphs the program does not run and the imported module's
+        // own.
+        reportUnitOwnership();
     }
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and
@@ -1214,10 +1581,21 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
 
     std::vector<compile_graph_ptr_t> imported;
     for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
-        const auto owner        = rootSubGraphOwners_.find(graph.get());
+        // What drops a graph is the source it is written in, which is the declaring unit where the
+        // build's own owner would answer differently: the instance of a top-level generic is made
+        // by whoever asked for it but its nodes are the template's, so it leaves with the module
+        // that declared the template, as a graph that module wrote does.
+        const ModuleUnit *owner = nullptr;
+        const auto declared     = rootSubGraphDeclarers_.find(graph.get());
+        if (declared != rootSubGraphDeclarers_.end()) {
+            owner = declared->second;
+        } else if (
+            const auto built = rootSubGraphOwners_.find(graph.get());
+            built != rootSubGraphOwners_.end()) {
+            owner = built->second;
+        }
         const bool semanticBody = (graph->view().flags() & camel::runtime::kGraphFlagImplBody) != 0;
-        if (owner != rootSubGraphOwners_.end() && owner->second != nullptr &&
-            !owner->second->entry && !semanticBody) {
+        if (owner != nullptr && !owner->entry && !semanticBody) {
             imported.push_back(graph);
         }
     }
@@ -1230,6 +1608,10 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
     // (a definition library, an imported module a program built), and nothing freezes here.
     if (callEntry) {
         freezeProgram();
+        // What the program is, read where it is one: after the freeze the graphs are the ones the
+        // build linked, so a reference that leaves a segment is a reference the loaded program has
+        // to resolve rather than one the build made on the way.
+        reportProgramReferences();
     }
 
     if (ok) {

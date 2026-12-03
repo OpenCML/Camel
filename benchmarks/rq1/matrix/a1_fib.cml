@@ -3,7 +3,7 @@
 //
 // Run: camel a1_fib.cml std::fvm --arg n=32
 
-func fib(n: int) => int {
+export func fib(n: int) => int {
     return if n <= 1 then n else fib(n - 1) + fib(n - 2)
 }
 

@@ -25,7 +25,7 @@ func days_per_year() => float {
 }
 
 /** The sun and the four gas giants, in the units the benchmark states. */
-func init_bodies() => float[][] {
+export func init_bodies() => float[][] {
     let d = days_per_year()
     return [
         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, solar_mass()],
@@ -45,7 +45,7 @@ func init_bodies() => float[][] {
 }
 
 /** The sun's velocity takes the momentum the planets have, so the system's total momentum is zero. */
-func offset_momentum(var bodies: float[][]) => int {
+export func offset_momentum(var bodies: float[][]) => int {
     let n = len(bodies)
     let sum = loop i = 0, sx = 0.0, sy = 0.0, sz = 0.0 while i < n do {
         let m = bodies[i][6]
@@ -59,7 +59,7 @@ func offset_momentum(var bodies: float[][]) => int {
 }
 
 /** One step of dt: pairwise forces first, then every body moves. */
-func advance(var bodies: float[][], dt: float) => int {
+export func advance(var bodies: float[][], dt: float) => int {
     let n = len(bodies)
     loop i = 0 while i < n do {
         loop j = i + 1 while j < n do {
@@ -92,7 +92,7 @@ func advance(var bodies: float[][], dt: float) => int {
 }
 
 /** Kinetic plus potential energy, the number the benchmark prints. */
-func energy(bodies: float[][]) => float {
+export func energy(bodies: float[][]) => float {
     let n = len(bodies)
     let kinetic = loop i = 0, acc = 0.0 while i < n do {
         let b = bodies[i]
