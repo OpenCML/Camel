@@ -172,6 +172,10 @@ const ASCII_FOLD = new Map(Object.entries({
     '\u2020': '+', '\u2021': '++', '\u2194': '<->', '\u21a6': '|->', '\u2032': "'", '\u2033': '""',
     // Currency, which the prose names rather than draws.
     '\u20ac': 'EUR', '\u00a3': 'GBP', '\u00a5': 'JPY', '\u00a2': 'cent', '\u00b5': 'u',
+    // CJK punctuation, which is punctuation and not a word: a comma between two English
+    // clauses written with a Chinese comma is a comma.
+    '\u3002': '.', '\u3001': ',', '\u300c': '"', '\u300d': '"', '\u300e': '"', '\u300f': '"', '\u3008': '<', '\u3009': '>',
+    '\u3010': '[', '\u3011': ']', '\u3014': '(', '\u3015': ')', '\u30fb': '.', '\u2027': '.', '\u3000': ' ',
     // Emoji: a picture in a sentence about a programming language, and one of them is the animal
     // this project used to be named after.
     '\U0001F600': '(emoji)', '\U0001F42A': '(emoji)', '\U0001F680': '(emoji)', '\U0001F4A1': '(emoji)', '\u2705': '(ok)', '\u274c': '(x)',
@@ -185,11 +189,10 @@ function foldAscii(text) {
     for (const ch of text) {
         const code = ch.codePointAt(0)
         if (code < 128) { out += ch; continue }
-        // CJK and its punctuation stay: a Chinese document is a decision the owner makes entry by
-        // entry, and a full stop between two Chinese sentences is part of that document.
+        // A Chinese word stays: whether the document leaves is the owner's decision. Its
+        // punctuation does not stay -- the mapping above spells it.
         if (code >= 0x4e00 && code <= 0x9fff) { out += ch; continue }
-        if (code >= 0x3000 && code <= 0x303f) { out += ch; continue }
-        if (code >= 0xfe30 && code <= 0xffef) { out += ch; continue }
+        if (code >= 0xff01 && code <= 0xff5e) { out += String.fromCharCode(code - 0xfee0); n += 1; continue }
         const folded = ASCII_FOLD.get(ch)
         if (folded !== undefined) { out += folded; n += 1; continue }
         const stripped = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -221,7 +224,9 @@ function stripChineseComments(text) {
         const tail = line.slice(m.index)
         if (!/[\u4e00-\u9fff]/.test(tail)) { outside += 1; return line }
         stripped += 1
-        return head + tail.replace(/[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]+/g, '(removed for the anonymous copy)')
+        // One placeholder per run of Chinese, not per character: a comment that was all Chinese
+        // reads as one sentence that is gone, and the English words around it keep their places.
+        return head + tail.replace(/[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e][\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e\s]*/g, '(removed for the anonymous copy)')
     })
     return { text: out.join('\n'), stripped, outside }
 }
@@ -328,6 +333,7 @@ function scrubCommitIds(out, known) {
 }
 
 const NAME_TOKENS = [
+    ['opencmlrc', 'langrc'],
     ['OpenCML', 'Orgle'],
     ['opencml', 'orgle'],
     ['OPENCML', 'ORGLE'],
