@@ -364,7 +364,7 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             // not hold is.
             const bool replacementHasNoPlace =
                 replacement != node && replacement != kInvalidNodeRef &&
-                draft_.alive(replacement) && draft_.syncInputsOf(replacement).empty() &&
+                draft_.alive(replacement) && !draft_.hasWaits(replacement) &&
                 draft_.syncUsersOf(replacement).empty();
             if (replacementHasNoPlace && !draft_.syncUsersOf(node).empty()) {
                 draft_.handChainPlaceTo(node, replacement);

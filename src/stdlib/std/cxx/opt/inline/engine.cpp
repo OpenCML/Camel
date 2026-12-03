@@ -333,10 +333,7 @@ std::vector<bool> upstreamOf(
     const auto &draft = transaction.graph();
     std::vector<bool> seen(draft.nodeSlotCount(), false);
     std::vector<gc_node_ref_t> work;
-    for (auto inputs :
-         {draft.normInputsOf(id),
-          draft.withInputsOf(id),
-          draft.syncInputsOf(id)}) {
+    for (const auto &inputs : std::views::single(draft.dependenciesOf(id))) {
         work.insert(work.end(), inputs.begin(), inputs.end());
     }
     while (!work.empty()) {
@@ -346,10 +343,7 @@ std::vector<bool> upstreamOf(
             continue;
         }
         seen[n] = true;
-        for (auto inputs :
-             {draft.normInputsOf(n),
-              draft.withInputsOf(n),
-              draft.syncInputsOf(n)}) {
+        for (const auto &inputs : std::views::single(draft.dependenciesOf(n))) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
     }

@@ -308,23 +308,7 @@ template <class Draft> gc_node_ref_t draftIdOf(const Draft &draft, gc_node_ref_t
 /// A snapshot of every list a rewrite keeps: `rewriteNode` replaces the input lists it is given,
 /// and a statement whose chains are dropped loses its place in the block.
 template <class Draft> DraftNodeInit snapshotOf(const Draft &draft, gc_node_ref_t id) {
-    const DraftNodeHeader *header = draft.header(id);
-    DraftNodeInit init;
-    init.dataIndex    = header->dataIndex;
-    init.dataType     = header->dataType;
-    init.kind         = header->kind;
-    init.runtimeFlags = header->runtimeFlags;
-    init.origin       = header->origin;
-    init.permissions  = header->permissions;
-    init.attrs        = header->attrs;
-    init.region       = header->region;
-    init.name         = header->name;
-    init.payload      = draft.payloadOf(id);
-    init.normInputs   = draft.normInputsOf(id);
-    init.withInputs   = draft.withInputsOf(id);
-    init.orderInputs  = draft.orderInputsOf(id);
-    init.syncInputs   = draft.syncInputsOf(id);
-    return init;
+    return draft.nodeInitOf(id);
 }
 
 /// The clause a function publishes once its captures are its parameters: every `uses capture N` the

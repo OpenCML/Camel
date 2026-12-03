@@ -423,8 +423,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         for (const gc_node_ref_t candidate : earlierWrites) {
             bool followed = false;
             for (const gc_node_ref_t other : earlierWrites) {
-                const std::span<const gc_node_ref_t> before = draft.syncInputsOf(other);
-                if (std::find(before.begin(), before.end(), candidate) != before.end()) {
+                if (draft.waitsDirectlyFor(other, candidate)) {
                     followed = true;
                     break;
                 }

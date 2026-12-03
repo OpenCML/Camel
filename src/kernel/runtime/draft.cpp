@@ -539,6 +539,31 @@ std::vector<gc_node_ref_t> GraphDraft::waitUsersOf(gc_node_ref_t id) const {
 
 bool GraphDraft::hasWaiters(gc_node_ref_t id) const { return !syncUsersOf(id).empty(); }
 
+bool GraphDraft::hasWaits(gc_node_ref_t id) const { return !syncInputsOf(id).empty(); }
+
+gc_node_ref_t GraphDraft::soleWaitOf(gc_node_ref_t id) const {
+    const auto waits = syncInputsOf(id);
+    return waits.size() == 1 ? waits.front() : kInvalidNodeRef;
+}
+
+bool GraphDraft::isInChain(gc_node_ref_t id) const {
+    return !syncInputsOf(id).empty() || !syncUsersOf(id).empty();
+}
+
+bool GraphDraft::isOrdered(gc_node_ref_t id) const {
+    return !orderInputsOf(id).empty() || !orderUsersOf(id).empty();
+}
+
+std::vector<gc_node_ref_t> GraphDraft::orderedAfterOf(gc_node_ref_t id) const {
+    return std::vector<gc_node_ref_t>(orderInputsOf(id).begin(), orderInputsOf(id).end());
+}
+
+DraftNodeInit GraphDraft::nodeInitOf(gc_node_ref_t id) const {
+    const DraftNode *draftNode = node(id);
+    GUARD(draftNode != nullptr, "nodeInitOf: the draft has no such node");
+    return makeInitFromNode(draftNode);
+}
+
 std::span<const gc_node_ref_t> GraphDraft::dataPortsOf(const DraftNode *nodePtr) const {
     if (!containsNode(nodePtr)) {
         return {};

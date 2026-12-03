@@ -166,7 +166,7 @@ DraftOutlineBoundary draftOutlineBoundary(const GraphDraft &draft, std::span<con
                     nodeName(pred)));
             }
         }
-        for (const gc_node_ref_t pred : draft.syncInputsOf(id)) {
+        for (const gc_node_ref_t pred : draft.waitInputsOf(id)) {
             if (!inGroup(pred)) {
                 refuse(std::format(
                     "{} is written after {} in a sync block: a group is outlined without a chain "

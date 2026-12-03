@@ -716,6 +716,102 @@ class GraphDraft : public camel::graph::Graph {
     /// What `id` waits for and is therefore used with: its sync inputs, as a list. An order edge
     /// orders and uses nothing, so it is not a wait in this sense (docs/design/effects/edges.cn.md 1).
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t id) const;
+    /// Whether `id` waits for a statement of its block: something stands before it in its chain.
+    bool hasWaits(gc_node_ref_t id) const;
+    /// The one statement `id` waits for, or `kInvalidNodeRef` when it waits for none or for
+    /// several (a gate that joins statements is not placed after any one of them).
+    gc_node_ref_t soleWaitOf(gc_node_ref_t id) const;
+    /// Whether `id` waits for a statement that satisfies `matches`.
+    template <class Pred> bool waitsForAny(gc_node_ref_t id, Pred &&matches) const {
+        for (const gc_node_ref_t wait : syncInputsOf(id)) {
+            if (matches(wait)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    /// The statement `id` waits for that satisfies `matches`, the last of them in the order the
+    /// waits are held; `kInvalidNodeRef` when none does.
+    template <class Pred> gc_node_ref_t lastWaitMatching(gc_node_ref_t id, Pred &&matches) const {
+        gc_node_ref_t found = kInvalidNodeRef;
+        for (const gc_node_ref_t wait : syncInputsOf(id)) {
+            if (matches(wait)) {
+                found = wait;
+            }
+        }
+        return found;
+    }
+    /// Whether `id` itself waits for `statement` (not through another node).
+    bool waitsDirectlyFor(gc_node_ref_t id, gc_node_ref_t statement) const {
+        return waitsForAny(id, [&](gc_node_ref_t wait) { return wait == statement; });
+    }
+    /// What a rewrite that takes `id` out has to leave waited for: the statements `id` waits for,
+    /// as a list the rewrite may keep while it edits the graph.
+    std::vector<gc_node_ref_t> waitsToInheritFrom(gc_node_ref_t id) const {
+        return waitInputsOf(id);
+    }
+    /// Whether a node on the waits of `id`, followed back through the waits of those nodes alone
+    /// (a value edge orders nothing), satisfies `matches`. `budget` counts the nodes visited and
+    /// ends the walk when it is spent; an answer of no after that is no proof.
+    template <class Pred>
+    bool anyWaitAncestor(gc_node_ref_t id, Pred &&matches, size_t &budget) const {
+        std::vector<gc_node_ref_t> work = waitInputsOf(id);
+        std::vector<bool> seen(nodeSlotCount(), false);
+        while (!work.empty() && budget > 0) {
+            const gc_node_ref_t n = work.back();
+            work.pop_back();
+            if (n >= seen.size() || seen[n] || header(n) == nullptr) {
+                continue;
+            }
+            seen[n] = true;
+            --budget;
+            if (matches(n)) {
+                return true;
+            }
+            for (const gc_node_ref_t wait : syncInputsOf(n)) {
+                work.push_back(wait);
+            }
+        }
+        return false;
+    }
+    /// Whether `id` stands in a block's chain: it waits for a statement, or a statement waits for
+    /// it. A node that holds no place in any chain answers no.
+    bool isInChain(gc_node_ref_t id) const;
+    /// Whether `id` is tied to another node by an ordering that carries no value and no use, in
+    /// either direction.
+    bool isOrdered(gc_node_ref_t id) const;
+    /// The nodes that must run before `id` by an ordering alone (it reads nothing from them and
+    /// does not wait for them): what a rewrite hands on when the node is replaced.
+    std::vector<gc_node_ref_t> orderedAfterOf(gc_node_ref_t id) const;
+    /// Calls `fn` with every node `id` needs before it can run: the nodes whose value it reads
+    /// (by a data or a context input) and the statements it waits for; with `includeOrder` also
+    /// the nodes it is ordered after. The question a reachability walk asks of each node on its
+    /// way back, so that no walk names an edge kind.
+    template <class Fn>
+    void forEachDependency(gc_node_ref_t id, Fn &&fn, bool includeOrder = false) const {
+        for (const gc_node_ref_t in : normInputsOf(id)) {
+            fn(in);
+        }
+        for (const gc_node_ref_t in : withInputsOf(id)) {
+            fn(in);
+        }
+        for (const gc_node_ref_t in : syncInputsOf(id)) {
+            fn(in);
+        }
+        if (includeOrder) {
+            for (const gc_node_ref_t in : orderInputsOf(id)) {
+                fn(in);
+            }
+        }
+    }
+    /// `forEachDependency` as a list.
+    std::vector<gc_node_ref_t> dependenciesOf(gc_node_ref_t id, bool includeOrder = false) const {
+        std::vector<gc_node_ref_t> all;
+        forEachDependency(id, [&](gc_node_ref_t dep) { all.push_back(dep); }, includeOrder);
+        return all;
+    }
+    /// The node as a creation record: every list it holds, to rebuild it or to copy it.
+    DraftNodeInit nodeInitOf(gc_node_ref_t id) const;
     /// The nodes that wait for `id`: its sync users, as a list.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t id) const;
     /// Whether something waits for `id` (`waitUsersOf` without the list).

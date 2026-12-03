@@ -577,11 +577,7 @@ bool runsBefore(
             continue;
         }
         seen[node] = true;
-        for (auto group :
-             {draft.normInputsOf(node),
-              draft.withInputsOf(node),
-              draft.syncInputsOf(node),
-              draft.orderInputsOf(node)}) {
+        for (const auto &group : std::views::single(draft.dependenciesOf(node, true))) {
             work.insert(work.end(), group.begin(), group.end());
         }
     }

@@ -668,7 +668,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     (void)subject.appendOrderDependency(waiting, unowned);
     (void)subject.rehomeOrderEdges();
     bool kept = false;
-    for (gc_node_ref_t pred : subject.orderInputsOf(waiting)) {
+    for (gc_node_ref_t pred : subject.orderedAfterOf(waiting)) {
         kept = kept || pred == unowned;
     }
     os << " rehome_kept=" << (kept ? 1 : 0);

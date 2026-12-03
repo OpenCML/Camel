@@ -187,17 +187,14 @@ class EffectOrder {
             work.pop_back();
             if (here == from)
                 return true;
-            const auto visit = [&](std::span<const rt::gc_node_ref_t> inputs) {
-                for (auto input : inputs)
+            draft.forEachDependency(
+                here,
+                [&](rt::gc_node_ref_t input) {
                     if (input < draft.nodeSlotCount() && draft.alive(input) &&
                         seen.insert(input).second)
                         work.push_back(input);
-            };
-            visit(draft.normInputsOf(here));
-            visit(draft.withInputsOf(here));
-            if (keepsOrder(draft, here))
-                visit(draft.orderInputsOf(here));
-            visit(draft.syncInputsOf(here));
+                },
+                keepsOrder(draft, here));
         }
         return false;
     }

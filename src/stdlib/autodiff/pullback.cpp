@@ -577,7 +577,7 @@ bool hasOrdering(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
         // only the control kind would answer "no order" for a statement its block's chain holds,
         // and the GATE that keeps a gradient behind the function's own effects would not be built
         // at all (below, where the gradient's result is waited on).
-        if (!draft.syncInputsOf(current).empty()) {
+        if (draft.hasWaits(current)) {
             return true;
         }
         for (auto inputs : {draft.normInputsOf(current), draft.withInputsOf(current)}) {
@@ -616,10 +616,7 @@ void pruneUnreachable(rt::GraphTransaction &transaction) {
         // statement carries is written in the control kind or, where the chain of its block has
         // moved onto the sync kind, as its sync predecessor; reading only the control kind would
         // prune the statements a chain holds up.
-        for (auto inputs :
-             {draft.normInputsOf(node),
-              draft.withInputsOf(node),
-              draft.syncInputsOf(node)}) {
+        for (const auto &inputs : std::views::single(draft.dependenciesOf(node))) {
             for (gc_node_ref_t input : inputs) {
                 if (!live[input]) {
                     stack.push_back(input);
@@ -1009,11 +1006,9 @@ class ForwardRewrite {
     std::vector<gc_node_ref_t> orderingOf(gc_node_ref_t node) const {
         std::vector<gc_node_ref_t> ctrl;
         while (true) {
-            for (auto waits : {draft().syncInputsOf(node)}) {
-                for (gc_node_ref_t before : waits) {
-                    if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
-                        ctrl.push_back(before);
-                    }
+            for (gc_node_ref_t before : draft().waitsToInheritFrom(node)) {
+                if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
+                    ctrl.push_back(before);
                 }
             }
             const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(draft(), node);

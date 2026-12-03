@@ -252,7 +252,7 @@ bool isFoldable(const camel::runtime::GraphTransaction &transaction, gc_node_ref
     if (isSyncWaitingGate(transaction, id)) {
         return false;
     }
-    const bool waits       = !draft.syncInputsOf(id).empty();
+    const bool waits       = draft.hasWaits(id);
     const bool valueAnchor = isReplaceable(transaction, id) || (id == draft.returnNode() && !waits);
     return valueAnchor && !isWrittenInPlace(draft, id) && readsNoWrittenSlot(transaction, id);
 }
@@ -426,14 +426,7 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
             !camel::runtime::sameSyncBlock(draft, n, anchor)) {
             continue;
         }
-        bool waits = false;
-        for (gc_node_ref_t pred : draft.syncInputsOf(n)) {
-            if (inBlock(pred)) {
-                waits = true;
-                break;
-            }
-        }
-        if (!waits) {
+        if (!draft.waitsForAny(n, inBlock)) {
             heads.push_back(n);
         }
     }
@@ -536,9 +529,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     }
 
     std::vector<gc_node_ref_t> brchPreds = draft.waitInputsOf(brch);
-    const std::vector<gc_node_ref_t> branchOrderPreds(
-        draft.orderInputsOf(brch).begin(),
-        draft.orderInputsOf(brch).end());
+    const std::vector<gc_node_ref_t> branchOrderPreds = draft.orderedAfterOf(brch);
     for (gc_node_ref_t pred : branchOrderPreds) {
         if (std::ranges::find(brchPreds, pred) == brchPreds.end()) {
             brchPreds.push_back(pred);
@@ -644,10 +635,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     if (inArmRegion(result)) {
         armTail = result;
     } else {
-        for (gc_node_ref_t pred : draft.syncInputsOf(result)) {
-            if (inArmRegion(pred)) {
-                armTail = pred;
-            }
+        const gc_node_ref_t inArm = draft.lastWaitMatching(result, inArmRegion);
+        if (inArm != kInvalidNodeRef) {
+            armTail = inArm;
         }
     }
     // A result inside the taken arm is the arm's own exit. `prepareChainPlace` decides whether
@@ -685,16 +675,14 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         const gc_node_ref_t input = selectors.front();
         const auto *inputHeader   = draft.header(input);
         if (inputHeader != nullptr && inputHeader->kind == GCNodeKind::Gate &&
-            !draft.syncInputsOf(input).empty() && draft.withUsersOf(input).empty() &&
+            draft.hasWaits(input) && draft.withUsersOf(input).empty() &&
             draft.normUsersOf(input).size() == 1) {
             entryGates.push_back(input);
         }
     }
-    std::vector<gc_node_ref_t> branchChainPreds(
-        draft.syncInputsOf(brch).begin(),
-        draft.syncInputsOf(brch).end());
+    std::vector<gc_node_ref_t> branchChainPreds = draft.waitsToInheritFrom(brch);
     for (gc_node_ref_t gate : entryGates) {
-        for (gc_node_ref_t pred : draft.syncInputsOf(gate)) {
+        for (gc_node_ref_t pred : draft.waitsToInheritFrom(gate)) {
             branchChainPreds.push_back(pred);
         }
     }
@@ -771,10 +759,8 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                 return true;
             }
         }
-        for (gc_node_ref_t pred : draft.syncInputsOf(armChainHead)) {
-            if (placeablePred(pred)) {
-                return true;
-            }
+        if (draft.waitsForAny(armChainHead, placeablePred)) {
+            return true;
         }
         // The place the branch held is also handed to the arm's tail: the statement written after
         // the branch waits on the arm's code, so the arm's statements are reached from the graph's
@@ -794,7 +780,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // branch stood after nothing there is no place to write, and the arm is taken as it was.
     if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
         inArmRegion(armTail) && draft.header(armTail)->kind != GCNodeKind::Gate &&
-        camel::runtime::isChainStatement(draft, armTail) && draft.syncInputsOf(armTail).empty() &&
+        camel::runtime::isChainStatement(draft, armTail) && !draft.hasWaits(armTail) &&
         draft.syncUsersOf(armTail).empty() &&
         std::ranges::any_of(branchChainPreds, placeablePred)) {
         armChainHead = armTail;
@@ -810,15 +796,15 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         std::ranges::any_of(branchChainPreds, placeablePred)) {
         gc_node_ref_t head = armTail;
         for (size_t guard = 0; guard < 4096; ++guard) {
-            const auto waits = draft.syncInputsOf(head);
-            if (waits.empty()) {
+            if (!draft.hasWaits(head)) {
                 break;
             }
-            if (waits.size() != 1 || !draft.alive(waits.front()) || !inArmRegion(waits.front())) {
+            const gc_node_ref_t before = draft.soleWaitOf(head);
+            if (before == kInvalidNodeRef || !draft.alive(before) || !inArmRegion(before)) {
                 head = kInvalidNodeRef;
                 break;
             }
-            head = waits.front();
+            head = before;
         }
         if (head != kInvalidNodeRef && head != armTail &&
             draft.header(head)->kind != GCNodeKind::Gate &&
@@ -1065,10 +1051,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                std::ranges::find(entryGates, n) != entryGates.end();
     };
     if (armChainHead != kInvalidNodeRef && draft.alive(armChainHead)) {
-        bool entered = false;
-        for (gc_node_ref_t pred : draft.syncInputsOf(armChainHead)) {
-            entered = entered || !erasedByBranch(pred);
-        }
+        const bool entered = draft.waitsForAny(
+            armChainHead,
+            [&](gc_node_ref_t pred) { return !erasedByBranch(pred); });
         bool placed = entered;
         if (!entered) {
             for (gc_node_ref_t pred : branchChainPreds) {
@@ -1110,8 +1095,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                     // and moving it behind the arm's head would put the code after the branch
                     // beside the arm's statements instead of after them.
                     if (armChainTail != kInvalidNodeRef &&
-                        std::ranges::find(draft.syncInputsOf(user), armChainTail) !=
-                            draft.syncInputsOf(user).end()) {
+                        draft.waitsDirectlyFor(user, armChainTail)) {
                         continue;
                     }
                     bool inside = draft.withUsersOf(user).empty();
@@ -1550,7 +1534,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
         if (!view.alive(id) || view.header(id) == nullptr) {
             continue;
         }
-        if (!view.syncInputsOf(id).empty() || !view.syncUsersOf(id).empty()) {
+        if (view.isInChain(id)) {
             continue; // it holds its place
         }
         if (!camel::runtime::carriesOrdering(view, id)) {
@@ -1561,7 +1545,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             continue; // what waits on a loop is inside one of its regions, not written after it
         }
         for (gc_node_ref_t next : view.orderUsersOf(id)) {
-            if (next == id || !view.alive(next) || !view.syncInputsOf(next).empty()) {
+            if (next == id || !view.alive(next) || view.hasWaits(next)) {
                 continue; // it already follows something in the chain
             }
             const auto *nextHeader = view.header(next);
@@ -1987,10 +1971,7 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
  */
 bool gateInputsSurvive(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t gate) {
     const auto &draft = transaction.graph();
-    for (auto inputs :
-         {draft.normInputsOf(gate),
-          draft.withInputsOf(gate),
-          draft.syncInputsOf(gate)}) {
+    for (const auto &inputs : std::views::single(draft.dependenciesOf(gate))) {
         for (gc_node_ref_t in : inputs) {
             if (isValueOnly(transaction, in)) {
                 continue;
@@ -2044,8 +2025,8 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
                 // of being reached only by the order of the chain that passed through the
                 // statement (design principles 3.3 as amended, 9.7).
                 if (!draft.syncUsersOf(id).empty()) {
-                    if (h->kind == GCNodeKind::Gate && draft.syncInputsOf(id).size() == 1) {
-                        draft.handChainPlaceTo(id, draft.syncInputsOf(id).front());
+                    if (h->kind == GCNodeKind::Gate && draft.soleWaitOf(id) != kInvalidNodeRef) {
+                        draft.handChainPlaceTo(id, draft.soleWaitOf(id));
                     } else {
                         const gc_node_ref_t stood =
                             keepThroughValue(transaction, id, kInvalidNodeRef);

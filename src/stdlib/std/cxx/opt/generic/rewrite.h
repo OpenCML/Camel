@@ -133,10 +133,7 @@ inline bool isComputedAfter(
     }
     std::vector<gc_node_ref_t> work;
     std::vector<bool> seen(draft.nodeSlotCount(), false);
-    for (auto group :
-         {draft.normInputsOf(node),
-          draft.withInputsOf(node),
-          draft.syncInputsOf(node)}) {
+    for (const auto &group : std::views::single(draft.dependenciesOf(node))) {
         work.insert(work.end(), group.begin(), group.end());
     }
     while (!work.empty() && maxWork > 0) {
@@ -149,10 +146,7 @@ inline bool isComputedAfter(
             continue;
         }
         seen[n] = true;
-        for (auto group :
-             {draft.normInputsOf(n),
-              draft.withInputsOf(n),
-              draft.syncInputsOf(n)}) {
+        for (const auto &group : std::views::single(draft.dependenciesOf(n))) {
             for (gc_node_ref_t input : group) {
                 --maxWork;
                 work.push_back(input);
@@ -184,8 +178,8 @@ inline bool handOverSyncWait(
          camel::runtime::isBlockValue(draft, user));
     const bool exitCanPrecede =
         camel::runtime::isChainStatement(draft, pred) ||
-        (!draft.view().isBranchValue(pred) && draft.syncInputsOf(pred).empty());
-    if (!entryCanFollow || !exitCanPrecede || !draft.syncInputsOf(user).empty() ||
+        (!draft.view().isBranchValue(pred) && !draft.hasWaits(pred));
+    if (!entryCanFollow || !exitCanPrecede || draft.hasWaits(user) ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {
         return false;
     }

@@ -496,9 +496,11 @@ class CanonicalDocument {
             if (draft.header(id) == nullptr)
                 continue;
             const gc_node_ref_t node = draft.sourceRefOf(id);
-            for (gc_node_ref_t pred : draft.syncInputsOf(id))
+            for (gc_node_ref_t pred :
+                 draft.view().predecessors(id, camel::graph::EdgeKind::Sync))
                 ordering.sync[node].push_back(draft.sourceRefOf(pred));
-            for (gc_node_ref_t pred : draft.orderInputsOf(id))
+            for (gc_node_ref_t pred :
+                 draft.view().predecessors(id, camel::graph::EdgeKind::Order))
                 ordering.order[node].push_back(draft.sourceRefOf(pred));
         }
         return ordering;

@@ -400,10 +400,16 @@ slot_t inputsOf(ArgsView &norm, const char *site, int group) {
             take(view.draft().withInputsOf(view.ref));
             break;
         case 2:
-            take(view.draft().syncInputsOf(view.ref));
+            for (const auto pred :
+                 view.draft().view().predecessors(view.ref, camel::graph::EdgeKind::Sync)) {
+                refs.push_back(pred);
+            }
             break;
         default:
-            take(view.draft().orderInputsOf(view.ref));
+            for (const auto pred :
+                 view.draft().view().predecessors(view.ref, camel::graph::EdgeKind::Order)) {
+                refs.push_back(pred);
+            }
             break;
         }
     } else {
@@ -416,12 +422,14 @@ slot_t inputsOf(ArgsView &norm, const char *site, int group) {
             take(graph.withInputsOf(handle->index()));
             break;
         case 2:
-            for (const gc_node_ref_t pred : graph.syncInputsOf(handle->index())) {
+            for (const auto pred :
+                 graph.view().predecessors(handle->index(), camel::graph::EdgeKind::Sync)) {
                 refs.push_back(pred);
             }
             break;
         default:
-            for (const gc_node_ref_t pred : graph.orderInputsOf(handle->index())) {
+            for (const auto pred :
+                 graph.view().predecessors(handle->index(), camel::graph::EdgeKind::Order)) {
                 refs.push_back(pred);
             }
             break;
@@ -1192,13 +1200,7 @@ slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
         seen[at] = true;
         if (from.isDraft()) {
             const auto &draft = from.draft();
-            for (auto run :
-                 {draft.normInputsOf(at), draft.withInputsOf(at)}) {
-                work.insert(work.end(), run.begin(), run.end());
-            }
-            for (const gc_node_ref_t in : draft.syncInputsOf(at)) {
-                work.push_back(in);
-            }
+            draft.forEachDependency(at, [&](gc_node_ref_t in) { work.push_back(in); });
         } else {
             const GCGraph &graph = graphOf(a, "graph.reaches");
             for (auto run :

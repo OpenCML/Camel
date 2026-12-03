@@ -38,7 +38,7 @@ gc_node_ref_t bridgeMacroRewriteControl(
     // node nothing orders and no order edge may sit on (design principles 4.6): the gate is what
     // keeps the place the value may not take.
     const bool wasOrdered =
-        !draft.orderInputsOf(replacedNodeId).empty() || !draft.orderUsersOf(replacedNodeId).empty();
+        draft.isOrdered(replacedNodeId);
     if (!wasStatement && !wasOrdered && draft.normUsersOf(replacedNodeId).empty() &&
         draft.withUsersOf(replacedNodeId).empty()) {
         return valueNodeId;

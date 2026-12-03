@@ -229,7 +229,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // it" (below): a law over data inputs
                     // is sound whatever the node is ordered after, and the writing that replaces it
                     // must not be moved across an effect, whichever kind of wait named that effect.
-                    for (gc_node_ref_t wait : draft_.syncInputsOf(node)) {
+                    for (gc_node_ref_t wait : draft_.waitInputsOf(node)) {
                         if (std::find(matchedWaits.begin(), matchedWaits.end(), wait) ==
                             matchedWaits.end()) {
                             matchedWaits.push_back(wait);
@@ -337,7 +337,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // nothing now, so the chain closed over its old terms below does not find it
                     // there as a second follower and give it a place of its own again (which kept
                     // it alive, and applied the rule to it a second time).
-                    if (draft_.alive(node) && !draft_.syncInputsOf(node).empty()) {
+                    if (draft_.alive(node) && draft_.hasWaits(node)) {
                         draft_.setSyncInputs(node, {});
                     }
                     draft_.replaceAllValueUses(node, made);

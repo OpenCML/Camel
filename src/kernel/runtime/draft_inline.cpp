@@ -297,7 +297,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         for (gc_node_ref_t in : sourceDraft.withInputsOf(curr)) {
             stack.push_back(in);
         }
-        for (gc_node_ref_t in : sourceDraft.syncInputsOf(curr)) {
+        for (gc_node_ref_t in : sourceDraft.waitInputsOf(curr)) {
             stack.push_back(in);
         }
     }
@@ -1842,7 +1842,7 @@ gc_node_ref_t spliceChainAnchor(
     // gate where one stands for the value.
     const DraftNodeHeader *valueHeader = draft.header(value);
     const bool holdsNoPlace            = draft.syncUsersOf(value).empty() &&
-                              (draft.syncInputsOf(value).empty() ||
+                              (!draft.hasWaits(value) ||
                                (valueHeader != nullptr && valueHeader->kind == GCNodeKind::Gate));
     if (value >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(value) && holdsNoPlace) {
         return value;
@@ -2235,7 +2235,7 @@ DraftInlineResult inlineCallableInDraft(
     // predecessors, not the raw control inputs: a splice waits on what is left after the frontier,
     // which is a different reading from the one the gate's bypass test takes.
     const bool callCarriesWait = !ctrlPreds.empty();
-    const bool callOnAChain    = !draft.syncInputsOf(funcNodeId).empty();
+    const bool callOnAChain    = draft.hasWaits(funcNodeId);
     // The body waits where the call waited: a wait of its own, or a place on a block's chain. The
     // chain is the one that outlives the control edge (docs/design/effects/edges.cn.md 5.3), so it
     // is asked as a fact of its own and not only as part of the predecessors read above.
@@ -2443,7 +2443,7 @@ DraftInlineResult inlineCallableInDraft(
          ++id) {
         calleeHasSyncChain = calleeHasSyncChain ||
                              (draft.alive(id) &&
-                              (!draft.syncInputsOf(id).empty() || !draft.syncUsersOf(id).empty()));
+                              (draft.hasWaits(id) || !draft.syncUsersOf(id).empty()));
     }
     if (!entryRoots.empty()) {
         result.ctrlEntry = entryRoots.front();
@@ -2451,7 +2451,7 @@ DraftInlineResult inlineCallableInDraft(
             for (gc_node_ref_t pred : waitPreds) {
                 if (calleeHasSyncChain && draft.alive(pred) && draft.alive(targetId) &&
                     isChainStatement(draft, targetId) && sameSyncBlock(draft, targetId, pred) &&
-                    draft.syncInputsOf(targetId).empty() &&
+                    !draft.hasWaits(targetId) &&
                     std::ranges::all_of(draft.syncUsersOf(pred), [&](gc_node_ref_t user) {
                         const DraftNodeHeader *userHeader = draft.header(user);
                         return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
@@ -2600,11 +2600,11 @@ DraftInlineResult inlineCallableInDraft(
     // (docs/design/effects/edges.cn.md 2, 5.6). A body that carries no chain of its own keeps the
     // value gate `spliceChainAnchor` builds: the gate is what the block's value reads and what the
     // chain runs through.
-    const bool callHasChainPlace = !draft.syncInputsOf(funcNodeId).empty() ||
+    const bool callHasChainPlace = draft.hasWaits(funcNodeId) ||
                                    !draft.syncUsersOf(funcNodeId).empty() ||
                                    !draft.orderInputsOf(funcNodeId).empty();
     const bool callHasSyncPlace =
-        !draft.syncInputsOf(funcNodeId).empty() || !draft.syncUsersOf(funcNodeId).empty();
+        draft.hasWaits(funcNodeId) || !draft.syncUsersOf(funcNodeId).empty();
     const auto inCallBlock = [&](gc_node_ref_t id) {
         return id >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(id) &&
                controlRegionOf(draft, id) == callBlockRegion;
@@ -2634,7 +2634,7 @@ DraftInlineResult inlineCallableInDraft(
                     break;
                 }
             }
-            if (draft.syncInputsOf(id).empty()) {
+            if (!draft.hasWaits(id)) {
                 chain.head = id;
                 ++chain.heads;
             }
@@ -2663,7 +2663,7 @@ DraftInlineResult inlineCallableInDraft(
         for (gc_node_ref_t head = static_cast<gc_node_ref_t>(slotsBefore);
              head < draft.nodeSlotCount();
              ++head) {
-            if (!isBodyStatement(head) || !draft.syncInputsOf(head).empty()) {
+            if (!isBodyStatement(head) || draft.hasWaits(head)) {
                 continue;
             }
             // The nearest statement this one reads: walking back over the value ports only, so the
@@ -2794,7 +2794,7 @@ DraftInlineResult inlineCallableInDraft(
         // the body's last statement, so that statement takes the place instead.
         gc_node_ref_t bodyTail = kInvalidNodeRef;
         bool valueInChain      = false;
-        for (gc_node_ref_t pred : draft.syncInputsOf(result.valueExit)) {
+        for (gc_node_ref_t pred : draft.waitInputsOf(result.valueExit)) {
             if (inBody(pred) && related(pred)) {
                 valueInChain = true;
                 break;
@@ -2898,7 +2898,7 @@ DraftInlineResult inlineCallableInDraft(
         std::vector<gc_node_ref_t> argumentPlace;
         for (gc_node_ref_t argument : draft.normInputsOf(funcNodeId)) {
             if (argument == funcNodeId || !draft.alive(argument) ||
-                draft.syncInputsOf(argument).empty() ||
+                !draft.hasWaits(argument) ||
                 controlRegionOf(draft, argument) != callBlockRegion) {
                 continue;
             }
@@ -2947,7 +2947,7 @@ DraftInlineResult inlineCallableInDraft(
                 draft.header(result.valueExit)->kind == GCNodeKind::Gate &&
                 draft.syncInputsOf(user).size() == 1 &&
                 draft.syncInputsOf(user).front() == funcNodeId &&
-                !draft.syncInputsOf(result.valueExit).empty() &&
+                draft.hasWaits(result.valueExit) &&
                 sameSyncBlock(draft, user, result.valueExit)) {
                 const std::vector<gc_node_ref_t> successors(
                     draft.syncUsersOf(user).begin(),

@@ -195,10 +195,7 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
         }
         // The walk follows what the value is computed from: the node's own inputs, and the waits
         // that order them, because a node on the way may read the written slot itself.
-        for (auto inputs :
-             {draft.normInputsOf(at),
-              draft.withInputsOf(at),
-              draft.syncInputsOf(at)}) {
+        for (const auto &inputs : std::views::single(draft.dependenciesOf(at))) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
     }
@@ -227,10 +224,7 @@ orderedSources(const camel::runtime::GraphTransaction &transaction, gc_node_ref_
         // A pure node on a chain (a statement after an effect) runs after what its chain
         // predecessor runs after as well: the control inputs of the chain as it was written, and
         // the sync predecessor of the chain of a `sync` block.
-        for (auto inputs :
-             {draft.normInputsOf(n),
-              draft.withInputsOf(n),
-              draft.syncInputsOf(n)}) {
+        for (const auto &inputs : std::views::single(draft.dependenciesOf(n))) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
     }
@@ -317,24 +311,10 @@ bool carriesObservedRunning(
     }
     // Only the wait is followed: a value edge orders nothing, which is why the chain of a `sync`
     // block is written through the sync edge (`docs/design/effects/edges.cn.md` 4.6).
-    std::vector<gc_node_ref_t> work(draft.syncInputsOf(id).begin(), draft.syncInputsOf(id).end());
-    std::vector<bool> seen(draft.nodeSlotCount(), false);
-    while (!work.empty() && maxWork > 0) {
-        const gc_node_ref_t n = work.back();
-        work.pop_back();
-        if (n >= seen.size() || seen[n] || draft.header(n) == nullptr) {
-            continue;
-        }
-        seen[n] = true;
-        --maxWork;
-        if (isObservedRun(transaction, n)) {
-            return true;
-        }
-        for (gc_node_ref_t pred : draft.syncInputsOf(n)) {
-            work.push_back(pred);
-        }
-    }
-    return false;
+    return draft.anyWaitAncestor(
+        id,
+        [&](gc_node_ref_t n) { return isObservedRun(transaction, n); },
+        maxWork);
 }
 
 /// The nodes `removed` reads whose last read removing it takes: the nodes that carry ordering
@@ -378,7 +358,7 @@ std::vector<gc_node_ref_t> lastReadsGoingOut(
 
 bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft = transaction.graph();
-    return !draft.syncInputsOf(id).empty() || !draft.syncUsersOf(id).empty();
+    return draft.isInChain(id);
 }
 gc_node_ref_t keepThroughValue(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed, gc_node_ref_t value,
@@ -462,12 +442,7 @@ void replaceNode(
     // Users keep running after what `id` ran after: its control predecessors, the statement it was
     // written after in its `sync` block, and the ordered nodes its value came from (a use of a
     // value implies its producer's ordering; a constant replacing it does not carry that).
-    auto preds = copy(draft.syncInputsOf(id));
-    for (gc_node_ref_t source : draft.syncInputsOf(id)) {
-        if (std::ranges::find(preds, source) == preds.end()) {
-            preds.push_back(source);
-        }
-    }
+    auto preds = draft.waitsToInheritFrom(id);
     for (gc_node_ref_t source : orderedSources(transaction, id)) {
         if (std::ranges::find(preds, source) == preds.end()) {
             preds.push_back(source);
@@ -490,7 +465,7 @@ void replaceNode(
     const auto syncUsers = copy(draft.syncUsersOf(id));
     // The waits the removed node carried through a chain, which its consumers keep in that kind
     // (`handOverSyncWait`).
-    const auto chainWait = copy(draft.syncInputsOf(id));
+    const auto chainWait = draft.waitsToInheritFrom(id);
     // The wait the removed node carried for its successor, when the chain does not hand one on.
     // A branch is not one of them: what waits on a BRCH is in one of its arms, and the successor
     // standing where the removed node stood keeps its own arm (src/runtime/branch_arms.cpp). The
@@ -512,10 +487,8 @@ void replaceNode(
             inheritedWait.push_back(pred);
         }
     };
-    for (auto waits : {draft.syncInputsOf(id)}) {
-        for (gc_node_ref_t pred : waits) {
-            addInheritedWait(pred);
-        }
+    for (gc_node_ref_t pred : draft.waitsToInheritFrom(id)) {
+        addInheritedWait(pred);
     }
     for (gc_node_ref_t pred : orderedSources(transaction, id)) {
         addInheritedWait(pred);
@@ -599,9 +572,7 @@ void replaceNode(
         // are written, and they run in that order.
         std::sort(lastRead.begin(), lastRead.end());
         lastRead.erase(std::unique(lastRead.begin(), lastRead.end()), lastRead.end());
-        const std::vector<gc_node_ref_t> chainPreds(
-            draft.syncInputsOf(id).begin(),
-            draft.syncInputsOf(id).end());
+        const std::vector<gc_node_ref_t> chainPreds = draft.waitsToInheritFrom(id);
         const auto chainTo = [&](gc_node_ref_t user, gc_node_ref_t pred) {
             draft.setSyncInputs(user, {});
             return draft.appendChainStatement(user, pred);
@@ -624,7 +595,7 @@ void replaceNode(
             // was written after is what the first of them is written after: the place was handed to
             // the last one above.
             if (lastRead.size() > 1 && draft.alive(lastRead.front()) &&
-                draft.syncInputsOf(lastRead.front()).empty()) {
+                !draft.hasWaits(lastRead.front())) {
                 for (gc_node_ref_t pred : chainPreds) {
                     if (pred != lastRead.front() && draft.alive(pred)) {
                         chainTo(lastRead.front(), pred);
