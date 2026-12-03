@@ -851,7 +851,10 @@ function formatBatch(baseSha) {
         .map((line) => line.trim())
         .filter(Boolean)
     if (changed.length === 0) return []
-    const listFile = path.resolve(seat, `.git/merge-format-${process.pid}-paths`)
+    // The list lives beside the checkout's own git directory, which in a linked worktree is not
+    // `<seat>/.git` (that is a file pointing elsewhere): asking git where the directory is keeps the
+    // formatter working wherever the batch runs.
+    const listFile = path.resolve(git(['rev-parse', '--absolute-git-dir']).out.trim(), `merge-format-${process.pid}-paths`)
     process.stdout.write(`merge-batch: format (${changed.length} path(s) this batch changed)\n`)
     const started = Date.now()
     try {
