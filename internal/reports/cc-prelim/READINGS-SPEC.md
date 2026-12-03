@@ -396,6 +396,6 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Note:** prelim on a shared workstation; the official run is in the freeze window.
 
 ### RQ3-L9 N1 chain against the C++ engine
-- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
-- **Files:** to be confirmed: the commit-counts chain readings (`commit-counts/`)
-- **Note:** the source of the 1.0e-6 has to be named in the file before it is cited.
+- **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
+- **Files:** to come from the C2 cell of RQ2-1 on a clean tip (the Tiles side measures it); the earlier figure, 1.01e-06 in archive `prelim-2026-12-03/train-chain/NOTES.md` item 4, came from a dirty build of a checkout readings are not taken from, so it is not cited.
+- **Note:** the agreement is read from the same run as the C2 cell.

@@ -286,6 +286,6 @@
   "RQ3-L9": {
     "status": "pending",
     "files": [],
-    "note": "the file that holds the 1.0e-6 agreement has to be named"
+    "note": "source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip"
   }
 }

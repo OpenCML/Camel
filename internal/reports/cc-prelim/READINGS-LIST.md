@@ -373,8 +373,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L9 N1 chain against the C++ engine
 
-- **Status:** pending — the file that holds the 1.0e-6 agreement has to be named
-- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
+- **Status:** pending — source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip
+- **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
 
