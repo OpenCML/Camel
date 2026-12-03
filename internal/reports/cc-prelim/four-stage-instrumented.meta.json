@@ -25,7 +25,7 @@
   "binary_basis": "computed from the binary the binary field above names (tip-b0d4ceb884, build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release, mtime 2026-12-03 00:11:43); that file is still on disk, so the digest was taken from it rather than from a record.",
   "what_is_measured": "a time::timed span around each of the four sections of benchmarks/rq2/four_stage.cml -- read, scalar, train, eval -- one section per process (CAMEL_RQ2_STAGE selects it), on two configurations (C0 std::fvm, C1 std::jit), three runs per cell, median reported. The interval is the section's own work, not the process wall clock.",
   "files": [
-    "four-stage-instrumented.csv (10 data rows: 2 configurations x 4 sections, plus the C2 eval row and the C3 agreement row)",
+    "four-stage-instrumented.csv (10 data rows: 2 configurations x 4 sections, plus the C2 eval row and the C3 row that records agreement with no time)",
     "four-stage-raw.csv (the raw 24 rows: config, pass, section, rep, ns, exit; kept in the reading's run directory, not in this tree)"
   ],
   "note": "tree_sha and binary_sha256 are added after the fact: this meta recorded the tree in prose and the binary by path, which is what left the reading list unable to show a tree. No number changed.",
