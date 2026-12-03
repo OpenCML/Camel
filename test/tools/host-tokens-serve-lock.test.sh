@@ -140,6 +140,20 @@ else
     check fail 'the lock is released when the serve ends' "lock still at $h4/tokens/serve.lock"
 fi
 
+# 6. `install` on a host that is not the build host is refused before anything is written, and the
+# refusal names both hosts. The expected host comes from CAMEL_INSTALL_HOST here; with a temporary
+# CAMEL_HOST_HOME the check is skipped, so this reading leaves it unset on purpose.
+rc=0
+refuse=$(env -u CAMEL_HOST_HOME CAMEL_INSTALL_HOST=not-this-host bash "$tool" install 2>&1) || rc=$?
+if [ "$rc" -eq 4 ] && printf '%s\n' "$refuse" | grep -q 'refusing to install' \
+    && printf '%s\n' "$refuse" | grep -q 'not-this-host' \
+    && printf '%s\n' "$refuse" | grep -q "$(hostname)"; then
+    check ok 'install on a host other than the expected one is refused, naming both hosts'
+else
+    check fail 'install on a host other than the expected one is refused, naming both hosts' "exit=$rc; $refuse"
+fi
+
+
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
 if [ "$failed" -ne 0 ]; then exit 1; fi
 exit 0

@@ -234,6 +234,52 @@ serve_lock_fields() {
 
 serve_lock_pid() { cat "$SERVE_LOCK/pid" 2>/dev/null; }
 
+# The host `install` may run on: the build host named by `sshHost` in the tree's
+# internal/tools/camel-gate.local.json. `install` refuses anywhere else. It has been run on the wrong
+# machine once -- a workstation WSL, where nproc is 28 rather than the build host's 32 -- and a pool
+# of 30 on the wrong machine is a change nobody asked for.
+install_host_expected() {
+    if [ -n "${CAMEL_INSTALL_HOST:-}" ]; then printf '%s\n' "$CAMEL_INSTALL_HOST"; return 0; fi
+    local cfg="${PWD}/internal/tools/camel-gate.local.json"
+    [ -r "$cfg" ] || return 1
+    sed -n 's/.*"sshHost"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$cfg" | head -1
+}
+
+# A temporary `CAMEL_HOST_HOME` is how the tests run a real install without touching the host's own
+# lock and pool; the check is skipped there and only there.
+install_host_ok() {
+    local here expected
+    here=$(hostname 2>/dev/null || echo '')
+    [ -n "$here" ] || { echo "host-tokens: refusing to install: hostname cannot be read" >&2; return 1; }
+    [ -n "${CAMEL_HOST_HOME:-}" ] && return 0
+    expected=$(install_host_expected) || expected=''
+    if [ -z "$expected" ]; then
+        echo "host-tokens: refusing to install: this host is '${here}', and no expected host is known" >&2
+        echo "host-tokens: set CAMEL_INSTALL_HOST, or run install from a tree whose internal/tools/camel-gate.local.json names sshHost" >&2
+        return 1
+    fi
+    [ "$here" = "$expected" ] && return 0
+    echo "host-tokens: refusing to install: this host is '${here}', and install only runs on the build host '${expected}'" >&2
+    echo "host-tokens: install reaches the build host through internal/tools/camel-remote.ps1; a workstation's own pool is not the build host's" >&2
+    return 1
+}
+
+# Is this token file locked by somebody? `flock -n` is the truth, and on a kernel whose /proc/locks
+# does not list a flock taken on an inherited descriptor (WSL2) it is the only reading that says a
+# token is held. The descriptor is closed at once: this is a probe, not a hold.
+PROBE_USED=''
+probe_held() {
+    local file="$1" fd=39
+    eval "exec $fd>\"$file\"" 2>/dev/null || return 1
+    if flock -n "$fd" 2>/dev/null; then
+        eval "exec $fd>&-"
+        return 1
+    fi
+    eval "exec $fd>&-"
+    PROBE_USED=1
+    return 0
+}
+
 # A "serve" that is running but that no lock describes: reported and refused, never killed -- this
 # script cannot know what it is or whose it is. Only the refusal reads process names; killing never.
 serve_strays() {
@@ -518,6 +564,12 @@ read_holder_mode() {
     if [ -r /proc/locks ]; then echo /proc/locks; else echo fuser; fi
 }
 
+# The reading the last count used: the kernel's table, or -- when the table had no entry for a token
+# the lock itself says is held -- the probe. Named rather than passed off as the table.
+reading_mode() {
+    if [ "${PROBE_USED:-}" = 1 ]; then echo flock-probe; else read_holder_mode; fi
+}
+
 # `holders_of INDEX TABLE`: TABLE is one copy of /proc/locks, taken by the caller in one builtin read
 # for the whole listing. Reading the file costs as much as the kernel takes to regenerate the table,
 # and a `read` loop straight on it regenerates it for every line, so on a host with a few hundred
@@ -531,10 +583,18 @@ holders_of() {
         [ -n "$ino" ] || return 0
         # `N: FLOCK ADVISORY WRITE <pid> <major>:<minor>:<inode> <start> <end>`: the pid is the field
         # before the one that ends in this inode. A blocked waiter is a `->` entry and is skipped.
+        local found=''
         while read -r _ type _ _ lpid where _ _; do
             [ "$type" = 'FLOCK' ] || continue
-            [ "${where##*:}" = "$ino" ] && echo "$lpid"
+            [ "${where##*:}" = "$ino" ] && found="$found $lpid"
         done <<< "$locks"
+        if [ -n "$found" ]; then
+            for one in $found; do echo "$one"; done
+            return 0
+        fi
+        # Nobody in the kernel's table: either the file is free, or this kernel does not list this
+        # kind of lock. Ask the lock itself; a holder found this way has a PID nobody knows.
+        if probe_held "$file"; then echo unknown; fi
     else
         fuser "$file" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' | sort -u || true
     fi
@@ -879,6 +939,21 @@ show() {
     free=0
     free_open=0
     held=0
+    PROBE_USED=''
+    # A kernel whose /proc/locks lists no flock at all cannot be the reading the count below uses: it would
+    # call every held token free (WSL2 does not list a flock taken on an inherited descriptor). When the
+    # holder records say something is held and the table says nothing, the count comes from the probe and
+    # the pool line says `reading=flock-probe` rather than passing the table off as having answered.
+    if [ -r /proc/locks ] && ! grep -q ' FLOCK ' /proc/locks 2>/dev/null; then
+        for one in "$TOKEN_DIR"/token-*.holder; do
+            [ -e "$one" ] || continue
+            PROBE_USED=1
+            break
+        done
+    fi
+    # Which machine this is, before the pool: the build host has 32 cores and the workstation's WSL 28,
+    # and a pool of 30 means different things on the two. Read here so a pasted `show` carries it.
+    echo "host=$(hostname 2>/dev/null || echo unknown) nproc=$(nproc 2>/dev/null || echo unknown)"
     # The serve this host is running, read from the lock: the pool line carries its version, so the
     # line changes when `install` replaces it, and the line below names the PID and when it started.
     # `none` on both when there is no lock -- which is also the reading that says the singleton is not
@@ -893,14 +968,14 @@ show() {
     if [ -n "$serve_pid" ] && [ -n "$serve_version" ]; then
         # A lock whose PID is gone is not a serve: say so rather than print a version for nothing.
         if [ -d "/proc/$serve_pid" ]; then
-            echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=$serve_version reading=$(read_holder_mode)"
+            echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=$serve_version reading=$(reading_mode)"
             echo "serve: pid $serve_pid version $serve_version started ${serve_started:-?} cwd ${serve_cwd:-?} (lock $SERVE_LOCK)"
         else
-            echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(read_holder_mode)"
+            echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(reading_mode)"
             echo "serve: none running; the lock at $SERVE_LOCK names pid $serve_pid version $serve_version, which is gone (a stale lock the next start takes over)"
         fi
     else
-        echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(read_holder_mode)"
+        echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(reading_mode)"
         echo "serve: none (no lock at $SERVE_LOCK; a serve that starts here takes it)"
     fi
     count_funnel_held
@@ -922,6 +997,9 @@ show() {
             [ -r "$rp" ] && read -r rec < "$rp"
             for p in $pids; do
                 etime=$(ps -o etime= -p "$p" 2>/dev/null | tr -d ' ')
+                # A holder found only by the lock probe has no PID to show; the row says so, and the
+                # pool line's `reading=` names the probe rather than the table that had nothing to say.
+                [ "$p" = unknown ] && PROBE_USED=1
                 echo "  token $(printf '%02d' "$i") held by pid $p (${etime:-?}) ${rec}"
             done
         fi
@@ -1536,11 +1614,16 @@ start_serve() {
     mkdir -p "$(dirname "$fifo")" || return 1
     rm -f "$fifo"
     mkfifo "$fifo" 2>/dev/null || return 1
-    ( exec bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
+    # Detached: the install that starts a serve is a command somebody ran, and when that command
+    # returns its session is torn down. A serve that lives in it dies with it -- measured tonight: the
+    # serve `install` reported was gone before the next prompt.
+    local launcher=''
+    command -v setsid >/dev/null 2>&1 && launcher='setsid'
+    ( exec $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
     pid=$!
     # Its stdio goes to /dev/null: a caller capturing this function's output waits for every writer of
     # the pipe, and a holder that inherits stdout never closes it.
-    ( exec sleep 100000000 >"$fifo" ) >/dev/null 2>&1 &
+    ( exec $launcher sleep 100000000 >"$fifo" ) >/dev/null 2>&1 &
     holder=$!
     # The holder is the pipe: it dies with this script, and the serve with it (silence timeout), which
     # is why its PID is written beside the serve's rather than left for someone to find.
@@ -1549,6 +1632,7 @@ start_serve() {
 }
 
 install_tokens() {
+    install_host_ok || exit 4
     local target="${1:-$(installed_path)}"
     mkdir -p "$(dirname "$target")" || die "the install directory of $target cannot be made"
     local pid version started cwd new
