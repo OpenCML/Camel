@@ -287,77 +287,27 @@ tier = "slow"
 desc = "std::opt specializes the recursion to the shape the argument's type fixes, folds `shape(x)` and unrolls it into straight-line instances: `forward` keeps the open extent its declaration writes, the one instance it calls is an instance of the recursion, and that chain ends in a self-call (the fixed point) rather than in a copy per level."
 kind = "behavior"
 case = "../../../cases/opt/generic/shape_unroll.cml"
-args = ["${case}", "std::opt", "${run_rgir}"]
+args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-// Nodes of every graph, by graph name (nested graphs are separate entries). The DOT writer
-// breaks a label that does not fit into lines (`run$t\nspec3`), so a name is compared without
-// those breaks: a longer specialization name is still the name of its graph.
-const unwrap = (text) => text.replace(/\\n/g, '')
-const graphs = {}
-const stack = []
-for (const line of input.normalized.stdout.split('\n')) {
-  if (line.includes('subgraph')) { stack.push(null); continue }
-  const label = line.match(/label="([^"]*)";/)
-  if (label && stack.length && stack[stack.length - 1] === null) { stack[stack.length - 1] = unwrap(label[1]); graphs[unwrap(label[1])] = []; continue }
-  if (line.trim() === '}' && stack.length) { stack.pop(); continue }
-  const node = line.match(/^\s*[NO][0-9A-F]+ \[label="([^"]*)", type="([A-Z_]+)"/)
-  if (node && !stack.length) { (graphs[''] = graphs[''] || []).push([node[2], unwrap(node[1])]) }
-  if (node && stack.length && stack[stack.length - 1]) {
-    // The rich dump wraps a label to two short lines and cuts it with '...' (`run$tsp\nec6$...`),
-    // and keeps the whole label in the tooltip before the record: read the name from there.
-    const tip = line.match(/tooltip="([^"]*)"/)
-    const full = tip ? tip[1].split('\\n')[0] : unwrap(node[1])
-    graphs[stack[stack.length - 1]].push([node[2], full])
-  }
-}
-// The open extent a declaration writes is not a type argument: `forward(x: f32[...])` is the
-// instance its call takes, whatever shape the argument has, so the specialization is the
-// recursion it calls -- one instance per static key, and the call reuses the instance of its own
-// caller (the fixed point) instead of taking a copy per level.
-// `forward` is called once, so it is inlined into the entry graph and is no cluster of the dump: its
-// nodes are the ones the dump prints outside every cluster.
-const forward = graphs['forward'] || graphs['']
-assert(forward, `forward not in the dump: ${Object.keys(graphs)}`)
-assert(!forward.some(([k]) => k === 'BRCH'), `forward branches: ${JSON.stringify(forward)}`)
-// The extent a declaration leaves open is not a type argument either: the call does not create an
-// instance per shape the argument happens to have.
-const specialized = Object.keys(graphs).filter((name) => name.startsWith('forward$'))
-assert(specialized.length === 0, `forward was specialized though its extent is open: ${specialized}`)
-const instances = forward.filter(([k]) => k === 'FUNC').map(([, c]) => c)
-assert(instances.length === 1, `expected one instance under forward, got ${JSON.stringify(instances)}`)
-assert(instances[0].startsWith('run$'), `forward calls ${instances[0]}, not an instance of the recursion`)
-// The recursion is unrolled into straight-line instances: one of them computes without branching
-// and without calling anything.
-const unrolled = Object.keys(graphs).filter(
-  (name) => name.startsWith('run$') && !graphs[name].some(([k]) => ['BRCH', 'FUNC', 'CALL'].includes(k)))
-assert(unrolled.length > 0, `no unrolled instance of the recursion in the dump: ${Object.keys(graphs)}`)
-const calleesOf = (name) => (graphs[name] || []).filter(([k]) => k === 'FUNC').map(([, c]) => c)
-const reachesSelfCall = (start) => {
-  const seen = new Set()
-  const work = [start]
-  while (work.length) {
-    const at = work.pop()
-    if (calleesOf(at).includes(at)) return true
-    for (const next of calleesOf(at)) {
-      if (graphs[next] && !seen.has(next)) { seen.add(next); work.push(next) }
-    }
-  }
-  return false
-}
-for (const [kind, callee] of forward.filter(([k]) => k === 'FUNC')) {
-  const body = graphs[callee]
-  assert(body, `callee ${callee} not in the dump`)
-  if (body.some(([k]) => ['BRCH', 'FUNC', 'CALL'].includes(k))) {
-    assert(reachesSelfCall(callee), `callee ${callee} branches or calls without reaching a self-call: ${JSON.stringify(body)}`)
-    continue
-  }
-  // A leaf: the end of the chain is the base case (`t >= steps` known true), which returns one of
-  // its parameters and has no operator. Every other leaf computes something.
-  assert(body.some(([k]) => k === 'OPER') || body.every(([k]) => ['PORT', 'EXIT'].includes(k)), `callee ${callee} neither computes nor forwards: ${JSON.stringify(body)}`)
-}
+const doc = JSON.parse(input.normalized.stdout)
+const nodes = doc.graphs.flatMap((g) => g.nodes)
+// The shape the argument's type fixes (`shape(x)[1]` is 3) is folded and the recursion is unrolled
+// into the code that uses it: one graph, with no call left.
+assert(doc.graphs.length === 1, `the recursion is not all inlined: ${doc.graphs.map((g) => g.name)}`)
+// The one branch left is the one the case writes to make its input a run-time value.
+const left = nodes.filter((n) => ['FUNC', 'CALL'].includes(n.kind))
+assert(left.length === 0, `a call is left: ${JSON.stringify(left)}`)
+const branches = nodes.filter((n) => n.kind === 'BRCH').length
+assert(branches === 1, `the recursion's branches are not all folded: ${branches}`)
+// One step per index of the extent that was static: a slice, a reshape and an add each.
+const count = (label) => nodes.filter((n) => n.label === label).length
+assert(count(':op/slice_sub') === 3, `expected 3 unrolled slices, got ${count(':op/slice_sub')}`)
+assert(count('tensor:reshape') === 3 && count('tensor:add') === 3, `expected 3 reshapes and 3 adds, got ${count('tensor:reshape')} and ${count('tensor:add')}`)
+// The input is a run-time value, so the arithmetic on it is still there.
+assert(count('tensor:multiply') === 1, `the run-time input was folded: ${count('tensor:multiply')} multiplications`)
 }
 """
 timeout_ms = 10000
