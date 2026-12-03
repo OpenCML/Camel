@@ -10,6 +10,7 @@
 // "could not read the tree" and "the tree has nothing" are different facts.
 
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
@@ -359,6 +360,42 @@ async function buildHostOf(host, probe) {
     return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs) }
 }
 
+/// The token pool as the host's installed `host-tokens.sh` reports it: how many tickets a waiting run
+/// could be given right now, and how long the oldest one has waited. One of the free tokens is kept
+/// for the merge seat, so "open" is free minus that one -- the same arithmetic the tool's own alarm
+/// uses; counting every free token told the coordinator the pool was refusing work
+/// when the only unused token was the seat's.
+async function tokenPoolOf(host) {
+    const out = await run(
+        'ssh',
+        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'bash ~/camel-work/bin/host-tokens.sh show 2>/dev/null | tail -n 60'],
+        { timeout: 20_000 },
+    )
+    const free = /\bfree=(\d+)/.exec(out)
+    if (!free) return { unreadable: 'the pool printed no free count' }
+    const waits = [...out.matchAll(/waited=(\d+)s/g)].map((one) => Number(one[1]))
+    return {
+        open: Math.max(0, Number(free[1]) - 1),
+        free: Number(free[1]),
+        oldestWaitSeconds: waits.length ? Math.max(...waits) : 0,
+    }
+}
+
+/// Whether the tip's `host-tokens.sh` is the one the host installs. A tree whose copy differs from the
+/// installed one is what made the pool report every token free while every build waited:
+/// the digests are the criterion, and installing from the tip is what reconciles them.
+async function toolVersionOf(host, git, repo) {
+    const installed = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'sha256sum ~/camel-work/bin/host-tokens.sh 2>/dev/null'], { timeout: 20_000 })
+    const match = /^([0-9a-f]{64})/m.exec(installed)
+    if (!match) return { unreadable: 'the host printed no digest for the installed host-tokens.sh' }
+    const blob = (await git(['rev-parse', 'origin/integration:internal/tools/host-tokens.sh'])).trim()
+    // Bytes, not a decoded string: hashing a re-encoded string would agree with the host for the wrong
+    // reason (or disagree for one).
+    const bytes = await run('git', ['-C', repo, 'cat-file', 'blob', blob], { encoding: 'buffer' })
+    const tree = createHash('sha256').update(bytes).digest('hex')
+    return { file: 'internal/tools/host-tokens.sh', installed: match[1], tree }
+}
+
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
 /// every other number is read from the references it refreshes.
 export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', itemsModule = null, refsRefreshed = null }) {
@@ -438,5 +475,10 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         items: itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true },
         panel: await attempt(() => buildPanelOf(repo, stateDir)),
         host: buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true },
+        // The pool and the tool digest: two readings whose mismatch made the pool look idle
+        // while every build waited. Both come from the host and neither decides anything -- the
+        // plugin only tells the coordinator what it sees.
+        tokenPool: buildHost ? await attempt(() => tokenPoolOf(buildHost)) : { unconfigured: true },
+        toolVersion: buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true },
     }
 }

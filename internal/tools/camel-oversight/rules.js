@@ -612,6 +612,40 @@ export const RULES = [
             }
         },
     },
+{
+        // Two things the coordinator cannot see for itself: the token pool on the build host, and whether
+        // a lane's tool copy matches the installed one. Both are the criterion the tools' own self-check
+        // uses; the plugin only reports them -- it does not decide what a run does.
+        // A pool that reported every token free while every build on the host was queued went
+        // unnoticed for half an hour, and the cause was trees carrying several versions of
+        // `host-tokens.sh` against one installed copy.
+        id: 'token-pool-idle',
+        level: 'wake',
+        hold: 0,
+        cooldown: 120,
+        check: ({ m }) => {
+            const p = readable(m.tokenPool) && m.tokenPool
+            if (!p || !(p.open > 0) || !(p.oldestWaitSeconds > 30)) return null
+            return {
+                key: 'idle',
+                text: `令牌池有空票而票据在等：可发的空位 ${p.open} 个、最老一张已等 ${Math.round(p.oldestWaitSeconds)} s（${p.pool || '池'}）。多半是"树里副本与已装版本不同"（\`D-1202-579\`）：让合并位按尖 \`camel-run.sh install\` 一次，或让车道合到同一尖。`,
+            }
+        },
+    },
+    {
+        id: 'tool-version-skew',
+        level: 'wake',
+        hold: 0,
+        cooldown: 300,
+        check: ({ m }) => {
+            const v = readable(m.toolVersion) && m.toolVersion
+            if (!v || !v.tree || !v.installed || v.tree === v.installed) return null
+            return {
+                key: String(v.tree).slice(0, 12),
+                text: `树里的 ${v.file || 'host-tokens.sh'} 与已装版本不同：树 ${String(v.tree).slice(0, 12)}、已装 ${String(v.installed).slice(0, 12)}（\`D-1202-579\`）。run 会照样用已装那份并打一行说明；让合并位按尖 install，或让车道合到安装那一尖。`,
+            }
+        },
+    },
 ]
 
 export const DEFAULT_LIMITS = {
