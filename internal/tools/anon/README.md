@@ -52,7 +52,7 @@ still `orglerc.cpp`, and CMake said so.
 The machine: the user name, the author, the checkout paths, the tailnet host, the
 repository and package URLs, the container, the branch word, the archive directory.
 Absolute paths are rewritten for **every** drive letter and every directory -- the rule
-that only knew `[a-z]:\` left `the temporary directory` and `G:\` in the tree -- and conversation links
+that only knew `[a-z]:\` left the temporary directory and the toolkit drive in the tree -- and conversation links
 join repository links on the list, because the session is the author's too. The
 project's own item numbers become one placeholder.
 
