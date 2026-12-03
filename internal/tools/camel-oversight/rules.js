@@ -344,11 +344,14 @@ export const RULES = [
                     text: `晋级新红读不出来（${read.unreadable}）：要么补读数，要么查清为什么 integration 上没有两张可比的晋级表。`,
                 }
             }
+            // Which line was read and which table answered: the numbers above are only as good as the
+            // table they came from, and a reader that fetched nothing would look the same.
+            const from = read.read ? `（读 ${(read.tables || [])[0] || 'the red table'} @ ${read.read}）` : ''
             if (!read.reds || read.reds.length === 0) return null
             if (read.sinceMinutes === null) {
                 return {
                     key: `p${read.promotion}`,
-                    text: `晋级 ${read.promotion} 新增红 ${read.reds.length} 条，但那张表落进 integration 的时刻读不出来：查一下它是什么时候落的。`,
+                    text: `晋级 ${read.promotion} 新增红 ${read.reds.length} 条${from}，但那张表落进 integration 的时刻读不出来：查一下它是什么时候落的。`,
                 }
             }
             if (read.sinceMinutes <= limits.unfixedRedMinutes) return null
