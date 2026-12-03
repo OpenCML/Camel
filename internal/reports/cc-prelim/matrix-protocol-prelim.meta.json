@@ -93,5 +93,6 @@
     "affinity_mismatch": "the mask names 20 cores (8 P with hyper-threading + 12 E), the runtime was not told 28: slow and fast cores are mixed and parked-core wake latency is the candidate explanation for the remaining prl spread; it is recorded as machine characteristic, not smoothed away",
     "pending_fix": "a thread-count fix was in flight on another lane at reading time; this table was taken before it landed, so the thread count does not match the mask (28 requested, 20 in the mask)"
   },
-  "gemm": "D1/D2/D3 run on the language built-in GEMM; OpenBLAS is not merged into this build, so the D rows compare the matrix work of the built-in kernel, not of a tuned BLAS"
+  "gemm": "D1/D2/D3 run on the language built-in GEMM; OpenBLAS is not merged into this build, so the D rows compare the matrix work of the built-in kernel, not of a tuned BLAS",
+  "load_sensitivity": "a1 jit n=33 (the row whose matrix median is 13.3 ms at load ~15%) was re-read at load 74%: exec_ms 14.0, 13.9, 15.3 ms. The scheduling pass therefore moves by about 4-15% with host load, while the same cells wall clock moved by 3x-12x; exec_ms is the reading and the wall is not."
 }
