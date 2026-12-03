@@ -21,7 +21,7 @@
  *   - the graph's function type without its parameter names (mangled, which drops them), its port
  *     counts and its return kind;
  *   - then the exit node, and from it, depth first, ports in order (`normInputsOf`, then
- *     `withInputsOf`, then `ctrlInputsOf`), each node by its kind, flags, result type and numeric
+ *     `withInputsOf`), each node by its kind, flags, result type and numeric
  *     permissions -- so the parameters of the body are reached in the order the body first uses
  *     them, which is the order they appear in the sequence;
  *   - an operator by its URI and traits, a constant by its bits, a call by the canonical form of

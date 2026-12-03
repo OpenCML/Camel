@@ -25,6 +25,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.opt"
+desc = "`std::opt` leaves this graph with the print ordered into the exit by the SYNC edge alone, the control edge having been retired."
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","std::macro","std::opt","std::jgir", "std::nop"]
 verify_script = '''
@@ -34,9 +35,15 @@ verify_script = '''
  for (const name of ['main', '__root__']) assert(doc.graphs.find(g => g.name === name).normalPorts.length === 1, 'open input lost')
  assert(main.nodes.some(n => n.label === ':op/mul_d') && main.nodes.some(n => n.label === ':op/add_d'), 'runtime gradient folded')
  assert(!main.nodes.some(n => ['CALL', 'FUNC', 'FILL', 'ACCS'].includes(n.kind)), 'abstraction remained')
- const ctrl = main.edges.filter(e => e.kind === 'control')
- assert(ctrl.length === 1 && ctrl[0].target === main.exit, 'unnecessary controls')
- assert(main.nodes.find(n => n.id === ctrl[0].source).label === ':io/println', 'print ordering lost')
+ // The order the print carries into the exit is the SYNC edge alone: the control edge was retired
+ // (`87efca5bc7` "Goldens: the control edge is gone from the recorded graph dumps",
+ // `6399694cd2` "Loops: effects stay ordered and gates keep their waits after the control edge's
+ // retirement"). Exactly one SYNC edge reaches the exit, it comes from the print, and a control
+ // edge beside it would be the two-edge shape coming back.
+ const ordered = main.edges.filter(e => e.kind === 'sync' && e.target === main.exit)
+ assert(ordered.length === 1, `${ordered.length} edges order the exit, expected one`)
+ assert(main.nodes.find(n => n.id === ordered[0].source).label === ':io/println', 'print ordering lost')
+ assert(main.edges.filter(e => e.kind === 'control').length === 0, 'the control edge is back')
 }
 '''
 

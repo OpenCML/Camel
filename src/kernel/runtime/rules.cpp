@@ -102,8 +102,7 @@ class SideReader {
             // the rule layer may not step over: the block's chain is that order, whether it is named
             // by a control edge or by the sync edge it is moving to
             // (docs/design/effects/edges.cn.md 1, 4.6).
-            return arguments.with.empty() && graph_.ctrlInputsOf(ref).empty() &&
-                   graph_.syncPredsOf(ref).empty();
+            return arguments.with.empty() && graph_.syncInputsOf(ref).empty();
         }
         default:
             return false;
@@ -139,8 +138,7 @@ class SideReader {
             // The arguments in kernel order: an operator that takes its with-arguments after the
             // ordinary ones (`softmax<axis>(x)`) is the pattern `softmax(x, axis)`.
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
-            if (!arguments.with.empty() || !graph_.ctrlInputsOf(ref).empty() ||
-                !graph_.syncPredsOf(ref).empty()) {
+            if (!arguments.with.empty() || !graph_.syncInputsOf(ref).empty()) {
                 fail("has an operator with a context argument or an order dependency");
             }
             const auto *body = graph_.nodeBodyAs<GCOperBody>(ref);

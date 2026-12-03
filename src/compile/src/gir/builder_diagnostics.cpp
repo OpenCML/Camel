@@ -182,8 +182,7 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
             if (isEffectNode(graph, draft.ref(id))) {
                 return true;
             }
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5).
@@ -476,7 +475,6 @@ void Builder::layRegionWriteEdges() {
                         for (std::span<const runtime::gc_node_ref_t> inputs :
                              {draft.normInputsOf(at),
                               draft.withInputsOf(at),
-                              draft.ctrlInputsOf(at),
                               draft.syncInputsOf(at)}) {
                             for (runtime::gc_node_ref_t input : inputs) {
                                 if (seen.insert(input).second) {
@@ -778,20 +776,21 @@ void Builder::layRegionWriteEdges() {
                 // The value first, then the writes. A write the value already reaches is upstream
                 // of the exit, so it runs whenever the exit does: adding it back would only draw a
                 // second edge to what is already behind the value.
-                std::vector<runtime::gc_node_ref_t> norm;
-                norm.push_back(given);
+                std::vector<runtime::gc_node_ref_t> carried;
                 for (runtime::gc_node_ref_t write : writes) {
-                    if (!draft.alive(write) || std::ranges::find(norm, write) != norm.end()) {
+                    if (!draft.alive(write) || write == given ||
+                        std::ranges::find(carried, write) != carried.end()) {
                         continue;
                     }
                     if (reachesBack(given, write)) {
                         continue;
                     }
-                    norm.push_back(write);
+                    carried.push_back(write);
                 }
-                if (norm.size() < 2) {
+                if (carried.empty()) {
                     return runtime::kInvalidNodeRef; // nothing for the GATE to carry
                 }
+                const runtime::gc_node_ref_t valueInput = given;
                 if (region == 0) {
                     // The body has no region result (`setRegionResult` takes only ids above 0): its
                     // exit is the graph's own field, and every field naming the value the body
@@ -802,7 +801,10 @@ void Builder::layRegionWriteEdges() {
                     // and the draft is the place that wrote them.
                     const runtime::gc_node_ref_t gate = draft.addGateNode(type);
                     draft.setNodeRegion(gate, 0);
-                    draft.setNormInputs(gate, norm);
+                    draft.setNormInputs(
+                        gate,
+                        std::span<const runtime::gc_node_ref_t>(&valueInput, 1));
+                    draft.setSyncInputs(gate, carried);
                     const runtime::GCReturnKind kind = draft.returnKind();
                     if (draft.exitNode() == result) {
                         draft.setExitNode(gate);
@@ -844,7 +846,10 @@ void Builder::layRegionWriteEdges() {
                 }
                 const runtime::gc_node_ref_t gate = draft.addGateNode(type);
                 draft.setNodeRegion(gate, region);
-                draft.setNormInputs(gate, norm);
+                draft.setNormInputs(gate, std::span<const runtime::gc_node_ref_t>(&valueInput, 1));
+                // The writes the region owes are the gate's sync predecessors: they are used as
+                // long as the gate is, and nothing joins one write to another.
+                std::vector<runtime::gc_node_ref_t> gateSync = carried;
                 if (readerReadsGiven) {
                     for (runtime::gc_node_ref_t &input : readerNorm) {
                         if (input == given) {
@@ -858,6 +863,7 @@ void Builder::layRegionWriteEdges() {
                     }
                     draft.setNormInputs(reader, readerNorm);
                     draft.setWithInputs(reader, readerWith);
+                    draft.setSyncInputs(gate, gateSync);
                 } else {
                     // Nothing reads what the region hands out, so there is no data input to
                     // re-point and the GATE takes the merge's place in the block's chain instead:
@@ -876,9 +882,12 @@ void Builder::layRegionWriteEdges() {
                     if (draft.nodeRegion(join) != region) {
                         return runtime::kInvalidNodeRef;
                     }
-                    if (!joinSync.empty()) {
-                        draft.setSyncInputs(gate, joinSync);
+                    for (runtime::gc_node_ref_t before : joinSync) {
+                        if (std::ranges::find(gateSync, before) == gateSync.end()) {
+                            gateSync.push_back(before);
+                        }
                     }
+                    draft.setSyncInputs(gate, gateSync);
                     const std::span<const runtime::gc_node_ref_t> one{&gate, 1};
                     draft.setSyncInputs(join, one);
                 }
@@ -1106,8 +1115,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         while (!work.empty()) {
             const draft_node_ref_t id = work.back();
             work.pop_back();
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 for (draft_node_ref_t input : inputs) {
                     if (needed.insert(input).second) {
                         work.push_back(input);
@@ -1236,8 +1244,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (nodeKindOf(draft.ref(cell)) == runtime::GCNodeKind::Port) {
             return false;
         }
-        for (auto users :
-             {draft.normUsersOf(cell), draft.withUsersOf(cell), draft.ctrlUsersOf(cell)}) {
+        for (auto users : {draft.normUsersOf(cell), draft.withUsersOf(cell)}) {
             for (draft_node_ref_t user : users) {
                 if (!draft.alive(user)) {
                     continue;
@@ -1840,8 +1847,8 @@ void Builder::reportUnusedFallibleValues() {
                 continue; // not the result of an evaluation
             }
             // "Ordered" here means a statement of a `sync` block: the edge that says so is a
-            // sync edge, and the old control edge still carries it where one is left.
-            const bool ordered = !draft.ctrlUsersOf(id).empty() || !draft.syncUsersOf(id).empty();
+            // sync edge.
+            const bool ordered = !draft.syncUsersOf(id).empty();
             // The arms of a merge that joins nothing that actually give a value: the written arm
             // of an `if` without `else` and the `null` the empty arm hands over are two WITH
             // inputs, so the number of inputs says nothing -- the `null` placeholder is a void

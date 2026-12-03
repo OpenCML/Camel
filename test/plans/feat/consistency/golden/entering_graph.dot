@@ -31,10 +31,8 @@ digraph GraphIR {
         N06 -> N07 [label="0|1", type="NORM"];
         N05 -> N08 [label="0|0", type="NORM"];
         N07 -> N09 [label="0|0", type="NORM"];
-        N07 -> N09 [label="0|0", type="CTRL"];
         N07 -> N09 [label="SYNC", type="SYNC"];
         N09 -> N0A [label="0|0", type="NORM"];
-        N09 -> N0A [label="0|0", type="CTRL"];
         N09 -> N0A [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];

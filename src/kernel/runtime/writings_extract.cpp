@@ -72,7 +72,6 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
         for (auto part :
              {draft_.normInputsOf(node),
               draft_.withInputsOf(node),
-              draft_.ctrlInputsOf(node),
               draft_.syncInputsOf(node)}) {
             all.insert(all.end(), part.begin(), part.end());
         }
@@ -134,7 +133,6 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
         for (auto part :
              {draft_.normInputsOf(node),
               draft_.withInputsOf(node),
-              draft_.ctrlInputsOf(node),
               draft_.syncInputsOf(node)}) {
             all.insert(all.end(), part.begin(), part.end());
         }
@@ -205,16 +203,16 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
     }
     for (size_t at = 0; at < work.size(); ++at) {
         // The other writings of this value that waited for something: the writing that stays waits
-        // for it too, in whichever kind the chain of its block is written (a control input, or the
-        // sync edge of a `sync` block's chain; docs/design/effects/edges.cn.md 1.5 and 5.3).
+        // for it too, through the sync edge of a `sync` block's chain
+        // (docs/design/effects/edges.cn.md 1.5 and 5.3).
         if (multi[work[at]]) {
             for (gc_node_ref_t member : store_.members(contextOf(work[at]), work[at])) {
-                for (auto waits : {draft_.ctrlInputsOf(member), draft_.syncInputsOf(member)}) {
+                for (auto waits : {draft_.syncInputsOf(member)}) {
                     for (gc_node_ref_t wait : waits) {
                         const gc_node_ref_t pick = chosen[classOf[wait]];
                         if (pick == kInvalidNodeRef) {
                             throw std::logic_error(
-                                "A control input has no writing that does not read itself.");
+                                "A wait has no writing that does not read itself.");
                         }
                         select(pick);
                     }
@@ -290,45 +288,6 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
         };
         const auto norm = pick(draft_.normInputsOf(node));
         const auto with = pick(draft_.withInputsOf(node));
-        auto ctrl       = pick(draft_.ctrlInputsOf(node));
-        if (multi[node] && chosen[classOf[node]] == node) {
-            for (gc_node_ref_t member : store_.members(contextOf(node), node)) {
-                if (member == node) {
-                    continue;
-                }
-                // What the member carries: the wait it has, and whether it sits on a block's chain.
-                // A structural reading, written where it is read -- `EffectLivenessFacts`
-                // carries no wait field (camel/runtime/effect_liveness.h says why). Only the wait
-                // is moved; the member's place on a block's chain is not, so it is not read here
-                // either (assigned and never used, it was one more reason the
-                // field was a bag rather than an answer).
-                const bool memberCarriesWait = !draft_.ctrlInputsOf(member).empty();
-                if (!memberCarriesWait) {
-                    continue;
-                }
-                for (gc_node_ref_t wait : draft_.ctrlInputsOf(member)) {
-                    const gc_node_ref_t to = chosen[classOf[wait]];
-                    if (to == kInvalidNodeRef || to == node) {
-                        continue;
-                    }
-                    // A wait that already reads this node would close a cycle of inputs: the
-                    // representative would wait on `to` while `to` reads the representative. One
-                    // hop is what this guard can see -- the draft has no transitive input query --
-                    // so a longer cycle is still left to `checkSyncEdges`, which stays as it is.
-                    bool toReadsNode = false;
-                    for (gc_node_ref_t input : inputsOf(to)) {
-                        if (input == node) {
-                            toReadsNode = true;
-                            break;
-                        }
-                    }
-                    if (!toReadsNode && std::find(ctrl.begin(), ctrl.end(), to) == ctrl.end()) {
-                        ctrl.push_back(to);
-                        rewired = true;
-                    }
-                }
-            }
-        }
         if (rewired) {
             const std::vector<gc_node_ref_t> beforeNorm(
                 draft_.normInputsOf(node).begin(),
@@ -336,34 +295,11 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             const std::vector<gc_node_ref_t> beforeWith(
                 draft_.withInputsOf(node).begin(),
                 draft_.withInputsOf(node).end());
-            const std::vector<gc_node_ref_t> beforeCtrl(
-                draft_.ctrlInputsOf(node).begin(),
-                draft_.ctrlInputsOf(node).end());
             const auto write = [&] {
                 draft_.setNormInputs(node, norm);
                 draft_.setWithInputs(node, with);
-                draft_.setCtrlInputs(node, ctrl);
             };
-            // The waits this step adds, and only those: one that stood there before is not this
-            // step's to take away.
-            std::vector<gc_node_ref_t> pushed;
-            for (gc_node_ref_t wait : ctrl) {
-                if (std::find(beforeCtrl.begin(), beforeCtrl.end(), wait) == beforeCtrl.end()) {
-                    pushed.push_back(wait);
-                }
-            }
             write();
-            // Undo the waits this step added that close a cycle. A wait orders a write; when its
-            // target already reads the value this node now takes, the value edge orders it, and the
-            // wait is the one edge this step can give back without losing a value. Undoing a wait
-            // makes the graph smaller, never larger, so the walk is asked again after each one.
-            for (gc_node_ref_t wait : pushed) {
-                if (!reachesBack(wait, node)) {
-                    continue;
-                }
-                ctrl.erase(std::remove(ctrl.begin(), ctrl.end(), wait), ctrl.end());
-                write();
-            }
             // The value edges are not this step's to give back: an input that reads back to this
             // node is a cycle the fold cannot make, so the step is put back as it was and the
             // writings it reads stay (the class they belong to is the one left unfolded).
@@ -376,14 +312,12 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
                 }
                 return false;
             };
-            cyclic = closesCycle(norm) || closesCycle(with) || closesCycle(ctrl);
+            cyclic = closesCycle(norm) || closesCycle(with);
             if (cyclic) {
                 draft_.setNormInputs(node, beforeNorm);
                 draft_.setWithInputs(node, beforeWith);
-                draft_.setCtrlInputs(node, beforeCtrl);
                 keptByRollback.insert(beforeNorm.begin(), beforeNorm.end());
                 keptByRollback.insert(beforeWith.begin(), beforeWith.end());
-                keptByRollback.insert(beforeCtrl.begin(), beforeCtrl.end());
                 keptByRollback.insert(node);
                 unfoldedClasses.insert(classOf[node]);
             } else {
@@ -430,7 +364,7 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             // not hold is.
             const bool replacementHasNoPlace =
                 replacement != node && replacement != kInvalidNodeRef &&
-                draft_.alive(replacement) && draft_.syncInputsOf(replacement).empty() &&
+                draft_.alive(replacement) && !draft_.hasWaits(replacement) &&
                 draft_.syncUsersOf(replacement).empty();
             if (replacementHasNoPlace && !draft_.syncUsersOf(node).empty()) {
                 draft_.handChainPlaceTo(node, replacement);

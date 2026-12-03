@@ -20,6 +20,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/graph.h"
+#include "graph/chain_place.h"
 #include "graph/graph_view.h"
 
 #include <algorithm>
@@ -123,28 +124,14 @@ bool mayFold(const GCGraph &graph) {
         return true;
     }
     const auto &table = OperatorTable::instance();
-    // The fold stage merges an equal earlier expression into this one before folding it
-    // (`mergeIntoEarlier`, generic.cpp): the merge keeps the gate's place and the wait it carried,
-    // and the merge stage does not repeat it for a computation that carries a wait. A graph
-    // holding two expressions of one key is therefore one this pass writes even when nothing
-    // folds, and the screen has to admit it (the contract this file opens with). The key is the
-    // merge's own (`mergeKeyOf`, rewrite.h), so the pass and this screen cannot drift apart. The
-    // region is left out of the key here: two expressions under different arms are admitted too,
-    // which only costs this pass a draft it then leaves alone.
-    std::map<MergeKey, gc_node_ref_t> expressions;
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         const auto norm         = graph.normInputsOf(ref);
         const auto with         = graph.withInputsOf(ref);
-        if (const GCNode *face = graph.node(ref);
-            face != nullptr && face->kind == GCNodeKind::Oper) {
-            if (!expressions
-                     .emplace(
-                         mergeKeyOf(graph, ref, {}, camel::core::tag::permissionsOf(graph, ref)),
-                         ref)
-                     .second) {
-                return true; // two expressions of one key: the fold stage merges them
-            }
+        // The fold stage also erases the chain gates nothing reads or follows
+        // (`eraseOrphanedChainGates`), so a graph holding one is a graph it writes.
+        if (camel::graph::isOrphanedChainGate(graph.view(), ref)) {
+            return true;
         }
         // A conversion, a copy, a construction and a member read are asked by their shape, not by
         // the node kind that still spells them: the shape is the question the operator record
@@ -312,8 +299,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         // A gate that waits and forwards its value hands its waits to its consumers. The wait is
         // read in either kind: a gate the block's chain runs through waits through the sync edge.
         if (node->kind == GCNodeKind::Gate && graph.normInputsOf(ref).size() == 1 &&
-            graph.withInputsOf(ref).empty() &&
-            (!graph.ctrlInputsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) &&
+            graph.withInputsOf(ref).empty() && !graph.syncInputsOf(ref).empty() &&
             valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
             return true;
         }
@@ -363,14 +349,7 @@ bool mayReduceOrder(const GCGraph &graph) {
         const gc_node_ref_t ref = it.ref();
         // Several order edges meeting in one node: one of them may be implied by a path of order
         // and sync edges (docs/design/effects/edges.cn.md 5.4). The pass reads the same condition.
-        if (graph.orderPredsOf(ref).size() >= 2) {
-            return true;
-        }
-        const size_t ctrl = graph.ctrlInputsOf(ref).size();
-        // Redundant control inputs: several, or one that a value input makes unnecessary. The
-        // control-edge kind is still in the graph, so the pass still reduces it.
-        if (ctrl >= 2 ||
-            (ctrl == 1 && (!graph.normInputsOf(ref).empty() || !graph.withInputsOf(ref).empty()))) {
+        if (graph.orderInputsOf(ref).size() >= 2) {
             return true;
         }
     }

@@ -83,21 +83,17 @@ digraph GraphIR {
         N13 -> N14 [label="0|0", type="NORM"];
         N14 -> N15 [label="0|0", type="NORM"];
         N16 -> N17 [label="0|0", type="NORM"];
-        N15 -> N17 [label="0|0", type="CTRL"];
         N15 -> N17 [label="ORDER", type="ORDER"];
         N15 -> N17 [label="SYNC", type="SYNC"];
         N18 -> N19 [label="0|0", type="NORM"];
         N19 -> N1A [label="0|0", type="NORM"];
-        N17 -> N1A [label="0|0", type="CTRL"];
         N17 -> N1A [label="ORDER", type="ORDER"];
         N17 -> N1A [label="SYNC", type="SYNC"];
         N1B -> N1C [label="0|0", type="NORM"];
         N1C -> N1D [label="0|0", type="NORM"];
-        N1A -> N1D [label="0|0", type="CTRL"];
         N1A -> N1D [label="ORDER", type="ORDER"];
         N1A -> N1D [label="SYNC", type="SYNC"];
         N1D -> N1E [label="0|0", type="NORM"];
-        N1D -> N1E [label="0|0", type="CTRL"];
         N1D -> N1E [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];

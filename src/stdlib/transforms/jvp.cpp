@@ -4159,8 +4159,7 @@ bool JvpLift::run() {
             }
             return false;
         };
-        bool moves = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref)) ||
-                     reads(function.ctrlInputsOf(ref));
+        bool moves = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref));
         for (const camel::graph::NodeRef edge :
              function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
             moves = moves ||
@@ -4683,7 +4682,7 @@ bool JvpLift::run() {
         // loop runs and they never do -- an effect nobody reads is dropped at run time without
         // its place on the chain.
         {
-            std::vector<gc_node_ref_t> order, sync, ctrl;
+            std::vector<gc_node_ref_t> order, sync;
             for (const camel::graph::NodeRef pred :
                  function.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
                 if (pred < function.nodeCount() && copied[pred]) {
@@ -4696,21 +4695,11 @@ bool JvpLift::run() {
                     sync.push_back(copyOf[pred]);
                 }
             }
-            for (gc_node_ref_t pred : function.ctrlInputsOf(ref)) {
-                const rt::GCNode *predNode =
-                    pred < function.nodeCount() ? nodeOf(function, pred) : nullptr;
-                if (predNode != nullptr && copied[pred]) {
-                    ctrl.push_back(copyOf[pred]);
-                }
-            }
             if (!order.empty()) {
                 draft.setOrderInputs(loopCopy, order);
             }
             if (!sync.empty()) {
                 draft.setSyncInputs(loopCopy, sync);
-            }
-            if (!ctrl.empty()) {
-                draft.setCtrlInputs(loopCopy, ctrl);
             }
         }
         // How many values this loop collects into arrays each round: the shape of its value and

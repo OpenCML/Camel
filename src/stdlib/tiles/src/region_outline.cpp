@@ -187,18 +187,14 @@ class EffectOrder {
             work.pop_back();
             if (here == from)
                 return true;
-            const auto visit = [&](std::span<const rt::gc_node_ref_t> inputs) {
-                for (auto input : inputs)
+            draft.forEachDependency(
+                here,
+                [&](rt::gc_node_ref_t input) {
                     if (input < draft.nodeSlotCount() && draft.alive(input) &&
                         seen.insert(input).second)
                         work.push_back(input);
-            };
-            visit(draft.normInputsOf(here));
-            visit(draft.withInputsOf(here));
-            visit(draft.ctrlInputsOf(here));
-            if (keepsOrder(draft, here))
-                visit(draft.orderInputsOf(here));
-            visit(draft.syncInputsOf(here));
+                },
+                keepsOrder(draft, here));
         }
         return false;
     }
@@ -915,7 +911,7 @@ const runtime::Program *outlineRegions(
             members.reserve(region.members.size());
             for (auto member : region.members)
                 members.push_back(static_cast<rt::gc_node_ref_t>(member));
-            runtime::moveStatementPlaceOnto(txn, *graph, members, call);
+            runtime::moveStatementPlaceOnto(txn, members, call);
             for (size_t i = 0; i < region.outputs.size(); ++i) {
                 const auto old   = static_cast<rt::gc_node_ref_t>(region.outputs[i]);
                 auto replacement = call;

@@ -231,11 +231,8 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         for (gc_node_ref_t in : sourceGraph->withInputsOf(curr)) {
             stack.push_back(in);
         }
-        for (gc_node_ref_t in : sourceGraph->ctrlInputsOf(curr)) {
-            stack.push_back(in);
-        }
-        for (const camel::runtime::GCGraphSyncEdge &edge : sourceGraph->syncPredsOf(curr)) {
-            stack.push_back(edge.pred);
+        for (const gc_node_ref_t pred : sourceGraph->syncInputsOf(curr)) {
+            stack.push_back(pred);
         }
     }
 
@@ -265,12 +262,8 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
             scanInputs(sourceGraph->withInputsOf(sourceRef));
         }
         if (!hasNonDataPortInput) {
-            scanInputs(sourceGraph->ctrlInputsOf(sourceRef));
-        }
-        if (!hasNonDataPortInput) {
-            for (const camel::runtime::GCGraphSyncEdge &edge :
-                 sourceGraph->syncPredsOf(sourceRef)) {
-                const GCNode *inputNode = sourceGraph->node(edge.pred);
+            for (const gc_node_ref_t pred : sourceGraph->syncInputsOf(sourceRef)) {
+                const GCNode *inputNode = sourceGraph->node(pred);
                 if (inputNode && inputNode->kind != GCNodeKind::Data &&
                     inputNode->kind != GCNodeKind::Port) {
                     hasNonDataPortInput = true;
@@ -304,10 +297,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         for (gc_node_ref_t in : sourceDraft.withInputsOf(curr)) {
             stack.push_back(in);
         }
-        for (gc_node_ref_t in : sourceDraft.ctrlInputsOf(curr)) {
-            stack.push_back(in);
-        }
-        for (gc_node_ref_t in : sourceDraft.syncInputsOf(curr)) {
+        for (gc_node_ref_t in : sourceDraft.waitInputsOf(curr)) {
             stack.push_back(in);
         }
     }
@@ -335,9 +325,6 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         scanInputs(sourceDraft.normInputsOf(sourceRef));
         if (!hasNonDataPortInput) {
             scanInputs(sourceDraft.withInputsOf(sourceRef));
-        }
-        if (!hasNonDataPortInput) {
-            scanInputs(sourceDraft.ctrlInputsOf(sourceRef));
         }
         if (!hasNonDataPortInput) {
             scanInputs(sourceDraft.syncInputsOf(sourceRef));
@@ -377,7 +364,6 @@ DraftNodeInit snapshotNodeInit(const GraphDraft &draft, gc_node_ref_t nodeId) {
         .payload      = draft.payloadOf(nodeId),
         .normInputs   = draft.normInputsOf(nodeId),
         .withInputs   = draft.withInputsOf(nodeId),
-        .ctrlInputs   = draft.ctrlInputsOf(nodeId),
         // The order and sync runs are part of what the node is (docs/design/effects/edges.cn.md 4):
         // a rewrite that replaces it and drops them loses where it stood -- the statement written
         // before it in its block's chain, and what ordered it -- and the chain it was part of dies
@@ -1346,14 +1332,14 @@ void bindPortValueUses(
     // Ports are parameter placeholders. After cloning into the owner draft,
     // all observable value uses must flow from the real caller operand instead.
     draft.replaceAllValueUses(portNodeId, actualInputId);
-    // So must the control uses. A node of the body may wait on a parameter without reading it:
-    // the front end makes a BRCH wait on every value its arms capture, and a rewrite that
-    // removes a node hands its control inputs to its users. Erasing the port dropped those
-    // edges, and with them the only thing that ordered such a node after the argument.
-    const std::vector<gc_node_ref_t> waiting = draft.waitUsersOf(portNodeId);
+    // So must the waits. A node of the body may wait on a parameter without reading it, and
+    // erasing the port would drop that edge, and with it the only thing that ordered such a node
+    // after the argument.
+    const std::vector<gc_node_ref_t> waiting(
+        draft.syncUsersOf(portNodeId).begin(),
+        draft.syncUsersOf(portNodeId).end());
     for (gc_node_ref_t user : waiting) {
-        draft.unlinkInput(DraftEdgeKind::Ctrl, user, portNodeId);
-        appendControlDependency(transaction, actualInputId, user);
+        appendWait(transaction, actualInputId, user);
     }
 }
 
@@ -1448,7 +1434,7 @@ gc_node_ref_t resolveInlineCtrlExit(
             calleeGraph,
             calleeTransaction,
             boundActualInputs);
-        return draft.resolveForwardedCtrlRef(current);
+        return draft.alive(current) ? current : kInvalidNodeRef;
     }
     return kInvalidNodeRef;
 }
@@ -1633,7 +1619,7 @@ bool specializeFuncCallInDraft(
                 break;
             }
             if (!draft.waitInputsOf(current).empty()) {
-                appendControlDependency(transaction, current, funcNodeId);
+                appendWait(transaction, current, funcNodeId);
                 break;
             }
             if (header->kind != GCNodeKind::Gate) {
@@ -1757,7 +1743,7 @@ gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) 
 ///   it guards is "ends on a node that is not a statement"), so on that side the value's wait is
 ///   the statement's wait;
 /// - a control predecessor does not: nothing checks where a control edge ends, and control edges
-///   are written on values (`appendControlDependency`, `control.cpp`; the gates in `gates.cpp`).
+///   are written on values (`appendWait`, `control.cpp`; the gates in `gates.cpp`).
 ///   Asking anyway is the safe side here: once the read of the callee is gone, nothing else keeps
 ///   that control order, so a wait that is not a chain place is still kept;
 /// - a statement with no predecessor is not caught, deliberately: a chain head has nothing before
@@ -1786,7 +1772,7 @@ void keepCalleeOrdering(
     if (!header || draft.waitInputsOf(callee).empty()) {
         return;
     }
-    appendControlDependency(transaction, callee, funcNodeId);
+    appendWait(transaction, callee, funcNodeId);
 }
 
 namespace {
@@ -1887,27 +1873,7 @@ bool devirtualizeClosureCallInDraft(
 /// `with`, control, sync and order alike: docs/technical/17_graph_rewrite_api_contracts.md, 4.2
 /// rule 1). Names the statement a call is written after among the arguments it reads.
 bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t target) {
-    std::vector<gc_node_ref_t> work{from};
-    std::unordered_set<gc_node_ref_t> seen;
-    while (!work.empty()) {
-        const gc_node_ref_t id = work.back();
-        work.pop_back();
-        if (id == target) {
-            return true;
-        }
-        if (!seen.insert(id).second) {
-            continue;
-        }
-        for (const auto &group :
-             {draft.normInputsOf(id),
-              draft.withInputsOf(id),
-              draft.ctrlInputsOf(id),
-              draft.syncInputsOf(id),
-              draft.orderInputsOf(id)}) {
-            work.insert(work.end(), group.begin(), group.end());
-        }
-    }
-    return false;
+    return draft.waitsOn(from, target);
 }
 
 /// A region owner has no computation of its own to order. An incoming wait is written on the owner;
@@ -1964,11 +1930,17 @@ bool splicedBodyNeedsOrder(const GraphTransaction &transaction, gc_node_ref_t id
 gc_node_ref_t spliceChainAnchor(
     GraphTransaction &transaction, size_t slotsBefore, gc_node_ref_t value, uint32_t region) {
     auto &draft = transaction.edit();
-    if (value >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(value) &&
-        draft.syncInputsOf(value).empty() && draft.syncUsersOf(value).empty()) {
+    // A value that holds no place yet stands for the block's value as it is. A GATE the splice
+    // wrote for the value (the bridge gate of a body that carries nothing) already waits for what
+    // the call waited for: it is the place, and a second gate reading it would be a gate reading a
+    // gate where one stands for the value.
+    const DraftNodeHeader *valueHeader = draft.header(value);
+    const bool holdsNoPlace = draft.syncUsersOf(value).empty() &&
+                              (!draft.hasWaits(value) ||
+                               (valueHeader != nullptr && valueHeader->kind == GCNodeKind::Gate));
+    if (value >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(value) && holdsNoPlace) {
         return value;
     }
-    const DraftNodeHeader *valueHeader = draft.header(value);
     const DraftNodeInit gateInit{
         .dataIndex  = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
         .dataType   = valueHeader ? valueHeader->dataType : nullptr,
@@ -2149,10 +2121,15 @@ void resolvePlaceForks(GraphDraft &draft) {
     const auto inBlock     = [&](gc_node_ref_t a, gc_node_ref_t b) {
         return sameSyncBlock(draft, a, b);
     };
+    // A GATE waits for any number of nodes, so the gates that wait behind a statement are not
+    // statements that follow it: only a node that takes the place after it is a follower.
+    const auto isFollower = [&](gc_node_ref_t n) {
+        const DraftNodeHeader *h = draft.header(n);
+        return occupiesChainPlace(draft, n) && h != nullptr && h->kind != GCNodeKind::Gate;
+    };
     // Does `from` wait on `target`, directly or through any edge kind? The place is moved only
     // where the answer is no: a statement's place may not be one that waits on the statement itself
-    // (the graph would lie on a cycle of inputs). An exhausted walk answers yes, because not
-    // proving it free does not make it safe to move.
+    // (the graph would lie on a cycle of inputs). The answer is exact (`GraphDraft::waitsOn`).
     //
     // Every kind of input is walked, the order ones included. An order edge is as real an ordering
     // as a sync one (docs/design/effects/edges.cn.md 1), and the check the frozen graph gets walks
@@ -2166,34 +2143,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     // that the statement has no place in that chain, and refusing the move leaves a graph the pass
     // runs.
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
-        std::vector<gc_node_ref_t> work{from};
-        std::unordered_set<gc_node_ref_t> seen;
-        size_t budget = size_t{1} << 14;
-        while (!work.empty()) {
-            const gc_node_ref_t node = work.back();
-            work.pop_back();
-            if (node == target) {
-                return true;
-            }
-            if (!seen.insert(node).second) {
-                continue;
-            }
-            for (const auto &group :
-                 {draft.normInputsOf(node),
-                  draft.withInputsOf(node),
-                  draft.ctrlInputsOf(node),
-                  draft.orderInputsOf(node),
-                  draft.syncInputsOf(node)}) {
-                for (gc_node_ref_t input : group) {
-                    if (budget == 0) {
-                        return true;
-                    }
-                    --budget;
-                    work.push_back(input);
-                }
-            }
-        }
-        return false;
+        return draft.waitsOn(from, target);
     };
     for (gc_node_ref_t gate = 0; gate < draft.nodeSlotCount(); ++gate) {
         const DraftNodeHeader *header = draft.header(gate);
@@ -2213,15 +2163,24 @@ void resolvePlaceForks(GraphDraft &draft) {
             continue;
         }
         if (waitsOn(statements.front(), gate)) {
-            draft.setSyncInputs(statements.front(), {});
+            // The one that follows reads what the gate hands on, so it stands after the gate: the
+            // gate keeps the place it holds and it follows the gate, which keeps it in the chain
+            // without writing a place that waits on itself. A gate that follows is a join and keeps
+            // the other statements it waits for.
+            const DraftNodeHeader *followerHeader = draft.header(statements.front());
+            if (followerHeader != nullptr && followerHeader->kind == GCNodeKind::Gate) {
+                if (std::ranges::find(draft.syncInputsOf(statements.front()), gate) ==
+                    draft.syncInputsOf(statements.front()).end()) {
+                    draft.appendInput(DraftEdgeKind::Sync, statements.front(), gate);
+                }
+            } else {
+                const gc_node_ref_t after[1] = {gate};
+                draft.setSyncInputs(statements.front(), after);
+            }
             continue;
         }
         const gc_node_ref_t only[1] = {statements.front()};
         draft.setSyncInputs(gate, only);
-        const auto ctrl = draft.ctrlInputsOf(gate);
-        if (std::ranges::find(ctrl, statements.front()) == ctrl.end()) {
-            draft.appendControlEdge(gate, statements.front());
-        }
     }
     // Every statement of a block that follows a statement a second statement of the block follows.
     std::vector<gc_node_ref_t> forked;
@@ -2239,7 +2198,7 @@ void resolvePlaceForks(GraphDraft &draft) {
         }
         size_t followers = 0;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
-            if (user != n && isStatement(user) && inBlock(user, pred)) {
+            if (user != n && isFollower(user) && inBlock(user, pred)) {
                 ++followers;
             }
         }
@@ -2264,7 +2223,7 @@ void resolvePlaceForks(GraphDraft &draft) {
             gc_node_ref_t next = kInvalidNodeRef;
             size_t count       = 0;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
-                if (user == n || !isStatement(user) || !inBlock(user, pred)) {
+                if (user == n || !isFollower(user) || !inBlock(user, pred)) {
                     continue;
                 }
                 ++count;
@@ -2281,10 +2240,6 @@ void resolvePlaceForks(GraphDraft &draft) {
         }
         const gc_node_ref_t only[1] = {tail};
         draft.setSyncInputs(n, only);
-        const auto ctrl = draft.ctrlInputsOf(n);
-        if (std::ranges::find(ctrl, tail) == ctrl.end()) {
-            draft.appendControlEdge(n, tail);
-        }
     }
 }
 
@@ -2363,14 +2318,9 @@ DraftInlineResult inlineCallableInDraft(
     // another block, so the order crosses to them as control, exactly as it does for the other
     // ordering the call carried.
     std::vector<gc_node_ref_t> ctrlPreds(
-        draft.ctrlInputsOf(funcNodeId).begin(),
-        draft.ctrlInputsOf(funcNodeId).end());
-    for (gc_node_ref_t syncPred : draft.syncInputsOf(funcNodeId)) {
-        if (std::ranges::find(ctrlPreds, syncPred) == ctrlPreds.end()) {
-            ctrlPreds.push_back(syncPred);
-        }
-    }
-    ctrlPreds = controlFrontier(transaction, ctrlPreds);
+        draft.syncInputsOf(funcNodeId).begin(),
+        draft.syncInputsOf(funcNodeId).end());
+    ctrlPreds = waitFrontier(transaction, ctrlPreds);
     // What this splice asks about the call's place: the predecessors are the wait the call carries
     // today, and whether the call sat on a block's chain is a fact of its own. A structural
     // reading, written where it is read -- `EffectLivenessFacts` carries no wait field
@@ -2379,7 +2329,7 @@ DraftInlineResult inlineCallableInDraft(
     // predecessors, not the raw control inputs: a splice waits on what is left after the frontier,
     // which is a different reading from the one the gate's bypass test takes.
     const bool callCarriesWait = !ctrlPreds.empty();
-    const bool callOnAChain    = !draft.syncInputsOf(funcNodeId).empty();
+    const bool callOnAChain    = draft.hasWaits(funcNodeId);
     // The body waits where the call waited: a wait of its own, or a place on a block's chain. The
     // chain is the one that outlives the control edge (docs/design/effects/edges.cn.md 5.3), so it
     // is asked as a fact of its own and not only as part of the predecessors read above.
@@ -2389,13 +2339,8 @@ DraftInlineResult inlineCallableInDraft(
     // that followed the call. Read now, because replacing the call's uses below is what makes them
     // the body's successors.
     std::vector<gc_node_ref_t> callFollowers(
-        draft.ctrlUsersOf(funcNodeId).begin(),
-        draft.ctrlUsersOf(funcNodeId).end());
-    for (gc_node_ref_t syncUser : draft.syncUsersOf(funcNodeId)) {
-        if (std::ranges::find(callFollowers, syncUser) == callFollowers.end()) {
-            callFollowers.push_back(syncUser);
-        }
-    }
+        draft.syncUsersOf(funcNodeId).begin(),
+        draft.syncUsersOf(funcNodeId).end());
 
     // The order edges the call stood in: a read written before it is ordered before the body's
     // writes, and the reads written after it after them, as they were before the call (5.7).
@@ -2484,7 +2429,7 @@ DraftInlineResult inlineCallableInDraft(
     for (size_t i = 0; i < clonedFormalNodes.size() && i < actualInputs.size(); ++i) {
         const gc_node_ref_t port = clonedFormalNodes[i].second;
         if (port == kInvalidNodeRef || !draft.normUsersOf(port).empty() ||
-            !draft.withUsersOf(port).empty() || !draft.waitUsersOf(port).empty()) {
+            !draft.withUsersOf(port).empty() || !draft.syncUsersOf(port).empty()) {
             continue;
         }
         const gc_node_ref_t actual = actualInputs[i];
@@ -2495,10 +2440,7 @@ DraftInlineResult inlineCallableInDraft(
         // running where that node is, and does not have to be pulled here as well.
         bool readOnlyHere = true;
         for (auto group :
-             {draft.normUsersOf(actual),
-              draft.withUsersOf(actual),
-              draft.ctrlUsersOf(actual),
-              draft.syncUsersOf(actual)}) {
+             {draft.normUsersOf(actual), draft.withUsersOf(actual), draft.syncUsersOf(actual)}) {
             for (gc_node_ref_t user : group) {
                 readOnlyHere = readOnlyHere && user == funcNodeId;
             }
@@ -2593,24 +2535,27 @@ DraftInlineResult inlineCallableInDraft(
     bool calleeHasSyncChain = false;
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
-        calleeHasSyncChain = calleeHasSyncChain ||
-                             (draft.alive(id) &&
-                              (!draft.syncInputsOf(id).empty() || !draft.syncUsersOf(id).empty()));
+        calleeHasSyncChain =
+            calleeHasSyncChain ||
+            (draft.alive(id) && (draft.hasWaits(id) || !draft.syncUsersOf(id).empty()));
     }
-    std::vector<gc_node_ref_t> gateCtrl = waitPreds;
     if (!entryRoots.empty()) {
         result.ctrlEntry = entryRoots.front();
         for (gc_node_ref_t targetId : entryRoots) {
             for (gc_node_ref_t pred : waitPreds) {
                 if (calleeHasSyncChain && draft.alive(pred) && draft.alive(targetId) &&
                     isChainStatement(draft, targetId) && sameSyncBlock(draft, targetId, pred) &&
-                    draft.syncInputsOf(targetId).empty() && draft.syncUsersOf(pred).empty()) {
+                    !draft.hasWaits(targetId) &&
+                    std::ranges::all_of(draft.syncUsersOf(pred), [&](gc_node_ref_t user) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
+                    })) {
                     (void)draft.appendChainStatement(targetId, pred);
                 } else if (splicedBodyNeedsOrder(transaction, targetId)) {
                     if (controlRegionOf(draft, targetId) == controlRegionOf(draft, pred)) {
                         (void)draft.appendOrderDependency(targetId, pred);
                     } else {
-                        (void)appendControlDependency(transaction, pred, targetId);
+                        (void)appendWait(transaction, pred, targetId);
                     }
                 }
             }
@@ -2618,7 +2563,9 @@ DraftInlineResult inlineCallableInDraft(
     }
     // A gate waits on the predecessors themselves; never on an entry root, which may read the gate.
     for (gc_node_ref_t gateId : parameterGates) {
-        draft.setCtrlInputs(gateId, gateCtrl);
+        for (gc_node_ref_t pred : waitPreds) {
+            (void)appendWait(transaction, pred, gateId);
+        }
     }
 
     result.valueExit = resolveInlineValueExit(
@@ -2668,10 +2615,10 @@ DraftInlineResult inlineCallableInDraft(
         // arm belongs to no arm. The same gate carries an argument's effect when the
         // body reads none of it: the call ran it, so the value the call became waits for it.
         const DraftNodeHeader *valueHeader        = draft.header(result.valueExit);
-        std::vector<gc_node_ref_t> gateCtrlInputs = waitPreds;
+        std::vector<gc_node_ref_t> gateWaits      = waitPreds;
         if (result.ctrlExit != result.valueExit) {
-            gateCtrlInputs = appendUniqueRefs(
-                std::span<const gc_node_ref_t>(gateCtrlInputs.data(), gateCtrlInputs.size()),
+            gateWaits = appendUniqueRefs(
+                std::span<const gc_node_ref_t>(gateWaits.data(), gateWaits.size()),
                 std::span<const gc_node_ref_t>(&result.ctrlExit, 1));
         }
         DraftNodeInit gateInit{
@@ -2680,9 +2627,11 @@ DraftInlineResult inlineCallableInDraft(
             .kind         = GCNodeKind::Gate,
             .runtimeFlags = 0,
             .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
-            .ctrlInputs   = gateCtrlInputs,
         };
         const gc_node_ref_t bridgeGate = draft.addNode(gateInit);
+        for (gc_node_ref_t wait : gateWaits) {
+            (void)appendWait(transaction, wait, bridgeGate);
+        }
         result.ctrlEntry               = bridgeGate;
         result.ctrlExit                = bridgeGate;
         result.valueExit               = bridgeGate;
@@ -2704,9 +2653,9 @@ DraftInlineResult inlineCallableInDraft(
                 .kind      = GCNodeKind::Gate,
                 .runtimeFlags = 0,
                 .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
-                .ctrlInputs   = std::span<const gc_node_ref_t>(&result.ctrlExit, 1),
             };
             const gc_node_ref_t bridgeGate = draft.addNode(gateInit);
+            (void)appendWait(transaction, result.ctrlExit, bridgeGate);
             result.valueExit               = bridgeGate;
             result.ctrlExit                = bridgeGate;
         }
@@ -2729,7 +2678,7 @@ DraftInlineResult inlineCallableInDraft(
     // Value users and control users observing the call result now observe the
     // inlined output/completion anchor instead.
     draft.replaceAllValueUses(funcNodeId, result.valueExit);
-    draft.replaceAllCtrlUses(funcNodeId, result.ctrlExit);
+    draft.replaceCompletionRefs(funcNodeId, result.ctrlExit);
     // 5.7: the body's result replaces the call and keeps the call's own place in the chain of the
     // block -- its incoming and outgoing sync edges, and the order edges it stood in.
     // `takeStatementPlace` writes that place (and the control edge naming the same pairs beside it,
@@ -2745,11 +2694,11 @@ DraftInlineResult inlineCallableInDraft(
     // (docs/design/effects/edges.cn.md 2, 5.6). A body that carries no chain of its own keeps the
     // value gate `spliceChainAnchor` builds: the gate is what the block's value reads and what the
     // chain runs through.
-    const bool callHasChainPlace = !draft.syncInputsOf(funcNodeId).empty() ||
+    const bool callHasChainPlace = draft.hasWaits(funcNodeId) ||
                                    !draft.syncUsersOf(funcNodeId).empty() ||
                                    !draft.orderInputsOf(funcNodeId).empty();
     const bool callHasSyncPlace =
-        !draft.syncInputsOf(funcNodeId).empty() || !draft.syncUsersOf(funcNodeId).empty();
+        draft.hasWaits(funcNodeId) || !draft.syncUsersOf(funcNodeId).empty();
     const auto inCallBlock = [&](gc_node_ref_t id) {
         return id >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(id) &&
                controlRegionOf(draft, id) == callBlockRegion;
@@ -2779,7 +2728,7 @@ DraftInlineResult inlineCallableInDraft(
                     break;
                 }
             }
-            if (draft.syncInputsOf(id).empty()) {
+            if (!draft.hasWaits(id)) {
                 chain.head = id;
                 ++chain.heads;
             }
@@ -2808,7 +2757,7 @@ DraftInlineResult inlineCallableInDraft(
         for (gc_node_ref_t head = static_cast<gc_node_ref_t>(slotsBefore);
              head < draft.nodeSlotCount();
              ++head) {
-            if (!isBodyStatement(head) || !draft.syncInputsOf(head).empty()) {
+            if (!isBodyStatement(head) || draft.hasWaits(head)) {
                 continue;
             }
             // The nearest statement this one reads: walking back over the value ports only, so the
@@ -2829,7 +2778,11 @@ DraftInlineResult inlineCallableInDraft(
                     !seen.insert(current).second) {
                     continue;
                 }
-                if (isBodyStatement(current) && draft.syncUsersOf(current).empty()) {
+                if (isBodyStatement(current) &&
+                    std::ranges::all_of(draft.syncUsersOf(current), [&](gc_node_ref_t user) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
+                    })) {
                     pred = current;
                     break;
                 }
@@ -2859,6 +2812,24 @@ DraftInlineResult inlineCallableInDraft(
     if (!bodyHasChain) {
         bodyHead = kInvalidNodeRef;
         bodyTail = kInvalidNodeRef;
+    } else {
+        // The chain goes on past the last statement through the nodes that stand on it without
+        // being statements -- the GATE that hands the body's value on is where it ends, and it is
+        // that end the call's followers have to follow.
+        for (int guard = 0; guard < 4096; ++guard) {
+            gc_node_ref_t next = kInvalidNodeRef;
+            for (gc_node_ref_t user : draft.syncUsersOf(bodyTail)) {
+                if (user >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(user) &&
+                    user != funcNodeId) {
+                    next = user;
+                    break;
+                }
+            }
+            if (next == kInvalidNodeRef) {
+                break;
+            }
+            bodyTail = next;
+        }
     }
     const std::vector<gc_node_ref_t> callSyncInputs(
         draft.syncInputsOf(funcNodeId).begin(),
@@ -2872,7 +2843,34 @@ DraftInlineResult inlineCallableInDraft(
             slotsBefore,
             result.valueExit,
             draft.nodeRegion(funcNodeId));
+        // The anchor may be the bridge gate the splice wrote: it waits for what the call waited for
+        // and for the effects of arguments the body never read. It takes the call's place like any
+        // node that holds none, so its waits are set aside while the place is written and joined
+        // to the place's predecessors after, which keeps every one of them waited for.
+        std::vector<gc_node_ref_t> anchorWaits;
+        if (draft.header(chainAnchor)->kind == GCNodeKind::Gate) {
+            anchorWaits.assign(
+                draft.syncInputsOf(chainAnchor).begin(),
+                draft.syncInputsOf(chainAnchor).end());
+            if (!anchorWaits.empty()) {
+                draft.setSyncInputs(chainAnchor, {});
+            }
+        }
         draft.takeStatementPlace(funcNodeId, chainAnchor);
+        if (!anchorWaits.empty()) {
+            std::vector<gc_node_ref_t> waits(
+                draft.syncInputsOf(chainAnchor).begin(),
+                draft.syncInputsOf(chainAnchor).end());
+            for (gc_node_ref_t wait : anchorWaits) {
+                if (wait != chainAnchor && draft.alive(wait) &&
+                    std::ranges::find(waits, wait) == waits.end()) {
+                    waits.push_back(wait);
+                }
+            }
+            if (waits.size() != draft.syncInputsOf(chainAnchor).size()) {
+                draft.setSyncInputs(chainAnchor, waits);
+            }
+        }
         // 5.7: the caller's chain reaches the body's result by a sync edge. The body's statements
         // are reached from the graph's result through that chain (2), so the place the call had is
         // handed to the tail of the body's chain -- the statement the body's value reads, or the
@@ -2890,7 +2888,7 @@ DraftInlineResult inlineCallableInDraft(
         // the body's last statement, so that statement takes the place instead.
         gc_node_ref_t bodyTail = kInvalidNodeRef;
         bool valueInChain      = false;
-        for (gc_node_ref_t pred : draft.syncInputsOf(result.valueExit)) {
+        for (gc_node_ref_t pred : draft.waitInputsOf(result.valueExit)) {
             if (inBody(pred) && related(pred)) {
                 valueInChain = true;
                 break;
@@ -2933,6 +2931,10 @@ DraftInlineResult inlineCallableInDraft(
     // (docs/design/effects/edges.cn.md 1.5, 4.6). The ordering it named is what the body's region
     // carries once it stands on the chain as one statement of the block.
     draft.closeChainOver(funcNodeId);
+    // The call has left the chain: what stood before it and after it is joined above, and the
+    // body's chain is handed its place below, which needs the statement before the call to be
+    // free of the call as a follower.
+    draft.setSyncInputs(funcNodeId, {});
     // 5.7's extra constraint: the body's effect and may-fault nodes are ordered after the statement
     // the call was written after and before the one written after it. The chain above carries the
     // same order for a body whose statements it reaches; this edge is what orders a body that
@@ -2989,8 +2991,7 @@ DraftInlineResult inlineCallableInDraft(
         // itself made the body wait on that GATE.
         std::vector<gc_node_ref_t> argumentPlace;
         for (gc_node_ref_t argument : draft.normInputsOf(funcNodeId)) {
-            if (argument == funcNodeId || !draft.alive(argument) ||
-                draft.syncInputsOf(argument).empty() ||
+            if (argument == funcNodeId || !draft.alive(argument) || !draft.hasWaits(argument) ||
                 controlRegionOf(draft, argument) != callBlockRegion) {
                 continue;
             }
@@ -3017,9 +3018,9 @@ DraftInlineResult inlineCallableInDraft(
     // (docs/design/effects/edges.cn.md 1.5, 4.6), and a block's statements are one chain (5.3). The
     // call can have more nodes waiting on it than that -- a read of a `var` it writes, a gate
     // carrying the block's value, the tuple a `let` takes apart -- and those wait on it as an
-    // order, not as the block's next statement: `replaceAllCtrlUses` above has already given each
-    // of them the body's completion to wait on, so they keep their place and are not written into
-    // the chain. Taking them from the control side as well hands the body's tail several sync
+    // order, not as the block's next statement: the order edges the splice wrote above already give
+    // each of them the body's completion to wait on, so they keep their place and are not written
+    // into the chain. Taking them from the control side as well hands the body's tail several sync
     // followers, and a statement with two followers is a chain that forks, which is no chain. The
     // control side is what names the successors only for a call that has no sync edge either way,
     // where there is nothing else to read them from.
@@ -3039,13 +3040,12 @@ DraftInlineResult inlineCallableInDraft(
                 draft.header(result.valueExit)->kind == GCNodeKind::Gate &&
                 draft.syncInputsOf(user).size() == 1 &&
                 draft.syncInputsOf(user).front() == funcNodeId &&
-                !draft.syncInputsOf(result.valueExit).empty() &&
-                sameSyncBlock(draft, user, result.valueExit)) {
+                draft.hasWaits(result.valueExit) && sameSyncBlock(draft, user, result.valueExit)) {
                 const std::vector<gc_node_ref_t> successors(
                     draft.syncUsersOf(user).begin(),
                     draft.syncUsersOf(user).end());
                 draft.replaceAllValueUses(user, result.valueExit);
-                draft.replaceAllCtrlUses(user, result.valueExit);
+                draft.replaceCompletionRefs(user, result.valueExit);
                 draft.setSyncInputs(user, {});
                 draft.eraseNode(user);
                 for (gc_node_ref_t successor : successors) {

@@ -128,7 +128,6 @@ camel::runtime::gc_node_ref_t copiedGate(
     using camel::runtime::gc_node_ref_t;
     std::vector<gc_node_ref_t> norm{forwarded};
     std::vector<gc_node_ref_t> with;
-    std::vector<gc_node_ref_t> ctrl;
     std::vector<gc_node_ref_t> sync;
     const auto copyOne = [&](gc_node_ref_t node, std::vector<gc_node_ref_t> &into) -> bool {
         if (node >= function.nodeCount() || !store.copied[node]) {
@@ -154,27 +153,19 @@ camel::runtime::gc_node_ref_t copiedGate(
             return rt::kInvalidNodeRef;
         }
     }
-    for (gc_node_ref_t input : function.ctrlInputsOf(sourceGate)) {
-        if (!copyOne(input, ctrl)) {
-            return rt::kInvalidNodeRef;
-        }
-    }
     for (const camel::graph::NodeRef pred :
          function.view().predecessors(sourceGate, camel::graph::EdgeKind::Sync)) {
         if (!copyOne(pred, sync)) {
             return rt::kInvalidNodeRef;
         }
     }
-    if (norm.size() <= 1 && with.empty() && ctrl.empty() && sync.empty()) {
+    if (norm.size() <= 1 && with.empty() && sync.empty()) {
         return rt::kInvalidNodeRef;
     }
     const gc_node_ref_t gate = draft.addGateNode(gateType, draft.allocateRuntimeSlot(gateType));
     draft.setNormInputs(gate, norm);
     if (!with.empty()) {
         draft.setWithInputs(gate, with);
-    }
-    if (!ctrl.empty()) {
-        draft.setCtrlInputs(gate, ctrl);
     }
     if (!sync.empty()) {
         draft.setSyncInputs(gate, sync);

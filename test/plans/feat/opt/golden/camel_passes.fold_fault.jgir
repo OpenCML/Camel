@@ -89,13 +89,6 @@
           "targetIndex": 0
         },
         {
-          "kind": "control",
-          "source": "g1n2",
-          "sourceIndex": 0,
-          "target": "g1n4",
-          "targetIndex": 0
-        },
-        {
           "kind": "sync",
           "source": "g1n2",
           "target": "g1n4"
@@ -103,13 +96,6 @@
         {
           "kind": "normal",
           "source": "g1n2",
-          "sourceIndex": 0,
-          "target": "g1n5",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
-          "source": "g1n4",
           "sourceIndex": 0,
           "target": "g1n5",
           "targetIndex": 0

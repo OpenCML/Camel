@@ -45,9 +45,9 @@ bool sameHeader(const DraftNodeHeader &a, const DraftNodeHeader &b) {
     return a.owner == b.owner && a.selfId == b.selfId && a.dataIndex == b.dataIndex &&
            a.payloadBytes == b.payloadBytes && a.capacityBytes == b.capacityBytes &&
            a.dataType == b.dataType && a.normInputCount == b.normInputCount &&
-           a.withInputCount == b.withInputCount && a.ctrlInputCount == b.ctrlInputCount &&
-           a.orderInputCount == b.orderInputCount && a.syncInputCount == b.syncInputCount &&
-           a.kind == b.kind && a.runtimeFlags == b.runtimeFlags && a.tangentArgs == b.tangentArgs &&
+           a.withInputCount == b.withInputCount && a.orderInputCount == b.orderInputCount &&
+           a.syncInputCount == b.syncInputCount && a.kind == b.kind &&
+           a.runtimeFlags == b.runtimeFlags && a.tangentArgs == b.tangentArgs &&
            a.storageCls == b.storageCls && a.permissions == b.permissions && a.attrs == b.attrs &&
            a.name == b.name && a.origin == b.origin && a.region == b.region;
 }
@@ -59,12 +59,12 @@ bool sameBytes(std::span<const std::byte> a, const std::vector<std::byte> &b) {
     return a.empty() || std::memcmp(a.data(), b.data(), a.size()) == 0;
 }
 
-/// The five reader lists of `id`, in the order `UndoSnapshotNode::users` holds them.
-std::array<std::span<const gc_node_ref_t>, 5> userListsOf(const GraphDraft &draft, gc_node_ref_t id) {
+/// The reader lists of `id`, in the order `UndoSnapshotNode::users` holds them.
+std::array<std::span<const gc_node_ref_t>, kDraftEdgeSlotCount>
+userListsOf(const GraphDraft &draft, gc_node_ref_t id) {
     return {
         draft.normUsersOf(id),
         draft.withUsersOf(id),
-        draft.ctrlUsersOf(id),
         draft.orderUsersOf(id),
         draft.syncUsersOf(id),
     };
@@ -389,7 +389,7 @@ void GraphDraft::noteOriginalNode(gc_node_ref_t id) {
     // yet records the empty one: "nobody reads it" is the state, not the absence of a state.
     record.usersRecorded = true;
     if (id < users_.size() && users_[id]) {
-        for (size_t k = 0; k < 5; ++k) {
+        for (size_t k = 0; k < kDraftEdgeSlotCount; ++k) {
             record.users[k] = users_[id]->of(static_cast<DraftEdgeSlot>(k));
         }
     }
@@ -535,7 +535,7 @@ void GraphDraft::restoreUndoNode(UndoNode &record) {
         if (!users_[id]) {
             users_[id] = std::make_unique<DraftUserLists>();
         }
-        for (size_t k = 0; k < 5; ++k) {
+        for (size_t k = 0; k < kDraftEdgeSlotCount; ++k) {
             const auto slot = static_cast<DraftEdgeSlot>(k);
             users_[id]->of(slot) = std::move(record.users[k]);
             // The short-list index is a function of the list; a restored list makes the old one

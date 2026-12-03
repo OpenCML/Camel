@@ -3781,16 +3781,11 @@ SplitGraph buildSplitGraph(
                 exitStatements.sync.end(),
                 preds.sync.begin(),
                 preds.sync.end());
-            exitStatements.ctrl.insert(
-                exitStatements.ctrl.end(),
-                preds.ctrl.begin(),
-                preds.ctrl.end());
         }
-        std::vector<gc_node_ref_t> exitOrder, exitSync, exitCtrl;
+        std::vector<gc_node_ref_t> exitOrder, exitSync;
         for (const auto &[from, into] :
              {std::pair{&exitStatements.order, &exitOrder},
-              std::pair{&exitStatements.sync, &exitSync},
-              std::pair{&exitStatements.ctrl, &exitCtrl}}) {
+              std::pair{&exitStatements.sync, &exitSync}}) {
             for (gc_node_ref_t statement : *from) {
                 if (statement >= function->nodeCount()) {
                     os << "REINTERP split function=" << function->name()
@@ -3939,7 +3934,7 @@ SplitGraph buildSplitGraph(
         // once prints once here too, because a call of this half calls the lift's forward side
         // once.
         gc_node_ref_t exit = out;
-        if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty() || !exitCtrl.empty()) {
+        if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty()) {
             std::vector<gc_node_ref_t> gateInputs;
             gateInputs.reserve(exitWaits.size() + 1);
             gateInputs.push_back(out);
@@ -3953,9 +3948,6 @@ SplitGraph buildSplitGraph(
             }
             if (!exitSync.empty()) {
                 draft.setSyncInputs(gate, exitSync);
-            }
-            if (!exitCtrl.empty()) {
-                draft.setCtrlInputs(gate, exitCtrl);
             }
             exit = gate;
         }

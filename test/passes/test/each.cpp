@@ -43,6 +43,7 @@
  * the order check's, and the draft's record must have given the write a place to point at.
  */
 
+#include "camel/passes/test/anchor.h"
 #include "camel/passes/test/each.h"
 
 #include "camel/core/mm.h"
@@ -298,13 +299,6 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
         draft.setSyncInputs(stop.shown, std::span<const gc_node_ref_t>(&keep.shown, 1));
         draft.setSyncInputs(none.shown, std::span<const gc_node_ref_t>(&stop.shown, 1));
-        const gc_node_ref_t exit = draft.exitNode();
-        if (exit != kInvalidNodeRef) {
-            draft.appendControlEdge(exit, collect.shown);
-            draft.appendControlEdge(exit, keep.shown);
-            draft.appendControlEdge(exit, stop.shown);
-            draft.appendControlEdge(exit, none.shown);
-        }
         // Where the two statements stand, asked last: the region a node is in is what the check of
         // the sync edges reads, and these two are statements of the graph's body, like the case's
         // own statement they are ordered against.
@@ -312,6 +306,18 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setNodeRegion(keep.shown, 0);
         draft.setNodeRegion(stop.shown, 0);
         draft.setNodeRegion(none.shown, 0);
+        // The exit of the program is its own last statement, which writes the console as the printed
+        // statements do: it runs after them, an order edge, and the exit gate waits for them too.
+        const gc_node_ref_t last = draft.exitNode();
+        const gc_node_ref_t exit = camel::passes::test::exitGateOf(session.edit(program->root()));
+        if (exit != kInvalidNodeRef) {
+            for (const gc_node_ref_t shown : {collect.shown, keep.shown, stop.shown, none.shown}) {
+                (void)draft.appendWait(exit, shown);
+                if (last != exit) {
+                    (void)draft.appendOrderDependency(last, shown);
+                }
+            }
+        }
         os << "EACH_SELFTEST collect=" << collect.each << " keep=" << keep.each
            << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
 
@@ -417,8 +423,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         for (const gc_node_ref_t candidate : earlierWrites) {
             bool followed = false;
             for (const gc_node_ref_t other : earlierWrites) {
-                const std::span<const gc_node_ref_t> before = draft.syncInputsOf(other);
-                if (std::find(before.begin(), before.end(), candidate) != before.end()) {
+                if (draft.waitsDirectlyFor(other, candidate)) {
                     followed = true;
                     break;
                 }
@@ -431,9 +436,19 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         if (lastWrite != kInvalidNodeRef) {
             draft.setSyncInputs(shown, std::span<const gc_node_ref_t>(&lastWrite, 1));
         }
-        const gc_node_ref_t exit = draft.exitNode();
+        // The statement the exit forwards, behind the gates a phase before this one put on it: the
+        // graph's own last statement, which writes the console as `shown` does and runs after it.
+        gc_node_ref_t last = draft.exitNode();
+        while (last != kInvalidNodeRef && draft.header(last)->kind == camel::runtime::GCNodeKind::Gate &&
+               !draft.normInputsOf(last).empty()) {
+            last = draft.normInputsOf(last).front();
+        }
+        const gc_node_ref_t exit = camel::passes::test::exitGateOf(session.edit(published->root()));
         if (exit != kInvalidNodeRef) {
-            draft.appendControlEdge(exit, shown);
+            (void)draft.appendWait(exit, shown);
+            if (last != kInvalidNodeRef && last != exit) {
+                (void)draft.appendOrderDependency(last, shown);
+            }
         }
         try {
             const auto committed      = session.commitChecked();
