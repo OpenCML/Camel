@@ -1046,6 +1046,12 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             // that call needed.
             linkCaptureSites();
             if (callEntry) {
+                // The entry call is the root graph's own: its function value and the call that
+                // names it are both nodes of the root, so the builder stands there while it is
+                // made. It is not always `currGraph_`: a library built as a program of its own
+                // (`buildLibraryEntry`) has an entry module that is not the context's main module,
+                // so its top level is a graph of its own, under the root.
+                StandingInGraph inRoot(currGraph_, rootGraph_);
                 buildEntryCall();
                 linkCaptureSites();
             }
