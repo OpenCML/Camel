@@ -16,15 +16,15 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
-| RQ1-M10 | prelim | `readings-1204/m10/m10-graph-counts.csv`<br>`readings-1204/m10/m10-step-time-batch1.csv`<br>`readings-1204/m10/m10-step-time-batch2.csv` | 05e5a36a90 | clean | workstation | — | — |
+| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | 0fdf7459b9 | DIRTY | workstation | — | readings-1204/r1-tiered-workstation.meta.json: dirty tree |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
-| RQ1-R4 | prelim | `readings-rq1-r4.md` | — | — | workstation | — | readings-rq1-r4.md: names no tree |
+| RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
-| RQ2-1 | prelim | `readings-1204/rq2-1/rq2-1-ablations.csv`<br>`readings-1204/rq2-1/rq2-1-c2-eval.csv` | 0fdf7459b9 | DIRTY | workstation | — | readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree; readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree |
+| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments.csv` | — | clean | — | — | readings-1204/fig8-segments/fig8-segments.meta.json: names no tree |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
 | RQ2-4 | pending | — | — | — | — | — | — |
@@ -43,7 +43,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | HOST | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
-| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv` | 9e62d629ed | — | — | 6E38F00D7D3A | — |
+| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv` | 550498a39c | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
@@ -121,7 +121,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
 
-- **Status:** prelim — graph sizes of the std::macro-built gradient graph before and after std::opt (GRAPH_STATS, three identical runs) and step times; install 05e5a36a90 (clean); see m10.cn.md
+- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
@@ -177,7 +177,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-1 Training program, cumulative ablation
 
-- **Status:** prelim — every configuration starts with std::macro: C0, C1 (jit::compile std::fvm) and Rjit agree bit for bit; C2 eval segment on the device (kernels 8, cuda:0), C2 train segment stops: the transposition of the lowered blocks gives zero gradients (a refusal is being made to name it); see rq2-1.cn.md
+- **Status:** prelim — figure 8 by segment on the hoisted program, pipelines starting with std::macro: C0 train 103.9 ms, C1 93.1, Rjit 91.9, C3 prime (C1 plus onnx::run, not through tiles) inference 13.7 ms; C2 stops at the named transpose refusal; see fig8-segments.cn.md
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
@@ -310,7 +310,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M13 Class D against PyTorch and NumPy
 
-- **Status:** prelim — class D against PyTorch under the CPU mask: D1 13.2% slower, D2 11.4x faster, D3 17.3x faster (D3 spread 90%, in the meta)
+- **Status:** prelim — class D on the built-in (canonical) GEMM kernel: the built-in kernel is faster than OpenBLAS 0.3.20 at every size measured on this machine, so the library threshold stays; ratios only within one machine; see m13-classd.cn.md
 - **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -381,6 +381,5 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ## Problems
 
 - RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
-- RQ1-R4: readings-rq1-r4.md: names no tree
-- RQ2-1: readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree; readings-1204/rq2-1/rq2-1-c2-eval.meta.json: dirty tree
+- RQ2-1: readings-1204/fig8-segments/fig8-segments.meta.json: names no tree
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
