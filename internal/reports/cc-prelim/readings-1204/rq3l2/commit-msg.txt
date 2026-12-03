@@ -1,0 +1,17 @@
+benchmarks: a corpus that puts the batched answer beside the per-sample loop
+
+Eight small programs under benchmarks/rq3/n2/, one construct each: plain elementwise arithmetic; a
+per-row branch whose two arms both depend on the row; a per-row branch with a constant arm, written
+twice (a bare constant and the constant as a product); a function value built in the body and called
+twice; a reduction over the row; a loop whose round count is read from the sample; and a loop with a
+constant round count and an integer counter.
+
+Each program prints the batched answer, the per-sample loop's answer and the largest elementwise
+difference between them, so the two writings are one computation and the reader sees the number
+instead of taking "the arrays look alike" on trust. A construct the rule layer does not batch stops
+with a READING_REFUSAL line naming the construct and the operator it could not batch, and a
+diagnostic that says why; such a program exits non-zero and prints no answer.
+
+Nothing in the corpus is timed: what it yields is a count of programs whose answers agree, the
+largest difference among them, and the constructs that are refused together with the reason each
+refusal names.

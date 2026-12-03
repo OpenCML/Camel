@@ -1,0 +1,7 @@
+matrix: the program table keeps its header's tabs
+
+The sizes commit rewrote the header line with two characters where a tab belongs, so the column names
+read `id`tname`tfile`tcheck_args`tbench_args and any reader that finds a column by name found none.
+The cell runner reads its arguments by position, which is why the batch of 3 December never noticed;
+the cpp entry reads the table by name and refused the whole grid with "no file column". The header
+is put back to tabs, one line changed, and the data rows are untouched.

@@ -1,0 +1,30 @@
+### G1  camel benchmarks/cc/paper-data/macro-reads-config.cml std::run   exit=0
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+5.7
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+10.8
+
+### G2  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::nop   exit=0
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+
+### G3  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::run   exit=0
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+5.7
+10.8
+
+### G4  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::opt std::run   exit=0
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+5.7
+10.8
+
+### G1s  camel benchmarks/cc/paper-data/macro-reads-config.cml std::stats std::nop   exit=0
+GRAPH_STATS {"graphs":15,"nodes":164,"edges":181,"opers":59,"direct_calls":12,"indirect_calls":1,"closures":0,"branches":8,"loops":3,"eaches":0,"bytes":6452,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","weights","score","fs::read_text","str::lines","__g_86__","__g_87__","__g_88__","str::replace","str::trim","str::starts_with","str::trim_start","str::trim_end","str::is_space"],"macro":[false,false,true,false,false,false,false,false,false,false,false,false,false,false,false]}
+
+### G2s  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::stats std::nop   exit=0
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+GRAPH_STATS {"graphs":15,"nodes":164,"edges":180,"opers":59,"direct_calls":11,"indirect_calls":1,"closures":0,"branches":8,"loops":3,"eaches":0,"bytes":6440,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","weights","score","fs::read_text","str::lines","__g_86__","__g_87__","__g_88__","str::replace","str::trim","str::starts_with","str::trim_start","str::trim_end","str::is_space"],"macro":[false,false,true,false,false,false,false,false,false,false,false,false,false,false,false]}
+
+### G4s  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::opt std::stats std::nop   exit=0
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+GRAPH_STATS {"graphs":15,"nodes":307,"edges":413,"opers":146,"direct_calls":0,"indirect_calls":0,"closures":0,"branches":16,"loops":11,"eaches":0,"bytes":12800,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","weights","score","fs::read_text","str::lines","__g_86__","__g_87__","__g_88__","str::replace","str::trim","str::starts_with","str::trim_start","str::trim_end","str::is_space"],"macro":[false,false,true,false,false,false,false,false,false,false,false,false,false,false,false]}
+

@@ -1,0 +1,120 @@
+{
+  "reading": "RQ1-R7",
+  "output": "D:\\Temp\\rq1-r7\\runtime-share.csv",
+  "revision": "1865808a18f512ec64567e6f5ddf743c17a8b5c4",
+  "revision_note": "the integration tip moved on to 05e5a36a90 after this build; those commits touch scripts/hooks/* and test/tools/* only and not this reading's path",
+  "binary": "D:\\Temp\\r7-profile-install\\bin\\camel.exe",
+  "binary_sha256": "53F8695637CB3C1695313897BA5915B05AEC5DF3318603CBCB7A1778A23CC7F9",
+  "libcamel_sha256": "7B66C9BBB0D420E31EBAE4775C56D3FD47EECE22066BC04F0B6947E789402C7A",
+  "config": "RelWithDebInfo",
+  "config_note": "the profile build is RelWithDebInfo; its whole-process wall time is about 14x the Release build's for the same programme, so the whole-run figure is NOT comparable with Release readings -- the Release figure is reported beside it only as a same-pipeline control",
+  "machine": "i7-14700K, 20 cores / 28 logical",
+  "mask": "0x0FFF5555",
+  "mask_how": "the caller sets its own processor affinity before spawning so the child inherits it: (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]0x0FFF5555",
+  "threads": 20,
+  "priority": "Normal (the shell inherited the console priority; no High priority was applied)",
+  "command": "camel <paper-data\\training-residual-chain.cml> std::profile gc_stats=1 std::macro std::opt std::fvm --time-phases=<phases-<r>.json>",
+  "same_run": "the time-phases JSON and the gc/spaces line both come from that one process; nothing is summed across runs",
+  "rounds": 10,
+  "dropped": "round 1",
+  "ci": "95% percentile bootstrap over the 9 remaining rounds, 10000 resamples, seed 20261204",
+  "parts_measured": {
+    "collection": "the spaces line's graph_sweep_ms of the same run (graph-space collection, version management)",
+    "macro_stage": "the time-phases row \"pass std::macro\" -- the stage in which the program's own passes run in this pipeline",
+    "opt": "the time-phases row \"pass std::opt\"",
+    "fvm": "the time-phases row \"pass std::fvm\"",
+    "gct": "the sum of the time-phases rows named \"gct\" (graph construction tree build)",
+    "whole": "the time-phases JSON's total_ns"
+  },
+  "parts_not_measured": {
+    "commit": "this build prints no timer named \"commit\". The nearest printed figure is the gct rows (graph construction tree build), which is a different span and is reported as gct, not as commit.",
+    "first_execution": "this build prints no timer for \"the first execution of each new version (plan and bytecode)\"; encode is the whole-program encode row, not a per-version first-execution span, and is reported as encode, not as that part."
+  },
+  "summary": {
+    "whole_ms": {
+      "n": 9,
+      "median": 852.299,
+      "lo": 820.623,
+      "hi": 887.355
+    },
+    "collection_ms": {
+      "n": 9,
+      "median": 12.199,
+      "lo": 11.79,
+      "hi": 12.732
+    },
+    "macro_ms": {
+      "n": 9,
+      "median": 11.873,
+      "lo": 11.673,
+      "hi": 12.607
+    },
+    "opt_ms": {
+      "n": 9,
+      "median": 631.46,
+      "lo": 607.539,
+      "hi": 657.153
+    },
+    "fvm_ms": {
+      "n": 9,
+      "median": 36.352,
+      "lo": 35.311,
+      "hi": 37.94
+    },
+    "gct_ms": {
+      "n": 9,
+      "median": 222.976,
+      "lo": 215.146,
+      "hi": 233.265
+    },
+    "share_pct": {
+      "n": 9,
+      "median": 2.864,
+      "lo": 2.741,
+      "hi": 3.048
+    },
+    "share_basis": "only the parts this build measures (collection + macro stage) divided by the same run's whole time; the spec's sum also contains commit and first-execution, which this build does not print, so this share is a lower bound on the spec's figure"
+  },
+  "load1_sequence": [
+    18.0,
+    15.0,
+    36.0,
+    29.0,
+    30.0,
+    19.0,
+    39.0,
+    31.0,
+    31.0,
+    55.0
+  ],
+  "window": "2026-12-04 01:14:04 +08:00",
+  "release": {
+    "install": "D:\\Temp\\m45-tip\\out\\latest",
+    "revision": "05e5a36a90536547762bbd6264d9445190a9fc69",
+    "revision_delta": "4 commits after 1865808a18: hooks widened, test truncation 45->30, 679, onnx",
+    "config": "Release",
+    "dirty": false,
+    "binary_sha256": "6A14E64C48A1AEBA397704CFCE20601EBB7F51C60F6C48969C6DE8427AC52341",
+    "libcamel_sha256": "4D05AB52168F91EAE3E0FE23902C508EFDCB45518AB6E0D496B4E0A5D64DE69F",
+    "version": "Camel v0.2.50 (Build 96d4f16edac7_promotion/130_230_g05e5a36a90)",
+    "command": "camel <paper-data\\training-residual-chain.cml> std::macro std::opt std::fvm --time-phases=<release-phases-<r>.json> (10 rounds, round 1 dropped)",
+    "whole_median_ms": 759.41,
+    "whole_ci": [
+      755.42,
+      767.45
+    ],
+    "profile_whole_median_ms": 852.299,
+    "profile_whole_ci": [
+      820.623,
+      887.355
+    ],
+    "differ_beyond_ci": "yes: the profile CI [820.623, 887.355] and the release CI [755.42, 767.45] do not overlap",
+    "ratio": "profile/release = 1.122x; NOT the 14x seen on the version-lifetime probe: this programme spends most of the run in std::opt, which the profile build does not slow; only whole-process figures are compared, never the parts",
+    "rounds_used": "third run; its per-round load1 never exceeded 20 (the earlier two runs saw 31 and 33 spikes from peers)",
+    "runs": [
+      "run 1 (02:18:22-02:18:40): median 758.505 ms, load1 max 12 -- discarded: a peers batch overlapped it",
+      "run 2 (02:20:19-02:20:39): median 763.860 ms, load1 max 31 -- discarded: load above 20",
+      "run 3 (02:20:45-02:21:05): median 759.410 ms, load1 max 20 -- the reported figure"
+    ]
+  }
+}

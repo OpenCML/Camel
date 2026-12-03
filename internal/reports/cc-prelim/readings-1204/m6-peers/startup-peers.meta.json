@@ -1,0 +1,299 @@
+{
+  "task": "RQ1-M6 start-up row: the reference implementations",
+  "tree_sha": "2267275b5289070db8b8088dbf7ec5923a131f10",
+  "refs": "D:\\Temp\\crosslang-refs\\are-we-fast-yet",
+  "refs_commit": "23a67e76d396e0e28e877dbe3cff766f61b1b523",
+  "libraries": {
+    "numpy": "2.4.3",
+    "torch": null,
+    "openblas": null,
+    "torch_openblas_note": "not read: the tensor stack is not used by these columns"
+  },
+  "versions": {
+    "python": "Python 3.12.1",
+    "node": "v24.21.0",
+    "clang": "clang version 22.1.0-rc3 (https://github.com/llvm/llvm-project 8530a2cf135c6091438b92b3778d1f23bf77d905)",
+    "refs_commit": "23a67e76d396e0e28e877dbe3cff766f61b1b523"
+  },
+  "rounds": 10,
+  "bootstrap_resamples": 1000,
+  "window": {
+    "start": "2026-12-03T17:55:20.567Z",
+    "end": "2026-12-03T17:55:28.720Z"
+  },
+  "host": "KOGLER-WORKSTATION",
+  "cores": 28,
+  "affinity_mask": "0x0FFF5555",
+  "threads": 20,
+  "wall_bias": "the wall is this driver's clock around the child it spawns, so it includes what the driver pays to start the child: columns are comparable inside one run, not portable to another measuring process",
+  "affinity_note": "the mask and the thread count are the matrix batch's parallel cell; a reference implementation run here is one process, so the cell records them and takes no thread count of its own",
+  "tsv": "D:\\Temp\\fault-826-tree\\benchmarks\\rq1\\matrix\\programs.tsv",
+  "insertions": [
+    {
+      "file": "D:\\Temp\\crosslang-refs\\are-we-fast-yet\\benchmarks\\C++\\src\\harness.cpp",
+      "copy": "D:\\Temp\\startup-peers-jQxQ3y\\benchmarks\\C++\\src\\harness.cpp",
+      "lines": 2
+    },
+    {
+      "file": "D:\\Temp\\crosslang-refs\\are-we-fast-yet\\benchmarks\\Python\\harness.py",
+      "copy": "D:\\Temp\\startup-peers-jQxQ3y\\benchmarks\\Python\\harness.py",
+      "lines": 2
+    },
+    {
+      "file": "D:\\Temp\\crosslang-refs\\are-we-fast-yet\\benchmarks\\JavaScript\\harness.js",
+      "copy": "D:\\Temp\\startup-peers-jQxQ3y\\benchmarks\\JavaScript\\harness.js",
+      "lines": 2
+    }
+  ],
+  "cells_total": 36,
+  "cells_measured": 12,
+  "not_measured": [
+    {
+      "program": "a1",
+      "column": "python",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "a1",
+      "column": "node",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "a1",
+      "column": "cpp",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "a2",
+      "column": "python",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "a2",
+      "column": "node",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "a2",
+      "column": "cpp",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "b2",
+      "column": "python",
+      "reason": "the checkout has no public/program/nbody-python3-2.html"
+    },
+    {
+      "program": "b2",
+      "column": "node",
+      "reason": "the manifest names no node implementation of this row"
+    },
+    {
+      "program": "b2",
+      "column": "cpp",
+      "reason": "the checkout has no public/program/nbody-clang-2.html"
+    },
+    {
+      "program": "b3",
+      "column": "python",
+      "reason": "the checkout has no public/program/spectralnorm-python3-4.html"
+    },
+    {
+      "program": "b3",
+      "column": "node",
+      "reason": "the manifest names no node implementation of this row"
+    },
+    {
+      "program": "b3",
+      "column": "cpp",
+      "reason": "the checkout has no public/program/spectralnorm-clang-1.html"
+    },
+    {
+      "program": "c0",
+      "column": "python",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c0",
+      "column": "node",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c0",
+      "column": "cpp",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c1",
+      "column": "python",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c1",
+      "column": "node",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c1",
+      "column": "cpp",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c2",
+      "column": "python",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c2",
+      "column": "node",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c2",
+      "column": "cpp",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c4",
+      "column": "python",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c4",
+      "column": "node",
+      "reason": "the manifest pairs no reference implementation with this row"
+    },
+    {
+      "program": "c4",
+      "column": "cpp",
+      "reason": "the manifest pairs no reference implementation with this row"
+    }
+  ],
+  "summaries": {
+    "a1|python": null,
+    "a1|node": null,
+    "a1|cpp": null,
+    "a2|python": null,
+    "a2|node": null,
+    "a2|cpp": null,
+    "a3|python": {
+      "median": 29.2362,
+      "min": 27.3817,
+      "n": 9,
+      "low": 28.2622,
+      "high": 30.4401,
+      "bootstrap": 1000
+    },
+    "a3|node": {
+      "median": 77.862,
+      "min": 73.6692,
+      "n": 9,
+      "low": 74.6896,
+      "high": 82.8634,
+      "bootstrap": 1000
+    },
+    "a3|cpp": {
+      "median": 9.1801,
+      "min": 8.7846,
+      "n": 9,
+      "low": 8.8986,
+      "high": 9.4308,
+      "bootstrap": 1000
+    },
+    "a4|python": {
+      "median": 31.301,
+      "min": 29.7069,
+      "n": 9,
+      "low": 29.8666,
+      "high": 31.9419,
+      "bootstrap": 1000
+    },
+    "a4|node": {
+      "median": 73.7795,
+      "min": 69.9106,
+      "n": 9,
+      "low": 71.5353,
+      "high": 78.4769,
+      "bootstrap": 1000
+    },
+    "a4|cpp": {
+      "median": 8.773,
+      "min": 8.2141,
+      "n": 9,
+      "low": 8.5256,
+      "high": 9.4734,
+      "bootstrap": 1000
+    },
+    "b1|python": {
+      "median": 28.6885,
+      "min": 27.3768,
+      "n": 9,
+      "low": 27.922,
+      "high": 29.698,
+      "bootstrap": 1000
+    },
+    "b1|node": {
+      "median": 71.4709,
+      "min": 66.7885,
+      "n": 9,
+      "low": 67.1094,
+      "high": 71.6058,
+      "bootstrap": 1000
+    },
+    "b1|cpp": {
+      "median": 8.1971,
+      "min": 7.7428,
+      "n": 9,
+      "low": 8.0132,
+      "high": 8.5867,
+      "bootstrap": 1000
+    },
+    "b2|python": null,
+    "b2|node": null,
+    "b2|cpp": null,
+    "b3|python": null,
+    "b3|node": null,
+    "b3|cpp": null,
+    "b4|python": {
+      "median": 29.3668,
+      "min": 27.5586,
+      "n": 9,
+      "low": 28.7242,
+      "high": 31.2189,
+      "bootstrap": 1000
+    },
+    "b4|node": {
+      "median": 70.9048,
+      "min": 68.1682,
+      "n": 9,
+      "low": 68.7358,
+      "high": 72.6301,
+      "bootstrap": 1000
+    },
+    "b4|cpp": {
+      "median": 9.3245,
+      "min": 8.8943,
+      "n": 9,
+      "low": 9.311,
+      "high": 9.7825,
+      "bootstrap": 1000
+    },
+    "c0|python": null,
+    "c0|node": null,
+    "c0|cpp": null,
+    "c1|python": null,
+    "c1|node": null,
+    "c1|cpp": null,
+    "c2|python": null,
+    "c2|node": null,
+    "c2|cpp": null,
+    "c4|python": null,
+    "c4|node": null,
+    "c4|cpp": null
+  },
+  "columns": [
+    "python",
+    "node",
+    "cpp"
+  ]
+}

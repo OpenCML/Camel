@@ -1,0 +1,14 @@
+{
+  "probe_arg_binding_f32_to_float.cml": {
+    "exit": 1,
+    "text": "error[RuntimeDiag::EntryArgumentInvalid]: Cannot bind the argument 'w1' of 'main': conversion to 'float[16, 32]' failed: the array has element type f32.\n   --> probe_arg_binding_f32_to_float.cml:12:1\n    |\n 12 | func main(w1: float[16, 32], w2: float[32, 4]) sync {\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n 13 |     println(`bound w1 elements=${numel(w1)} w2 elements=${numel(w2)}`)\n    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n 14 | }\n    | ^\nhelp: An argument is written --arg name=value, where name is a parameter of 'main' and value is read according to the parameter's declared type."
+  },
+  "probe_arg_binding_f32_rewrite.cml": {
+    "exit": 0,
+    "text": "arg-binding-f32 rewrites=0\narg-binding-f32 reference_00=-1.9998747 reference_33=-0.10601641"
+  },
+  "measure_loaded_float.cml": {
+    "exit": 0,
+    "text": "layer w1 elements=512 s=0.008085814047986127 half_step=0.004042907023993064 max_abs_error=0.0040350882556495216 ratio_to_half_step=0.9980660528928464\nlayer w2 elements=128 s=0.003833794218348706 half_step=0.001916897109174353 max_abs_error=0.0019022938538724027 ratio_to_half_step=0.9923818262169323\noutput rewrites=2\noutput max_abs_error=0.020916085288603226 max_rel_error=0.008608998789838639"
+  }
+}
