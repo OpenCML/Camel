@@ -630,7 +630,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     gc_node_ref_t armBlockNode = kInvalidNodeRef;
     if (armRegion != 0) {
         for (gc_node_ref_t n = 0; n < draft.nodeSlotCount(); ++n) {
-            if (draft.alive(n) && draft.nodeRegion(n) == armRegion) {
+            if (draft.alive(n) && inArmRegion(n)) {
                 armBlockNode = n;
                 break;
             }
@@ -796,6 +796,20 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         }
         return spliceHeir(nullptr) != kInvalidNodeRef;
     };
+    // An arm whose only statement is its value (a call that nothing before or after it in the arm
+    // chains) has no chain to join: a statement standing alone holds no place yet
+    // (`occupiesChainPlace`), so the joined chain above found none. Where the branch stood after a
+    // statement, that statement has to keep a follower, so the lone statement is the chain's head
+    // and its tail both and is entered from where the branch stood like any other head. Where the
+    // branch stood after nothing there is no place to write, and the arm is taken as it was.
+    if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
+        inArmRegion(armTail) && draft.header(armTail)->kind != GCNodeKind::Gate &&
+        camel::runtime::isChainStatement(draft, armTail) && draft.syncInputsOf(armTail).empty() &&
+        draft.syncUsersOf(armTail).empty() &&
+        std::ranges::any_of(branchChainPreds, placeablePred)) {
+        armChainHead = armTail;
+        armChainTail = armTail;
+    }
     if (armChainHead != kInvalidNodeRef) {
         bool armCarriesOrder = false;
         for (gc_node_ref_t n : armNodes) {
