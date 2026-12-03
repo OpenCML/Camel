@@ -3107,7 +3107,7 @@ fb5ba62df706e094 ok test/cases/linear/byref/var_alias_through_param.cml
 f88afe47bd92f93b ok test/cases/linear/byref/var_capture_reference.cml
 8c7ef62aacba770a ok test/cases/linear/byref/var_function_as_value_function.cml
 f564122f7834552e ok test/cases/linear/byref/var_function_to_operator.cml
-45f0ca807a68b96c ok test/cases/linear/byref/var_param_jit.cml
+6ac6a18de0ce00c3 ok test/cases/linear/byref/var_param_jit.cml
 3a2903467612522c ok test/cases/linear/byref/var_param_reference.cml
 fb0c044dd868aec2 ok test/cases/linear/byref/var_param_slot_array.cml
 b3e3f60b746122c4 ok test/cases/linear/byref/var_read_before_callee_write.cml
