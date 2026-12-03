@@ -119,11 +119,29 @@ for (const e of entries) {
             if (p.machine === 'HOST' && timed) problems.push(`${meta.name}: timed on the build host`)
         }
     }
+    // A meta may carry `citation_notes`: the caveats a citation of this reading has to keep, in the
+    // page's own words. They are printed with the entry, so the list carries them wherever it goes.
+    const notes = []
+    for (const f of files) {
+        const metaPath = m?.meta ?? metaOf(f)?.name
+        if (!metaPath || !metaPath.endsWith('.json') || !fs.existsSync(path.join(root, metaPath))) continue
+        try {
+            const cn = JSON.parse(fs.readFileSync(path.join(root, metaPath), 'utf8')).citation_notes
+            for (const n of Array.isArray(cn) ? cn : cn ? [cn] : []) {
+                const quotes = typeof n === 'string' ? [n] : (n.quotes ?? [])
+                for (const q of quotes) if (!notes.includes(q)) notes.push(q)
+            }
+        } catch {
+            // a meta that is not JSON carries no notes
+        }
+    }
     const first = provs[0] ?? { tree: '', clean: '', machine: '', binary: '' }
     const status = m?.status ?? 'pending'
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
-    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`, '')
+    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
+    detail.push('')
 }
 for (const id of Object.keys(map)) {
     if (!entries.some((e) => e.id === id) && !id.startsWith('_')) allProblems.push(`${id}: in the map but not in the spec`)
