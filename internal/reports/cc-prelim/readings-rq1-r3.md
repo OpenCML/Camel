@@ -100,6 +100,10 @@ internal/tools/camel-remote.ps1 -Path <tree> -NoBuild -Build release \
 
 ## Limits
 
+> **口径（`D-1204-93`(2)）**：这是**编译后版本**的事实数（`--facts` 属 `inspect`，**只编译、不运行**）；
+> **本树没有运行期按版本的事实数打印路径，定版前不加**。严格口径（去掉 4 条无 stamp）median **1.5** / max
+> **3** 也列出，论文引 median **2** / max **4**（全部 14 条 `FACT` 按 7 个版本分组，含无 stamp 那组）。
+
 - The load was 46–60 all night; nothing here is a timing reading, so the load enters only the record.
   The probe's `graph_sweep_ms` is quoted as the line prints it, not as a measurement of overhead.
 - "Version" means `(graph, revision)` as the stamp names it. A graph-content fact has no stamp; it is

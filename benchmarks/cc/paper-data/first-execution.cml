@@ -1,0 +1,50 @@
+// RQ1-R4: what the first execution of a new version costs, and what later executions cost.
+//
+// Each round makes new versions of the gradient of `h` and runs them, timing three parts apart with
+// `time::timed` (whole nanoseconds). The three numbers are each a single timed region, so no reading
+// is a subtraction:
+//
+//   cold_ns   建图 + 编译 + 第一次跑   `with_grad(h)` and the version's first call in one region
+//   first_ns  编译 + 第一次跑          the first call of a version whose graph was built outside the timers
+//   warm_ns   图已在                   that same version's second call
+//
+// `cold_ns` and `first_ns` are two different versions of the same function: the first includes
+// building the graph, the second starts after it, which is what separates "首执行" from "编译 + 第一次跑".
+//
+// Nothing here is a start-up reading: the module is compiled and the process started before `main`,
+// and no timer is open there.
+//
+// Run on a Release install: `camel first-execution.cml std::fvm`.
+import { with_grad } from autodiff
+import { timed } from time
+
+with <x: float>
+func h() => float {
+    return x * x + 3.0 * x
+}
+
+func round(acc: float, i: int) => float {
+    // (1) The whole first execution of a new version: its graph is built inside the timed region.
+    let cold = func (u: int) => float {
+        let graph = with_grad(h);
+        let (value, slope) = graph<0.5>();
+        return value + slope;
+    };
+    let (cold_value, cold_ns) = timed(cold, 0);
+    // (2)(3) A version built outside the timers: its first call and its second call, apart.
+    let graph = with_grad(h);
+    let call = func (u: int) => float {
+        let (value, slope) = graph<0.5>();
+        return value + slope;
+    };
+    let (first_value, first_ns) = timed(call, 0);
+    let (warm_value, warm_ns) = timed(call, 0);
+    `R4 round=${i} cold_ns=${cold_ns} first_ns=${first_ns} warm_ns=${warm_ns}`->println
+    return acc + cold_value + first_value + warm_value
+}
+
+func main() sync {
+    let rounds = 20;
+    let total = (0 .. rounds)->reduce<round, 0.0>;
+    `R4 rounds=${rounds} total=${total:.6f}`->println
+}

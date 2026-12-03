@@ -25,3 +25,11 @@
 - **HotSpot 移植（H1）不受影响**，仍在 `cap-probe` 的 `lane/claims-h1-hotspot`。
 
 - 2026-12-03 07:40（协调者） **确定性两步判（`task-692`，`D-1202-430`）**：tiles 的算术与 plan **逐字节确定**、逐元素对标量参考 **0 差**；不逐字节的只有第 7 行 `benchmark` 的 77 个计时字段。**不开缺陷行**；用例整洁度一条归 `misc`（第 7 行把计时打进 stdout）。宿主需 `--devices 6`（0–5 被 VLLM 占，属环境）。落 `internal/backlog.md` 的 `C-1202-91`。
+
+- 2026-12-04 05:20（协调者） **C2（图 8）当晚的结论：前向上设备、反向卡一条 shape 错（`D-1204-92`）**：
+  - **五条流水线（`D-1204-90`，全部 `std::macro` 开头，`with_grad` 提升版程序 `four_stage_withgrad.cml`，200 步）**：C0 `std::macro std::fvm`、C1 `std::macro jit::compile std::fvm`、Rjit `std::macro std::jit` **全部 exit 0 且数值逐位相同** `1.2039867487005156 / 0.29990962848831626`；**C2 `std::macro jit::compile tiles::compile std::fvm` exit 1**、C3 走不到。
+  - **C2 的三段三种结局**：`scalar` exit 0 但 `device cpu / kernels 0`（不调 `logits`）；**`eval` exit 0、`device cuda:0`、`device kernels 8`、`compiles 1`、`logits` 13 块 `body":"device"`**（两次运行 8/8 一致）；**`train` exit 1** — `error[RuntimeDiag::RuntimeError]: nn.sgd: sgd: gradient shape differs from its parameter.`（`--devices 0` 与 `--devices cpu` 同样、去掉 `jit::compile` 同样）⇒ **反向/更新 71 块全 host**。
+  - **根因候选**：`tiles::compile` 对 macro 展开后的 jvp/transpose 图做 lower 时把梯度 shape 弄丢（不是设备问题）。**已派一条并行车道查根因**（13:30 前修好且 C2 在 GPU 窗里 `kernels>0` ⇒ 补测图 8 的 C2；修不好就照“未取到”）。
+  - **census 在 macro 之后 `gap=7`**（`add_stated / full / matmul_stated / mul_stated / one_hot / sum_stated / where`）：macro 把规则**展开进程序自己的图**，所以“census 只数程序自己的图、跳过 `rulesets.*`”那条口径**做了也治不了**（缺口已不在 `rulesets.*` 图里）。改动存 `D:\Temp\census-scope.patch`、未提交；口径与缺口定版后再定。
+  - **图 8 的写法（决策者 `D-1204-92` 定）**：C2 写**未取到** + 两条缺陷；C0/C1/Rjit 三条照用（逐位相同正是“改写没换算法”的证据）；正文允许一句“手写反向的同一训练步在设备上能跑（`kernels 4012`、RTX 4060 Ti）”作**存在性证据**，明确标“不是 `with_grad` 路线”、**不进图 8**。
+  - **五条缺口卡 `C-1204-76` 按实测收敛为 2 个**（`tensor:full`、`tensor:one_hot`，只在 labels-CE 的 VJP 里）；`nn:sgd` 与 `nn:softmax_cross_entropy_labels` **已是设备算子**；`tensor:numel` 是 **static 不是缺口**。
