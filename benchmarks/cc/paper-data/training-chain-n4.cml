@@ -1,27 +1,30 @@
 // N4: the full Lang library chain with the ONNX run inside the program -- the reading the spec's
-// `RQ3-L5` names. One program, each step consuming the previous step's committed graph:
+// `RQ3-L5` names. One program, each step consuming the graph the step before it committed:
 //
 //   Lang `opt::cse`  ->  Lang `with_grad` (the `vjp` library)  ->  native `onnx::model`
 //                     ->  in-program `onnx::run`
 //
-// What it prints (one line per step, `N4 step=...`), and nothing that is a duration:
-//   step=cse      the implementation, the loss graph's node count before and after
-//   step=vjp      the implementation, the node count, the loss at the initial parameters, the
-//                 gradient's four sums and four named entries, which the driver compares against
-//                 finite differences and JAX
-//   step=onnx     the implementation, the model built from the trained-shape forward
-//   step=run      the implementation, the four outputs of `onnx::run` beside the direct call, and
-//                 the four absolute differences (the driver takes the max, float32)
+// What it prints (one line per step, `N4 ...`), and nothing that is a duration:
+//   step=cse   the implementation, the loss graph's node count before and after
+//   step=vjp   the implementation, the node count, the loss at the initial parameters, the
+//              gradient's four sums and four named entries (the driver compares the entries with
+//              finite differences and with JAX)
+//   step=onnx  the implementation: the model built from the forward at one sample's shape
+//   step=run   the implementation: `onnx::run`'s four outputs beside the direct call's, and the
+//              four absolute differences (the driver takes the max, float32)
+//
+// A function's graph is read in a `view` block and never through a handle: `graph_of` is gone by
+// design (`docs/design/graph-editing/README.cn.md`, "handles only come from the block head").
 //
 //   python benchmarks/rq2/make_data.py
 //   camel benchmarks/cc/paper-data/training-chain-n4.cml std::fvm
 //
-// `std::fvm` is the forward the in-program run is compared against; it is the run, not a pass of
+// `std::fvm` is the forward the in-program run is compared against; it is the run, not a step of
 // the chain, so the chain's own steps are the four above.
 
 import std
 import opt
-import { nodes, graph_of } from graph
+import { nodes } from graph
 import { with_grad } from vjp
 import { softmax_cross_entropy } from nn
 import { load_npy, relu, sum } from tensor
@@ -51,23 +54,24 @@ func main() => int spelling sync {
         b2: load_npy::<f32>(dir + '/b2.npy')
     }
 
-    // Step 1: the Lang pass `opt::cse` on the loss graph; `!!` commits it.
-    let lossNodes = len(nodes(graph_of(loss)))
-    let afterCse = (loss->opt::cse) !! loss
-    let cseNodes = len(nodes(graph_of(afterCse)))
+    // Step 1: the Lang pass `opt::cse` on the loss graph; the pass's own answer is the committed
+    // graph, and `loss` is the fallback if the pass reports a fault.
+    let lossNodes = view d = (loss) { len(nodes(d)) }
+    let afterCse = opt::cse(loss) !! loss
+    let cseNodes = view d = (afterCse) { len(nodes(d)) }
     'N4 step=cse impl=Lang-opt::cse nodes_before={} nodes_after={}'->format<lossNodes, cseNodes>->println
 
     // Step 2: the Lang library's `with_grad` over the graph step 1 committed.
-    let step = (afterCse->with_grad) !! with_grad(loss)
-    let stepNodes = len(nodes(graph_of(step)))
+    let step = with_grad(afterCse) !! with_grad(loss)
+    let stepNodes = view d = (step) { len(nodes(d)) }
     let (value, g) = step<init>(x, y)
     'N4 step=vjp impl=vjp-library nodes={} loss={} gw1_sum={} gb1_sum={} gw2_sum={} gb2_sum={}'->format<stepNodes, value, sum(g.w1), sum(g.b1), sum(g.w2), sum(g.b2)>->println
     'N4 grad w1_0_0={} w1_3_7={} b1_5={} w2_1_2={} b2_0={}'->format<g.w1[0][0], g.w1[3][7], g.b1[5], g.w2[1][2], g.b2[0]>->println
 
     // Step 3: the native exporter builds a model of the same forward, at one sample's shape.
     let x0 = x[0]
-    let forward = func (v: f32[16]) => f32[4] { mlp<init>(v) }
-    let direct = mlp<init>(x0)
+    let forward = func (v: f32[16]) => f32[4] { mlp<init>(v) as f32[4] }
+    let direct = mlp<init>(x0) as f32[4]
     return match model(forward, x0) {
         case error e => {
             'N4 step=onnx impl=onnx-model refused error={}'->format<e>->println
@@ -86,9 +90,9 @@ func main() => int spelling sync {
                     let d1 = if y2[1] < direct[1] then direct[1] - y2[1] else y2[1] - direct[1]
                     let d2 = if y2[2] < direct[2] then direct[2] - y2[2] else y2[2] - direct[2]
                     let d3 = if y2[3] < direct[3] then direct[3] - y2[3] else y2[3] - direct[3]
-                    'N4 step=run impl=in-program-onnx-run direct={} {} {} {}'->format<direct[0], direct[1], direct[2], direct[3]>->println
-                    'N4 step=run impl=in-program-onnx-run onnx={} {} {} {}'->format<y2[0], y2[1], y2[2], y2[3]>->println
-                    'N4 step=run impl=in-program-onnx-run absdiff={} {} {} {}'->format<d0, d1, d2, d3>->println
+                    'N4 direct={} {} {} {}'->format<direct[0], direct[1], direct[2], direct[3]>->println
+                    'N4 onnx={} {} {} {}'->format<y2[0], y2[1], y2[2], y2[3]>->println
+                    'N4 absdiff={} {} {} {}'->format<d0, d1, d2, d3>->println
                     return 0
                 }
             }

@@ -151,6 +151,9 @@ def main():
     print(f'N4 program exit={proc.returncode} n4_lines={len(n4["lines"])}')
     for line in n4['lines']:
         print('    ' + line)
+    if proc.returncode != 0 or not n4['lines']:
+        for line in proc.stderr.strip().splitlines()[-40:]:
+            print('    STDERR ' + line)
 
     ref = numpy_reference()
     jaxref, jax_reason = jax_reference()
@@ -201,7 +204,7 @@ def main():
         'command': ' '.join(shlex.quote(c) for c in command),
         'exit_code': proc.returncode,
         'stdout_lines': n4['lines'],
-        'stderr_tail': proc.stderr.strip().splitlines()[-20:],
+        'stderr_last200': proc.stderr.strip().splitlines()[-200:],
         'implementation': {
             'opt::cse': 'Lang, src/stdlib/opt.cml',
             'with_grad': 'Lang library vjp (src/stdlib/vjp.cml), not the autodiff engine',
