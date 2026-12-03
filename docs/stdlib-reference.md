@@ -1077,7 +1077,13 @@ as a function of the three arrays, because a mask of choices is what a branch un
 condition asks for and there is no operator for it: `tensor`'s `where` takes floats, and this
 takes an array of any element type.
 
+An arm of one element -- an arm of a branch that does not depend on the row, which a batched
+branch passes as the batch of one row (`[0.0]`) beside a mask of the batch's length -- stands for
+that element at every position (`one_row`). The mask is the length of the answer; an arm is not
+read past it.
+
 - Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
+- Example: `select([true, false, true], [2.0, 3.0, 4.0], [0.0])` gives `[2.0, 0.0, 4.0]`
 
 #### `reduce`
 
