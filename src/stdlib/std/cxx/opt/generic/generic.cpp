@@ -826,6 +826,33 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         armChainHead = armTail;
         armChainTail = armTail;
     }
+    // The same for an arm that hands its value on through gates: the chain is read back from the
+    // gate the arm gives, one wait at a time, to the statement that waits for nothing -- that
+    // statement is the head, and the gate is the tail. Several gates waiting for one statement make
+    // no fork (a gate waits for any number of statements), so the joined chain above, which takes
+    // one follower for the next link, found none.
+    if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
+        draft.header(armTail)->kind == GCNodeKind::Gate && inArmRegion(armTail) &&
+        std::ranges::any_of(branchChainPreds, placeablePred)) {
+        gc_node_ref_t head = armTail;
+        for (size_t guard = 0; guard < 4096; ++guard) {
+            const auto waits = draft.syncInputsOf(head);
+            if (waits.empty()) {
+                break;
+            }
+            if (waits.size() != 1 || !draft.alive(waits.front()) || !inArmRegion(waits.front())) {
+                head = kInvalidNodeRef;
+                break;
+            }
+            head = waits.front();
+        }
+        if (head != kInvalidNodeRef && head != armTail &&
+            draft.header(head)->kind != GCNodeKind::Gate &&
+            camel::runtime::isChainStatement(draft, head)) {
+            armChainHead = head;
+            armChainTail = armTail;
+        }
+    }
     if (armChainHead != kInvalidNodeRef) {
         bool armCarriesOrder = false;
         for (gc_node_ref_t n : armNodes) {
