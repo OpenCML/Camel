@@ -110,10 +110,29 @@ bool mayFold(const GCGraph &graph) {
         return true;
     }
     const auto &table = OperatorTable::instance();
+    // The fold stage merges an equal earlier expression into this one before folding it
+    // (`mergeIntoEarlier`, generic.cpp): the merge keeps the gate's place and the wait it carried,
+    // and the merge stage does not repeat it for a computation that carries a wait. A graph
+    // holding two expressions of one key is therefore one this pass writes even when nothing
+    // folds, and the screen has to admit it (the contract this file opens with). The key is the
+    // merge's own (`mergeKeyOf`, rewrite.h), so the pass and this screen cannot drift apart. The
+    // region is left out of the key here: two expressions under different arms are admitted too,
+    // which only costs this pass a draft it then leaves alone.
+    std::map<MergeKey, gc_node_ref_t> expressions;
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         const auto norm         = graph.normInputsOf(ref);
         const auto with         = graph.withInputsOf(ref);
+        if (const GCNode *face = graph.node(ref);
+            face != nullptr && face->kind == GCNodeKind::Oper) {
+            if (!expressions
+                     .emplace(
+                         mergeKeyOf(graph, ref, {}, camel::core::tag::permissionsOf(graph, ref)),
+                         ref)
+                     .second) {
+                return true; // two expressions of one key: the fold stage merges them
+            }
+        }
         // A conversion, a copy, a construction and a member read are asked by their shape, not by
         // the node kind that still spells them: the shape is the question the operator record
         // answers, and asking it here is what lets the four kinds go.
