@@ -4465,7 +4465,7 @@ ab39c1723b33e8e1 ok test/cases/modules/tiles/reshape_shape_metadata.cml
 05b9ce93691d6782 ok test/cases/modules/tiles/resident_fallback.cml
 ffdad6b6c1b230a1 ok test/cases/modules/tiles/resident_fallback_fault.cml
 58d46eb6b766be9e ok test/cases/modules/tiles/resident_loop.cml
-7808bfab1dcb57e9 ok test/cases/modules/tiles/resident_opaque_capture.cml
+71c32b7ca29462d9 ok test/cases/modules/tiles/resident_opaque_capture.cml
 ed19849183ceb434 ok test/cases/modules/tiles/resident_opaque_capture_pair.cml
 c9e854d87de5f48a ok test/cases/modules/tiles/resident_outputs.cml
 fe509a7d99b2ae7a ok test/cases/modules/tiles/resident_scalars.cml
