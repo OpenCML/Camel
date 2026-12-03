@@ -1001,29 +1001,24 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 GUARD(calleeRecord != nullptr, "Runtime CALL callee record is missing.");
                 const gc_data_idx_t calleeSlot = calleeRecord->dataIndex;
                 ::Function *funcObj            = nullptr;
-                bool calleeIsMacro             = false;
                 if (calleeSlot < 0) {
                     funcObj = fromSlot<::Function *>(
                         getStaticRuntimeNodeSlot(*program_, runtimeGraph, withInputs.front()));
                     if (!funcObj) {
                         throw MacroExecutionError("CALL static callee is null.");
                     }
-                    calleeIsMacro = isMacroFunction(funcObj);
                 } else {
                     funcObj = frame->get<::Function *>(calleeSlot);
-                    if (funcObj) {
-                        calleeIsMacro = isMacroFunction(funcObj);
-                    }
                 }
                 if (!funcObj) {
                     throw MacroExecutionError("CALL callee is null.");
                 }
-                if (!calleeIsMacro) {
-                    throw MacroExecutionError(
-                        "Macro cannot call non-macro function at compile time (use runtime "
-                        "instead).");
-                }
                 GUARD(funcObj->graph() != nullptr, "Macro CALL callee is missing runtime graph.");
+                // A macro body may call an ordinary function: the call runs in this evaluator like
+                // any other step, so the effect it has happens when the evaluation runs it. What is
+                // required to be a macro is the call the program itself writes (`true` at the entry
+                // points above); a callee inside a body is whatever the body names, and refusing a
+                // plain function there refused the body rather than the call.
                 slot_t result = executeFunction(
                     funcObj,
                     [&](Frame *calleeFrame, GCGraph *) {
@@ -1033,7 +1028,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                             runtimeGraph,
                             runtimeNodeIndex);
                     },
-                    true);
+                    false);
                 frame->set(node->dataIndex, result);
             } break;
 
