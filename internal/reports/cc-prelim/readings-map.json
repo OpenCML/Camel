@@ -81,7 +81,7 @@
       "readings-1204/r1-tiered-workstation.csv"
     ],
     "meta": "readings-1204/r1-tiered-workstation.meta.json",
-    "note": "tiered commit cost on the workstation, 10^2 to 10^6 nodes, --reps 10: 316.2/316.9/319.2/373.1/937.7 us with an fvm control; the all tier refuses on a build with the full check fixed (correctness only); the old runtime-cost.csv rows are superseded; see r1-tiered.cn.md"
+    "note": "tiered commit cost on a clean Release install (_gf555af72e1): 309.3/316.3/312.9/358.7/884.7 us from 10^2 to 10^6 nodes; the old fvm control column (745.6 to 2677.1 us) does not reproduce (same install and window: nvm and fvm within 2%) and is not cited; the all tier refuses at every size on the current builds; see r1-tiered.cn.md"
   },
   "RQ1-R2": {
     "status": "pending",

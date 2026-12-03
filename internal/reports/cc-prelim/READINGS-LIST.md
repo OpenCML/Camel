@@ -17,7 +17,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv` | 550498a39c | clean | workstation | — | — |
-| RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | 0fdf7459b9 | DIRTY | workstation | — | readings-1204/r1-tiered-workstation.meta.json: dirty tree |
+| RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
@@ -128,7 +128,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R1 Commit at 10^6 nodes
 
-- **Status:** prelim — tiered commit cost on the workstation, 10^2 to 10^6 nodes, --reps 10: 316.2/316.9/319.2/373.1/937.7 us with an fvm control; the all tier refuses on a build with the full check fixed (correctness only); the old runtime-cost.csv rows are superseded; see r1-tiered.cn.md
+- **Status:** prelim — tiered commit cost on a clean Release install (_gf555af72e1): 309.3/316.3/312.9/358.7/884.7 us from 10^2 to 10^6 nodes; the old fvm control column (745.6 to 2677.1 us) does not reproduce (same install and window: nvm and fvm within 2%) and is not cited; the all tier refuses at every size on the current builds; see r1-tiered.cn.md
 - **Claim:** "From 10^2 to 10^5 nodes, selective commit and full checking both take about 0.3 ms. At 10^6 nodes, they take `\mock{?}` and `\mock{?}`." s4: "A generated family of programs grows from 10^2 to 10^6 nodes (`\mock{family}`)."
 - **Reproduce:** `node benchmarks/cc/paper-data/e8-commit-cost.mjs --camel <bin> --sizes 100,1000,10000,100000,1000000 --reps 10`, once per `--commit-check tiered|all`.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` rows 1/2 at each size; meta names the family (generator + parameters).
@@ -381,7 +381,3 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
-
-## Problems
-
-- RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
