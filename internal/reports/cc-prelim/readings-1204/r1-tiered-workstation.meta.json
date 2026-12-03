@@ -1,0 +1,114 @@
+{
+  "reading": "RQ1-R1 tiered commit cost, workstation, same round as the 12-04 readings",
+  "what_is_measured": "The cost a single `graph::commit` pays at 10^2 .. 10^6 program nodes under the default reading `--commit-check tiered` (nvm), with the same sweep on `std::fvm` in the same window as the same-machine comparison.",
+  "written_at": "2026-12-04T06:10+08:00",
+  "written_by": "lane-block-hash, from the run it made; the numbers are the run's, nothing re-typed from a summary",
+  "decision": "D-1204-93(3) / D-1204-100: the tiered column is read on the workstation inside the readings round, same-machine comparability accepted, no quiet window required and none claimed.",
+  "instrument": {
+    "driver": "benchmarks/cc/paper-data/e8-commit-cost.mjs, cost = median(with commit) - median(without commit) after the warm-up repetition is dropped",
+    "wrapper": "D:\\Temp\\r1repro\\run-r1.ps1, one 1 s sample of \\Processor(_Total)\\% Processor Time and \\System\\Processor Queue Length, CSV + this meta beside the log",
+    "sizes": "100,1000,10000,100000,1000000",
+    "repetitions": 10,
+    "commands": [
+      "node benchmarks/cc/paper-data/e8-commit-cost.mjs --camel D:\\Projects\\Camel\\out\\latest\\bin\\camel.exe --sizes 100,1000,10000,100000,1000000 --reps 10 --pass std::nvm --out <out>\\runtime-cost.csv",
+      "node benchmarks/cc/paper-data/e8-commit-cost.mjs --camel D:\\Projects\\Camel\\out\\latest\\bin\\camel.exe --sizes 100,1000,10000,100000,1000000 --reps 10 --pass std::fvm --out <out>\\runtime-cost.csv"
+    ]
+  },
+  "camel": {
+    "path": "D:\\Projects\\Camel\\out\\latest\\bin\\camel.exe",
+    "version": "Camel v0.2.50 (Build 47e374eddccc_promotion/129_206_g0fdf7459b9_dirty)",
+    "version_g": "_g0fdf7459b9",
+    "sha256": "e634ddb0a3a58e67e9f60cadf972a2f1da62bfc3ea68aac7fa5f4b125c549159",
+    "sha256_basis": "Get-FileHash -Algorithm SHA256 over the binary, by the wrapper (D:\\Temp\\r1repro\\run-r1.ps1), recorded in ws\\nvm\\runtime-cost.meta.json and ws\\fvm\\runtime-cost.meta.json -- the same value in both",
+    "revision": "0fdf7459b98380b5600ec6fa3ffdc33ce10d8773",
+    "config": "RelWithDebInfo",
+    "dirty": true,
+    "dirtyCount": 30,
+    "builtAt": "2026-12-03T11:51:21.881Z",
+    "footprint": "47e374eddccc_promotion/129_206_g0fdf7459b9_dirty"
+  },
+  "old_install_warning": "此为旧装 `_g0fdf7459b9`、08:00 轮将重取。The install is dirty (30 paths, none of them a source file of this reading's path) and it predates two commits of the R1 fix: `edeb13fe0b` (the whole-program assembly, 2026-12-03T20:58) and `bc3078205b` (the declaration goes only to the graph the block publishes, 2026-12-04T04:0x). Its `tiered` column is unaffected by either commit; its `all` column is not readable as full checking (see `all_column`). The page does not pretend the install is clean and does not call these numbers quiet-host numbers.",
+  "machine": {
+    "name": "KOGLER-WORKSTATION",
+    "logical_cores": 28,
+    "memory_gb": 63.7,
+    "os": "Windows"
+  },
+  "windows": [
+    {
+      "pass": "std::nvm",
+      "started": "2026-12-04T05:28:02+08:00",
+      "finished": "2026-12-04T05:36:31+08:00",
+      "wall_s": 509.2,
+      "load_at_start": { "cpu_pct": 39.0, "queue": 0 },
+      "load_tail": "the 10^6 generation drives the machine to cpu_pct 100, queue 24-57; that segment is this driver generating a 10^6-step program, not another lane's work"
+    },
+    {
+      "pass": "std::fvm",
+      "started": "2026-12-04T05:37:52+08:00",
+      "finished": "2026-12-04T05:47:54+08:00",
+      "wall_s": 602.0,
+      "load_at_start": { "cpu_pct": 100.0, "queue": 36 },
+      "load_tail": "cpu_pct 11.6-62.8, queue 0-1 over the eleven samples after the sweep"
+    }
+  ],
+  "what_else_ran_in_the_window": "No other benchmark: the same machine carried the DSH web server (node, pid 13416, 2006 s of CPU accumulated since far earlier) and two workspace checks (`node scripts/work.mjs --check --no-fetch`, 3-5 s each). Nothing else of the round ran here in these two windows, and no other reading page was produced on this machine at the same time.",
+  "rows": [
+    { "size": 100, "tiered_nvm_commit_ns": 326900, "tiered_nvm_no_edit_ns": 10700, "tiered_nvm_commit_cost_ns": 316200, "fvm_commit_ns": 763500, "fvm_no_edit_ns": 17900, "fvm_commit_cost_ns": 745600, "fvm_over_nvm": 2.36, "wall_s_nvm": 0.07, "reps": 10 },
+    { "size": 1000, "tiered_nvm_commit_ns": 328400, "tiered_nvm_no_edit_ns": 11500, "tiered_nvm_commit_cost_ns": 316900, "fvm_commit_ns": 747600, "fvm_no_edit_ns": 17600, "fvm_commit_cost_ns": 730000, "fvm_over_nvm": 2.3, "wall_s_nvm": 0.1, "reps": 10 },
+    { "size": 10000, "tiered_nvm_commit_ns": 330200, "tiered_nvm_no_edit_ns": 11000, "tiered_nvm_commit_cost_ns": 319200, "fvm_commit_ns": 683500, "fvm_no_edit_ns": 19100, "fvm_commit_cost_ns": 664400, "fvm_over_nvm": 2.08, "wall_s_nvm": 0.39, "reps": 10 },
+    { "size": 100000, "tiered_nvm_commit_ns": 384200, "tiered_nvm_no_edit_ns": 11100, "tiered_nvm_commit_cost_ns": 373100, "fvm_commit_ns": 798300, "fvm_no_edit_ns": 16700, "fvm_commit_cost_ns": 781600, "fvm_over_nvm": 2.09, "wall_s_nvm": 3.98, "reps": 10 },
+    { "size": 1000000, "tiered_nvm_commit_ns": 948900, "tiered_nvm_no_edit_ns": 11200, "tiered_nvm_commit_cost_ns": 937700, "fvm_commit_ns": 2699700, "fvm_no_edit_ns": 22600, "fvm_commit_cost_ns": 2677100, "fvm_over_nvm": 2.85, "wall_s_nvm": 216.73, "reps": 10 }
+  ],
+  "shape": {
+    "10^5_over_10^2": 1.18,
+    "10^6_over_10^5": 2.51,
+    "reading": "the cost follows the size of the graph the commit edits, not the size of the program",
+    "why": "`tiered` re-encodes only the edited graph, and the edited graph is 100 steps at every size while the program grows 10^2 -> 10^6"
+  },
+  "repeatability": {
+    "same_command_twice_on_the_build_host": {
+      "tree_f950c4dcda": [378056, 385990, 401019, 428352, 930676],
+      "tree_a4fb3f4953": [362995, 375619, 376561, 419313, 878631],
+      "difference": "1.6 % - 5.9 %"
+    },
+    "workstation_vs_build_host": "not comparable and not compared: different install (RelWithDebInfo, dirty) and different machine; the paper quotes the workstation column only"
+  },
+  "all_column": {
+    "verdict": "this install cannot measure full checking, so there is no `all` number in this page",
+    "evidence_same_install": {
+      "all_over_tiered": [0.97, 1.0, 0.99, 0.99, 3.65],
+      "raw_all_nvm_commit_cost_ns": [308000, 316300, 315100, 369400, 3425100],
+      "meaning": "at 10^2 .. 10^5 the two readings cost the same to within 1 %, i.e. they ask the same one graph; `--commit-check all` here is not the full reading"
+    },
+    "evidence_with_the_fix": {
+      "build": "tree a4fb3f49534c767becba638bc5b7e4f0bbc59ae7, out/latest/bin/camel sha256 d61370ca7c4e (Release, on the build host)",
+      "outcome": "refused at all five sizes",
+      "diagnostic": "RuntimeDiag::PassEffectBeyondType",
+      "code": "0x040001B0",
+      "text": "graph::commit committed a graph that reaches past the effect its own type declares: node 4 of graph '__g_65__' (a call), in a graph whose type declares nothing, makes an access no clause can name (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches"
+    },
+    "qualitative": "问全部就拒真实程序：`all` 档在这个仪器生成的程序上恒拒，所以 `all` 与 `tiered` 的差没有可用数；12-02 那组 `all` 行不是全检查的数（旧位 `30763e294d` 实测 `tier=all … asked=1`，与 `tiered` 同工）"
+  },
+  "attribution_of_the_10^6_step": {
+    "the_commit_leg": "no_edit_ns stays flat at 10 700 / 11 500 / 11 000 / 11 100 / 11 200 across the sweep, so the growth is entirely in the leg that carries the commit",
+    "inside_the_commit": "未分解 — this driver has no per-phase timing, and the counts instrument (`std::profile commit_check_counts=true`) reports graph counts, not time; it cannot say which part of `commit` grows, and this page does not guess",
+    "what_the_sizes_say": "commit_ns grows 326 900 -> 948 900 ns (2.90x) while the edited graph stays 100 steps and the program grows 10 000x, so what grows is what the commit walks around the edit, not the edit's own encoding",
+    "wall_clock_note": "the 10^6 cell's 216.73 s of wall clock is the driver generating a 10^6-step program; the commit itself is 937.7 us of it"
+  },
+  "files": {
+    "csv": "internal/reports/cc-prelim/readings-1204/r1-tiered-workstation.csv",
+    "page": "internal/reports/cc-prelim/readings-1204/r1-tiered.cn.md",
+    "sources": [
+      { "path": "D:\\Temp\\r1repro\\ws\\nvm\\runtime-cost.csv", "bytes": 515, "sha256": "a14f416816eb34e865512f02d698647edcae0f460d528e1b207fdfa6be829fcd" },
+      { "path": "D:\\Temp\\r1repro\\ws\\nvm\\runtime-cost.meta.json", "bytes": 5032, "sha256": "f42bbc746e2fcf017a527a1634a044c4b7896d3f09ff5b8f65fdc09f91cafc01" },
+      { "path": "D:\\Temp\\r1repro\\ws\\nvm\\runtime-cost.stdout.log", "bytes": 1347, "sha256": "b3115ec8ad6d" },
+      { "path": "D:\\Temp\\r1repro\\ws\\fvm\\runtime-cost.csv", "bytes": 515, "sha256": "a1702b93369a2a0079456d0d212d021f68f23cb9db16743be206819023628d32" },
+      { "path": "D:\\Temp\\r1repro\\ws\\fvm\\runtime-cost.meta.json", "bytes": 5012, "sha256": "6e510a396978ce61244abebe1fe0596e9079d2a11d636df3630c4de28dfad159" },
+      { "path": "D:\\Temp\\r1repro\\ws\\fvm\\runtime-cost.stdout.log", "bytes": 1347, "sha256": "6b8e0b18f948" }
+    ]
+  },
+  "summary_line": "[r1] wall 509.2 s, 10 row(s) (std::nvm); [r1] wall 602.0 s, 10 row(s) (std::fvm)",
+  "branch": "docsgen/r1-tiered-page",
+  "base": "4adecf662296 (origin/integration at the time the page was written)"
+}

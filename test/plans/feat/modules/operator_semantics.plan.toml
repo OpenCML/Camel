@@ -122,8 +122,8 @@ for (const [uri, [cls, compute, sensitive]] of Object.entries(expect)) {
   const s = op.semantics
   assert(s, `${uri} has no semantics`)
   // Phase 2 added index semantics to the tensor operators: version 1.1 (design 4.1); phase 4
-  // a definition to relu and mean: 1.2.
-  const version = ['tensor:relu', 'tensor:mean'].includes(uri) ? '1.2' : uri.startsWith('tensor:') ? '1.1' : '1.0'
+  // a definition to relu and mean: 1.2; mean_axis declares its empty-reduction faults: 2.1.
+  const version = uri === 'tensor:mean_axis' ? '2.1' : ['tensor:relu', 'tensor:mean'].includes(uri) ? '1.2' : uri.startsWith('tensor:') ? '1.1' : '1.0'
   assert(s.key === `${uri}@${version}`, `${uri}: key ${s.key}`)
   assert((s.indexing === true) === uri.startsWith('tensor:'), `${uri}: indexing ${s.indexing}`)
   assert(s.numeric === cls, `${uri}: numeric ${s.numeric}, expected ${cls}`)

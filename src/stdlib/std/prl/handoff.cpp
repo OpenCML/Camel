@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "camel/core/global_config.h"
+#include "camel/core/mm/blocking.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/tuple.h"
@@ -493,8 +494,16 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     if (region != nullptr) {
         region->leave();
     }
-    while (handle->state.load(std::memory_order_acquire) != kDone) {
-        std::this_thread::yield();
+    {
+        // The activation's region is one of the regions this thread holds: a join that ran an
+        // activation work-first is itself inside the region of the activation that asked for it,
+        // so leaving the innermost one still leaves the thread inside the gate for the whole wait.
+        // The wait leaves every region of the thread and enters them again, as any blocking wait
+        // does.
+        const camel::core::mm::BlockingWaitScope wait;
+        while (handle->state.load(std::memory_order_acquire) != kDone) {
+            std::this_thread::yield();
+        }
     }
     if (region != nullptr) {
         region->enter();
@@ -550,17 +559,20 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
         if (region != nullptr) {
             region->leave();
         }
-        for (void *rawSibling : before) {
-            auto *sibling = static_cast<ForkHandle *>(rawSibling);
-            // Waited for, not run here: an activation of one of those calls runs whole on the
-            // thread that took it (runFork gives it no fork of its own), so it always ends -- and
-            // running it here would put another activation's stack on this thread's.
-            while (sibling->state.load(std::memory_order_acquire) != kDone) {
-                std::this_thread::yield();
-            }
-            if (sibling->fault && sibling->seq < earliestSeq) {
-                earliest    = sibling->fault;
-                earliestSeq = sibling->seq;
+        {
+            const camel::core::mm::BlockingWaitScope siblingWait;
+            for (void *rawSibling : before) {
+                auto *sibling = static_cast<ForkHandle *>(rawSibling);
+                // Waited for, not run here: an activation of one of those calls runs whole on the
+                // thread that took it (runFork gives it no fork of its own), so it always ends --
+                // and running it here would put another activation's stack on this thread's.
+                while (sibling->state.load(std::memory_order_acquire) != kDone) {
+                    std::this_thread::yield();
+                }
+                if (sibling->fault && sibling->seq < earliestSeq) {
+                    earliest    = sibling->fault;
+                    earliestSeq = sibling->seq;
+                }
             }
         }
         if (region != nullptr) {
