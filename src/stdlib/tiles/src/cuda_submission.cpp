@@ -23,6 +23,10 @@ void checkFault(const Program &program, const FaultRecord &fault) {
         return;
     const auto &node = program.nodes.at(fault.source);
     const core::error::ExecutionSiteHint site{.cachedOrigin = node.origin, .keepRaiseSite = true};
+    if (node.op == "mean_axis")
+        throw core::error::RuntimeFault(
+            core::error::RuntimeDiag::InvalidArgument,
+            {"mean", "a reduction over no elements"}, "", nullptr, site);
     if (checksClassLabels(node.op)) {
         const auto &logits  = program.nodes.at(node.inputs.at(0)).shape;
         const auto &labels  = program.nodes.at(node.inputs.at(1)).shape;

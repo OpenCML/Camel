@@ -207,6 +207,24 @@ KernelBody serialBody(const Program &p, Launch &launch) {
              i,
              elements(p.nodes[i].shape),
              i == launch.node});
+    if (launch.implementation == "empty_axis_mean_fault") {
+        kernel.faultSlot = p.nodes.size();
+        const auto first = firstLaneItem(launch);
+        kernel.statements.push_back(Conditional{
+            Predicate::equal(first, IndexExpr(0)),
+            {ReportFault{static_cast<uint32_t>(launch.node), {}}}});
+        // The completion will reject the result. Initialize any output lanes for
+        // later stages of this submission, which can still execute on the stream.
+        if (count) {
+            const auto row = IndexExpr::variable("k_row");
+            kernel.statements.push_back(Loop{
+                "k_row", first, IndexExpr(count), size_t(launch.blockX) * launch.gridX,
+                {Store{{launch.node, row, Predicate(true)},
+                       ScalarExpr::literal(ScalarValue{root.dtype, 0})}}});
+        }
+        validateBody(kernel);
+        return kernel;
+    }
     Lowerer lower(p, launch);
     const auto row = IndexExpr::variable("k_row"), r = IndexExpr::variable("k_r");
     Block body;
@@ -320,6 +338,8 @@ KernelBody serialBody(const Program &p, Launch &launch) {
 
 size_t launchWorkItems(const Program &p, const Launch &launch) {
     const auto &root = p.nodes.at(launch.node);
+    if (launch.implementation == "empty_axis_mean_fault")
+        return std::max<size_t>(launch.elements, 1);
     // A zero-width take still has to check every index in its first dimension.
     if (root.op == "take")
         return std::max(launch.elements, static_cast<size_t>(root.shape.at(0)));

@@ -110,6 +110,7 @@ inline bool orderedReduction(std::string_view op) {
 }
 ReductionAccess reductionAccess(
     const Program &program, const Node &node, const IndexExpr &row, const IndexExpr &reduction);
+bool emptyAxisMean(const Program &program, const Node &node);
 bool canonicalAxisReduction(const Program &program, const Node &node);
 bool canonicalPointwise(const Program &program, const Node &node);
 void validateMatmulContract(const Program &program, const Node &node);

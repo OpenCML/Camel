@@ -294,6 +294,9 @@ captured tensors and supported numeric/static attributes; broadcasting arithmeti
 (`+`, `-`, `*`, `/`, minimum, maximum); negation, abs, exp, log, sqrt, rsqrt, relu;
 axis sum/max/mean/argmax/argmin with static attributes; reshape with static shape;
 f32 matrix multiplication over compatible batch axes.
+Axis mean over a zero-length reduction axis raises `InvalidArgument` at the
+mean. A zero-length dimension outside a nonempty reduction axis produces an
+empty output.
 For f32 and i64 data, `take` gathers first-axis rows using a rank-one i64
 index array. It preserves index order and repeated rows. The first invalid
 index faults even when the rows have no elements.

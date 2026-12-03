@@ -823,12 +823,15 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
     validate(p, bindings);
     const size_t count = p.nodes.size();
     std::vector<size_t> users(count), consumer(count, SIZE_MAX), owner(count), groupSize(count, 1);
+    std::vector<bool> emptyMeans(count);
     std::iota(owner.begin(), owner.end(), 0);
-    for (size_t id = 0; id < count; ++id)
+    for (size_t id = 0; id < count; ++id) {
+        emptyMeans[id] = kernel::emptyAxisMean(p, p.nodes[id]);
         for (auto in : p.nodes[id].inputs) {
             ++users[in];
             consumer[in] = id;
         }
+    }
     for (size_t id = 0; id < count; ++id)
         if (p.nodes[id].op == "result")
             owner[id] = p.nodes[id].inputs[0];
@@ -844,6 +847,8 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
               (scalar64(p.nodes[id].op) && scalar64(p.nodes[target].op))))
             continue;
         size_t root = owner[target];
+        if (emptyMeans[root])
+            continue;
         // Ordered reductions expose only output-row parallelism. Keep expensive
         // math in its pointwise stage unless at least 64 warps of rows exist.
         // A few output warps leave most SMs idle while serializing math over
@@ -862,7 +867,7 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
     // Attach one ordered reduction to a same-domain pointwise epilogue. Domain
     // changes and multiple reductions stay separate, avoiding recomputation.
     for (size_t id = count; id-- > 0;) {
-        if (!options.fuseElementwise || !kernel::orderedReduction(p.nodes[id].op) ||
+        if (!options.fuseElementwise || emptyMeans[id] || !kernel::orderedReduction(p.nodes[id].op) ||
             users[id] != 1 || std::find(p.outputs.begin(), p.outputs.end(), id) != p.outputs.end())
             continue;
         const size_t root = owner[consumer[id]];
@@ -907,6 +912,10 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
         }
         launch.implementation = "standard";
         const auto &n         = p.nodes[id];
+        if (emptyMeans[id]) {
+            launch.implementation = "empty_axis_mean_fault";
+            launch.gridX          = gridStrideBlocks(p, launch);
+        }
         if (n.op == "take") {
             launch.implementation = "take";
             launch.gridX          = gridStrideBlocks(p, launch);
@@ -1098,8 +1107,17 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
                 launch.implementation == "cross_entropy_labels" ||
                 launch.implementation == "adam_leaf" ||
                 launch.implementation == "adam_rates_step" ||
-                launch.implementation == "softmax_grad" || launch.implementation == "layer_norm",
+                launch.implementation == "softmax_grad" || launch.implementation == "layer_norm" ||
+                launch.implementation == "empty_axis_mean_fault",
             "unknown implementation");
+        require(
+            kernel::emptyAxisMean(p, producer) == (launch.implementation == "empty_axis_mean_fault"),
+            "empty mean requires its own fault stage");
+        if (launch.implementation == "empty_axis_mean_fault")
+            require(
+                launch.members.size() == 1 && launch.blockX == 256 && launch.blockY == 1 &&
+                    launch.gridY == 1 && launch.gridX == gridStrideBlocks(p, launch),
+                "invalid empty mean fault launch geometry");
         require(
             (producer.op == "take") == (launch.implementation == "take"),
             "take requires its own stage");
@@ -1224,6 +1242,8 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
             require(
                 id < p.nodes.size() && stageOf[id] == SIZE_MAX,
                 "duplicate/invalid scheduled value");
+            require(id == launch.node || !kernel::emptyAxisMean(p, p.nodes[id]),
+                    "empty mean cannot be fused into another stage");
             require(
                 multiple || launch.implementation == "row_region" || launch.members.size() == 1 ||
                     (indexedScalar(p.nodes[id].op) && indexedScalar(p.nodes[launch.node].op)) ||

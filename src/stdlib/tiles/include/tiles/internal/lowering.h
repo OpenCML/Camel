@@ -74,6 +74,7 @@ struct OperatorLowering {
     uint64_t staticOperands = 0;
     // Normal operands whose array leaves supply headers only (element type and extents).
     uint64_t typeOnlyOperands = 0;
+    uint16_t semanticMajor = 1;
     bool supported() const { return kind != LoweringKind::UnsupportedArrayConversion; }
 };
 

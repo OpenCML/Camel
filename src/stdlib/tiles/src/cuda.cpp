@@ -62,10 +62,14 @@ std::string tensorDescription(DType dtype, const Shape &shape) {
 // Loop divisions report through the outer program's fault slot and node identity.
 // Allocation and the host-only shortcut must inspect owned bodies as well.
 bool programMayFault(const Program &program) {
-    return std::any_of(program.nodes.begin(), program.nodes.end(), [](const Node &node) {
-        return node.op == "scalar_div" || node.op == "take" || kernel::checksClassLabels(node.op) ||
-               (node.loop && programMayFault(node.loop->body));
-    });
+    return std::ranges::any_of(program.launches, [](const Launch &launch) {
+               return launch.implementation == "empty_axis_mean_fault";
+           }) ||
+           std::ranges::any_of(program.nodes, [](const Node &node) {
+               return node.op == "scalar_div" || node.op == "take" ||
+                      kernel::checksClassLabels(node.op) ||
+                      (node.loop && programMayFault(node.loop->body));
+           });
 }
 
 struct ValueDependencies {

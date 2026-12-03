@@ -75,10 +75,12 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
                               std::string_view opcode   = {},
                               DType width               = DType::F32,
                               uint64_t staticOperands   = 0,
-                              uint64_t typeOnlyOperands = 0) {
+                              uint64_t typeOnlyOperands = 0,
+                              uint16_t semanticMajor    = 1) {
             table.emplace(
                 operators.intern(std::string(uri)),
-                OperatorLowering{kind, opcode, width, staticOperands, typeOnlyOperands});
+                OperatorLowering{
+                    kind, opcode, width, staticOperands, typeOnlyOperands, semanticMajor});
         };
         const auto tensor = [&](Kind kind,
                                 std::initializer_list<std::string_view>
@@ -97,7 +99,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
             Kind::Binary,
             {"add", "subtract", "multiply", "divide", "maximum", "minimum", "gelu_grad"});
         tensor(Kind::Comparison, {"gt", "strict_eq"});
-        tensor(Kind::AxisReduction, {"sum_axis", "mean_axis", "max_axis"});
+        tensor(Kind::AxisReduction, {"sum_axis", "max_axis"});
+        add("tensor:mean_axis", Kind::AxisReduction, "mean_axis", DType::F32, 0, 0, 2);
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
         tensor(Kind::View, {"transpose", "permute", "broadcast_like", "expand_axis"});
         add("tensor:take", Kind::Take, "take");
@@ -467,7 +470,8 @@ class Compiler {
         auto &table = core::OperatorTable::instance();
         Program::OperatorContract snapshot{.uri = std::string(table.uri(id))};
         if (const auto *semantics = table.semantics(id)) {
-            if (semantics->key.major != 1)
+            const auto *recipe = operatorLowering(id);
+            if (semantics->key.major != (recipe ? recipe->semanticMajor : 1))
                 throw UnsupportedComputation(
                     "unsupported operator semantic version " + semantics->key.toString(),
                     snapshot.uri);

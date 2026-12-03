@@ -1033,14 +1033,14 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
                 {sumLaw("sum_axis_f32", f32, f64, f32),
                  sumLaw("sum_axis_i64", i64, i64, i64),
                  sumLaw("sum_axis_bool", boolean, i64, i64)}});
-        // mean over an empty axis is 0 / 0: NaN, not a fault.
+        // A zero reduction extent faults even when another axis makes the output empty.
         t.emplace(
             "mean_axis",
             Indexing{
                 reduceAxisIndexing,
-                {meanLaw("mean_axis_f32", f32, f64, f32, LawEmpty::Initial),
-                 meanLaw("mean_axis_i64", i64, i64, i64, LawEmpty::Initial),
-                 meanLaw("mean_axis_bool", boolean, i64, i64, LawEmpty::Initial)}});
+                {meanLaw("mean_axis_f32", f32, f64, f32, LawEmpty::Fault),
+                 meanLaw("mean_axis_i64", i64, i64, i64, LawEmpty::Fault),
+                 meanLaw("mean_axis_bool", boolean, i64, i64, LawEmpty::Fault)}});
         t.emplace(
             "max_axis",
             Indexing{

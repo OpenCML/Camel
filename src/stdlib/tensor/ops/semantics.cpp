@@ -204,12 +204,18 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
                 kReduce,
                 "per output element: the f64 sum from +0 over the axis in ascending index order, "
                 "rounded once to f32"));
-        t.emplace(
-            "mean_axis",
-            rounded(
-                f64,
-                kReduce,
-                "the f64 sum of sum_axis divided by the axis extent in f64, rounded once to f32"));
+        auto meanAxis = rounded(
+            f64,
+            kReduce,
+            "the f64 sum of sum_axis divided by the axis extent in f64, rounded once to f32; "
+            "an empty reduction axis is an InvalidArgument fault");
+        meanAxis.key.major = 2;
+        meanAxis.faults =
+            std::vector<FaultSpec>{{FaultKind::EmptyReduction, 0}, {FaultKind::Other, 1}};
+        auto meanAxisStated = meanAxis;
+        meanAxisStated.faults->push_back({FaultKind::ShapeMismatch, 3});
+        t.emplace("mean_axis_stated", std::move(meanAxisStated));
+        t.emplace("mean_axis", std::move(meanAxis));
         t.emplace(
             "max_axis",
             exactFloat(

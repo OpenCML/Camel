@@ -124,10 +124,20 @@ Domain domain(const Program &p, const Node &n) {
                 law.initBits == (maximum ? 0xff800000ULL : 0) &&
                 law.finalize == (mean ? sem::LawFinalize::DivideByCount : sem::LawFinalize::None),
             "unsupported numerical law");
-    require(result.count || law.empty != sem::LawEmpty::Fault, "empty reduction domain");
+    require(result.count || n.op == "mean_axis" || law.empty != sem::LawEmpty::Fault,
+            "empty reduction domain");
     return result;
 }
 } // namespace
+bool emptyAxisMean(const Program &p, const Node &n) {
+    if (n.op != "mean_axis")
+        return false;
+    // The reduction dimensions, rather than the result size or operand numel,
+    // decide whether an axis mean is defined.
+    const auto geometry = domain(p, n);
+    return !geometry.count &&
+           p.contracts[n.semantic].declaration->laws[n.indexing->law].empty == sem::LawEmpty::Fault;
+}
 ReductionAccess
 reductionAccess(const Program &p, const Node &n, const IndexExpr &row, const IndexExpr &r) {
     const auto &shape   = p.nodes.at(n.inputs.at(0)).shape;

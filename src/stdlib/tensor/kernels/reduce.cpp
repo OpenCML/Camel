@@ -16,6 +16,7 @@
 #include "normalization.h"
 #include "parallel.h"
 
+#include "camel/core/error/runtime.h"
 #include "camel/core/math/mean.h"
 
 #include <algorithm>
@@ -143,6 +144,10 @@ Array *reduceAxis(
     }
     const size_t axis     = normalizeAxis(axisArg, input->rank());
     const AxisSplit split = splitAt(input->shapeSpan(), axis);
+    if (op == ReduceOp::Mean && split.extent == 0) {
+        core::error::throwRuntimeFault(
+            core::error::RuntimeDiag::InvalidArgument, "mean", "a reduction over no elements");
+    }
     const Shape outShape  = reducedShape(input->shapeSpan(), axis, keepDims);
     if ((op == ReduceOp::Max || op == ReduceOp::Min || op == ReduceOp::ArgMax ||
          op == ReduceOp::ArgMin) &&
@@ -216,8 +221,7 @@ Array *reduceAxis(
                 // divided by the extent in f64, and the quotient converted into the element type
                 // once by `meanValue<T>` (camel/core/math/mean.h, the one copy the `array` module's
                 // reduction calls too). An integer lane therefore answers `int(sum / numel)`:
-                // `[1, 2, 4]` gives `2`. A lane with no element divides 0.0 by 0.0: the
-                // canonical NaN.
+                // `[1, 2, 4]` gives `2`.
                 using Acc = std::conditional_t<
                     camel::core::rtdata::is_ieee_float_v<T>, double, uint64_t>;
                 Acc acc = 0;

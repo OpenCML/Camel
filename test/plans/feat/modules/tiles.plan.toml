@@ -449,6 +449,15 @@ expect_exit = 1
 expect_output_contains = ["reduction core contract: empty reduction domain"]
 timeout_ms = 10000
 
+[[tests]]
+name = "empty_axis_mean"
+kind = "behavior"
+case = "../../../cases/modules/tiles/empty_axis_mean.cml"
+args = ["--devices", "cpu", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ['"implementation":"empty_axis_mean_fault"', "atomicMin("]
+timeout_ms = 10000
+
 # A function given to Tiles is read as the program wrote it, LOOP included, on every back end:
 # std::fvm, std::jit and std::prl run a private copy with the loops lowered to tail recursion,
 # and hand Tiles the program's own graph (OperatorTraits::inspectsGraphs, op-semantics 11.4).

@@ -2559,7 +2559,7 @@ arguments -- `mean<0>`, `mean<1, true>` -- under the whole reduction's name (des
 one.
 
 - Pure.
-- Failure: fault `RuntimeError` when the axis is outside the rank, and fault `DivisionByZero` when the axis is empty.
+- Failure: fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis is empty.
 - Example: `mean<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])` gives `[1.5, 3.5]`
 
 #### `max`

@@ -2858,6 +2858,7 @@ e98457264d0e285d ok test/cases/definitions/broken_definitions.cml
 e635efe534638abd ok test/cases/definitions/identity.cml
 64eff1b0c8a6de55 ok test/cases/definitions/identity_definitions.cml
 a46ea0617c243c90 ok test/cases/definitions/kernels.cml
+58bae7d7cf0cd99a ok test/cases/definitions/mean_axis_empty.cml
 99f99a6406a41732 ok test/cases/definitions/mean_empty.cml
 2dc5b6ec3f4ec20e ok test/cases/definitions/numel_shape.cml
 c96885f1d2898978 ok test/cases/effects/a_wait_statement_is_kept.cml
@@ -4352,6 +4353,8 @@ fe59f6c641305a5a ok test/cases/modules/tiles/counted_while_device.cml
 1a73290cd0344c56 ok test/cases/modules/tiles/devices_fallback.cml
 7dafdff582c0c7f6 ok test/cases/modules/tiles/devices_ordinal.cml
 a6ab67edb8b539f5 ok test/cases/modules/tiles/dynamic_gpu_shapes.cml
+15bca56c0c145ed5 ok test/cases/modules/tiles/empty_axis_mean.cml
+ba9c74fa88009c9e ok test/cases/modules/tiles/empty_axis_mean_runtime.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
 dcdaf088a58b41f8 ok test/cases/modules/tiles/escaped_capture_write.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
