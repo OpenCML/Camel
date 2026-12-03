@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-345 diagnostics: 323 errors, 22 warnings. 15 carry a machine-applicable edit, 330 say why they carry none.
+344 diagnostics: 322 errors, 22 warnings. 15 carry a machine-applicable edit, 329 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -355,7 +355,6 @@ prints one entry.
 | `0x040001B0` | [RuntimeDiag::PassEffectBeyondType](#passeffectbeyondtype) | Error | no |
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
-| `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
@@ -11939,43 +11938,6 @@ func main() {
 }
 ```
 
-### JitExecHasNoKernel
-
-`0x040001B6` · Error · `RuntimeDiag::JitExecHasNoKernel`
-
-**Fix**
-
-None: runtime: the build has no code generator for an operator, and no program edit adds one
-
-**Message**
-
-```text
-`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.
-```
-
-**Help**
-
-```text
-The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
-```
-
-**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::fvm`)
-
-```camel
-// `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
-// run the function's machine code. A pipeline that does not name that pass must say so -- the label
-// has no reader -- rather than run as if the code had been compiled, so this program is the reading
-// of the tag alone: it runs, prints the value, and carries the warning that names the pass.
-#jit
-func square(x: int) => int {
-    x * x
-}
-
-func main() sync {
-    println(square(7))
-}
-```
-
 ### PassNameNeedsItsModule
 
 `0x040001B7` · Error · `RuntimeDiag::PassNameNeedsItsModule`
@@ -12120,7 +12082,31 @@ Host operator '{0}' cannot access the elements of an array on {1} device {2}.
 Download the array to the CPU before using its elements in this host operation.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/host_array_access.cml`, run as `camel --arg mode=1 test/cases/modules/host_array_access.cml std::fvm`)
+
+```camel
+import { device_array } from test_support
+import { reshape, shape } from tensor
+import { encode } from json
+
+func twice(x: int) => int { return x * 2 }
+
+func main(mode: int) sync {
+    let xs = device_array()
+    println(shape(xs))
+    println(len(xs))
+    if mode == 1 then println(xs[0])
+    if mode == 2 then println(xs->map<twice>)
+    if mode == 3 then println(xs)
+    if mode == 4 then println(encode((17, xs)))
+    if mode == 5 then {
+        let matrix = xs->reshape<[1, 2]>
+        println(len(shape(matrix)))
+        println(shape(matrix[0]))
+    }
+    return 0
+}
+```
 
 ### PassesNeverRun
 

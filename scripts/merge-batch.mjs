@@ -139,7 +139,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { arrivalClass, docsOnly, reachesBuild } from './lib/reading-scope.mjs'
-import { runLimitedSync } from './lib/job.mjs'
+import { runWatchedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
@@ -315,7 +315,7 @@ function parseArgs(argv) {
     } else {
         out.buildIsDefault = false
     }
-    if (!(out.buildTimeout > 0)) fail(2, '--build-timeout needs a positive number of seconds')
+    if (!(out.buildTimeout > 0)) fail(2, '--build-timeout needs a positive number of seconds without a finished build step')
     if (!out.base) out.base = `${out.remote}/${out.integration}`
     return out
 }
@@ -851,7 +851,10 @@ function formatBatch(baseSha) {
         .map((line) => line.trim())
         .filter(Boolean)
     if (changed.length === 0) return []
-    const listFile = path.resolve(seat, `.git/merge-format-${process.pid}-paths`)
+    // The list lives beside the checkout's own git directory, which in a linked worktree is not
+    // `<seat>/.git` (that is a file pointing elsewhere): asking git where the directory is keeps the
+    // formatter working wherever the batch runs.
+    const listFile = path.resolve(git(['rev-parse', '--absolute-git-dir']).out.trim(), `merge-format-${process.pid}-paths`)
     process.stdout.write(`merge-batch: format (${changed.length} path(s) this batch changed)\n`)
     const started = Date.now()
     try {
@@ -1081,11 +1084,15 @@ function newestHeldRecord() {
 function runBuild(command, label) {
     const started = Date.now()
     process.stdout.write(`merge-batch: build (${label}) ...\n`)
-    const run = runLimitedSync(command.split('{seat}').join(seat), { cwd: seat, shell: true, timeoutMs: buildTimeout * 1000 })
+    // Watched for progress, not bounded on its total: a build of the whole tree on a host other work has
+    // filled rebuilds slowly without being stuck, and a total bound ends it with no reading at all. The
+    // step number of a `[k/n]` line is what says it is working.
+    const run = runWatchedSync(command.split('{seat}').join(seat), { cwd: seat, shell: true, stallMs: buildTimeout * 1000 })
     const seconds = (Date.now() - started) / 1000
     process.stdout.write(
-        run.timedOut
-            ? `merge-batch: build (${label}) ran past its limit of ${buildTimeout} s and was ended with its process tree\n`
+        run.stalled
+            ? `merge-batch: build (${label}) timed out after ${seconds.toFixed(1)} s, no plan run\n` +
+                  `merge-batch: last progress ${run.lastProgress ? `${run.lastProgress.step} at ${run.lastProgress.atSeconds} s` : 'none (the build printed no step line)'}\n`
             : `merge-batch: build (${label}) exit ${run.code} in ${seconds.toFixed(1)} s\n`,
     )
     // Exit 4 is this tool's own answer too, and it is read by a program rather than a person: the
@@ -1104,13 +1111,19 @@ function runBuild(command, label) {
         // problem. The record above says which of the two this was.
         fail(4, "the seat's checkout was held by another run; the record above names the holder and the command that ends it")
     }
-    return { code: run.code ?? -1, seconds, timedOut: run.timedOut }
+    return { code: run.code ?? -1, seconds, timedOut: run.timedOut, stalled: run.stalled, lastProgress: run.lastProgress }
 }
 
 /** Why a build gave no verdict: it was cut off at its limit, or it exited with something other than 0 and the red code. */
 function noVerdict(run, redExit) {
+    if (run.stalled) {
+        return (
+            `the build did not run to a verdict (timed out after ${run.seconds.toFixed(1)} s with no step finishing, so no plan ran; ` +
+            `last progress ${run.lastProgress ? `${run.lastProgress.step} at ${run.lastProgress.atSeconds} s` : 'none'})`
+        )
+    }
     return run.timedOut
-        ? `the build did not run to a verdict (it ran past its limit of ${buildTimeout} s and was ended)`
+        ? 'the build did not run to a verdict (it was ended before it finished)'
         : `the build did not run to a verdict (exit ${run.code}, a red build exits ${redExit})`
 }
 

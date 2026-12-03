@@ -286,8 +286,8 @@ const hung = spawnSync(
 );
 const hungOut = `${hung.stdout}${hung.stderr}`;
 check(
-    'a build that hangs past --build-timeout stops the tool with exit 2 and says it gave no verdict',
-    hung.status === 2 && hungOut.includes('did not run to a verdict') && hungOut.includes('ran past its limit'),
+    'a build that stops finishing steps for --build-timeout seconds stops the tool with exit 2 and says it gave no verdict',
+    hung.status === 2 && hungOut.includes('did not run to a verdict') && hungOut.includes('no step finishing') && hungOut.includes('timed out after 3'),
     hungOut,
 );
 check(
@@ -337,7 +337,7 @@ check('a red base costs the batch build and one build of the base (2 builds)', r
 // Each scenario is its own remote. Reverting a lane's merge on integration and merging the lane's
 // newer tip leaves the files the first merge added deleted; the tool must stop and name them, and
 // must let a deletion by a later lane of the same batch through, naming that lane.
-function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
+function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }, extraArgs = [], buildCommand = `node ${buildStub}`, viaWorktree = false) {
     const dir = path.join(root, `added-${tag}`);
     const bare = path.join(dir, 'remote.git');
     const work = path.join(dir, 'maker');
@@ -353,15 +353,21 @@ function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    let runIn = seatDir;
+    if (viaWorktree) {
+        runIn = path.join(dir, 'linked');
+        git(seatDir, ['worktree', 'add', '--quiet', '--detach', runIn, 'integration']);
+        identity(runIn);
+    }
     fs.rmSync(buildLog, { force: true });
     // One record per lane, and distinct: a batch of two has to say both, comma separated.
     const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
-    const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [tool, '--seat', runIn, ...laneArgs, '--build', buildCommand, ...extraArgs], { encoding: 'utf8' });
     return {
         status: result.status ?? -1,
         out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
         built: fs.existsSync(buildLog),
-        seatDir,
+        seatDir: runIn,
     };
 }
 function laneOn(work, name, from, files, note) {
@@ -412,6 +418,67 @@ check(
     addedDeleted.out,
 );
 
+// --- the build is watched for working, not bounded on its total -------------------
+// Working is two facts: a step finished (the `[k/n]` line the generator prints) or the tree's compilers
+// spending CPU. The first stub prints step lines and waits between them; the second prints nothing at all
+// while every core is inside one long compile, which is the case a step-only bound killed. The third
+// prints one step and then stops working. `--build-timeout` is the seconds allowed with neither, set to a
+// second here so the checks are quick.
+const paceLog = path.join(root, 'pace.log');
+const paceScript =
+    `import fs from 'node:fs';\n` +
+    `const total = 6;\n` +
+    `for (let i = 1; i <= total; i += 1) {\n` +
+    `  process.stdout.write('[' + i + '/' + total + '] step\\n');\n` +
+    `  fs.appendFileSync(${JSON.stringify(paceLog)}, i + '\\n');\n` +
+    `  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);\n` +
+    `}\n`;
+// No step line at all: the stub does arithmetic for longer than the limit, so only its CPU says it works.
+const busyScript =
+    `const until = Date.now() + 8000;\n` +
+    `let spin = 0;\n` +
+    `while (Date.now() < until) { spin += Math.sqrt(spin + 1); }\n` +
+    `if (spin < 0) process.stdout.write('unreachable\\n');\n`;
+const stall = (tag, source, seconds = '3') => {
+    const file = path.join(root, `${tag}-build.mjs`);
+    fs.writeFileSync(file, source);
+    return addedScenario(
+        tag,
+        (work) => {
+            laneOn(work, 'lane/a', 'integration', { 'a.txt': 'a\n' }, 'lane/a adds a file');
+            git(work, ['checkout', '--quiet', 'integration']);
+            return ['lane/a'];
+        },
+        { 'base.txt': 'base\n' },
+        ['--build-timeout', seconds],
+        `node "${file}"`,
+    );
+};
+fs.rmSync(paceLog, { force: true });
+const paced = stall('build-paced', paceScript);
+// The build takes over two seconds in all and never stops finishing steps, so it is not ended.
+const pacedSteps = fs.existsSync(paceLog) ? fs.readFileSync(paceLog, 'utf8').split('\n').filter(Boolean) : [];
+check(
+    'a build that keeps finishing steps is not timed out, however long it takes',
+    pacedSteps.length === 6 && !paced.out.includes('timed out'),
+    `steps ${JSON.stringify(pacedSteps)}\n${paced.out}`,
+);
+const busy = stall('build-busy', busyScript, '6');
+check(
+    'a build with no finished step but a busy tree is not timed out',
+    !busy.out.includes('timed out') && busy.out.includes('build (1 merge(s)) exit'),
+    busy.out,
+);
+const stuck = stall('build-stuck', `process.stdout.write('[1/2] working\\n');\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);\n`);
+check(
+    'a build that stops finishing steps is ended, and both facts are in the message',
+    stuck.status !== 0 &&
+        stuck.out.includes('timed out after') &&
+        stuck.out.includes('no plan run') &&
+        stuck.out.includes('last progress [1/2]'),
+    stuck.out,
+);
+
 // --- formatting: the batch formats its own paths, before the build and in the landing commit ---
 // The formatter here is a stand-in with the same interface (`--files-from <NUL list>`): it rewrites every
 // `*.fmt` path it is handed, and logs the list outside the tree so the run can be checked. A tree that
@@ -443,6 +510,26 @@ check(
     'the landing commit carries the formatted file, so the pushed tree is the formatted one',
     fmtOne.status === 0 && fs.readFileSync(path.join(fmtOne.seatDir, 'a.fmt'), 'utf8') === 'formatted\n',
     fmtOne.out,
+);
+// The same batch in a linked worktree: `<seat>/.git` there is a file pointing at the checkout that owns
+// the worktree, so a path built from it is not a directory. The formatting step has to ask git where its
+// git directory is, or the list it writes lands nowhere.
+const fmtLinked = addedScenario(
+    'format-linked',
+    (work) => {
+        laneOn(work, 'lane/a', 'integration', { 'c.fmt': 'unformatted\n' }, 'lane/a adds another unformatted file');
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/a'];
+    },
+    { 'base.txt': 'base\n', 'scripts/format.js': fmtScript },
+    [],
+    `node "${buildStub}"`,
+    true,
+);
+check(
+    'the formatting step also runs in a linked worktree, where <seat>/.git is a file',
+    fmtLinked.status === 0 && fs.readFileSync(path.join(fmtLinked.seatDir, 'c.fmt'), 'utf8') === 'formatted\n',
+    `${fmtLinked.out}\nformat.js in the seat: ${fs.existsSync(path.join(fmtLinked.seatDir, 'scripts', 'format.js'))}`,
 );
 const fmtClean = addedScenario(
     'format-clean',

@@ -129,7 +129,6 @@ enum class RuntimeDiag : uint32_t {
     // interpreter -- so it is a fault of the run, found where the operator runs, and it names what it
     // could not compile: the function, and the operator when the back end named one (a refusal after the
     // blocker scan names none, and the message says so rather than guessing one).
-    JitExecHasNoKernel = 0x0001B6,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

@@ -15,6 +15,7 @@
 #include "../inline/engine.h"
 
 #include "camel/passes/opt/constant_bytes.h"
+#include "camel/passes/opt/static_access.h"
 
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"
@@ -1278,7 +1279,12 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
 }
 
 /// Replaces an element access on a constant tuple or struct by the element's value.
-bool foldStaticAccess(
+///
+/// The body is the file's own; `camel::passes::opt::foldStaticAccess` (`static_access.h`) is the one
+/// place another module reaches it, the way `immutableConstantKey` is reached below -- the rewrite
+/// engine has to fold the read before a rule asks `is_constant`, and it has to be this fold, not a
+/// second reading of what a static access is.
+bool foldStaticAccessOnDraft(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t constantBudget) {
     auto &draft        = transaction.edit();
     const auto sources = draft.normInputsOf(id);
@@ -1533,18 +1539,9 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
 }
 // ---------------------------------------------------------------- merging identical expressions
 
-/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
-/// the gates that only forward), the region it stands in and the numeric permissions it was
-/// granted. The permissions are part of the key: two otherwise identical operations granted
-/// different permissions (design principles 7.5) may compute different bits, and merging them
-/// would give one of them permissions it was not granted, or take some away. They are not merged
-/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
-/// key says whether two nodes that differ in it may become one and what the one keeps
-/// (attr::merge).
-using MergeKey = std::tuple<
-    std::string, type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
-    std::vector<uint64_t>, uint8_t>;
-/// The nodes of one key, each a candidate a later node may be merged into.
+/// The identity of two expressions is `MergeKey` (rewrite.h), built by `mergeKeyOf` there, so that
+/// the fold screen can admit the graphs this merge writes without a second copy of what it
+/// compares. The nodes of one key, each a candidate a later node may be merged into.
 using MergeSeen = std::map<MergeKey, std::vector<gc_node_ref_t>>;
 
 /// Two identical expressions over an object that is changed in place are not one value: a write may
@@ -1581,25 +1578,7 @@ bool mergeIntoEarlier(
     const std::vector<std::vector<uint64_t>> &regions, MergeSeen &seen,
     std::deque<gc_node_ref_t> &work, size_t &merged) {
     auto &draft     = transaction.edit();
-    const auto norm = draft.normInputsOf(id);
-    const auto with = draft.withInputsOf(id);
-    std::vector<gc_node_ref_t> normKey;
-    std::vector<gc_node_ref_t> withKey;
-    normKey.reserve(norm.size());
-    withKey.reserve(with.size());
-    for (gc_node_ref_t in : norm) {
-        normKey.push_back(camel::runtime::ungated(draft, in));
-    }
-    for (gc_node_ref_t in : with) {
-        withKey.push_back(camel::runtime::ungated(draft, in));
-    }
-    MergeKey key{
-        std::string(operUriOf(transaction, id)),
-        draft.header(id)->dataType,
-        std::move(normKey),
-        std::move(withKey),
-        regions[id],
-        camel::core::tag::permissionsOf(draft, id)};
+    MergeKey key = mergeKeyOf(draft, id, regions[id], camel::core::tag::permissionsOf(draft, id));
     std::vector<gc_node_ref_t> &candidates = seen[std::move(key)];
     if (isReplaceable(transaction, id)) {
         for (gc_node_ref_t kept : candidates) {
@@ -1701,7 +1680,7 @@ size_t foldDraft(
                     replaceFoldResult(transaction, id, value);
                     ++folded;
                     changed = true;
-                } else if (foldStaticAccess(transaction, id, constantBudget)) {
+                } else if (foldStaticAccessOnDraft(transaction, id, constantBudget)) {
                     ++folded;
                     changed = true;
                 }
@@ -2025,6 +2004,19 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
 }
 
 } // namespace
+
+namespace camel::passes::opt {
+
+/// The static-access fold, exported for a pass that must see the constant before it matches
+/// (`static_access.h`). The body stays the file's own (`foldStaticAccessOnDraft`) and this is the one
+/// place another module reaches it -- the same shape `immutableConstantKey` has below: not a second
+/// copy, an entry.
+bool foldStaticAccess(
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t constantBudget) {
+    return foldStaticAccessOnDraft(transaction, id, constantBudget);
+}
+
+} // namespace camel::passes::opt
 
 namespace camel::passes::generic {
 

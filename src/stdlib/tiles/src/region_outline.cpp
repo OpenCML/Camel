@@ -770,7 +770,7 @@ static const runtime::Program *outlineRegionsAttempt(
                             operands.begin(),
                             operands.end(),
                             [&](rt::gc_node_ref_t operand) {
-                                return holdsStaticFunction(graph->view(), operand);
+                                return holdsStaticFunction(*graph, operand);
                             });
                     };
                     const auto normOperands = graph->normInputsOf(id);

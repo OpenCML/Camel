@@ -1,0 +1,19 @@
+load_before=33.4%
+window_start=2026-12-03 17:16:51
+run1: BATCH_TOTAL 1.453964355e+03 LOOP_TOTAL 1.453964355e+03
+run1: CONSISTENCY max_abs_diff=0.000000000e+00
+run1: CONSISTENCY batch_sum=1.453964355e+03 loop_sum=1.453964355e+03
+run1: exit=0 peak_ws_mb=55.82
+run1: cmd=D:\Projects\Camel\out\latest\bin\camel.exe D:\Temp\cc-eval\lib-compare\batch.cml --time-phases=D:\Temp\cc-eval\lib-compare\raw\batching-run1.time-phases.txt
+run2: BATCH_TOTAL 1.453964355e+03 LOOP_TOTAL 1.453964355e+03
+run2: CONSISTENCY max_abs_diff=0.000000000e+00
+run2: CONSISTENCY batch_sum=1.453964355e+03 loop_sum=1.453964355e+03
+run2: exit=0 peak_ws_mb=52.961
+run2: cmd=D:\Projects\Camel\out\latest\bin\camel.exe D:\Temp\cc-eval\lib-compare\batch.cml --time-phases=D:\Temp\cc-eval\lib-compare\raw\batching-run2.time-phases.txt
+run3: BATCH_TOTAL 1.453964355e+03 LOOP_TOTAL 1.453964355e+03
+run3: CONSISTENCY max_abs_diff=0.000000000e+00
+run3: CONSISTENCY batch_sum=1.453964355e+03 loop_sum=1.453964355e+03
+run3: exit=0 peak_ws_mb=54.668
+run3: cmd=D:\Projects\Camel\out\latest\bin\camel.exe D:\Temp\cc-eval\lib-compare\batch.cml --time-phases=D:\Temp\cc-eval\lib-compare\raw\batching-run3.time-phases.txt
+window_end=2026-12-03 17:16:52
+load_after=43.0%

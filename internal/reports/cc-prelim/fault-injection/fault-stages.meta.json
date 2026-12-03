@@ -1,0 +1,36 @@
+{
+  "csv": "fault-stages.csv",
+  "task": "D-1202-659 阶段故障表：每类注入次数 / 被诊断捕获 / 静默通过",
+  "batch": 1,
+  "status": "prelim（第一批：静态清点 + 已有一手读数；未新跑任何注入）",
+  "tree": "D:/Projects/Camel @ bc2e48ee6e7c464de38a3237b6f1b619fb81ba11 (git rev-parse HEAD，读时)",
+  "date": "2026-12-03",
+  "machine": "本机读取（只读）；无宿主 run、无压力测试",
+  "columns": {
+    "阶段": "注入发生在编译器哪一段：前端 / 遍 / 提交 / 调度 / 后端（另加一行“语义注入”作为遍阶段的一个子类）",
+    "注入次数": "计划条目数（每条 = 一次注入运行）；提交行另给 H2 驱动按 cell 计的实测注入数",
+    "捕获": "该条目断言“被拒绝/被诊断”（exit!=0 或 expect_output_contains/verify_script 断言拒绝）的条数；提交行同时给 refused 数",
+    "静默": "条目跑过、而诊断层没有捕获的条数（“静默通过”）",
+    "缺口用例名": "静默通过/无装置的那几条用例或夹具名"
+  },
+  "sources": [
+    "test/passes/test/fault.h, fault.cpp —— 6 个 TEST-ONLY 注入遍（drop_call_argument, leak_branch_arm, share_branch_arm, order_only_effect, recallee_arity, recallee_type）",
+    "test/passes/test/commit_checks.cpp, include/camel/passes/test/commit_checks.h —— 提交校验类注入遍（13 种形状）",
+    "test/passes/test/broken_boundary.cpp, bounds.cpp, exhaust_perm_space.cpp, throw_bad_alloc.cpp, node_body_without_payload.cpp —— 其余注入装置",
+    "test/plans/**/*.toml —— 逐条计划条目的 args 与断言口径（静态解析）",
+    "internal/reports/2026-12-02-claims-h2-fault-shapes.cn.md —— 提交阶段的实测注入/拒绝/漏报数（40/60 两档）",
+    "internal/reports/cc-prelim/stage-faults-injected.csv —— 13 形状清单与 caught_commit/caught_difftest 判词",
+    "internal/reports/cc-eval-w6/2026-11-30/w6-2-faults.csv —— class 1/class 2 的 found_by 记录"
+  ],
+  "definitions": {
+    "注入一次": "一次让故障进到程序里并跑起来的运行（非法 draft commit 一次；或夹具用规则改写一次）",
+    "静默通过": "故障在程序里、诊断层没有捕获；差分层看见的仍记“静默”（差分是测试，不是诊断）",
+    "absent/missed": "沿用 H2 口径：missed = injected - refused - found 是漏报；absent 是装置够不到/程序没有位置，不算漏报"
+  },
+  "gaps_this_batch": [
+    "遍阶段 23 条的“捕获”是按计划断言口径判的，未逐条读断言正文（四种断言通道：expect_output_contains / verify_script / golden 快照 / verify_text）；第二轮逐条核",
+    "提交阶段 16 条计划条目与 H2 的 13 形状不是一一对应（tier/inplace/unedited/conflict/merge 属次要面或对照），第二轮给映射表",
+    "前端/后端两段确认无注入装置；若论文要这两段的数，需要新写装置（本轮不造）"
+  ],
+  "run": "none (read-only)"
+}

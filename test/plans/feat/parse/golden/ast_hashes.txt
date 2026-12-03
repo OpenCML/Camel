@@ -613,7 +613,7 @@ fe9cecf72d4eaf47 ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-032121244ecbdba4 ok src/stdlib/jit.cml
+1ff36ef4b96d5820 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
@@ -623,7 +623,7 @@ ff9eee9cbc6a4008 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
-91a3e80eacd40296 ok src/stdlib/prelude.cml
+8f3dcca199d9ab29 ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 692ab627c3592a87 ok src/stdlib/python.cml
@@ -655,7 +655,7 @@ f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 4f5207651c429272 ok src/stdlib/rulesets/transpose.cml
-5598d42e2915cf6c ok src/stdlib/rulesets/vmap.cml
+87c307d6f3a689cb ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 2bd1a7077000e1ba no src/stdlib/transforms/signatures/transforms.cml
@@ -2321,7 +2321,7 @@ cae5d0ac1d0b4ee6 ok test/cases/compile/transforms/vjp_loop_rounds_walk_backwards
 dc8a026a971be456 ok test/cases/compile/transforms/vjp_split_halves.cml
 ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
 0677546e701520ec ok test/cases/compile/transforms/vmap_call_batched.cml
-5a614953fa20831b ok test/cases/compile/transforms/vmap_call_of_a_comparison.cml
+fb0cd04ffa9ec2f0 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 8c7b54314a75c8eb ok test/cases/compile/transforms/vmap_capture_is_a_constant.cml
 f410cb0316cc62ec ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
@@ -2329,6 +2329,8 @@ b78a616002a217c5 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
 ea2ff19a53f28e9d ok test/cases/compile/transforms/vmap_layout_ops.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
+0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
+152badbc5713ed6c ok test/cases/compile/transforms/vmap_over_a_branch.cml
 7f54381709c7c64c ok test/cases/compile/transforms/vmap_reductions.cml
 959dcd5bd9da9f2c ok test/cases/compile/transforms/vmap_rewritten_order.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml
@@ -3940,6 +3942,7 @@ eb03015684ec91f3 no test/cases/modules/rules/node_of_misuse.cml
 a8c51c21cc9f80cd ok test/cases/modules/rules/pair_target.cml
 772388925078b69f ok test/cases/modules/rules/parts_order.cml
 aed3478aa76769b3 ok test/cases/modules/rules/quant_int8.cml
+71a971c264383176 ok test/cases/modules/rules/quant_int8_bound_weight.cml
 dfbf731726b30769 ok test/cases/modules/rules/quant_int8_without_change_precision.cml
 213f6c1c1736013c ok test/cases/modules/rules/reads_pass.cml
 42c59fd35b1f75ab ok test/cases/modules/rules/reads_target.cml
@@ -4607,6 +4610,7 @@ a708dab73378d9aa ok test/cases/opt/generic/fold_constant_fault.cml
 27b4560b87a03b84 ok test/cases/opt/generic/fold_constant_loop.cml
 ed38588d93f13eb9 ok test/cases/opt/generic/fold_constant_loop_effect.cml
 eb78462081c244c5 ok test/cases/opt/generic/fold_fail_is_intended.cml
+bcf5ff7a0983203a ok test/cases/opt/generic/fold_merges_equal_expressions.cml
 aee88670ba1810e5 ok test/cases/opt/generic/fold_struct_cast.cml
 1eafda1d4f6c54cd ok test/cases/opt/generic/gate_branch_wait.cml
 7a96a6b5a51bcd97 ok test/cases/opt/generic/gate_value_dependency.cml
@@ -4656,6 +4660,7 @@ f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 70f8b0aa09edffdf ok test/cases/opt/inline/var_array_loop_then_write.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
+887803bdf3910802 ok test/cases/opt/jit_compile/eager_before_main.cml
 c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 c5f18e5f29d31fd7 ok test/cases/opt/jit_compile/scale_with.cml
 a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml
@@ -4894,6 +4899,8 @@ fb0ded8f776e5246 ok test/cases/regress/nested_loop_counter_in_index.cml
 033a2196e8695e77 ok test/cases/resources/conflict_per_resource.cml
 1d8195e737281964 ok test/cases/resources/effects.cml
 c45ab6f734e65bc5 ok test/cases/resources/names.cml
+79d6e33486f81e93 ok test/cases/runtime/jit_direct_call.cml
+37de25ae84612a73 ok test/cases/runtime/jit_native_rounds.cml
 e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
 df800f10e0bfc5eb ok test/cases/runtime/add_param/one_parameter.cml
 7d73d2a9ac73d29e ok test/cases/runtime/add_param/one_parameter_runs.cml

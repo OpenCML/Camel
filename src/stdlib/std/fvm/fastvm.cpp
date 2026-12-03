@@ -15,6 +15,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/profile/profile.h"
+#include "camel/utils/phase_timer.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
@@ -982,6 +983,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     } else if (jitConfig_.policy == JitPolicy::OnDemand) {
         CAMEL_LOG_INFO_S("JIT", "JIT OnDemand: start with interpreter, compile on hot threshold");
     }
+    if (jitBackend_) {
+        compileTaggedGraphs();
+    }
     JitEntryFn entryJitFn = jitFnOf(runtimeRoot);
     if (jitBackend_ && entryJitFn) {
         CAMEL_LOG_INFO_S("JIT", "Executing entry graph '{}' via JIT", runtimeRoot->name());
@@ -1615,6 +1619,12 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     }
                     break;
                 }
+                case x64::JitExitKind::Poll:
+                    // A round of a loop that runs natively reached its back edge while the
+                    // collector waits: the interpreter polls there, so the driver does, and the
+                    // code goes on behind the exit.
+                    fastVmCallBoundarySafepoint();
+                    break;
                 case x64::JitExitKind::Interp: {
                     const data_arr_t nargs = bc->nargs();
                     const data_arr_t wargs = bc->wargs();
@@ -1846,6 +1856,87 @@ bool FastVMSchedPass::ensureJitCodeFor(
     return hasJitCodeFor(graph);
 }
 
+bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *jitCtx) {
+    // The entry and the shape of the code, from the call's own bytecode, as the driver reads them.
+    auto *fn = reinterpret_cast<JitEntryFn>(getFuncExtraFn(&bc));
+    if (fn == nullptr || getFuncExtraFramed(&bc) || *bc.directCallExtraWriteMask() != 0) {
+        return false;
+    }
+    camel::runtime::GCGraph *target = getFuncExtraRuntimeGraph(&bc);
+    if (target == nullptr || !target->hasFrameLayout()) {
+        return false;
+    }
+    constexpr size_t kMaxSlots = 64;
+    const size_t slotCount     = target->runtimeDataType()->size();
+    if (slotCount > kMaxSlots) {
+        return false;
+    }
+    const data_arr_t sources = bc.directCallSrcArgs();
+    const data_arr_t targets = bc.directCallDstSlots();
+    if (sources.size() != targets.size()) {
+        return false;
+    }
+    slot_t block[kMaxSlots];
+    block[0] = NullSlot; // the frame pointer slot: frameless code never reads it
+    for (size_t i = 0; i < sources.size(); ++i) {
+        block[targets[i]] = frame->get<slot_t>(sources[i]);
+    }
+    auto *jc          = static_cast<JitContext *>(jitCtx);
+    const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
+    jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);
+    jc->stackLimit    = camel::execute::nativeStackFloor();
+    // No safepoint may be reached until the compiled code returns (see mm::detail).
+    camel::core::mm::detail::nativeCodeDepth.fetch_add(1, std::memory_order_relaxed);
+    const slot_t result = fn(block, jitCtx);
+    camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
+    frame->set(bc.result, result);
+    return true;
+}
+
+void FastVMSchedPass::compileTaggedGraphs() {
+    // The graphs `jit:exec` names, in the order the program's graphs were linked, each once. The
+    // function value of the call is the operator's `with` 0, a constant of the graph that holds it
+    // (compile_pass.cpp writes it so).
+    std::vector<camel::runtime::GCGraph *> tagged;
+    std::unordered_set<camel::runtime::GCGraph *> seen;
+    for (const auto &[holder, entryPc] : offsetMap_) {
+        (void)entryPc;
+        if (holder == nullptr || !holder->hasNodePayload()) {
+            continue;
+        }
+        for (auto it = holder->nodes().begin(); it != holder->nodes().end(); ++it) {
+            const camel::runtime::GCNode *node = *it;
+            if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
+                continue;
+            }
+            const auto *body = holder->nodeBodyAs<camel::runtime::GCOperBody>(it.ref());
+            if (body == nullptr || body->uri() != "jit:exec") {
+                continue;
+            }
+            const auto with = holder->withInputsOf(it.ref());
+            if (with.empty()) {
+                continue;
+            }
+            const camel::runtime::GCNode *value = holder->node(with.front());
+            if (value == nullptr || value->kind != camel::runtime::GCNodeKind::Data ||
+                value->dataIndex >= 0 || holder->staticArea() == nullptr) {
+                continue;
+            }
+            auto *function = camel::core::rtdata::fromSlot<::Function *>(
+                holder->staticArea()->get<slot_t>(static_cast<size_t>(-value->dataIndex)));
+            if (function != nullptr && function->graph() != nullptr &&
+                seen.insert(function->graph()).second) {
+                tagged.push_back(function->graph());
+            }
+        }
+    }
+    for (camel::runtime::GCGraph *graph : tagged) {
+        // A graph the code generator declines is warned about by the compile itself, and its calls
+        // run the original graph (`jit:exec`): nothing is refused here.
+        (void)ensureJitCodeFor(graph, nullptr);
+    }
+}
+
 std::optional<FastVMSchedPass::JitRefusal>
 FastVMSchedPass::jitRefusalOf(camel::runtime::GCGraph *graph) const {
     if (graph == nullptr) {
@@ -1893,6 +1984,13 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     if (jitFnOf(graph) || jitCompileFailedOf(graph)) {
         return;
     }
+    // The machine code of one graph, as two readings of the same interval: a phase of the run
+    // (`--time-phases`: "jit", detail the graph, nested in the pass that made it) and the span the
+    // profile report counts (`jit:compile`, profile builds only, behind CAMEL_PROFILE). Taken
+    // after the cache check, so a graph that already has its code is not a compile.
+    const std::string codegenName(graph->name());
+    const camel::utils::phase::Scope codegenPhase("jit", codegenName);
+    const camel::profile::PhaseScope codegenSpan("jit:compile");
     GUARD(
         graph->hasFrameLayout(),
         std::format("Graph '{}' has no finalized frame layout.", graph->name()));

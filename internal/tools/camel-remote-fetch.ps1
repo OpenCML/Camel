@@ -125,6 +125,24 @@ function New-CamelRunDirCommand {
     return "if [ -d `"$root/$Run`" ]; then ( cd `"$root/$Run`" && pwd ); fi"
 }
 
+# Ask the host one question and take its standard output as the answer. What the ssh client says about
+# the connection itself (a host-key notice, a key-exchange warning, a banner) goes to standard error and
+# is not an answer: merged into the answer it either made the path read as not a path, or, under
+# $ErrorActionPreference = 'Stop', turned the first such line into an exception that the caller took for
+# "the host has no such directory".
+function Invoke-CamelHostQuery {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$SshExe,
+        [Parameter(Mandatory = $true)][string]$SshHost,
+        [Parameter(Mandatory = $true)][string]$Command
+    )
+    # Windows PowerShell 5.1 raises a native command's standard error as an error record when the
+    # preference is 'Stop', redirected or not; here it is only text to be dropped.
+    $ErrorActionPreference = 'Continue'
+    return ((& $SshExe -o ConnectTimeout=20 $SshHost $Command 2>$null) | Out-String).Trim()
+}
+
 # `-FetchFile <path>` without `-FromThisRun`: did this run write the file?
 #
 # The tool pushes the local copy of that file to the host on purpose, so that a two-run comparison

@@ -19,6 +19,8 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
+#include "camel/core/operator_table.h"
+
 #include <algorithm>
 #include <cstring>
 #include <memory>
@@ -179,20 +181,23 @@ struct LoopRound {
     uint32_t stopPc = 0;
     std::string helperReason; // why the rounds take the helpers; empty when they are native
     bool native() const { return helperReason.empty(); }
+    // The round holds an instruction that allocates or leaves to the driver (an operator, a cast, a
+    // call, ...): its back edge polls the collector, as the loop helpers do at the end of a round.
+    bool polls = false;
+    // The loops whose events lie inside this round; the round is native only if they are too.
+    std::vector<const camel::runtime::ExecLoop *> nested;
 };
 
 // Where the stop path of the nth loop goes in MIR (LoopRound::stopPc): a pc no bytecode has, so
 // that a local branch can target an instruction in the middle of a bytecode's lowering.
 constexpr uint32_t kLocalLabelPcBase = 0x7F000000u;
 
-// What a native round may consist of: an instruction that neither allocates, so that no
-// collection can be asked for inside the round, nor reaches a safepoint or another graph.
-// Arithmetic, comparison, branch and join do not; the divisions run natively and fault through
-// the trap check they already carry (markDivision), which is the driver's; the integer remainder
-// is the one helper call allowed, because it stores its own result, does not allocate and does
-// not poll. Everything that builds a value the collector traces — an operator, a cast, a copy
-// (which clones), a fill, an element access — a call, and another loop's events keep the round
-// on the helpers.
+// The instructions a native round runs with no runtime behind them: arithmetic, comparison, branch
+// and join. They neither allocate nor reach a safepoint; the divisions run natively and fault
+// through the trap check they already carry (markDivision), which is the driver's, and the integer
+// remainder is the one helper call allowed among them, because it stores its own result, does not
+// allocate and does not poll. What goes through the runtime is the other kind a round may hold
+// (instructionNeedsRuntime), and a round that holds one polls at its back edge.
 bool instructionRunsInRound(OpCode op) {
     switch (op) {
     case OpCode::IADD:
@@ -248,6 +253,46 @@ bool instructionRunsInRound(OpCode op) {
 
 bool isLoopEvent(OpCode op) {
     return op == OpCode::LBEG || op == OpCode::LTST || op == OpCode::LEND;
+}
+
+// The operators whose work is one machine instruction on one operand, which the lowering emits in
+// place of the operator call: the widening of an int to a float and the square root. They neither
+// fault, allocate nor poll, so a graph made of them and arithmetic needs no runtime and no frame.
+enum class InlineScalar { None, IntToFloat, Sqrt };
+
+InlineScalar inlineScalarOf(const Bytecode &bc) {
+    if (bc.opcode != OpCode::OPER)
+        return InlineScalar::None;
+    static const auto &table = camel::core::OperatorTable::instance();
+    static const std::optional<camel::core::OperId> intToFloat = table.lookup(camel::core::uri::IntToFloat);
+    static const std::optional<camel::core::OperId> squareRoot = table.lookup("math:sqrt_d");
+    const uint64_t id = *bc.extra2();
+    if (intToFloat && id == static_cast<uint64_t>(*intToFloat))
+        return InlineScalar::IntToFloat;
+    if (squareRoot && id == static_cast<uint64_t>(*squareRoot))
+        return InlineScalar::Sqrt;
+    return InlineScalar::None;
+}
+
+// The instructions framed code runs through the runtime -- the helper that calls the operator, the
+// helper that runs a cast, a copy, a fill, an access or a length, the exit that makes a call -- and
+// which may therefore allocate or reach a safepoint. A native round may hold them; what it owes for
+// them is the poll at its back edge, because the round has no loop helper that polls, and that is
+// the one thing the helpers did for it (jitHelperLoopEnd).
+bool instructionNeedsRuntime(OpCode op) {
+    switch (op) {
+    case OpCode::OPER:
+    case OpCode::CAST:
+    case OpCode::COPY:
+    case OpCode::CONSTRUCT:
+    case OpCode::ACCS:
+    case OpCode::LEN:
+    case OpCode::FUNC:
+    case OpCode::CALL:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // The loops of the unit's own bytecode, in the order their events appear, each with the pcs the
@@ -360,16 +405,28 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
             why("the safepoint stress mode asks for a safepoint every N safepoints");
             continue;
         }
-        // The instructions of a round: the condition's region, the LTST, the body's region. Any
-        // instruction that could allocate (and so ask for a collection) or reach a safepoint
-        // keeps the round on the helpers, because only the helper path polls.
+        // The instructions of a round: the condition's region, the LTST, the body's region. What the
+        // round may hold is what the arithmetic is (instructionRunsInRound) and what goes through
+        // the runtime (instructionNeedsRuntime); the second kind makes the round poll at its back
+        // edge. A loop inside the round is its own round, native or not, and the round that holds it
+        // is native only if it is (below).
         for (size_t pc = round.roundPc; pc < round.endPc; pc += base[pc].opsize) {
             const OpCode op = base[pc].opcode;
-            if (op == OpCode::LTST)
+            if (op == OpCode::LTST && base[pc].loopPayload() == &loop)
                 continue; // this loop's own test
             if (isLoopEvent(op)) {
-                why(std::format("the round contains a nested loop at pc={}", pc));
-                break;
+                const camel::runtime::ExecLoop *inner = base[pc].loopPayload();
+                if (inner != &loop &&
+                    std::find(round.nested.begin(), round.nested.end(), inner) ==
+                        round.nested.end())
+                    round.nested.push_back(inner);
+                continue;
+            }
+            if (op == OpCode::OPER && inlineScalarOf(base[pc]) != InlineScalar::None)
+                continue; // one machine instruction: no runtime, nothing to poll for
+            if (instructionNeedsRuntime(op)) {
+                round.polls = true;
+                continue;
             }
             if (!instructionRunsInRound(op)) {
                 // Which instruction, not where it sits: the reason is read as a statement about the
@@ -379,6 +436,24 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
                 why(std::format("the round contains {}", to_string(op)));
                 break;
             }
+        }
+        if (round.native() && round.polls && unit.safepointFlagAddr == nullptr)
+            why("the round reaches the runtime and the collector's flag is not known");
+    }
+    // A round that holds a loop is native only when that loop is: the inner round's events are
+    // lowered as the outer round's own instructions. Loops are numbered in the order their first
+    // event appears, so an inner loop has the larger number and is decided first.
+    for (size_t i = rounds.size(); i-- > 0;) {
+        LoopRound &round = rounds[i];
+        if (!round.native())
+            continue;
+        for (const camel::runtime::ExecLoop *inner : round.nested) {
+            const auto it = indexOf.find(inner);
+            if (it == indexOf.end() || !rounds[it->second].native()) {
+                round.helperReason = "the round contains a loop that stays on the helpers";
+                break;
+            }
+            round.polls = round.polls || rounds[it->second].polls;
         }
     }
     return rounds;
@@ -451,7 +526,8 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
         const std::string fallback = "graph needs the runtime: " + where;
         switch (bc.opcode) {
         case OpCode::OPER:
-            add(pc, "OPER", fallback + " contains OPER");
+            if (inlineScalarOf(bc) == InlineScalar::None)
+                add(pc, "OPER", fallback + " contains OPER");
             break;
         case OpCode::CAST:
             add(pc, "CAST", fallback + " contains CAST");
@@ -737,6 +813,34 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                camel::core::type::isGCTraced(staticLayout->codeAt(index));
     };
     const uint64_t helperOper      = reinterpret_cast<uint64_t>(&jitHelperOper);
+    const uint64_t helperIndexRead  = reinterpret_cast<uint64_t>(&jitHelperIndexRead);
+    const uint64_t helperIndexWrite = reinterpret_cast<uint64_t>(&jitHelperIndexWrite);
+    // The operators the node names whose element read or write has a leaf helper. The node's
+    // operator is the graph's own (the plan may run another form of it: the helper asks).
+    const auto &operatorTable             = camel::core::OperatorTable::instance();
+    const std::optional<camel::core::OperId> idxArrId  = operatorTable.lookup(camel::core::uri::IndexArr);
+    const std::optional<camel::core::OperId> setIndexId = operatorTable.lookup(camel::core::uri::SetIndex);
+    const std::optional<camel::core::OperId> intToFloatId = operatorTable.lookup(camel::core::uri::IntToFloat);
+    const std::optional<camel::core::OperId> sqrtId       = operatorTable.lookup("math:sqrt_d");
+    const uint64_t helperDirectCall = reinterpret_cast<uint64_t>(&jitHelperDirectCall);
+    // Whether every argument of the call is a scalar: no object travels into a frame the collector
+    // does not see.
+    const auto *runtimeLayout = unit.runtimeGraph->runtimeDataType();
+    auto callArgumentsAreScalar = [&](const Bytecode &call) {
+        for (const data_idx_t source : call.directCallSrcArgs()) {
+            const camel::core::type::TypeCode code =
+                source > 0 ? runtimeLayout->codeAt(static_cast<size_t>(source))
+                           : (staticLayout != nullptr &&
+                                      static_cast<size_t>(-source) < staticLayout->size()
+                                  ? staticLayout->codeAt(static_cast<size_t>(-source))
+                                  : camel::core::type::TypeCode::Void);
+            if (camel::core::type::isGCTraced(code))
+                return false;
+        }
+        return true;
+    };
+    const uint64_t helperIntToFloat = reinterpret_cast<uint64_t>(&jitHelperIntToFloat);
+    const uint64_t helperSqrt       = reinterpret_cast<uint64_t>(&jitHelperSqrt);
     const uint64_t helperBytecode  = reinterpret_cast<uint64_t>(&jitHelperBytecode);
     const uint64_t helperBranchArm = reinterpret_cast<uint64_t>(&jitHelperBranchArm);
     const uint64_t helperLoopBegin = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
@@ -807,6 +911,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         case OpCode::RETN:
         case OpCode::TAIL:
+            blockStarts.insert(next);
+            break;
+        case OpCode::FUNC:
+            // Framed code may make the call on the spot and jump over the exit to the driver.
             blockStarts.insert(next);
             break;
         default:
@@ -1419,7 +1527,19 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 // Framed code does not call: its driver makes the call (of this graph or of
                 // another, compiled or not) the way the interpreter does, on a pool frame and
                 // counted on the interpreter's stack, and continues the code behind this
-                // bytecode with the result stored.
+                // bytecode with the result stored. One call is made on the spot: a call of
+                // another graph whose arguments are all scalars is handed to the helper that
+                // runs the callee's frameless code directly, when the callee has some; the
+                // helper answers whether it made the call, and the exit below is for the rest.
+                if (getFuncExtraRuntimeGraph(&bc) != unit.runtimeGraph &&
+                    callArgumentsAreScalar(bc)) {
+                    build.emitCallHelper(static_cast<uint32_t>(pc), helperDirectCall);
+                    x64::VRegId vMade = nextVReg++;
+                    build.emitVMovFromRax(vMade);
+                    build.emitVTest(vMade);
+                    build.emitJneRel32(static_cast<uint32_t>(pc + bc.opsize));
+                    slotCache.clear();
+                }
                 build.emitExitToDriver(static_cast<uint32_t>(pc), x64::JitExitKind::Call);
                 slotCache.clear();
                 break;
@@ -1656,7 +1776,16 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 slotCache.clear();
                 break;
             }
-            // The body fell through to here: the next round starts at the head of a round.
+            // The body fell through to here: the next round starts at the head of a round. A round
+            // that went through the runtime polls the collector first, as the loop helper's end of
+            // a round does; the exit comes back behind it, and no register holds a slot after it.
+            if (round->polls) {
+                build.emitSafepointPoll(
+                    static_cast<uint32_t>(pc),
+                    reinterpret_cast<uint64_t>(unit.safepointFlagAddr),
+                    x64::JitExitKind::Poll);
+                slotCache.clear();
+            }
             build.emitJmpRel32(static_cast<uint32_t>(round->roundPc));
             // The stop path, which the test jumps to: the round count becomes -1, as loopTest
             // leaves it, and the loop ends through the same helper as every other shape — it
@@ -1685,8 +1814,29 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         // The bytecodes below occur in framed code only (collectRuntimeConstructs).
         case OpCode::OPER:
-            // The helper calls the operator on the frame and stores its result there.
-            build.emitCallHelper(static_cast<uint32_t>(pc), helperOper);
+            if (const InlineScalar scalar = inlineScalarOf(bc); scalar != InlineScalar::None) {
+                const int d0   = slotDisp(bc.nargs()[0]);
+                x64::VRegId vs = nextVReg++, vr = nextVReg++;
+                loadSlot(bc.nargs()[0], d0, vs);
+                if (scalar == InlineScalar::Sqrt)
+                    build.emitVXmmSqrt(vr, vs);
+                else
+                    build.emitVCvtI2D(vr, vs);
+                storeResultFromVReg(slotDisp(bc.result), vr, build);
+                break;
+            }
+            // The helper calls the operator on the frame and stores its result there. The element
+            // read and write have a helper of their own that does the common case on the frame.
+            if (idxArrId && *bc.extra2() == static_cast<uint64_t>(*idxArrId))
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperIndexRead);
+            else if (setIndexId && *bc.extra2() == static_cast<uint64_t>(*setIndexId))
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperIndexWrite);
+            else if (intToFloatId && *bc.extra2() == static_cast<uint64_t>(*intToFloatId))
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperIntToFloat);
+            else if (sqrtId && *bc.extra2() == static_cast<uint64_t>(*sqrtId))
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperSqrt);
+            else
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperOper);
             slotCache.clear();
             break;
         case OpCode::CAST:

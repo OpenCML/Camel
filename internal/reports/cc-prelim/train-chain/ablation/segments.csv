@@ -1,0 +1,6 @@
+config,status,read_data_ms,scalar_ms,tensor_ops_ms,step_ms,eval_ms,passes_ms,handoff_ms,note
+C0,ran,,,,1.2418,0.3983,,not measurable,"evaluation is the forward pass timed alone (inference workload), it is not separable inside the training run; handoff exists only for C3"
+C1,ran,,,,1.6518,0.2601,,not measurable,"evaluation is the forward pass timed alone (inference workload), it is not separable inside the training run; handoff exists only for C3"
+C2,ran,,,,3.1565,1.3911,,not measurable,"evaluation is the forward pass timed alone (inference workload), it is not separable inside the training run; handoff exists only for C3"
+C3,export ran; ORT run driven from Python (the language has no run side yet),,,,,0.0779,,not measurable,"evaluation is the forward pass timed alone (inference workload), it is not separable inside the training run; handoff exists only for C3"
+C1_tag,accepted,,,,,,,,

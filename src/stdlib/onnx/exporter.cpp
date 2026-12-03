@@ -659,13 +659,14 @@ void refuseEffectsOf(
                 }
             } else if (n->kind == GCNodeKind::Func) {
                 referenced = camel::onnx::programOf(ctx, g).calleeOf(*g, ref);
-            } else if (
-                n->kind == GCNodeKind::Data && n->dataIndex < 0 && n->dataType() &&
-                n->dataType()->code() == TypeCode::Function) {
-                // A function constant: the callee of an indirect call, or a closure template.
-                const auto *fn = rtdata::fromSlot<::Function *>(
-                    g->staticArea()->get<slot_t>(static_cast<size_t>(-n->dataIndex)));
-                referenced = fn ? fn->graph() : nullptr;
+            } else if (n->kind == GCNodeKind::Data && n->dataIndex < 0) {
+                // A function constant: the callee of an indirect call, or a closure template. The
+                // graph it names is the kernel's own reader for that question, which decodes the
+                // constant through the node's type: a constant of another type names no graph, so
+                // reading its word as a function is not this file's to decide.
+                const camel::runtime::GCStaticFunctionAnswer named = g->staticFunctionGraphOf(ref);
+                referenced =
+                    named.hasGraph() ? camel::onnx::programOf(ctx, g).graph(named.graph) : nullptr;
             }
             if (referenced && seenGraphs.insert(referenced).second) {
                 graphs.push_back(referenced);

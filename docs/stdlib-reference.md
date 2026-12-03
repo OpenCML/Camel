@@ -1065,6 +1065,20 @@ The elements for which f is true, in order; the calls of f have no order among t
 
 - Example: `[1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>` gives `[2, 4]`
 
+#### `select`
+
+```camel
+select: (c: bool[], a: T[], b: T[]) => T[]
+```
+
+Two arrays chosen between by a mask, element by element: the result has `c`'s length and, at
+each position, `a`'s element where `c` holds and `b`'s where it does not. It is written here,
+as a function of the three arrays, because a mask of choices is what a branch under a batched
+condition asks for and there is no operator for it: `tensor`'s `where` takes floats, and this
+takes an array of any element type.
+
+- Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
+
 #### `reduce`
 
 ```camel
@@ -7923,8 +7937,10 @@ purity live in `src/stdlib/jit/`, and the declaration is the one source of the s
 exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
 ```
 
-Runs the machine code of the function value it is given, on the arguments the call was written
-with. `F` is the function's type and `A` stands for its argument list: a declaration cannot
+Calls the function value it is given on the arguments the call was written with, as machine code
+where there is some and as the original graph where there is none (a build without a code
+generator, a back end that is not the fast VM, a graph the code generator declined): the answer is
+the answer of the call it replaced. `F` is the function's type and `A` stands for its argument list: a declaration cannot
 write a rest parameter with a type, so the declaration names one parameter and the kernel reads
 the arguments as the function's parameter list (the rule `onnx::run` follows).
 
@@ -7932,7 +7948,6 @@ The result type is the function's own (`ResultOf<F>!`). What the call reads and 
 the function reads and writes: the effect is the callee's, not this operator's.
 
 - With effects: the effect of the function it is given.
-- Failure: error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter.
 - Example: `let v = exec<f: func (x: int) => int { x * x }>(7)`
 
 #### `compile`
@@ -7947,7 +7962,6 @@ scheduling pass written after it does). The write is `camel/runtime/graph_edit.h
 `moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
 an outlined region, so the edges of a replacement have one implementation.
 
-- Failure: error value `JitExecHasNoKernel` when the program the pass hands back is run by a build whose `jit:exec` has no kernel.
 - Example: `(func (x: int) => int { x * x })->compile` gives `the pass, as a function a pipeline can name`
 
 <a id="pyplot"></a>
@@ -9675,6 +9689,67 @@ vmap_neg: (a: T[]) => T[] when is_numeric::<T>()
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `vmap_neg([1.0, -2.0])` gives `[-1.0, 2.0]`
+
+#### `vmap_gt`
+
+```camel
+vmap_gt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+```
+
+Comparisons are elementwise as well: the answer is a batch of `bool`, one per row, which is
+what a branch whose condition is a batch chooses between its arms with.
+The comparison of two batches: the same ordering, one row at a time, so the right side of the
+rule above has a name to call -- a rule whose right side is a bare lambda has no callee for the
+transform to instantiate (`RuleMatch::rule.rhsCallee`), which is why every rule here calls one.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `vmap_gt([1.0, 4.0], [2.0, 2.0])` gives `[false, true]`
+
+#### `vmap_ge`
+
+```camel
+vmap_ge: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+```
+
+`x >= y` batched: the same ordering, one row at a time.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `vmap_ge([1.0, 2.0], [2.0, 2.0])` gives `[false, true]`
+
+#### `vmap_lt`
+
+```camel
+vmap_lt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+```
+
+`x < y` batched: the same ordering, one row at a time.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `vmap_lt([1.0, 4.0], [2.0, 2.0])` gives `[true, false]`
+
+#### `vmap_le`
+
+```camel
+vmap_le: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+```
+
+`x <= y` batched: the same ordering, one row at a time.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `vmap_le([1.0, 2.0], [2.0, 2.0])` gives `[true, true]`
+
+#### `select_choice`
+
+```camel
+select_choice: (c: bool[], a: T[], b: T[]) => T[]
+```
+
+The head the batched branch is filed under: `closeBranch` asks this family for a head and an
+arity, and a branch is not a call, so the name has to stand on its own here. It is the choice
+itself -- the two arrays under a mask -- and the rule below is what batches it.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `select_choice([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
 
 ### The product of two arrays
 

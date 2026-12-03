@@ -53,6 +53,8 @@ static bool isVRegOp(MirOp op) {
     case MirOp::VXmmSub:
     case MirOp::VXmmMul:
     case MirOp::VXmmDiv:
+    case MirOp::VXmmSqrt:
+    case MirOp::VCvtI2D:
     case MirOp::VXmmCmpSetB:
     case MirOp::VXmmCmpSetBE:
     case MirOp::VXmmCmpSetE:
@@ -201,6 +203,8 @@ void collectVRegDefUse(
         case MirOp::VXmmSub:
         case MirOp::VXmmMul:
         case MirOp::VXmmDiv:
+        case MirOp::VXmmSqrt:
+        case MirOp::VCvtI2D:
         case MirOp::VXmmCmpSetB:
         case MirOp::VXmmCmpSetBE:
         case MirOp::VXmmCmpSetE:

@@ -166,7 +166,64 @@ export rule vmap_rule_div::<T>(x: T, w: T) when is_numeric::<T>() { x / w => fun
     vmap_div(bx, bw)
 } }
 
-/// `-x` batched: the same negation, element by element.
+/// Comparisons are elementwise as well: the answer is a batch of `bool`, one per row, which is
+/// what a branch whose condition is a batch chooses between its arms with.
+/// The comparison of two batches: the same ordering, one row at a time, so the right side of the
+/// rule above has a name to call -- a rule whose right side is a bare lambda has no callee for the
+/// transform to instantiate (`RuleMatch::rule.rhsCallee`), which is why every rule here calls one.
+/// @example vmap_gt([1.0, 4.0], [2.0, 2.0])    // [false, true]
+export func vmap_gt::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+    return a > b
+}
+
+/// `x >= y` batched: the same ordering, one row at a time.
+/// @example vmap_ge([1.0, 2.0], [2.0, 2.0])    // [false, true]
+export func vmap_ge::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+    return a >= b
+}
+
+/// `x < y` batched: the same ordering, one row at a time.
+/// @example vmap_lt([1.0, 4.0], [2.0, 2.0])    // [true, false]
+export func vmap_lt::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+    return a < b
+}
+
+/// `x <= y` batched: the same ordering, one row at a time.
+/// @example vmap_le([1.0, 2.0], [2.0, 2.0])    // [true, true]
+export func vmap_le::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+    return a <= b
+}
+
+export rule vmap_rule_gt::<T>(x: T, y: T) when is_numeric::<T>() { x > y => func (bx: Lift<T>, by: Lift<T>) {
+    vmap_gt(bx, by)
+} }
+
+export rule vmap_rule_ge::<T>(x: T, y: T) when is_numeric::<T>() { x >= y => func (bx: Lift<T>, by: Lift<T>) {
+    vmap_ge(bx, by)
+} }
+
+export rule vmap_rule_lt::<T>(x: T, y: T) when is_numeric::<T>() { x < y => func (bx: Lift<T>, by: Lift<T>) {
+    vmap_lt(bx, by)
+} }
+
+export rule vmap_rule_le::<T>(x: T, y: T) when is_numeric::<T>() { x <= y => func (bx: Lift<T>, by: Lift<T>) {
+    vmap_le(bx, by)
+} }
+
+/// The head the batched branch is filed under: `closeBranch` asks this family for a head and an
+/// arity, and a branch is not a call, so the name has to stand on its own here. It is the choice
+/// itself -- the two arrays under a mask -- and the rule below is what batches it.
+/// @example select_choice([true, false], [2.0, 3.0], [1.0, 1.0])    // [2.0, 1.0]
+export func select_choice::<T>(c: bool[], a: T[], b: T[]) => T[] {
+    select(c, a, b)
+}
+
+/// `select_choice(c, a, b)` batched: the mask chooses, position by position, between the two
+/// arrays. The right side calls `select`, which is a function of the corpus and not an operator of
+/// this tree, so the batching of a branch is written where a branch is a rule of this family.
+export rule vmap_rule_select::<T>(c: bool[], a: T[], b: T[]) { select_choice(c, a, b) => func (bc: bool[], ba: Lift<T>, bb: Lift<T>) {
+    select(bc, ba, bb)
+} }
 export rule vmap_rule_neg::<T>(x: T) when is_numeric::<T>() { -x => func (bx: Lift<T>) {
     vmap_neg(bx)
 } }
