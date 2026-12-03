@@ -84,25 +84,6 @@ class Builder {
 
     compile_graph_ptr_t rootGraph() const { return rootGraph_; }
 
-    struct ModuleUnit;
-
-    /// The graph a unit's top level is built into. The entry unit's top level is the program root,
-    /// so a program of one module builds exactly the tree it built before units had tops; every
-    /// other unit gets one of its own, a subgraph of the root, and its functions and generic
-    /// instances hang under it. A unit's subgraph tree is therefore the unit's own, with one edge
-    /// leaving it: its top's outer graph is the root. This is what a generic instance needs in order
-    /// to be built under the unit that asked for it rather than under the one that declared it:
-    /// every graph of a unit hangs under that unit's own top.
-    compile_graph_ptr_t unitTopOf(ModuleUnit &unit);
-
-    /// The top graph of the unit being built, or the program root when it has none yet (a build that
-    /// has not started a body, and every reader that asks about the root).
-    compile_graph_ptr_t currentUnitTop() const;
-
-    /// Whether the build is at the current unit's top level: the graph a unit's top-level bindings
-    /// are made in, which is the program root for the entry unit.
-    bool atUnitTop() const { return currGraph_ != nullptr && currGraph_ == currentUnitTop(); }
-
     /// Records what the program is made of: the root graph's subgraphs as this build left them,
     /// by identity. Called at the end of a build that calls an entry (`buildProgram`,
     /// `buildLibraryEntry`), which is the last moment the program's composition is the build's.
@@ -167,6 +148,25 @@ class Builder {
     // module asks for it.
     struct PendingIgnoredWrite;
     struct ModuleUnit;
+
+
+    /// The graph a unit's top level is built into. The entry unit's top level is the program root,
+    /// so a program of one module builds exactly the tree it built before units had tops; every
+    /// other unit gets one of its own, a subgraph of the root, and its functions and generic
+    /// instances hang under it. A unit's subgraph tree is therefore the unit's own, with one edge
+    /// leaving it: its top's outer graph is the root. This is what a generic instance needs in order
+    /// to be built under the unit that asked for it rather than under the one that declared it:
+    /// every graph of a unit hangs under that unit's own top.
+    compile_graph_ptr_t unitTopOf(ModuleUnit &unit);
+
+    /// The top graph of the unit being built, or the program root when it has none yet (a build that
+    /// has not started a body, and every reader that asks about the root).
+    compile_graph_ptr_t currentUnitTop() const;
+
+    /// Whether the build is at the current unit's top level: the graph a unit's top-level bindings
+    /// are made in, which is the program root for the entry unit.
+    bool atUnitTop() const { return currGraph_ != nullptr && currGraph_ == currentUnitTop(); }
+
     // A top-level declaration of a module that is built when first needed (step two): a value
     // declaration (`let`/`var`, one or several names) or a function.
     enum class BuildState { Declared, Building, Built, Failed };
