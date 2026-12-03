@@ -1,0 +1,13 @@
+title = "`std::opt` 在带 `with_grad` 的程序上 abort：槽的类型没跟替换走"
+owner = "coordinator"
+stage = "开发"
+since = "2026-12-03T17:31+08:00"
+branches = ["lane/opt-variant-slot-type"]
+criteria = [
+  "流水线按遍二分：记录每一步加了哪几遍、崩/不崩的 exit 与 stderr 首行（原样）",
+  "定位到的那一处改动（≤ 十几行）+ 为什么它让槽的类型停在函数类型",
+  "grad_cse.cml 修后跑通：value=0.1875 g0=-0.375 g1=-0.375 gsum=-0.75，且 opt::cse / std::cxx::cse / std::opt 三路梯度逐位相同",
+  "最小用例钉住（改前红 / 改后绿）",
+  "test/plans/feat/opt --tier fast 真退出码与 [SUMMARY]",
+  "不改 Variant 的检查（variant.cpp:165-176 是对的）；不改语义",
+]
