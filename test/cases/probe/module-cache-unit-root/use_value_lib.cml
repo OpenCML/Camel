@@ -1,0 +1,7 @@
+// The entry unit, importing a unit whose top level holds a value.
+
+import { get } from value_lib
+
+func main() {
+    println(get())
+}

@@ -1,0 +1,6 @@
+// One unit: the program is its own top level. Nothing to import, so the unit-top step must change
+// nothing here at all.
+
+func main() {
+    println(1 + 2)
+}
