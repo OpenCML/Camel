@@ -1,0 +1,51 @@
+# Rodinia HotSpot
+
+This port computes the 2D transient chip temperature for a fixed power grid.
+Each step reads the prior temperature, applies the Rodinia north/south and
+east/west diffusion terms and exchanges heat with the 80 °C ambient. A neighbor
+beyond a global edge is clamped to the edge cell. Both grids are row-major and
+the power values are in watts per cell.
+
+[Rodinia's CUDA implementation](https://github.com/socal-ucr/Rodinia/blob/master/cuda/hotspot/hotspot.cu#L174-L245)
+defines the recurrence and the physical constants. It uses a 0.016 m × 0.016 m
+chip, thickness 0.0005 m, conductivity 100 W/(m·K), specific heat 1.75×10⁶
+J/(m³·K), capacitance factor 0.5, maximum power density 3.0×10⁶ W/m², and a
+0.001 °C precision setting for deriving the time increment. The published
+[run script](https://github.com/socal-ucr/Rodinia/blob/master/cuda/hotspot/run)
+uses a square 512×512 grid, two total steps, and pyramid height two.
+
+Camel runs the same grid recurrence with one device stencil invocation per
+step. The host loop controls the step count. Rodinia groups steps within a
+shared-memory CUDA block according to the pyramid height. Camel accepts
+rectangular grids and zero steps, which writes the input unchanged. It keeps the
+tensor recurrence in FP32. The scalar reference follows the CUDA source's
+mixed-width expression where its unsuffixed literals widen intermediate values.
+The small checks allow four FP32 ULP or 2×10⁻⁵ °C, whichever is larger.
+
+## Run against Rodinia inputs
+
+The input files contain one temperature or power value per cell. Python 3 and
+NumPy are required to write NPY files. The reference recurrence itself is a
+plain scalar loop.
+
+```powershell
+python benchmarks/rq2/hotspot/reference.py 512 512 2 path/to/temp_512 path/to/power_512 tmp/hotspot
+camel --devices 0 --arg temperature=tmp/hotspot/temperature.npy --arg power=tmp/hotspot/power.npy --arg output=tmp/hotspot/result.npy --arg steps=2 --arg stats=false benchmarks/rq2/hotspot/hotspot.cml tiles::compile std::fvm
+```
+
+The Camel entry accepts `temperature`, `power`, and `output` NPY paths and
+a nonnegative integer `steps`. The input grids must have the same nonempty
+rank-two shape. The output is an FP32 grid of that shape. Pass `--arg stats=true` to print CUDA pool statistics after saving the output.
+
+## Check small grids
+
+```powershell
+python benchmarks/rq2/hotspot/check.py --camel out/latest/bin/camel.exe --device cpu
+python benchmarks/rq2/hotspot/check.py --camel out/latest/bin/camel.exe --device 0
+```
+
+The CUDA check requires a profiling build and confirms kernel launches in
+addition to comparing every temperature. It runs a rectangular grid,
+single-row and single-column grids, and the zero-step case.
+
+The [preliminary timing procedure](PERFORMANCE.md) covers a 512×512 grid over two steps.

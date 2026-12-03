@@ -430,6 +430,8 @@ a57cdc8fd86b2a65 ok benchmarks/rq1/matrix/b1_mandelbrot.cml
 9c82ecead4d481cb ok benchmarks/rq1/nbody/model.cml
 e1dce2f430b71852 ok benchmarks/rq1/spectral-norm/model.cml
 8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
+c76d40a9c596c6ed ok benchmarks/rq2/hotspot/hotspot.cml
+24f73e9667f1852f ok benchmarks/rq2/hotspot/window.cml
 c816b1bf01eaef33 ok benchmarks/rq3/autodiff/adaptive_ode.cml
 001d025b34118b34 ok benchmarks/rq3/autodiff/early_stop_train.cml
 805a100391577277 ok benchmarks/rq3/autodiff/helper_call_in_recursion.cml
