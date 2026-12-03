@@ -29,6 +29,11 @@ CLAIM = ('"N1 checks the measured optimization and execution chain, while the fu
 ENTRIES = [('w1', 0, 0), ('w1', 3, 7), ('b1', 5, None), ('w2', 1, 2), ('b2', 0, None)]
 
 
+def entry_key(name, i, j):
+    """The names the program prints: one index for a vector, two for a matrix."""
+    return f'{name}_{i}' if j is None else f'{name}_{i}_{j}'
+
+
 def tree_root():
     d = os.path.dirname(os.path.abspath(__file__))
     while True:
@@ -50,16 +55,17 @@ def parse_n4(stdout):
     out = {'lines': lines}
     for line in lines:
         parts = line.split()
-        step = None
         fields = {}
+        bare = []
         for part in parts[1:]:
             if '=' in part:
                 key, _, value = part.partition('=')
                 fields[key] = value
-        if 'step' in fields:
-            step = fields.pop('step')
-        if step:
-            out.setdefault(step, []).append(fields)
+            else:
+                bare.append(part)
+        key = fields.pop('step', None) or (bare[0] if bare else None)
+        if key:
+            out.setdefault(key, []).append(fields)
     return out
 
 
@@ -96,7 +102,7 @@ def numpy_reference():
         else:
             plus[name][i][j] += h
             minus[name][i][j] -= h
-        fd[f'{name}_{i}_{j if j is not None else 0}'] = (loss_at(plus) - loss_at(minus)) / (2 * h)
+        fd[entry_key(name, i, j)] = (loss_at(plus) - loss_at(minus)) / (2 * h)
     return {'loss': value, 'fd': fd}
 
 
@@ -125,8 +131,9 @@ def jax_reference():
     out = {}
     for name, i, j in ENTRIES:
         v = g[name][i] if j is None else g[name][i][j]
-        out[f'{name}_{i}_{j if j is not None else 0}'] = float(v)
-    return {'value': float(loss_at(init)), 'grad': out}, None
+        out[entry_key(name, i, j)] = float(v)
+    sums = {k: float(jnp.sum(g[k])) for k in ('w1', 'b1', 'w2', 'b2')}
+    return {'value': float(loss_at(init)), 'grad': out, 'sum': sums}, None
 
 
 def main():
@@ -142,9 +149,11 @@ def main():
             print('N4 make_data.py failed: ' + (gen.stderr.strip() or gen.stdout.strip()))
             raise SystemExit(1)
 
-    binary = os.path.join(root, 'out', 'latest', 'bin', 'camel')
+    binary = os.environ.get('CAMEL_BIN') or os.path.join(root, 'out', 'latest', 'bin', 'camel')
+    if not os.path.exists(binary) and os.path.exists(binary + '.exe'):
+        binary = binary + '.exe'
     if not os.path.exists(binary):
-        raise SystemExit('no camel binary under out/latest/bin')
+        raise SystemExit('no camel binary: set CAMEL_BIN or install one under out/latest/bin')
     command = [binary, PROGRAM, 'std::fvm']
     proc = subprocess.run(command, capture_output=True, text=True, cwd=root)
     n4 = parse_n4(proc.stdout)
@@ -170,7 +179,7 @@ def main():
     grad_line = (n4.get('grad') or [{}])[0]
     diffs_fd, diffs_jax = [], []
     for name, i, j in ENTRIES:
-        key = f'{name}_{i}_{j if j is not None else 0}'
+        key = entry_key(name, i, j)
         camel_v = float(grad_line[key]) if key in grad_line else None
         fd_v = ref['fd'][key]
         rows.append([f'grad {key}', 'vjp library with_grad', '' if camel_v is None else camel_v,
@@ -184,6 +193,14 @@ def main():
                 diffs_jax.append(abs(camel_v - jax_v))
     rows.append(['gradient vs finite differences, max abs over the named entries', 'numpy central difference',
                  f'{max(diffs_fd):.6g}' if diffs_fd else '', 'abs', 'h=1e-2, float64'])
+    if jaxref is not None and vjp:
+        for tensor, key in (('w1', 'gw1_sum'), ('b1', 'gb1_sum'), ('w2', 'gw2_sum'), ('b2', 'gb2_sum')):
+            if key in vjp:
+                note = 'jax %.9g' % float(jaxref['sum'][tensor])
+                if tensor in ('w2', 'b2'):
+                    note += ' (a near-zero sum by cancellation: the named entries carry the comparison)'
+                rows.append(['gradient ' + tensor + ' sum, camel vs jax', 'vjp library with_grad vs jax.grad',
+                             vjp[key], 'sum of d loss / d param', note])
     rows.append(['gradient vs JAX, max abs over the named entries', 'jax.grad',
                  f'{max(diffs_jax):.6g}' if diffs_jax else '', 'abs',
                  'jax unavailable, so the cell stays empty' if jaxref is None else 'float32'])
@@ -192,7 +209,10 @@ def main():
     if runline:
         rows.append(['onnx::run vs std::fvm forward, max abs', 'in-program onnx::run',
                      runline[0]['maxabs'], 'abs (float32)',
-                     'over ' + runline[0].get('outputs', '?') + ' outputs of the trained net'])
+                     'over the whole answer, ' + runline[0].get('rows', '?') + ' rows x 4 classes'])
+        rows.append(['the answer the run compared (max abs of the direct call)', 'vjp library with_grad',
+                     runline[0].get('maxout', ''), 'abs (float32)',
+                     'a zero here would mean the comparison saw nothing'])
 
     csv_text = '\n'.join(','.join('"%s"' % str(c).replace('"', "'") for c in row) for row in rows) + '\n'
 

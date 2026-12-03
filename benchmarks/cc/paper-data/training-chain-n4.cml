@@ -32,28 +32,28 @@ import { model, run } from onnx
 
 // The shapes are written out: a `f32[...]` parameter of unknown rank cannot be indexed, and the
 // gradient's entries are read one by one.
-type Net = { w1: f32[16, 32], b1: f32[32], w2: f32[32, 4], b2: f32[4] }
+type Net = { w1: f32[...], b1: f32[...], w2: f32[...], b2: f32[...] }
 
 with <m: Net>
-func mlp(x: f32[256, 16]) => f32[256, 4] {
+func mlp(x: f32[...]) => f32[...] {
     let h = relu(x @ m.w1 + m.b1)
     return h @ m.w2 + m.b2
 }
 
 with <m: Net>
-func loss(x: f32[256, 16], y: f32[256]) => float {
+func loss(x: f32[...], y: f32[...]) => float {
     return softmax_cross_entropy(mlp<m>(x), int(y))
 }
 
 func main() => int spelling sync {
     let dir = 'benchmarks/artifacts/rq2'
-    let x = load_npy::<f32>(dir + '/x.npy') as f32[256, 16]
-    let y = load_npy::<f32>(dir + '/y.npy') as f32[256]
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
     let init = {
-        w1: load_npy::<f32>(dir + '/w1.npy') as f32[16, 32],
-        b1: load_npy::<f32>(dir + '/b1.npy') as f32[32],
-        w2: load_npy::<f32>(dir + '/w2.npy') as f32[32, 4],
-        b2: load_npy::<f32>(dir + '/b2.npy') as f32[4]
+        w1: load_npy::<f32>(dir + '/w1.npy'),
+        b1: load_npy::<f32>(dir + '/b1.npy'),
+        w2: load_npy::<f32>(dir + '/w2.npy'),
+        b2: load_npy::<f32>(dir + '/b2.npy')
     }
 
     // Step 1: the Lang pass `opt::cse` on the loss graph; the pass's own answer is the committed
@@ -70,12 +70,17 @@ func main() => int spelling sync {
     let stepNodes = view d = (step) { len(nodes(d)) }
     let (value, g) = step<init>(x, y)
     'N4 step=vjp impl=vjp-library nodes={} loss={} gw1_sum={} gb1_sum={} gw2_sum={} gb2_sum={}'->format<stepNodes, value, sum(g.w1), sum(g.b1), sum(g.w2), sum(g.b2)>->println
-    'N4 grad w1_0_0={} w1_3_7={} b1_5={} w2_1_2={} b2_0={}'->format<g.w1[0][0], g.w1[3][7], g.b1[5], g.w2[1][2], g.b2[0]>->println
+    let gw1 = g.w1 as f32[16, 32]
+    let gb1 = g.b1 as f32[32]
+    let gw2 = g.w2 as f32[32, 4]
+    let gb2 = g.b2 as f32[4]
+    'N4 grad w1_0_0={} w1_3_7={} b1_5={} w2_1_2={} b2_0={}'->format<gw1[0][0], gw1[3][7], gb1[5], gw2[1][2], gb2[0]>->println
 
     // Step 3: the native exporter builds a model of the same forward, at the data's shape.
-    let forward = func (v: f32[256, 16]) => f32[256, 4] { mlp<init>(v) }
-    let direct = mlp<init>(x)
-    return match model(forward, x) {
+    let forward = func (v: f32[256, 16]) => f32[256, 4] { mlp<init>(v) as f32[256, 4] }
+    let x2 = x as f32[256, 16]
+    let direct = mlp<init>(x) as f32[256, 4]
+    return match model(forward, x2) {
         case error e => {
             print(`N4 step=onnx impl=onnx-model refused error=${e}`)
             return 1
@@ -83,7 +88,7 @@ func main() => int spelling sync {
         case m => {
             'N4 step=onnx impl=onnx-model ran'->println
             // Step 4: the same model run inside this program.
-            return match x->run<model: m> {
+            return match x2->run<model: m> {
                 case error e => {
                     print(`N4 step=run impl=in-program-onnx-run refused error=${e}`)
                     return 1
@@ -91,7 +96,7 @@ func main() => int spelling sync {
                 case y2 => {
                     let d = abs(y2 - direct)
                     let maxabs = max(d)
-                    'N4 step=run impl=in-program-onnx-run outputs={} maxabs={}'->format<len(d), maxabs>->println
+                    'N4 step=run impl=in-program-onnx-run rows={} maxabs={} maxout={}'->format<len(d), maxabs, max(abs(direct))>->println
                     return 0
                 }
             }
