@@ -1,0 +1,35 @@
+# The N1 chain's commit count (RQ3-L3), read on the current tip.
+#
+# The reading is a count, not a time: the program is the training program of Fig. sup-training
+# (`training-residual-chain.cml`) run through the full pipeline `jit::compile tiles::compile
+# std::fvm`, with the profile pass asked for its commit-check counts
+# (`std::profile commit_check_counts=true`). Each `[commit-check-count]` line the runtime prints to
+# stderr is one commit event; the count and its outcome are the reading.
+#
+#   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
+#       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8
+#
+# The first entry writes the data the program reads (`benchmarks/artifacts/rq2/*.npy`), so the run
+# is one command from a clean checkout.
+
+tier = "all"
+
+[[tests]]
+name = "rq3_l3.make_data"
+desc = "Writes the deterministic data and initial parameters the training program reads (`benchmarks/artifacts/rq2/*.npy`), as `benchmarks/rq2/make_data.py` documents. Not a reading; the reading's input."
+kind = "behavior"
+tool = "python"
+case = "../../../rq2/make_data.py"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 300000
+
+[[tests]]
+name = "rq3_l3.n1_commit_count"
+desc = "The training program of Fig. sup-training through `jit::compile tiles::compile std::fvm`, with `std::profile commit_check_counts=true`: the run's commit events and their outcomes, printed one `[commit-check-count]` line each. A count reading, insensitive to host load."
+kind = "behavior"
+tool = "camel"
+case = "training-residual-chain.cml"
+args = ["${case}", "std::profile commit_check_counts=true", "jit::compile", "tiles::compile", "std::fvm"]
+expect_exit = 0
+timeout_ms = 900000
