@@ -1,4 +1,3 @@
-7a43c71255e3e56d ok test/cases/feat/mm/gc/graph_space_vjp.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -618,7 +617,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-92c4316526d21145 ok src/stdlib/opt.cml
+500ff12d62fc1489 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -2958,9 +2957,10 @@ ae6d8767a3dc9bad ok test/cases/feat/mm/gc/gc_soak.cml
 0055289239b2b054 ok test/cases/feat/mm/gc/gc_training_peak.cml
 b9e3756da0d23eb0 ok test/cases/feat/mm/gc/gc_view_frame_store.cml
 d010bc0c22e82a22 ok test/cases/feat/mm/gc/graph_space_grad.cml
+7a43c71255e3e56d ok test/cases/feat/mm/gc/graph_space_vjp.cml
 7c2b4d398af97d55 ok test/cases/feat/mm/gc/versions_do_not_pile_up.cml
-c230428a8d8fbaed ok test/cases/feat/mm/retype/retype_enum_pair.cml
-411a49cd4115f241 ok test/cases/feat/mm/retype/retype_trivial.cml
+4941885732463887 ok test/cases/feat/mm/retype/retype_enum_pair.cml
+0940dad95050de9d ok test/cases/feat/mm/retype/retype_trivial.cml
 9f6ee45c8044fe37 ok test/cases/feat/mm/writings/apart.cml
 bcb70896658b0213 ok test/cases/feat/mm/writings/chains.cml
 ccde508be9ab98e8 ok test/cases/feat/mm/writings/congruence.cml
@@ -3932,7 +3932,7 @@ a5fb5ae4aa8a3302 ok test/cases/modules/rules/generic_guard_law.cml
 fa8b7a113ae51c7a ok test/cases/modules/rules/generic_law.cml
 6f8c05d0ab68856e ok test/cases/modules/rules/generic_literal_witness.cml
 dc3a28fcd0a44f95 ok test/cases/modules/rules/generic_pair_law.cml
-e0accdf66e7b42be ok test/cases/modules/rules/generic_target.cml
+83d3ca1157f601d2 ok test/cases/modules/rules/generic_target.cml
 ce980cb77a738dda ok test/cases/modules/rules/interleaved_commit.cml
 8c7954295e87f273 ok test/cases/modules/rules/library_counts.cml
 2aec1c2e5f6d8946 ok test/cases/modules/rules/multiset_counts.cml
@@ -4575,7 +4575,7 @@ a708dab73378d9aa ok test/cases/opt/generic/fold_constant_fault.cml
 27b4560b87a03b84 ok test/cases/opt/generic/fold_constant_loop.cml
 ed38588d93f13eb9 ok test/cases/opt/generic/fold_constant_loop_effect.cml
 eb78462081c244c5 ok test/cases/opt/generic/fold_fail_is_intended.cml
-aee88670ba1810e5 ok test/cases/opt/generic/fold_struct_cast.cml
+989b44fe9ee7d683 ok test/cases/opt/generic/fold_struct_cast.cml
 1eafda1d4f6c54cd ok test/cases/opt/generic/gate_branch_wait.cml
 7a96a6b5a51bcd97 ok test/cases/opt/generic/gate_value_dependency.cml
 aecedae6f6161cf2 ok test/cases/opt/generic/generic_passes.cml
@@ -4588,7 +4588,7 @@ ce4a3ce1904df3a8 ok test/cases/opt/generic/recursion_unroll.cml
 b4229257cfb07117 ok test/cases/opt/generic/rounds_exhausted.cml
 5da1e247568ac524 ok test/cases/opt/generic/shape_unroll.cml
 2571665b3f179399 ok test/cases/opt/generic/simplify_growth_budget.cml
-5eae8878da658471 ok test/cases/opt/generic/specialization_survives_the_round.cml
+5656da5e09f7b8c2 ok test/cases/opt/generic/specialization_survives_the_round.cml
 e5b9e58cf16ee40a ok test/cases/opt/generic/specialize_dim_name_grow.cml
 7678b18d1b7452bc ok test/cases/opt/generic/specialize_dim_name_recursion.cml
 bfddedc2c07f2d8c ok test/cases/opt/generic/specialize_element_type_nest.cml
@@ -4923,7 +4923,6 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
 540da4debd08c0ad ok test/cases/trans/jgir_loop_state_port.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
-b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
@@ -5048,6 +5047,7 @@ ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 6e6da989e25f7caa ok test/cases/trans/macro/function_arg.cml
 12f1188414caadc6 ok test/cases/trans/macro/functor.cml
 03fedd998f2ab537 ok test/cases/trans/macro/grad_wrapper_graph.cml
+b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 60971fc05ae0b248 ok test/cases/trans/macro/macro_graph_refused.cml
 44042fe9beba9e75 ok test/cases/trans/macro/not_static.cml
 200af51105784dd5 ok test/cases/trans/macro/ordinary_function_graph.cml

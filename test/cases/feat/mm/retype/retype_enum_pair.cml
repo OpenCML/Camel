@@ -11,6 +11,9 @@
  * is what the pass reports as `statics_left`, and what the rewrite that replaces the constructor
  * reconciles.
  *
+ * `main` reads the pair it gets: a call whose result nothing reads is no node of the program, and
+ * `make_pair` would be no graph of it.
+ *
  * The graph is dumped, not run: the values of a retyped graph are still the values of the old type
  * (a tuple object where the type now says enum), and the runtime reads them as the type the graph
  * declares. Building the variants and matching on them is the rewrite of the next step.
@@ -22,8 +25,9 @@ func make_pair(c: bool, x: float, f: (dy: float) => float) => Pull {
 }
 
 func main() sync {
-    make_pair(true, 1.5, func (dy: float) => float {
+    let pair = make_pair(true, 1.5, func (dy: float) => float {
         dy * 2.0
     })
+    println(pair.0)
     println('pair made')
 }
