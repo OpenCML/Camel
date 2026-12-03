@@ -943,20 +943,23 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         auto result    = type(fn->exitType());
         std::string args;
         bool ok = result.has_value();
-        // A `var` parameter takes the variable's cell (design note 5.3).
-        auto add = [&](const Type *p, bool isVar) {
+        // A `var` parameter is written with the type its port has, as the function's own
+        // parameter list writes it: where the value is a variable's cell, the type already says
+        // so (a cell is a tuple type, `isCell()` above), so marking the parameter `var` adds
+        // nothing. Reading the flag here as well made the signature of a function value disagree
+        // with the parameter list the function is written with.
+        auto add = [&](const Type *p) {
             auto pt = type(p);
             ok      = ok && pt.has_value() && !isVoid(p);
             if (ok) {
-                const bool cell = isVar && !pt->starts_with("rt::Cell<");
-                args += (args.empty() ? "" : ", ") + (cell ? "rt::Cell<" + *pt + ">" : *pt);
+                args += (args.empty() ? "" : ", ") + *pt;
             }
         };
         for (size_t i = 0; i < fn->normTypesSpan().size(); ++i) {
-            add(fn->normTypesSpan()[i], fn->normIsVarAt(i));
+            add(fn->normTypesSpan()[i]);
         }
         for (size_t i = 0; i < fn->withTypesSpan().size(); ++i) {
-            add(fn->withTypesSpan()[i], fn->withIsVarAt(i));
+            add(fn->withTypesSpan()[i]);
         }
         if (ok) {
             out = std::format("rt::Fn<{}({})>", *result, args);
