@@ -1653,7 +1653,12 @@ serve() {
     # noticed (D-1204-71), and the queue is swept every $SERVE_POLL_S (a ticket left by a killed run costs
     # the next caller at most one poll). A `read` that times out is a check and not a stop; the silence is
     # counted from the last line.
-    local last=$SECONDS idle=0 check=$SECONDS
+    #
+    # The host's broker and a run's own serve end differently. The broker -- started by `install`, one per
+    # host -- has no caller to lose: its stdin is a fifo, or /dev/null when a person starts it by hand, and
+    # a writer that went away is not a reason to stop serving the other lanes. A per-run serve does have a
+    # caller: EOF or silence means the run is gone, and its tokens come back.
+    local last=$SECONDS idle=0 check=$SECONDS broker="${CAMEL_TOKENS_BROKER:-0}"
     while :; do
         if IFS= read -r -t "$SERVE_POLL_S" line; then
             last=$SECONDS
@@ -1661,8 +1666,14 @@ serve() {
         else
             rc=$?
             if [ "$rc" -le 128 ]; then
-                # EOF: the caller closed the pipe without saying `quit`. The trap reaps on the way out.
-                exit 0
+                # EOF. A run's serve: the caller closed the pipe without saying `quit`, and the trap reaps
+                # on the way out. The broker: whatever its stdin was, it keeps the pool -- measured
+                # tonight, a broker whose stdin was /dev/null printed `ready` and exited at once, and the
+                # host went back to having no broker at all.
+                [ "$broker" = 1 ] || exit 0
+                idle=$((idle + SERVE_POLL_S))
+                reap_gone
+                continue
             fi
             idle=$((SECONDS - last))
             reap_gone
@@ -1670,7 +1681,7 @@ serve() {
                 check=$SECONDS
                 serve_lock_selfcheck
             fi
-            [ "$idle" -lt "$LEASE_SILENCE_S" ] || exit 0
+            if [ "$idle" -ge "$LEASE_SILENCE_S" ] && [ "$broker" != 1 ]; then exit 0; fi
             continue
         fi
         verb="${line%% *}"
@@ -1749,7 +1760,8 @@ start_serve() {
     # serve `install` reported was gone before the next prompt.
     local launcher=''
     command -v setsid >/dev/null 2>&1 && launcher='setsid'
-    ( exec env CAMEL_TOKENS_SERVE_FROM_INSTALLED=0 $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
+    # `CAMEL_TOKENS_BROKER=1`: this serve is the host's, not a run's, and does not end when its stdin does.
+    ( exec env CAMEL_TOKENS_SERVE_FROM_INSTALLED=0 CAMEL_TOKENS_BROKER=1 $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
     pid=$!
     # Its stdio goes to /dev/null: a caller capturing this function's output waits for every writer of
     # the pipe, and a holder that inherits stdout never closes it.
@@ -1758,6 +1770,22 @@ start_serve() {
     # The holder is the pipe: it dies with this script, and the serve with it (silence timeout), which
     # is why its PID is written beside the serve's rather than left for someone to find.
     printf '%s\n' "$holder" >"$HOST_HOME/tokens/serve.stdin.holder"
+    # Started is not running: the broker has died of a stdin it did not expect, a lock it could not take,
+    # or a script that is not what it was installed as. Five seconds is long enough to have read the
+    # pool and printed `ready`, and short enough that an install has not yet reported success when this
+    # returns. The log is printed because the reason is in it, not in the PID.
+    local waited=0
+    while [ "$waited" -lt 50 ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        echo "host-tokens: the serve is up 5 s after it started (pid $pid)" >&2
+    else
+        echo "host-tokens: the serve (pid $pid) did not survive its first 5 s; the pool is not served" >&2
+        sed 's/^/host-tokens:   /' "$log" 2>/dev/null | tail -5 >&2
+        return 1
+    fi
     echo "$pid"
 }
 

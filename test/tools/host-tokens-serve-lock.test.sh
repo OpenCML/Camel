@@ -6,7 +6,7 @@
 # copy that is allowed to be the host's serve.
 #
 # Every reading here starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own lock,
-# pool and serve are never touched. Ten readings:
+# pool and serve are never touched. Eleven readings:
 #
 #   1. a single start: the lock names its PID, version and the script that took it, `ready` arrives, and
 #      the lock is gone when the serve ends;
@@ -24,10 +24,12 @@
 #   8. two per-run leases at once, from two differently named trees, both take a token: the lock is the
 #      daemon's, and `lane=` is a label over one pool, not a pool per tree.
 #   9. `install` with a serve running that no lock describes: the copy that started it is said and that
-#      PID is stopped, and the install goes on instead of refusing (D-1204-71);
+#      PID is stopped, and the install goes on instead of refusing;
 #  10. a running serve reads the lock every check interval and takes it back from a lock that names
 #      another copy's live serve -- stopping it by that PID; a lock naming the installed copy with
-#      another PID is a restart and is left alone (D-1204-71).
+#      another PID is a restart and is left alone;
+#  11. the host's broker does not end when its stdin does: started with `/dev/null` it is still up and
+#      holds the lock three seconds later, where it used to print `ready` and leave at once.
 #
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
 # Exit: 0 when every reading holds, 1 otherwise.
@@ -282,7 +284,7 @@ kill "$new8" 2>/dev/null
 kill "$(cat "$h8/copy.holder.$$" 2>/dev/null)" 2>/dev/null
 sleep 0.3
 
-# 9. A running serve reads the lock and takes it back from a copy that is not the installed one (D-1204-71).
+# 9. A running serve reads the lock and takes it back from a copy that is not the installed one.
 # The installed copy serves; a lock is written to name another copy's live serve -- what a takeover by a
 # copy looks like -- and within the check interval the installed serve says so, stops that PID and writes
 # its own fields back. A lock that named the installed copy with another PID would be a restart, and is
@@ -315,6 +317,23 @@ kill "$(cat "$h9/copy.holder.$$" 2>/dev/null)" 2>/dev/null
 kill "$(cat "$h9/wild-home/copy.holder.$$" 2>/dev/null)" 2>/dev/null
 sleep 0.3
 
+# 10. The host's broker does not end when its stdin does. Started with /dev/null -- what `setsid ... serve
+# </dev/null` gives it, and what a person starting one by hand writes -- it printed `ready` and exited at
+# once before this reading existed: the host was then back to having no broker, which is indistinguishable
+# from a pool nobody runs.
+h10=$(fresh_home)
+setsid env CAMEL_TOKENS_BROKER=1 CAMEL_HOST_HOME="$h10" CAMEL_TOKEN_DIR="$h10/pool" CAMEL_TOKENS=2 \
+    bash "$tool" serve </dev/null >"$h10/serve.log" 2>&1 &
+broker=$!
+printf '%s\n' "$broker" >"$h10/serve.pid"
+sleep 3
+if kill -0 "$broker" 2>/dev/null && [ "$(cat "$h10/tokens/serve.lock/pid" 2>/dev/null)" = "$broker" ]; then
+    check ok 'the host broker stays up when its stdin is /dev/null'
+else
+    check fail 'the host broker stays up when its stdin is /dev/null' "pid=$broker alive=$(kill -0 "$broker" 2>/dev/null && echo yes || echo no) log=$(tr '\n' ' ' <"$h10/serve.log" 2>/dev/null)"
+fi
+kill "$broker" 2>/dev/null || true
+sleep 0.2
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
 if [ "$failed" -ne 0 ]; then exit 1; fi
 exit 0
