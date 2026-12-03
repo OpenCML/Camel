@@ -311,3 +311,16 @@ expect_exit = 0
 expect_output_contains = ["(4.0, 4.0)", "(1.0, 0.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.var_parameter_is_refused_by_name"
+desc = "A function with a `var` parameter is differentiated by neither half silently: the lift refuses with the construct `a var parameter` and names the function and the parameter, where it used to stop at an internal exit-type mismatch."
+kind = "behavior"
+case = "../../../cases/compile/transforms/var_parameter_is_refused_by_name.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_refusal = ["jvp cause=signature"]
+expect_output_contains = ["back to the caller, so its answer is the result and the parameter"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
