@@ -1,0 +1,33 @@
+// With the trained weights bound as float32 -- the dtype `nn::save_params` writes -- does
+// `matmul_int8` fire on them?
+//
+// The rule is declared on `float` operands, so on a float32 product it cannot match; what the count
+// of rewrites says is whether anything in this route quantized anything. The two reference values
+// printed beside it are the same product the rule is offered, so a reader sees that the program ran
+// and that the count of zero comes from the rule not matching rather than from the pass not running.
+//
+//     camel probe_arg_binding_f32_rewrite.cml --arg w1=<out>/params/w1.npy --arg w2=<out>/params/w2.npy std::opt std::fvm
+
+import { run } from rewrite
+import { matmul_int8 } from rulesets.int8
+import rulesets.int8
+import { matmul } from tensor
+
+#[change_precision]
+func model(x: f32[4, 16], w1: f32[16, 32], w2: f32[32, 4]) => f32[4, 4] {
+    return matmul(matmul(x, w1), w2)
+}
+
+func main(w1: f32[16, 32], w2: f32[32, 4]) sync {
+    let xs: f32[4, 16] = [[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6],
+                          [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                          [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                          [-0.5, 0.25, -0.75, 0.5, -0.25, 0.75, -0.5, 0.25, -0.75, 0.5, -0.25, 0.75, -0.5, 0.25, -0.75, 0.5]]
+    let reference = model(xs, w1, w2)
+    let line = match (func (x: f32[4, 16]) => f32[4, 4] { model(x, w1, w2) })->run<[matmul_int8]> {
+        case error e => `run<[matmul_int8]> error kind=${e.kind}: ${e.message}`
+        case r => `rewrites=${r.rewrites}`
+    }
+    println(`arg-binding-f32 ${line}`)
+    println(`arg-binding-f32 reference_00=${reference[0, 0]} reference_33=${reference[3, 3]}`)
+}
