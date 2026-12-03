@@ -20,5 +20,16 @@
     "after-export.json"
   ],
   "instrument": "std::stats for nodes/path, three runs compared as a string; no timing",
-  "cannot_recover": "no per-run start/end time and no load record exist for this reading"
+  "cannot_recover": "no per-run start/end time and no load record exist for this reading",
+  "zero": {
+    "text": "0 or 1 means the graph is a chain: every node has one predecessor and one successor, so the work and the critical path are the same length and the bound is 1"
+  },
+  "bound_definition": {
+    "text": "bound = the work of the graph divided by its critical path, both counted in nodes: work is the number of nodes the graph executes, the critical path is the longest chain of dependent nodes. The Lang library counts it through the view (the value the library computes), which is the same figure the RQ1-M8 spec asks for.",
+    "units": "a pure number, no time unit",
+    "what_it_is_not": "not a speed-up: it is the largest factor a scheduler with unlimited cores could reach on this graph, and it says nothing about how much of it a real run keeps",
+    "source": "the three .cml programs in the same directory, GIR node counts and edges; see rq1-m8-structure.csv for the raw counts"
+  },
+  "spec": "internal/reports/cc-prelim/READINGS-SPEC.md, RQ1-M8",
+  "csv": "perf-bounds.csv (program,bound): c1_monte_carlo 1.6667, c2_mandelbrot_rows 2.5385, c4_pfib 2.0"
 }

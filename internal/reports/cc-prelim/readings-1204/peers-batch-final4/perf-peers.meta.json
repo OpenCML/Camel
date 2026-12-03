@@ -224,7 +224,12 @@
     "state": "withdrawn from the CSV on 2026-12-04",
     "why": "two of the Camel numbers behind the ratios were wrong: a2 used the under-measured nvm cell (5.2 ms where the matrix cell is 375.8 ms, status under-measured-do-not-use) and b3 recorded one matvec rather than the whole run of the row",
     "rule": "a ratio is computed from the matrix cells and the peer column at read time; it is not carried in this file",
-    "kept": "the peer columns (cpython_ms, node_ms, clang_ms) and camel_nvm_ms stay, with camel_nvm_status marking the two rows whose Camel number cannot be used",
-    "note": "no peer number changed"
+    "kept": "the peer columns (cpython_ms, node_ms, clang_ms) and camel_nvm_ms stay, with camel_nvm_status marking the rows whose Camel or peer number cannot be used",
+    "note": "no peer number changed",
+    "denominator": "camel_nvm_ms is the one Camel column this file carries, and the peer columns pair with the nvm cells. A ratio quoted against the jit cells (a4 46.871 ms, b4 58.14 ms in matrix-resized-prelim-b1.csv) must be computed from the matrix jit column and is not this file's number: on a4 the two denominators differ by 4.4x (205.0551 against 46.871), so a passage that quotes jit ratios has to name jit and recompute, not reuse a quotient from the nvm column.",
+    "peer_column_status": {
+      "a4.node": "unstable-do-not-use: 0.1702 in this window against 0.3255 (peers-batch-final3) and 0.3313 (re-run of this batch's driver on the same machine, 2026-12-04 03:2x); within one process the five reps read 0.7573 0.3733 0.3546 0.1738 0.1757, so the warm-up of 1 run does not reach V8's optimized tier and the median falls on either side of the tier-up cliff. The number is a V8 tier state, not a steady value; re-taking it needs a time-budgeted warm-up and the per-rep values kept.",
+      "b4.node": "usable, with the footnote: five rounds on both sides, but the 5 is two independent literals (the driver's `inner_benchmark_loop(5)` and the Camel row's `rounds=5` in programs.tsv), nothing enforces their equality, and the peer takes its size from the scaled source constant rather than an argument. Three windows read 0.0680 / 0.0719 / 0.0738 ms (spread under 8%)."
+    }
   }
 }
