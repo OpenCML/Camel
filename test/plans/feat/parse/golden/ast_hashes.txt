@@ -621,7 +621,7 @@ ff9eee9cbc6a4008 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
-91a3e80eacd40296 ok src/stdlib/prelude.cml
+8f3dcca199d9ab29 ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 692ab627c3592a87 ok src/stdlib/python.cml
@@ -653,7 +653,7 @@ f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 4f5207651c429272 ok src/stdlib/rulesets/transpose.cml
-5598d42e2915cf6c ok src/stdlib/rulesets/vmap.cml
+87c307d6f3a689cb ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
 2bd1a7077000e1ba no src/stdlib/transforms/signatures/transforms.cml
@@ -2319,7 +2319,7 @@ cae5d0ac1d0b4ee6 ok test/cases/compile/transforms/vjp_loop_rounds_walk_backwards
 dc8a026a971be456 ok test/cases/compile/transforms/vjp_split_halves.cml
 ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
 0677546e701520ec ok test/cases/compile/transforms/vmap_call_batched.cml
-5a614953fa20831b ok test/cases/compile/transforms/vmap_call_of_a_comparison.cml
+fb0cd04ffa9ec2f0 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 8c7b54314a75c8eb ok test/cases/compile/transforms/vmap_capture_is_a_constant.cml
 f410cb0316cc62ec ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
@@ -2327,6 +2327,8 @@ b78a616002a217c5 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
 ea2ff19a53f28e9d ok test/cases/compile/transforms/vmap_layout_ops.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
+0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
+152badbc5713ed6c ok test/cases/compile/transforms/vmap_over_a_branch.cml
 7f54381709c7c64c ok test/cases/compile/transforms/vmap_reductions.cml
 959dcd5bd9da9f2c ok test/cases/compile/transforms/vmap_rewritten_order.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml

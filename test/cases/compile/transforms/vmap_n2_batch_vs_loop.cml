@@ -1,0 +1,30 @@
+/**
+ * N2: the batched answer against the per-sample loop, elementwise, over samples whose branches
+ * differ. The condition of `scale` is computed from the row (`x > 0.0`), and the seven samples take
+ * both arms -- three positive, three negative, one exactly zero, which the branch sends to the
+ * `else` arm -- so a batched answer that picked one arm for the whole batch cannot agree with the
+ * loop.
+ *
+ * `vmap(scale)` is the transform's rewrite; `row_vmap(scale)` is `array`'s loop, which applies the
+ * same function once per sample and collects the answers. The three lines printed are the two
+ * answers and the largest elementwise difference between them, so a reader sees the number the
+ * report quotes rather than taking "the arrays look alike" on trust.
+ */
+import { max } from array
+import { vmap as row_vmap } from array
+import { abs } from tensor
+import rulesets.vmap
+import { vmap } from transforms
+
+func scale(x: f32) => f32 {
+    return if x > 0.0 then x * 2.0 else x - 0.5
+}
+
+func main() sync {
+    let xs: f32[7] = [-3.0, 0.5, -0.25, 2.0, 0.0, -1.5, 4.0]
+    let batched = vmap(scale)(xs)
+    let looped = row_vmap(scale)(xs)
+    println(`batched ${batched}`)
+    println(`looped ${looped}`)
+    println(`maxdiff ${max(abs(batched - looped))}`)
+}
