@@ -326,6 +326,19 @@ esac
 # says are locked, whose record names a class other than funnel.
 NONFUNNEL_RUNS=0
 
+# The last FUNNEL_RESERVE tokens of the pool are the merge seat's: a run of another class does not take
+# them, so the seat finds a token waiting when it arrives instead of queueing behind a full pool. It is a
+# parameter (`CAMEL_TOKEN_FUNNEL_RESERVE`, 8 by default) because the number of tokens that must stay
+# free for the seat is a property of the machine, not of this script. At least one token is always left
+# to the other classes: a reserve that covers the whole pool would stop every lane, which is not a
+# reserve but a stop.
+FUNNEL_RESERVE="${CAMEL_TOKEN_FUNNEL_RESERVE:-8}"
+case "$FUNNEL_RESERVE" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_FUNNEL_RESERVE is not a number of tokens: '$FUNNEL_RESERVE'" ;;
+esac
+[ "$FUNNEL_RESERVE" -lt "$POOL_SIZE" ] || FUNNEL_RESERVE=$((POOL_SIZE - 1))
+[ "$FUNNEL_RESERVE" -ge 0 ] || FUNNEL_RESERVE=0
+
 AGE_S="${CAMEL_TOKEN_AGE_S:-300}"
 case "$AGE_S" in
     ''|*[!0-9]*) die "CAMEL_TOKEN_AGE_S is not a number of seconds: '$AGE_S'" ;;
@@ -748,9 +761,13 @@ show() {
 # One pass is over the whole pool without blocking: waiting on the first token while the second
 # is free would make a pool of twenty-four run exactly one thing at a time.
 grab() {
-    local n fd f
+    local n fd f limit
+    # A run of another class stops short of the tokens reserved for the merge seat: the seat takes any
+    # token, the other classes only the ones before the reserve.
+    limit=$POOL_SIZE
+    [ "$CLASS_RANK" -eq 0 ] || limit=$((POOL_SIZE - FUNNEL_RESERVE))
     n=1
-    while [ "$n" -le "$POOL_SIZE" ] && [ "$ACQ_N" -lt "$1" ]; do
+    while [ "$n" -le "$limit" ] && [ "$ACQ_N" -lt "$1" ]; do
         case "$HELD_SET" in *" $n "*) n=$((n + 1)); continue ;; esac
         # A token `serve` has handed to a running case stays locked on its descriptor: opening that
         # descriptor again here would drop the lock and hand the token out twice.
@@ -1368,6 +1385,11 @@ self_test() {
     # Exported, not only set: the workers it starts are new shells, and they read the environment.
     LOAD_MAX=0
     export CAMEL_TOKEN_LOAD_MAX=0
+    # Nor does the seat's reserve: these checks run on pools of three, and a reserve of eight would clamp
+    # to "all but one" and leave every other check a one-token pool. The check about the reserve sets its
+    # own and puts this back.
+    FUNNEL_RESERVE=0
+    export CAMEL_TOKEN_FUNNEL_RESERVE=0
     POOL_SIZE=3
     export CAMEL_TOKENS=3
     # The test measures its own pool, so a cover it inherited does not apply to it: run inside a plan
@@ -2088,6 +2110,56 @@ self_test() {
     fi
     checks=$((checks + 1))
     rm -f "$load_file" "$errf"
+
+    # 27. the last CAMEL_TOKEN_FUNNEL_RESERVE tokens are the merge seat's. A run of another class stops
+    # short of them: on a pool of five with two reserved it takes three and no more, although nothing
+    # holds the other two -- and the seat, arriving after it, still finds its two. Without this a lane
+    # that fills the pool leaves the seat queueing behind work it can never make room for.
+    # its own pool, for the reason check 23 gives: earlier checks leave holders behind on purpose, and a
+    # token another check still holds would read as the reserve refusing it.
+    saved_dir="$TOKEN_DIR"; saved_env_dir="${CAMEL_TOKEN_DIR:-}"
+    TOKEN_DIR="$(mktemp -d)/pool"; export CAMEL_TOKEN_DIR="$TOKEN_DIR"
+    POOL_SIZE=5; export CAMEL_TOKENS=5
+    st_pool 5
+    CAMEL_TOKEN_FUNNEL_RESERVE=2
+    export CAMEL_TOKEN_FUNNEL_RESERVE
+    stopr=$(mktemp -d)
+    lanef=$(mktemp)
+    CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- \
+        sh -c "while [ ! -e '$stopr/lane' ]; do sleep 0.1; done" > "$lanef" 2>&1 &
+    lanepid=$!
+    i=0
+    while [ "$i" -lt 300 ]; do
+        case "$(cat "$lanef" 2> /dev/null)" in *HOST_BUILD_JOBS=*) break ;; esac
+        sleep 0.1; i=$((i + 1))
+    done
+    lanewidth=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$lanef" 2> /dev/null)
+    lanetokens=$(for n in 1 2 3 4 5; do
+        rp=''
+        { read -r rp _ < "$(record_path "$n")"; } 2> /dev/null || true
+        [ "$rp" = "$lanepid" ] && printf '%s ' "$n"
+    done)
+    CAMEL_TOKEN_CLASS=funnel CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 2 -- true > /dev/null 2>&1
+    funnelrc=$?
+    : > "$stopr/lane"
+    wait "$lanepid" 2> /dev/null || true
+    rm -rf "$stopr" "$lanef"
+    unset CAMEL_TOKEN_FUNNEL_RESERVE
+    FUNNEL_RESERVE=0
+    if [ "$lanewidth" = 3 ] && [ "$(echo "$lanetokens" | wc -w)" = 3 ]; then
+        echo "ok    with two tokens reserved a run of another class takes three of five, and stops at the reserve"
+    else
+        echo "FAIL  the reserve: a lane took width='$lanewidth' tokens='$lanetokens' (needs 3 and 3)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    if [ "$funnelrc" -eq 0 ]; then
+        echo 'ok    the merge seat still takes the reserved tokens after a lane has taken all it may'
+    else
+        echo "FAIL  the merge seat after a lane filled its share: take-up-to 2 exited $funnelrc"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    TOKEN_DIR="$saved_dir"; CAMEL_TOKEN_DIR="$saved_env_dir"; export CAMEL_TOKEN_DIR
+    st_pool 5
 
     rm -rf "$root"
     if [ "$bad" -eq 0 ]; then echo "selftest: $checks checks, 0 failed"; return 0; fi
