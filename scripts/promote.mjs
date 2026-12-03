@@ -31,8 +31,9 @@
  * `publish` is the publish step of a finished job that was started without --publish, run on the
  * reading the job already has instead of measuring again. It publishes what `start --publish` would
  * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
- * that is not finished, whose reading is not a complete reading of the whole layer, whose tier
- * differs from the previous promotion's, that found a new red, that already published, or when the
+ * that is not finished, whose reading is not a complete reading of the whole layer, whose layers do not
+ * hold the previous promotion's (a reading that drops a layer loses the comparison; one that adds a
+ * layer keeps it, over the layers both hold), that found a new red, that already published, or when the
  * remote's develop is not an ancestor of the measured commit. It takes the promotion lock while it
  * publishes (exit 3 when a live promotion holds it) and adds to the job and to its promotion record
  * that the publish came after the measurement, by this subcommand.
@@ -92,6 +93,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
+import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
@@ -1118,16 +1120,28 @@ async function runWorker(flags) {
         } catch (error) {
             previousError = error
         }
-        // Like with like: a red table of one tier against a reading of another calls every case the
-        // other tier holds new or fixed.
-        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
-            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
+        // The comparison is made over the layers both readings hold. A reading may hold a layer the
+        // promotion before it did not (a layer run of `fast,slow` after one of `fast`): the cases of that
+        // layer were never measured, so calling their reds new would be comparing against a table that
+        // has no row for them -- they are a first reading of that layer. A reading that drops a layer is
+        // refused, because every case of the dropped layer would read as fixed without being measured.
+        const layers = rows && readTier && previous && previous.n > 0 ? layerChange(previous, readTier) : { refusal: null, kept: [], added: [] }
+        if (layers.refusal) problems.push(layers.refusal)
+        if (layers.added.length > 0) {
+            appendLog(
+                dir,
+                `[layer] promotion ${previous.n} read ${previous.tier} and this reading reads ${readTier}: ` +
+                    `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
+            )
         }
         const accepted = new Set(config.acceptMissing || [])
         // Cases of the previous reading that this one does not hold but the plan tree still does
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
+        // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
+        // reading adds (a first reading of it) from a red of a layer both readings held (new).
+        let inTree = new Map()
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
@@ -1158,7 +1172,6 @@ async function runWorker(flags) {
             let gone = lost
             let listingFailed = null
             if (lost.length) {
-                let inTree = new Map()
                 try {
                     inTree = listPlanTree(config, tree, values)
                 } catch (error) {
@@ -1197,8 +1210,14 @@ async function runWorker(flags) {
         setPhase('compare')
         // The runner has already re-run every case that timed out (once, alone, at twice its
         // limit) and its row carries the final verdict; a case that timed out twice is a fail row.
-                const red = new Set()
-        for (const row of rows) if (row.red !== false) red.add(KEY(row.plan, row.test))
+        // The layer a case belongs to, from the reading's own rows: the runner writes the plan tier on
+        // every row it measured, so a red of a layer this reading adds is placed without a second
+        // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
+        // cannot be placed is judged as new: a defect is named, not excused.
+        const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
+        const tierOfCase = (key) => tierOfRow.get(key) ?? null
+        const judged = judgeReading(rows, { known: previous.names, added: layers.added, tierOfCase })
+        const red = judged.red
         const green = []
         const stillRed = []
         for (const row of rows.filter((one) => one.rerun)) {
@@ -1211,7 +1230,8 @@ async function runWorker(flags) {
                 })
             }
         }
-        const newReds = [...red].filter((key) => !previous.names.has(key)).sort()
+        const newReds = judged.newReds.slice().sort()
+        const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
         const readings = {
@@ -1297,6 +1317,19 @@ async function runWorker(flags) {
                 new_reds: newReds.length,
                 vanished_reds: vanished.length,
                 red_names_file: `${config.reports}/${redsName}`,
+                // What this reading measured that the one before it did not. A layer added is a first
+                // reading of it: its reds are named, and they are neither known (nothing measured them
+                // before) nor new (nothing made them so in this promotion).
+                ...(layers.added.length > 0
+                    ? {
+                          tier_previous: previous.tier,
+                          tier_this_reading: readTier,
+                          layers_compared: layers.kept,
+                          layers_added: layers.added,
+                          first_read_reds: firstRead.length,
+                          first_read_names: firstRead.map(display),
+                      }
+                    : {}),
             },
             // Read from the plan runner's rows. The promotion itself re-ran nothing.
             timeouts_rerun: {
@@ -1326,7 +1359,13 @@ async function runWorker(flags) {
             red_table_rows: red.size,
             files: [redsName, durationsName, recordName],
         })
-        appendLog(dir, `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${green.length}/${green.length + stillRed.length} re-run timeouts green`)
+        appendLog(
+            dir,
+            `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
+                `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
+                `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
+        )
+        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (its layer was not read by promotion ${previous.n})`)
 
         // ---- publish
         if (willPublish) {
@@ -1653,7 +1692,7 @@ async function publishLater(flags) {
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
             : reds > 0 || job.verdict !== 'no new red' ? `it found ${reds} new red(s)`
             : previous.error ? previous.error
-            : previous.n > 0 && previous.tier !== record.tier ? `it measured the ${record.tier} tier and promotion ${previous.n} the ${previous.tier} tier`
+            : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
         if (why) {
             outcome = { refused: why }

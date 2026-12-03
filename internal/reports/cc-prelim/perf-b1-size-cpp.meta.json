@@ -1,0 +1,25 @@
+{
+  "csv": "perf-b1-size-cpp.csv",
+  "kind": "prelim",
+  "marker": "prelim-not-quiet",
+  "what_it_is": "the six cpp cells of the b1 size table read in one window, whole run per cell (start-up + code generation + clang++ build + execution, std::opt in front), medians of three",
+  "relation_to_perf-b1-size.csv": "that file already carries a cpp column (2.057 / 2.002 / 1.813 / 1.835 / 2.086 / 2.262 s at the same six sizes) read in an earlier window and, by the matrix's own note, built with g++ and the matrix options. This file is a second reading and does not overwrite it: the compiler here is clang++ from PATH, which is what size-sweep.mjs builds with, so the two columns are not the same ruler and the flow side has to decide which one the paper column means before either is quoted.",
+  "units": "seconds (cpp_s), whole run; the build dominates it (compile_ms_median about 1.57-1.68 s) and the execute part is 18-264 ms",
+  "commands": [
+    "pwsh benchmarks/cc/paper-data/size-sweep.ps1 -Id b1 -Sizes 50,100,200,400,800,1600 -Backends cpp -Opt 1 -Reps 3 -Cores 2 -Camel <binary> -Out <file>"
+  ],
+  "what_the_driver_did": "size-sweep.mjs writes the programme to C++ with std::cpp (gen_ms), builds it with clang++ (compile_ms) and runs it (wall_ms); this table adds the three into the whole run the paper column means and keeps the two parts so the build's share can be checked",
+  "compiler": "clang++ (size-sweep.mjs's default, taken from PATH; no -Clang was given and CLANGXX was not set)",
+  "binary": "D:\\Temp\\ab-window\\bins\\tip-b0d4ceb884\\bin\\camel.exe, build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release",
+  "tree": "70f79e4a3fca (the branch's base; the reading ran in D:\\Projects\\Camel-wt\\cc-faults)",
+  "programme": "benchmarks/rq1/matrix/b1_mandelbrot.cml, size = the mandelbrot side length, std::opt on",
+  "pinning": {
+    "affinity_mask": "core 2 only (-Cores 2 of the wrapper; the mask and the priority are inherited by node, camel and clang++, which is what the wrapper exists for)",
+    "priority": "High",
+    "power_plan": "high performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)"
+  },
+  "window": "2026-12-03 10:5x, workstation, one run at a time, 18 rows, every row status ok",
+  "load_at_reading": "the driver's own per-row load_pct column is empty in this run; the window's samples around it read 11-24 % (the e-size refill in the same slot recorded 14.7/16.6/23.5 before and 11.4/18.6/8.5 after)",
+  "foreign_camel": "0 camel.exe in the window",
+  "raw": "D:\\Temp\\cc-prelim-2026-12-03\\b1-cpp.csv (18 rows: size, backend, rep, status, wall_ms, gen_ms, compile_ms, first_line, digest, load_pct, note)"
+}
