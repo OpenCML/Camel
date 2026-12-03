@@ -65,6 +65,9 @@ class MacroEvaluator {
     /// pass (design principles 8). An argument that is not a constant is not a failure and is
     /// never reported here.
     void reportFailures();
+    /// Logs the notes of the round that no longer changes: a call still not constant there is the
+    /// one the run makes at run time, and the note is the reading that says so.
+    void reportNotStatic();
 
   private:
     struct Failure {
@@ -85,11 +88,17 @@ class MacroEvaluator {
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId,
         std::vector<camel::core::error::DiagLabel> related = {});
     /// The normal reason a macro call is not evaluated: an argument that is not a constant.
-    /// Logged at warn level (visible with -v), naming the argument.
+    /// Collected here and logged at warn level (visible with -v) by reportNotStatic, naming the
+    /// argument: a call that is not constant in one round may be constant in the next, because a
+    /// round differentiates what an earlier round built (4.5 evaluates a macro call whose argument
+    /// is another macro call's result), so a note given per round would name calls that are built
+    /// afterwards.
     void noteNotStatic(
         camel::runtime::GCGraph *ownerGraph, camel::runtime::gc_node_ref_t nodeRef,
         std::string_view callee, std::span<const camel::runtime::gc_node_ref_t> withInputs,
-        std::span<const camel::runtime::gc_node_ref_t> normInputs, size_t withStart = 0) const;
+        std::span<const camel::runtime::gc_node_ref_t> normInputs, size_t withStart = 0);
+    /// One note: the call's place and the text, deduplicated when it is logged.
+    std::vector<std::pair<uint64_t, std::string>> notStatic_;
 
     camel::core::context::context_ptr_t context_;
     /// The program whose graphs are evaluated, held through ProgramHold: the evaluator runs Camel

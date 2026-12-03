@@ -620,7 +620,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-92c4316526d21145 ok src/stdlib/opt.cml
+155b66758e9fc8db ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -5059,6 +5059,7 @@ b30e7180f1b3a25d ok test/cases/trans/macro/failed_evaluation.cml
 f0230e1e5a212ca7 ok test/cases/trans/macro/failed_no_rule.cml
 ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 6e6da989e25f7caa ok test/cases/trans/macro/function_arg.cml
+f9161c398618a4cd ok test/cases/trans/macro/function_constant.cml
 12f1188414caadc6 ok test/cases/trans/macro/functor.cml
 03fedd998f2ab537 ok test/cases/trans/macro/grad_wrapper_graph.cml
 60971fc05ae0b248 ok test/cases/trans/macro/macro_graph_refused.cml
