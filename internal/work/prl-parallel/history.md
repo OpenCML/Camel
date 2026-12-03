@@ -660,3 +660,10 @@ db7d934528   10-21   0.666         66.6
 - 定位（gdb）：mark 期根追踪 `markObject → Variant::updateRefs → abort`，`tracer=FramePool.activeFrames`、`ownerKind=Tuple`、`slot=3`，layout `(void, f32[2], f32[2], <w: f32[2]> (x: f32[2]) => f32 pure, int×6, string, int, int, string)` ⇒ `main` 静态区槽 3 **声明成 `loss` 闭包类型、装的是 `:enum/make` 的 Unit 变体**。
 - 缺口：提交处那一对——`draftStaticDataType()`（`draft_session.cpp:441-458`）在 draft 的 `staticSlotTypes_` 未被改时返回 fallback 图的旧 tuple 类型，`cloneStaticSlot`（`:563-579`）按旧声明克隆 ⇒ **值换了、声明没换**。探针 5/6/8 全静默 ⇒ **不在 `rewriteNode`**（`variant.cpp` 一个字节未动）。
 - 状态：**记录，今晚不落**（要碰提交路径，冻前风险）；探针是临时文件（`gen.cpp`/`draft.cpp`/`draft_session.cpp`/`defunctionalize.cpp`），**任何提交前必须删净**。
+
+## 2026-12-04 07:16 协调者：`lane/rq1-runner-bridge-path` 判退役并清枝
+
+- 状态：交回后已等 73.6 小时（上限 12），插件点名。
+- 判定：**退役**——合并位按四问判过“已完成、不合也不删”，内容已被尖上的 runner 路径取代；它不产生新读数，定版不依赖它。
+- 处置：本地打存档标签 `archive/lane/rq1-runner-bridge-path` 后删枝（标签只留本地，铁律 12）；远端无此枝，无需清理。
+- 依据：插件 `merge-behind` 提醒 + 合并位 06:5x 交回的丢弃清单（“retired, neither merged nor deleted”）。

@@ -33,3 +33,9 @@
   **冲突面（实测 base `07a43495f7` → 当尖 `49d42a1f97d3`）**：`taskflow.cpp` **1297+/205−**（那 60 行按新调度器结构**重写**，不 cherry-pick）、`cml.cpp` **104+/236−**（重贴 `atomicBlockOf`/`wrapAtomic`）、`draft_inline.cpp` **129+/98−**（手工 16 行）、`para/core.plan.toml` 164+/67−（只插条目）；**0 漂移、可干净落地**：`builtin/operators/io.cpp`、`fs/operators.cpp`、`io/operators.cpp`、`python.cml`、`atomic.plan.toml`、**`exec_plan.cpp`**（卡面担心的这处没有冲突）。`internal/tools/**`（含 `host-tokens.sh`）8 笔一个都没碰 ⇒ **运行时资源锁与宿主令牌池无关，不要混改**。
 
   **一份定义（判据②，只有 ⑤ 涉及）**：⑤ `0599dcabde` 是唯一会造成两份定义的一笔，只碰 console/io 面；落地后机器判据 `grep -c 'stdoutMutex' src/stdlib/std/builtin/operators/io.cpp` **必须为 0**（当尖实测为 **3**）。
+
+## 2026-12-04 07:16 协调者：定版前不推进，记入定版后
+
+- 状态：设计超一天（停 1d1h），**定版（12-04 12:00）前不推进**，避免在冻结窗口动设计文档。
+- 处置：不改方案、不派人；定版后第一轮再判“继续设计 / 改判搁置”。
+- 依据：插件 `item-overrun` 提醒（事项超过停留上限 5 件之一）。
