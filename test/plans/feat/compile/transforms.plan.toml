@@ -3930,3 +3930,15 @@ assert(Number(printed[1]) === 0, `the program measured a difference of ${printed
 }
 """
 timeout_ms = 30000
+
+[[tests]]
+name = "transpose_refuses_a_device_value_by_name"
+desc = "A linear function that writes its value to the device and reads it back is transposed, and the transposition is called. The step in the middle answers a device handle: the transpose family holds no rule for it, and a module type is not a value whose cotangent is zero -- it holds the same numbers as the host value it came from. The reading must name the step, the node and the port it produced, and refuse; a silent zero here is a wrong number, and the reason `a parameter is never read` would be false, since `download(upload(x))` reads `x`."
+kind = "negative"
+case = "../../../cases/compile/transforms/device_value_into_transpose.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_stderr_contains = ["no-tangent-space", "tiles:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
