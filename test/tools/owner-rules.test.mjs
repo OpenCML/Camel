@@ -221,18 +221,23 @@ function fixture(name) {
 
 // --- 6. a change to the owner's rules names a rule the registry lists -------------
 {
-    const page = [
-        "# The owner's rules",
-        '',
-        '- `owner-rules-registry` -- this page and the check that reads it.',
-        "- `lane-reads-own-tip` -- a merge names the record the lane's own run left.",
-        '',
-    ].join('\n')
-    const attempt = (tag, line) => {
+    // The registry is the first column of the page's table, which is what the hook reads. The fixture
+    // page is written in that shape so the same read applies here.
+    const pageOf = (extra = []) =>
+        [
+            "| 编号 | 规矩 | 负责人原话与日期 | 由谁守住 |",
+            '|---|---|---|---|',
+            ...['owner-rules-registry', 'promotion-reads-release', 'lane-reads-own-tip', ...extra].map(
+                (id) => `| \`${id}\` | 一条规矩 | 某日 | 某处 |`,
+            ),
+            '',
+        ].join('\n')
+    const page = pageOf()
+    const attempt = (tag, line, pageText = page) => {
         const f = fixture(tag)
         git(f.seat, ['checkout', '--quiet', '-b', 'lane/rules'])
         fs.mkdirSync(path.join(f.seat, 'internal', 'collab'), { recursive: true })
-        fs.writeFileSync(path.join(f.seat, 'internal', 'collab', 'owner-rules.md'), page)
+        fs.writeFileSync(path.join(f.seat, 'internal', 'collab', 'owner-rules.md'), pageText)
         git(f.seat, ['add', '-A'])
         git(f.seat, ['commit', '--quiet', '-m', `the rules page, changed\n\n${line}`])
         git(f.seat, ['checkout', '--quiet', 'integration'])
@@ -244,6 +249,23 @@ function fixture(name) {
         const landed = git(f.remote, ['log', '-1', '--format=%s', 'refs/heads/integration'])
         return { made, landed }
     }
+    // A rule added to the page passes with no change to the hook: the ids are the page's, not a list
+    // kept beside it.
+    const addedRule = attempt('rule-added', 'Owner-Rule-Change: example-new-rule', pageOf(['example-new-rule']))
+    check(
+        'a rule the page registers passes, without the hook being changed',
+        !`${addedRule.made.out}`.includes('the registry does not list it') &&
+            !`${addedRule.made.out}`.includes("changes the owner's rules"),
+        `${addedRule.made.out}\nremote integration tip: ${addedRule.landed}`,
+    )
+    const removedRule = attempt('rule-removed', 'Owner-Rule-Change: example-new-rule', page)
+    check(
+        'the same id is refused once the page stops registering it',
+        removedRule.made.status !== 0 &&
+            removedRule.made.out.includes('the registry does not list it') &&
+            removedRule.landed === 'base',
+        `${removedRule.made.out}\nremote integration tip: ${removedRule.landed}`,
+    )
     const dispatch = attempt('rule-dispatch', 'Owner-Rule-Change: D-1202-589')
     check(
         'a dispatch number is not a rule id, and the push is refused',
@@ -308,6 +330,18 @@ function fixture(name) {
             landed === 'integration moves on',
         `${forced.out}\nremote integration tip: ${landed}`,
     )
+    // The same rule covers every line work is handed over on: `dm/x` and `refs/heads/fsh-dev` are
+    // protected wherever they appear.
+    for (const ref of ['refs/heads/dm/x', 'refs/heads/fsh-dev']) {
+        git(f.seed, ['push', '--quiet', 'origin', `integration:${ref}`])
+        const pushed = run('git', ['-C', f.seat, 'push', '--quiet', '--force', 'origin', `HEAD:${ref}`])
+        const kept = git(f.remote, ['log', '-1', '--format=%s', ref])
+        check(
+            `a force push to ${ref} is refused`,
+            pushed.status !== 0 && pushed.out.includes('this is no-force-push') && kept === 'integration moves on',
+            `${pushed.out}\n${ref} tip: ${kept}`,
+        )
+    }
 }
 
 fs.rmSync(root, { recursive: true, force: true })
