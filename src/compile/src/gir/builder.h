@@ -84,6 +84,8 @@ class Builder {
 
     compile_graph_ptr_t rootGraph() const { return rootGraph_; }
 
+    struct ModuleUnit;
+
     /// The graph a unit's top level is built into. The entry unit's top level is the program root,
     /// so a program of one module builds exactly the tree it built before units had tops; every
     /// other unit gets one of its own, a subgraph of the root, and its functions and generic
