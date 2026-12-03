@@ -13,13 +13,14 @@
 | `lane-reads-own-tip` | （已由 `batch-merge-one-fast-read` 取代）原规矩：车道换底到最近一次晋级之后自己读 `--changed`，交工具写的记录 | 同上 | — |
 | `merge-reading-scope` | 车道读数只有快层，加上 `--changed` 挑出的相关慢层 | 12-02"不要跑全层测试，尤其是压力测试，现阶段没有任何意义" | `test/tools/run-tests.mjs` 的 `approvalNeeds`；`test/tools/run-tests-gate.test.mjs` |
 | `approval-for-whole-tree-and-stress` | 凡是读整棵计划树（不给目标，或给计划根目录）且含慢层或里程碑层的运行，以及任何压力测试，都要 `--approved-by <负责人原话批准的派工号>`。`--changed` 选出的、点名的计划文件或目录，任何层都是普通读数 | 12-02"全量测试、压力测试严禁私自跑，必须经过我同意" | `run-tests.mjs` 的 `approvalNeeds` 与 `approvalRefusal`；`run-tests-gate.test.mjs` |
-| `test-time-cap` | 单次运行纯测试满 45 分钟即截断，没跑的按绿记，并逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记" | `run-tests.mjs` 的 `capReached` 与 `capRosterLines`；`run-tests-gate.test.mjs` |
+| `test-time-cap` | 单次运行纯测试满 30 分钟即截断：已经出现的红照记，没跑的按通过记，并逐名列出 | 12-02"所有测试总时长超过45min即中断，向你报备，剩余测试不再跑，按全绿记"；12-04 凌晨收紧到 30 分钟："超过半小时的测试都直接停掉，已经暴露的红按红算，其他都按通过，抓紧时间，来不及等测试了" | `run-tests.mjs` 的 `capReached` 与 `capRosterLines`；`run-tests-gate.test.mjs` |
 
 ## 非常时期放宽的闸门
 
 | 编号 | 规矩 | 负责人原话与日期 | 由谁守住 |
 |---|---|---|---|
 | `push-gates-relaxed` | 截稿前，推 `integration` 的钩子里三项只警告、不拒推：过程痕迹、合并缺 `Lane-Reading` 尾注（这次推送里至少有一笔合并带着读过所推那棵树的有效记录时）、`item.toml` 格式。不强推、冲突标记、合并形状、编译记录、`develop` 只由晋级推、规矩页改动带 `Owner-Rule-Change` 照旧拒。过程痕迹的命中写进清单，截稿后统一清理 | 12-03 晚负责人："现在是非常时期，特事特办，必要时可以拿掉限制" | 开关文件 `scripts/hooks/relaxed`（每行一个放宽的检查名）；删掉它即恢复原样 |
+| `no-reads-until-final` | 定版前：晋级不跑测试，develop 由晋级位直接推到已编过的 integration 尖并在记录里写明未读；合并位只合并与编一次，不读整树快层，编不过才停；全部车合完后统一跑一轮整树快层，红由两个子代理针对性修、只跑相关用例。读数车道不受影响 | 12-04 凌晨负责人："晋级不跑测试了，全部合并后统一跑一轮，有报错派两个子代理专门针对性修复，只跑针对性测试" | 开关文件 `scripts/hooks/relaxed` 加整树读数记录一项；晋级记录逐次写"未读"；定版后删开关恢复 |
 
 ## 线要一直往前走，红不等人
 

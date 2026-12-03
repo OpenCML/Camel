@@ -10,10 +10,10 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M1 | pending | — | — | — | — | — | — |
 | RQ1-M2 | pending | — | — | — | — | — | — |
 | RQ1-M3 | pending | — | — | — | — | — | — |
-| RQ1-M4 | void | `rq1-matrix/matrix-resized-prelim-b1.csv` | — | — | workstation | e89386c34beb | — |
-| RQ1-M5 | void | `rq1-matrix/alt-lang-table.csv` | — | — | — | — | no meta for rq1-matrix/alt-lang-table.csv |
+| RQ1-M4 | void | `rq1-matrix/matrix-resized-prelim-b1.csv` | af0891a010 | — | workstation | e89386c34beb | — |
+| RQ1-M5 | void | `rq1-matrix/alt-lang-table.csv` | c6edb3e9cf | — | workstation | e89386c34beb | — |
 | RQ1-M6 | prelim | `perf-startup-three-numbers.csv` | 28d89986de | — | workstation | — | — |
-| RQ1-M7 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
+| RQ1-M7 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M8 | void | `perf-bounds.csv` | — | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | pending | — | — | — | — | — | — |
@@ -24,7 +24,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R5 | pending | — | — | — | — | — | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | pending | — | — | — | — | — | — |
-| RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | four-stage-instrumented.meta.json: names no tree |
+| RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | — |
 | RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
 | RQ2-4 | pending | — | — | — | — | — | — |
@@ -40,13 +40,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `lib-compare/redo/lib-compare-quantization-arg-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L5 | pending | — | — | — | — | — | — |
 | SUP-1 | pending | — | — | — | — | — | — |
-| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
+| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
 | RQ1-M12 | void | `perf-b1-size.csv`<br>`perf-b1-size-cpp.csv` | 2e9c7ee4f1 | clean | workstation | — | — |
 | RQ1-M13 | void | `perf-matrix.csv` | db6b366e65 | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
-| RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | no meta for lib-compare/deriv.csv |
+| RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L8 | pending | — | — | — | — | — | — |
 | FAULT-1 | prelim | `fault-injection/fault-shapes-by-stage-b2.csv`<br>`fault-injection/fault-stages-b2.csv` | — | — | — | — | fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree |
@@ -177,7 +177,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-1 Training program, cumulative ablation
 
-- **Status:** prelim — gradient taken once outside the loop (the section 5.3 idiom); C2 training refused in the designed order (gradient shape after tiles::compile: library coverage gap)
+- **Status:** prelim — C0 and the automatic std::jit row are usable; C1 as measured is std::macro std::jit, which the spec excludes, so C1 (jit::compile std::fvm) is re-run; C2 (jit::compile tiles::compile, training accepted) comes from the Tiles side after the macro fix lands; part time is the time::timed span of each section
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
@@ -373,16 +373,11 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L9 N1 chain against the C++ engine
 
-- **Status:** pending — the file that holds the 1.0e-6 agreement has to be named
-- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
+- **Status:** pending — source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip
+- **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ## Problems
 
-- RQ1-M5: no meta for rq1-matrix/alt-lang-table.csv
-- RQ1-M7: rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv
-- RQ2-1: four-stage-instrumented.meta.json: names no tree
-- RQ1-M0: rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv
-- RQ3-L6: no meta for lib-compare/deriv.csv
 - FAULT-1: fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree

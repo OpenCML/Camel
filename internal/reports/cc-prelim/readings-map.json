@@ -97,7 +97,7 @@
       "rq2-rescale-hoisted.csv",
       "four-stage-instrumented.csv"
     ],
-    "note": "gradient taken once outside the loop (the section 5.3 idiom); C2 training refused in the designed order (gradient shape after tiles::compile: library coverage gap)"
+    "note": "C0 and the automatic std::jit row are usable; C1 as measured is std::macro std::jit, which the spec excludes, so C1 (jit::compile std::fvm) is re-run; C2 (jit::compile tiles::compile, training accepted) comes from the Tiles side after the macro fix lands; part time is the time::timed span of each section"
   },
   "RQ2-2": {
     "status": "pending",
@@ -286,6 +286,6 @@
   "RQ3-L9": {
     "status": "pending",
     "files": [],
-    "note": "the file that holds the 1.0e-6 agreement has to be named"
+    "note": "source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip"
   }
 }

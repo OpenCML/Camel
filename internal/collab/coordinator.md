@@ -900,3 +900,5 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 3. **树会被回收**：`git worktree list` + `.git/camel-built/<sha>` 两处都查不到，就说明“已编过的那棵”没了；**不要**凭“决策者说已编过”就去等一个不存在的树，直接报“需要重建/或换枝尖”。
 4. **构建自检可以停**：车道的 `-Build` 自检只是“我的解不会把树编坏”，而 `-AsMerge` 会在自己的合并树里重编一遍来证明；票位紧张时停掉自检、把票让给真正出读数的 `-AsMerge`（今晚 `lane-parked-rebase` 在 `[317/826]` 停下即此判断）。
 5. **本机 kill 不等于宿主 kill**：`lane-ssa-residue` 23:13 的 run 在本机被 kill 后，宿主上 `bash /tmp/camel-remote-…/run.sh` 还活着并占着 checkout 锁，新的 run 只能每 60 s 打一行 `still waiting`；锁里的 `host= pid= run=` 三件就是清场的凭据（谁记录的 PID 谁结束，整棵）。
+
+32. **加塞先问**：12-04 凌晨负责人定，"涉及中断车道临时加塞的情况，让它向你征求二次确认，10 分钟没有收到回复则默认开工"。起因是那一夜车道被反复打断重排（外部对照驱动交齐后又被拆给两条车道），打断的代价比慢一点更大。
