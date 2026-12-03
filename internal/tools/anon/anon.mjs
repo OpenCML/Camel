@@ -133,12 +133,6 @@ const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase']
  * table is that, and `check.mjs` imports it instead of writing the families down again.
  */
 const LABEL_SCRUBS = [
-    // `owner` is banned as a word by the package's own check but carries no rule in the filter
-    // beyond its phrases: the noun is the person, `ownership` is a property of memory and is left
-    // alone -- spelling it something else would be a word this side invented.
-    [/\bowners\b/g, 'readers', 'process note'],
-    [/\bowner's\b/g, "reader's", 'process note'],
-    [/\bowner\b/g, 'reader', 'process note'],
     [/\bE8P-/g, 'COMMIT-PROGRAM-', 'internal label'],
     [/\bE8-(COST|DIFF|A|B|SIZE|PARTS|DONE)\b/g, 'COMMIT-$1', 'internal label'],
     [/\bE([0-9]{1,2})-([A-Z][A-Z0-9-]*)\b/g, 'LABEL-$2', 'internal label'],
@@ -298,6 +292,31 @@ function commentStartOf(line, ext) {
 }
 
 /**
+ * The person the notes name is called the reader, and it is a word of the prose: written over a
+ * whole file it also renamed a local variable `owner`, which met the `reader` beside it and the
+ * compiler refused the tree. So the noun is rewritten where the line is a comment and a code
+ * identifier keeps its name, and the gate reports what is left in code.
+ */
+const COMMENT_WORDS = [
+    [/\bowners\b/g, 'readers'],
+    [/\bowner's\b/g, "reader's"],
+    [/\bowner\b/g, 'reader'],
+]
+
+function rewriteCommentWords(text, ext) {
+    let n = 0
+    const out = text.split('\n').map((line) => {
+        if (!/owner/i.test(line)) return line
+        const at = commentStartOf(line, ext)
+        if (at < 0) return line
+        let tail = line.slice(at)
+        for (const [re, to] of COMMENT_WORDS) tail = tail.replace(re, (match) => { n += 1; return to })
+        return line.slice(0, at) + tail
+    })
+    return { text: out.join('\n'), n }
+}
+
+/**
  * A comment is not a document: the submission's sources are read as code, and a Chinese sentence
  * inside `//` is text the reader cannot use. It is replaced where it stands, so the line stays
  * where it was; Chinese outside a comment (a string literal, a message a test compares) is
@@ -391,7 +410,13 @@ function anonymiseTree(out, commit) {
             if (folded.unmapped > 0) counts.set('non-ASCII glyph with no ASCII spelling left in place', (counts.get('non-ASCII glyph with no ASCII spelling left in place') || 0) + folded.unmapped)
         }
         if (CODE_EXT.has(path.extname(file).toLowerCase()) && !rel.startsWith('test/')) {
-            const cjk = stripChineseComments(text)
+            const ext = path.extname(file).toLowerCase()
+            const words = rewriteCommentWords(text, ext)
+            if (words.n > 0) {
+                counts.set('comment word(s) rewritten', (counts.get('comment word(s) rewritten') || 0) + words.n)
+                text = words.text
+            }
+            const cjk = stripChineseComments(text, ext)
             if (cjk.stripped > 0) {
                 counts.set('Chinese in code comments', (counts.get('Chinese in code comments') || 0) + cjk.stripped)
                 chineseComments.push(`${rel} (${cjk.stripped} line(s))`)
