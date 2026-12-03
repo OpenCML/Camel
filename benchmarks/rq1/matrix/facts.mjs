@@ -24,6 +24,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpus, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 
 // The matrix rows and the program each one runs. This is the registration the matrix table carries;
@@ -264,6 +265,11 @@ const meta = {
         pytorch: version('py', ['-3.11', '-c', 'import torch; print(torch.__version__)']),
     },
     versions_note: 'the pre-protocol matrix meta file has no versions field at all, so these are the strings this reading adds; each one is the interpreter or tool found on the host that ran the matrix',
+    machine: {
+        host: hostname(),
+        logical_cores: cpus().length,
+        note: 'earlier meta files of this batch and the pre-protocol matrix meta write KOGLER-WORKSTAT, which is the same host with the name truncated; the value above is what the host reports for itself',
+    },
     camel: { path: binaryPath, version: version(binaryPath, ['--version']) },
     tree,
     timing: 'none: this script reads files and compiles programs, it never runs a program under a timer',
