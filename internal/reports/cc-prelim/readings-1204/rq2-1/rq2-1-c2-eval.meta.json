@@ -84,6 +84,12 @@
     "root_cause_corrected": "the transpose walker drops a backward quantity silently to a zero gradient; the shape diagnostic is the symptom, and the fix is in that walker",
     "status": "not fixed at the frozen candidate; the training section therefore has no device reading"
   },
+  "reading_tree": {
+    "sha": "550498a39c9f8b0cbe583200fb0fc68bc1e92c05",
+    "standing": "the two installations behind every number here were rebuilt from this commit; a later round may freeze a further commit, and these rows stay the readings of this one",
+    "prl_and_onnx_rows": "the two red-fix merges (`dm/redfix-a`, `dm/redfix-b`) are in this merge seat, so prl and onnx behaviour read here is post-fix; if a later frozen commit moves either again, those rows need re-reading",
+    "page_version": "second reading of this page: the first carried numbers taken on an installation built before this commit, and this one replaces them"
+  },
   "produced_at": "2026-12-04T06:15:00+08:00",
   "commands": "on the build host, for each pipeline: CAMEL_RQ2_STAGE=<stage> CAMEL_RQ2_DATA=<npy dir> CAMEL_RQ2_OUT=<scratch> camel --devices <mode> <program> <passes> 'std::profile json=<file>' <backend>; the pipeline's passes are std::macro std::fvm, std::macro jit::compile std::fvm, std::macro std::jit and std::macro jit::compile tiles::compile std::fvm",
   "notes": [
