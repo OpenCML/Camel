@@ -104,6 +104,12 @@ internal/tools/camel-remote.ps1 -Path <tree> -NoBuild -Build release \
   The probe's `graph_sweep_ms` is quoted as the line prints it, not as a measurement of overhead.
 - "Version" means `(graph, revision)` as the stamp names it. A graph-content fact has no stamp; it is
   counted in its own row and excluded from the strict per-version figures.
+- **These are the versions the compiled programme has, not one row per one of the probe's 10 000
+  run-time versions.** `--facts` is the `inspect` command: it compiles the programme and dumps what
+  the store holds, it does not run it, so a fact that would only be stored while the 10^4 rounds
+  execute is not in the dump. No path in this tree prints the run-time store per version (the exit
+  reports are `[camel] spaces:` and `[camel] blocks:`, and `counts()` is operations), so a dump of
+  the *running* programme would need one new line of code — reported here rather than worked around.
 - `origin/integration` does **not** carry `a2611d8d5c` (nor the merge `d9f438f210`) at the time of
   this reading; the same content reached it as `fc8fbc1ba0`, and `af74abda3b` (in-place write of
   nested array elements) is on it.
