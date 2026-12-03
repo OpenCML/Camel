@@ -898,6 +898,9 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
                             (v.ty->code() == TypeCode::Tuple || v.ty->code() == TypeCode::Struct);
         if (auto it = names_.find(slot); it != names_.end()) {
             v.label = it->second;
+        } else if (const std::string_view named = g->nodeName(ref); !named.empty()) {
+            // A struct field the optimizer folded to a constant keeps its field name on the node.
+            v.label = std::string(named);
         }
         return v;
     }

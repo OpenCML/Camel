@@ -25,6 +25,7 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -1398,8 +1399,14 @@ bool foldStaticAccessOnDraft(
     if (!fitsConstantBudget(value, result, constantBudget)) {
         return false; // the element is a value of its own, and one too large to hold
     }
-    // The element is reachable from the constant it was read from, which the graph keeps.
-    replaceFoldResult(transaction, id, draft.materializeStaticValue(value, result));
+    // The struct the field was read from is not kept once no live node reads it, so the field name
+    // is the only trace of where the value came from; the constant is named by it, the way a
+    // `let` names the value it binds, for a reader (the ONNX exporter) that names weights by field.
+    const gc_node_ref_t folded = draft.materializeStaticValue(value, result);
+    if (read->kind == camel::runtime::MemberKind::StructKey && !read->key.empty()) {
+        draft.setNodeName(folded, camel::core::internSymbol(read->key));
+    }
+    replaceFoldResult(transaction, id, folded);
     return true;
 }
 
