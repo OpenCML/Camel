@@ -1068,6 +1068,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         let stderr = ''
         let cpuReportText = ''
         let timedOut = false
+        // The pid this runner ended at the timeout, kept so the row can say which process it killed.
+        // Only the pid this runner started is killed: no name, no pattern (rule 11).
+        let killedPid = null
         let settled = false
         let timer = null
         let reapTimer = null
@@ -1087,6 +1090,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 signal: signal ?? null,
                 error: error || null,
                 timedOut,
+            killedPid,
                 wallMs: performance.now() - clockStart,
                 ready,
                 readyAfterMs: ready ? clockStart - started : null,
@@ -1146,6 +1150,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             if (settled || timer || !(timeoutMs > 0)) return
             timer = setTimeout(() => {
                 timedOut = true
+                killedPid = child.pid || null
                 killProcessTree(child)
                 // `close` waits for every holder of the child's output pipes, so a process the
                 // child left behind can keep it from ever coming. The bound is a promise to the
@@ -3017,6 +3022,8 @@ async function runVerification(test, result) {
         exit_code: result.exitCode,
         signal: result.signal,
         timed_out: result.timedOut,
+        killed: result.timedOut ? result.killedPid || null : null,
+        // wall_ms is how long it ran before it was ended, not how long the runner waited.
         error_message: result.errorMessage,
         wall_ms: result.wallMs,
         stdout: result.stdout,
@@ -3974,6 +3981,8 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
+                killed: result.timedOut ? result.killedPid || null : null,
+                // wall_ms is how long it ran before it was ended, not how long the runner waited.
                 error_message: result.errorMessage,
                 verification: result.verification
                     ? {
