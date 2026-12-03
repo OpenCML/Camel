@@ -2651,7 +2651,7 @@
       }
     }
   },
-  "result_sha256": "c9b6f01789dc605122bc8c64188a569fb236152d42efb1fd656d04f79f2cdec0",
+  "result_sha256": "3ba51d1c28613bf627cd8503759fe76c2e6dbccccfa41835b7d25387be2f9250",
   "end": {
     "at": "2026-12-03T17:45:29.046967+08:00",
     "system_cpu_percent": 36.4,
@@ -2671,5 +2671,6 @@
     }
   },
   "tool_commit": "784ee536b753ac31ecee3bb8c58132c2bad0a050",
-  "correctness_exporter_sha256": "03c5f547fe65e89c246ca2beba4fb227d33d87f5cf76d0e21e59a0b31b414db6"
+  "correctness_exporter_sha256": "03c5f547fe65e89c246ca2beba4fb227d33d87f5cf76d0e21e59a0b31b414db6",
+  "acquisition_file_sha256": "c9b6f01789dc605122bc8c64188a569fb236152d42efb1fd656d04f79f2cdec0"
 }

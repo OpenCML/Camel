@@ -303,7 +303,7 @@ def main():
                       formal_blockers=raw['formal_blockers'], samples=rows, correctness=correctness(raw),
                       windows={kind: {k: v for k, v in entry.items() if k != 'report'}
                                for kind, entry in raw['windows'].items()})
-        with result_path.open('x', encoding='utf8') as stream:
+        with result_path.open('x', encoding='utf8', newline='\n') as stream:
             json.dump(result, stream, indent=2, allow_nan=False)
             stream.write('\n')
         about['result_sha256'] = hashlib.sha256(result_path.read_bytes()).hexdigest()

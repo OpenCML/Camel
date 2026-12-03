@@ -279,7 +279,7 @@ def memory_audit(args, program, inputs, baseline):
 
 
 def write_json(path, report):
-    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    path.write_bytes((json.dumps(report, indent=2) + "\n").encode("utf-8"))
 
 
 def measure(args):

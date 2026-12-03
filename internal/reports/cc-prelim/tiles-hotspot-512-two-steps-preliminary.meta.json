@@ -847,7 +847,8 @@
   },
   "result_report": {
     "path": "D:\\Projects\\Camel\\internal\\reports\\cc-prelim\\tiles-hotspot-512-two-steps-preliminary.json",
-    "sha256": "9fa95e0fcea56526e02a91e4245b5d0f5b91702c5c400495e5e726693b0b0937"
+    "sha256": "8ed4b3f50d2afbc90a74ad831482f7d4350e8cf9b1f97554f7579871522a2355",
+    "acquisition_file_sha256": "9fa95e0fcea56526e02a91e4245b5d0f5b91702c5c400495e5e726693b0b0937"
   },
   "short_window_counts": {
     "cold": {
