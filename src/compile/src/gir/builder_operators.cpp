@@ -1199,7 +1199,7 @@ Builder::answerValueGraphOf(Type *answerType, slot_t answer, const GCT::node_ptr
     factory.setExitType(answerType);
     FunctionType *type        = factory.build();
     compile_graph_ptr_t graph = enterScope(type);
-    registerGraphOrigin(context_, graph, origin, "gir.answer.graph");
+    registerGraphOrigin(context_, graph, origin, unitIndexOf(graph), "gir.answer.graph");
     try {
         bodyStates_[graph.get()] = BodyState::Open;
         // The body is the value: a settled answer is a constant of the program, and no port of
@@ -1237,7 +1237,7 @@ node_handle_t Builder::attemptFunctionValue(const Argument &f, const GCT::node_p
     const std::string fName = bindTemporary(fValue);
 
     compile_graph_ptr_t graph = enterScope(type);
-    registerGraphOrigin(context_, graph, origin, "gir.attempt.graph");
+    registerGraphOrigin(context_, graph, origin, unitIndexOf(graph), "gir.attempt.graph");
     const bool outerSynced        = synced_;
     const node_handle_t outerLast = lastSyncedNode_;
     const auto restore            = [&] {

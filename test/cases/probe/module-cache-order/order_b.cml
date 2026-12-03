@@ -1,0 +1,4 @@
+// The second independent unit, the same shape as the first.
+export func b_value() => int {
+    return 22
+}

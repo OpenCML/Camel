@@ -1,0 +1,8 @@
+// The same two units, the other way round. Nothing about either unit differs from `main_ab.cml`, so
+// whatever its numbering changes is the build order's doing.
+import { b_value } from order_b
+import { a_value } from order_a
+
+func main() {
+    println(a_value() + b_value())
+}

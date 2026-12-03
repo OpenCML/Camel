@@ -36,6 +36,7 @@
 #include "camel/core/rule_index.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
+#include "camel/utils/log.h"
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
@@ -595,6 +596,137 @@ bool Builder::buildProgram() {
     return built;
 }
 
+std::uint32_t Builder::unitIndexOf(const ModuleUnit *unit) const {
+    if (unit == nullptr) {
+        return kNoUnitIndex;
+    }
+    // The order the walk took the units in, which is the order the segments are laid out in: that
+    // is why this index, and not the unit's address, is what a table keeps.
+    for (std::size_t i = 0; i < unitOrder_.size(); ++i) {
+        if (unitOrder_[i] == unit) {
+            return static_cast<std::uint32_t>(i);
+        }
+    }
+    return kNoUnitIndex;
+}
+
+std::uint32_t Builder::unitIndexOf(const DraftGraphBuilder *graph) const {
+    if (graph == nullptr) {
+        return kNoUnitIndex;
+    }
+    const auto owner = rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
+    return unitIndexOf(owner != rootSubGraphOwners_.end() ? owner->second : unit_);
+}
+
+camel::source::origin_id_t Builder::graphOriginOf(const DraftGraphBuilder *graph) const {
+    if (!graph) {
+        return camel::source::kInvalidOriginId;
+    }
+    const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
+    if (!sourceContext) {
+        return camel::source::kInvalidOriginId;
+    }
+    const std::uint32_t unitIndex = unitIndexOf(graph);
+    const auto local = static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
+    if (unitIndex != kNoUnitIndex) {
+        if (const auto origin = sourceContext->debugMap().unitGraphOrigin(unitIndex, local);
+            origin != camel::source::kInvalidOriginId) {
+            return origin;
+        }
+    }
+    // No unit table answers -- a graph built outside the walk, or an entry a caller has only under
+    // the program id: every registration fills both tables until the loader republishes one from
+    // the other.
+    return sourceContext->debugMap().graphOrigin(graph->graphId());
+}
+Builder::UnitGraphKey Builder::unitGraphKeyOf(const compile_graph_ptr_t &graph) const {
+    if (!graph) {
+        return UnitGraphKey{};
+    }
+    // Every graph has an owner (`rootSubGraphOwners_`, measured: 61 of 61 owned, no nested graph);
+    // a graph the table does not name is the unit being built, which is the only way one is left.
+    const auto owner = rootSubGraphOwners_.find(graph.get());
+    return UnitGraphKey{
+        owner != rootSubGraphOwners_.end() ? owner->second : unit_,
+        static_cast<uint32_t>(camel::runtime::toValue(graph->graphId()))};
+}
+
+void Builder::reportUnitNumbers() {
+    if (rootGraph_ == nullptr) {
+        return;
+    }
+    // A graph id comes from one counter per context (`context.graphIds().allocate()`, builder.cpp
+    // and builder_generics.cpp), so a unit built after another starts at a higher base and the ids
+    // it gets are only its own up to that base. Two numbers per unit say what a compile per unit
+    // needs to know: the base (which a load relocates) and a digest of the ids relative to it
+    // (which must not depend on the order the units were built in).
+    //
+    // The counts before them say how much of the program is a unit's at all: a graph written down
+    // as a unit's top-level one is `owned`; one made inside a body (`nested`) belongs to the unit
+    // whose function holds it, but nothing in the builder says which, and a compile per unit has to
+    // know that before it writes a segment per unit. `graphs` is every graph of the program.
+    struct Numbers {
+        std::size_t count  = 0;
+        std::uint32_t base = UINT32_MAX;
+        std::uint32_t top  = 0;
+    };
+    std::unordered_map<const ModuleUnit *, Numbers> numbers;
+    const auto idOf = [](const compile_graph_ptr_t &graph) {
+        return static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
+    };
+    std::size_t graphs = 0;
+    std::size_t owned  = 0;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        ++graphs;
+        const auto found = rootSubGraphOwners_.find(graph.get());
+        if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
+            continue;
+        }
+        ++owned;
+        Numbers &entry = numbers[found->second];
+        ++entry.count;
+        entry.base = std::min(entry.base, idOf(graph));
+        entry.top  = std::max(entry.top, idOf(graph));
+    }
+    // Order-independent, because the order the graphs inside a unit were made in is another
+    // question: the digest answers only "is the set of the unit's own ids the same set".
+    std::unordered_map<const ModuleUnit *, std::uint64_t> digests;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        const auto found = rootSubGraphOwners_.find(graph.get());
+        if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
+            continue;
+        }
+        std::uint64_t mixed = idOf(graph) - numbers[found->second].base;
+        mixed               = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        mixed               = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebULL;
+        digests[found->second] ^= (mixed ^ (mixed >> 31));
+    }
+    std::string line = std::format(
+        "graphs {} owned {} nested {} segments {}",
+        graphs,
+        owned,
+        graphs - owned,
+        numbers.size());
+    for (const ModuleUnit *unit : unitOrder_) {
+        const auto found = numbers.find(unit);
+        if (found == numbers.end()) {
+            continue;
+        }
+        const std::uint64_t span =
+            static_cast<std::uint64_t>(found->second.top) - found->second.base + 1;
+        line += std::format(
+            "; {} graphs {} base {} span {} contiguous {} rel {:016x}",
+            unit->module->name(),
+            found->second.count,
+            found->second.base,
+            span,
+            span == found->second.count ? 1 : 0,
+            digests[unit]);
+    }
+    // The scope is Module on purpose: it is one the wall prints, so `-vv` alone shows this line
+    // without asking for a scope by name.
+    CAMEL_LOG_INFO_S("Module", "UnitNumbers {}", line);
+}
 bool Builder::buildLibrary(const module_ptr_t &module) {
     ensureRootGraph();
     const auto it = units_.find(module.get());
@@ -1071,6 +1203,12 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
     // root, never encoded, so Program::implBodies (and every consumer that expands on demand)
     // would silently lose it. Keep it: it stays a nested reference, which Program::traceGraphs
     // skips for an ordinary dump or pass, and Program::implBodies still lists it.
+    // The numbering the build gave each unit's graphs, read before the pruning below takes the
+    // graphs the program does not keep: the ids were handed out while every unit's graphs were
+    // here, so that is where they can be read, and this is the numbering a compile per unit has to
+    // match.
+    reportUnitNumbers();
+
     std::vector<compile_graph_ptr_t> imported;
     for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
         const auto owner        = rootSubGraphOwners_.find(graph.get());
