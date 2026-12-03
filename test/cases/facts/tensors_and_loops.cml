@@ -1,6 +1,7 @@
 // The program the fact tests read: tensor shapes, index instances, a reduction, effects, two
 // loops (one over a constant array, one with a condition) and granted permissions.
 import { reshape, sum, matmul } from tensor
+import { get_env } from env
 
 func layer(x: f32[2, 3], w: f32[3, 4]) => f32[2, 4] {
     return matmul(x, w)
@@ -19,11 +20,18 @@ func count(n: int) => int {
     return loop i = 0 while i < n do i + 1
 }
 
+// Recursive and printing, so no pass inlines or folds it away: the facts have a graph that stays.
+func countdown(n: int) => int sync {
+    println(n)
+    return if n <= 0 then 0 else countdown(n - 1)
+}
+
 func main() sync {
     let x = reshape<[2, 3]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0] as f32[])
     let w = reshape<[3, 4]>([1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0] as f32[])
     println(total(layer(x, w)))
     println(twice(x))
     println(count(5))
+    countdown(len(get_env("CAMEL_FACTS_CASE_UNSET") ?? "ab"))
     0
 }

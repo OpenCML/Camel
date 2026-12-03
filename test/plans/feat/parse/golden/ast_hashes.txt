@@ -2922,7 +2922,7 @@ ab8f0622363f1af8 ok test/cases/effects/unreachable_pair/with/reading.cml
 5d6e04273d2f61ca ok test/cases/facts/a_body_exit_gate_reads_its_writes.cml
 bbdec177bd3c5713 ok test/cases/facts/a_gradient_value.cml
 0c6ac8f57a2a34de ok test/cases/facts/conversions.cml
-af9d9c84ae7d1954 ok test/cases/facts/tensors_and_loops.cml
+33f1dfdd734069b7 ok test/cases/facts/tensors_and_loops.cml
 71e70ae6bd435db7 ok test/cases/facts/two_functions.cml
 58f2a1144eea4ff4 ok test/cases/feat/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/feat/bindings/python_broken.cml
@@ -4586,7 +4586,7 @@ dffcebf13de29805 ok test/cases/opt/generic/hang_branch_00017.cml
 fc9b4d972177d043 ok test/cases/opt/generic/pruned_branch_keeps_condition_effect.cml
 ce4a3ce1904df3a8 ok test/cases/opt/generic/recursion_unroll.cml
 b4229257cfb07117 ok test/cases/opt/generic/rounds_exhausted.cml
-5da1e247568ac524 ok test/cases/opt/generic/shape_unroll.cml
+48490f9473c70d8f ok test/cases/opt/generic/shape_unroll.cml
 2571665b3f179399 ok test/cases/opt/generic/simplify_growth_budget.cml
 5656da5e09f7b8c2 ok test/cases/opt/generic/specialization_survives_the_round.cml
 e5b9e58cf16ee40a ok test/cases/opt/generic/specialize_dim_name_grow.cml
