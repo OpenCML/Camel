@@ -143,7 +143,7 @@ drivers ran 0 of 80 steps; `std::cpp` output must time the work segment with `ti
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Path:** Lang library: `with_grad` from `vjp`, `opt::cse` from `src/stdlib/opt.cml`, applied in the program each round.
 - **Program:** `benchmarks/cc/probes/v1_version_live.cml`, changed to `import { with_grad } from vjp` and `f->opt::cse->with_grad` in the loop.
-- **Command:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, default graph-space threshold and `--gc graph_mb=1`.
+- **Command:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Metric:** `graph_versions_max` (reachable at collection), `graph_programs_max`, `graph_collections`, pause median/max (`graph_sweep_ms` per collection). Also working set at 10^4, 3x10^4, 10^5 rounds (must be flat to support §4.2).
 - **Not:** the `autodiff` engine import (gave 44); `opt::cse` as a pipeline stage; process peak working set as a version count.
 - **Blocked by:** leaks. **Output:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.

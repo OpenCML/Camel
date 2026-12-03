@@ -135,7 +135,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** pending — version lifetime on the vjp path, 10^5 rounds, after the two leak fixes
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
-- **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, default graph-space threshold and `--gc graph_mb=1`.
+- **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.
 
 ### RQ1-R3 Facts per version
