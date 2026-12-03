@@ -2233,6 +2233,12 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     if (user == pred || !alive(user) || !alive(pred)) {
         return false;
     }
+    // A wait on a value that runs nothing -- a constant or a parameter -- says nothing, as a wait
+    // of a node nothing orders does not: there is no statement there to follow. (A pure
+    // computation is not skipped here: a gate that stands for the value of one still waits for it.)
+    if (header(pred)->kind == GCNodeKind::Data || header(pred)->kind == GCNodeKind::Port) {
+        return false;
+    }
     if (std::ranges::find(syncInputsOf(user), pred) != syncInputsOf(user).end()) {
         return false;
     }
