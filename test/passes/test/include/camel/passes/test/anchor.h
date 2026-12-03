@@ -36,7 +36,8 @@ inline camel::runtime::gc_node_ref_t anchorNode(camel::runtime::GraphTransaction
 /// wrote: the exit itself when it is a GATE, otherwise a new GATE that reads the exit and takes its
 /// place as the graph's exit. A GATE waits through sync edges, in any number, which is what keeps
 /// the statements it waits for used.
-inline camel::runtime::gc_node_ref_t exitGateOf(camel::runtime::GraphDraft &draft) {
+inline camel::runtime::gc_node_ref_t exitGateOf(camel::runtime::GraphTransaction &transaction) {
+    auto &draft                              = transaction.edit();
     const camel::runtime::gc_node_ref_t exit = draft.exitNode();
     if (exit == camel::runtime::kInvalidNodeRef) {
         return exit;

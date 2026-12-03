@@ -62,11 +62,11 @@ namespace {
 /// semantic layer is the one place that enumerates what an edge kind is, so the kinds are named
 /// here and not read from the draft's per-kind accessors.
 std::vector<gc_node_ref_t> predecessorsAlong(
-    const camel::runtime::GraphDraft &draft, gc_node_ref_t ref,
+    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t ref,
     std::initializer_list<camel::graph::EdgeKind> kinds) {
     std::vector<gc_node_ref_t> found;
     for (const camel::graph::EdgeKind kind : kinds) {
-        for (const auto pred : draft.view().predecessors(ref, kind)) {
+        for (const auto pred : transaction.graph().view().predecessors(ref, kind)) {
             found.push_back(pred);
         }
     }
@@ -856,7 +856,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             }
             bool hasArmPredecessor = false;
             for (auto inputs :
-                 {predecessorsAlong(draft, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Order, camel::graph::EdgeKind::Sync})}) {
+                 {predecessorsAlong(transaction, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Order, camel::graph::EdgeKind::Sync})}) {
                 for (gc_node_ref_t input : inputs) {
                     if (inArmRegion(input)) {
                         hasArmPredecessor = true;
@@ -926,7 +926,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         }
         bool waitsForArm = false;
         for (auto inputs :
-             {predecessorsAlong(draft, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Order, camel::graph::EdgeKind::Sync})}) {
+             {predecessorsAlong(transaction, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Order, camel::graph::EdgeKind::Sync})}) {
             for (gc_node_ref_t input : inputs) {
                 waitsForArm = waitsForArm || (inArmRegion(input) && carriesOrdering(draft, input));
             }
@@ -1149,7 +1149,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             }
             for (gc_node_ref_t n : regions[i]) {
                 for (auto group :
-                     {predecessorsAlong(draft, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Sync})}) {
+                     {predecessorsAlong(transaction, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Sync})}) {
                     work.insert(work.end(), group.begin(), group.end());
                 }
             }
@@ -1175,7 +1175,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             // what it read from outside is what has to keep running.
             if (removed(n)) {
                 for (auto group :
-                     {predecessorsAlong(draft, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Sync})}) {
+                     {predecessorsAlong(transaction, n, {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Sync})}) {
                     work.insert(work.end(), group.begin(), group.end());
                 }
                 continue;

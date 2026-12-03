@@ -262,7 +262,7 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction        = session.edit(program->root());
     auto &draft              = transaction.edit();
-    const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
+    const gc_node_ref_t exit = camel::passes::test::exitGateOf(transaction);
     if (exit == kInvalidNodeRef) {
         os << "ORDER no_exit=1\n";
         return program;
@@ -1201,7 +1201,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     draft.setWithInputs(contextReader, std::span<const gc_node_ref_t>(&source, 1));
     // The graph's exit stands on a GATE that waits for the statement through a sync edge: the kind
     // the seal accepts on a gate, and a gate the commit keeps because the exit stands on it.
-    const gc_node_ref_t contextual = camel::passes::test::exitGateOf(draft);
+    const gc_node_ref_t contextual = camel::passes::test::exitGateOf(transaction);
     const gc_node_ref_t controller = anchorNode(transaction);
     (void)draft.appendOrderDependency(controller, source);
     const gc_node_ref_t follower = chainAnchorNode(transaction);

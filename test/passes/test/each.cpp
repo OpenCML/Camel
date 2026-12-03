@@ -309,7 +309,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // The exit of the program is its own last statement, which writes the console as the printed
         // statements do: it runs after them, an order edge, and the exit gate waits for them too.
         const gc_node_ref_t last = draft.exitNode();
-        const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
+        const gc_node_ref_t exit = camel::passes::test::exitGateOf(session.edit(program->root()));
         if (exit != kInvalidNodeRef) {
             for (const gc_node_ref_t shown : {collect.shown, keep.shown, stop.shown, none.shown}) {
                 (void)draft.appendWait(exit, shown);
@@ -444,7 +444,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                !draft.normInputsOf(last).empty()) {
             last = draft.normInputsOf(last).front();
         }
-        const gc_node_ref_t exit = camel::passes::test::exitGateOf(draft);
+        const gc_node_ref_t exit = camel::passes::test::exitGateOf(session.edit(published->root()));
         if (exit != kInvalidNodeRef) {
             (void)draft.appendWait(exit, shown);
             if (last != kInvalidNodeRef && last != exit) {
