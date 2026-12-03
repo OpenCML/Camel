@@ -45,6 +45,13 @@ line is where he says it.
    that brought them and report its sha -- or revert it. A missing reading is not silence: the rule
    says it cannot read and asks for the reading. Held by the plugin's `unfixed-new-red` rule.
 
+6. **A promotion reads Release only.** Its red table is what every lane compares against, and a profile
+   build (RelWithDebInfo) reports some cases as green that Release does not. The promotion names
+   `-Build release` itself, and a tree that already carries a build for another configuration is
+   refused before any reading starts, with the configuration it found named in the refusal. Held by
+   `scripts/lib/promotion-build.mjs` and the check in `test/tools/owner-rules.test.mjs` ("promotion
+   reads Release").
+
 ## What a rule change owes
 
 A change to any of the machines above is a change to the owner's rules: it carries the dispatch id of

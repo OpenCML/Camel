@@ -96,6 +96,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
+import { releaseRefusal } from './lib/promotion-build.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
@@ -128,8 +129,12 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 
 // `-NoGpuWatch`: the gpu observation never decides green or red, and with it the layer can wait up to
 // half an hour for a second slot after the plan itself has finished.
+//
+// `-Build release`: the build is named here rather than left to the tool's default. A promotion's red
+// table is what every lane compares against, and a profile build reports some cases as green that
+// Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -Build release -NoGpuWatch -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -1065,6 +1070,11 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
+        // A tree that carries a build already is read as that build: whatever it was configured for,
+        // that is what the layer would measure. The run builds Release below; a reused tree built for
+        // something else stops here, and the refusal names the configuration it found.
+        const offConfig = releaseRefusal(tree)
+        if (offConfig) fail(2, offConfig)
         const reading = config.batchReading
             ? {
                   list: config.batchReading.backends ?? null,

@@ -17,6 +17,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { DEFAULT_LIMITS, RULES } from '../../internal/tools/camel-oversight/rules.js'
+import { releaseRefusal } from '../../scripts/lib/promotion-build.mjs'
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
 const root = path.join(os.tmpdir(), `owner-rules-${process.pid}`)
@@ -193,6 +194,29 @@ function fixture(name) {
     check('the promotion limit is 120 minutes', DEFAULT_LIMITS.promotionMinutes === 120 && DEFAULT_LIMITS.unfixedRedMinutes === 120)
     const unreadable = rule ? rule.check({ m: { newReds: { unreadable: 'no two tables' } }, limits: DEFAULT_LIMITS }) : null
     check('a missing reading is reported, not passed over', Boolean(unreadable) && unreadable.text.includes('no two tables'))
+}
+
+// --- 5. a promotion reads Release, and says so -------------------------------
+{
+    const dir = path.join(root, 'promotion-build')
+    fs.mkdirSync(path.join(dir, 'out', 'latest'), { recursive: true })
+    const stamp = (value) => fs.writeFileSync(path.join(dir, 'out', 'latest', 'build-info.json'), JSON.stringify(value))
+    check('an unbuilt tree is not refused: the run builds Release itself', releaseRefusal(dir) === null, String(releaseRefusal(dir)))
+    stamp({ config: 'RelWithDebInfo' })
+    const refused = releaseRefusal(dir)
+    check(
+        'a tree built for another configuration is refused, naming the configuration',
+        typeof refused === 'string' && refused.includes('RelWithDebInfo') && refused.includes('Release'),
+        String(refused),
+    )
+    stamp({ config: 'Release' })
+    check('a Release tree is read', releaseRefusal(dir) === null, String(releaseRefusal(dir)))
+    const promote = fs.readFileSync(path.resolve(here, '..', '..', 'scripts', 'promote.mjs'), 'utf8')
+    check(
+        'the promotion names the Release build itself instead of taking a default',
+        promote.includes('-Build release'),
+        'promote.mjs does not pass -Build release',
+    )
 }
 
 fs.rmSync(root, { recursive: true, force: true })
