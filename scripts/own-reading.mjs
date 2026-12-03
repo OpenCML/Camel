@@ -30,7 +30,7 @@ const repo = path.resolve(repoAt >= 0 ? args[repoAt + 1] ?? '' : process.cwd())
 // `repoAt + 1` was wrong the moment `--repo` was absent: `repoAt` is -1 there, so the first position
 // argument (`summary.json`) was skipped and the value of `--attributes` was read as the summary.
 const consumed = new Set()
-const takesOneValue = ['--repo', '--attributes', '--attribute']
+const takesOneValue = ['--repo', '--attributes', '--attribute', '--base']
 for (let at = 0; at < args.length; at += 1) {
     if (!takesOneValue.includes(args[at])) continue
     consumed.add(at)
@@ -93,6 +93,24 @@ if (newReds.length > 0) {
     record.newReds = 0
 }
 record.run = record.run ?? process.env.CAMEL_RUN_ID ?? undefined
+// `base=` is what a reader follows to ask "was this reading taken against what I am about to land
+// on?". A named run has no `--changed` base, so the batch's own landing base is written instead:
+// the reading's first parent, which is the integration tip the batch stacked on. `--base <sha>`
+// overrides it; a root commit has no first parent, and then no `base=` line is written at all --
+// an empty line reads like a base of "" and a made-up one reads like a fact.
+const explicitBaseAt = args.indexOf('--base')
+const explicitBase = explicitBaseAt >= 0 ? (args[explicitBaseAt + 1] ?? '').trim() : ''
+if (explicitBase !== '') {
+    record.base = explicitBase
+} else if (!record.base) {
+    const first = git(['rev-parse', '--verify', '--quiet', `${record.commit}^1`])
+    if (first.status === 0 && first.stdout.trim() !== '') {
+        record.base = first.stdout.trim()
+    } else {
+        delete record.base
+        console.error(`own-reading: no base to write: ${record.commit} is a root commit (it has no first parent), so the record carries no base= line`)
+    }
+}
 console.log(writeLaneRecord(path.resolve(repo, common), record))
 
 /** The `attribute=` lines given on the command line: a `.tsv` of them, or single lines as `--attribute`. */
