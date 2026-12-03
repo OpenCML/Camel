@@ -1,1 +1,0 @@
-GRAPH_STATS {"graphs":8,"nodes":44,"edges":40,"opers":11,"direct_calls":7,"indirect_calls":1,"closures":1,"branches":0,"loops":0,"eaches":0,"bytes":1640,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","mine","add","mi_values::pure","mi_values::scaled","mi_values::viaTen","mi_values::ten"],"macro":[false,false,false,false,false,false,false,false]}
