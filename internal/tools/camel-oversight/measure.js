@@ -455,18 +455,48 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         // pushed line, like everything else here: a workspace on another branch cannot answer for it.
         newReds: await remote(async () => {
             const dir = 'internal/reports'
+            // The tables reach integration with the record that names them, so a reader that looked
+            // before fetching would call a table that is there absent. The remote is asked first, and a
+            // fetch that fails is reported as a failed fetch, not as a table that is missing.
+            try {
+                await git(['fetch', 'origin', '--quiet'])
+            } catch (error) {
+                const why = String(error && error.message ? error.message : error).split('\n')[0]
+                return { unreadable: `git fetch origin failed, so nothing was read (${why})` }
+            }
+            const read = (await git(['rev-parse', '--short=10', 'origin/integration'])).trim()
             const listing = (await git(['ls-tree', '--name-only', 'origin/integration', `${dir}/`])).split('\n').filter(Boolean)
-            const found = listing
-                .map((one) => /-promotion-(\d+)\.record\.json$/.exec(one))
-                .filter(Boolean)
-                .map((one) => ({ n: Number(one[1]), name: one[0] }))
-                .sort((a, b) => b.n - a.n)
-            if (found.length < 2) return { unreadable: 'integration holds fewer than two promotion records' }
-            const [newest, previous] = found
+            // A promotion is one number with both its files: the record, and the red table the record
+            // names. A number whose other half is missing cannot be compared with, and is reported as
+            // the half that is missing rather than as "unreadable".
+            const paired = []
+            const half = []
+            for (const name of listing) {
+                const m = /-promotion-(\d+)\.record\.json$/.exec(name)
+                if (!m) continue
+                const table = name.replace(/\.record\.json$/, '-reds.tsv')
+                if (listing.includes(table)) paired.push({ n: Number(m[1]), record: name, table })
+                else half.push({ n: Number(m[1]), said: `${table} is missing though ${name} is there` })
+            }
+            paired.sort((a, b) => b.n - a.n)
+            const said = half.map((one) => one.said)
+            if (paired.length < 2) {
+                const more = said.length ? `; ${said.slice(0, 3).join('; ')}` : ''
+                return { read, unreadable: `integration at ${read} holds fewer than two promotions with both a record and a red table${more}` }
+            }
+            const [newest, previous] = paired
+            // A promotion above the newest complete pair is the one the reminder is about, and half of
+            // it is missing: the whole reading is named as that half, rather than silently judging an
+            // older pair as the newest.
+            const above = half.filter((one) => one.n > newest.n).map((one) => one.said)
+            if (above.length) {
+                return { read, unreadable: `integration at ${read} has ${above.join('; ')}` }
+            }
+            // Each entry of the listing is the file's whole path already, so the table is named by it:
+            // prefixing the reports directory again named the directory twice, which git shows as
+            // nothing, so every table then read as empty.
             const tableOf = async (one) => {
-                const name = `${dir}/${one.name.replace(/\.record\.json$/, '-reds.tsv')}`
-                if (!listing.includes(name)) return null
-                const text = await git(['show', `origin/integration:${name}`])
+                const text = await git(['show', `origin/integration:${one.table}`])
                 return new Set(
                     text
                         .split(/\r?\n/)
@@ -476,11 +506,12 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             }
             const now = await tableOf(newest)
             const before = await tableOf(previous)
-            if (!now || !before) return { unreadable: `a promotion table of ${newest.n} or ${previous.n} is not on integration` }
             const added = [...now].filter((key) => !before.has(key)).map((key) => key.split('\t'))
-            const at = Number(await git(['log', '-1', '--format=%ct', 'origin/integration', '--', `${dir}/${newest.name}`]))
+            const at = Number(await git(['log', '-1', '--format=%ct', 'origin/integration', '--', newest.record]))
             return {
                 promotion: newest.n,
+                read,
+                tables: [newest.table, previous.table],
                 reds: added,
                 sinceMinutes: at ? Math.round((Date.now() / 1000 - at) / 60) : null,
                 // The merges landed since that record: the range a bisect splits, when no bisect
