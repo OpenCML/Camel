@@ -7,6 +7,10 @@ import os from 'os'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
+// The one implementation of what a `--tier` value names (`all` -> every layer but `debug`, and the
+// order two layers are written in): this run reads it to decide whether a caller's `--tier` names the
+// layer the merge selection does. Importing it is the point -- a second copy here is a copy that drifts.
+import { canonicalTier } from './tools/run-tests.mjs'
 import { describeChangedBase, resolveChangedBase } from '../scripts/lib/changed-base.mjs'
 import { mergeSelection } from '../scripts/lib/merge-selection.mjs'
 import { defaultBackend } from '../scripts/lib/plan-scope.mjs'
@@ -1067,7 +1071,10 @@ export function main(argv = process.argv.slice(2)) {
         // `--tier fast` while the reading covered `fast,slow` read a transcript that said nothing
         // about the widening -- the same silent replacement `--backends` was fixed for.
         const askedTier = tierRequested(options.runnerArgs)
-        if (askedTier !== null && layerKeyOf(askedTier) !== layerKeyOf(wanted.tier)) {
+        // Read through the one implementation of what a tier names, never a copy: `slow,fast` and
+        // `fast,slow` are the same layer, and `all` is the three the merge layer never is. A table of
+        // its own here is what this line carried, and it read `layerKeyOf is not defined`.
+        if (askedTier !== null && canonicalTier(askedTier) !== canonicalTier(wanted.tier)) {
             console.error(
                 `[ERROR] --as-merge reads the layer the merge selection names (${wanted.tier}); ` +
                     `--tier '${askedTier}' names another one and would be replaced in silence`,
