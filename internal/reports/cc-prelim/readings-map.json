@@ -190,5 +190,10 @@
     "status": "pending",
     "files": [],
     "note": "correctness run on the build host from 46886d4471 plus the program: reading twice / once / once-and-nothing-else, scores 5.7 and 10.8 all ways, direct_calls 12 -> 11 -> 0; the record run is on a clean tip that holds the program (after fsh-dev e0f7b2591e lands)"
+  },
+  "RQ1-M10": {
+    "status": "pending",
+    "files": [],
+    "note": "waits on the macro-chain car (the evaluator must let a macro body call an ordinary function; opt passes tagged #macro); then graph counts on the build host and step times on the workstation"
   }
 }
