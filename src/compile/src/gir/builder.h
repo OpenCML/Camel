@@ -255,9 +255,12 @@ class Builder {
     std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
     // The module being built.
     ModuleUnit *unit_ = nullptr;
-    // The module whose top level put each node on the root graph, by node id: a warning about
-    // an unused value at the top level of a module is about its own nodes only.
-    std::vector<const ModuleUnit *> rootNodeOwners_;
+    // Which module's top level first made each node of each unit's top level, by the top graph and
+    // the node's id in it: a warning about an unused value at the top level of a module is about its
+    // own nodes only. Keyed by the graph as well as the id because ids are a graph's own -- two
+    // units' tops both start at 0, so a table keyed by the id alone would answer for another unit's
+    // node. This was one vector before every unit had a top of its own.
+    std::unordered_map<const DraftGraphBuilder *, std::vector<const ModuleUnit *>> rootNodeOwners_;
     // The modules in the order they were declared.
     std::vector<ModuleUnit *> unitOrder_;
     // The full name of `name` of `unit`: `module::path::name`, without the module for the
@@ -441,6 +444,9 @@ class Builder {
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
+    // The module that first made node `id` of `top` (a unit's top level), or nullptr when no
+    // module recorded it.
+    const ModuleUnit *topNodeOwner(const compile_graph_ptr_t &top, draft_node_ref_t id) const;
     // Makes the root graph the first time a module is declared.
     void ensureRootGraph();
     // The exit of the root graph: the call of the entry function — `main` for a program, the

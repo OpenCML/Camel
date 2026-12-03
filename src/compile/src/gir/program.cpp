@@ -235,15 +235,30 @@ Builder &Builder::of(const context_ptr_t &context) {
 }
 
 void Builder::claimRootNodes(size_t firstNode) {
-    const size_t count = rootGraph_->view().nodeSlotCount();
-    if (rootNodeOwners_.size() < count) {
-        rootNodeOwners_.resize(count, nullptr);
+    // The unit's own top level, not the program's root: the nodes and ids a claim speaks of are the
+    // ones of the graph the unit builds in, and every unit has one.
+    const compile_graph_ptr_t top = currentUnitTop();
+    const size_t count            = top->view().nodeSlotCount();
+    std::vector<const ModuleUnit *> &owners = rootNodeOwners_[top.get()];
+    if (owners.size() < count) {
+        owners.resize(count, nullptr);
     }
     for (size_t id = firstNode; id < count; ++id) {
-        if (rootNodeOwners_[id] == nullptr) {
-            rootNodeOwners_[id] = unit_;
+        if (owners[id] == nullptr) {
+            owners[id] = unit_;
         }
     }
+}
+
+const ModuleUnit *Builder::topNodeOwner(const compile_graph_ptr_t &top, draft_node_ref_t id) const {
+    if (top == nullptr) {
+        return nullptr;
+    }
+    const auto found = rootNodeOwners_.find(top.get());
+    if (found == rootNodeOwners_.end() || id >= found->second.size()) {
+        return nullptr;
+    }
+    return found->second[id];
 }
 
 // ---- Step one: declare ----
