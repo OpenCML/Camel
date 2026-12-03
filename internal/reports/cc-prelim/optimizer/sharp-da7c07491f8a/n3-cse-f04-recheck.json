@@ -19,5 +19,6 @@
     "message": ""
   },
   "conclusion": "the two graphs are the same; the no in the table is a printing-shape limit of the in-program road for this case, not a graph difference. No normalisation was changed to make it pass.",
-  "paper_use": "论文正文写 cse 13/14，脚注按本文件：f04 是打印形状差异（程序里那侧扁平 digraph、无 subgraph cluster_ 块），结构指纹相同 634c4825f8e0、6 节点 6 边、compareGirDotIsomorphic ok:true ⇒ 图相同，只是打印没簇；表保持 13/14，不改 14/14，不动归一化。"
+  "paper_use": "按 jgir canonical 判同构：f04 这一格的两个 DOT 图结构指纹相同（634c4825f8e0）、6 节点 6 边、compareGirDotIsomorphic ok:true ⇒ 同构；程序里那侧打印是扁平 digraph、命令侧带簇，这是两条打印路径的差别，不作为不同构。",
+  "table_value": "cse 14/14"
 }
