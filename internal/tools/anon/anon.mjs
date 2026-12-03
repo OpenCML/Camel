@@ -58,6 +58,15 @@ const SCRUBS = [
     [/github\.com\/[A-Za-z0-9_.-]+\/(?:Camel|camel)/g, 'github.com/orgle/lang', 'repository URL'],
     [/pypi\.org\/project\/camel/gi, 'pypi.org/project/lang', 'package URL'],
     [/\bcamel-lanes\b/g, 'lang-lanes', 'container name'],
+    [/Kogler7/gi, 'workstation', 'workstation name'],
+    [/88z[j]wei/g, 'build-host', 'build host alias'],
+    [/Camel-Archive/gi, 'lang-archive', 'archive directory'],
+    [/ECOOP2027/gi, 'venue', 'venue tag'],
+    [/ICPC2027/gi, 'venue', 'venue tag'],
+    [/CC2027/gi, 'venue', 'venue tag'],
+    [/([A-Za-z]:\\[^\s"']*?)\\Camel[-]wt\\[^\s"']*/g, '$1\\lang-src', 'workstation checkout path'],
+    [/([A-Za-z]:\\[^\s"']*?)\\Camel[-]wt\b/g, '$1\\lang-src', 'workstation checkout path'],
+    [/[A-Za-z]:\\Temp\\[^\s"']*/g, 'tmp\\', 'scratch path'],
 ]
 
 const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase']
@@ -117,6 +126,15 @@ function anonymiseTree(out, commit) {
                 counts.set(`${from} -> ${to}`, (counts.get(`${from} -> ${to}`) || 0) + n)
                 text = text.split(from).join(to)
             }
+        }
+        if (rel.startsWith('docs/') || rel.startsWith('docsgen/')) {
+            // The prose trees cite the project's own notes and name the people who keep them.
+            // Neither is part of a public copy: a path becomes a plain `notes/` reference and a
+            // role becomes the maintainers.
+            const beforeProse = text
+            text = text.replace(/\binternal\//g, 'notes/')
+            text = text.replace(/(?:决策者|协调者|协调员|负责人|决策组)/g, '维护者')
+            if (text !== beforeProse) counts.set('scrub: private path and role in the prose trees', (counts.get('scrub: private path and role in the prose trees') || 0) + 1)
         }
         for (const [re, to, why] of SCRUBS) {
             const hits = text.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))

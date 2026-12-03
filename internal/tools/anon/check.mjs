@@ -27,6 +27,15 @@ const BANNED = [
     ['organisation', /\b(?:zjwei|Zhenjie|zhenjie)\b/],
     ['workstation path', /[A-Za-z]:\\[^\s"']*(?:Camel-wt|Camel\\|anon-out)/],
     ['tailnet host', /\b[\w.-]+\.ts\.net\b/],
+    ['workstation name', /Kogler7/i],
+    ['build host alias', /88zjwei/],
+    ['home directory', /\/home\/zjwei/],
+    ['archive directory', /Camel-Archive/i],
+    ['venue tag', /(?:CC|ECOOP|ICPC)2027/],
+    ['scratch path', /[A-Za-z]:\\Temp\\/],
+    ['workstation checkout path', /Camel-wt/],
+    ['private ledger path', /\binternal\//],
+    ['role name', /(?:决策者|协调者|协调员|负责人|决策组|决者|代理)\b/],
 ]
 
 const SECRETS = [
@@ -65,6 +74,7 @@ function scan(tree, table, skipThirdParty) {
         if (skipThirdParty && rel.startsWith('third_party/')) continue
         const text = buf.toString('utf8')
         for (const [label, re] of table) {
+            if (label === 'private ledger path' && !(rel.startsWith('docs/') || rel.startsWith('docsgen/'))) continue
             const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')
             const found = text.match(g)
             if (found) hits.push({ file: rel, label, count: found.length, sample: found[0].slice(0, 60) })
