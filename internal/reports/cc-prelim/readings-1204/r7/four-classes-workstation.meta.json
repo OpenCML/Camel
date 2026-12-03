@@ -104,6 +104,12 @@
     "opt_alone": 30.69
   },
   "not_additive": "the four classes are NOT additive: commit and first_execution are depth=1 phases and sit inside pass[...] (commit inside pass[std::macro]/pass[std::opt], first_execution inside pass[std::fvm]); collection_ms is the spaces line's graph_sweep_ms, a whole-run total rather than a phase. So the percentages of the four classes must not be summed.",
+  "counters_old_vs_new": {
+    "old_tip": "8ea5191831 and 169b04d46d: programs_max=183, versions_max=1204, live_max=1331, collections=2, graph_sweep_ms about 15.6",
+    "current_tip": "3c95c41494: programs_max=41, versions_max=146, live_max=860, collections=1, graph_sweep_ms 0.119 (workstation) / 0.184 (host)",
+    "note": "183 belongs to the old tips only. On this tip both machines read 41, identically in every round; quoting 183 for this tip would mix two tips.",
+    "conclusion": "collections 2 -> 1: b4 (d9f438f210) removes the extra graph-space collection of the round, which explains more of 852.299 -> 262.659 than the sweep getting faster"
+  },
   "contamination_check": {
     "claim": "the R7 rig never compares stderr, so the profile build's [camel] live-version-holders line cannot turn a reading red and cannot move a phase",
     "per_run_hits": "exactly 1 line per run: 7 of 7 workstation, 7 of 7 host",
