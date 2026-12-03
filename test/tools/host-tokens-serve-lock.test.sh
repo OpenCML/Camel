@@ -166,10 +166,10 @@ if [ "$refused_code" -eq 4 ] &&
     printf '%s' "$refused" | grep -q '请在构建机执行 `camel-run.sh install`' &&
     printf '%s' "$refused" | grep -q "this is $tool" &&
     printf '%s' "$refused" | grep -q "belongs to the installed copy ($installed6)" &&
-    [ ! -d "$h6/tokens/serve.lock" ]; then
+    [ ! -d "$h6/.cache/camel-host/tokens/serve.lock" ] && [ ! -d "$h6/tokens/serve.lock" ]; then
     check ok 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing'
 else
-    check fail 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing' "exit=$refused_code lock=$([ -d "$h6/tokens/serve.lock" ] && echo yes || echo no) text=$(printf '%s' "$refused" | tr '\n' ' ')"
+    check fail 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing' "exit=$refused_code lock=$([ -d "$h6/.cache/camel-host/tokens/serve.lock" ] || [ -d "$h6/tokens/serve.lock" ] && echo yes || echo no) text=$(printf '%s' "$refused" | tr '\n' ' ')"
 fi
 
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
