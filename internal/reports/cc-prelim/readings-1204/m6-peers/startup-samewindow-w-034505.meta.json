@@ -1,0 +1,1071 @@
+{
+  "task": "RQ1-M6 start-up row, read whole in one window: Camel four back ends, the std::cpp three parts, and the reference implementations",
+  "definition": "startup = whole-process wall clock - the interval the program spends inside its own main body (the runtime scheduling row for the Camel side, the instrumented body for the reference columns); the std::cpp row is a sum of three parts and is not comparable with a Camel row",
+  "comparability": {
+    "inside": "every column here was read by a driver process that spawns the measured program and clocks the child from outside, so each row carries the driver's own spawn cost; that cost is the same for every column of this window, which is what makes the Camel columns and the reference columns comparable with each other",
+    "outside": "these numbers must not be put beside a reading taken by another measuring process, and a reading taken on the build host has a different spawn cost and a different toolchain placement; the published row was read that way, so only this window's columns share one ruler",
+    "sizes": "the Camel rows ran the tsv check_args; the matrix column runs bench_args and is not the same workload"
+  },
+  "window": {
+    "start": "2026-12-04T03:45:05+08:00",
+    "end": "2026-12-04T03:56:23+08:00",
+    "host": "KOGLER-WORKSTATION",
+    "cores": 28,
+    "power_plan": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c (high performance)",
+    "affinity_mask": "0x0FFF5555",
+    "threads": 20,
+    "priority": "High",
+    "driver": "one driver process, the mask and the priority set on it so every child inherits both; no per-cell affinity call, so the reading is one process at a time, as the row wants",
+    "camel_process_samples": [
+      "03:47:06 camel=1 load=13 phases=331 cpp=0 peers=0",
+      "03:47:22 camel=1 load=36 phases=334 cpp=0 peers=0",
+      "03:47:38 camel=1 load=17 phases=338 cpp=0 peers=0",
+      "03:47:54 camel=1 load=28 phases=346 cpp=0 peers=0",
+      "03:48:10 camel=1 load=9 phases=371 cpp=0 peers=0",
+      "03:48:26 camel=1 load=2 phases=389 cpp=0 peers=0",
+      "03:48:43 camel=1 load=1 phases=400 cpp=0 peers=0",
+      "03:48:59 camel=2 load=5 phases=400 cpp=0 peers=0",
+      "03:49:15 camel=2 load=1 phases=417 cpp=0 peers=0",
+      "03:49:31 camel=1 load=6 phases=456 cpp=0 peers=0",
+      "03:49:47 camel=1 load=14 phases=533 cpp=0 peers=0",
+      "03:50:03 camel=1 load=9 phases=640 cpp=0 peers=0",
+      "03:50:19 camel=1 load=40 phases=643 cpp=0 peers=0",
+      "03:50:35 camel=1 load=9 phases=646 cpp=0 peers=0",
+      "03:50:51 camel=1 load=30 phases=649 cpp=0 peers=0",
+      "03:51:07 camel=1 load=13 phases=652 cpp=0 peers=0",
+      "03:51:23 camel=1 load=22 phases=655 cpp=0 peers=0",
+      "03:51:39 camel=1 load=26 phases=658 cpp=0 peers=0",
+      "03:51:55 camel=1 load=20 phases=667 cpp=0 peers=0",
+      "03:52:11 camel=1 load=37 phases=698 cpp=0 peers=0",
+      "03:52:27 camel=1 load=22 phases=794 cpp=0 peers=0",
+      "03:52:44 camel=0 load=16 phases=800 cpp=0 peers=0",
+      "03:53:00 camel=0 load=34 phases=800 cpp=0 peers=0",
+      "03:53:16 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:53:32 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:53:48 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:54:04 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:54:20 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:54:37 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:54:53 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:55:09 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:55:25 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:55:41 camel=0 load=100 phases=800 cpp=0 peers=0",
+      "03:55:57 camel=0 load=54 phases=800 cpp=0 peers=0",
+      "03:56:14 camel=0 load=90 phases=800 cpp=0 peers=0",
+      "03:56:30 camel=0 load=29 phases=800 cpp=24 peers=120"
+    ],
+    "noise": {
+      "seen": "a second camel process appeared at the 03:48:59 and 03:49:15 samples, between phase 400 and phase 417 of the Camel step",
+      "attributed_rows": "rows 401-417 of the Camel CSV (the b2 block: back end nvm, opt 0 and the first rows of opt 1), marked noise=second-camel-process-in-window; kept, not dropped",
+      "load_note": "the 100% load samples at 03:53:16-03:55:41 are this window's own clang step compiling the 24 generated sources, not another process"
+    }
+  },
+  "camel": {
+    "install": "D:\\Temp\\m45-tip\\out\\latest",
+    "install_revision": "05e5a36a90536547762bbd6264d9445190a9fc69",
+    "config": "Release",
+    "dirty": false,
+    "camel_exe_sha256": "6a14e64c48a1aeba397704cfce20601ebb7f51c60f6c48969c6de8427ac52341",
+    "backends": [
+      "nvm",
+      "fvm",
+      "jit",
+      "prl"
+    ],
+    "opt": [
+      "0",
+      "1"
+    ],
+    "reps": 10,
+    "rounds_dropped": 0,
+    "size_note": "these rows ran the tsv check_args (the script default); the matrix column runs bench_args, so the two sizes must not be put in one column",
+    "tsv": {
+      "path": "D:\\Temp\\m6same\\programs12.tsv",
+      "programs": 12,
+      "sha256": "b5843524832976bbf272e94c416e31b363e4d938a84dd05010d0d56211d2b61c",
+      "source_tsv": "D:\\Projects\\Camel-wt\\docs\\benchmarks\\rq1\\matrix\\programs.tsv"
+    },
+    "rows": 960,
+    "csv": "startup-camel-window-rows.csv",
+    "csv_sha256": "8faad9086d3631663e8b1043375c97e7f899a3491cc8d26561298480478e7750",
+    "cells": {
+      "a1|nvm|opt0": {
+        "median": 33.113,
+        "min": 31.962,
+        "max": 35.925,
+        "n": 10
+      },
+      "a1|nvm|opt1": {
+        "median": 185.75,
+        "min": 180.92,
+        "max": 206.759,
+        "n": 10
+      },
+      "a1|fvm|opt0": {
+        "median": 32.221,
+        "min": 31.254,
+        "max": 33.221,
+        "n": 10
+      },
+      "a1|fvm|opt1": {
+        "median": 184.01,
+        "min": 180.438,
+        "max": 189.877,
+        "n": 10
+      },
+      "a1|jit|opt0": {
+        "median": 33.88,
+        "min": 32.448,
+        "max": 38.286,
+        "n": 10
+      },
+      "a1|jit|opt1": {
+        "median": 184.415,
+        "min": 181.908,
+        "max": 186.855,
+        "n": 10
+      },
+      "a1|prl|opt0": {
+        "median": 34.829,
+        "min": 33.422,
+        "max": 35.891,
+        "n": 10
+      },
+      "a1|prl|opt1": {
+        "median": 186.925,
+        "min": 183.215,
+        "max": 194.902,
+        "n": 10
+      },
+      "a2|nvm|opt0": {
+        "median": 125.001,
+        "min": 123.544,
+        "max": 129.008,
+        "n": 10
+      },
+      "a2|nvm|opt1": {
+        "median": 318.168,
+        "min": 316.139,
+        "max": 331.252,
+        "n": 10
+      },
+      "a2|fvm|opt0": {
+        "median": 124.147,
+        "min": 122.482,
+        "max": 125.743,
+        "n": 10
+      },
+      "a2|fvm|opt1": {
+        "median": 317.94,
+        "min": 316.098,
+        "max": 323.827,
+        "n": 10
+      },
+      "a2|jit|opt0": {
+        "median": 123.376,
+        "min": 122.532,
+        "max": 125.121,
+        "n": 10
+      },
+      "a2|jit|opt1": {
+        "median": 321.659,
+        "min": 314.951,
+        "max": 331.361,
+        "n": 10
+      },
+      "a2|prl|opt0": {
+        "median": 129.293,
+        "min": 126.746,
+        "max": 132.651,
+        "n": 10
+      },
+      "a2|prl|opt1": {
+        "median": 325.185,
+        "min": 323.447,
+        "max": 332.527,
+        "n": 10
+      },
+      "a3|nvm|opt0": {
+        "median": 36.445,
+        "min": 34.998,
+        "max": 40.821,
+        "n": 10
+      },
+      "a3|nvm|opt1": {
+        "median": 128.837,
+        "min": 126.766,
+        "max": 131.726,
+        "n": 10
+      },
+      "a3|fvm|opt0": {
+        "median": 37.151,
+        "min": 34.729,
+        "max": 42.534,
+        "n": 10
+      },
+      "a3|fvm|opt1": {
+        "median": 136.577,
+        "min": 130.957,
+        "max": 143.484,
+        "n": 10
+      },
+      "a3|jit|opt0": {
+        "median": 38.783,
+        "min": 37.432,
+        "max": 40.839,
+        "n": 10
+      },
+      "a3|jit|opt1": {
+        "median": 138.858,
+        "min": 133.74,
+        "max": 142.34,
+        "n": 10
+      },
+      "a3|prl|opt0": {
+        "median": 41.712,
+        "min": 39.982,
+        "max": 47.349,
+        "n": 10
+      },
+      "a3|prl|opt1": {
+        "median": 137.081,
+        "min": 131.211,
+        "max": 154.149,
+        "n": 10
+      },
+      "a4|nvm|opt0": {
+        "median": 38.096,
+        "min": 35.925,
+        "max": 39.957,
+        "n": 10
+      },
+      "a4|nvm|opt1": {
+        "median": 266.459,
+        "min": 261.327,
+        "max": 286.103,
+        "n": 10
+      },
+      "a4|fvm|opt0": {
+        "median": 35.297,
+        "min": 34.455,
+        "max": 37.906,
+        "n": 10
+      },
+      "a4|fvm|opt1": {
+        "median": 264.56,
+        "min": 261.904,
+        "max": 271.834,
+        "n": 10
+      },
+      "a4|jit|opt0": {
+        "median": 36.608,
+        "min": 35.138,
+        "max": 37.897,
+        "n": 10
+      },
+      "a4|jit|opt1": {
+        "median": 261.603,
+        "min": 258.301,
+        "max": 264.368,
+        "n": 10
+      },
+      "a4|prl|opt0": {
+        "median": 40.264,
+        "min": 37.084,
+        "max": 57.392,
+        "n": 10
+      },
+      "a4|prl|opt1": {
+        "median": 268.105,
+        "min": 262.304,
+        "max": 269.657,
+        "n": 10
+      },
+      "b1|nvm|opt0": {
+        "median": 49.642,
+        "min": 46.995,
+        "max": 53.369,
+        "n": 10
+      },
+      "b1|nvm|opt1": {
+        "median": 120.907,
+        "min": 115.476,
+        "max": 122.704,
+        "n": 10
+      },
+      "b1|fvm|opt0": {
+        "median": 52.321,
+        "min": 46.102,
+        "max": 63.297,
+        "n": 10
+      },
+      "b1|fvm|opt1": {
+        "median": 127.932,
+        "min": 124.034,
+        "max": 150.095,
+        "n": 10
+      },
+      "b1|jit|opt0": {
+        "median": 50.765,
+        "min": 46.577,
+        "max": 70.808,
+        "n": 10
+      },
+      "b1|jit|opt1": {
+        "median": 120.015,
+        "min": 116.661,
+        "max": 126.85,
+        "n": 10
+      },
+      "b1|prl|opt0": {
+        "median": 49.541,
+        "min": 47.114,
+        "max": 51.198,
+        "n": 10
+      },
+      "b1|prl|opt1": {
+        "median": 124.91,
+        "min": 117.128,
+        "max": 131.26,
+        "n": 10
+      },
+      "b2|nvm|opt0": {
+        "median": 58.623,
+        "min": 54.842,
+        "max": 68.466,
+        "n": 10
+      },
+      "b2|nvm|opt1": {
+        "median": 200.493,
+        "min": 197.179,
+        "max": 206.529,
+        "n": 10
+      },
+      "b2|fvm|opt0": {
+        "median": 54.993,
+        "min": 52.922,
+        "max": 75.959,
+        "n": 10
+      },
+      "b2|fvm|opt1": {
+        "median": 200.972,
+        "min": 198.253,
+        "max": 204.704,
+        "n": 10
+      },
+      "b2|jit|opt0": {
+        "median": 54.447,
+        "min": 53.718,
+        "max": 57.541,
+        "n": 10
+      },
+      "b2|jit|opt1": {
+        "median": 195.421,
+        "min": 192.824,
+        "max": 201.582,
+        "n": 10
+      },
+      "b2|prl|opt0": {
+        "median": 60.498,
+        "min": 56.59,
+        "max": 64.488,
+        "n": 10
+      },
+      "b2|prl|opt1": {
+        "median": 200.553,
+        "min": 196.427,
+        "max": 205.371,
+        "n": 10
+      },
+      "b3|nvm|opt0": {
+        "median": 48.159,
+        "min": 46.495,
+        "max": 53.029,
+        "n": 10
+      },
+      "b3|nvm|opt1": {
+        "median": 145.492,
+        "min": 139.623,
+        "max": 152.129,
+        "n": 10
+      },
+      "b3|fvm|opt0": {
+        "median": 49.514,
+        "min": 47.205,
+        "max": 50.144,
+        "n": 10
+      },
+      "b3|fvm|opt1": {
+        "median": 149.523,
+        "min": 145.822,
+        "max": 154.121,
+        "n": 10
+      },
+      "b3|jit|opt0": {
+        "median": 48.791,
+        "min": 46.936,
+        "max": 51.684,
+        "n": 10
+      },
+      "b3|jit|opt1": {
+        "median": 146.011,
+        "min": 143.762,
+        "max": 148.616,
+        "n": 10
+      },
+      "b3|prl|opt0": {
+        "median": 50.314,
+        "min": 49.743,
+        "max": 52.087,
+        "n": 10
+      },
+      "b3|prl|opt1": {
+        "median": 163.183,
+        "min": 150.547,
+        "max": 168.682,
+        "n": 10
+      },
+      "b4|nvm|opt0": {
+        "median": 39.607,
+        "min": 36.949,
+        "max": 41.566,
+        "n": 10
+      },
+      "b4|nvm|opt1": {
+        "median": 115.454,
+        "min": 113.231,
+        "max": 121.737,
+        "n": 10
+      },
+      "b4|fvm|opt0": {
+        "median": 37.038,
+        "min": 35,
+        "max": 41.439,
+        "n": 10
+      },
+      "b4|fvm|opt1": {
+        "median": 121.154,
+        "min": 118.761,
+        "max": 135.858,
+        "n": 10
+      },
+      "b4|jit|opt0": {
+        "median": 39.328,
+        "min": 38.317,
+        "max": 50.211,
+        "n": 10
+      },
+      "b4|jit|opt1": {
+        "median": 119.609,
+        "min": 114.452,
+        "max": 126.021,
+        "n": 10
+      },
+      "b4|prl|opt0": {
+        "median": 38.806,
+        "min": 38.095,
+        "max": 41.448,
+        "n": 10
+      },
+      "b4|prl|opt1": {
+        "median": 116.974,
+        "min": 111.131,
+        "max": 134.157,
+        "n": 10
+      },
+      "c0|nvm|opt0": {
+        "median": 32.9,
+        "min": 31.378,
+        "max": 34.584,
+        "n": 10
+      },
+      "c0|nvm|opt1": {
+        "median": 119.453,
+        "min": 114.587,
+        "max": 122.9,
+        "n": 10
+      },
+      "c0|fvm|opt0": {
+        "median": 34.076,
+        "min": 33.015,
+        "max": 35.549,
+        "n": 10
+      },
+      "c0|fvm|opt1": {
+        "median": 117.168,
+        "min": 115.605,
+        "max": 119.91,
+        "n": 10
+      },
+      "c0|jit|opt0": {
+        "median": 34.788,
+        "min": 33.024,
+        "max": 56.883,
+        "n": 10
+      },
+      "c0|jit|opt1": {
+        "median": 116.82,
+        "min": 114.909,
+        "max": 121.226,
+        "n": 10
+      },
+      "c0|prl|opt0": {
+        "median": 34.511,
+        "min": 33.579,
+        "max": 34.99,
+        "n": 10
+      },
+      "c0|prl|opt1": {
+        "median": 117.913,
+        "min": 116.607,
+        "max": 122.676,
+        "n": 10
+      },
+      "c1|nvm|opt0": {
+        "median": 62.376,
+        "min": 60.613,
+        "max": 66.564,
+        "n": 10
+      },
+      "c1|nvm|opt1": {
+        "median": 209.108,
+        "min": 206.88,
+        "max": 214.378,
+        "n": 10
+      },
+      "c1|fvm|opt0": {
+        "median": 62.615,
+        "min": 59.971,
+        "max": 74.872,
+        "n": 10
+      },
+      "c1|fvm|opt1": {
+        "median": 207.834,
+        "min": 205.402,
+        "max": 210.078,
+        "n": 10
+      },
+      "c1|jit|opt0": {
+        "median": 62.075,
+        "min": 60.533,
+        "max": 63.961,
+        "n": 10
+      },
+      "c1|jit|opt1": {
+        "median": 209.603,
+        "min": 207.17,
+        "max": 213.185,
+        "n": 10
+      },
+      "c1|prl|opt0": {
+        "median": 63.748,
+        "min": 61.474,
+        "max": 70.079,
+        "n": 10
+      },
+      "c1|prl|opt1": {
+        "median": 210.297,
+        "min": 208.105,
+        "max": 215.544,
+        "n": 10
+      },
+      "c2|nvm|opt0": {
+        "median": 49.579,
+        "min": 47.485,
+        "max": 67.398,
+        "n": 10
+      },
+      "c2|nvm|opt1": {
+        "median": 123.619,
+        "min": 115.016,
+        "max": 132.027,
+        "n": 10
+      },
+      "c2|fvm|opt0": {
+        "median": 48.285,
+        "min": 46.754,
+        "max": 53.988,
+        "n": 10
+      },
+      "c2|fvm|opt1": {
+        "median": 118.627,
+        "min": 114.811,
+        "max": 126.079,
+        "n": 10
+      },
+      "c2|jit|opt0": {
+        "median": 50.197,
+        "min": 47.408,
+        "max": 67.897,
+        "n": 10
+      },
+      "c2|jit|opt1": {
+        "median": 120.602,
+        "min": 115.684,
+        "max": 125.209,
+        "n": 10
+      },
+      "c2|prl|opt0": {
+        "median": 55.461,
+        "min": 50.929,
+        "max": 58.846,
+        "n": 10
+      },
+      "c2|prl|opt1": {
+        "median": 125.985,
+        "min": 119.645,
+        "max": 141.076,
+        "n": 10
+      },
+      "c4|nvm|opt0": {
+        "median": 32.98,
+        "min": 30.37,
+        "max": 35.245,
+        "n": 10
+      },
+      "c4|nvm|opt1": {
+        "median": 198.146,
+        "min": 192.436,
+        "max": 1088.539,
+        "n": 10
+      },
+      "c4|fvm|opt0": {
+        "median": 30.97,
+        "min": 29.319,
+        "max": 32.128,
+        "n": 10
+      },
+      "c4|fvm|opt1": {
+        "median": 204.029,
+        "min": 195.429,
+        "max": 251.617,
+        "n": 10
+      },
+      "c4|jit|opt0": {
+        "median": 35.241,
+        "min": 33.135,
+        "max": 43.847,
+        "n": 10
+      },
+      "c4|jit|opt1": {
+        "median": 205.058,
+        "min": 201.409,
+        "max": 304.776,
+        "n": 10
+      },
+      "c4|prl|opt0": {
+        "median": 34.687,
+        "min": 31.369,
+        "max": 36.981,
+        "n": 10
+      },
+      "c4|prl|opt1": {
+        "median": 206.866,
+        "min": 200.478,
+        "max": 219.992,
+        "n": 10
+      }
+    },
+    "by_backend": {
+      "nvm|opt0": {
+        "median_of_cells_median": 43.883,
+        "cells": 12
+      },
+      "nvm|opt1": {
+        "median_of_cells_median": 165.621,
+        "cells": 12
+      },
+      "fvm|opt0": {
+        "median_of_cells_median": 42.718,
+        "cells": 12
+      },
+      "fvm|opt1": {
+        "median_of_cells_median": 166.767,
+        "cells": 12
+      },
+      "jit|opt0": {
+        "median_of_cells_median": 44.059,
+        "cells": 12
+      },
+      "jit|opt1": {
+        "median_of_cells_median": 165.213,
+        "cells": 12
+      },
+      "prl|opt0": {
+        "median_of_cells_median": 45.627,
+        "cells": 12
+      },
+      "prl|opt1": {
+        "median_of_cells_median": 175.054,
+        "cells": 12
+      }
+    }
+  },
+  "cpp_three_part": {
+    "csv": "startup-cpp-three-part-window-rows.csv",
+    "csv_sha256": "a6bbe632780127b9841ba7893c2e80b483ffe70be94426a7dc4771f83b62195b",
+    "rows": 24,
+    "compiler": "clang version 22.1.0-rc3",
+    "parts": "translate (the std::cpp translation process's own depth-0 work, excluding teardown and the scheduling row), compile (external wall clock around the compiler), outside main (the executable's whole-process wall minus its own main interval)",
+    "sum_note": "sum_ms is the three addends; it is the toolchain's row, not a Camel start-up, and the two are not to be compared or combined",
+    "values": [
+      {
+        "program": "a1",
+        "opt": "plain",
+        "translate": 14.35,
+        "compile": 1586.374,
+        "outside_main": 15.534,
+        "sum": 1616.259
+      },
+      {
+        "program": "a1",
+        "opt": "opt",
+        "translate": 169.526,
+        "compile": 1647.556,
+        "outside_main": 13.222,
+        "sum": 1830.305
+      },
+      {
+        "program": "a2",
+        "opt": "plain",
+        "translate": 105.025,
+        "compile": 1964.402,
+        "outside_main": 35.96,
+        "sum": 2105.387
+      },
+      {
+        "program": "a2",
+        "opt": "opt",
+        "translate": 307.039,
+        "compile": 2120.118,
+        "outside_main": 32.598,
+        "sum": 2459.756
+      },
+      {
+        "program": "a3",
+        "opt": "plain",
+        "translate": 18.75,
+        "compile": 1853.401,
+        "outside_main": 13.67,
+        "sum": 1885.822
+      },
+      {
+        "program": "a3",
+        "opt": "opt",
+        "translate": 114.326,
+        "compile": 1770.602,
+        "outside_main": 13.033,
+        "sum": 1897.962
+      },
+      {
+        "program": "a4",
+        "opt": "plain",
+        "translate": 16.212,
+        "compile": 1688.375,
+        "outside_main": 13.2,
+        "sum": 1717.786
+      },
+      {
+        "program": "a4",
+        "opt": "opt",
+        "translate": 249.485,
+        "compile": 1808.421,
+        "outside_main": 14.133,
+        "sum": 2072.039
+      },
+      {
+        "program": "b1",
+        "opt": "plain",
+        "translate": 30.383,
+        "compile": 1622.435,
+        "outside_main": 14.115,
+        "sum": 1666.932
+      },
+      {
+        "program": "b1",
+        "opt": "opt",
+        "translate": 100.444,
+        "compile": 1580.354,
+        "outside_main": 80.124,
+        "sum": 1760.922
+      },
+      {
+        "program": "b2",
+        "opt": "plain",
+        "translate": 271.892,
+        "compile": 8246.922,
+        "outside_main": 150.77,
+        "sum": 8669.584
+      },
+      {
+        "program": "b2",
+        "opt": "opt",
+        "translate": 561.881,
+        "compile": 9660.896,
+        "outside_main": 122.695,
+        "sum": 10345.472
+      },
+      {
+        "program": "b3",
+        "opt": "plain",
+        "translate": 92.165,
+        "compile": 6946.773,
+        "outside_main": 84.283,
+        "sum": 7123.222
+      },
+      {
+        "program": "b3",
+        "opt": "opt",
+        "translate": 577.711,
+        "compile": 8621.095,
+        "outside_main": 138.286,
+        "sum": 9337.092
+      },
+      {
+        "program": "b4",
+        "opt": "plain",
+        "translate": 26.351,
+        "compile": 10650.48,
+        "outside_main": 122.17,
+        "sum": 10799.002
+      },
+      {
+        "program": "b4",
+        "opt": "opt",
+        "translate": 355.504,
+        "compile": 6936.826,
+        "outside_main": 106.559,
+        "sum": 7398.889
+      },
+      {
+        "program": "c0",
+        "opt": "plain",
+        "translate": 28.799,
+        "compile": 6284.638,
+        "outside_main": 42.687,
+        "sum": 6356.125
+      },
+      {
+        "program": "c0",
+        "opt": "opt",
+        "translate": 376.87,
+        "compile": 9852.052,
+        "outside_main": 57.987,
+        "sum": 10286.909
+      },
+      {
+        "program": "c1",
+        "opt": "plain",
+        "translate": 117.14,
+        "compile": 7774.279,
+        "outside_main": 181.427,
+        "sum": 8072.846
+      },
+      {
+        "program": "c1",
+        "opt": "opt",
+        "translate": 856.878,
+        "compile": 6767.4,
+        "outside_main": 48.564,
+        "sum": 7672.842
+      },
+      {
+        "program": "c2",
+        "opt": "plain",
+        "translate": 36.166,
+        "compile": 2128.581,
+        "outside_main": 14.747,
+        "sum": 2179.493
+      },
+      {
+        "program": "c2",
+        "opt": "opt",
+        "translate": 109.828,
+        "compile": 1680.557,
+        "outside_main": 112.918,
+        "sum": 1903.303
+      },
+      {
+        "program": "c4",
+        "opt": "plain",
+        "translate": 23.212,
+        "compile": 4320.029,
+        "outside_main": 17.697,
+        "sum": 4360.938
+      },
+      {
+        "program": "c4",
+        "opt": "opt",
+        "translate": 206.666,
+        "compile": 1968.061,
+        "outside_main": 13.573,
+        "sum": 2188.3
+      }
+    ]
+  },
+  "peers": {
+    "csv": "startup-peers-window-rows.csv",
+    "csv_sha256": "347f90323a0927539d6cf0f666d67e962f5c4c5c70ecf48881576db0b3e2fff1",
+    "rows": 120,
+    "refs": "D:\\Temp\\crosslang-refs\\are-we-fast-yet",
+    "refs_commit": "23a67e76d396e0e28e877dbe3cff766f61b1b523",
+    "rounds": 10,
+    "cells_measured": 12,
+    "cells_total": 48,
+    "summaries": {
+      "a1|python": null,
+      "a1|node": null,
+      "a1|cpp": null,
+      "a2|python": null,
+      "a2|node": null,
+      "a2|cpp": null,
+      "a3|python": {
+        "median": 27.4913,
+        "min": 25.1461,
+        "n": 9,
+        "low": 25.3047,
+        "high": 29.2997,
+        "bootstrap": 1000
+      },
+      "a3|node": {
+        "median": 67.4662,
+        "min": 62.8292,
+        "n": 9,
+        "low": 65.7488,
+        "high": 68.8196,
+        "bootstrap": 1000
+      },
+      "a3|cpp": {
+        "median": 7.6104,
+        "min": 7.2257,
+        "n": 9,
+        "low": 7.2396,
+        "high": 7.6736,
+        "bootstrap": 1000
+      },
+      "a4|python": {
+        "median": 27.3775,
+        "min": 26.332,
+        "n": 9,
+        "low": 26.3496,
+        "high": 27.6118,
+        "bootstrap": 1000
+      },
+      "a4|node": {
+        "median": 66.7618,
+        "min": 63.2505,
+        "n": 9,
+        "low": 65.766,
+        "high": 67.1166,
+        "bootstrap": 1000
+      },
+      "a4|cpp": {
+        "median": 7.1291,
+        "min": 6.607,
+        "n": 9,
+        "low": 6.9112,
+        "high": 7.4293,
+        "bootstrap": 1000
+      },
+      "b1|python": {
+        "median": 28.0024,
+        "min": 26.1154,
+        "n": 9,
+        "low": 26.2532,
+        "high": 29.4573,
+        "bootstrap": 1000
+      },
+      "b1|node": {
+        "median": 73.0959,
+        "min": 68.3446,
+        "n": 9,
+        "low": 70.2578,
+        "high": 74.2369,
+        "bootstrap": 1000
+      },
+      "b1|cpp": {
+        "median": 8.545,
+        "min": 7.8147,
+        "n": 9,
+        "low": 7.8156,
+        "high": 9.0925,
+        "bootstrap": 1000
+      },
+      "b2|python": null,
+      "b2|node": null,
+      "b2|cpp": null,
+      "b3|python": null,
+      "b3|node": null,
+      "b3|cpp": null,
+      "b4|python": {
+        "median": 30.2926,
+        "min": 28.6235,
+        "n": 9,
+        "low": 28.6823,
+        "high": 31.8196,
+        "bootstrap": 1000
+      },
+      "b4|node": {
+        "median": 70.0659,
+        "min": 67.7654,
+        "n": 9,
+        "low": 68.0212,
+        "high": 71.3403,
+        "bootstrap": 1000
+      },
+      "b4|cpp": {
+        "median": 8.3924,
+        "min": 7.5229,
+        "n": 9,
+        "low": 7.8487,
+        "high": 8.7739,
+        "bootstrap": 1000
+      },
+      "c0|python": null,
+      "c0|node": null,
+      "c0|cpp": null,
+      "c1|python": null,
+      "c1|node": null,
+      "c1|cpp": null,
+      "c2|python": null,
+      "c2|node": null,
+      "c2|cpp": null,
+      "c4|python": null,
+      "c4|node": null,
+      "c4|cpp": null,
+      "c3|python": null,
+      "c3|node": null,
+      "c3|cpp": null,
+      "d1|python": null,
+      "d1|node": null,
+      "d1|cpp": null,
+      "d2|python": null,
+      "d2|node": null,
+      "d2|cpp": null,
+      "d3|python": null,
+      "d3|node": null,
+      "d3|cpp": null
+    },
+    "versions": {
+      "python": "Python 3.12.1",
+      "node": "v24.21.0",
+      "clang": "clang version 22.1.0-rc3 (https://github.com/llvm/llvm-project 8530a2cf135c6091438b92b3778d1f23bf77d905)",
+      "refs_commit": "23a67e76d396e0e28e877dbe3cff766f61b1b523"
+    },
+    "tsv": "D:\\Projects\\Camel-wt\\docs\\benchmarks\\rq1\\matrix\\programs.tsv",
+    "append_note": "these rows are appended to startup-peers.csv with source=w-034505 and leave the earlier rows and their source values untouched"
+  },
+  "steps": {
+    "startup_reading": "STEP1_EXIT=0 SECONDS=444, 960 rows, 0 failed, 0 refused",
+    "cpp_three_part": "STEP2_EXIT=0 SECONDS=225, 24 rows, 0 unreadable",
+    "startup_peers": "STEP3_EXIT=0 SECONDS=8, 12 of 48 cells measured, 36 not measured (the manifest pairs no reference implementation with those rows)"
+  },
+  "run_log_tail": [
+    "--- step 3: the reference implementations ---",
+    "STEP3_EXIT=0 SECONDS=8",
+    "step3> startup-peers: 12/48 cell(s) measured, 36 not measured; rounds 10",
+    "WINDOW_END camel_procs=0 cpu_load_pct=25 power=��Դ���� GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (������)",
+    "WINDOW_END_ISO=2026-12-04T03:56:23.4019073+08:00",
+    "ALL_EXITS step1=0 step2=0 step3=0"
+  ]
+}
