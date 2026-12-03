@@ -195,17 +195,34 @@ WHO="${CAMEL_TOKEN_WHO:-$$}"
 # accounted by another. The lock lives beside the pool and its directory is what is atomic (`mkdir`):
 # a file with a PID in it is not, because two starts can both find it missing.
 #
-#   $CAMEL_HOST_HOME/tokens/serve.lock/{pid,version,started,cwd}
+#   $CAMEL_HOST_HOME/tokens/serve.lock/{pid,version,started,cwd,script}
+#
+# `script` is the path of the copy that took the lock, and it is what says *whose* serve the host runs:
+# a checkout's copy of this file and the installed one are the same bytes only until one of them is
+# edited, and a serve left running by a checkout is how every other lane came to lease against a version
+# it was not -- `[TOKEN] no token within the wait` while the pool showed free tokens, because the serve
+# they started exited at the lock and their lease had nobody to ask. So no lane starts a serve: the
+# serve belongs to the installed copy (`install` starts it), and a copy that is not that one refuses to
+# become it (`serve_require_installed` below). A lock written before this field existed has no `script`,
+# which is read as "unknown", never as "not installed".
 #
 # `CAMEL_HOST_HOME` is what makes the lock testable: a test points it at a temporary directory and
-# starts real serves there without touching the host's own lock or pool.
+# starts real serves there without touching the host's own lock or pool. That is also why the
+# installed-only rule below stands aside when it is set: a host home of its own is a pool of its own.
 HOST_HOME="${CAMEL_HOST_HOME:-${HOME:-/tmp}/.cache/camel-host}"
 SERVE_LOCK="$HOST_HOME/tokens/serve.lock"
 SERVE_LOCK_HELD=0
+# The path of this file, absolute, for the lock: `$0` is whatever the caller typed, and the lock is read
+# by other processes from other directories (and by a post-mortem, later).
+SELF_SCRIPT=$(cd "$(dirname "$0")" 2>/dev/null && printf '%s/%s' "$(pwd)" "$(basename "$0")")
+[ -n "$SELF_SCRIPT" ] || SELF_SCRIPT="$0"
 # The singleton is a property of a daemon, and this pool is also used by a per-run lease: a host that
 # runs several runs at once can turn the lock off with `CAMEL_TOKENS_SERVE_SINGLE=0` rather than
 # change this script.
 SERVE_SINGLE="${CAMEL_TOKENS_SERVE_SINGLE:-1}"
+# Who may be the host's serve: the installed copy only (D-1204-58). `CAMEL_TOKENS_SERVE_FROM_INSTALLED=0`
+# turns the rule off for a host that means to run a serve out of a checkout.
+SERVE_FROM_INSTALLED_ONLY="${CAMEL_TOKENS_SERVE_FROM_INSTALLED:-1}"
 
 die() { echo "host-tokens: $*" >&2; exit 2; }
 
@@ -222,7 +239,8 @@ tokens_version() {
 }
 
 # The lock's own fields, one per line on stdout, in the order the refusal prints them. Fails when the
-# directory is half-written (it exists, `pid` does not yet): that start is still in progress.
+# directory is half-written (it exists, `pid` does not yet): that start is still in progress. `script`
+# is the fifth line and may be empty (a lock written before it existed, or a test's hand-written one).
 serve_lock_fields() {
     local f
     for f in pid version started cwd; do
@@ -230,6 +248,8 @@ serve_lock_fields() {
         tr -d '\n' <"$SERVE_LOCK/$f"
         echo
     done
+    if [ -f "$SERVE_LOCK/script" ]; then tr -d '\n' <"$SERVE_LOCK/script"; fi
+    echo
 }
 
 serve_lock_pid() { cat "$SERVE_LOCK/pid" 2>/dev/null; }
@@ -290,9 +310,32 @@ serve_strays() {
 }
 
 serve_refuse() {
-    echo "host-tokens: a serve is already running: pid $1, version $2, started $3, cwd $4" >&2
+    local whose=''
+    [ -n "${5:-}" ] && whose=" script $5"
+    echo "host-tokens: a serve is already running: pid $1, version $2, started $3, cwd $4$whose" >&2
     echo "host-tokens: the lock is $SERVE_LOCK (stop that serve, or run \`host-tokens.sh install\` to replace it)" >&2
     exit 3
+}
+
+# A lane does not own the host's serve (D-1204-58): the serve is the installed copy's, started by
+# `install`, and a copy of this script that is not that one refuses to become the owner. The failure this
+# replaces was silent and expensive -- the first run of an evening started a serve out of whatever
+# checkout happened to run first, every other lane's serve then exited at the lock, and their leases
+# reported "no token within the wait" while the pool showed free tokens. Refusing here says which copy
+# was asked, which copy is installed, and what to do about it.
+#
+# A `CAMEL_HOST_HOME` of the script's own is a pool of its own (how the lock tests run), so the rule
+# stands aside for it: those serves never touch the host's lock or pool.
+serve_require_installed() {
+    [ "$SERVE_FROM_INSTALLED_ONLY" = 1 ] || return 0
+    [ -z "${CAMEL_HOST_HOME:-}" ] || return 0
+    local want
+    want=$(installed_path)
+    [ "$SELF_SCRIPT" = "$want" ] && return 0
+    echo "host-tokens: refusing to serve: the host's serve belongs to the installed copy ($want), and this is $SELF_SCRIPT" >&2
+    echo "host-tokens: 请在构建机执行 \`camel-run.sh install\`" >&2
+    echo "host-tokens: (a lane never starts a serve: a serve of another version is what makes every other lane's lease fail while the pool has free tokens)" >&2
+    exit 4
 }
 
 serve_lock_acquire() {
@@ -305,20 +348,22 @@ serve_lock_acquire() {
             printf '%s\n' "$(tokens_version "$0")" >"$SERVE_LOCK/version"
             printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$SERVE_LOCK/started"
             printf '%s\n' "$(pwd)" >"$SERVE_LOCK/cwd"
+            printf '%s\n' "$SELF_SCRIPT" >"$SERVE_LOCK/script"
             SERVE_LOCK_HELD=1
             return 0
         fi
         # Somebody holds it: still running is a refusal, and a PID the kernel no longer has is a
         # stale lock (a reboot, a killed serve) that this start takes over instead of being locked
         # out for ever.
-        local pid version started cwd
+        local pid version started cwd script
         if fields=$(serve_lock_fields); then
             pid=$(printf '%s\n' "$fields" | sed -n '1p')
             version=$(printf '%s\n' "$fields" | sed -n '2p')
             started=$(printf '%s\n' "$fields" | sed -n '3p')
             cwd=$(printf '%s\n' "$fields" | sed -n '4p')
+            script=$(printf '%s\n' "$fields" | sed -n '5p')
             if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-                serve_refuse "$pid" "${version:-unknown}" "${started:-unknown}" "${cwd:-unknown}"
+                serve_refuse "$pid" "${version:-unknown}" "${started:-unknown}" "${cwd:-unknown}" "${script:-}"
             fi
             echo "host-tokens: the serve lock names pid ${pid:-?} (version ${version:-?}), which is gone; taking the stale lock over" >&2
             rm -rf "$SERVE_LOCK" 2>/dev/null
@@ -1517,6 +1562,8 @@ LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
 SERVE_POLL_S="${CAMEL_TOKEN_POLL_S:-1}"
 serve() {
     local line verb rest rc
+    # The host's serve is the installed copy's: a checkout that finds no serve does not become one.
+    serve_require_installed
     # One serve per host: taken before anything is prepared, released on the way out by any path --
     # `quit`, the silence timeout, a signal, a crash that still runs the trap.
     serve_lock_acquire
@@ -1596,19 +1643,27 @@ serve() {
 
 # --- install: replace the installed copy and the serve running it ----------------------------------
 #
-# The host has one pool script and runs load the installed copy (`${CAMEL_RUN_HOME:-$HOME/camel-work}
-# /bin/host-tokens.sh`). Replacing that file while an old `serve` keeps running is how a run measured
-# with one version and was accounted by another, so `install` stops the old serve first, and only then
+# The host has one pool script and runs load the installed copy (`${CAMEL_RUN_HOME:-$HOME/camel-work/bin}
+# /host-tokens.sh`, the same rule `camel-run.sh` and `camel-remote.ps1` use). Replacing that file while an
+# old `serve` keeps running is how a run was measured with one version and accounted by another, so
+# `install` stops the old serve first, and only then
 # starts the new one.
 #
 # The old serve is found the way it was started: through the lock's PID, never by process name. A
 # serve that is running with no lock is not this script's to kill -- it reports the PID and refuses.
+# A serve whose lock names another copy of this script (a checkout's) is this script's to replace: it
+# says which one it was, and stops it by the PID the lock gave (D-1204-58 -- that is the serve every
+# other lane could not lease against while the pool had free tokens).
 installed_path() {
-    printf '%s\n' "${1:-${CAMEL_RUN_HOME:-${HOME:-/tmp}/camel-work}/bin/host-tokens.sh}"
+    printf '%s\n' "${1:-${CAMEL_RUN_HOME:-${HOME:-/tmp}/camel-work/bin}/host-tokens.sh}"
 }
 
 # Start a serve that stays up: its stdin is a pipe this function keeps open (a serve with no caller
 # and no lock is a daemon, and one that reads its stdin from /dev/null exits at once).
+#
+# This is the one caller allowed to start one: `install` has just decided which copy is the host's serve
+# (its `target`), so the installed-only rule -- which exists to keep a *lane* from becoming the owner --
+# stands aside here and nowhere else (D-1204-58).
 start_serve() {
     local script="$1" log="$2" fifo="$HOST_HOME/tokens/serve.stdin" pid holder
     mkdir -p "$(dirname "$fifo")" || return 1
@@ -1619,7 +1674,7 @@ start_serve() {
     # serve `install` reported was gone before the next prompt.
     local launcher=''
     command -v setsid >/dev/null 2>&1 && launcher='setsid'
-    ( exec $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
+    ( exec env CAMEL_TOKENS_SERVE_FROM_INSTALLED=0 $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
     pid=$!
     # Its stdio goes to /dev/null: a caller capturing this function's output waits for every writer of
     # the pipe, and a holder that inherits stdout never closes it.
@@ -1635,15 +1690,21 @@ install_tokens() {
     install_host_ok || exit 4
     local target="${1:-$(installed_path)}"
     mkdir -p "$(dirname "$target")" || die "the install directory of $target cannot be made"
-    local pid version started cwd new
+    local pid version started cwd owner new
     if [ -d "$SERVE_LOCK" ]; then
         if fields=$(serve_lock_fields); then
             pid=$(printf '%s\n' "$fields" | sed -n '1p')
             version=$(printf '%s\n' "$fields" | sed -n '2p')
             started=$(printf '%s\n' "$fields" | sed -n '3p')
             cwd=$(printf '%s\n' "$fields" | sed -n '4p')
+            owner=$(printf '%s\n' "$fields" | sed -n '5p')
             if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-                echo "host-tokens: stopping the serve running version ${version:-unknown} (pid $pid, started ${started:-unknown}, cwd ${cwd:-unknown})" >&2
+                echo "host-tokens: stopping the serve running version ${version:-unknown} (pid $pid, started ${started:-unknown}, cwd ${cwd:-unknown}, script ${owner:-unknown})" >&2
+                # Whose serve it is, said before it is stopped: a serve a checkout started is exactly the
+                # one this install exists to replace (D-1204-58), and the lock's PID is how it is found.
+                if [ -n "$owner" ] && [ "$owner" != "$target" ]; then
+                    echo "host-tokens:   it was started by $owner, not by the installed copy $target; stopping it by its lock PID" >&2
+                fi
                 kill "$pid" 2>/dev/null
                 local waited=0
                 while [ "$waited" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
@@ -1668,7 +1729,7 @@ install_tokens() {
         if [ -n "$stray" ]; then
             echo "host-tokens: refusing to install: a serve is running with no lock in $SERVE_LOCK" >&2
             printf '%s\n' "$stray" | while IFS="$(printf '\t')" read -r one cmd; do
-                echo "host-tokens:   pid $one version $(tokens_version "$target") cwd $(pwd) command $cmd" >&2
+                echo "host-tokens:   pid $one cwd $(pwd) command $cmd" >&2
             done
             echo "host-tokens: stop it yourself, or start it once with this script so the lock describes it" >&2
             exit 3
@@ -1847,6 +1908,12 @@ self_test() {
 
     local root bad=0 out
     root=$(mktemp -d)
+    # A host home of its own, so this test is a pool of its own: the serve readings below start real
+    # serves, and one of them would otherwise be the host's serve (D-1204-58: only the installed copy
+    # may be that, and this is a checkout's copy).
+    export CAMEL_HOST_HOME="$root/host-home"
+    HOST_HOME="$root/host-home"
+    SERVE_LOCK="$HOST_HOME/tokens/serve.lock"
     # The size is resolved once, at start, so the test sets the variable it was resolved into rather
     # than hoping an environment prefix on a function call changes it.
     export CAMEL_TOKEN_DIR="$root/pool"

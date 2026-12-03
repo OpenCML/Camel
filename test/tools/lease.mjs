@@ -117,8 +117,14 @@ export class Slots {
 /**
  * The runner's end of `host-tokens.sh serve`: one process for the whole run, asked one question at a
  * time over its standard input and answering on its standard output (the protocol is in that script's
- * header). Nothing here takes a lock; the script owns that, and a runner that dies ends the pipe, which
- * ends the script and returns the tokens.
+ * header). A runner that dies ends the pipe, which ends the script and returns the tokens.
+ *
+ * Two things this process is not: it is not the host's serve, and it is not the pool's lock holder. The
+ * one-serve lock belongs to the daemon `install` starts; a per-run lease asks for its own tokens and
+ * holds them on its own descriptors, so it runs with the singleton turned off
+ * (`CAMEL_TOKENS_SERVE_SINGLE=0`). Without that the second run of an evening to lease exited at the lock,
+ * and its lease reported `no token within the wait` after `tokenWaitSeconds=0.0` -- it never asked --
+ * while the pool showed free tokens (D-1204-58).
  */
 export class Helper {
     constructor(script, env = process.env) {
@@ -129,7 +135,7 @@ export class Helper {
         this.ready = null
         this.child = spawn('bash', [script, 'serve'], {
             stdio: ['pipe', 'pipe', 'inherit'],
-            env: { ...env, CAMEL_TOKEN_QUIET: '1' },
+            env: { ...env, CAMEL_TOKEN_QUIET: '1', CAMEL_TOKENS_SERVE_SINGLE: '0' },
         })
         this.child.stdin.on('error', () => {})
         this.child.stdout.setEncoding('utf8')

@@ -1,0 +1,24 @@
+// The control for `effect_place_after_inline.cml`: the same shape, with a plain function value
+// passed to the `sync` function instead of `with_grad`'s.
+//
+// It reaches the same splice and failed the same way, which is what says the defect belongs to the
+// splice and not to the gradient: a call through a function value lowered into a direct call, an
+// effect written after it in the same arm, and the arm's exit GATE the only thing the effect waited
+// on. Both programs are pinned green by the case before them in the plan.
+func my_step(x: f32[2]) => (f32, f32[2]) {
+    return (x[0] * x[1], x)
+}
+
+func steps_(step: (x: f32[2]) => (f32, f32[2]), x: f32[2], i: int, total: int) => () sync {
+    return if i >= total then () else {
+        let pair = step(x)
+        println(`step ${i} ${pair.0}`)
+        return steps_(step, x, i + 1, total)
+    }
+}
+
+func main() => string! sync {
+    let x = [0.25, -0.75] as f32[2]
+    steps_(my_step, x, 0, 3)
+    return 'ok'
+}

@@ -1,9 +1,9 @@
-program,class,size,cpython_ms,node_ms,clang_ms,camel_nvm_ms,cpython_x,node_x,clang_x,reps
-a1,A,n=33,273.4827,19.1996,5.1185,4770.3084,17.443,248.459,931.974,5
-a2,A,max_depth=11,14.9405,,6.5834,5.2216,0.349,,0.793,5
-a3,A,n=10,19.7734,1.7917,1.2836,511.6685,25.877,285.577,398.62,5
-a4,A,n=7,8.1918,0.1702,0.1926,205.0551,25.032,1204.789,1064.668,5
-b1,B,size=400,371.9864,15.4269,15.7445,3568.1657,9.592,231.295,226.629,5
-b2,B,steps=1800,5.6044,,0.06,,,,,5
-b3,B,n=160,93.7511,1.2167,0.7511,21.5586,0.23,17.719,28.703,5
-b4,B,size=2500 rounds=5,1.0283,0.0719,0.0098,66.0502,64.232,918.64,6739.816,5
+program,class,size,cpython_ms,node_ms,clang_ms,camel_nvm_ms,reps,camel_nvm_status,ratios_status
+a1,A,n=33,273.4827,19.1996,5.1185,4770.3084,5,,"withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+a2,A,max_depth=11,14.9405,,6.5834,5.2216,5,"not comparable: the Camel column of this row is the under-measured nvm cell (5.2 ms); the matrix cell is 375.8 ms with status under-measured-do-not-use","withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+a3,A,n=10,19.7734,1.7917,1.2836,511.6685,5,,"withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+a4,A,n=7,8.1918,0.1702,0.1926,205.0551,5,,"withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+b1,B,size=400,371.9864,15.4269,15.7445,3568.1657,5,,"withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+b2,B,steps=1800,5.6044,,0.06,,5,,"withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+b3,B,n=160,93.7511,1.2167,0.7511,21.5586,5,"not comparable: the Camel number recorded here is one matvec, not a whole run of the row; the matrix cell is the whole row","withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"
+b4,B,size=2500 rounds=5,1.0283,0.0719,0.0098,66.0502,5,,"withdrawn: the ratio columns are not in this file; a ratio has to be computed from the matrix cells and the peer column at read time, not carried here"

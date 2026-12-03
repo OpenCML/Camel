@@ -84,15 +84,21 @@ digest_of() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
 self_sha() { sha_of; }
 
-# The taker of the same version as this script. A checkout keeps it at `internal/tools/host-tokens.sh`,
-# one directory above this file; an install keeps it beside the installed copy, because `install`
-# copies the two together and records both. Which layout this is follows from the same question
-# `version_check` asks: git can name a checkout's version and cannot name an install's.
+# The taker of the same version as this script. An install keeps it beside the installed copy, because
+# `install` copies the two together and records both. A checkout has one too, one directory above this
+# file -- and does not use it: the pool's taker is the *installed* copy, on a checkout exactly as on an
+# install (D-1204-58). A serve started out of a checkout is the host's serve for every lane, including
+# the lanes running a different version of this script, and those are the ones whose leases then fail
+# with "no token within the wait" while the pool has free tokens. So `taker_path` answers the installed
+# copy from a checkout too, and a host with no install is told to install one instead of borrowing a
+# checkout's copy.
+installed_taker() { printf '%s/host-tokens.sh\n' "$INSTALL_DIR"; }
+
 taker_path() {
     local dir
     dir=$(dirname "$SELF")
     if [ -n "$(sha_of)" ]; then
-        printf '%s/../host-tokens.sh' "$dir"
+        installed_taker
     else
         printf '%s/host-tokens.sh' "$dir"
     fi
@@ -230,6 +236,12 @@ cmd_plan() {
         echo 'tokensPeak: 0'
         exec "$@"
     fi
+    # The plan's cases take their tokens through the installed taker, which the runner starts; a host
+    # with no install has nothing to start, and saying that here is the difference between "install it"
+    # and a run whose every case is silently `notoken` (D-1204-58).
+    local taker
+    taker=$(taker_path)
+    [ -x "$taker" ] || die "token pool present but the installed taker $taker is missing: refusing to run plans outside the pool. 请在构建机执行 \`camel-run.sh install\`"
     echo "tokensWanted: $want"
     pool_report
     load_line
@@ -256,7 +268,7 @@ cmd_build() {
     # this process exits whatever the build does.
     local taker
     taker=$(taker_path)
-    [ -x "$taker" ] || die "token pool present but $taker is missing: refusing to build outside the pool"
+    [ -x "$taker" ] || die "token pool present but the installed taker $taker is missing: refusing to build outside the pool. 请在构建机执行 \`camel-run.sh install\`"
     # `tokensWanted`, not `tokensPeak`: the peak is what the pool recorded while this build was
     # running, and a line printed before the tokens are taken is a claim about the future.
     echo "tokensWanted: $want"
