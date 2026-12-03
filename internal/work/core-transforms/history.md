@@ -60,3 +60,11 @@
 
 - 2026-12-03 07:05（协调者） **`lane/core-transforms-refusals` 处置完（`D-1202-444`，作者确认取代）**：四笔（`d9cc99a5e6`/`860de3447c`/`b6a1380511`/`318564899c` 那批）已在 `dm/core-transforms-2` 线上、在尖上；其余"语料导入扫描"与"钉值"也被这条线取代。标签 `archive/core-transforms-refusals-dce6059365`（本就存在、指向 `dce6059365`）留着；工作树 `rules-transpose` 干净（`porcelain` 空、HEAD `dce6059365`「transforms: a product with batch axes transposes at each batch index」）、无进程占用 ⇒ `worktree remove` + `branch -D`（was `dce6059365`），复查枝已无、标签在。**教训记一条**：这条枝交回后等了 12.7 小时才判（上限 12），下次"交回即排队、排队即读"。
 - 2026-12-03 07:05 **`run-flagged` 四次的判词（`D-1202-444` ③）**：**"验证运行，非读数"**——`backend-speed / lane/tools-gate-layers` 那四次 45 分钟截断（未跑 7378/234/238/239 项）是**验 `--budget-minutes 1` 能不能拦的自检运行**（3m31s、1m32s，05:32/05:34 两次同类），本来就不是 `tools-gate-layers` 的读数；它的读数是另一次 `--changed` 8 份、0 新红。判词**不写"作废"**。
+
+## 07:40 loop cuts ① 在基上已成立（`lane-arrangeable`，`task-693`）
+
+- 基 `dm/core-transforms-2 @ a94484009a`（`fingerprint e3688b07d0cd`），未改任何文件：`discrete_loop_state.cml` 在 **nvm/fvm/jit/prl 全给 `2.0`**；`refuse_loop_no_channel.cml` 仍按 `has no gradient channel` 具名拒绝（nvm 与 macro 两条都判）。
+- 原因是基枝 `5a49d47438`（"one function says how a value is carried (pair, members, plain)…"）与 `f6fe3a0a3b`（"…the exit of a loop or construction of such a tuple reads the members apart…"）已做「有切线空间给 pair、没有给值本身」，`jvp.cpp:2550-2562` 注释即口径原文。
+- **剩余工作 = 机制证据**：Release 下 `CAMEL_LOG_*` 被编掉（NDEBUG），读不到 `REINTERP split … skip=loop`；需 Debug 构建（本地约 7 分钟）判这两个 loop 是**被切口接住**还是**回退磁带**。交接住 ⇒ ① 完成；回退 ⇒ 报协调者（判"库拒数降"没有证据）。
+- **卡面路径已更正**：`src/stdlib/std/split` 不存在；真身 `src/stdlib/transforms/split_loop_cut.cpp`（`readLoopStates`/`readLoopCut`/`cutLoopGraph`）、对切在 `jvp.cpp`、共用判定在 `split_internal.h`。
+- 旁证两条（不改代码）：把两个状态合写成 tuple 状态那条探针类型写错（`append` 要 `T value = T[]` 的元素类型）；「离散状态被切线链读到」(`a * float(len(ns)+1)`) 当前给 `2.0`（当常量、不拒），与 `refuse_loop_no_channel`（int 状态乘进答案）口径不同——已报协调者判是否属缺陷。
