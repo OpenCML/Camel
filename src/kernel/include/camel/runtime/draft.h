@@ -1141,6 +1141,14 @@ class GraphDraft : public camel::graph::Graph {
     /// the number of nodes whose order edges it rewrote.
     size_t rehomeOrderEdges();
     bool chainReachesBlockValue(gc_node_ref_t id) const;
+    /// Whether `from` runs after `target`: `target` is reached from `from` along the inputs of
+    /// the edge kinds named. The answer is exact -- every node is visited once, so the cost is
+    /// the number of edges and the walk always ends -- and it is never a guess: a caller that
+    /// writes an edge only where this answers no can rely on a no, and one that writes it only
+    /// where it answers yes can rely on a yes. `All` is every kind the cycle check follows;
+    /// `DataAndSync` leaves the order edges out, for a caller whose question is about the chain.
+    enum class WaitEdges { All, DataAndSync };
+    bool waitsOn(gc_node_ref_t from, gc_node_ref_t target, WaitEdges edges = WaitEdges::All) const;
     /// Removes chain GATEs left with no value user, no sync successor, and no block result.
     size_t eraseOrphanedChainGates();
     void setNodeDataType(gc_node_ref_t id, camel::core::type::Type *type);

@@ -475,35 +475,9 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
         return none;
     }
     // Does `from` wait on `target`, directly or through any edge kind? A join is written only where
-    // the answer is no; an exhausted walk answers yes, because not proving it free does not make
-    // the join safe.
+    // the answer is no; the answer is exact (`GraphDraft::waitsOn`).
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
-        std::vector<gc_node_ref_t> work{from};
-        std::unordered_set<gc_node_ref_t> seen;
-        size_t budget = size_t{1} << 14;
-        while (!work.empty()) {
-            const gc_node_ref_t node = work.back();
-            work.pop_back();
-            if (node == target) {
-                return true;
-            }
-            if (!seen.insert(node).second) {
-                continue;
-            }
-            for (const auto &group :
-                 {draft.normInputsOf(node),
-                  draft.withInputsOf(node),
-                  draft.syncInputsOf(node)}) {
-                for (gc_node_ref_t input : group) {
-                    if (budget == 0) {
-                        return true;
-                    }
-                    --budget;
-                    work.push_back(input);
-                }
-            }
-        }
-        return false;
+        return draft.waitsOn(from, target, camel::runtime::GraphDraft::WaitEdges::DataAndSync);
     };
     bool joined = true;
     for (size_t i = 1; i < heads.size(); ++i) {

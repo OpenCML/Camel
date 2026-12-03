@@ -1779,26 +1779,7 @@ bool devirtualizeClosureCallInDraft(
 /// `with`, control, sync and order alike: docs/technical/17_graph_rewrite_api_contracts.md, 4.2
 /// rule 1). Names the statement a call is written after among the arguments it reads.
 bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t target) {
-    std::vector<gc_node_ref_t> work{from};
-    std::unordered_set<gc_node_ref_t> seen;
-    while (!work.empty()) {
-        const gc_node_ref_t id = work.back();
-        work.pop_back();
-        if (id == target) {
-            return true;
-        }
-        if (!seen.insert(id).second) {
-            continue;
-        }
-        for (const auto &group :
-             {draft.normInputsOf(id),
-              draft.withInputsOf(id),
-              draft.syncInputsOf(id),
-              draft.orderInputsOf(id)}) {
-            work.insert(work.end(), group.begin(), group.end());
-        }
-    }
-    return false;
+    return draft.waitsOn(from, target);
 }
 
 /// A region owner has no computation of its own to order. An incoming wait is written on the owner;
@@ -2054,8 +2035,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     };
     // Does `from` wait on `target`, directly or through any edge kind? The place is moved only
     // where the answer is no: a statement's place may not be one that waits on the statement itself
-    // (the graph would lie on a cycle of inputs). An exhausted walk answers yes, because not
-    // proving it free does not make it safe to move.
+    // (the graph would lie on a cycle of inputs). The answer is exact (`GraphDraft::waitsOn`).
     //
     // Every kind of input is walked, the order ones included. An order edge is as real an ordering
     // as a sync one (docs/design/effects/edges.cn.md 1), and the check the frozen graph gets walks
@@ -2069,33 +2049,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     // that the statement has no place in that chain, and refusing the move leaves a graph the pass
     // runs.
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
-        std::vector<gc_node_ref_t> work{from};
-        std::unordered_set<gc_node_ref_t> seen;
-        size_t budget = size_t{1} << 24;
-        while (!work.empty()) {
-            const gc_node_ref_t node = work.back();
-            work.pop_back();
-            if (node == target) {
-                return true;
-            }
-            if (!seen.insert(node).second) {
-                continue;
-            }
-            for (const auto &group :
-                 {draft.normInputsOf(node),
-                  draft.withInputsOf(node),
-                  draft.orderInputsOf(node),
-                  draft.syncInputsOf(node)}) {
-                for (gc_node_ref_t input : group) {
-                    if (budget == 0) {
-                        return true;
-                    }
-                    --budget;
-                    work.push_back(input);
-                }
-            }
-        }
-        return false;
+        return draft.waitsOn(from, target);
     };
     for (gc_node_ref_t gate = 0; gate < draft.nodeSlotCount(); ++gate) {
         const DraftNodeHeader *header = draft.header(gate);

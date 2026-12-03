@@ -1409,6 +1409,30 @@ bool reachesBlockValue(const GraphDraft &draft, gc_node_ref_t id) {
 
 } // namespace
 
+bool GraphDraft::waitsOn(gc_node_ref_t from, gc_node_ref_t target, WaitEdges edges) const {
+    std::vector<gc_node_ref_t> work{from};
+    std::unordered_set<gc_node_ref_t> seen;
+    while (!work.empty()) {
+        const gc_node_ref_t current = work.back();
+        work.pop_back();
+        if (current == target) {
+            return true;
+        }
+        if (!seen.insert(current).second) {
+            continue;
+        }
+        for (const auto &group :
+             {normInputsOf(current), withInputsOf(current), syncInputsOf(current)}) {
+            work.insert(work.end(), group.begin(), group.end());
+        }
+        if (edges == WaitEdges::All) {
+            const auto order = orderInputsOf(current);
+            work.insert(work.end(), order.begin(), order.end());
+        }
+    }
+    return false;
+}
+
 bool GraphDraft::chainReachesBlockValue(gc_node_ref_t id) const {
     return reachesBlockValue(*this, id);
 }
@@ -2305,30 +2329,7 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
             // not when `pred` already reads that gate: a gate cannot wait on a node that waits on
             // it, so the wait goes through a gate of its own on the one already there.
             const auto readsGate = [&](gc_node_ref_t from, gc_node_ref_t target) {
-                std::vector<gc_node_ref_t> work{from};
-                std::unordered_set<gc_node_ref_t> seen;
-                size_t budget = size_t{1} << 14;
-                while (!work.empty()) {
-                    const gc_node_ref_t current = work.back();
-                    work.pop_back();
-                    if (current == target || budget == 0) {
-                        return true;
-                    }
-                    if (!seen.insert(current).second) {
-                        continue;
-                    }
-                    for (const auto &group :
-                         {normInputsOf(current),
-                          withInputsOf(current),
-                          syncInputsOf(current),
-                          orderInputsOf(current)}) {
-                        for (gc_node_ref_t in : group) {
-                            --budget;
-                            work.push_back(in);
-                        }
-                    }
-                }
-                return false;
+                return waitsOn(from, target);
             };
             if (inputHeader->kind == GCNodeKind::Gate && normUsersOf(input).size() +
                                                                  withUsersOf(input).size() == 1 &&
