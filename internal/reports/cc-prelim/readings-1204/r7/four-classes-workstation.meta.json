@@ -2,7 +2,7 @@
   "reading": "RQ1-R7, four classes taken in one run -- workstation set",
   "document": "internal/reports/cc-prelim/readings-1204/r7/four-classes-workstation.csv",
   "revision": "3c95c41494",
-  "revision_note": "the tip contains 80e4eeb93e (this lane's two timers) and d9f438f210 (b4)",
+  "revision_note": "the tip contains 80e4eeb93e (this lane's two timers) and af74abda3b. It does NOT contain b4 (a2611d8d5c, merged as d9f438f210): git merge-base --is-ancestor a2611d8d5c 3c95c41494 is false. b4 landed at 04:34 that night and is being reverted (-m 1) for a semantic regression; it is unrelated to these readings.",
   "machine": {
     "name": "workstation",
     "cpu": "i7-14700K, 20 cores / 28 logical",
@@ -108,9 +108,22 @@
     "old_tip": "8ea5191831 and 169b04d46d: programs_max=183, versions_max=1204, live_max=1331, collections=2, graph_sweep_ms about 15.6",
     "current_tip": "3c95c41494: programs_max=41, versions_max=146, live_max=860, collections=1, graph_sweep_ms 0.119 (workstation) / 0.184 (host)",
     "note": "183 belongs to the old tips only. On this tip both machines read 41, identically in every round; quoting 183 for this tip would mix two tips.",
-    "conclusion": "collections 2 -> 1: b4 (d9f438f210) removes the extra graph-space collection of the round, which explains more of 852.299 -> 262.659 than the sweep getting faster"
+    "conclusion": "collections 2 -> 1 and versions_max 1204 -> 146 come from the tip content between 169b04d46d and 3c95c41494 (126 commits), NOT from b4 (a2611d8d5c is not an ancestor of 3c95c41494 and b4 is being reverted) and NOT from af74abda3b (which is already in both old tips, so it cannot explain the change). Candidates in that range that touch graph references and version survival: 2b49acec4f (A graph refers to what its live nodes name, and a profile build counts who holds the live versions: draft_session.cpp 113 lines, program.cpp +60, macro/rewrite.cpp 12) and c2618ddb66 (macro: the rewrite leaves the graphs the replaced call named, merged as 191f122537). Candidates only: pinning one would need a build and a measurement per commit, and this task is explicitly no-remeasurement."
   },
-  "contamination_check": {
+  "r7_union": {
+    "spec": "D-1204-90(4): the in-programme passes are pass[std::macro] only (loss -> opt::cse -> with_grad runs inside it). Numerator = interval union of the commit phases, the first_execution phases and pass[std::macro] (a commit inside the macro segment is not counted twice) plus the spaces line's graph_sweep_ms, which is a whole-run total with no phase and is therefore added outside the union and listed on its own. Denominator = the same round's total_ns. The percentage is computed per round and the median of the seven is reported.",
+    "median_pct": 6.386,
+    "pct_lo": 6.257,
+    "pct_hi": 6.559,
+    "median_numerator_ms": 16.729,
+    "median_total_ms": 262.659,
+    "commits_in_macro_per_round": "2/2/2/2/2/2/2",
+    "commits_in_opt_per_round": "12/12/12/12/12/12/12",
+    "commits_elsewhere_per_round": "0/0/0/0/0/0/0",
+    "first_execution_in_fvm_per_round": "2/2/2/2/2/2/2",
+    "document": "internal/reports/cc-prelim/readings-1204/r7/r7-union-workstation.csv",
+    "retired_old_figure": "43.07 percent summed all five pass[...] phases (profile gc_stats, macro, defunctionalize, opt, fvm) and is withdrawn. opt stays listed on its own as the compile pipeline's optimisation and does not enter R7."
+  },  "contamination_check": {
     "claim": "the R7 rig never compares stderr, so the profile build's [camel] live-version-holders line cannot turn a reading red and cannot move a phase",
     "per_run_hits": "exactly 1 line per run: 7 of 7 workstation, 7 of 7 host",
     "command": "Select-String -LiteralPath 'D:\\Temp\\cc-eval\\r7\\ws-w<1..7>.log' -SimpleMatch 'live-version-holders'  # grep -c equivalent",
