@@ -235,6 +235,23 @@ void destroyForkHandles(std::vector<void *> &handles) {
     }
 }
 
+/// How deep the split of a recursion may go, in call levels: two levels below the depth at which
+/// the tree has a leaf per worker, so that the leaves are tasks of a few levels' worth and not a
+/// call each. One worker never gets here (the caller takes no call at all), two split the top level
+/// only, twenty split six levels -- about two leaves per worker, the same reading the scope split of
+/// the scheduler uses. Deeper than this a call is run by its caller, in order: a task below it
+/// would cost a region and a submission the activation it wraps cannot pay back.
+size_t forkDepthCeiling(size_t workers) {
+    if (workers <= 2) {
+        return 1;
+    }
+    size_t levels = 0;
+    for (size_t lanes = workers; lanes > 1; lanes >>= 1) {
+        ++levels;
+    }
+    return levels + 2;
+}
+
 void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
     if constexpr (camel::profile::kProfile) {
         noteForkCall(call);
@@ -262,10 +279,12 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         }
         return nullptr;
     }
-    // Only near the top of the split: a fork costs a task and a region, so it is taken while the
-    // tree is still coarse (about two leaves per worker) and not below it. What stays here is run
-    // by the caller as bytecode, which is the lazy half of the split.
-    if (call.openCalls > 2 * static_cast<uint64_t>(workers)) {
+    // Only near the top of the split: a fork costs a task and a region, so it is taken while the tree
+    // is still coarse -- above `forkDepthCeiling(workers)` levels the activation below a call is no
+    // longer worth a task of its own, and the recursion below that level runs in order on the caller
+    // that keeps it. What stays here is run by the caller as bytecode, which is the lazy half of the
+    // split.
+    if (call.openCalls > forkDepthCeiling(workers)) {
         forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
         return nullptr;
     }
