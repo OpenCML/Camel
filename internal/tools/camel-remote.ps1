@@ -4472,6 +4472,9 @@ if [ '$NoBuild' != 'True' ]; then
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
     build_started_s=`$(date +%s)
+    # The build's clock, in nanoseconds, so the total this run reports carries the build's own span
+    # and not the wrapper's. Set here, before the build starts: the total is read after it ends.
+    build_started_ns=`$(date +%s%N)
     # A build is ended when it stops working, and for no other reason: on a host other work has filled,
     # every unit rebuilt at a width of one or two is slow, not hung, so a bound on the total ends a build
     # that is still working. Working is two facts, and either one keeps the build alive: the generator
