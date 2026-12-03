@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // The rules that judge pure test-running time: `test-time-over` (a merge reading past 15 minutes of
-// test phase, a promotion past 30) and `run-flagged` (a run the 45-minute cap ended, an approved
+// test phase, a promotion past 30) and `run-flagged` (a run the 30-minute cap ended, an approved
 // full-tier or stress run). The build and the queue are context in the text and never count.
 
 import path from 'node:path'
