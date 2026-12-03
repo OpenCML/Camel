@@ -164,3 +164,15 @@ D:\Temp\cc-eval\r7\ws-w<1..7>.json / .log     工作站 7 轮（外加 ws-rounds
 
 - 宿主：`internal/tools/camel-remote.ps1 -Build profile …`，`BUILD_EXIT=0`，`RelWithDebInfo`，`footprint 0effd1ab1ca4_…g3c95c41494`，`load1` 逐轮 **28.88**（不是安静机，仅供同机对照）。
 - 工作站：`node ./scripts/profile.js`（`npm install` 不需要：构建脚本只 import node 内置模块），`BUILD_EXIT` 等价为 0，`RelWithDebInfo`，`footprint 0cbaabe70c56_promotion/130_552_g3c95c41494`；测量时绑核 `0x0FFF5555`、`PriorityClass=High`、电源高性能（原本即是）、每轮起跑前 `camel.exe` 进程数 **0**；逐轮的 `PercentProcessorTime` 与 `ProcessorQueueLength` 记在 CSV 的 `cpu_pct` / `queue_length` 列，**不能当 `load1` 用**（瞬时采样；第 2 轮读到 77 % 却是七轮里最快的一轮）。
+
+## 引用须知（口径）
+
+这一节的句子照抄自定版页收窄前的那一版：定版记录页现在只记定版本身，这些口径说明挪到读数自己的页与 meta 里，定版页不再转抄。引本页的数之前先读这几条。
+
+- 「两套各自标机、不混算」（来自定版页收窄前 §2.1）
+- 「`std::opt` **30.69 %** 单列（7 轮中位 80.613 ms）：它是“编译流水线里的优化”，**不进 R7 分子**」（来自定版页收窄前 §2.1）
+- 「旧尖 `183 / 1204 / 1331` 那组计数器」＋「是旧尖 `8ea5191831`（改前）/ `169b04d46d`（改后）的数；现尖两台都是 `programs_max 41 / versions_max 146 / live_max 860`」（来自定版页收窄前 §4，同一行的两栏：不得引 / 为什么）
+- 「`43.07 % / 41.78 %`」＋「旧口径：把 `std::opt`、`std::fvm`、`std::profile`、`defunctionalize` 都当“程序内的遍”直接相加，与 `D-1204-90`(4) 不符，已废」（来自定版页收窄前 §4，同一行的两栏：不得引 / 为什么）
+- 「R7 是**相位分解**读数，按页内自述用 profile 构建」＋「R7 的 profile 是为了**相位分解与版本计数**，不是为了时间，它的时间**不与 Release 读数相除、不并列同一张表**」（来自定版页收窄前 §5.1）
+
+（以上各条都是定版页收窄前的原文片段，照搬未改写；不改写、不新增判断。）

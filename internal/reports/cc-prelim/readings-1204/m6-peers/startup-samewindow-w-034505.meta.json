@@ -2,6 +2,21 @@
   "task": "RQ1-M6 start-up row, read whole in one window: Camel four back ends, the std::cpp three parts, and the reference implementations",
   "definition": "startup = whole-process wall clock - the interval the program spends inside its own main body (the runtime scheduling row for the Camel side, the instrumented body for the reference columns); the std::cpp row is a sum of three parts and is not comparable with a Camel row",
   "comparability": {
+    "citation_notes": [
+      {
+        "quotes": ["它与上面四行不是一个量，不得并成一列。"],
+        "gloss": "“它” 指带 `std::opt` 的那一列（`status=ok-opt-row`）；“上面四行” 指 nvm/fvm/jit/prl 的启动行。",
+        "source": "来自定版页收窄前 §2.2"
+      },
+      {
+        "quotes": ["**旧四行 26.05 / 25.90 / 26.10 / 31.90 标 `superseded`，不得引用**"],
+        "source": "来自定版页收窄前 §2.2"
+      },
+      {
+        "quotes": ["启动行的 `check_args` 数与矩阵列 `bench_args` 数并排", "两个规模，不得并成一列"],
+        "source": "来自定版页收窄前 §4，同一行的两栏：不得引 / 为什么"
+      }
+    ],
     "inside": "every column here was read by a driver process that spawns the measured program and clocks the child from outside, so each row carries the driver's own spawn cost; that cost is the same for every column of this window, which is what makes the Camel columns and the reference columns comparable with each other",
     "outside": "these numbers must not be put beside a reading taken by another measuring process, and a reading taken on the build host has a different spawn cost and a different toolchain placement; the published row was read that way, so only this window's columns share one ruler",
     "sizes": "the Camel rows ran the tsv check_args; the matrix column runs bench_args and is not the same workload"

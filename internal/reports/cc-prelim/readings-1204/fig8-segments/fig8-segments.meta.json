@@ -1,4 +1,21 @@
 {
+  "citation_notes": [
+    {
+      "quotes": ["**结论只落在 `train` 段**：C1 比 C0 少 **10.855 ms（10.4%）**、Rjit 少 **12.000 ms（11.5%）**；`read`/`scalar`/`inference` 三段差 2–16 µs，是抖动"],
+      "source": "来自定版页收窄前 §2.6",
+      "note": "the page's opening rule -- compare span to span, not whole-process wall clock -- is this caveat in the page's own words"
+    },
+    {
+      "quotes": ["**只写量级**：至少是慢直调的 28 倍、另一端约 330 倍"],
+      "source": "来自定版页收窄前 §2.6",
+      "note": "the ONNX column swings by eight times, so it is quoted as a magnitude and not as a multiple"
+    },
+    {
+      "quotes": ["`onnx::run` 是**算子**不是 pass（`src/stdlib/onnx/module.cpp:704`；模块唯一注册的 pass 是 `onnx::export_model`，`passes/export.cpp:56`），所以它是 `eval` 段变体、不是一条流水线"],
+      "source": "来自定版页收窄前 §2.6",
+      "note": "why C3' is an eval-stage variant and not a pipeline of its own"
+    }
+  ],
   "reading": "figure 8, per-segment spans",
   "question": "Where in the training program does each pipeline differ: read, scalar, train, inference, or nowhere?",
   "criterion_not": "跨流水线比较只比分段跨度、不比整进程墙钟——整进程墙钟含编译/加载/首次分配，分段跨度是 `time::timed` 圈住的段。",
