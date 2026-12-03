@@ -123,6 +123,11 @@ bool mayFold(const GCGraph &graph) {
         const gc_node_ref_t ref = it.ref();
         const auto norm         = graph.normInputsOf(ref);
         const auto with         = graph.withInputsOf(ref);
+        // The fold stage also erases the chain gates nothing reads or follows
+        // (`eraseOrphanedChainGates`), so a graph holding one is a graph it writes.
+        if (isOrphanedChainGate(graph, ref)) {
+            return true;
+        }
         if (const GCNode *face = graph.node(ref);
             face != nullptr && face->kind == GCNodeKind::Oper) {
             if (!expressions

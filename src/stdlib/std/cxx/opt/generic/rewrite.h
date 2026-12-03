@@ -366,6 +366,13 @@ bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_nod
 /// Removes chain GATEs left with no value user, no sync successor, and no block result.
 size_t eraseOrphanedChainGates(camel::runtime::GraphTransaction &transaction);
 
+/// Whether `eraseOrphanedChainGates` would take GATE `ref` out of the frozen graph `graph`: it waits
+/// for statements, nothing is written after it, and neither it nor anything that reads it is the
+/// value of a block. The same question `GraphDraft::eraseOrphanedChainGates` asks of a draft
+/// (`reachesBlockValue`), asked of the graph a screen reads, so that a screen which must admit what
+/// the pass writes (`check_screens`) asks the pass's own question.
+bool isOrphanedChainGate(const camel::runtime::GCGraph &graph, gc_node_ref_t ref);
+
 /**
  * The graphs the passes of one run found nothing to rewrite in. What a pass of this file does to
  * a graph depends on that graph alone (its nodes, constants and types; not the graphs it calls),
