@@ -36,7 +36,11 @@
   },
   "camel": {
     "path": "D:\\Temp\\rq12-release-9e62d629\\bin\\camel.exe",
-    "version": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)"
+    "version": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)",
+    "install_revision": "9e62d629ed",
+    "camel_exe_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
+    "version_string": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)",
+    "note": "install_revision and camel_exe_sha256 added on 2026-12-04 from the install this reading names in camel.path; the numbers are unchanged."
   },
   "tree": "D:\\Projects\\Camel-wt\\vmap-arms",
   "timing": "none: this script reads files and compiles programs, it never runs a program under a timer",
