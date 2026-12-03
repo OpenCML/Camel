@@ -1222,31 +1222,59 @@ function main() {
     }).filter((one) => one.sha !== undefined)
 
     // The pre-push hook refuses a push whose added lines carry process traces, and it says so only
-    // after the build and the reading; asking the same checker about each lane's own added lines
-    // first keeps one lane from costing the whole batch that wait. Returns the first hit lines
-    // (up to three, joined) when the lane carries traces, otherwise null. A lane the check could not
-    // read -- no checker in the seat, or a checker that failed on it -- is reported and merges
-    // unchecked; the push hook reads it again.
+    // after the build and the reading; asking the same checker about each lane first keeps one lane
+    // from costing the whole batch that wait. It has to ask the same question the hook asks, in two
+    // ways. The hook reads every fresh commit against that commit's own first parent and skips merge
+    // commits (`scripts/hooks/pre-push --judge-range`), so a range read as one diff from the merge
+    // base is a different question -- a line one commit added and a later commit removed is on
+    // neither side of such a diff, and the lane merges here only to be refused at the push, after
+    // the build. So the lane is walked the way the hook walks a push: `git rev-list --reverse
+    // --parents <base>..<sha>`, one checker call per `<first parent>..<commit>`, the same checker the
+    // hook calls. And a reading the checker could not produce is a refusal on both sides: the hook
+    // refuses a push whose commits could not be read, so a lane whose range could not be read is
+    // skipped here and named, rather than merged unchecked into a push that will refuse it.
+    //
+    // Returns `{ kind, reason }`: 'clean' (nothing to refuse), 'traces' (the hit lines, up to three
+    // joined), 'unreadable' (the lane could not be read, so nothing is passed on it), or 'unchecked'
+    // -- a seat that does not hold the checker at all, or a lane with no merge base to read from.
+    // That last one is about the seat rather than about a reading, is printed as it happens, and
+    // leaves the push hook as the only reader.
     const processTraces = (lane, sha) => {
         const checker = path.join(seat, 'scripts', 'check-process-traces.mjs')
         const unchecked = (why) => {
             process.stdout.write(`merge-batch: the process-trace check could not read ${lane.branch} (${why}); merging it unchecked\n`)
-            return null
+            return { kind: 'unchecked', reason: why }
         }
+        const unreadable = (why) => ({ kind: 'unreadable', reason: why })
         if (!fs.existsSync(checker)) return unchecked(`the seat has no ${path.relative(seat, checker)}`)
         const base = git(['merge-base', baseSha, sha], { allowFailure: true })
         if (base.code !== 0 || !base.out) return unchecked('no merge base with the integration tip')
-        const run = spawnSync(process.execPath, [checker, '--root', seat, '--range', `${base.out}..${sha}`], {
-            encoding: 'utf8',
-            maxBuffer: 256 * 1024 * 1024,
-        })
-        if (run.error) return unchecked(run.error.message)
-        const out = run.stdout || ''
-        if (run.status === 0) return null
-        if (run.status !== 1) return unchecked(`exit ${run.status}: ${out.trim().split('\n')[0] || (run.stderr || '').trim().split('\n')[0] || 'no output'}`)
-        const hits = out.split('\n').filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())
-        if (hits.length === 0) return unchecked(`exit 1 with no listed line: ${out.trim().split('\n')[0] || 'no output'}`)
-        return hits.slice(0, 3).join('; ')
+        // The commits the merge would add, each with its first parent: the hook's own walk. A line
+        // with three or more parents is a merge commit, whose sides are commits of their own, so it
+        // is skipped the way the hook skips it rather than read against one side.
+        const walk = git(['rev-list', '--reverse', '--parents', `${base.out}..${sha}`], { allowFailure: true })
+        if (walk.code !== 0) return unreadable('its commits could not be listed')
+        const ranges = walk.out
+            .split('\n')
+            .filter(Boolean)
+            .map((one) => one.split(' '))
+            .filter((parts) => parts.length === 2)
+            .map(([commit, parent]) => `${parent}..${commit}`)
+        const hits = []
+        for (const range of ranges) {
+            const run = spawnSync(process.execPath, [checker, '--root', seat, '--range', range], {
+                encoding: 'utf8',
+                maxBuffer: 256 * 1024 * 1024,
+            })
+            if (run.error) return unreadable(run.error.message)
+            const out = run.stdout || ''
+            if (run.status === 0) continue
+            if (run.status !== 1) return unreadable(`exit ${run.status}: ${out.trim().split('\n')[0] || (run.stderr || '').trim().split('\n')[0] || 'no output'}`)
+            const listed = out.split('\n').filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())
+            if (listed.length === 0) return unreadable(`exit 1 with no listed line: ${out.trim().split('\n')[0] || 'no output'}`)
+            hits.push(...listed)
+        }
+        return hits.length ? { kind: 'traces', reason: hits.slice(0, 3).join('; ') } : { kind: 'clean', reason: '' }
     }
 
     // A lane's own commits (merge base to tip, first parent, no merges) that change only generated
@@ -1284,8 +1312,12 @@ function main() {
                 continue
             }
             const traces = processTraces(lane, sha)
-            if (traces) {
-                skipped.push({ branch: lane.branch, reason: `its added lines carry process traces, which the pre-push hook refuses: ${traces}` })
+            if (traces.kind === 'traces') {
+                skipped.push({ branch: lane.branch, reason: `its added lines carry process traces, which the pre-push hook refuses: ${traces.reason}` })
+                continue
+            }
+            if (traces.kind === 'unreadable') {
+                skipped.push({ branch: lane.branch, reason: `the process-trace check could not read its added lines (${traces.reason}), and a push of it could not be checked either` })
                 continue
             }
             const noise = noiseCommits(sha)

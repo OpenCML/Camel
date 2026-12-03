@@ -27,9 +27,16 @@
 // not name a commit (a mask, a checksum, a colour) is not a trace, and code is never read here: a
 // constant written in code is not a comment.
 //
-// The trees read are `src/`, `scripts/`, `internal/tools/` and `test/`. A check that reads one tree
+// The trees read are `src/`, `scripts/`, `internal/tools/` and `test/` -- the program -- together
+// with the trees that carry the record of how it was measured and written up: `benchmarks/`,
+// `docs/`, `docsgen/`, `showcase/`, `examples/`, `cmake/` and `agents/`. A check that reads one tree
 // cannot say anything about the others, and a green light from it is read as "the tree is clean".
+// The pages that exist to record a schedule -- dispatch plans, the principles log, the roadmap and
+// the plan guide -- are excluded by path, in one list, because a dated ruling is what such a page
+// is for; nothing else under `docs/` is exempt.
 //
+// A source file's prose is its comments. A markdown page has no comment syntax, so every line of it
+// is prose and is read whole; a Python driver's `#` is a comment like a shell's.
 // The reading is printed with the verdict, and a whole-tree run that read nothing is red: "0 traces"
 // and "0 files scanned" print the same otherwise, and a checker whose pattern stopped matching
 // anything would then report green forever. The reading also names the directories it read.
@@ -53,7 +60,10 @@
 // Two spellings are asked of a message differently, each for a stated reason (see
 // `messagePattern` and `mergeSubjectPattern`): a message names the page a reading is recorded on and
 // the commit it was measured at, which is what a reader opens the message for, and a merge's subject
-// names the lane it merged, which is the object of that sentence. Everything else -- the day, the
+// names the lane it merged, which is the object of that sentence. A third is asked of two lines of
+// the message only: `Lane-Reading:` and `Owner-Rule-Change:` are the trailers a merge lands with, and
+// naming the tree the reading was taken on is what they are for, so a machine path is read there and
+// in no other line of a message (see `trailerPattern`). Everything else -- the day, the
 // ruling, the role, the host, the step a refactor had reached, the work item number, the
 // dispatch number -- is
 // refused there exactly as it is in a comment. A message is one record, so a commit is named once,
@@ -117,12 +127,30 @@ function git(...gitArgs) {
   });
 }
 
-const dirs = ['src', 'scripts', 'internal/tools', 'test'];
+const dirs = [
+  'src', 'scripts', 'internal/tools', 'test',
+  // The trees that carry the measurements and the write-ups beside the program.
+  'benchmarks', 'docs', 'docsgen', 'showcase', 'examples', 'cmake', 'agents',
+];
 const exts = new Set([
   '.cpp', '.h', '.hpp', '.cc', '.c', '.inc', '.def', '.cml', '.cmake',
-  // The tool trees that grew traces while only `src/` was read.
-  '.mjs', '.js', '.ps1', '.sh', '.toml', '.txt',
+  // The tool trees that grew traces while only `src/` was read, and -- once the benchmark and the
+  // documentation trees were read -- their page, driver and table files.
+  '.mjs', '.js', '.ps1', '.sh', '.toml', '.txt', '.md', '.py',
 ]);
+
+// Pages that record a schedule rather than describe the program: a dispatch plan carries dated
+// rulings by name, the principles log is the log of the rulings, the roadmap is the order of the
+// work and the plan guide is how a plan is written. A date, a role and a host are what those pages
+// are for, so each is excluded by path -- the whole set in one place, so a new page that wants the
+// exemption has to be added here on purpose rather than by widening a pattern.
+const logPages = [
+  /^docs\/design\/.*\/plan[^/]*\.cn\.md$/,
+  /^docs\/design-principles-log\.cn\.md$/,
+  /^docs\/roadmap\.cn\.md$/,
+  /^docs\/test-plans\.md$/,
+];
+const isLogPage = (name) => logPages.some((one) => one.test(name));
 // A test plan's prose fields: what a person reads when deciding whether the case is the one they
 // need, so the same rule applies to them as to a comment. A test's `name` belongs to that set for a
 // stronger reason: it is what other entries cite (`compare_to = "writings.extract"`), so a trace in
@@ -139,6 +167,20 @@ const laneAlternatives = [
   '\\blane-[a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\b',
 ];
 const stageAlternative = '\\bstage\\s+\\d+(?:\\.\\d+)?\\b';
+// A pointer from the public tree into the handover directories: the reader of a public file cannot
+// open it, so the sentence it backs has nothing behind it. `internal/tools/` is the project's own
+// tooling -- a path inside this tree a reader can open -- and `tiles/internal` is a C++ directory of
+// the tiles library, so both are read as the code's own layout rather than as a way out of the tree.
+// `internal/work/` goes with the tooling for the same reason: it is where the tools keep the items
+// they read and write, so a comment that says the tool reads them from there describes the layout.
+// It is named here because a commit message is where the evidence page is supposed to be named (see
+// `messagePattern`), and that is the one place this spelling is dropped.
+const internalPointerAlternative = '(?<!tiles/)internal/(?!tools\\b|work\\b|include\\b)';
+// One machine's layout: a work root under a drive letter, or the pool the worktrees are cut into.
+// Named here because a message is the record of where a reading was taken (the `Lane-Reading:` line
+// of a merge names the tree it was measured at), so these are dropped there and refused in a
+// comment, exactly like the page a reading is recorded on.
+const machinePathAlternatives = ['\\b[A-Z]:\\\\(?:Temp|Projects)\\\\', '\\bCamel-wt\\b'];
 
 // Two of the spellings are a commit message's own subject matter, and they are held apart so the
 // message pattern can drop them (see `messagePattern`): the page a reading is recorded on, and the
@@ -184,6 +226,23 @@ const alternatives = [
     '\\biron rule \\d+\\b',
     // What the code used to be, in the words that narration uses.
     '曾经|原本|暂时|当时',
+    // The paper's own identifiers. `RQ` immediately followed by a digit is a research-question
+    // label; no domain word has that shape, so it needs no noun around it. A venue with the year of
+    // the submission, and the archive the manuscript is kept in, name the study a number was
+    // measured for rather than a fact about the code. "the paper" alone is not refused: a published
+    // paper is cited in comments for its content, and only these spellings say which manuscript.
+    '\\bRQ[0-9]\\b',
+    '\\b(?:CC|ECOOP|ICPC|MLSys)[ -]?20[0-9]{2}\\b',
+    '\\bCamel-Archive\\b',
+    '\\bKogler7/',
+    // A pointer from the public tree into the handover directories. The handover spellings refused
+    // above still hold; this one is the general case they were the first examples of (see
+    // `internalPointerAlternative`).
+    internalPointerAlternative,
+    // One machine's layout written as a default: a work root under a drive letter, or the pool the
+    // worktrees are cut into. The work root defined by the tools is not a trace (see above); a drive
+    // letter in front of it is.
+    ...machinePathAlternatives,
 ];
 
 const build = (drop) => new RegExp(alternatives.filter((one) => !drop.includes(one)).join('|'));
@@ -209,8 +268,23 @@ const ownerPattern = build([stageAlternative, ...laneAlternatives]);
 // for: the page a reading is recorded on and the commit a claim was measured at are how a reader
 // gets from "why did this line change" to the evidence, and this check's own refusal prints "The
 // history is the commit message." So those two spellings are dropped here and refused in a comment
-// only.
-const messagePattern = build([handoverAlternative, ...namedCommitAlternatives]);
+// only. The general handover pointer goes with them: a message names the page, and the page itself
+// is read as a file.
+const messagePattern = build([handoverAlternative, internalPointerAlternative, ...namedCommitAlternatives]);
+
+// A merge lands with a trailer line that states where the lane was read: `Lane-Reading:` names the
+// tree, the build and the host, and `Owner-Rule-Change:` names the rule the branch was cut for.
+// Naming the tree is what those lines are for -- the reading is the tree it was taken on -- so the
+// machine-path spellings are dropped on those two lines and nowhere else: the same path in the body
+// of the message records one machine where the reason belongs, and it is refused there as it is in
+// a comment.
+const trailerLines = /^(?:Lane-Reading|Owner-Rule-Change)\s*:/;
+const trailerPattern = build([
+  handoverAlternative,
+  internalPointerAlternative,
+  ...machinePathAlternatives,
+  ...namedCommitAlternatives,
+]);
 
 // A merge's subject names what was merged, and both spellings of that name are a lane and the one
 // case where a lane name is the object of the sentence rather than a record of who did the work:
@@ -219,6 +293,7 @@ const messagePattern = build([handoverAlternative, ...namedCommitAlternatives]);
 // the message pattern unchanged.
 const mergeSubjectPattern = build([
   handoverAlternative,
+  internalPointerAlternative,
   ...namedCommitAlternatives,
   ...laneAlternatives,
   '\\bthis lane\\b',
@@ -318,9 +393,12 @@ const hashToken = /(?<![0-9A-Za-z_])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,
 function scanText(key, rel, text, only) {
   const ext = path.extname(key);
   const toml = ext === '.toml';
-  const lang = toml || ext === '.cmake' || ext === '.ps1' || ext === '.sh' || ext === '.txt'
+  const lang = toml || ext === '.cmake' || ext === '.ps1' || ext === '.sh' || ext === '.txt' || ext === '.py'
     ? 'hash'
     : 'c';
+  // A page has no comment syntax, so a page's line is prose in full; reading it as C would find no
+  // comment on any line and report green over the whole documentation tree.
+  const wholeLine = ext === '.md';
   let inBlock = false;
   let inTomlString = false;
   text.split('\n').forEach((line, k) => {
@@ -334,6 +412,8 @@ function scanText(key, rel, text, only) {
       // A `#` comment on the same line as a prose key is still a comment, and may carry a trace.
       const [comment] = commentText(line, false, 'hash');
       if (comment.trim()) prose += ' ' + comment;
+    } else if (wholeLine) {
+      prose = line;
     } else {
       const [value, still] = commentText(line, inBlock, lang);
       inBlock = still;
@@ -356,6 +436,7 @@ function scanText(key, rel, text, only) {
 }
 
 function isScanned(name) {
+  if (isLogPage(name)) return false;
   return exts.has(path.extname(name)) || name === 'CMakeLists.txt' || name.endsWith('/CMakeLists.txt');
 }
 
@@ -369,7 +450,12 @@ function scanMessage(sha, message, merge) {
   for (const [index, raw] of lines.entries()) {
     const line = raw.replace(/\s+$/, '');
     if (!line.trim()) continue;
-    const asked = merge && index === 0 ? mergeSubjectPattern : messagePattern;
+    // A trailer line is the one place the tree a reading was taken on is named, so it is asked the
+    // trailer pattern first; a merge's subject is asked without the lane spellings; every other line
+    // is an ordinary sentence of the message.
+    const asked = trailerLines.test(line)
+      ? trailerPattern
+      : merge && index === 0 ? mergeSubjectPattern : messagePattern;
     if (asked.test(line)) {
       messageHits.push({ sha, n: index + 1, text: `commit ${sha.slice(0, 10)}: ${line.trim().slice(0, 160)}` });
       return;
@@ -389,7 +475,11 @@ if (!ranged) {
       }
       filesRead += 1;
       const rel = path.relative(root, file);
-      scanText(rel.split(path.sep).join('/'), rel, text, null);
+      const key = rel.split(path.sep).join('/');
+      // A log page is read by nothing here: it is the page a dated ruling is written on, so reading
+      // it would refuse the page for being what it is.
+      if (isLogPage(key)) continue;
+      scanText(key, rel, text, null);
     }
   }
   // The tip commit's message, because a whole-tree read has no range to take a set of messages
