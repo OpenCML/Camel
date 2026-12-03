@@ -1,0 +1,35 @@
+{
+  "csv": "four-stage-instrumented.csv",
+  "kind": "prelim",
+  "marker": "prelim-not-quiet",
+  "label": "instrumented version",
+  "what_it_is": "the four sections of benchmarks/rq2/four_stage.cml -- read, scalar, train, eval -- each timed by a time::timed span of its own, on two configurations: C0 running the program with std::fvm and C1 with std::jit. One section per process (CAMEL_RQ2_STAGE selects it), three runs per cell, median reported.",
+  "not_the_paper_program": "the program this was read from has four time::timed spans added to it, which the program the paper describes does not have. The spans are around the sections' work and add one printed line each, so the numbers are of the instrumented version and any comparison with numbers taken before the spans existed has to say so.",
+  "same_binary_both_arms": "C0 and C1 are the same binary, D:\\Temp\\ab-window\\bins\\tip-b0d4ceb884\\bin\\camel.exe (build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release); only the scheduling pass written on the pipeline differs.",
+  "units": "nanoseconds as the span reports them, and milliseconds in the second column; the interval is the section's own work, not the process wall clock",
+  "commands": [
+    "CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel benchmarks/rq2/four_stage.cml std::fvm   (C0)",
+    "CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel benchmarks/rq2/four_stage.cml std::jit   (C1)"
+  ],
+  "data": "benchmarks/rq2/make_data.py, seed 20261130, writing benchmarks/artifacts/rq2 (x.npy 16512 B, y.npy 1152 B, w1/w2/b1/b2, manifest.json). That directory is git-ignored (benchmarks/.gitignore: artifacts/), so the preparation is a step of the reading rather than a file in the tree; the seed and the shapes in the manifest are what make it reproducible.",
+  "read_what_it_shows": "train is about 122 ms of the four sections' 137 ms (about 89 %); the other three are 4-5 ms each and their differences between C0 and C1 are inside the run-to-run spread of three runs, so this batch does not claim a C1 gain on them.",
+  "not_measured": {
+    "C2 (#gpu)": "measured after all, on eval: the checker run showed the tree's tiles::compile path works on this machine (device 0, CUDA ordinal 0, TILES_PLACEMENT body_fact=gpu, gpu_required=15, 13 blocks resident on device), so the eval section was read with --devices 0 std::macro tiles::compile std::fvm at 6.076 ms against C0's 4.899 ms. An earlier note in this file said C2 was not measured because the GPU path was unverified; that note was wrong and this replaces it.",
+    "C3 (ONNX to ORT)": "not timed, and by the batch measure it never will be: the C3 arm is a Python driver that exports ONNX and calls onnxruntime, so the only clock available is the wall clock of a separate process, while this batch reads an in-process span (CAMEL_RQ2 span=… ns=). Mixing a process wall clock into a span table would compare two different rulers. What it would take to be comparable: an in-process timed section that covers the ONNX export and the ORT call, or a separate column explicitly labelled as a process wall clock never merged into the span columns. What was verified stands and is reported: onnxruntime 1.31.0 with CPUExecutionProvider only (no CUDA provider in this environment), logits_vs_C0=same, max_abs_diff=0 — a preliminary reading is never invalidated for being interrupted or for a different ruler; the number is kept out of the table and the reason is written here."
+  },
+  "binary": "D:\\Temp\\ab-window\\bins\\tip-b0d4ceb884\\bin\\camel.exe, build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release",
+  "tree": "the branch's base 70f79e4a3fca plus one commit that adds the spans only (benchmarks/rq2/four_stage.cml, 24 inserted 8 removed)",
+  "machine": "KOGLER-WORKSTATION, Intel Core i7-14700K, 20 physical / 28 logical, 63.7 GB, Windows 11 Pro",
+  "pinning": {
+    "affinity_mask": "0x0FFF5555 (one logical per physical core, 20 cores)",
+    "priority": "High",
+    "power_plan": "high performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)"
+  },
+  "window": "2026-12-03 10:5x, workstation, one camel at a time, 24 runs, 0 failures",
+  "load_samples": "before 20.2/20.5/22.8 %, after 24/18.3/17.4 % (three one-second \\Processor(_Total)\\% Processor Time samples each)",
+  "foreign_camel": "0 camel.exe except the ones this batch started",
+  "raw": "D:\\Temp\\cc-prelim-2026-12-03\\four-stage-raw.csv (24 rows: config, pass, section, rep, ns, exit)",
+  "driver": "D:\\Temp\\cc-prelim-2026-12-03\\run-four-stage.ps1",
+  "c2_revision": "the first version of this file said C2 and C3 were not measured; running benchmarks/rq2/four_stage_check.py --camel <binary> --out <dir> on this machine showed both working, so the C2 row was read and the C3 row records agreement instead of a missing condition.",
+  "c2_reading_what_it_shows": "eval on the GPU path is 6.076 ms against 4.899 ms on C0: the logits graph is fifteen nodes over 256 rows, small enough that the device crossing costs more than the kernels save. That is a statement about this program size, not about the GPU path in general."
+}
