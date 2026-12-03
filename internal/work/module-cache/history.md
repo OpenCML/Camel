@@ -46,3 +46,12 @@
   - 成对证据：合法树（本地合入分配器枝后自建二进制）`J1–J5 PASS + TARGET PASS`、exit 0；坏树（`4a0b63318e` 留档）**12 行红**（`order_a/order_b/main_ab` base 60/61/62），`prelude/types` **不再被误判**、只由 J5 守——**上一轮那个判据冲突就此闭合**。
   - 留档二进制：`D:\Temp\perfbin\camel-4a0b63318e.exe`（改前，跑分用）、`camel-676906573f-allocator.exe`，各带 `.json`（sha256 + build-info）。
 - **队列**：两车**按 `679` 先、`unit-alloc` 后**进（679 以它为第二父）；位置在 `merge-batch-coverage` 之后、闸车 `89a08dd30f` 之前。
+
+## 13:55 协调者：C 格（缓存帧/四张表/节点列与区域/草图/装载适配器）交回
+
+- **`lane/module-cache-stage23 @ 81c94350aa`**（`lane-oper-shape-guard`，压枝后 2 笔 + 1 merge、merge 不进压缩；备份 `backup/pre-squash` = `2d6ef259de`）：缓存帧、四张表、开关、警告、节点列、区域、草图、装载适配器；我方 34 files / +7270，全在 `src/kernel/{include/camel/utils,utils,graph}/cache_*`、`src/compile/*/cache_load.*`、`test/tools/cacheframe/*`。
+  - 等价自证：`git diff 2d6ef259de HEAD --stat` 空、`git diff d95cf8b993 9154326077 --stat` 空；探针 **310 checks / 0 failures**。
+  - 读数：`feat/compile` total 2618 / pass 1969 / fail 3（`sync.ctrl_dedup_snapshot`、`jgir_canonical_from_a_call`、`jgir_canonical_from_the_word`）；`feat/modules` total 1937 / pass 1283 / fail 9（`autodiff.open_input.opt`、`json.decode_as.opt`、`loop_collect_forward_main.export`、`reject_effect`、`selected_branch_effect`、`gpu_scope.a_function_the_device_refuses_names_the_operator`、`stdlib.stats_quantiles.inline_opt`、`rename.env_graph_identity`、`rename.process_graph_identity`）。两趟 `[TREE] clean`。
+  - 这 12 条红**不在 `known-reds` 表、在当前尖上同样红**，同属控制边/效应边一族（可见 `Runtime graph '__root__' breaks its edge invariants`），**与本车无关**；`check-doc-links` 6 处（`graph.h#GCGraphOrderEdge`、`GCGraph::orderPredsOf`、`GCGraph::orderEdges`、`gates.cpp#bypassValueGate` 等）来自尖的 `docs/design/graph-store/plan-roundtrip.cn.md`，由协调者文档侧收。
+  - 板：原板无此卡（交接页 `internal/plans/2026-12-03-graph-cache-handoff.cn.md` 块 C 直接派出）；板满 256，复用 `task-698` 补记并 `complete`。
+- **合树读数的坑**：`test/plans/feat/compile/module_cache_units.plan.toml:32` 的 `case = "../../../cases/probe/module-cache-order/main_ab.cml"` 引用的 7 个探针 case **只在 `679` 枝上** ⇒ 单枝合进尖后单跑必然缺文件红（`lane-block-hash` 实测 `3/4`）；**两枝（`unit-alloc` 与 `679`）必须同一批、按序、一次 push**，否则每次都要多读一趟。
