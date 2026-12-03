@@ -50,6 +50,35 @@ const LANG_EXT = new Set(['.cml'])
 const CPP_EXT = new Set(['.cpp', '.h', '.hpp', '.cc', '.inl'])
 const STDLIB = 'src/stdlib'
 
+// `--paper-rows`: the five rows the paper's `tables/gen/libraries-rows.tex` carries. A row is made of
+// whole libraries (`library`) or of one file inside a library that is mostly something else (`file`), and
+// the composition is the decision-maker's default mapping, written into the meta so it can be read back
+// and overruled. `alternatives` records the reading that would be taken instead if a row were not a
+// composition at all -- the numbers are computed for both, the CSV carries the mapping.
+const PAPER_ROWS = [
+    {
+        label: '求导',
+        english: 'derivatives',
+        why: 'autodiff and vjp are the two derivative libraries; jvp is one ruleset inside `rulesets`, which stays one library otherwise',
+        parts: [{ library: 'autodiff' }, { library: 'vjp' }, { file: 'src/stdlib/rulesets/jvp.cml' }]
+    },
+    {
+        label: '批处理',
+        english: 'batching',
+        why: 'transforms is the batching library; vmap is one ruleset inside `rulesets`',
+        parts: [{ library: 'transforms' }, { file: 'src/stdlib/rulesets/vmap.cml' }]
+    },
+    {
+        label: '量化',
+        english: 'quantization',
+        why: 'int8 is one ruleset inside `rulesets`; the alternative keeps the whole `rulesets` library in this row',
+        parts: [{ file: 'src/stdlib/rulesets/int8.cml' }],
+        alternatives: [{ what: 'the whole `rulesets` library (the row is not a file-level composition)', select: { library: 'rulesets' } }]
+    },
+    { label: '优化器', english: 'optimizer', why: 'the opt library', parts: [{ library: 'opt' }] },
+    { label: 'ONNX 导出', english: 'onnx export', why: 'the onnx library', parts: [{ library: 'onnx' }] }
+]
+
 const COUNTER =
     'a line counts when, after removing comments (`//` to end of line, `/* ... */`) and the contents ' +
     'of string literals (`"..."`, `\'...\'`), it still holds a non-blank character; blank lines and ' +
@@ -66,11 +95,12 @@ function usage(message) {
 }
 
 function parseArgs(argv) {
-    const out = { out: '', tip: '', tree: '', repo: '' }
+    const out = { out: '', tip: '', tree: '', repo: '', paper: false }
     for (let i = 0; i < argv.length; i += 1) {
         const flag = argv[i]
-        const value = argv[i + 1]
         if (!flag.startsWith('--')) usage(`unexpected argument '${flag}'`)
+        if (flag === '--paper-rows') { out.paper = true; continue }
+        const value = argv[i + 1]
         if (value === undefined) usage(`${flag} needs a value`)
         i += 1
         switch (flag) {
@@ -78,6 +108,7 @@ function parseArgs(argv) {
             case '--tip': out.tip = value; break
             case '--tree': out.tree = value; break
             case '--repo': out.repo = value; break
+            case '--paper-rows': out.paper = true; break
             default: usage(`unknown flag '${flag}'`)
         }
     }
@@ -209,25 +240,94 @@ function main() {
         process.exit(1)
     }
 
-    const outRows = [...rows.values()].sort((a, b) =>
+    const libraryRows = [...rows.values()].sort((a, b) =>
         b.lang_lines - a.lang_lines || b.cpp_lines - a.cpp_lines || a.library.localeCompare(b.library))
-    const zero = outRows.filter((row) => row.lang_lines === 0 && row.cpp_lines === 0).map((row) => row.library)
-
-    const header = ['library', 'lang_files', 'lang_lines', 'cpp_files', 'cpp_lines']
-    const csv = [header.join(',')]
-    for (const row of outRows) {
-        csv.push([row.library, row.lang_files, row.lang_lines, row.cpp_files, row.cpp_lines].join(','))
-    }
-
-    const totals = outRows.reduce((sum, row) => ({
+    const zero = libraryRows.filter((row) => row.lang_lines === 0 && row.cpp_lines === 0).map((row) => row.library)
+    const libraryTotals = libraryRows.reduce((sum, row) => ({
         lang_files: sum.lang_files + row.lang_files,
         lang_lines: sum.lang_lines + row.lang_lines,
         cpp_files: sum.cpp_files + row.cpp_files,
         cpp_lines: sum.cpp_lines + row.cpp_lines,
     }), { lang_files: 0, lang_lines: 0, cpp_files: 0, cpp_lines: 0 })
 
+    // `--paper-rows` replaces the 48 library rows with the five rows the paper's table carries. Each row is
+    // the sum of the files its parts select, and no file may land in two rows: a double count would make
+    // the five rows add up to more than the tree, which the check below would catch anyway.
+    let csvRows = libraryRows.map((row) => ({ name: row.library, ...row }))
+    let paper = null
+    if (args.paper) {
+        const byPath = new Map(assignments.map((one) => [one.path, one]))
+        const used = new Set()
+        const selectAlt = (select) => assignments.filter((one) => (select.library ? one.library === select.library : one.path === select.file))
+        paper = PAPER_ROWS.map((def) => {
+            const files = []
+            for (const part of def.parts) {
+                const selected = part.file
+                    ? [byPath.get(part.file)].filter(Boolean)
+                    : assignments.filter((one) => one.library === part.library)
+                if (selected.length === 0) {
+                    console.error(`count-library-lines: paper row '${def.label}' selects no file: ${part.file ?? `library '${part.library}'`}`)
+                    process.exit(1)
+                }
+                for (const one of selected) {
+                    if (used.has(one.path)) {
+                        console.error(`count-library-lines: ${one.path} lands in two paper rows; the five rows would double count`)
+                        process.exit(1)
+                    }
+                    used.add(one.path)
+                    files.push(one)
+                }
+            }
+            const lang = files.filter((one) => one.side === 'lang')
+            const cpp = files.filter((one) => one.side === 'cpp')
+            const sum = (list) => list.reduce((total, one) => total + one.lines, 0)
+            const row = {
+                label: def.label,
+                english: def.english,
+                why: def.why,
+                parts: def.parts.map((part) => part.file ?? `library ${part.library}`),
+                lang_files: lang.length,
+                lang_lines: sum(lang),
+                cpp_files: cpp.length,
+                cpp_lines: sum(cpp),
+                composition: files.map((one) => ({ path: one.path, library: one.library, side: one.side, lines: one.lines }))
+            }
+            if (def.alternatives) {
+                row.alternatives = def.alternatives.map((alternative) => {
+                    const list = selectAlt(alternative.select)
+                    const altLang = list.filter((one) => one.side === 'lang')
+                    const altCpp = list.filter((one) => one.side === 'cpp')
+                    return {
+                        what: alternative.what,
+                        lang_files: altLang.length,
+                        lang_lines: sum(altLang),
+                        cpp_files: altCpp.length,
+                        cpp_lines: sum(altCpp),
+                        composition: list.map((one) => ({ path: one.path, side: one.side, lines: one.lines }))
+                    }
+                })
+            }
+            return row
+        })
+        if (paper.reduce((total, row) => total + row.lang_lines, 0) > libraryTotals.lang_lines
+            || paper.reduce((total, row) => total + row.cpp_lines, 0) > libraryTotals.cpp_lines) {
+            console.error('count-library-lines: the five paper rows add up to more than the tree; a file is counted twice')
+            process.exit(1)
+        }
+        csvRows = paper.map((row) => ({
+            name: row.label, lang_files: row.lang_files, lang_lines: row.lang_lines, cpp_files: row.cpp_files, cpp_lines: row.cpp_lines
+        }))
+    }
+
+    const header = ['library', 'lang_files', 'lang_lines', 'cpp_files', 'cpp_lines']
+    const csv = [header.join(',')]
+    for (const row of csvRows) {
+        csv.push([row.name, row.lang_files, row.lang_lines, row.cpp_files, row.cpp_lines].join(','))
+    }
+
     fs.mkdirSync(args.out, { recursive: true })
-    const csvPath = path.join(args.out, 'count-library-lines.csv')
+    const baseName = args.paper ? 'count-library-lines-paper' : 'count-library-lines'
+    const csvPath = path.join(args.out, `${baseName}.csv`)
     fs.writeFileSync(csvPath, `${csv.join('\n')}\n`)
 
     const scriptPath = fileURLToPath(import.meta.url)
@@ -263,9 +363,20 @@ function main() {
                 examples: excluded.filter((one) => one.why === why).slice(0, 5).map((one) => one.path),
             })),
         },
-        libraries_in_table: outRows.length,
+        table: args.paper ? `the five paper rows: ${paper.map((row) => row.label).join(" / ")}` : `one row per library: ${libraryRows.length} rows`,
+        libraries_in_table: args.paper ? paper.length : libraryRows.length,
         zero_line_libraries: zero,
-        totals,
+        totals: libraryTotals,
+        note_48_libraries: args.paper
+            ? {
+                lang_files: libraryTotals.lang_files,
+                lang_lines: libraryTotals.lang_lines,
+                cpp_files: libraryTotals.cpp_files,
+                cpp_lines: libraryTotals.cpp_lines,
+                note: `the whole src/stdlib tree counts ${libraryTotals.lang_lines} Lang lines in ${libraryTotals.lang_files} files and ${libraryTotals.cpp_lines} C++ lines in ${libraryTotals.cpp_files} files across ${libraryRows.length} libraries; the five paper rows are a subset of it (${paper.reduce((total, row) => total + row.lang_lines, 0)} and ${paper.reduce((total, row) => total + row.cpp_lines, 0)}), and this note is not a CSV row`
+            }
+            : null,
+        paper_rows: paper,
         assignments: assignments.map((one) => ({ path: one.path, library: one.library, side: one.side, lines: one.lines })),
         excluded_files: excluded,
         script: {
@@ -284,16 +395,25 @@ function main() {
         command: `node benchmarks/cc/paper-data/count-library-lines.mjs --out ${args.out} --tip ${tip} --tree ${treeDir} --repo ${repo}`,
         tools: 'node only: no third-party parser, no compiler, no clock',
     }
-    const metaPath = path.join(args.out, 'count-library-lines.meta.json')
+    const metaPath = path.join(args.out, `${baseName}.meta.json`)
     fs.writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`)
 
-    const pad = (text, width) => String(text).padStart(width)
-    console.log(`${'library'.padEnd(14)}${pad('lang_files', 11)}${pad('lang_lines', 11)}${pad('cpp_files', 10)}${pad('cpp_lines', 10)}`)
-    for (const row of outRows.slice(0, 12)) {
-        console.log(`${row.library.padEnd(14)}${pad(row.lang_files, 11)}${pad(row.lang_lines, 11)}${pad(row.cpp_files, 10)}${pad(row.cpp_lines, 10)}`)
+    const pad = (text, width) => {
+        const text_ = String(text)
+        // A CJK row label is two columns wide per character; pad by display width so the table lines up.
+        const width_ = [...text_].reduce((sum, ch) => sum + (/[\u4e00-\u9fff]/.test(ch) ? 2 : 1), 0)
+        return ' '.repeat(Math.max(0, width - width_)) + text_
     }
-    if (outRows.length > 12) console.log(`(top 12 of ${outRows.length} rows; the CSV has every row)`)
-    console.log(`${'ALL'.padEnd(14)}${pad(totals.lang_files, 11)}${pad(totals.lang_lines, 11)}${pad(totals.cpp_files, 10)}${pad(totals.cpp_lines, 10)}`)
+    console.log(`${'library'.padEnd(14)}${pad('lang_files', 11)}${pad('lang_lines', 11)}${pad('cpp_files', 10)}${pad('cpp_lines', 10)}`)
+    const shown = args.paper ? csvRows : csvRows.slice(0, 12)
+    for (const row of shown) {
+        console.log(`${pad(row.name, 14)}${pad(row.lang_files, 11)}${pad(row.lang_lines, 11)}${pad(row.cpp_files, 10)}${pad(row.cpp_lines, 10)}`)
+    }
+    if (!args.paper && csvRows.length > 12) console.log(`(top 12 of ${csvRows.length} rows; the CSV has every row)`)
+    console.log(`${`${args.paper ? 'whole tree' : 'ALL'}`.padEnd(14)}${pad(libraryTotals.lang_files, 11)}${pad(libraryTotals.lang_lines, 11)}${pad(libraryTotals.cpp_files, 10)}${pad(libraryTotals.cpp_lines, 10)}`)
+    if (args.paper) {
+        console.log(`count-library-lines: note (not a CSV row): the whole tree is ${libraryTotals.lang_lines} Lang lines in ${libraryTotals.lang_files} files and ${libraryTotals.cpp_lines} C++ lines in ${libraryTotals.cpp_files} files, across ${libraryRows.length} libraries`)
+    }
     if (zero.length > 0) {
         console.log(`count-library-lines: ${zero.length} library(ies) count 0 lines -- check the grouping: ${zero.join(', ')}`)
     } else {

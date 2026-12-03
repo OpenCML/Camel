@@ -57,6 +57,18 @@ try {
     write('src/stdlib/std/cxx/opt/opt.cpp', 'int x = 1;\n// no code here\n');
     // A library that is all comment: it must be named, not dropped.
     write('src/stdlib/hollow/hollow.cml', '// a library with no line of code yet\n/* and this too */\n');
+    // The five paper rows need their libraries present: one file each, sized so the row sums are known.
+    write('src/stdlib/autodiff.cml', 'a\nb\n');
+    write('src/stdlib/vjp.cml', 'a\nb\nc\n');
+    write('src/stdlib/rulesets/jvp.cml', 'a\nb\nc\nd\n');
+    write('src/stdlib/transforms.cml', 'a\nb\nc\nd\ne\n');
+    write('src/stdlib/rulesets/vmap.cml', 'a\nb\nc\nd\ne\nf\n');
+    write('src/stdlib/rulesets/int8.cml', 'a\nb\nc\nd\ne\nf\ng\n');
+    write('src/stdlib/opt/opt.cml', 'a\nb\nc\nd\ne\nf\ng\nh\n');
+    write('src/stdlib/opt/kernel.cpp', 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n');
+    write('src/stdlib/onnx/onnx.cml', 'a\nb\nc\nd\ne\nf\ng\nh\ni\n');
+    write('src/stdlib/onnx/exporter.h', 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n');
+
     // Excluded shapes: a build file and a note.
     write('src/stdlib/full/CMakeLists.txt', 'add_library(full)\n');
     write('src/stdlib/full/README.md', '# full\n');
@@ -103,12 +115,12 @@ try {
     check(
         'C++ beside the library and C++ under std/cxx are both counted',
         rows.get('full')?.[3] === '2' && rows.get('full')?.[4] === '3' &&
-            rows.get('opt')?.[3] === '1' && rows.get('opt')?.[4] === '1',
+            rows.get('opt')?.[3] === '2' && rows.get('opt')?.[4] === '11',
         `full: ${(rows.get('full') ?? []).join(',')} opt: ${(rows.get('opt') ?? []).join(',')}`,
     );
     check(
         'every file of the tree is counted or named, and the meta lists every counted file',
-        meta.files?.listed_under_src_stdlib === 9 &&
+        meta.files?.listed_under_src_stdlib === 19 &&
             meta.files.counted + meta.files.excluded === meta.files.listed_under_src_stdlib &&
             Array.isArray(meta.assignments) && meta.assignments.length === meta.files.counted &&
             meta.assignments.every((one) => one.library && one.side && Number.isInteger(one.lines)),
@@ -119,6 +131,46 @@ try {
         Array.isArray(meta.zero_line_libraries) && meta.zero_line_libraries.join(',') === 'hollow',
         `zero: ${JSON.stringify(meta.zero_line_libraries)}`,
     );
+    // ---- the five paper rows, over the same tree ----
+    const paperOut = path.join(work, 'paper');
+    const paperRun = spawnSync(process.execPath, [tool, '--paper-rows', '--out', paperOut, '--tree', tree, '--repo', tree], { encoding: 'utf8' });
+    const paperCsvPath = path.join(paperOut, 'count-library-lines-paper.csv');
+    const paperMetaPath = path.join(paperOut, 'count-library-lines-paper.meta.json');
+    const paperCsv = fs.existsSync(paperCsvPath) ? fs.readFileSync(paperCsvPath, 'utf8').trim().split('\n') : [];
+    const paperMeta = fs.existsSync(paperMetaPath) ? JSON.parse(fs.readFileSync(paperMetaPath, 'utf8')) : {};
+    const paperRows = new Map();
+    for (const line of paperCsv.slice(1)) {
+        const cells = line.split(',');
+        paperRows.set(cells[0], cells);
+    }
+    check(
+        'the paper table is five rows of the same five columns',
+        paperRun.status === 0 && paperCsv[0] === 'library,lang_files,lang_lines,cpp_files,cpp_lines' && paperCsv.length === 6,
+        `exit=${paperRun.status} rows=${paperCsv.length - 1} ${(paperRun.stderr || '').split('\n')[0]}`,
+    );
+    check(
+        'each paper row is the sum of the files its parts select',
+        paperRows.get('求导')?.[2] === '9' && paperRows.get('批处理')?.[2] === '11' && paperRows.get('量化')?.[2] === '7' &&
+            paperRows.get('优化器')?.[2] === '8' && paperRows.get('ONNX 导出')?.[2] === '9',
+        ['求导', '批处理', '量化', '优化器', 'ONNX 导出'].map((label) => `${label}:${(paperRows.get(label) ?? []).join(',')}`).join(' '),
+    );
+    check(
+        'a C++ side is summed per row too, and only where the row has one',
+        paperRows.get('优化器')?.[4] === '11' && paperRows.get('ONNX 导出')?.[4] === '11' && paperRows.get('求导')?.[4] === '0',
+        ['优化器', 'ONNX 导出', '求导'].map((label) => `${label}:${(paperRows.get(label) ?? []).join(',')}`).join(' '),
+    );
+    check(
+        'the meta names every file of every row and keeps the 48-library totals as a note',
+        paperMeta.paper_rows?.length === 5 && paperMeta.paper_rows[0].composition.some((one) => one.path === 'src/stdlib/rulesets/jvp.cml') &&
+            paperMeta.note_48_libraries?.lang_lines === 48 && paperMeta.note_48_libraries?.cpp_lines === 25,
+        `note=${JSON.stringify(paperMeta.note_48_libraries)}`,
+    );
+    check(
+        'the quantization row also carries the whole-rulesets reading as an alternative, not as its value',
+        paperMeta.paper_rows?.[2]?.alternatives?.[0]?.lang_lines === 17 && paperMeta.paper_rows?.[2]?.lang_lines === 7,
+        JSON.stringify(paperMeta.paper_rows?.[2]?.alternatives?.[0] ?? {}).slice(0, 120),
+    );
+
     check(
         'the meta says where the counter came from and that the archive is not here',
         /a line counts when, after removing comments/.test(meta.counter ?? '') &&
