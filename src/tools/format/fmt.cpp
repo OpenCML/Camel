@@ -356,11 +356,17 @@ any Formatter::visitBlockStmt(cst::BlockStmt context) {
 }
 
 /*
-stmtBlock  : SYNC? '{' stmtList? '}' ;
+stmtBlock  : (SYNC | ATOMIC ('(' dataList ')')?)? '{' stmtList? '}' ;
 */
 any Formatter::visitStmtBlock(cst::StmtBlock context) {
     const auto &stmtList = context->get<cst::StmtList>();
     string result        = context->tok(TK::KwSync) ? "sync " : "";
+    if (context->tok(TK::KwAtomic)) {
+        result = "atomic ";
+        if (const auto locks = context->get<cst::DataList>()) {
+            result = "atomic (" + any_cast<string>(visitDataList(locks)) + ") ";
+        }
+    }
     if (stmtList) {
         // The comments between the last statement of the block and its closing brace belong to the
         // block: the statement list writes comments up to its last statement and no further, and

@@ -15,6 +15,7 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/utils/console.h"
 #include "camel/utils/utf8.h"
 
 #include <format>
@@ -216,14 +217,14 @@ slot_t __io_set_terminal_raw_mode__(ArgsView &with, ArgsView &norm, Context &ctx
 // standard input comes after what was written to standard output is out, so the person at the
 // terminal has already seen the prompt.
 slot_t __io_input__(ArgsView &with, ArgsView &norm, Context &) {
-    std::cout << norm.get<String *>(0)->view() << std::flush;
+    camel::utils::writeStdout(norm.get<String *>(0)->view(), true);
     std::string line;
     std::getline(std::cin, line);
     return toSlot(camel::core::rtdata::checkedString(line, mm::autoSpace(), "input"));
 }
 
 slot_t __io_has_input__(ArgsView &with, ArgsView &norm, Context &) {
-    std::cout.flush();
+    camel::utils::flushStdout();
     return toSlot(Terminal::hasInput());
 }
 

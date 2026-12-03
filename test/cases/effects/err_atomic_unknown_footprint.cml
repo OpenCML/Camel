@@ -1,0 +1,16 @@
+/**
+ * A block locks what it touches, and a call through a function value that names no clause touches
+ * anything: the block's footprint is not known, and it is refused instead of guessed.
+ */
+
+func run_twice(f: (x: int) => int) => int {
+    atomic {
+        f(1) + f(2)
+    }
+}
+
+func main() {
+    println(run_twice(func (x: int) => int {
+        x * 2
+    }))
+}

@@ -45,22 +45,22 @@ export func read_chunk(path: string) => Bytes! panic
 // ---- writing ----
 
 /// Replaces the content of the file at path with a text, creating the file and its parent
-/// directories when they are not there. With atomic the content is first written to a temporary
+/// directories when they are not there. With via_temp the content is first written to a temporary
 /// file in the same directory and then renamed over the destination, so a reader sees the old
 /// content or the new, never half of it.
 /// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included)
 /// @example 'done'->write_text<'out/log.txt'>
-with <path: string, atomic: bool = false>
+with <path: string, via_temp: bool = false>
 export func write_text(content: string) => void! {
-    return content->encode->write_bytes<path, atomic>
+    return content->encode->write_bytes<path, via_temp>
 }
 
-/// Replaces the content of the file at path with bytes; creating, atomic and errors as for
+/// Replaces the content of the file at path with bytes; creating, via_temp and errors as for
 /// `write_text`.
 /// @effect writes a file
 /// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included)
-/// @example encode('abc')->write_bytes<'payload.bin', atomic: true>
-with <path: string, atomic: bool = false>
+/// @example encode('abc')->write_bytes<'payload.bin', via_temp: true>
+with <path: string, via_temp: bool = false>
 export func write_bytes(content: Bytes) => void!
 
 /// Adds a text to the end of the file at path, creating the file and its parent directories when

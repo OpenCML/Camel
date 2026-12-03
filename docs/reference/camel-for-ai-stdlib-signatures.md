@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 83 name(s)
+**`Built-in functions`** — no import — 84 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -145,6 +145,7 @@ zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
 append: <value: T> (xs: T[]) => T[]
 map: <f: (item: T) => U> (xs: T[]) => U[]
 filter: <f: (item: T) => bool> (xs: T[]) => T[]
+select: (c: bool[], a: T[], b: T[]) => T[]
 reduce: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U
 foreach: <f: (item: T) => void> (xs: T[]) => void
 fail: (kind: string, message: string = '') => never panic
@@ -217,7 +218,7 @@ tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 tree_unzip: (r: R, s: S) => ?
 ```
 
-**`transforms`** — import { ... } from transforms — 7 name(s)
+**`transforms`** — import { ... } from transforms — 8 name(s)
 
 ```text
 reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
@@ -227,6 +228,7 @@ remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
 jvp: (f: F) => Jvp<F> when is_function::<F>()
 vmap: (f: F) => Vmap<F> when is_function::<F>()
+transpose: (f: F) => Transpose<F> when is_function::<F>()
 ```
 
 **`vjp`** — import { ... } from vjp — 5 name(s)
@@ -526,8 +528,8 @@ timed: (f: (x: T) => R, x: T) => (R, int)
 read_text: (path: string) => string!
 read_bytes: (path: string) => Bytes!
 read_chunk: <offset: int, size: int> (path: string) => Bytes! panic
-write_text: <path: string, atomic: bool = false> (content: string) => void!
-write_bytes: <path: string, atomic: bool = false> (content: Bytes) => void!
+write_text: <path: string, via_temp: bool = false> (content: string) => void!
+write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void!
 append_text: <path: string> (content: string) => void!
 append_bytes: <path: string> (content: Bytes) => void!
 exists: (path: string) => bool
@@ -650,7 +652,7 @@ unordered_foreach: <f: (item: int) => void> (r: Range) => void
 unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T
 ```
 
-**`test_support`** — import { ... } from test_support — 5 name(s)
+**`test_support`** — import { ... } from test_support — 6 name(s)
 
 ```text
 rendezvous: (parties: int, timeout: float) => int panic
@@ -658,6 +660,7 @@ thread_count: () => int panic uses process
 with_probe: <base: int, step: int = 10, mode: int = 0> (x: T) => int
 with_probe: <base: int, step: int = 10, mode: int = 0> (xs: int[]) => int
 arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_function::<F>()
+device_array: () => int[]
 ```
 
 **`this`** — import { ... } from this — 1 name(s)
@@ -758,7 +761,7 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 13 name(s)
+**`tiles`** — import { ... } from tiles — 14 name(s)
 
 ```text
 upload: (value: f32[...]) => Device<f32[...]> uses var driver
@@ -771,7 +774,8 @@ regions: <fn: (a: f32, b: f32) => f32> () => string
 available: () => bool uses var driver
 device: () => string! uses var driver
 memory_stats: () => string! uses var driver
-compile: <constant_budget: int = 8388608, safe_fp: bool = false> (f: F) => F! uses var driver when is_function::<F>()
+synchronize: () => void panic uses var driver
+compile: <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false> (f: F) => F! uses var driver when is_function::<F>()
 census: (f: F) => F! when is_function::<F>()
 test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
 ```
@@ -929,7 +933,7 @@ bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
 bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
 ```
 
-**`rulesets.vmap`** — import { ... } from rulesets.vmap — 28 name(s)
+**`rulesets.vmap`** — import { ... } from rulesets.vmap — 33 name(s)
 
 ```text
 lift: (x: T) => Lift<T>
@@ -938,6 +942,11 @@ vmap_sub: (a: T[], b: T[]) => T[] when is_numeric::<T>()
 vmap_mul: (a: T[], b: T[]) => T[] when is_numeric::<T>()
 vmap_div: (a: T[], b: T[]) => T[] when is_numeric::<T>()
 vmap_neg: (a: T[]) => T[] when is_numeric::<T>()
+vmap_gt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+vmap_ge: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+vmap_lt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+vmap_le: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
+select_choice: (c: bool[], a: T[], b: T[]) => T[]
 vmap_mul_tensor: (a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
 idx_batch: (xs: Lift<T[]>, i: int[]) => Lift<T>
 vmap_matmul: (lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>()

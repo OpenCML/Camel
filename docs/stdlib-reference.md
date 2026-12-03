@@ -1903,6 +1903,20 @@ Batching: `vmap(f)` is `reinterp<vmap>(f)`, the function that applies `f` to eve
 
 - Example: `let batched = vmap(func (x: f32) { x * 2.0 })`
 
+#### `transpose`
+
+```camel
+transpose: (f: F) => Transpose<F> when is_function::<F>()
+```
+
+Reverse mode over a function of one value: `transpose(f)` is the function that takes the
+cotangent of `f`'s result and answers the cotangents of `f`'s parameters (`Transpose<F>`,
+`types.cml`). The result is the reverse transform of `f`, a graph the transform builds once and
+keeps; that a call of it may be built ahead of time is the declaration's `#macro`, which
+`src/compile/src/gir/builder_modules.cpp#declareNativeOperator` copies into the operator table.
+
+- Example: `let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })`
+
 <a id="vjp"></a>
 
 ## `vjp`: the derivative, as a library
@@ -5376,11 +5390,11 @@ it. Reading a large file piece by piece is `read_chunk` with a growing offset.
 #### `write_text`
 
 ```camel
-write_text: <path: string, atomic: bool = false> (content: string) => void!
+write_text: <path: string, via_temp: bool = false> (content: string) => void!
 ```
 
 Replaces the content of the file at path with a text, creating the file and its parent
-directories when they are not there. With atomic the content is first written to a temporary
+directories when they are not there. With via_temp the content is first written to a temporary
 file in the same directory and then renamed over the destination, so a reader sees the old
 content or the new, never half of it.
 
@@ -5390,15 +5404,15 @@ content or the new, never half of it.
 #### `write_bytes`
 
 ```camel
-write_bytes: <path: string, atomic: bool = false> (content: Bytes) => void!
+write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void!
 ```
 
-Replaces the content of the file at path with bytes; creating, atomic and errors as for
+Replaces the content of the file at path with bytes; creating, via_temp and errors as for
 `write_text`.
 
 - With effects: writes a file.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
-- Example: `encode('abc')->write_bytes<'payload.bin', atomic: true>`
+- Example: `encode('abc')->write_bytes<'payload.bin', via_temp: true>`
 
 #### `append_text`
 
@@ -6290,6 +6304,14 @@ apart, so this is an operator, exported and callable with its `with` arguments b
 `onnx::export_model` is. It gives `tag * 10 + len(extra)`.
 
 - Example: `arity_probe<7, [1]>(func (x: int) => int { x }, 0)` gives `71`
+
+#### `device_array`
+
+```camel
+device_array: () => int[]
+```
+
+An ordinary int array with CUDA storage for host-access diagnostic tests.
 
 <a id="this"></a>
 
@@ -7779,10 +7801,20 @@ this pool was created. Capacity is measured after rounding to pool size classes.
 - Failure: error value `DeviceUnavailable` when this run has no CUDA device.
 - Example: `memory_stats() !! 'no device'`
 
+#### `synchronize`
+
+```camel
+synchronize: () => void panic uses var driver
+```
+
+Wait for previously issued CUDA work in this process's primary context on the
+selected device. This includes work on independent streams and copies no data.
+A run selecting the host cannot synchronize a CUDA device.
+
 #### `compile`
 
 ```camel
-compile: <constant_budget: int = 8388608, safe_fp: bool = false> (f: F) => F! uses var driver when is_function::<F>()
+compile: <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false> (f: F) => F! uses var driver when is_function::<F>()
 ```
 
 Outlines the regions the device can run and replaces each with the operator that runs a device
@@ -7796,6 +7828,8 @@ written here and nowhere else -- the C++ side reads it from this declaration, so
 `constant_budget=` word and the default are one thing.
 `safe_fp=true` selects the canonical ascending FMA order for matrix products and their
 gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order locally.
+`report_calls=true` prints post-compile `TILES_CALL_TARGETS` with the IDs of a following
+`std::jgir` and the number of outlined execution blocks in each resolved callee.
 
 - Failure: error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope).
 - Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
@@ -7958,6 +7992,15 @@ the written order, never folded, merged or dropped, and it runs when its result 
 is in a `sync` block. Whatever Python itself refuses -- an exception, a missing module, a missing
 attribute -- is an error value of kind `PythonError` whose message is the exception, its text and
 its traceback, never a fault of Camel's.
+
+Calls from rounds that run at the same time (`each` on `std::prl`) take turns: every function
+here holds the interpreter's lock (the GIL) for the whole call, so one call is atomic with
+respect to the interpreter's state and never sees another call half done. That is a statement
+about the interpreter, not about what the called function means: a Python function that
+releases the GIL (`time.sleep`, file or network I/O, many C extensions) lets other rounds in
+while it waits, and its effects outside the interpreter are not made atomic by it. Several calls
+that must form a whole -- set a variable, then call a function that reads it -- go in an
+`atomic` block; the lock does not span two calls.
 
 The interpreter is started the first time a function here runs.
 The other direction, Python calling Camel, is the package `camel` (`pip install camel-lang`).

@@ -21,51 +21,14 @@ using namespace camel::core::type;
 using namespace camel::core::rtdata;
 #include "fmt/core.h"
 
-#include <iostream>
-#include <mutex>
+#include "camel/utils/console.h"
+
 #include <sstream>
 
 #include "complex_format.h"
 #include "float_format.h"
 
 namespace {
-
-// What one print or println produces reaches standard output in one piece: under a parallel
-// scheduler calls with no order between them print at the same time, and a line written in
-// several steps came out with another call's text (or only its line end) in the middle.
-// One lock for the standard output channel, so that a whole line reaches it in one piece and a
-// flush of what was written before another channel's write cannot land in the middle of one.
-std::mutex &stdoutMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
-
-void writeToStdout(const std::string &text, bool flush) {
-    std::lock_guard lock(stdoutMutex());
-    std::cout << text;
-    if (flush) {
-        std::cout.flush();
-    }
-}
-
-// The console is one resource with three channels (design principles 3.3): before a write reaches
-// standard error, what was written to standard output is flushed, so that the two channels reach
-// the same person in the order the program wrote them.
-void flushStdout() {
-    static std::mutex &mutex = stdoutMutex();
-    std::lock_guard lock(mutex);
-    std::cout.flush();
-}
-
-// `eprintln` writes the standard error channel of the one `console` resource: it takes the stdout
-// lock so an earlier write to standard output is out, then writes its line in one piece.
-void writeToStderr(const std::string &text) {
-    static std::mutex mutex;
-    std::lock_guard lock(mutex);
-    flushStdout();
-    std::cerr << text;
-    std::cerr.flush();
-}
 
 /// What `print` and `println` write for their arguments, without a line end: the arguments
 /// separated by one space, or, with a format (`print<fmt>(...)`), the format with the
@@ -148,6 +111,8 @@ slot_t writeArguments(ArgsView &with, ArgsView &norm, std::ostringstream &out, b
 
 } // namespace
 
+// The text of one call is built whole and handed to the console in one write
+// (camel/utils/console.h), so calls running at the same time never cut each other's lines.
 // `print` ends nothing with a line end, with a format or without; `println` ends what it
 // writes with exactly one (design principles 10.6).
 slot_t __op_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -155,7 +120,7 @@ slot_t __op_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
     bool formatted      = false;
     const slot_t result = writeArguments(with, norm, out, formatted);
     // A formatted print is flushed as it was when it ended a line.
-    writeToStdout(out.str(), formatted);
+    camel::utils::writeStdout(out.str(), formatted);
     return result;
 }
 
@@ -164,7 +129,7 @@ slot_t __op_println__(ArgsView &with, ArgsView &norm, Context &ctx) {
     bool formatted      = false;
     const slot_t result = writeArguments(with, norm, out, formatted);
     out << '\n';
-    writeToStdout(out.str(), true);
+    camel::utils::writeStdout(out.str(), true);
     return result;
 }
 
@@ -176,7 +141,7 @@ slot_t __op_eprintln__(ArgsView &with, ArgsView &norm, Context &ctx) {
     bool formatted      = false;
     const slot_t result = writeArguments(with, norm, out, formatted);
     out << '\n';
-    writeToStderr(out.str());
+    camel::utils::writeStderr(out.str());
     return result;
 }
 
