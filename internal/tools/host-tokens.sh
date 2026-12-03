@@ -339,6 +339,18 @@ esac
 [ "$FUNNEL_RESERVE" -lt "$POOL_SIZE" ] || FUNNEL_RESERVE=$((POOL_SIZE - 1))
 [ "$FUNNEL_RESERVE" -ge 0 ] || FUNNEL_RESERVE=0
 
+# How many tokens one build run may hold: a third of the pool by default (`CAMEL_TOKEN_BUILD_MAX`, 8 on
+# twenty-four). A build is one lane's work, and one build that takes the whole pool leaves the next lane's
+# build queueing behind it for as long as the first one takes -- the width a build needs is not the width
+# the machine has. A pool no bigger than the limit is not capped at all: the limit is about sharing a big
+# pool, not about making a small one narrower.
+BUILD_MAX="${CAMEL_TOKEN_BUILD_MAX:-8}"
+case "$BUILD_MAX" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_BUILD_MAX is not a number of tokens: '$BUILD_MAX'" ;;
+esac
+[ "$BUILD_MAX" -ge 1 ] || die "CAMEL_TOKEN_BUILD_MAX is zero: a build that may hold no token cannot start"
+[ "$BUILD_MAX" -le "$POOL_SIZE" ] || BUILD_MAX="$POOL_SIZE"
+
 AGE_S="${CAMEL_TOKEN_AGE_S:-300}"
 case "$AGE_S" in
     ''|*[!0-9]*) die "CAMEL_TOKEN_AGE_S is not a number of seconds: '$AGE_S'" ;;
@@ -823,6 +835,15 @@ acquire() {
     HELD_SET=' '
     ACQ_N=0
     MY_TICKET=''
+    # A build run asks the pool for a width, and a build that takes the whole pool starves the next
+    # build: the other lane's build then waits behind a run it cannot shorten, which has cost twenty
+    # minutes of empty waiting three times in one day. So one build run holds at most BUILD_MAX tokens
+    # (`CAMEL_TOKEN_BUILD_MAX`, 8 by default) -- a third of the pool -- and the width it builds at is
+    # the number it actually got (`take-up-to` reports that as HOST_BUILD_JOBS, and the build stage
+    # starts from that line). Reading
+    # takes are not capped: a plan run is made of many short `test` takes, and the share rules above are
+    # what bound those.
+    if [ "$CLASS_RANK" -eq 1 ] && [ "$want" -gt "$BUILD_MAX" ]; then want="$BUILD_MAX"; fi
     # The host past its load limit hands out nothing *yet*: the load is the work already running, and it
     # falls as that work finishes, so this taker waits for it instead of being turned away -- a refusal
     # would cancel the very job that may be what brings the load down, and the job a limit like this is
@@ -1396,6 +1417,10 @@ self_test() {
     # check that watches a seat reach the share counts on the second token being the share.
     FUNNEL_SHARE_ENV=2
     export CAMEL_TOKEN_FUNNEL_SHARE=2
+    # And the build limit: at the size of the biggest pool used below it never binds, so no existing check
+    # is narrowed; the check about it sets its own.
+    BUILD_MAX=24
+    export CAMEL_TOKEN_BUILD_MAX=24
     POOL_SIZE=3
     export CAMEL_TOKENS=3
     # The test measures its own pool, so a cover it inherited does not apply to it: run inside a plan
@@ -2164,7 +2189,51 @@ self_test() {
         echo "FAIL  the merge seat after a lane filled its share: take-up-to 2 exited $funnelrc"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
+
+    # 28. one build run takes at most the build limit, and the next build still finds tokens: a build that
+    # takes the whole pool is a build every other lane waits on, for as long as it runs. The reading take
+    # beside them is not capped by it -- a plan run is many short `test` takes, and the share rules bound
+    # those instead.
+    saved_dir="$TOKEN_DIR"; saved_env_dir="${CAMEL_TOKEN_DIR:-}"
+    TOKEN_DIR="$(mktemp -d)/pool"; export CAMEL_TOKEN_DIR="$TOKEN_DIR"
+    POOL_SIZE=5; export CAMEL_TOKENS=5
+    CAMEL_TOKEN_FUNNEL_RESERVE=0; export CAMEL_TOKEN_FUNNEL_RESERVE
+    CAMEL_TOKEN_BUILD_MAX=2; export CAMEL_TOKEN_BUILD_MAX
+    st_pool 5
+    stopb=$(mktemp -d)
+    b1f=$(mktemp); b2f=$(mktemp); tf=$(mktemp)
+    CAMEL_TOKEN_CLASS=build CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- \
+        sh -c "while [ ! -e '$stopb/b1' ]; do sleep 0.1; done" > "$b1f" 2>&1 &
+    b1pid=$!
+    i=0
+    while [ "$i" -lt 300 ]; do
+        case "$(cat "$b1f" 2> /dev/null)" in *HOST_BUILD_JOBS=*) break ;; esac
+        sleep 0.1; i=$((i + 1))
+    done
+    b1width=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$b1f" 2> /dev/null)
+    CAMEL_TOKEN_CLASS=build CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- true > "$b2f" 2>&1
+    b2width=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$b2f" 2> /dev/null)
+    CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 3 -- true > "$tf" 2>&1
+    twidth=$(sed -n 's/^HOST_BUILD_JOBS=//p' "$tf" 2> /dev/null)
+    : > "$stopb/b1"
+    wait "$b1pid" 2> /dev/null || true
+    rm -rf "$stopb" "$b1f" "$b2f" "$tf"
     TOKEN_DIR="$saved_dir"; CAMEL_TOKEN_DIR="$saved_env_dir"; export CAMEL_TOKEN_DIR
+    POOL_SIZE=3; export CAMEL_TOKENS=3
+    BUILD_MAX=24; export CAMEL_TOKEN_BUILD_MAX=24
+    st_pool 3
+    if [ "$b1width" = 2 ] && [ "$b2width" = 2 ]; then
+        echo "ok    a build takes at most two of five with a limit of two, and the next build still takes two"
+    else
+        echo "FAIL  the build limit: first build width='$b1width' (needs 2), second='$b2width' (needs 2)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    if [ "$twidth" = 3 ]; then
+        echo 'ok    a reading take beside those builds is not held to the build limit: it took three'
+    else
+        echo "FAIL  a reading take beside two builds took '$twidth' (needs 3)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
     st_pool 5
 
     rm -rf "$root"
