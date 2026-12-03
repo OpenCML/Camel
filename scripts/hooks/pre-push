@@ -357,8 +357,9 @@ check_integration_readings() {
         for merge in $merges; do
             reading=$(git log -n 1 --format='%(trailers:key=Lane-Reading,valueonly)' "$merge" 2>/dev/null | tr -d '[:space:]')
             if [ -n "$reading" ]; then
-                # The line names a record the tool wrote; the record has to be there, say `new=0`,
-                # and have been taken on the newest promotion's tip or a descendant of it.
+                # The line names a record the tool wrote; every red it carries that the newest
+                # promotion does not list has to name the lane that owns it, and the record has to be
+                # taken on the newest promotion's tip or a descendant of it.
                 tree=$(git rev-parse --show-toplevel 2>/dev/null) || tree=''
                 common=$(git rev-parse --git-common-dir 2>/dev/null) || common=''
                 if [ -z "$tree" ] || [ -z "$common" ]; then
@@ -384,7 +385,8 @@ check_integration_readings() {
         if [ -n "$refused" ]; then
             echo "pre-push: refusing to push $local_ref to $integration_ref: the Lane-Reading line of a merge does not stand:" >&2
             echo 'pre-push: a lane reads its own tip with the tool, which writes the record the line names;' >&2
-            echo 'pre-push: the record must say new=0 and its base must be the newest promotion tip or a descendant of it.' >&2
+            echo 'pre-push: every red it carries that the newest promotion does not list must name the lane that owns it,' >&2
+            echo 'pre-push: and the record must be taken on the newest promotion tip or a descendant of it.' >&2
             exit 1
         fi
         if [ -n "$missing" ] || [ -n "$unreadable" ]; then

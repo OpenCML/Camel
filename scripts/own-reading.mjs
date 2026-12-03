@@ -20,7 +20,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { writeLaneRecord } from './lib/own-reading.mjs'
+import { writeLaneRecord, attributeGap } from './lib/own-reading.mjs'
 import { newestPromotionTable, parseRedTable, planIdsOf, splitReds } from './lib/known-reds.mjs'
 
 const args = process.argv.slice(2)
@@ -58,12 +58,81 @@ const known = parseRedTable(table.text)
 const plans = record.plans ?? []
 const covered = plans.length > 0 ? planIdsOf(repo, plans) : null
 const { newReds } = splitReds(record.reds ?? [], { known, covered })
+// Who owns a red the newest promotion does not list: one line per red, `case<TAB>run<TAB>lane<TAB>files`,
+// from a file given with `--attributes` (a `.tsv`, one red a line) or from `--attribute` (the same line
+// on the command line). A reading that carries new reds stands when every one of them has a line.
+const attributes = readAttributes(args)
 if (newReds.length > 0) {
-    console.error(`own-reading: ${newReds.length} red(s) that the newest promotion ${table.n} does not list:`)
-    for (const red of newReds) console.error(`  ${red.plan}\t${red.case}`)
-    console.error('own-reading: a reading a merge lands on carries no new red; fix it or report it, and read again')
-    process.exit(1)
+    const keys = newReds.map((red) => `${red.plan}\t${red.case}`)
+    const { missing } = attributeGap(keys, attributes)
+    if (missing.length > 0) {
+        console.error(`own-reading: ${newReds.length} red(s) that the newest promotion ${table.n} does not list, and ${missing.length} of them with no attribution:`)
+        for (const red of newReds) {
+            const have = !missing.includes(`${red.plan}\t${red.case}`)
+            console.error(`  ${red.plan}\t${red.case}${have ? '' : '\t(no attribute line)'}`)
+        }
+        console.error('own-reading: name the lane that owns each one: --attributes <file.tsv> with a line')
+        console.error('own-reading:   <plan>/<case>\t<run>\t<lane>\t<files>')
+        console.error('own-reading: or --attribute <plan>/<case>,lane=<lane>[,files=<files>][,run=<run>] for each red.')
+        console.error('own-reading: a red nobody has answered for is not a reading a merge may land on.')
+        process.exit(1)
+    }
+    record.newReds = newReds.length
+    record.attributes = attributes.filter((one) => keys.some((key) => key.replace('\t', '/') === one.case))
+} else {
+    record.newReds = 0
 }
-record.newReds = 0
 record.run = record.run ?? process.env.CAMEL_RUN_ID ?? undefined
 console.log(writeLaneRecord(path.resolve(repo, common), record))
+
+/** The `attribute=` lines given on the command line: a `.tsv` of them, or single lines as `--attribute`. */
+function readAttributes(argv) {
+    const out = []
+    for (let at = 0; at < argv.length; at += 1) {
+        if (argv[at] === '--attributes') {
+            const file = argv[at + 1] ?? ''
+            at += 1
+            let text = ''
+            try {
+                text = fs.readFileSync(path.resolve(repo, file), 'utf8')
+            } catch (error) {
+                console.error(`own-reading: --attributes ${file} could not be read: ${error.message}`)
+                process.exit(2)
+            }
+            for (const raw of text.split(/\r?\n/)) {
+                const one = parseAttribute(raw)
+                if (one) out.push(one)
+            }
+        } else if (argv[at] === '--attribute') {
+            const one = parseAttribute(argv[at + 1] ?? '')
+            at += 1
+            if (one) out.push(one)
+        }
+    }
+    return out
+}
+
+/** One attribution line, as `<plan>/<case>` then either tab cells or `key=value` pairs. */
+function parseAttribute(raw) {
+    const line = String(raw ?? '').trim()
+    if (line === '' || line.startsWith('#')) return null
+    if (line.includes('\t')) {
+        const [name = '', run = '', lane = '', files = ''] = line.split('\t')
+        return { case: name.trim(), run: run.trim(), lane: lane.trim(), files: files.trim() }
+    }
+    const [name, ...rest] = line.split(',')
+    const fields = {}
+    for (const part of rest) {
+        const at = part.indexOf('=')
+        if (at > 0) fields[part.slice(0, at).trim()] = part.slice(at + 1).trim()
+    }
+    const named = name.trim()
+    const keyed = fields.case ?? fields.name ?? named.split('=').pop()
+    const lane = fields.lane ?? named.split('=').pop()
+    return {
+        case: named.includes('=') ? String(keyed).trim() : named,
+        run: String(fields.run ?? '').trim(),
+        lane: String(lane).trim(),
+        files: String(fields.files ?? '').trim(),
+    }
+}

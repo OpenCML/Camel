@@ -478,6 +478,26 @@ const BATCH_WALK = 50
  * written) says nothing about the rest of the layer, so the walk stops there and returns
  * `{ selected: sha }`: the promotion has to read the layer itself. Null when there is no record.
  */
+/** Whether a reading record's reds are all answered for: `new=0`, or every `red=` line has an `attribute=` line. */
+function recordStands(lines) {
+    const field = (key) => {
+        const one = lines.find((entry) => entry.startsWith(`${key}=`))
+        return one === undefined ? '' : one.slice(key.length + 1).trim()
+    }
+    const fresh = field('new')
+    if (fresh === '0') return true
+    if (!/^\d+$/.test(fresh)) return false
+    const attributes = lines
+        .filter((entry) => entry.startsWith('attribute='))
+        .map((entry) => entry.slice('attribute='.length).split('\t')[0].trim())
+    return lines
+        .filter((entry) => entry.startsWith('red='))
+        .every((entry) => {
+            const [plan = '', test = ''] = entry.slice('red='.length).split('\t')
+            return attributes.includes(`${plan}/${test}`)
+        })
+}
+
 function findBatchReading(repo, tip) {
     const commonRaw = git(repo, ['rev-parse', '--git-common-dir'], { allowFailure: true })
     if (!commonRaw) return null
@@ -491,9 +511,13 @@ function findBatchReading(repo, tip) {
         } catch {
             continue
         }
-        if (record.includes('scope=whole') && record.includes('new=0') && fs.existsSync(summary)) {
+        if (record.includes('scope=whole') && recordStands(record) && fs.existsSync(summary)) {
             const line = record.find((entry) => entry.startsWith('backends='))
-            return { sha, summary, backends: line ? line.slice('backends='.length).split(',').filter(Boolean) : null }
+            const attributes = record
+                .filter((entry) => entry.startsWith('attribute='))
+                .map((entry) => entry.slice('attribute='.length).split('\t')[0].trim())
+                .filter(Boolean)
+            return { sha, summary, backends: line ? line.slice('backends='.length).split(',').filter(Boolean) : null, attributes }
         }
         return { selected: sha }
     }
@@ -1381,7 +1405,17 @@ async function runWorker(flags) {
                     .sort()
                     .join('\n') + '\n',
         )
-        const willPublish = config.publish && newReds.length === 0
+        // A red the newest promotion does not list is no longer a refusal on its own: a reading whose
+        // every new red names the lane that owns it (`attribute=` in the record) is a reading a merge
+        // may land on, and the promotion publishes with those reds recorded. What still refuses is a
+        // red nobody has answered for.
+        const attributedCases = new Set((batchReading?.attributes ?? []).map((one) => String(one).trim()))
+        const unanswered = newReds.filter((key) => !attributedCases.has(String(key).replace('\t', '/')))
+        const willPublish = config.publish && unanswered.length === 0
+        if (newReds.length > 0) {
+            appendLog(dir, `[attributed] ${newReds.length - unanswered.length} of ${newReds.length} new red(s) name a lane; ${unanswered.length} do not`)
+            for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
+        }
         const developBefore = willPublish ? remoteDevelop(config, repo) : null
         const record = {
             kind: 'promotion',
@@ -1479,7 +1513,7 @@ async function runWorker(flags) {
         ended = true
         releaseLock(lockDir, id)
         appendLog(dir, `[done] ${verdict}`)
-        process.exit(newReds.length ? 1 : 0)
+        process.exit(unanswered.length ? 1 : 0)
     } catch (error) {
         clearInterval(beat)
         appendLog(dir, `[error] ${error.message}`)
