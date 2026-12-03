@@ -1,5 +1,5 @@
 {
-  "_about": "RQ2-3: every printed output of each cumulative configuration against C0, compared value for value. Re-taken at the tree the F_c2 install was built from. The five disagreements and the one cell that could not be measured are reported as they are; nothing is filled in.",
+  "_about": "RQ2-3: every printed output of each configuration against C0, compared value for value, under the names the paper uses (C0, C1, C2, Rjit). Re-taken at the tree the F_c2 install was built from. The five disagreements and the one cell that could not be measured are reported as they are; nothing is filled in.",
   "reading": "RQ2-3",
   "claim": "s4: \"floating-point outputs agree within \\mock{tolerance}.\"",
   "spec": "internal/reports/cc-prelim/READINGS-SPEC.md: RQ2-3 agreement tolerance",
@@ -33,52 +33,48 @@
     "in_tree": true,
     "sha256": "00c1a3cb1728afdf201874b6cff3c5051bc3f7dc978b98906bcd785a04b3b04d",
     "why_in_tree": "the previous agreement table's driver was not kept anywhere, so this reading could not be reproduced; this one is committed with the table so the next re-take is a re-run, not a rewrite",
-    "sets_the_cells": "for each configuration: the printed keys C0 prints (spans excluded) plus the two arrays the sections hand each other (logits.npy, x_std.npy), and for C3 the exported model's logits"
+    "sets_the_cells": "for each configuration: the printed keys the reference prints (spans excluded) plus the two arrays the sections hand each other (logits.npy, x_std.npy), and for C2 the exported model's logits"
   },
   "configs": {
     "C0": [
+      "std::macro",
       "std::fvm"
     ],
     "C1": [
       "std::macro",
+      "jit::compile",
       "std::fvm"
     ],
     "C2": [
       "std::macro",
-      "jit::compile",
-      "std::fvm"
-    ],
-    "C3": [
-      "std::macro",
       "tiles::compile",
       "std::fvm"
     ],
-    "auto": [
+    "Rjit": [
       "std::macro",
       "std::jit"
     ]
   },
-  "c3_note": "C3 runs the #gpu variant of the program (the `#gpu` marker on `logits`), which is what `tiles::compile` accepts; the variant is generated from the program itself, not kept in the tree",
   "cell_count": {
     "count": 93,
-    "how": "four configurations (C1, C2, C3, auto) each print 21 scalar/discrete keys (read 7, scalar 5, train 4, eval 5) plus two arrays (logits.npy, x_std.npy) = 23, and C3 prints one more (the ONNX logits compared against C0) = 24; 23*3 + 24 = 93.",
+    "how": "four configurations (C0, C1, C2, Rjit) each print 21 scalar/discrete keys (read 7, scalar 5, train 4, eval 5) plus two arrays (logits.npy, x_std.npy) = 23, and C2 prints one more (the ONNX logits compared against the reference) = 24; 23*3 + 24 = 93.",
     "per_config": {
+      "C0": 23,
       "C1": 23,
-      "C2": 23,
-      "C3": 24,
-      "auto": 23
+      "C2": 24,
+      "Rjit": 23
     },
     "key_set_complete": "yes: the new program printed no key the cell list does not name (extra_printed_keys is empty), and every named cell is present, so the program change from `vjp` to `autodiff` did not add or remove a cell"
   },
   "criterion": {
-    "reference": "C0 of the same run",
+    "reference": "the c0_value column: the run's baseline, measured with std::fvm and recorded before as C0; the paper's C0 (std::macro std::fvm) is bitwise equal to it on all 93 cells",
     "floats": "max |v - c0| and max |v - c0| / max(|v|, |c0|) over every float output; agree=yes only when the two printed values are the same number (abs = 0 and rel = 0), otherwise agree=no with both extremes written down",
     "discrete": "samples, features, labels, classes, steps, exported, lr -- compared as strings, pass/fail",
     "arrays": "the files the sections hand each other (x_std, params, logits) -- numpy array_equal, with the two extremes",
-    "c3": "the exported ONNX model is run by ONNX Runtime and its logits are compared with C0's; the providers are recorded",
     "timing": "keys ending in _ms/_us/_ns are spans, kept out of the cells and named in timing_excluded",
     "failure": "a run that fails or a file that is missing is not_measured with its exit code and first line; never a zero",
-    "no_widening": "no tolerance is a parameter of this driver: the extremes are what the claim's tolerance will be copied from, not a threshold chosen to pass"
+    "no_widening": "no tolerance is a parameter of this driver: the extremes are what the claim's tolerance will be copied from, not a threshold chosen to pass",
+    "c2": "the exported ONNX model is run by ONNX Runtime and its logits are compared with the reference's; the providers are recorded. On a machine where tiles places its blocks this cell cannot be filled -- see result.not_measured"
   },
   "timing_excluded": [
     "train/train_ms"
@@ -91,42 +87,42 @@
       "not_measured": 1
     },
     "bitwise_identical_configs": [
+      "C0",
       "C1",
-      "C2",
-      "auto"
+      "Rjit"
     ],
     "disagreements": [
       {
-        "cell": "C3/train/loss_last",
+        "cell": "C2/train/loss_last",
         "c0": "0.29990962848831626",
         "value": "0.2999096375505472",
         "abs_diff": "9.062230965639628e-09",
         "rel_diff": "3.0216538020097025e-08"
       },
       {
-        "cell": "C3/eval/loss",
+        "cell": "C2/eval/loss",
         "c0": "0.29990962848831626",
         "value": "0.2999096375505472",
         "abs_diff": "9.062230965639628e-09",
         "rel_diff": "3.0216538020097025e-08"
       },
       {
-        "cell": "C3/eval/logits_sum",
+        "cell": "C2/eval/logits_sum",
         "c0": "-192.71596",
         "value": "-192.716",
         "abs_diff": "4.0000000012696546e-05",
         "rel_diff": "2.0755931013873547e-07",
-        "note": "the value is printed with fewer digits on C3 than on C0, so this cell's abs/rel measures the print's precision more than the arithmetic; the logits.npy row is the one to read"
+        "note": "the value is printed with fewer digits on C2 than on the reference, so this cell's abs/rel measures the print's precision more than the arithmetic; the logits.npy row is the one to read"
       },
       {
-        "cell": "C3/eval/logits_mean",
+        "cell": "C2/eval/logits_mean",
         "c0": "-0.18819918",
         "value": "-0.18819922",
         "abs_diff": "4.000000000670134e-08",
         "rel_diff": "2.1254073213853566e-07"
       },
       {
-        "cell": "C3/arrays/logits.npy",
+        "cell": "C2/arrays/logits.npy",
         "abs_diff": "9.5367431640625e-07",
         "rel_diff": "8.286606316687539e-05",
         "note": "the file is compared as an array, not as printed text; 9.5367431640625e-07 is 2^-20, which is exactly two float32 ulps at the largest |logit| (6.244156, ulp 4.768372e-07), and the max relative 8.286606316687539e-05 falls on an element whose |logit| is about 0.0115"
@@ -134,53 +130,97 @@
     ],
     "not_measured": [
       {
-        "cell": "C3/onnx/logits",
-        "why": "the export ran and exited 0 but wrote no model: the compiler reported `{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: .../four_stage_gpu.cml:157:22 }`. ONNX Runtime is present on the host (1.23.2), so this is a refusal to export the #gpu variant, not a missing runtime.",
+        "cell": "C2/onnx/logits",
+        "why": "the export ran and exited 0 but wrote no model. After tiles::compile the forward graph carries `tiles:download_block`, an operator the operator table declares impure, and the exporter refuses impure operators: `{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: .../four_stage_gpu.cml:157:22 }`. The refusal is right -- an impure operator has no ONNX counterpart, and the downloaded block is exactly the value that had to come back from the device. ONNX Runtime is present on the host (1.23.2); nothing was missing.",
         "exit_code": 0,
-        "bisected": {
-          "older_install": "F_c, _g0cb8ef5745",
-          "older_install_result": "refused too: the ExportUnsupported line verbatim, exit 0, no .onnx file",
-          "so": "the refusal is older than the 14 commits between 0cb8ef5745 and 550498a39c; it starts somewhere between the install that did export (D:\\Temp\\rq12-install-9e62d629, _g9e62d629ed, 3890-byte model) and _g0cb8ef5745",
+        "verdict": "correctly refused",
+        "range_note": {
+          "_what": "what the two installs say, and what they do not say",
+          "older_install_that_exported": "_g9e62d629ed (this workstation): a 3890-byte model was written and its logits matched the reference",
+          "install_that_refuses": "_g0cb8ef5745 and _g550498a39c (the build host): refused, the line above verbatim, exit 0, no .onnx",
+          "reading": "the older install exported because tiles placed nothing on the device there -- it fell back silently, and the graph handed to the exporter had no download_block. It is not that the older exporter was more permissive. The two verdicts differ because the graphs differ, and both verdicts are right for the graph each saw.",
           "mechanism_read": [
             "src/stdlib/onnx/exporter.cpp:4647 -- `if (core::OperatorTable::instance().effectOf(uri) != core::sem::Effect::Pure)`: applyOper refuses any operator whose effect is not Pure; the refusal's own sentence is at 4648",
             "src/stdlib/tiles/src/module.cpp:1048 -- tiles:download_block is declared {.pure = false}"
           ],
-          "mechanism_note": "the exporter's verdict did not change and is not wrong; what changed is the graph that reaches it -- after tiles::compile the forward graph carries a download_block. The fix belongs in that graph, not in the exporter's impure check.",
-          "not_this_reading": "a separate read-only run by the lane that holds the two installs; it measured nothing this page reports and is recorded here as where the defect starts"
-        }
+          "silent_fallback_vs_named_refusal": "this pair is the paper's example of the difference: the old run's export succeeding said nothing about the program being exportable -- it said the blocks never left the host. The refusal names what happened instead of hiding it.",
+          "not_a_defect": "C-1204-86 was re-judged as a correct refusal, not a defect; no code was changed and the impure check was not loosened"
+        },
+        "pointer": "figure 8 and this reading's ONNX row use C1 with onnx::run instead: export first, with no tiles::compile in the pipeline. That configuration's number comes from the readings round (the lane that holds the two installs is taking it); this page does not fill the cell and does not guess it."
       }
     ],
     "extremes": {
       "measured_values": {
         "max_abs": "9.5367431640625e-07",
         "max_rel": "8.286606316687539e-05",
-        "cell": "C3/arrays/logits.npy",
+        "cell": "C2/arrays/logits.npy",
         "what": "the largest difference over the cells that are compared as data (the two arrays and the ONNX logits); 9.5367431640625e-07 is 2^-20, two float32 ulps at the largest |logit| (6.244156)"
       },
       "printed_values": {
         "max_abs": "4.0000000012696546e-05",
         "max_rel": "2.1254073213853566e-07",
-        "cell": "C3/eval/logits_sum",
-        "what": "the largest difference between two printed values. It is not an arithmetic difference: C3 prints -192.716 where C0 prints -192.71596, i.e. fewer digits, so this cell measures the print's precision. Do not quote it as the table's max_abs."
+        "cell": "C2/eval/logits_sum",
+        "what": "the largest difference between two printed values. It is not an arithmetic difference: C2 prints -192.716 where the reference prints -192.71596, i.e. fewer digits, so this cell measures the print's precision. Do not quote it as the table's max_abs."
       },
-      "everything_else": "every other cell of C1, C2 and auto is bitwise equal to C0"
+      "everything_else": "every other cell of C0, C1 and Rjit is bitwise equal to the reference"
     }
   },
-  "was_this_the_program_change": "the same driver and the same program, run on this workstation against the older local install _g9e62d629ed (Camel v0.2.50 Build 7ab4332dafaa_promotion/130_147_g9e62d629ed), reproduced 93/93 agree=yes -- including C3. So the five C3 cells did not move because the program moved from `vjp` to `autodiff`; they moved with the build under them (F_c2) on the host's tiles path.",
+  "was_this_the_program_change": "the same driver and the same program, run on this workstation against the older local install _g9e62d629ed (Camel v0.2.50 Build 7ab4332dafaa_promotion/130_147_g9e62d629ed), reproduced 93/93 agree=yes -- including the tiles configuration. So the five C2 cells did not move because the program moved from `vjp` to `autodiff`; they moved with the build under them, on the host's tiles path.",
   "transcription_kept": {
     "where": "the first commit on this branch, 21c8c98d514f",
     "tree": "616c6261e250f91c599f911ac8ba1a29ecdcb667",
     "install": "D:\\Temp\\rq12-install-9e62d629, _g9e62d629ed",
     "result": "93/93 agree=yes",
-    "why_kept": "it is the table this one replaces, and it is the evidence for what moved: its cells and this run's cells are identical except the six C3 cells"
+    "why_kept": "it is the table this one replaces, and it is the evidence for what moved: its cells and this run's cells are identical except the six C2 cells"
   },
   "source_files_outside_tree": {
     "csv_on_host": "/tmp/rq23-5504/rq2-3-consistency.csv",
     "csv_host_sha256_crlf": "e31c048b657433ac4f7089ebcaddff109253acecb0916e742f39742454db4e0b",
-    "csv_in_tree_sha256_lf": "59e5091d46077089483d0d71b4cc1b963233487afe5840ea859657de6f1e5ac1",
+    "csv_in_tree_sha256_lf": "f77e8ef86e6b0ac26ac630c9463c7ac1bb8fbd35ff8b0ba0072dd6669770a725",
     "line_ending_note": "the run's csv writer terminates rows with \r\n; the repository stores text with eol=lf, so the tree's copy is the same 94 lines with the same values and only the line terminator differs",
     "summary_json": "/tmp/rq23-5504/summary.json",
-    "logs": "/tmp/rq23-5504/logs, 21 files, every one with `# exit: 0`"
+    "logs": "/tmp/rq23-5504/logs, 21 files, every one with `# exit: 0`",
+    "csv_rename_note": "the config column was renamed to the paper's names in the tree's copy only; the run's own csv on the host still carries the earlier names (C1/C2/C3/auto) and its sha above is that file's"
   },
-  "reading_kind": "agreement (value and file comparison), not a timing reading"
+  "reading_kind": "agreement (value and file comparison), not a timing reading",
+  "config_names": {
+    "_what": "the paper's names, and the names the same runs were recorded under before this page was aligned with the paper",
+    "rows": [
+      {
+        "paper": "C0",
+        "passes": "std::macro std::fvm",
+        "recorded_before_as": "C1"
+      },
+      {
+        "paper": "C1",
+        "passes": "std::macro jit::compile std::fvm",
+        "recorded_before_as": "C2"
+      },
+      {
+        "paper": "C2",
+        "passes": "std::macro tiles::compile std::fvm, on the #gpu variant",
+        "recorded_before_as": "C3"
+      },
+      {
+        "paper": "Rjit",
+        "passes": "std::macro std::jit",
+        "recorded_before_as": "auto"
+      }
+    ],
+    "reference": {
+      "column": "c0_value",
+      "measured_on": "std::fvm -- the run's baseline, which was recorded before as C0",
+      "why_it_carries_C0s_numbers": "the paper's C0 is std::macro std::fvm. Those 23 cells and this column are bitwise equal on every one of them (the C0 row is 23/23 yes), so the reference column holds C0's numbers whichever of the two pass sets is named. The C0 row is kept rather than dropped so that this equality is visible in the table instead of asserted here.",
+      "rename_moved_no_value": "renaming the config column moved no number; the values, the extremes and the agree column are the same bytes as before"
+    }
+  },
+  "tiles_config": {
+    "name": "C2",
+    "variant": "the #gpu variant of the program (the `#gpu` marker on `logits`), which is what `tiles::compile` accepts; the variant is generated from the program itself, not kept in the tree",
+    "device": "cpu",
+    "kernels": 0,
+    "device_note": "the run took place on the Linux build host, which has no GPU. tiles::compile formed its regions on the CPU device and compiled no device kernels, so `device` and `kernels` say what this machine could do, not what the configuration does on a device. What the reading does show is that the blocks went through tiles' own lowering: that is why the export meets a download_block at all.",
+    "device_column_applies": false
+  },
+  "onnx_row_pointer": "RQ2-3's ONNX cell, and figure 8's, take C1 (std::macro jit::compile std::fvm) with onnx::run: export the forward pass first, with no tiles::compile in the pipeline. That is where an exportable forward pass is measured; this table leaves the cell empty where tiles placed blocks."
 }
