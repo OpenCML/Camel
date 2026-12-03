@@ -522,6 +522,30 @@ function manifest(out) {
     return rows.join('\n') + '\n'
 }
 
+// Our own repository is rewritten to a name that is nobody's; everything else on `github.com/` is
+// a third-party citation, and the paper keeps those so a reader can check the artifact.
+const OUR_URL = /github\.com\/lang\/lang\b/i
+const LINK_EXT = new Set(['.md', '.txt', '.json', '.toml', '.lang', '.cml', '.py', '.sh', '.ps1', '.mjs', '.js', '.ts', '.yml', '.yaml', '.cpp', '.h', '.hpp', '.c', '.in', '.cmake'])
+
+function thirdPartyLinks(out) {
+    const hits = []
+    for (const file of walk(out).sort()) {
+        if (!LINK_EXT.has(path.extname(file).toLowerCase())) continue
+        const st = fs.statSync(file)
+        if (st.size > 4 * 1024 * 1024) continue
+        const text = fs.readFileSync(file, 'utf8')
+        if (!text.includes('github.com/')) continue
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        text.split('\n').forEach((line, i) => {
+            for (const m of line.matchAll(/https?:\/\/[^\s)"'<>`]*github\.com\/[^\s)"'<>`]*/g)) {
+                if (OUR_URL.test(m[0])) continue
+                hits.push({ file: rel, line: i + 1, column: m.index + 1, url: m[0], why: 'third-party repository the paper cites; kept so the reading can be checked' })
+            }
+        })
+    }
+    return hits
+}
+
 /**
  * A source file's own path reaches the binary twice: through `__FILE__` (and `__func__`-like
  * macros) and through the debug information a configure keeps. Both are the building machine's
@@ -629,6 +653,12 @@ function main() {
     const file = `${out}.manifest.txt`
     fs.writeFileSync(file, manifest(out))
 
+    // The links the paper cites stay in, and the package's own check greps every `github.com/`
+    // link, so each one is written down beside the tree with its position and why it is there.
+    // `check.mjs` reads this list and says which of its hits this list already answers.
+    const knownHits = `${out}.anon-known-hits.json`
+    fs.writeFileSync(knownHits, JSON.stringify({ note: 'third-party repositories the paper cites; kept on purpose', hits: thirdPartyLinks(out) }, null, 2))
+
     console.log(`tree        = ${out}`)
     console.log(`commit      = ${commit} (no .git, no history)`)
     console.log(`dropped     = ${dropped.join(', ') || '(nothing)'}`)
@@ -637,6 +667,7 @@ function main() {
     console.log(`build       = ${hardened ? 'source and build paths mapped out of the binary' : 'CMakeLists.txt not found, nothing to harden'}`)
     console.log(`commit ids  = ${commitHits} occurrence(s) replaced with the null id`)
     console.log(`manifest    = ${file}`)
+    console.log(`links       = ${JSON.parse(fs.readFileSync(knownHits, 'utf8')).hits.length} third-party link(s) listed in ${knownHits}`)
     console.log('replacements:')
     for (const [what, n] of [...counts].sort()) console.log(`  ${what}: ${n}`)
     // What the run did to Chinese is a list, not a count: a comment it rewrote is a decision read

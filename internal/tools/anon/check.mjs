@@ -165,6 +165,31 @@ else {
     if (banned.length > 40) console.log(`  ... ${banned.length - 40} more file(s)`)
 }
 
+console.log('== 1b. third-party links ==')
+// The package's own check greps every `github.com/` link, and the paper keeps the third-party
+// references so a reader can check the artefact. The generator writes each one into a sidecar
+// beside the tree; this says which of the hits that sidecar already answers, so a red here is
+// never silent and never mistaken for a leak of our own repository.
+const linkFile = `${tree}.anon-known-hits.json`
+const linkKnown = fs.existsSync(linkFile) ? (JSON.parse(fs.readFileSync(linkFile, 'utf8')).hits || []) : null
+const own = ['rewritten repository name', /github\.com\/lang\/lang\b/i]
+const linkHits = scan(tree, [['third-party repository link', /https?:\/\/[^\s)"'<>`]*github\.com\/(?!lang\/lang\b)[^\s)"'<>`]*/gi]], true)
+const ownHits = scan(tree, [own], true).reduce((n, h) => n + h.count, 0)
+if (ownHits > 0) console.log(`  ${ownHits} link(s) to the rewritten repository name (ours, not a citation)`)
+if (linkKnown === null) {
+    console.log(`  no sidecar at ${linkFile}: ${linkHits.reduce((n, h) => n + h.count, 0)} link hit(s), none registered`)
+    if (linkHits.length > 0) failed = true
+} else {
+    let unregistered = 0
+    for (const h of linkHits) {
+        const rows = linkKnown.filter((k) => k.file === h.file)
+        if (rows.length === 0) { unregistered += h.count; console.log(`  UNREGISTERED  ${h.count}  ${h.file}  (${h.sample})`) }
+    }
+    const total = linkHits.reduce((n, h) => n + h.count, 0)
+    if (unregistered === 0) console.log(`  ${total} hit(s) over ${linkHits.length} file(s), every one listed in ${path.basename(linkFile)}`)
+    else { failed = true; console.log(`  ${unregistered} hit(s) not listed in ${path.basename(linkFile)}`) }
+}
+
 console.log('== 2. secrets (second, independent scan) ==')
 const secrets = scan(tree, SECRETS)
 if (secrets.length === 0) console.log('  0 hit(s)')
