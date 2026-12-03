@@ -70,23 +70,24 @@ PortInfo portInfo(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t 
     // `camel::runtime::portPlacement` and not spelled again here: the printer and the effect walk
     // read the same ports, and two spellings of the capture numbering is exactly how they came to
     // disagree.
-    const camel::runtime::PortPlacement placement =
+    const std::optional<camel::runtime::PortPlacement> placement =
         camel::runtime::portPlacement(*graph, nodeRef);
-    switch (placement.group) {
-    case camel::runtime::PortGroup::Capture:
+    if (!placement) {
+        return {};
+    }
+    switch (placement->group) {
+    case camel::graph::PortGroup::Capture:
         // Captures have their own name table, even when the function has no declared arguments.
         return {
-            placement.index < captured.size()
-                ? string(camel::core::symbolText(captured[placement.index]))
+            placement->index < captured.size()
+                ? string(camel::core::symbolText(captured[placement->index]))
                 : "",
             "capture",
-            placement.index};
-    case camel::runtime::PortGroup::With:
-        return {argName(placement.index), "with", placement.index};
-    case camel::runtime::PortGroup::Norm:
+            placement->index};
+    case camel::graph::PortGroup::Context:
+        return {argName(placement->index), "with", placement->index};
+    case camel::graph::PortGroup::Normal:
         break;
-    case camel::runtime::PortGroup::None:
-        return {};
     }
     // An ordinary port is named after the slot its parameter holds in the signature, which is the
     // one after **every** `with` slot -- the pack's included, since a pack among the `with`
@@ -96,7 +97,7 @@ PortInfo portInfo(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t 
     const size_t normOffset =
         signatureType != nullptr ? signatureType->withTypesCount()
                                  : camel::runtime::declaredWithPorts(*graph);
-    return {argName(normOffset + placement.index), "normal", placement.index};
+    return {argName(normOffset + placement->index), "normal", placement->index};
 }
 
 string portLabel(

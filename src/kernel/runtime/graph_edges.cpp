@@ -54,8 +54,7 @@ using namespace camel::core::type;
 namespace {
 
 /// Reads a frozen graph for `camel::runtime::findInputCycle`: the data, `with`, control and sync
-/// edges are runs of refs; an order edge is a record (`GCGraphOrderEdge`), so the adaptor collects
-/// the predecessors it was asked for and hands out that scratch until the next call.
+/// and order edges are runs of refs, and the adaptor hands out the run asked for.
 class FrozenCycleEdges {
   public:
     explicit FrozenCycleEdges(const GCGraph &graph) : graph_(graph) {}
@@ -70,18 +69,16 @@ class FrozenCycleEdges {
             return graph_.normInputsOf(ref);
         case CycleEdgeKind::With:
             return graph_.withInputsOf(ref);
-        case CycleEdgeKind::Ctrl:
-            return graph_.ctrlInputsOf(ref);
         case CycleEdgeKind::Sync:
             sideEdges_.clear();
-            for (const GCGraphSyncEdge &edge : graph_.syncPredsOf(ref)) {
-                sideEdges_.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+                sideEdges_.push_back(pred);
             }
             return std::span<const gc_node_ref_t>(sideEdges_);
         case CycleEdgeKind::Order:
             sideEdges_.clear();
-            for (const GCGraphOrderEdge &edge : graph_.orderPredsOf(ref)) {
-                sideEdges_.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+                sideEdges_.push_back(pred);
             }
             return std::span<const gc_node_ref_t>(sideEdges_);
         }
@@ -383,9 +380,9 @@ class EdgeChecker {
         }
         const GCNode *node = graph.node(ref);
         if (node != nullptr && node->kind == GCNodeKind::Func) {
-            return !graph.syncUsersOf(ref).empty() || graph.syncPredsOf(ref).empty();
+            return !graph.syncUsersOf(ref).empty() || graph.syncInputsOf(ref).empty();
         }
-        return node != nullptr && graph.syncPredsOf(ref).empty();
+        return node != nullptr && graph.syncInputsOf(ref).empty();
     }
 
     std::optional<uint32_t> ownBlockValueRegion(gc_node_ref_t ref) const {
@@ -469,65 +466,71 @@ class EdgeChecker {
         if (!graph_.hasSyncEdges()) {
             return;
         }
-        for (const GCGraphSyncEdge &edge : graph_.syncEdges()) {
-            const auto bad = [&](const std::string &what) {
-                violations_.push_back(
-                    std::format(
-                        "graph '{}': sync edge {} -> {} {}",
-                        graph_.name(),
-                        edge.pred,
-                        edge.user,
-                        what));
-            };
-            if (!graph_.containsNodeRef(edge.user) || !graph_.containsNodeRef(edge.pred)) {
-                bad("names a node the graph does not have");
-                continue;
-            }
-            const GCNode *user = graph_.node(edge.user);
-            const GCNode *pred = graph_.node(edge.pred);
-            if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
-                bad("names a node a rewrite removed");
-                continue;
-            }
-            if (edge.user == edge.pred) {
-                bad("chains a node to itself");
-                continue;
-            }
-            if (!canEndSyncEdge(graph_, edge.user)) {
-                bad(std::format(
-                    "ends on a node that is not a statement, a chain GATE, or the block's value "
-                    "(kind {}, data type '{}')",
-                    static_cast<int>(user->kind),
-                    user->dataType() != nullptr ? user->dataType()->toString() : "-"));
-                continue;
-            }
-            if (!canStartSyncEdge(graph_, edge.pred)) {
-                bad(std::format(
-                    "starts at a node that is not a statement, a branch, or "
-                    "a chain head (kind {}, data type '{}')",
-                    static_cast<int>(pred->kind),
-                    pred->dataType() != nullptr ? pred->dataType()->toString() : "-"));
-                continue;
-            }
-            const bool terminalValueGate = user->kind == GCNodeKind::Gate &&
-                                           graph_.syncUsersOf(edge.user).empty() &&
-                                           ownBlockValueRegion(edge.user).has_value();
-            if (controlBlockOf(edge.user) != controlBlockOf(edge.pred) && !terminalValueGate) {
-                bad(std::format(
-                    "joins two blocks: {} is in the block of region {} and {} in region {}",
-                    edge.pred,
-                    controlBlockOf(edge.pred),
-                    edge.user,
-                    controlBlockOf(edge.user)));
-                continue;
-            }
-            // A GATE that ends its chain is where a block or a region hands its value on, and it
-            // waits for as many nodes as the block or region owes; every other node of the chain
-            // follows one statement.
-            const bool endsChain =
-                user->kind == GCNodeKind::Gate && graph_.syncUsersOf(edge.user).empty();
-            if (!endsChain && graph_.syncPredsOf(edge.user).size() > 1) {
-                bad("is the second predecessor of one statement");
+        for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : graph_.syncInputsOf(edgeUser)) {
+                const auto bad = [&](const std::string &what) {
+                    violations_.push_back(
+                        std::format(
+                            "graph '{}': sync edge {} -> {} {}",
+                            graph_.name(),
+                            edgePred,
+                            edgeUser,
+                            what));
+                };
+                if (!graph_.containsNodeRef(edgeUser) || !graph_.containsNodeRef(edgePred)) {
+                    bad("names a node the graph does not have");
+                    continue;
+                }
+                const GCNode *user = graph_.node(edgeUser);
+                const GCNode *pred = graph_.node(edgePred);
+                if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
+                    bad("names a node a rewrite removed");
+                    continue;
+                }
+                if (edgeUser == edgePred) {
+                    bad("chains a node to itself");
+                    continue;
+                }
+                // A GATE is where a block or a region hands its value on, and what it waits for is
+                // the block's or the region's own affair: it takes sync edges from any statement of
+                // its region, in any number, and it is not a link of a statement chain.
+                const bool toGate = user->kind == GCNodeKind::Gate;
+                if (!toGate && !canEndSyncEdge(graph_, edgeUser)) {
+                    bad(std::format(
+                        "ends on a node that is not a statement, a chain GATE, or the block's "
+                        "value "
+                        "(kind {}, data type '{}')",
+                        static_cast<int>(user->kind),
+                        user->dataType() != nullptr ? user->dataType()->toString() : "-"));
+                    continue;
+                }
+                if (!toGate && !canStartSyncEdge(graph_, edgePred)) {
+                    bad(std::format(
+                        "starts at a node that is not a statement, a branch, or "
+                        "a chain head (kind {}, data type '{}')",
+                        static_cast<int>(pred->kind),
+                        pred->dataType() != nullptr ? pred->dataType()->toString() : "-"));
+                    continue;
+                }
+                const bool terminalValueGate = user->kind == GCNodeKind::Gate &&
+                                               graph_.syncUsersOf(edgeUser).empty() &&
+                                               ownBlockValueRegion(edgeUser).has_value();
+                if (!toGate && controlBlockOf(edgeUser) != controlBlockOf(edgePred) &&
+                    !terminalValueGate) {
+                    bad(std::format(
+                        "joins two blocks: {} is in the block of region {} and {} in region {}",
+                        edgePred,
+                        controlBlockOf(edgePred),
+                        edgeUser,
+                        controlBlockOf(edgeUser)));
+                    continue;
+                }
+                // A GATE is where a block or a region hands its value on, and it waits for as many
+                // nodes as the block or region owes, writes included; every other node of the
+                // chain follows one statement.
+                if (!toGate && graph_.syncInputsOf(edgeUser).size() > 1) {
+                    bad("is the second predecessor of one statement");
+                }
             }
         }
     }
@@ -579,22 +582,25 @@ class EdgeChecker {
             return;
         }
         std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> followers;
-        for (const GCGraphSyncEdge &edge : graph_.syncEdges()) {
-            if (!graph_.containsNodeRef(edge.user) || !graph_.containsNodeRef(edge.pred)) {
-                continue; // reported by checkSyncEdges
+        for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : graph_.syncInputsOf(edgeUser)) {
+                if (!graph_.containsNodeRef(edgeUser) || !graph_.containsNodeRef(edgePred)) {
+                    continue; // reported by checkSyncEdges
+                }
+                const GCNode *user = graph_.node(edgeUser);
+                const GCNode *pred = graph_.node(edgePred);
+                if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
+                    continue; // reported by checkSyncEdges
+                }
+                if (user->kind == GCNodeKind::Gate || !continuesSyncChain(graph_, edgeUser) ||
+                    !canStartSyncEdge(graph_, edgePred)) {
+                    continue; // a block value receives the tail but does not continue the chain
+                }
+                if (controlBlockOf(edgeUser) != controlBlockOf(edgePred)) {
+                    continue; // reported by checkSyncEdges
+                }
+                followers[edgePred].push_back(edgeUser);
             }
-            const GCNode *user = graph_.node(edge.user);
-            const GCNode *pred = graph_.node(edge.pred);
-            if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
-                continue; // reported by checkSyncEdges
-            }
-            if (!continuesSyncChain(graph_, edge.user) || !canStartSyncEdge(graph_, edge.pred)) {
-                continue; // a block value receives the tail but does not continue the chain
-            }
-            if (controlBlockOf(edge.user) != controlBlockOf(edge.pred)) {
-                continue; // reported by checkSyncEdges
-            }
-            followers[edge.pred].push_back(edge.user);
         }
         for (const auto &[pred, users] : followers) {
             if (users.size() < 2) {
@@ -624,39 +630,42 @@ class EdgeChecker {
         if (!graph_.hasOrderEdges()) {
             return;
         }
-        for (const GCGraphOrderEdge &edge : graph_.orderEdges()) {
-            const auto bad = [&](const std::string &what) {
-                violations_.push_back(
-                    std::format(
-                        "graph '{}': order edge {} -> {} {}",
-                        graph_.name(),
-                        edge.pred,
-                        edge.user,
-                        what));
-            };
-            if (!graph_.containsNodeRef(edge.user) || !graph_.containsNodeRef(edge.pred)) {
-                bad("names a node the graph does not have");
-                continue;
-            }
-            const GCNode *user = graph_.node(edge.user);
-            const GCNode *pred = graph_.node(edge.pred);
-            if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
-                bad("names a node a rewrite removed");
-                continue;
-            }
-            if (edge.user == edge.pred) {
-                bad("orders a node after itself");
-                continue;
-            }
-            if (nodeTakesNoOrder(graph_, edge.user)) {
-                bad("is on a pure node, which nothing orders");
-            }
-            if (const uint32_t region = crossedControlRegion(edge.pred, edge.user); region != 0) {
-                bad(std::format(
-                    "enters region {}; an arm or a part of a loop runs as a whole, so the order it "
-                    "has with the code around it is written on the node that owns the region "
-                    "(docs/design/effects/edges.cn.md 4.6)",
-                    region));
+        for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
+            for (const gc_node_ref_t edgePred : graph_.orderInputsOf(edgeUser)) {
+                const auto bad = [&](const std::string &what) {
+                    violations_.push_back(
+                        std::format(
+                            "graph '{}': order edge {} -> {} {}",
+                            graph_.name(),
+                            edgePred,
+                            edgeUser,
+                            what));
+                };
+                if (!graph_.containsNodeRef(edgeUser) || !graph_.containsNodeRef(edgePred)) {
+                    bad("names a node the graph does not have");
+                    continue;
+                }
+                const GCNode *user = graph_.node(edgeUser);
+                const GCNode *pred = graph_.node(edgePred);
+                if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
+                    bad("names a node a rewrite removed");
+                    continue;
+                }
+                if (edgeUser == edgePred) {
+                    bad("orders a node after itself");
+                    continue;
+                }
+                if (nodeTakesNoOrder(graph_, edgeUser)) {
+                    bad("is on a pure node, which nothing orders");
+                }
+                if (const uint32_t region = crossedControlRegion(edgePred, edgeUser); region != 0) {
+                    bad(std::format(
+                        "enters region {}; an arm or a part of a loop runs as a whole, so the "
+                        "order it "
+                        "has with the code around it is written on the node that owns the region "
+                        "(docs/design/effects/edges.cn.md 4.6)",
+                        region));
+                }
             }
         }
     }
@@ -1301,10 +1310,9 @@ std::vector<std::string> checkGraphCrossReferences(const GCGraph &graph) {
         if (region == 0) {
             continue;
         }
-        std::array<std::span<const gc_node_ref_t>, 3> readGroups{
+        std::array<std::span<const gc_node_ref_t>, 2> readGroups{
             graph.normInputsOf(ref),
-            graph.withInputsOf(ref),
-            graph.ctrlInputsOf(ref)};
+            graph.withInputsOf(ref)};
         for (const std::span<const gc_node_ref_t> &reads : readGroups) {
             for (gc_node_ref_t input : reads) {
                 if (!inRange(input) || input == kInvalidNodeRef ||

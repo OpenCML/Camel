@@ -85,26 +85,12 @@
           "targetIndex": 0
         },
         {
-          "kind": "control",
-          "source": "g1n1",
-          "sourceIndex": 0,
-          "target": "g1n2",
-          "targetIndex": 0
-        },
-        {
           "kind": "sync",
           "source": "g1n1",
           "target": "g1n2"
         },
         {
           "kind": "normal",
-          "source": "g1n2",
-          "sourceIndex": 0,
-          "target": "g1n3",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
           "source": "g1n2",
           "sourceIndex": 0,
           "target": "g1n3",
@@ -144,23 +130,9 @@
           "targetIndex": 2
         },
         {
-          "kind": "control",
-          "source": "g1n3",
-          "sourceIndex": 0,
-          "target": "g1n6",
-          "targetIndex": 0
-        },
-        {
           "kind": "sync",
           "source": "g1n3",
           "target": "g1n6"
-        },
-        {
-          "kind": "control",
-          "source": "g1n6",
-          "sourceIndex": 0,
-          "target": "g1n7",
-          "targetIndex": 0
         },
         {
           "kind": "sync",
@@ -182,26 +154,12 @@
           "targetIndex": 1
         },
         {
-          "kind": "control",
-          "source": "g1n7",
-          "sourceIndex": 0,
-          "target": "g1n8",
-          "targetIndex": 0
-        },
-        {
           "kind": "sync",
           "source": "g1n7",
           "target": "g1n8"
         },
         {
           "kind": "normal",
-          "source": "g1n8",
-          "sourceIndex": 0,
-          "target": "g1n9",
-          "targetIndex": 0
-        },
-        {
-          "kind": "control",
           "source": "g1n8",
           "sourceIndex": 0,
           "target": "g1n9",

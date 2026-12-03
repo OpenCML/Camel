@@ -19,8 +19,6 @@ std::string to_string(LinkType type) {
         return "Norm";
     case LinkType::With:
         return "With";
-    case LinkType::Ctrl:
-        return "Ctrl";
     case LinkType::Order:
         return "Order";
     }

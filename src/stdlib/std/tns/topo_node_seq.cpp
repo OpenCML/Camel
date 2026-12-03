@@ -126,21 +126,10 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
             }
             case GCNodeKind::Brch: {
                 const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
-                const auto arms       = runtimeGraph->ctrlOutputsOf(nodeRef);
-                string res            = format(
+                return format(
                     "BRCH: {} slot={}",
                     normInputs.empty() ? "<missing-cond>" : formatNodeIdent(normInputs.front()),
                     node.dataIndex);
-                if (!arms.empty()) {
-                    res += " ? ";
-                    for (size_t i = 0; i < arms.size(); ++i) {
-                        if (i != 0) {
-                            res += ": ";
-                        }
-                        res += formatNodeIdent(arms[i]);
-                    }
-                }
-                return res;
             }
             case GCNodeKind::Bind: {
                 string res            = "BIND:";

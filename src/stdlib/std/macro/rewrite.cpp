@@ -26,9 +26,6 @@ gc_node_ref_t bridgeMacroRewriteControl(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t replacedNodeId,
     gc_node_ref_t valueNodeId) {
     auto &draft = transaction.edit();
-    const std::vector<gc_node_ref_t> ctrlPreds(
-        draft.ctrlInputsOf(replacedNodeId).begin(),
-        draft.ctrlInputsOf(replacedNodeId).end());
     // The node a macro rewrote may be a statement of a `sync` block: the gate then takes its place
     // in the chain (takeStatementPlace, called by the caller), so a gate is needed even when
     // nothing ordered the node (docs/design/effects/edges.cn.md 1.5). The chain itself answers
@@ -40,8 +37,7 @@ gc_node_ref_t bridgeMacroRewriteControl(
     // replaceOrderEdgesAt). A materialized value is the work's result and not the work, so it is a
     // node nothing orders and no order edge may sit on (design principles 4.6): the gate is what
     // keeps the place the value may not take.
-    const bool wasOrdered =
-        !draft.orderInputsOf(replacedNodeId).empty() || !draft.orderUsersOf(replacedNodeId).empty();
+    const bool wasOrdered = draft.isOrdered(replacedNodeId);
     if (!wasStatement && !wasOrdered && draft.normUsersOf(replacedNodeId).empty() &&
         draft.withUsersOf(replacedNodeId).empty()) {
         return valueNodeId;
@@ -55,7 +51,6 @@ gc_node_ref_t bridgeMacroRewriteControl(
         .kind       = GCNodeKind::Gate,
         .region     = draft.nodeRegion(replacedNodeId),
         .normInputs = std::span<const gc_node_ref_t>(&valueNodeId, 1),
-        .ctrlInputs = ctrlPreds,
     };
     return draft.addNode(gateInit);
 }
@@ -93,19 +88,7 @@ bool applyMacroRewrite(
 
     draft.takeStatementPlace(draftNodeId, replacementNodeId);
     draft.replaceAllValueUses(draftNodeId, replacementNodeId);
-    draft.replaceAllCtrlUses(draftNodeId, replacementNodeId);
-    if (replacementNodeId != valueNodeId && draft.syncUsersOf(replacementNodeId).empty()) {
-        const std::vector<gc_node_ref_t> users(
-            draft.ctrlUsersOf(replacementNodeId).begin(),
-            draft.ctrlUsersOf(replacementNodeId).end());
-        for (gc_node_ref_t user : users) {
-            if (camel::runtime::isChainStatement(draft, user) &&
-                camel::runtime::sameSyncBlock(draft, user, replacementNodeId)) {
-                (void)draft.appendChainStatement(user, replacementNodeId);
-                break;
-            }
-        }
-    }
+    draft.replaceCompletionRefs(draftNodeId, replacementNodeId);
     if (draft.outputNode() == draftNodeId) {
         draft.setOutputNode(replacementNodeId);
     }

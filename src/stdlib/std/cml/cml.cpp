@@ -1206,11 +1206,8 @@ class CmlPrinter {
             for (const gc_node_ref_t input : graph_->withInputsOf(ref)) {
                 depend(input);
             }
-            for (const gc_node_ref_t input : graph_->ctrlInputsOf(ref)) {
-                depend(input);
-            }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph_->syncPredsOf(ref)) {
-                depend(edge.pred);
+            for (const gc_node_ref_t pred : graph_->syncInputsOf(ref)) {
+                depend(pred);
             }
         }
         auto later = [&](gc_node_ref_t a, gc_node_ref_t b) {
@@ -1304,8 +1301,7 @@ class CmlPrinter {
                         if (node == nullptr) {
                             continue;
                         }
-                        if (!candidate->ctrlInputsOf(ref).empty() ||
-                            !candidate->syncPredsOf(ref).empty()) {
+                        if (!candidate->syncInputsOf(ref).empty()) {
                             effect = true;
                             break;
                         }
@@ -2750,19 +2746,19 @@ class CmlPrinter {
 
     /// Whether the source wrote a `sync` block around this region's statements: the answer is
     /// decided by the sync edge. A `sync` block orders one statement after another, which is the
-    /// sync edge the builder writes between the two (`syncPredsOf`, docs/design/effects/edges.cn.md
-    /// 1.5); a branch or loop links its region to the owner with a control edge, so that edge says
-    /// nothing here. A value handed on behind a gate to make a write run waits through the control
-    /// kind alone: that is no block's chain, and printing it as one would make the block's reads
-    /// settle as the reads of a chain (Builder::markNonRetainingReads) and print a graph the
-    /// source did not write.
+    /// sync edge the builder writes between the two (`syncInputsOf`,
+    /// docs/design/effects/edges.cn.md 1.5); a branch or loop links its region to the owner with a
+    /// control edge, so that edge says nothing here. A value handed on behind a gate to make a
+    /// write run waits through the control kind alone: that is no block's chain, and printing it as
+    /// one would make the block's reads settle as the reads of a chain
+    /// (Builder::markNonRetainingReads) and print a graph the source did not write.
     bool regionNeedsSync(uint32_t region) const {
         for (const gc_node_ref_t ref : topo_) {
             if (graph_->node(ref) == nullptr || control_->controlOf(ref) != region) {
                 continue;
             }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph_->syncPredsOf(ref)) {
-                const gc_node_ref_t source = edge.pred;
+            for (const gc_node_ref_t pred : graph_->syncInputsOf(ref)) {
+                const gc_node_ref_t source = pred;
                 if (graph_->node(source) != nullptr && control_->controlOf(source) == region) {
                     return true;
                 }

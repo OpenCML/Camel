@@ -186,6 +186,10 @@ void Builder::buildEntryCall() {
         auto empty = rootGraph_->addStaticDataNode(Data::null());
         setGraphReturnFromResult(rootGraph_, nodeIdOf(empty), nodeIdOf(empty), Type::Void());
     }
+    // The module's own root graph holds the top-level statements and is finished here, where no
+    // `registerBuiltBody` sees it: an order edge from the module's earlier code into a loop it
+    // writes is written on the loop node like the edges of every other body.
+    rehomeOrderEdges(rootGraph_);
 }
 
 void Builder::registerBuiltBody(const compile_graph_ptr_t &graph) {
@@ -2234,8 +2238,8 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // the two are then one graph (design principles 2.1, 3.4).
             const bool waitsOnTail =
                 nodeIsKind(res, runtime::GCNodeKind::Gate) &&
-                std::ranges::find(ctrlInputsOf(res), nodeIdOf(lastSyncedNode_)) !=
-                    ctrlInputsOf(res).end();
+                std::ranges::find(syncInputsOf(res), nodeIdOf(lastSyncedNode_)) !=
+                    syncInputsOf(res).end();
             if (waitsOnTail) {
                 linkNodes(LinkType::Sync, lastSyncedNode_, res);
             } else {

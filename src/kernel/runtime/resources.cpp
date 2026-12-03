@@ -60,11 +60,11 @@ size_t declaredWithPorts(const GCGraph &graph) {
     return with.size() - captured.size();
 }
 
-PortPlacement portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
+std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
     const auto closure = graph.closureNodes();
     for (size_t i = 0; i < closure.size(); ++i) {
         if (closure[i] == ref) {
-            return {PortGroup::Capture, i};
+            return PortPlacement{camel::graph::PortGroup::Capture, i};
         }
     }
     const auto with       = graph.withPorts();
@@ -75,16 +75,16 @@ PortPlacement portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
         }
         // Past the declared ones, a `with` port is a capture, and its number is its position in
         // the capture table -- not its index among the `with` ports.
-        return i < declared ? PortPlacement{PortGroup::With, i}
-                            : PortPlacement{PortGroup::Capture, i - declared};
+        return i < declared ? PortPlacement{camel::graph::PortGroup::Context, i}
+                            : PortPlacement{camel::graph::PortGroup::Capture, i - declared};
     }
     const auto norm = graph.normPorts();
     for (size_t i = 0; i < norm.size(); ++i) {
         if (norm[i] == ref) {
-            return {PortGroup::Norm, i};
+            return PortPlacement{camel::graph::PortGroup::Normal, i};
         }
     }
-    return {};
+    return std::nullopt;
 }
 
 namespace {
@@ -346,28 +346,33 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
             // one reading of that question: a `with` port past the declared ones is a capture, and
             // its number is the capture's position -- not the port's index among the `with` ports,
             // which is what a declared clause never says (`Builder::numberBodyPorts`).
-            const camel::runtime::PortPlacement placement =
+            const std::optional<camel::runtime::PortPlacement> placement =
                 camel::runtime::portPlacement(*graph, origin.node);
-            sem::ResourceBinding binding;
-            switch (placement.group) {
-            case camel::runtime::PortGroup::Norm:
-                binding = {sem::ResourceBinding::Kind::Norm, static_cast<uint8_t>(placement.index)};
-                break;
-            case camel::runtime::PortGroup::With:
-                binding = {sem::ResourceBinding::Kind::With, static_cast<uint8_t>(placement.index)};
-                break;
-            case camel::runtime::PortGroup::Capture:
-                binding = {
-                    sem::ResourceBinding::Kind::Capture,
-                    static_cast<uint8_t>(placement.index)};
-                break;
-            case camel::runtime::PortGroup::None:
+            if (!placement) {
                 // A port of no group: the graph does not number it, so no clause can name it. That
                 // is an access of no nameable resource, not a capture whose number might match one
                 // a clause wrote, so it is read as unknown of its class -- the reading a declared
                 // clause can only cover through `any`.
                 addAny(fp, access.resource.cls);
                 continue;
+            }
+            sem::ResourceBinding binding;
+            switch (placement->group) {
+            case camel::graph::PortGroup::Normal:
+                binding = {
+                    sem::ResourceBinding::Kind::Norm,
+                    static_cast<uint8_t>(placement->index)};
+                break;
+            case camel::graph::PortGroup::Context:
+                binding = {
+                    sem::ResourceBinding::Kind::With,
+                    static_cast<uint8_t>(placement->index)};
+                break;
+            case camel::graph::PortGroup::Capture:
+                binding = {
+                    sem::ResourceBinding::Kind::Capture,
+                    static_cast<uint8_t>(placement->index)};
+                break;
             }
             addAccess(
                 fp,
@@ -1047,14 +1052,13 @@ bool reaches(const GCGraph &graph, gc_node_ref_t from, gc_node_ref_t to, bool ct
         visit(graph.normInputsOf(ref));
         visit(graph.withInputsOf(ref));
         if (ctrl) {
-            visit(graph.ctrlInputsOf(ref));
             // A sync edge carries the order of the statement written directly before it, and an
             // order edge only orders: both say "this runs after that", which is the question here.
-            for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-                visitOne(edge.pred);
+            for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+                visitOne(pred);
             }
-            for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-                visitOne(edge.pred);
+            for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+                visitOne(pred);
             }
         }
         if (graph.containsNodeRef(to) && seen[to]) {

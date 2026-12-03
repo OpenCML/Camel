@@ -17,9 +17,9 @@
 | # | 位置（文件#符号，第 N 行） | 提交 | 场合 | 填的字段（个数） | 读的方向 |
 |---|---|---|---|---|---|
 | 1 | `kernel/runtime/graph.cpp#validateRuntimeGraphPayloadImpl`（第 583–584 行） | `23b2e69e3` | GATE 的"没有等待"断言 | `hasWaitEdge`、`isSyncStatement`（2） | 输入：`ctrlInputsOf`、`syncPredsOf`（图侧） |
-| 2 | `lib/std/cxx/opt/generic/gates.cpp#bypassValueGate`（第 32–33 行） | `222cf318c`（32 行）、`21f2f3be8`（33 行） | 门节点的旁路判定 | `hasWaitEdge`、`isSyncStatement`（2） | 输入：`ctrlInputsOf`、`syncInputsOf`（草稿侧）；用户集在 44、45、67、78 行另读，不进 facts |
+| 2 | `lib/std/cxx/opt/generic/generic.cpp#dceDraft`（原来的 bypassValueGate 函数随控制边退役消失，门旁路并入 dce） | `222cf318c`（32 行）、`21f2f3be8`（33 行） | 门节点的旁路判定 | `hasWaitEdge`、`isSyncStatement`（2） | 输入：`ctrlInputsOf`、`syncInputsOf`（草稿侧）；用户集在 44、45、67、78 行另读，不进 facts |
 | 3 | `src/stdlib/std/exec/fusion_group.cpp#isPrivateTo`（第 92–94 行） | `a882b3aaf` | 融合组的成员判定 | `hasDataUser`、`isWaitedOn`、`isSyncStatement`（3） | 用户：`withOutputsOf`（92 行）、`ctrlOutputsOf`（93 行）；输入：`syncPredsOf`（94 行）；另手扫 `syncEdges`（95–102 行）；norm 用户在 82–85 行另读 |
-| 4 | `kernel/runtime/draft_inline.cpp#inlineCallableInDraft`（第 1754–1755 行） | `f9e2ecc63` | 内联拼接：一次调用的等待 | `hasWaitEdge`、`isSyncStatement`（2） | 输入：`controlFrontier`（1739–1748 行，`kernel/include/camel/runtime/control.h#controlFrontier`）、`syncInputsOf`；用户集在 1765–1769 行另读 |
+| 4 | `kernel/runtime/draft_inline.cpp#inlineCallableInDraft`（第 1754–1755 行） | `f9e2ecc63` | 内联拼接：一次调用的等待 | `hasWaitEdge`、`isSyncStatement`（2） | 输入：`waitFrontier`（`kernel/include/camel/runtime/control.h#waitFrontier`；原 `controlFrontier` 随控制边退役改名）、`syncInputsOf`；用户集在 1765–1769 行另读 |
 | 5 | `kernel/runtime/writings_extract.cpp#extract`（第 1147–1148 行） | `38b5880fa` | 写作折叠：成员迁移 | `hasWaitEdge`、`isSyncStatement`（2） | 输入：`ctrlInputsOf`、`syncInputsOf`（草稿侧） |
 | 6 | `kernel/runtime/graph.cpp#isUnanchoredPure`（第 1300–1319 行） | `61f5b677b` | 无锚纯节点的判定 | 不建 facts（0）；直接读 6 组 | 输入 3 组：`ctrlInputsOf`、`orderInputsOf`、`syncInputsOf`；用户 3 组：`ctrlUsersOf`、`orderUsersOf`、`syncUsersOf`（1316–1318 行） |
 
@@ -75,7 +75,7 @@
 | 项 | 位置（文件#符号，第 N 行） | 提交 | 调用者 |
 |---|---|---|---|
 | `EffectLivenessFacts`（5 个字段） | 声明 `kernel/include/camel/runtime/effect_liveness.h#EffectLivenessFacts`（第 35–59 行） | `06a579a50`（最晚；同段还有 `30fa22344`、`821185288`、`a882b3aaf`、`21f2f3be8`） | — |
-| `effectStandingOf` | 定义 `kernel/runtime/effects.cpp#effectStandingOf`（第 117–129 行）；声明 `kernel/include/camel/runtime/effect_liveness.h#effectStandingOf`（第 68 行） | `821185288`、`30fa22344` | **0**（全树只有声明、定义，和 `lib/std/cxx/opt/generic/gates.cpp#bypassValueGate` 的一处注释引用，第 27 行） |
+| `effectStandingOf` | 定义 `kernel/runtime/effects.cpp#effectStandingOf`（第 117–129 行）；声明 `kernel/include/camel/runtime/effect_liveness.h#effectStandingOf`（第 68 行） | `821185288`、`30fa22344` | **0**（全树只有声明、定义，（原 gates.cpp 里 bypassValueGate 的那一处注释引用已随控制边退役消失，门旁路现在在 `generic.cpp#dceDraft`）） |
 | `keepsEffectAlive` | 定义 `kernel/runtime/effects.cpp#keepsEffectAlive`（第 131–133 行）；声明 `kernel/include/camel/runtime/effect_liveness.h#keepsEffectAlive`（第 71 行） | `30fa22344` | **0** |
 
 ## 6. 两侧的名字（读同一批边）

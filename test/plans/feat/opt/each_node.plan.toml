@@ -31,7 +31,7 @@ expect_output_not_contains = ["EACH_ACCEPTED", "documents=missing"]
 name = "both_joins_run_on_nvm"
 desc = "Both joins have a path through the plan and both produce their value: the Position join collects 2, 4, 6, 8 by position, and the Keep join -- whose rounds are decided by an `if` -- keeps 6 and 8, the results of the rounds where the element was greater than 2. The plan's line per repetition says the condition's nodes and the body's nodes are one range that ends at the node, and that only the second repetition has a condition."
 args = ["${case}", "test::each_node", "std::nvm"]
-expect_stdout_contains = ["EACH_PLAN 0 join=1 cond=0 iterates=1", "EACH_PLAN 1 join=2 cond=1 iterates=1", "EACH_PLAN 2 join=3 cond=1 iterates=1", "EACH_PLAN 3 join=3 cond=1 iterates=1", "body=[3,6)", "body=[12,15)", "value_type=\"i32?\"", "[2, 4, 6, 8]", "[6, 8]", "6", "null", "prl_scheduler a=25 b=36 sum=61"]
+expect_stdout_contains = ["EACH_PLAN 0 join=1 cond=0 iterates=1", "EACH_PLAN 1 join=2 cond=1 iterates=1", "EACH_PLAN 2 join=3 cond=1 iterates=1", "EACH_PLAN 3 join=3 cond=1 iterates=1", "body=[4,7)", "body=[13,16)", "value_type=\"i32?\"", "[2, 4, 6, 8]", "[6, 8]", "6", "null", "prl_scheduler a=25 b=36 sum=61"]
 expect_output_not_contains = ["EACH_COMMIT refused"]
 
 

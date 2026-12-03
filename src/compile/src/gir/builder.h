@@ -3470,7 +3470,6 @@ class Builder {
     /// expected type either and does take the value, so a missing type is not this position.
     bool branchTakesNoValue(const GCT::node_ptr_t &gct) const;
     /// The nodes of each arm that read nothing the arm computes wait for the BRCH.
-    void linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t brchNode);
     /// A statement whose parts are regions (a branch, a loop) takes its one place in the block's
     /// chain: it enters at `chainEntry` and the chain continues from `chainExit`.
     void chainStatement(node_handle_t chainEntry, node_handle_t chainExit);

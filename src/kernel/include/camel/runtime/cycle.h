@@ -30,7 +30,7 @@ namespace camel::runtime {
 /// The kinds of edge that make one node run after another. `Order` is last: `findInputCycle`
 /// walks kinds by increasing value up to kCycleEdgeKindCount, so a kind added here is walked by
 /// both the draft's check and the freeze's without touching either.
-enum class CycleEdgeKind : uint8_t { Norm = 0, With, Ctrl, Sync, Order };
+enum class CycleEdgeKind : uint8_t { Norm = 0, With, Sync, Order };
 inline constexpr size_t kCycleEdgeKindCount = static_cast<size_t>(CycleEdgeKind::Order) + 1;
 
 /**
@@ -145,8 +145,6 @@ class DraftCycleEdges {
             return draft_.normInputsOf(id);
         case CycleEdgeKind::With:
             return draft_.withInputsOf(id);
-        case CycleEdgeKind::Ctrl:
-            return draft_.ctrlInputsOf(id);
         case CycleEdgeKind::Sync:
             return draft_.syncInputsOf(id);
         case CycleEdgeKind::Order:

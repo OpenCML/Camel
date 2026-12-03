@@ -84,8 +84,7 @@ void dumpOperatorReuse(
             // What reads the value: the reverse of the input table. A sync or an order edge names
             // statements that have to run after this node, not values read from it, so neither is
             // a use; the three port groups are.
-            const size_t uses =
-                users.norm(ref).size() + users.with(ref).size() + users.ctrl(ref).size();
+            const size_t uses      = users.norm(ref).size() + users.with(ref).size();
             const uint32_t lastUse = plan.lastUseOf(ref);
             ++operators;
             os << "REUSE " << placeOf(*graph, ref, sources) << " "

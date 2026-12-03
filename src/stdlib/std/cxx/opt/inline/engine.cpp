@@ -333,11 +333,7 @@ std::vector<bool> upstreamOf(
     const auto &draft = transaction.graph();
     std::vector<bool> seen(draft.nodeSlotCount(), false);
     std::vector<gc_node_ref_t> work;
-    for (auto inputs :
-         {draft.normInputsOf(id),
-          draft.withInputsOf(id),
-          draft.ctrlInputsOf(id),
-          draft.syncInputsOf(id)}) {
+    for (const auto &inputs : std::views::single(draft.dependenciesOf(id))) {
         work.insert(work.end(), inputs.begin(), inputs.end());
     }
     while (!work.empty()) {
@@ -347,11 +343,7 @@ std::vector<bool> upstreamOf(
             continue;
         }
         seen[n] = true;
-        for (auto inputs :
-             {draft.normInputsOf(n),
-              draft.withInputsOf(n),
-              draft.ctrlInputsOf(n),
-              draft.syncInputsOf(n)}) {
+        for (const auto &inputs : std::views::single(draft.dependenciesOf(n))) {
             work.insert(work.end(), inputs.begin(), inputs.end());
         }
     }
@@ -380,11 +372,14 @@ bool isDraftBranchArmHead(
     const auto fedByTheArm = [&](gc_node_ref_t input) {
         return draft.alive(input) && draft.regionWithin(draft.nodeRegion(input), region);
     };
-    for (auto inputs :
-         {draft.normInputsOf(nodeId),
-          draft.withInputsOf(nodeId),
-          draft.ctrlInputsOf(nodeId),
-          draft.syncInputsOf(nodeId)}) {
+    std::vector<gc_node_ref_t> reads;
+    for (const camel::graph::EdgeKind kind :
+         {camel::graph::EdgeKind::Data, camel::graph::EdgeKind::Sync}) {
+        for (const auto pred : draft.view().predecessors(nodeId, kind)) {
+            reads.push_back(pred);
+        }
+    }
+    for (auto inputs : {std::span<const gc_node_ref_t>(reads)}) {
         if (std::ranges::any_of(inputs, fedByTheArm)) {
             return false;
         }
@@ -1411,7 +1406,7 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             break;
         }
         if (draft.alive(source)) {
-            camel::runtime::appendControlDependency(transaction, source, funcNodeId);
+            camel::runtime::appendWait(transaction, source, funcNodeId);
         }
     }
     for (gc_node_ref_t pred : draft.waitInputsOf(funcNodeId)) {
@@ -1424,7 +1419,6 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
         for (auto group :
              {draft.normUsersOf(funcNodeId),
               draft.withUsersOf(funcNodeId),
-              draft.ctrlUsersOf(funcNodeId),
               draft.syncUsersOf(funcNodeId)}) {
             for (gc_node_ref_t user : group) {
                 if (std::ranges::find(callUsers, user, &decltype(callUsers)::value_type::first) !=
@@ -1503,8 +1497,16 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
                         .runtimeFlags = 0,
                         .region       = brch != kInvalidNodeRef ? draft.armRegionOf(brch, arm) : 0,
                         .normInputs   = std::span<const gc_node_ref_t>(&tail, 1),
-                        .ctrlInputs   = sources,
                     });
+                for (gc_node_ref_t source : sources) {
+                    // The arm's tail is not made to wait for a branch: the call stood in this
+                    // arm's chain, and the splice hands its place on by the chain (the tail gate
+                    // is a place of that chain), so a wait on the branch says nothing more.
+                    if (draft.header(source)->kind == GCNodeKind::Brch) {
+                        continue;
+                    }
+                    (void)camel::runtime::appendWait(transaction, source, gated);
+                }
                 branchInputs[1 + arm] = gated;
                 draft.setNormInputs(user, branchInputs);
                 if (const uint32_t armRegion = draft.armRegionOf(brch, arm); armRegion != 0) {
@@ -1514,7 +1516,7 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             continue;
         }
         for (gc_node_ref_t source : sources) {
-            camel::runtime::appendControlDependency(transaction, source, user);
+            camel::runtime::appendWait(transaction, source, user);
         }
     }
     (void)draft.eraseOrphanedChainGates();

@@ -113,7 +113,7 @@ std::vector<uint64_t> shapeOfGraph(const GCGraph &graph) {
         out.push_back(graph.nodeContentHash(ref));
         out.push_back(static_cast<uint64_t>(node->kind));
         for (auto part :
-             {graph.normInputsOf(ref), graph.withInputsOf(ref), graph.ctrlInputsOf(ref)}) {
+             {graph.normInputsOf(ref), graph.withInputsOf(ref)}) {
             out.push_back(part.size());
             for (gc_node_ref_t input : part) {
                 out.push_back(input);

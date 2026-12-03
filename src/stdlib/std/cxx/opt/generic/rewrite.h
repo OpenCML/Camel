@@ -9,6 +9,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm/root_handle.h"
+#include "camel/core/operator_table.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
@@ -44,19 +45,17 @@ using MergeKey = std::tuple<
 
 namespace merge_key_detail {
 
-/// The value a gate forwards, on a draft: the node it reads, past the gates that only forward.
-inline gc_node_ref_t ungated(const camel::runtime::GraphDraft &draft, gc_node_ref_t ref) {
-    return camel::runtime::ungated(draft, ref);
-}
-
-/// The same on a frozen graph, which the screens read: a gate forwards the value it reads and
-/// changes nothing else (`camel/runtime/draft.h`), which is a walk over the graph as it stands.
-inline gc_node_ref_t ungated(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
+/// The value a gate forwards: the node it reads, past the gates that only forward -- a gate
+/// forwards the value it reads and changes nothing else (`camel/runtime/draft.h`). Asked of the
+/// view, so a draft and a frozen graph answer through one walk.
+inline gc_node_ref_t ungated(const camel::graph::Graph &graph, gc_node_ref_t ref) {
+    const camel::graph::GraphView &view = graph.view();
     for (size_t budget = 128; budget; --budget) {
-        const camel::runtime::GCNode *node = graph.node(ref);
-        const auto inputs                  = graph.normInputsOf(ref);
-        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Gate ||
-            inputs.size() != 1) {
+        if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Gate) {
+            return ref;
+        }
+        const auto inputs = view.inputs(ref, camel::graph::PortGroup::Normal);
+        if (inputs.size() != 1) {
             return ref;
         }
         ref = inputs.front();
@@ -64,10 +63,9 @@ inline gc_node_ref_t ungated(const camel::runtime::GCGraph &graph, gc_node_ref_t
     return ref;
 }
 
-inline camel::core::type::Type *
-dataTypeOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
-    const auto *header = draft.header(id);
-    return header != nullptr ? header->dataType : nullptr;
+inline camel::core::type::Type *dataTypeOf(const camel::graph::Graph &graph, gc_node_ref_t id) {
+    const auto &view = graph.view();
+    return view.contains(id) ? const_cast<camel::core::type::Type *>(view.typeOf(id)) : nullptr;
 }
 
 inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
@@ -75,12 +73,14 @@ inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph,
     return node != nullptr ? node->dataType() : nullptr;
 }
 
-inline std::string_view operUriOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
-    const auto *header = draft.header(id);
-    if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper) {
+inline std::string_view operUriOf(const camel::graph::Graph &graph, gc_node_ref_t id) {
+    const auto &view = graph.view();
+    if (!view.contains(id) || view.kindOf(id) != camel::graph::NodeKind::Oper) {
         return {};
     }
-    return reinterpret_cast<const camel::runtime::GCOperBody *>(draft.payloadOf(id).data())->uri();
+    const camel::core::OperId oper = view.operatorOf(id);
+    return oper == camel::core::kNoOper ? std::string_view{}
+                                        : camel::core::OperatorTable::instance().uri(oper);
 }
 
 inline std::string_view operUriOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
@@ -133,11 +133,7 @@ inline bool isComputedAfter(
     }
     std::vector<gc_node_ref_t> work;
     std::vector<bool> seen(draft.nodeSlotCount(), false);
-    for (auto group :
-         {draft.normInputsOf(node),
-          draft.withInputsOf(node),
-          draft.ctrlInputsOf(node),
-          draft.syncInputsOf(node)}) {
+    for (const auto &group : std::views::single(draft.dependenciesOf(node))) {
         work.insert(work.end(), group.begin(), group.end());
     }
     while (!work.empty() && maxWork > 0) {
@@ -150,11 +146,7 @@ inline bool isComputedAfter(
             continue;
         }
         seen[n] = true;
-        for (auto group :
-             {draft.normInputsOf(n),
-              draft.withInputsOf(n),
-              draft.ctrlInputsOf(n),
-              draft.syncInputsOf(n)}) {
+        for (const auto &group : std::views::single(draft.dependenciesOf(n))) {
             for (gc_node_ref_t input : group) {
                 --maxWork;
                 work.push_back(input);
@@ -184,19 +176,14 @@ inline bool handOverSyncWait(
         camel::runtime::isChainStatement(draft, user) ||
         (!draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
          camel::runtime::isBlockValue(draft, user));
-    const bool exitCanPrecede =
-        camel::runtime::isChainStatement(draft, pred) ||
-        (!draft.view().isBranchValue(pred) && draft.syncInputsOf(pred).empty());
-    if (!entryCanFollow || !exitCanPrecede || !draft.syncInputsOf(user).empty() ||
+    const bool exitCanPrecede = camel::runtime::isChainStatement(draft, pred) ||
+                                (!draft.view().isBranchValue(pred) && !draft.hasWaits(pred));
+    if (!entryCanFollow || !exitCanPrecede || draft.hasWaits(user) ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {
         return false;
     }
     const gc_node_ref_t only[1] = {pred};
     draft.setSyncInputs(user, only);
-    const auto ctrl = draft.ctrlInputsOf(user);
-    if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-        draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, user, pred);
-    }
     return true;
 }
 
@@ -206,11 +193,6 @@ inline bool handOverSyncWait(
 /// library has no neutral-only mode, and does nothing without `neutralOnly`.
 size_t algebraDraft(
     camel::runtime::GraphTransaction &transaction, bool safeFp = false, bool neutralOnly = false);
-
-/// Bypass a non-anchor forwarding gate by putting its waits on mandatory consumers.
-/// Conditional value consumers and costly shared barriers stay gates; edgeBudget bounds growth.
-bool bypassValueGate(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t &edgeBudget);
 
 /// URI of an OPER node, or an empty view for other nodes. For messages: passes recognise an
 /// operator by operIdOf.

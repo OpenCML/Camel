@@ -577,12 +577,7 @@ bool runsBefore(
             continue;
         }
         seen[node] = true;
-        for (auto group :
-             {draft.normInputsOf(node),
-              draft.withInputsOf(node),
-              draft.ctrlInputsOf(node),
-              draft.syncInputsOf(node),
-              draft.orderInputsOf(node)}) {
+        for (const auto &group : std::views::single(draft.dependenciesOf(node, true))) {
             work.insert(work.end(), group.begin(), group.end());
         }
     }
@@ -821,13 +816,14 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
             camel::facts::nodeIsFreelyArrangeable(draft, id)) {
             continue;
         }
-        const std::span<const gc_node_ref_t> reads = draft.normInputsOf(exit);
-        if (std::ranges::find(reads, id) == reads.end()) {
+        const std::vector<camel::graph::NodeRef> waits =
+            draft.view().predecessors(exit, camel::graph::EdgeKind::Sync);
+        if (std::ranges::find(waits, id) == waits.end()) {
             carried.push_back(id);
         }
     }
     for (const gc_node_ref_t id : carried) {
-        draft.appendInput(camel::runtime::DraftEdgeKind::Data, exit, id);
+        draft.appendInput(camel::runtime::DraftEdgeKind::Sync, exit, id);
     }
     return carried.size();
 }
@@ -1128,7 +1124,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
         // The statement is gone and the body's value is what it held: the node `at` named is
         // replaced by the code the body became.
         draft.replaceAllValueUses(atRef, inlined.valueExit);
-        draft.replaceAllCtrlUses(atRef, inlined.valueExit);
+        draft.replaceCompletionRefs(atRef, inlined.valueExit);
         draft.eraseNode(atRef);
     } else {
         // `at` stands in no chain, so the body's value has no reader and nothing in the block

@@ -450,7 +450,7 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
         if (!nodeIsKind(node, runtime::GCNodeKind::Gate)) {
             return node;
         }
-        if (preserveWaits && (!syncInputsOf(node).empty() || !ctrlInputsOf(node).empty())) {
+        if (preserveWaits && !syncInputsOf(node).empty()) {
             return node;
         }
         const auto inputs = normInputsOf(node);
@@ -743,7 +743,7 @@ void Builder::coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_
                 "', which the value does not enter");
         throw BuildAbortException();
     }
-    if (normInputsOf(coerced).empty() && !ctrlInputsOf(output).empty()) {
+    if (normInputsOf(coerced).empty() && !syncInputsOf(output).empty()) {
         // A literal took the place of the output (`[]`): what the output waited for (the
         // statements of a sync arm) is still waited for.
         node_handle_t gate = currGraph_->addGateNode(target);
@@ -2208,8 +2208,7 @@ node_handle_t Builder::buildBranch(
                 if (!draft.alive(id) || draft.nodeRegion(id) != arm->region) {
                     continue;
                 }
-                for (auto inputs :
-                     {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+                for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                     for (draft_node_ref_t input : inputs) {
                         if (!draft.alive(input)) {
                             continue;
@@ -2379,9 +2378,6 @@ node_handle_t Builder::buildBranch(
     std::vector<draft_node_ref_t> brchWithInputs(
         withInputsOf(brchNode).begin(),
         withInputsOf(brchNode).end());
-    std::vector<draft_node_ref_t> brchCtrlInputs(
-        ctrlInputsOf(brchNode).begin(),
-        ctrlInputsOf(brchNode).end());
     const auto *brchHeader   = nodeHeaderOf(brchNode);
     // The branch reads its selector and then the value each arm gives.
     brchNormInputs.resize(selectorCount);
@@ -2398,8 +2394,7 @@ node_handle_t Builder::buildBranch(
             .kind         = runtime::GCNodeKind::Brch,
             .payload      = std::as_bytes(std::span{&brchBody, 1}),
             .normInputs   = brchNormInputs,
-            .withInputs   = brchWithInputs,
-            .ctrlInputs   = brchCtrlInputs});
+            .withInputs   = brchWithInputs});
     if (!ssaCarried.empty()) {
         // The join is what the branch brings out from here on: an arm that wrote a name hands that
         // value out, and the arm that wrote nothing hands out the value the name had before the
@@ -2444,41 +2439,6 @@ node_handle_t Builder::buildBranch(
         return branchValue;
     }
     return joinNode;
-}
-
-void Builder::linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t brchNode) {
-    // Arm entry is conditional control, not a sync edge of the enclosing block: an outer sync block
-    // does not turn the arm into a sync block.
-    auto &draft                = currGraph_->transaction().edit();
-    const draft_node_ref_t end = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
-    for (const arm_ptr_t &arm : arms) {
-        const auto inArm = [&](draft_node_ref_t id) {
-            return draft.alive(id) && draft.regionWithin(draft.nodeRegion(id), arm->region);
-        };
-        for (draft_node_ref_t id = arm->firstNode; id < end; ++id) {
-            if (!draft.alive(id) || draft.nodeRegion(id) != arm->region) {
-                continue;
-            }
-            switch (draft.header(id)->kind) {
-            case runtime::GCNodeKind::Data:
-            case runtime::GCNodeKind::Port:
-                continue;
-            default:
-                break;
-            }
-            bool computed = false;
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
-                for (draft_node_ref_t input : inputs) {
-                    computed = computed || inArm(input);
-                }
-            }
-            node_handle_t node = draft.ref(id);
-            if (!computed && linkCheek(brchNode, node)) {
-                writeControlLink(brchNode, node);
-            }
-        }
-    }
 }
 
 void Builder::chainStatement(node_handle_t chainEntry, node_handle_t chainExit) {
@@ -3580,7 +3540,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
             // A `sync` body's effects are ordered by the gate around the old value; the state the
             // round ends with comes after them (the same reading splitStructState takes).
-            writeControlLink(bodyPart->output, result);
+            writeOrderLink(bodyPart->output, result);
         }
         bodyPart->output = result;
         bodyPart->value  = result;
@@ -3604,7 +3564,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         node_handle_t nothing = draft.ref(draft.materializeStaticValue(empty, stateType));
         registerNodeOrigin(context_, nothing, gct->loopBody(), "gir.loop.state");
         if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
-            writeControlLink(bodyPart->output, nothing);
+            writeOrderLink(bodyPart->output, nothing);
         }
         bodyPart->output = nothing;
         bodyPart->value  = nothing;
@@ -3871,7 +3831,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         if (bodyPart->output != bodyPart->value) {
             // A `sync` body's effects are ordered by the gate around the old value; the new
             // state comes after them.
-            writeControlLink(bodyPart->output, result);
+            writeOrderLink(bodyPart->output, result);
         }
         bodyPart->output = result;
         bodyPart->value  = result;
@@ -4342,9 +4302,9 @@ node_handle_t Builder::buildStreamLoop(
                     // before the value the body gave, which the components below read (the same
                     // pair the pull's edge made when the machine's state was the program's value).
                     if (k == 1) {
-                        writeControlLink(pull, components[0]);
+                        writeOrderLink(pull, components[0]);
                     } else if (returned != nullptr) {
-                        writeControlLink(pull, returned);
+                        writeOrderLink(pull, returned);
                     }
                     std::vector<node_handle_t> next{rest, booleanConstant(false)};
                     next.insert(next.end(), components.begin(), components.end());
@@ -4361,7 +4321,7 @@ node_handle_t Builder::buildStreamLoop(
                         // A `sync` body's effects are ordered by the gate around the value the
                         // `return` gave; the state the round ends with comes after them (the same
                         // reading the `while` form takes).
-                        writeControlLink(arms[1]->output, bodyState);
+                        writeOrderLink(arms[1]->output, bodyState);
                     }
                     arms[1]->output = bodyState;
                     arms[1]->value  = bodyState;
@@ -4550,7 +4510,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         outputAnchor = gatedValue;
     }
     for (node_handle_t ctrlInput : syncInputs) {
-        if (linkCheek(ctrlInput, outputAnchor) && !runtime::hasControlDependency(
+        if (linkCheek(ctrlInput, outputAnchor) && !runtime::hasWaitPath(
                                                       *nodeTransactionOf(outputAnchor),
                                                       nodeIdOf(ctrlInput),
                                                       nodeIdOf(outputAnchor))) {
