@@ -10,8 +10,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M1 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | af0891a010 | — | workstation | — | — |
 | RQ1-M2 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
 | RQ1-M3 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
-| RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | 9e62d629ed | — | HOST | — | — |
-| RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 9e62d629ed | — | HOST | — | readings-1204/m45/perf-jit-opt.meta.json: timed on the build host |
+| RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | 05e5a36a90 | clean | workstation | — | — |
+| RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
@@ -19,11 +19,11 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M10 | pending | — | — | — | — | — | — |
 | RQ1-R1 | prelim | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
 | RQ1-R2 | pending | — | — | — | — | — | — |
-| RQ1-R3 | pending | — | — | — | — | — | — |
+| RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | pending | — | — | — | — | — | — |
 | RQ1-R5 | pending | — | — | — | — | — | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
-| RQ1-R7 | prelim | `readings-1204/rq1-r7/runtime-share.csv`<br>`readings-1204/rq1-r7/runtime-share-release.csv` | 1865808a18 | clean | — | 53F8695637CB | — |
+| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
 | RQ2-1 | prelim | `rq2-rescale-hoisted.csv`<br>`four-stage-instrumented.csv` | a10c135273 | — | workstation | 8fa6d06838f4 | — |
 | RQ2-2 | pending | `c3-onnx-run-phases-prelim.csv` | — | — | workstation | — | — |
 | RQ2-3 | pending | — | — | — | — | — | — |
@@ -142,7 +142,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R3 Facts per version
 
-- **Status:** pending
+- **Status:** prelim — facts per compiled version from the fact store dump: median 2, max 4 (strict 1.5 / 3); the runtime has no per-version count printed; no byte counter
 - **Claim:** s4: "Each version stores facts about its graph. The memory these facts take is reported per version (`\mock{values}`)."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "facts per version".
@@ -170,7 +170,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R7 The runtime's own costs as a share of a run
 
-- **Status:** prelim — lower bound: version management + std::macro = 2.864% of the whole process; the commit and first-execution segments are not counted yet (defect being fixed). Profile against Release on this pipeline: 1.122x, not 14x (14x was the v1 probe)
+- **Status:** prelim — union of commit, first execution and the std::macro stage (the passes the program calls), plus graph sweep, over the same run: workstation 6.386% (16.729 / 262.659 ms, 7 rounds), host 5.447%; std::opt (30.69%) is the compiler pipeline and not in R7; the earlier 43% and 10.76% used other definitions
 - **Claim:** RQ1 runtime cost: "Together, commit, version management, the first execution of new versions and the passes inside the program take mock{?} of a run."
 - **Reproduce:** profile build, `--time-phases` and `std::profile gc_stats=1` on the same run; the same pipeline on the Release build for the whole-run time only.
 - **Output named by the spec:** `<batch>/runtime-share.csv` + meta.
@@ -380,5 +380,4 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ## Problems
 
-- RQ1-M5: readings-1204/m45/perf-jit-opt.meta.json: timed on the build host
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree

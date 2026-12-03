@@ -88,9 +88,13 @@
     "note": "version lifetime on the vjp path, 10^5 rounds, after the two leak fixes"
   },
   "RQ1-R3": {
-    "status": "pending",
-    "files": [],
-    "note": ""
+    "status": "prelim",
+    "files": [
+      "readings-rq1-r3.md"
+    ],
+    "meta": "readings-rq1-r3.md",
+    "timing": false,
+    "note": "facts per compiled version from the fact store dump: median 2, max 4 (strict 1.5 / 3); the runtime has no per-version count printed; no byte counter"
   },
   "RQ1-R4": {
     "status": "pending",
@@ -228,11 +232,11 @@
   "RQ1-R7": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq1-r7/runtime-share.csv",
-      "readings-1204/rq1-r7/runtime-share-release.csv"
+      "readings-1204/r7/r7-union-workstation.csv",
+      "readings-1204/r7/r7-union-host.csv"
     ],
-    "note": "lower bound: version management + std::macro = 2.864% of the whole process; the commit and first-execution segments are not counted yet (defect being fixed). Profile against Release on this pipeline: 1.122x, not 14x (14x was the v1 probe)",
-    "meta": "readings-1204/rq1-r7/runtime-share.meta.json"
+    "meta": "readings-1204/r7/four-classes-workstation.meta.json",
+    "note": "union of commit, first execution and the std::macro stage (the passes the program calls), plus graph sweep, over the same run: workstation 6.386% (16.729 / 262.659 ms, 7 rounds), host 5.447%; std::opt (30.69%) is the compiler pipeline and not in R7; the earlier 43% and 10.76% used other definitions"
   },
   "RQ1-M0": {
     "status": "prelim",
