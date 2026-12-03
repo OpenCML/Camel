@@ -6,7 +6,7 @@
 # copy that is allowed to be the host's serve.
 #
 # Every reading here starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own lock,
-# pool and serve are never touched. Six readings:
+# pool and serve are never touched. Eight readings:
 #
 #   1. a single start: the lock names its PID, version and the script that took it, `ready` arrives, and
 #      the lock is gone when the serve ends;
@@ -17,9 +17,11 @@
 #   4. a lock whose PID no longer exists (a reboot, a killed serve): the new start says so and takes
 #      the lock over instead of being locked out for ever;
 #   5. the lock is released when the serve ends;
-#   6. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
+#   6. `install` on a host that is not the expected one is refused before anything is written, and the
+#      refusal names both hosts;
+#   7. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
 #      it refuses with the install sentence (exit 4) and starts nothing (D-1204-58);
-#   7. two per-run leases at once, from two differently named trees, both take a token: the lock is the
+#   8. two per-run leases at once, from two differently named trees, both take a token: the lock is the
 #      daemon's, and `lane=` is a label over one pool, not a pool per tree.
 #
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
