@@ -70,6 +70,31 @@
 # than the pool has) and rather than 1 (a run that measured something and it was red). A run that
 # could not get a token measured nothing, and that has to be its own answer.
 #
+# The same answer covers a host that is already too busy to be given more work, with one step before
+# it: the pool waits for the host, and only a wait that runs out is a refusal.
+#
+#   the one-minute load (CAMEL_TOKEN_LOAD_MAX, off unless a caller names a number) has reached the limit
+#        -> no token is handed out yet: `[tokens] deferred: 1m load L >= MAX` on stderr, the load is
+#           re-read every CAMEL_TOKEN_RECHECK_S seconds (5), and the token is taken when it falls
+#   still at or past the limit after CAMEL_TOKEN_WAIT_S (the wait a queued taker already has)
+#        -> `[tokens] refused after W s: 1m load L >= MAX` on stderr and exit 6
+#
+# A token is one worker process, which says nothing about how many cores that process burns (a case
+# driving a threaded referee under one token has burned more than one), and the machine is shared with
+# work that takes no token at all. So the pool asks the kernel what the host looks like before it hands
+# out more: a free token on a host past the limit is a wait turned into load. Waiting rather than
+# refusing is the point: the load is the runs already on the machine, it falls as they finish, and a
+# refusal would cancel the one job that may be what brings it down. A taker already in the queue
+# re-reads the load on every pass, gives back what it holds and keeps its place (the head does not
+# move).
+#
+# The limit is on *starting* work. A lease (`serve`) is the per-case taker of a run already under way,
+# so it waits only for its first token (`held=0`) and grows by whatever its run asks for once it is
+# holding one: a token it grows into replaces a case that has finished, and deferring it would push a
+# run's own cold build past the limit and then starve the run it just measured. The funnel class -- the
+# merge gate's own work -- is not deferred at all: a gate that cannot start because the host is busy is
+# the host never getting quieter. `CAMEL_TOKEN_LOAD_MAX=0` turns the reading off.
+#
 # Who holds a token is read from `/proc/locks`, not from `fuser`: `fuser` lists the processes with
 # the file *open*, which includes a process that has already released it and a `$( ... )` that will
 # be gone before the listing is printed. `/proc/locks` is the kernel's own table of held locks, and
@@ -193,6 +218,68 @@ set_class() {
     TOKEN_CLASS="$1"
 }
 set_class "${CAMEL_TOKEN_CLASS:-test}"
+
+# The load a take may not add to. `CAMEL_TOKEN_LOAD_MAX` (default 0, i.e. off) is the one-minute
+# figure from `/proc/loadavg` at or above which the pool hands out nothing yet: a host already busy past
+# what its workers need is not a host to start another case on, so the taker waits for the load to fall
+# and is given a token when it does -- waiting, not refusing, because the load is the runs already on
+# the machine and it falls as they finish; a refusal would cancel the one piece of work that may be
+# what brings it down. It is off by default: on a shared host the reading is only as good as the other
+# work on the machine is predictable, and a pool that stops handing out tokens stops the runs whose
+# load it is measuring. A caller that wants it says the number.
+LOAD_MAX="${CAMEL_TOKEN_LOAD_MAX:-0}"
+case "$LOAD_MAX" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_LOAD_MAX is not a number: '$LOAD_MAX'" ;;
+esac
+# How often a waiting taker re-reads the load while it is over the limit.
+RECHECK_S="${CAMEL_TOKEN_RECHECK_S:-5}"
+case "$RECHECK_S" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_RECHECK_S is not a number of seconds: '$RECHECK_S'" ;;
+esac
+[ "$RECHECK_S" -ge 1 ] || die "CAMEL_TOKEN_RECHECK_S is $RECHECK_S; a re-check of under one second is a poll"
+LOAD_NOW=0
+LOAD_RAW='0.00'
+
+# The one-minute load as hundredths, in LOAD_NOW and as it was written in LOAD_RAW. No `awk` and no
+# `bc`: this runs on a take, and a take already pays for the token probes.
+load_sample() {
+    local l1 int frac
+    l1=''
+    { read -r l1 _ < /proc/loadavg; } 2> /dev/null || l1=''
+    case "$l1" in
+        ''|*[!0-9.]*) LOAD_NOW=0; LOAD_RAW='0.00'; return 0 ;;
+    esac
+    LOAD_RAW="$l1"
+    int="${l1%%.*}"
+    frac="${l1#*.}"
+    [ "$frac" = "$l1" ] && frac=''
+    frac="${frac}00"
+    LOAD_NOW=$(( 10#${int:-0} * 100 + 10#${frac:0:2} ))
+}
+
+# Whether this host is at or past the limit: 0 when it is, 1 when it is not. A limit of 0 is off, and
+# so is the funnel class: it is the merge gate's own work, the one thing that must be able to run on a
+# busy host (a gate that cannot start because the host is busy is the host never getting quieter).
+load_refused() {
+    [ "$LOAD_MAX" -gt 0 ] || return 1
+    [ "$TOKEN_CLASS" != funnel ] || return 1
+    load_sample
+    [ "$LOAD_NOW" -ge $((LOAD_MAX * 100)) ]
+}
+
+# What a taker says while it waits for the load to fall, and what it says if it never does.
+defer_note() {
+    load_sample
+    echo "[tokens] deferred: 1m load $LOAD_RAW >= $LOAD_MAX (lane=$LANE, class=$TOKEN_CLASS, re-reading every ${RECHECK_S}s)" >&2
+}
+
+# The wait for the load ran out: nothing was taken, so nothing is measured -- the same answer, and the
+# same exit code, as a wait for a token that ran out (see the header).
+die_load() {
+    load_sample
+    echo "[tokens] refused after $(( $1 / 1000 )) s: 1m load $LOAD_RAW >= $LOAD_MAX (lane=$LANE, class=$TOKEN_CLASS): nothing was taken, so this exits 6" >&2
+    exit 6
+}
 
 # The share of the pool funnel-class holders may hold before a funnel ticket stops outranking the build
 # class; empty means two thirds of the pool, rounded down, resolved when it is read because the pool
@@ -602,11 +689,26 @@ release_held() {
 # the one that is not the head gives its part back, so the head always completes. A caller that can use
 # less than it asked for says so with `upto` and never waits for a full width.
 acquire() {
-    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f
+    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0
     now_ms; t0=$NOW_MS
     HELD_SET=' '
     ACQ_N=0
     MY_TICKET=''
+    # The host past its load limit hands out nothing *yet*: the load is the work already running, and it
+    # falls as that work finishes, so this taker waits for it instead of being turned away -- a refusal
+    # would cancel the very job that may be what brings the load down, and the job a limit like this is
+    # most likely to catch is the build that would install the limit.
+    #
+    # The limit is on *starting* work, not on work already running. A lease that holds a token is a run
+    # in flight (or one about to be): its next token does not start anything new, it replaces a case
+    # that has finished, and stopping it would push a run's own cold build over the limit and then
+    # starve the very run it just measured. So a lease waits only for its first token (holding nothing),
+    # and grows without asking once it is holding one.
+    if load_refused && ! { [ -n "${SERVING:-}" ] && [ -n "${BUSY_SET// /}" ]; }; then
+        ACQ_MS=0
+        defer_note
+        holding=1
+    fi
     # Fast path: no live ticket sorts before a taker of this class that arrives now. A funnel taker
     # arrives as build when funnel holders are at their share, which takes a count; the count is made
     # only when somebody is queued, so a free token with an empty queue costs nothing extra.
@@ -620,7 +722,7 @@ acquire() {
             break
         done
     fi
-    if ! find_pred "$((own * 10000000000000 + 9999999999999))" ''; then
+    if [ "$holding" = 0 ] && ! find_pred "$((own * 10000000000000 + 9999999999999))" ''; then
         grab "$want"
         if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
             served=1
@@ -632,6 +734,29 @@ acquire() {
         # `serve` answers the gives that arrived while this take waits, so a token a case has just
         # finished with is in the pool before the next pass looks at it.
         [ -z "${WAIT_HOOK:-}" ] || "$WAIT_HOOK"
+        # A taker in the queue re-reads the load on every pass. Past the limit it hands back what it
+        # holds and keeps its place -- the head does not move, and a token held while the host is over
+        # the limit is the thing the limit exists to stop -- and it waits for the load to fall, which
+        # it does as the runs on the machine finish. The wait runs out on its own clock, and only then
+        # is the answer a refusal. A lease holding a token is not deferred here: its next token
+        # continues work already started (see the entrance).
+        if load_refused && ! { [ -n "${SERVING:-}" ] && [ -n "${BUSY_SET// /}" ]; }; then
+            release_held
+            now_ms; tms=$((NOW_MS - t0))
+            if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
+                drop_ticket
+                if [ -n "${SERVING:-}" ]; then
+                    ACQ_MS=$tms
+                    echo "host-tokens: no $want token(s) of $POOL_SIZE within ${WAIT_S} s (lane=$LANE, class=$TOKEN_CLASS)" >&2
+                    return 6
+                fi
+                die_load "$tms"
+            fi
+            [ "${CAMEL_TOKEN_QUIET:-0}" = 1 ] || defer_note
+            attempts=$((attempts + 1))
+            sleep "$RECHECK_S" 8>&-
+            continue
+        fi
         if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then
             register_ticket "$want"
         fi
@@ -830,6 +955,14 @@ serve_adopt() {
 serve_grow() {
     local want="$1" room
     case "$want" in ''|*[!0-9]*) want=0 ;; esac
+    # A lease holding nothing does not grow on a host past the limit: that is a run about to start work
+    # on a host already busy. Once it holds a token it grows without asking, because the tokens it grows
+    # into replace cases that have finished -- the same reason its `hold` is not deferred (see
+    # `acquire`). It never waits here: the caller is still there and needs an answer.
+    if load_refused && [ -z "${BUSY_SET// /}" ]; then
+        echo "[tokens] deferred: 1m load $LOAD_RAW >= $LOAD_MAX, no growth (lane=$LANE, class=$TOKEN_CLASS)" >&2
+        return 0
+    fi
     set_size "$BUSY_SET"
     room=$((POOL_SIZE - SET_N))
     [ "$want" -le "$room" ] || want=$room
@@ -1079,6 +1212,11 @@ self_test() {
     # process, and they were reading the live pool beside every other lane.
     TOKEN_DIR="$root/pool"
     export CAMEL_LANE=selftest
+    # The self-test judges the queue and the locks, never this host's load: the checks below run on
+    # whatever machine is at hand, and a busy build host would turn every take here into a refusal.
+    # Exported, not only set: the workers it starts are new shells, and they read the environment.
+    LOAD_MAX=0
+    export CAMEL_TOKEN_LOAD_MAX=0
     POOL_SIZE=3
     export CAMEL_TOKENS=3
     # The test measures its own pool, so a cover it inherited does not apply to it: run inside a plan

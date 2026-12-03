@@ -1386,6 +1386,20 @@
       "merged": true
     },
     {
+      "old": "modules.autodiff_library_reverse/autodiff.refusal_names_the_step",
+      "new": "modules.autodiff_library_reverse/autodiff.row_take_cast_index",
+      "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "split": false,
+      "merged": true
+    },
+    {
+      "old": "modules.autodiff_library_reverse/autodiff.refuses_local_tensor_start",
+      "new": "modules.autodiff_library_reverse/autodiff.local_tensor_start",
+      "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "split": false,
+      "merged": true
+    },
+    {
       "old": "benchmarks.smoke/benchmarks.rq3.refusal_helper_call_in_recursion",
       "new": "benchmarks.smoke/benchmarks.rq3.helper_call_in_recursion",
       "plan": "test/plans/feat/benchmarks/smoke.plan.toml",
