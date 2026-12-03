@@ -200,5 +200,83 @@
     "status": "pending",
     "files": [],
     "note": "needs the macro-chain fix on the tip (batch 6) and a profile install at that tip on the workstation"
+  },
+  "RQ1-M0": {
+    "status": "prelim",
+    "files": [
+      "rq1-matrix/matrix-resized-prelim-b1.csv",
+      "rq1-matrix/matrix-resized-prelim-b2.csv"
+    ],
+    "note": "same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4"
+  },
+  "RQ1-M11": {
+    "status": "pending",
+    "files": [],
+    "note": "re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix"
+  },
+  "RQ1-M12": {
+    "status": "prelim",
+    "files": [
+      "perf-b1-size.csv",
+      "perf-b1-size-cpp.csv"
+    ],
+    "note": "whole-process wall clock; cpp carries a constant clang compile"
+  },
+  "RQ1-M13": {
+    "status": "prelim",
+    "files": [
+      "perf-e-size.csv",
+      "perf-e-size-refill.csv"
+    ],
+    "note": "rows read with more threads than physical cores in the mask are void"
+  },
+  "RQ3-O3": {
+    "status": "prelim",
+    "files": [
+      "optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv"
+    ],
+    "note": "isomorphism by jgir canonical form"
+  },
+  "RQ3-O4": {
+    "status": "prelim",
+    "files": [
+      "rewrite-eqsat.csv",
+      "rewrite-native.csv"
+    ],
+    "note": ""
+  },
+  "RQ3-L6": {
+    "status": "prelim",
+    "files": [
+      "lib-compare/deriv.csv",
+      "lib-compare/redo/lib-compare-big-grad-rev.csv"
+    ],
+    "note": ""
+  },
+  "RQ3-L7": {
+    "status": "prelim",
+    "files": [
+      "lib-compare/lib-compare-onnx-check.csv"
+    ],
+    "note": ""
+  },
+  "RQ3-L8": {
+    "status": "pending",
+    "files": [],
+    "note": "e3_loc.py on the frozen tip"
+  },
+  "FAULT-1": {
+    "status": "prelim",
+    "files": [
+      "fault-injection/fault-shapes-by-stage-b2.csv",
+      "fault-injection/fault-stages-b2.csv"
+    ],
+    "note": "final batch: both tiers re-run on the tip (D-1202-826)",
+    "meta": "fault-injection/fault-b2.meta.json"
+  },
+  "FAULT-2": {
+    "status": "prelim",
+    "files": [],
+    "note": "archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)"
   }
 }

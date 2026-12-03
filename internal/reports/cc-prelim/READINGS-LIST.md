@@ -40,6 +40,17 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `lib-compare/redo/lib-compare-quantization-arg-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L5 | pending | — | — | — | — | — | — |
 | SUP-1 | pending | — | — | — | — | — | — |
+| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | — | — | workstation | e89386c34beb | rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv |
+| RQ1-M11 | pending | — | — | — | — | — | — |
+| RQ1-M12 | prelim | `perf-b1-size.csv`<br>`perf-b1-size-cpp.csv` | 2e9c7ee4f1 | clean | workstation | — | — |
+| RQ1-M13 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
+| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
+| RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | no meta for lib-compare/deriv.csv |
+| RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
+| RQ3-L8 | pending | — | — | — | — | — | — |
+| FAULT-1 | prelim | `fault-injection/fault-shapes-by-stage-b2.csv`<br>`fault-injection/fault-stages-b2.csv` | — | — | — | — | fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree |
+| FAULT-2 | prelim | — | — | — | — | — | — |
 
 ## Entries
 
@@ -274,8 +285,88 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Reproduce:** `camel <prog> std::run`; `camel <prog> std::macro std::nop`; `camel <prog> std::macro std::run`; `camel <prog> std::macro std::opt std::run`; each with `std::stats std::nop` in place of the run for the graph counts.
 - **Output named by the spec:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
 
+### RQ1-M0 Matrix cells
+
+- **Status:** prelim — same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4
+- **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-M11 Re-read of the +opt cells after the specialization fix
+
+- **Status:** pending — re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix
+- **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-M12 Figure 7(a): the B1 size sweep
+
+- **Status:** prelim — whole-process wall clock; cpp carries a constant clang compile
+- **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-M13 Class D against PyTorch and NumPy
+
+- **Status:** prelim — rows read with more threads than physical cores in the mask are void
+- **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-O3 The Lang optimizer against the C++ passes
+
+- **Status:** prelim — isomorphism by jgir canonical form
+- **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-O4 Rewrite quality
+
+- **Status:** prelim
+- **Claim:** the rewrite-quality figure: saturation with extraction against the native greedy passes.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L6 Differentiation: correctness and cost
+
+- **Status:** prelim
+- **Claim:** tables/tab-libraries.tex:17 (largest errors against central finite differences and JAX) and sections/05-evaluation.tex:78 (a gradient against its forward runtime).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L7 ONNX export coverage and error
+
+- **Status:** prelim
+- **Claim:** tables/tab-libraries.tex:23,29 and tables/gen/libraries-rows.tex:6: programs received, models exported, models comparable, largest difference.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-L8 Library sizes
+
+- **Status:** pending — e3_loc.py on the frozen tip
+- **Claim:** tables/gen/libraries-rows.tex: lines of Lang and of C++ per library.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### FAULT-1 Injected stage faults
+
+- **Status:** prelim — final batch: both tiers re-run on the tip (D-1202-826)
+- **Claim:** tables/gen/stage-faults-injected.tex, sections/05-evaluation.tex:36 (72 refused) and supplement s4:118 (7 to 9 times).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### FAULT-2 Root causes of the differential tests
+
+- **Status:** prelim — archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)
+- **Claim:** tables/gen/stage-faults-roots.tex and supplement s4:105,116 (500 programs, 13 groups, 11 reduced, 2 on one strategy only).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
 ## Problems
 
 - RQ1-M5: no meta for rq1-matrix/alt-lang-table.csv
 - RQ1-M7: rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv
 - RQ2-1: four-stage-instrumented.meta.json: names no tree
+- RQ1-M0: rq1-matrix/matrix-resized-prelim-b1.meta.json: names no tree; no meta for rq1-matrix/matrix-resized-prelim-b2.csv
+- RQ3-L6: no meta for lib-compare/deriv.csv
+- FAULT-1: fault-injection/fault-b2.meta.json: names no tree; fault-injection/fault-b2.meta.json: names no tree

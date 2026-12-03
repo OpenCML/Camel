@@ -332,3 +332,60 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Metric:** the lines each command prints (the `reading` line twice without `std::macro`, once with it, and only it under `std::nop`); the two scores; `direct_calls` before and after `std::macro` and after `std::opt`. No timing.
 - **Not:** a build whose tree is not the tip that holds the program.
 - **Output:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
+
+## 8. Values the paper cites that the entries above did not claim
+
+### RQ1-M0 Matrix cells
+- **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
+- **Files:** `rq1-matrix/matrix-resized-prelim-b1.csv`, `rq1-matrix/matrix-resized-prelim-b2.csv` (same batch as RQ1-M7)
+- **Note:** the opt columns follow RQ1-M5 (void until the time::timed drivers re-read); the prl columns follow RQ1-M4 (void).
+
+### RQ1-M11 Re-read of the +opt cells after the specialization fix
+- **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
+- **Files:** to come: one re-read on the tip that holds the opt specialization fix, same protocol as RQ1-M7
+- **Note:** separate from RQ1-M5 because these three rows changed with the fix, not with the timing boundary.
+
+### RQ1-M12 Figure 7(a): the B1 size sweep
+- **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
+- **Files:** `perf-b1-size.csv`, `perf-b1-size-cpp.csv`
+- **Note:** whole-process wall clock including start-up and compile, as the figure states; the cpp column carries a constant clang compile.
+
+### RQ1-M13 Class D against PyTorch and NumPy
+- **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
+- **Files:** `perf-e-size.csv`, `perf-e-size-refill.csv`
+- **Note:** batches read with more threads than physical cores in the mask are void (parallel-readings-masks); cite only the single-thread or re-read rows.
+
+### RQ3-O3 The Lang optimizer against the C++ passes
+- **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
+- **Files:** `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`
+- **Note:** isomorphism by std::jgir canonical form.
+
+### RQ3-O4 Rewrite quality
+- **Claim:** the rewrite-quality figure: saturation with extraction against the native greedy passes.
+- **Files:** `rewrite-eqsat.csv`, `rewrite-native.csv`
+- **Note:** the native timings follow `rewrite-native-timing-recipe.cn.md`.
+
+### RQ3-L6 Differentiation: correctness and cost
+- **Claim:** tables/tab-libraries.tex:17 (largest errors against central finite differences and JAX) and sections/05-evaluation.tex:78 (a gradient against its forward runtime).
+- **Files:** `lib-compare/deriv.csv`, `lib-compare/redo/lib-compare-big-grad-rev.csv`
+- **Note:** the big-gradient rows are the JAX comparison; the summary CSVs beside them carry the low-load and quiet re-reads.
+
+### RQ3-L7 ONNX export coverage and error
+- **Claim:** tables/tab-libraries.tex:23,29 and tables/gen/libraries-rows.tex:6: programs received, models exported, models comparable, largest difference.
+- **Files:** `lib-compare/lib-compare-onnx-check.csv`
+- **Note:** the in-program onnx::run path is RQ3-L5, not this entry.
+
+### RQ3-L8 Library sizes
+- **Claim:** tables/gen/libraries-rows.tex: lines of Lang and of C++ per library.
+- **Files:** to come: `benchmarks/cc/paper-data/e3_loc.py` on the frozen tip
+- **Note:** a count, not a timing.
+
+### FAULT-1 Injected stage faults
+- **Claim:** tables/gen/stage-faults-injected.tex, sections/05-evaluation.tex:36 (72 refused) and supplement s4:118 (7 to 9 times).
+- **Files:** `fault-injection/fault-shapes-by-stage-b2.csv`, `fault-injection/fault-stages-b2.csv`
+- **Note:** read by the prelim driver; the final batch is a re-run of both tiers on the tip (driver `test/tools/faultshapes/inject.py`).
+
+### FAULT-2 Root causes of the differential tests
+- **Claim:** tables/gen/stage-faults-roots.tex and supplement s4:105,116 (500 programs, 13 groups, 11 reduced, 2 on one strategy only).
+- **Files:** archive `CC2027/eval/results/29ea0a011/` (`e9_summary.json`, `e9_reduced.json`, `e9_reduced/`)
+- **Note:** outside this directory; listed here so the paper's values have an entry.
