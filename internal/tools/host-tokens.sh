@@ -1026,7 +1026,7 @@ take_up_to() {
 LOCKED_SET=' '
 LOCKS_USABLE=''
 serve_locked_table() {
-    local locks ino n=0
+    local locks ino n=0 f
     LOCKED_SET=' '
     LOCKS_USABLE=''
     [ -s "$TOKEN_DIR/inodes" ] && [ -r /proc/locks ] || return 0
@@ -1038,6 +1038,16 @@ serve_locked_table() {
         [ -n "$ino" ] || continue
         case "$locks" in *":$ino "*) LOCKED_SET="$LOCKED_SET$n " ;; esac
     done < "$TOKEN_DIR/inodes"
+    # The table names a locked file by device and inode, and an inode number is unique on its device,
+    # not on this host: /proc/locks lists every file system, so a token whose number some other file
+    # also carries reads as held while nobody holds it. A lease that believes that never grows -- it
+    # skips a token that is free -- which is what made `grow` answer with one token less on this host
+    # while the same check passed under WSL. So each token the table names is asked once, and the
+    # probe is what decides: one `flock` per suspect, not one per token.
+    for n in $LOCKED_SET; do
+        printf -v f '%s/token-%02d.lock' "$TOKEN_DIR" "$n"
+        if ( flock -n 9 ) 9> "$f" 2> /dev/null; then LOCKED_SET="${LOCKED_SET/ $n / }"; fi
+    done
 }
 
 # How many tokens a set holds, into SET_N.
