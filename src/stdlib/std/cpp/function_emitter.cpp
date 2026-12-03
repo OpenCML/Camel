@@ -497,6 +497,27 @@ Block FunctionEmitter::lowerSequenceBody(
             ownedByLoops.insert(frame.graph->view().inputs(loop, PortGroup::Normal).front());
         }
     }
+    // The same for an EACH: its body, its condition and the ports of both.
+    for (gc_node_ref_t each : order) {
+        if (frame.graph->node(each)->kind != GCNodeKind::Each) {
+            continue;
+        }
+        const camel::runtime::ControlRegions regions(*frame.graph);
+        for (uint32_t part : {regions.eachCondOf(each), regions.eachBodyOf(each)}) {
+            if (part == 0) {
+                continue;
+            }
+            for (gc_node_ref_t n : order) {
+                if (regions.within(regions.controlOf(n), part)) {
+                    ownedByLoops.insert(n);
+                }
+            }
+            for (gc_node_ref_t port : frame.graph->view().regionParameters(part)) {
+                ownedByLoops.insert(port);
+            }
+        }
+        ownedByLoops.insert(frame.graph->view().inputs(each, PortGroup::Context).back());
+    }
     for (size_t i = 0; i < order.size(); ++i) {
         const gc_node_ref_t ref = order[i];
         if (frame.consumed.contains(ref) || ownedByLoops.contains(ref)) {
@@ -534,6 +555,10 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         if (node->kind == GCNodeKind::Loop) {
             lowerLoop(frame, ref, order, out);
+            continue;
+        }
+        if (node->kind == GCNodeKind::Each) {
+            lowerEach(frame, ref, order, out);
             continue;
         }
         const bool isTailResult =
@@ -1256,6 +1281,208 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     bind(frame, ref, std::move(*expr), rule->inlinable, out, operatorHint(uri));
 }
 
+// What walking an array or an interval opens: the array the rounds read (an interval is written out
+// as the array of its integers) and the index of the next round.
+FunctionEmitter::Iteration FunctionEmitter::openIteration(
+    Frame &frame, gc_node_ref_t owner, gc_node_ref_t iterable, bool interval,
+    const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out) {
+    auto *g = frame.graph;
+    Iteration iteration;
+    iteration.array = locals_.unique(std::format("v{}_items", nextValue_++));
+    iteration.index = locals_.unique(std::format("v{}_round", nextValue_++));
+    // A `for` walks the first dimension (design principles 4.2): on a value of several the item
+    // is a row, one dimension less (`rt::atRow`), and on a value of one it is the element. An
+    // item is not that on an open rank -- a value that is an element at rank 1 and a row above
+    // it has no one C++ type -- which is the reason the index rule of the table refuses the
+    // same type (`:op/idx_arr`): the value the program holds is one type, and which it is is
+    // not a decision a single call can hold.
+    const auto *iterated = asArrayType(g->node(iterable)->dataType());
+    if (iterated != nullptr && iterated->anyRank()) {
+        refuse(
+            g,
+            owner,
+            std::format(
+                "{} walks a value whose rank is open: an item is an element on a value of one "
+                "dimension and a row on a value of several, and no one C++ type holds both",
+                describeFunction(g)));
+    }
+    if (interval) {
+        // `for i in a..b`: the graph's sequence is the pair of the interval's two bounds
+        // (design principles 4.2, LoopIterableForm::Interval). The C++ this exporter writes
+        // has no loop driver of its own — it writes the loop out — so the interval becomes
+        // the array of its integers here, with the operation the interval is
+        // (`:struct/range`, rt::range). What the program computes is the same.
+        //
+        // The array's type is the element's in rt::Array, and not the type of the node that
+        // holds the two bounds: that node's type is the pair, and a pair is written as a
+        // struct when the program has one of the same shape (a value of two ints, say), so
+        // asking for its C++ type asks for a `Tuple` there and writes an array into it.
+        const std::string items =
+            std::format("rt::Array<{}>", cppType(g, element, g->node(element)->dataType()));
+        if (bounds.size() != 2) {
+            refuse(
+                g,
+                owner,
+                std::format("{} has an interval without its two bounds", describeFunction(g)));
+        }
+        const std::vector<std::string> marks{SiteTable::valueMark(0), SiteTable::valueMark(1)};
+        out.push_back(
+            Stmt::line(
+                std::format(
+                    "const {} {} = rt::range({}, {}, 1, {});",
+                    items,
+                    iteration.array,
+                    withoutParentheses(valueOf(frame, bounds[0]).text),
+                    withoutParentheses(valueOf(frame, bounds[1]).text),
+                    program_.sites.siteFor(g, iterable, RuntimeDiag::InvalidArgument, marks))));
+    } else {
+        out.push_back(
+            Stmt::line(
+                std::format(
+                    "const {} {} = {};",
+                    cppType(g, iterable, g->node(iterable)->dataType()),
+                    iteration.array,
+                    withoutParentheses(valueOf(frame, iterable).text))));
+    }
+    out.push_back(Stmt::line(std::format("std::size_t {} = 0;", iteration.index)));
+    return iteration;
+}
+
+// The start of a round: the round ends the repetition when the array is spent, else its element
+// is bound and the index moves on.
+void FunctionEmitter::bindRoundElement(
+    Frame &frame, gc_node_ref_t iterable, const std::string &array, const std::string &index,
+    gc_node_ref_t element, Block &round) {
+    auto *g = frame.graph;
+    // The item of a value of several dimensions is its row, one dimension less, which is what
+    // the interpreter hands the body (design principles 4.2): `rt::atRow`, whose elements are
+    // copied -- accepted, as the conversion at the bridge is -- so the body holds a value of
+    // its own. The count of rounds is the first dimension then, not the element count: a value
+    // of 3 rows of 2 elements has 3 items, not 6.
+    const auto *iterated = asArrayType(g->node(iterable)->dataType());
+    const bool rows      = iterated != nullptr && !iterated->anyRank() && iterated->rank() >= 2;
+    round.push_back(
+        Stmt::line(
+            std::format(
+                "if ({} >= {}{}) {{ break; }}",
+                index,
+                array,
+                rows ? ".extent(0)" : ".size()")));
+    const std::string name = locals_.unique(std::format("v{}_item", nextValue_++));
+    round.push_back(
+        Stmt::line(
+            std::format(
+                "const {} {} = {};",
+                cppType(g, element, g->node(element)->dataType()),
+                name,
+                rows ? std::format(
+                           "rt::atRow({}, {}, {})",
+                           array,
+                           index,
+                           program_.sites.siteFor(g, iterable, RuntimeDiag::IndexOutOfRange, {}))
+                     : std::format("{}[{}]", array, index))));
+    round.push_back(Stmt::line(std::format("++{};", index)));
+    frame.values[element] = CppValue{name, false};
+}
+
+// An EACH, run in order: its rounds are the rounds of a loop that carries no state, and the value
+// is what the rounds give -- the array of their results (`Position`, and `Keep`, which leaves out
+// the rounds whose condition did not hold), or the first result that is a value (`First`,
+// `Fastest`: a sequential run's answer to "which one finished first" is the lowest round). The
+// order is one of the orders the node allows, so what the program computes is the same.
+void FunctionEmitter::lowerEach(
+    Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out) {
+    auto *g = frame.graph;
+    const camel::runtime::ControlRegions regions(*g);
+    const uint32_t condRegion = regions.eachCondOf(each);
+    const uint32_t bodyRegion = regions.eachBodyOf(each);
+    const auto norm           = g->view().inputs(each, PortGroup::Normal);
+    const auto results        = g->view().inputs(each, PortGroup::Context);
+    const bool hasCond        = condRegion != 0;
+    if (bodyRegion == 0 || norm.empty() || results.size() != (hasCond ? 3u : 2u)) {
+        refuse(g, each, std::format("an EACH of {} is malformed", describeFunction(g)));
+    }
+    const gc_node_ref_t bodyResult = results[0];
+    const gc_node_ref_t condResult = hasCond ? results[1] : kInvalidNodeRef;
+    const auto form                = g->eachBodyOf(each);
+    const bool interval            = form.spaceForm == 1;
+    const gc_node_ref_t element    = g->view().regionParameters(bodyRegion).front();
+
+    std::vector<gc_node_ref_t> bounds;
+    if (interval && norm.size() >= 3) {
+        bounds = {norm[1], norm[2]};
+    }
+    const Iteration iteration =
+        openIteration(frame, each, norm.front(), interval, bounds, element, out);
+
+    // What the rounds build up: the array of their results, or the one result a search stops at.
+    const bool stopsWhenFound = camel::runtime::eachJoinStopsWhenFound(form.join);
+    const Type *valueType     = g->node(each)->dataType();
+    const std::string value   = locals_.unique(std::format("v{}_each", nextValue_++));
+    out.push_back(Stmt::line(std::format("{} {};", cppType(g, each, valueType), value)));
+
+    const auto nodesIn = [&](uint32_t part) {
+        std::vector<gc_node_ref_t> nodes;
+        for (gc_node_ref_t n : order) {
+            if (part != 0 && !frame.consumed.contains(n) &&
+                regions.within(regions.controlOf(n), part)) {
+                nodes.push_back(n);
+            }
+        }
+        return nodes;
+    };
+    const std::vector<gc_node_ref_t> condNodes = nodesIn(condRegion);
+    const std::vector<gc_node_ref_t> bodyNodes = nodesIn(bodyRegion);
+
+    Block round;
+    bindRoundElement(frame, norm.front(), iteration.array, iteration.index, element, round);
+    // The ports of the condition and of the body hold the round's element and, when one is written,
+    // its number (the index moved on already, so the round's own number is one less).
+    const std::string elementName = frame.values.at(element).text;
+    const std::string number      = std::format("static_cast<int64_t>({} - 1)", iteration.index);
+    const auto give               = [&](uint32_t region) {
+        const auto parameters = g->view().regionParameters(region);
+        for (size_t at = 0; at < parameters.size(); ++at) {
+            frame.values[parameters[at]] =
+                at == 0 ? CppValue{elementName, false} : CppValue{number, false};
+        }
+    };
+    if (hasCond) {
+        give(condRegion);
+        Block cond = lowerSequence(frame, condNodes, condResult, Tail{});
+        round.insert(round.end(), cond.begin(), cond.end());
+        round.push_back(
+            Stmt::line(std::format("if (!({})) {{ continue; }}", valueOf(frame, condResult).text)));
+        for (gc_node_ref_t n : condNodes) {
+            frame.consumed.insert(n);
+        }
+    }
+    give(bodyRegion);
+    Block body = lowerSequence(frame, bodyNodes, bodyResult, Tail{});
+    round.insert(round.end(), body.begin(), body.end());
+    for (gc_node_ref_t n : bodyNodes) {
+        frame.consumed.insert(n);
+    }
+    const std::string result = withoutParentheses(valueOf(frame, bodyResult).text);
+    if (stopsWhenFound) {
+        if (camel::core::type::asNullable(g->node(bodyResult)->dataType()) != nullptr) {
+            // A round whose body is null kept nothing, and the rounds go on.
+            const std::string held = locals_.unique(std::format("v{}_found", nextValue_++));
+            round.push_back(Stmt::line(std::format("const auto {} = {};", held, result)));
+            round.push_back(Stmt::line(std::format("if (!{}.hasValue()) {{ continue; }}", held)));
+            round.push_back(Stmt::line(std::format("{} = {};", value, held)));
+        } else {
+            round.push_back(Stmt::line(std::format("{} = {};", value, result)));
+        }
+        round.push_back(Stmt::line("break;"));
+    } else {
+        round.push_back(Stmt::line(std::format("{}.push({});", value, result)));
+    }
+    out.push_back(Stmt::loop(std::move(round)));
+    frame.values[each] = CppValue{value, false};
+    frame.consumed.insert(each);
+}
+
 // The iterables this lowering has are the array and the interval, and those are all of them: a
 // `for` over a stream -- one the program wrote, or the one a range answers with -- arrives as a
 // loop with no iterable, whose round pulls with a call of the stream's value (the builder's
@@ -1299,64 +1526,22 @@ void FunctionEmitter::lowerLoop(
                                            : static_cast<gc_node_ref_t>(kInvalidNodeRef);
     if (iterates) {
         const gc_node_ref_t iterable = norm.front();
-        array                        = locals_.unique(std::format("v{}_items", nextValue_++));
-        index                        = locals_.unique(std::format("v{}_round", nextValue_++));
-        // A `for` walks the first dimension (design principles 4.2): on a value of several the item
-        // is a row, one dimension less (`rt::atRow`), and on a value of one it is the element. An
-        // item is not that on an open rank -- a value that is an element at rank 1 and a row above
-        // it has no one C++ type -- which is the reason the index rule of the table refuses the
-        // same type (`:op/idx_arr`): the value the program holds is one type, and which it is is
-        // not a decision a single call can hold.
-        const auto *iterated = asArrayType(g->node(iterable)->dataType());
-        if (iterated != nullptr && iterated->anyRank()) {
-            refuse(
-                g,
-                loop,
-                std::format(
-                    "{} walks a value whose rank is open: an item is an element on a value of one "
-                    "dimension and a row on a value of several, and no one C++ type holds both",
-                    describeFunction(g)));
-        }
+        std::vector<gc_node_ref_t> bounds;
         if (g->view().loopFormOf(loop).iterableForm == camel::core::LoopIterableForm::Interval) {
-            // `for i in a..b`: the graph's sequence is the pair of the interval's two bounds
-            // (design principles 4.2, LoopIterableForm::Interval). The C++ this exporter writes
-            // has no loop driver of its own — it writes the loop out — so the interval becomes
-            // the array of its integers here, with the operation the interval is
-            // (`:struct/range`, rt::range). What the program computes is the same.
-            //
-            // The array's type is the element's in rt::Array, and not the type of the node that
-            // holds the two bounds: that node's type is the pair, and a pair is written as a
-            // struct when the program has one of the same shape (a value of two ints, say), so
-            // asking for its C++ type asks for a `Tuple` there and writes an array into it.
-            const std::string items =
-                std::format("rt::Array<{}>", cppType(g, element, g->node(element)->dataType()));
-            const auto bounds = g->view().inputs(iterable, PortGroup::Context);
-            if (bounds.size() != 2) {
-                refuse(
-                    g,
-                    loop,
-                    std::format("{} has an interval without its two bounds", describeFunction(g)));
+            for (gc_node_ref_t bound : g->view().inputs(iterable, PortGroup::Context)) {
+                bounds.push_back(bound);
             }
-            const std::vector<std::string> marks{SiteTable::valueMark(0), SiteTable::valueMark(1)};
-            out.push_back(
-                Stmt::line(
-                    std::format(
-                        "const {} {} = rt::range({}, {}, 1, {});",
-                        items,
-                        array,
-                        withoutParentheses(valueOf(frame, bounds[0]).text),
-                        withoutParentheses(valueOf(frame, bounds[1]).text),
-                        program_.sites.siteFor(g, iterable, RuntimeDiag::InvalidArgument, marks))));
-        } else {
-            out.push_back(
-                Stmt::line(
-                    std::format(
-                        "const {} {} = {};",
-                        cppType(g, iterable, g->node(iterable)->dataType()),
-                        array,
-                        withoutParentheses(valueOf(frame, iterable).text))));
         }
-        out.push_back(Stmt::line(std::format("std::size_t {} = 0;", index)));
+        const Iteration iteration = openIteration(
+            frame,
+            loop,
+            iterable,
+            g->view().loopFormOf(loop).iterableForm == camel::core::LoopIterableForm::Interval,
+            bounds,
+            element,
+            out);
+        array = iteration.array;
+        index = iteration.index;
     }
 
     const auto nodesIn = [&](uint32_t part) {
@@ -1383,37 +1568,7 @@ void FunctionEmitter::lowerLoop(
         }
     }
     if (iterates) {
-        const gc_node_ref_t element = g->view().regionParameters(parts[1]).front();
-        // The item of a value of several dimensions is its row, one dimension less, which is what
-        // the interpreter hands the body (design principles 4.2): `rt::atRow`, whose elements are
-        // copied -- accepted, as the conversion at the bridge is -- so the body holds a value of
-        // its own. The count of rounds is the first dimension then, not the element count: a value
-        // of 3 rows of 2 elements has 3 items, not 6.
-        const auto *iterated = asArrayType(g->node(norm.front())->dataType());
-        const bool rows      = iterated != nullptr && !iterated->anyRank() && iterated->rank() >= 2;
-        round.push_back(
-            Stmt::line(
-                std::format(
-                    "if ({} >= {}{}) {{ break; }}",
-                    index,
-                    array,
-                    rows ? ".extent(0)" : ".size()")));
-        const std::string name = locals_.unique(std::format("v{}_item", nextValue_++));
-        round.push_back(
-            Stmt::line(
-                std::format(
-                    "const {} {} = {};",
-                    cppType(g, element, g->node(element)->dataType()),
-                    name,
-                    rows ? std::format(
-                               "rt::atRow({}, {}, {})",
-                               array,
-                               index,
-                               program_.sites
-                                   .siteFor(g, norm.front(), RuntimeDiag::IndexOutOfRange, {}))
-                         : std::format("{}[{}]", array, index))));
-        round.push_back(Stmt::line(std::format("++{};", index)));
-        frame.values[element] = CppValue{name, false};
+        bindRoundElement(frame, norm.front(), array, index, element, round);
     }
     Block body = lowerSequence(frame, bodyNodes, bodyResult, Tail{});
     round.insert(round.end(), body.begin(), body.end());

@@ -98,9 +98,9 @@ void keepBranchForEffects(camel::runtime::gc_node_ref_t brch, const char *why) {
 // ---------------------------------------------------------------- branch regions
 
 /**
- * For every node, the control regions it lies in (the Arm regions around it, sorted). Two nodes
- * may only be merged when they lie in exactly the same ones, so the survivor runs whenever the
- * replaced node would have.
+ * For every node, the control regions it lies in (the arms of a branch, the parts of a loop and the
+ * parts of an EACH around it, sorted). Two nodes may only be merged when they lie in exactly the
+ * same ones, so the survivor runs whenever the replaced node would have.
  */
 std::vector<std::vector<uint64_t>> armRegions(const camel::runtime::GraphTransaction &transaction) {
     const auto &draft = transaction.graph();
@@ -110,10 +110,7 @@ std::vector<std::vector<uint64_t>> armRegions(const camel::runtime::GraphTransac
             continue;
         }
         for (uint32_t r = draft.nodeRegion(n); r != 0; r = draft.region(r).parent) {
-            const auto kind = draft.region(r).kind;
-            if (kind == camel::runtime::GCRegionKind::Arm ||
-                kind == camel::runtime::GCRegionKind::LoopCond ||
-                kind == camel::runtime::GCRegionKind::LoopBody) {
+            if (camel::runtime::isControlRegionKind(draft.region(r).kind)) {
                 regions[n].push_back(r);
             }
         }
