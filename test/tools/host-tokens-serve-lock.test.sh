@@ -6,7 +6,7 @@
 # copy that is allowed to be the host's serve.
 #
 # Every reading here starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own lock,
-# pool and serve are never touched. Six readings:
+# pool and serve are never touched. Nine readings:
 #
 #   1. a single start: the lock names its PID, version and the script that took it, `ready` arrives, and
 #      the lock is gone when the serve ends;
@@ -20,7 +20,12 @@
 #   6. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
 #      it refuses with the install sentence (exit 4) and starts nothing (D-1204-58);
 #   7. two per-run leases at once, from two differently named trees, both take a token: the lock is the
-#      daemon's, and `lane=` is a label over one pool, not a pool per tree.
+#      daemon's, and `lane=` is a label over one pool, not a pool per tree;
+#   8. `install` with a serve running that no lock describes: the copy that started it is said and that
+#      PID is stopped, and the install goes on instead of refusing (D-1204-71);
+#   9. a running serve reads the lock every check interval and takes it back from a lock that names
+#      another copy's live serve -- stopping it by that PID; a lock naming the installed copy with
+#      another PID is a restart and is left alone (D-1204-71).
 #
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
 # Exit: 0 when every reading holds, 1 otherwise.
@@ -77,6 +82,26 @@ stop_serve() {
     kill "$(cat "$home/serve.pid" 2>/dev/null)" 2>/dev/null
     kill "$(cat "$home/holder.pid" 2>/dev/null)" 2>/dev/null
     sleep 0.2
+}
+
+# Start a serve of an arbitrary copy of the tool, `$2`, under `$1`'s home, with the lock self-check at
+# `$3` seconds; print its PID. The log is `$4`. Used by the readings that fabricate a serve whose script
+# is not the installed copy's.
+start_serve_of() {
+    local home="$1" script="$2" check_s="$3" log="$4" fifo pid
+    fifo="$home/copy.stdin.$$"
+    mkfifo "$fifo"
+    ( exec env CAMEL_HOST_HOME="$home" CAMEL_TOKEN_DIR="$home/pool" CAMEL_TOKENS=2 \
+        CAMEL_SERVE_LOCK_CHECK_S="$check_s" bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
+    pid=$!
+    ( exec sleep 100000000 >"$fifo" ) >/dev/null 2>&1 &
+    printf '%s\n' "$!" >"$home/copy.holder.$$"
+    local waited=0
+    while [ "$waited" -lt 100 ] && ! grep -q '^ready' "$log" 2>/dev/null; do
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    printf '%s\n' "$pid"
 }
 
 version_of() { shasum -a 256 "$1" 2>/dev/null | cut -c1-12; }
@@ -209,6 +234,70 @@ if grep -q '^held 1' "$h7/lease-a.log" && grep -q '^held 1' "$h7/lease-b.log" &&
 else
     check fail 'two leases at once, in two differently named trees, both took a token' "lane_a=$lane_a lane_b=$lane_b a=$(tr '\n' ' ' <"$h7/lease-a.log") b=$(tr '\n' ' ' <"$h7/lease-b.log")"
 fi
+
+# 8. `install` with a serve running that no lock describes (D-1204-71): the serve is found by name among
+# this user's processes, its script is not the installed copy's, so it is said and stopped by its PID and
+# the install goes on. Refusing here is how a host ended up with a cleaned lock and an install that still
+# would not go. The copy that serves is a copy of this tool, not the tool: the reading is about a serve
+# whose command line names something other than the installed copy.
+h8=$(fresh_home)
+mkdir -p "$h8/wild"
+cp "$tool" "$h8/wild/host-tokens.sh"
+chmod +x "$h8/wild/host-tokens.sh"
+p8=$(start_serve_of "$h8" "$h8/wild/host-tokens.sh" 30 "$h8/wild.log")
+rm -rf "$h8/tokens/serve.lock" # the serve keeps running; nothing describes it now
+target8="$h8/installed/bin/host-tokens.sh"
+set +e
+install8=$(env CAMEL_HOST_HOME="$h8" CAMEL_RUN_HOME="$h8/installed/bin" bash "$tool" install "$target8" 2>&1)
+install8_code=$?
+set -e
+new8=$(printf '%s\n' "$install8" | tail -n 1)
+if [ "$install8_code" -eq 0 ] &&
+    printf '%s' "$install8" | grep -q "stopped $p8 started by $h8/wild/host-tokens.sh (cwd " &&
+    ! kill -0 "$p8" 2>/dev/null &&
+    [ -x "$target8" ] &&
+    [ "$(cat "$h8/tokens/serve.lock/pid" 2>/dev/null)" = "$new8" ] &&
+    [ "$(cat "$h8/tokens/serve.lock/script" 2>/dev/null)" = "$target8" ]; then
+    check ok 'install stops a serve that has no lock, says which copy started it, and installs'
+else
+    check fail 'install stops a serve that has no lock, says which copy started it, and installs' "exit=$install8_code wild_alive=$(kill -0 "$p8" 2>/dev/null && echo yes || echo no) new=$new8 lock_pid=$(cat "$h8/tokens/serve.lock/pid" 2>/dev/null) lock_script=$(cat "$h8/tokens/serve.lock/script" 2>/dev/null) out=$(printf '%s' "$install8" | tr '\n' '|')"
+fi
+kill "$new8" 2>/dev/null
+kill "$(cat "$h8/copy.holder.$$" 2>/dev/null)" 2>/dev/null
+sleep 0.3
+
+# 9. A running serve reads the lock and takes it back from a copy that is not the installed one (D-1204-71).
+# The installed copy serves; a lock is written to name another copy's live serve -- what a takeover by a
+# copy looks like -- and within the check interval the installed serve says so, stops that PID and writes
+# its own fields back. A lock that named the installed copy with another PID would be a restart, and is
+# not stopped: that is the one reading here that matters for safety.
+h9=$(fresh_home)
+mkdir -p "$h9/installed/bin" "$h9/wild" "$h9/wild-home"
+cp "$tool" "$h9/installed/bin/host-tokens.sh"
+cp "$tool" "$h9/wild/host-tokens.sh"
+chmod +x "$h9/installed/bin/host-tokens.sh" "$h9/wild/host-tokens.sh"
+p9=$(start_serve_of "$h9" "$h9/installed/bin/host-tokens.sh" 2 "$h9/installed.log")
+mkdir -p "$h9/wild-home/pool"
+p9w=$(start_serve_of "$h9/wild-home" "$h9/wild/host-tokens.sh" 30 "$h9/wild-home/serve.log")
+printf '%s\n' "$p9w" >"$h9/tokens/serve.lock/pid"
+printf '%s\n' "$h9/wild/host-tokens.sh" >"$h9/tokens/serve.lock/script"
+took=0
+while [ "$took" -lt 100 ] && [ "$(cat "$h9/tokens/serve.lock/pid" 2>/dev/null)" != "$p9" ]; do
+    sleep 0.1
+    took=$((took + 1))
+done
+if grep -q "lock held by $p9w running $h9/wild/host-tokens.sh; that is not the installed copy, stopping it and taking the lock back" "$h9/installed.log" &&
+    ! kill -0 "$p9w" 2>/dev/null &&
+    [ "$(cat "$h9/tokens/serve.lock/pid" 2>/dev/null)" = "$p9" ] &&
+    [ "$(cat "$h9/tokens/serve.lock/script" 2>/dev/null)" = "$h9/installed/bin/host-tokens.sh" ]; then
+    check ok 'a serve takes its lock back from a running copy that is not the installed one, and stops it'
+else
+    check fail 'a serve takes its lock back from a running copy that is not the installed one, and stops it' "wild_alive=$(kill -0 "$p9w" 2>/dev/null && echo yes || echo no) lock_pid=$(cat "$h9/tokens/serve.lock/pid" 2>/dev/null) lock_script=$(cat "$h9/tokens/serve.lock/script" 2>/dev/null) log=$(tr '\n' ' ' <"$h9/installed.log")"
+fi
+kill "$p9" 2>/dev/null
+kill "$(cat "$h9/copy.holder.$$" 2>/dev/null)" 2>/dev/null
+kill "$(cat "$h9/wild-home/copy.holder.$$" 2>/dev/null)" 2>/dev/null
+sleep 0.3
 
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
 if [ "$failed" -ne 0 ]; then exit 1; fi
