@@ -15,6 +15,7 @@
 #include "../inline/engine.h"
 
 #include "camel/passes/opt/constant_bytes.h"
+#include "camel/passes/opt/static_access.h"
 
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"
@@ -1278,7 +1279,12 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
 }
 
 /// Replaces an element access on a constant tuple or struct by the element's value.
-bool foldStaticAccess(
+///
+/// The body is the file's own; `camel::passes::opt::foldStaticAccess` (`static_access.h`) is the one
+/// place another module reaches it, the way `immutableConstantKey` is reached below -- the rewrite
+/// engine has to fold the read before a rule asks `is_constant`, and it has to be this fold, not a
+/// second reading of what a static access is.
+bool foldStaticAccessOnDraft(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t constantBudget) {
     auto &draft        = transaction.edit();
     const auto sources = draft.normInputsOf(id);
@@ -1674,7 +1680,7 @@ size_t foldDraft(
                     replaceFoldResult(transaction, id, value);
                     ++folded;
                     changed = true;
-                } else if (foldStaticAccess(transaction, id, constantBudget)) {
+                } else if (foldStaticAccessOnDraft(transaction, id, constantBudget)) {
                     ++folded;
                     changed = true;
                 }
@@ -1998,6 +2004,19 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
 }
 
 } // namespace
+
+namespace camel::passes::opt {
+
+/// The static-access fold, exported for a pass that must see the constant before it matches
+/// (`static_access.h`). The body stays the file's own (`foldStaticAccessOnDraft`) and this is the one
+/// place another module reaches it -- the same shape `immutableConstantKey` has below: not a second
+/// copy, an entry.
+bool foldStaticAccess(
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t constantBudget) {
+    return foldStaticAccessOnDraft(transaction, id, constantBudget);
+}
+
+} // namespace camel::passes::opt
 
 namespace camel::passes::generic {
 

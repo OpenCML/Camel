@@ -3935,6 +3935,7 @@ eb03015684ec91f3 no test/cases/modules/rules/node_of_misuse.cml
 a8c51c21cc9f80cd ok test/cases/modules/rules/pair_target.cml
 772388925078b69f ok test/cases/modules/rules/parts_order.cml
 aed3478aa76769b3 ok test/cases/modules/rules/quant_int8.cml
+71a971c264383176 ok test/cases/modules/rules/quant_int8_bound_weight.cml
 dfbf731726b30769 ok test/cases/modules/rules/quant_int8_without_change_precision.cml
 213f6c1c1736013c ok test/cases/modules/rules/reads_pass.cml
 42c59fd35b1f75ab ok test/cases/modules/rules/reads_target.cml
