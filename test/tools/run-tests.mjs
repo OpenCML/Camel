@@ -3022,6 +3022,8 @@ async function runVerification(test, result) {
         exit_code: result.exitCode,
         signal: result.signal,
         timed_out: result.timedOut,
+        killed: result.timedOut ? result.killedPid || null : null,
+        // wall_ms is how long it ran before it was ended, not how long the runner waited.
         error_message: result.errorMessage,
         wall_ms: result.wallMs,
         stdout: result.stdout,
@@ -3980,6 +3982,8 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
+                killed: result.timedOut ? result.killedPid || null : null,
+                // wall_ms is how long it ran before it was ended, not how long the runner waited.
                 error_message: result.errorMessage,
                 verification: result.verification
                     ? {
