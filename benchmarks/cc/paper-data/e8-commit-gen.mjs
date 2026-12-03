@@ -4,17 +4,18 @@
 // The E8 commit-cost program: one fixed target function, many filler functions, and a loop that
 // times two spans over the target, one draft per repetition.
 //
-// The two spans are the same edit and the same draft, ended two ways:
+// The two spans end the same edit two ways, and the two ways are two kinds of block:
 //
-//   - `E8-A` is the span of open -> edit -> commit: the draft is opened, one node is added and one
-//     node is replaced inside the span, and `commit` closes it;
-//   - `E8-B` is the span of open -> edit -> abandon: the same three steps, and `abort` drops the
-//     draft instead of committing it.
+//   - `E8-A` is an `edit` block: one node is added and one node is replaced inside it, and closing
+//     the block is the commit;
+//   - `E8-B` is a `view` block: it reads the same nodes and edits none of them, so nothing is
+//     committed.
 //
-// The commit's cost is `A - B` on the same binary in the same window: `B` is what opening a draft
-// and making one edit over a graph of that size costs, and the difference is what checking and
-// encoding the commit adds. The driver (`e8-commit-cost.mjs`) runs both under the two values of
-// `--commit-check`, so the cost is read once for the tiered check and once for all six checks.
+// The commit's cost is `A - B` on the same binary in the same window. A block either edits (and
+// commits when it closes) or reads (and commits nothing), so `B` is the block that reads the same
+// nodes and edits none of them; the difference is what checking and encoding the commit adds on top
+// of that read. The driver (`e8-commit-cost.mjs`) runs both under the two values of `--commit-check`,
+// so the cost is read once for the tiered check and once for all six checks.
 //
 // --- the shape: many functions, one fixed edited graph ----------------------
 // The size under test is the PROGRAM's, not the edited graph's: `--nodes` is how many statements the
@@ -31,10 +32,9 @@
 // The filler functions are called once by `main`, in order: a program that never builds them would
 // not carry their graphs, and the `all` tier's question is about the graphs the program publishes.
 //
-// Why `var d` and the full type arguments: a draft that a `commit` or an `abort` takes is a value
-// the call consumes, and with `var d` the compiler infers neither `G` of `commit::<F, G>` nor the
-// function type the call answer is declared with. `commit::<(x: int) => int, (x: int) => int>(d)`
-// writes both, which is the form `src/stdlib/graph.cml`'s doc example uses.
+// Why the blocks and no type arguments: a program reads a function with `view d = f { ... }` and
+// edits it with `edit d = f { ... }`; the handles a block gives are good for as long as it runs, and
+// the value of an `edit` block is the changed function, so no call names the function's type.
 //
 //   node benchmarks/cc/paper-data/e8-commit-gen.mjs --nodes 4000 --out <dir>   # <dir>/e8_commit.cml
 //
@@ -98,12 +98,25 @@ for (let i = 0; i < partCount; i++) {
 
 // One edit, two endings. The replaced node is one in the middle of the chain, so the edit does not
 // shorten the chain to nothing: what the replaced node fed reads the new constant instead.
-const edit = (ending) => `    var d = open(target)
-    let g = graphs(d)[0]
-    let added = add_constant(g, index)
-    let before = nodes(g)
-    replace(before[before->len / 2], added)
-    ${ending}`
+//
+// The two endings are two blocks. `E8-A`'s block edits one node and closes, so closing it is the
+// commit; `E8-B`'s block reads the same nodes and edits none of them, so there is nothing to commit.
+// The read is not decoration: a `view` block with an empty body would measure entering the block and
+// nothing else, and the number the pair is read as (`A - B`) would then be the whole cost of the edit
+// rather than the cost the commit adds on top of it. Reading the node the edit would replace is the
+// cheapest body that makes both blocks do the work of finding the same node.
+const committing = `    edit d = target {
+        let g = graphs(d)[0]
+        let added = add_constant(g, index)
+        let before = nodes(g)
+        replace(before[before->len / 2], added)
+    }`
+
+const not_editing = `    view d = target {
+        let g = graphs(d)[0]
+        let before = nodes(g)
+        len(inputs(before[before->len / 2]))
+    }`
 
 const totalSteps = partSteps.reduce((a, b) => a + b, 0)
 
@@ -114,7 +127,7 @@ const program = `// Copyright (c) the OpenCML Organization
 // function(s), ${reps} repetitions). Not edited by hand: the size is the variable under test, and
 // each span holds the whole edit. The edited graph is \`target\`, always ${targetSteps} steps.
 
-import { open, commit, abort, graphs, graph_of, add_constant, replace, nodes } from graph
+import { graphs, add_constant, inputs, nodes, replace } from graph
 import { timed } from time
 
 // The graph the edit is applied to. Its size does not change with --nodes.
@@ -127,25 +140,28 @@ ${parts.join('\n\n')}
 
 func commit_span(index: int) => float sync {
     let (_, nanoseconds) = timed(func (u: int) => void {
-${edit('let f = commit::<(x: int) => int, (x: int) => int>(d)')}
+${committing}
     }, index)
     'E8-A rep={} ns={}'->format<index, nanoseconds>->println
     return float(nanoseconds)
 }
 
-func abort_span(index: int) => float sync {
+func read_span(index: int) => float sync {
     let (_, nanoseconds) = timed(func (u: int) => void {
-${edit('abort(d)')}
+${not_editing}
     }, index)
     'E8-B rep={} ns={}'->format<index, nanoseconds>->println
     return float(nanoseconds)
 }
 
-// The repetitions are a fold, so the spans are not dropped: each turn of the loop starts from a
-// fresh draft, because a commit closes the draft it was given.
+// The repetitions are a fold, so the spans are not dropped: every turn enters the graph again, and
+// the turn that commits starts from the function as it stands, because the block hands the changed
+// function back and the next turn reads that one.
 func main() sync {
-    let target_graph = graph_of(target)
-    'E8-SIZE steps=${totalSteps} functions=${partCount} nodes={}'->format<nodes(target_graph)->len>->println
+    let target_nodes = view d = target {
+        len(nodes(d))
+    }
+    'E8-SIZE steps=${totalSteps} functions=${partCount} nodes={}'->format<target_nodes>->println
 
     // The filler graphs are built here, once: a program that never calls them carries no graphs.
     let v0 = 0
@@ -155,12 +171,12 @@ ${calls.join('\n')}
     let run_commits = func (spans: float[], index: int) => float[] {
         spans->append<commit_span(index)>
     }
-    let run_aborts = func (spans: float[], index: int) => float[] {
-        spans->append<abort_span(index)>
+    let run_reads = func (spans: float[], index: int) => float[] {
+        spans->append<read_span(index)>
     }
     let commits = (0 .. ${reps})->reduce<run_commits, []>
-    let aborts = (0 .. ${reps})->reduce<run_aborts, []>
-    'E8-DONE reps=${reps} A={} B={}'->format<commits->len, aborts->len>->println
+    let reads = (0 .. ${reps})->reduce<run_reads, []>
+    'E8-DONE reps=${reps} A={} B={}'->format<commits->len, reads->len>->println
 }
 `
 
