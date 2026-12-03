@@ -182,7 +182,12 @@ std::optional<slot_t> constantSlotOf(
             return constantCaptureSlot(program, graph, GCNodeKind::Bind, i, depth);
         }
     }
-    if (camel::runtime::portPlacement(*graph, nodeRef).group == camel::runtime::PortGroup::Capture) {
+    // Which group the port belongs to is one question, asked of the graph by `portPlacement`,
+    // whose contract says a node of no group answers nothing: a node that is no port at all is not
+    // a capture either, and the answer it gives is the empty one.
+    const std::optional<camel::runtime::PortPlacement> placement =
+        camel::runtime::portPlacement(*graph, nodeRef);
+    if (placement.has_value() && placement->group == camel::graph::PortGroup::Capture) {
         const auto withPorts = graph->withPorts();
         for (size_t i = 0; i < withPorts.size(); ++i) {
             if (withPorts[i] == nodeRef) {
