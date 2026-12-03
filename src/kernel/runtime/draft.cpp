@@ -1469,7 +1469,14 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
         // region decides rather than the annotation on the node (edges.cn.md 4.6 and 5.7).
         std::vector<gc_node_ref_t> kept;
         for (gc_node_ref_t pred : syncInputs) {
-            if (pred != user && pred != id && alive(pred) && sameSyncBlock(*this, pred, user)) {
+            // A wait on a node that is no statement of the chain (a constant a rewrite left a wait
+            // on) is no place to follow: the chain goes on from the statements.
+            const DraftNodeHeader *predHeader = header(pred);
+            const bool holdsPlace =
+                predHeader != nullptr &&
+                (predHeader->kind == GCNodeKind::Gate || isChainStatement(*this, pred));
+            if (pred != user && pred != id && alive(pred) && holdsPlace &&
+                sameSyncBlock(*this, pred, user)) {
                 kept.push_back(pred);
             }
         }
@@ -2561,6 +2568,7 @@ size_t GraphDraft::eraseOrphanedChainGates() {
                     (void)appendChainStatement(user, pred);
                     continue;
                 }
+                (void)appendWait(user, pred);
             }
         }
         if (value != kInvalidNodeRef) {
