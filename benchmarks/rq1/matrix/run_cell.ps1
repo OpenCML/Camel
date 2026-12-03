@@ -24,7 +24,14 @@ param(
   [string]$Cores = '',
   [int]$TimeoutSec = 600,
   [string]$Camel = '',
-  [string]$WorkRoot = 'D:\Temp\w1-rq1'
+  [string]$WorkRoot = 'D:\Temp\w1-rq1',
+  # A JSON-lines file to append this cell's own record to: whether it timed out, which process tree
+  # was ended by the timeout, the peak working set the process reached, and the tree it ran on.
+  # Off by default, so a caller that only wants the CSV line sees exactly what it saw before.
+  [string]$MetaFile = '',
+  # A cell whose process grows past this is ended on the spot and reported as `memory_blowup`, so a
+  # runaway optimizer on a size the protocol does not allow cannot take the machine with it.
+  [int]$MemLimitGB = 8
 )
 $ErrorActionPreference = 'Stop'
 # The matrix's own directory, so the script runs wherever the matrix is checked out. The program
@@ -103,13 +110,37 @@ function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]
   $t0 = Get-Date
   $outT = $proc.StandardOutput.ReadToEndAsync()
   $errT = $proc.StandardError.ReadToEndAsync()
-  $finished = $proc.WaitForExit($limitSec * 1000)
-  if (-not $finished) { try { $proc.Kill($true) } catch { }; $proc.WaitForExit() }
+  # Waiting in slices rather than one `WaitForExit(limit)`: the wait has to keep reading the peak
+  # working set (the matrix records it per cell) and it has to notice a runaway before the machine
+  # does. A cell whose process grows past the limit is ended the same way a timeout is.
+  $timedOut = $false; $memoryBlowup = $false; $killed = $null; $peak = [long]0
+  $deadline = $t0.AddSeconds($limitSec)
+  while ($true) {
+    if ($proc.WaitForExit(25)) { break }
+    try { $ws = $proc.PeakWorkingSet64; if ($ws -gt $peak) { $peak = $ws } } catch { }
+    if ($peak -gt ([long]$MemLimitGB * 1GB)) { $memoryBlowup = $true; break }
+    if ((Get-Date) -ge $deadline) { $timedOut = $true; break }
+  }
+  if ($timedOut -or $memoryBlowup) {
+    # The tree, not the child: on this host `camel.exe` outlives a killed parent often enough that a
+    # timeout that ended only the direct child left a 52.2 GB process behind. `taskkill /T /F` by the
+    # recorded pid is the same ending `test/tools/kill-tree.mjs` gives its children; nothing here
+    # matches by process name.
+    $killed = $proc.Id
+    $null = & taskkill /pid $proc.Id /T /F 2>&1
+    try { if (-not $proc.HasExited) { $proc.Kill($true) } } catch { }
+    try { $proc.WaitForExit(10000) } catch { }
+  }
   $t1 = Get-Date
+  # A cell short enough to finish inside one poll slice never entered the sampling loop, and a peak
+  # of 0 in the record would read as "not measured" on exactly the cheap cells. Read it once more
+  # after the exit: the peak is still on the process object then.
+  try { $ws = $proc.PeakWorkingSet64; if ($ws -gt $peak) { $peak = $ws } } catch { }
   $o = $outT.Result; $e = $errT.Result
   [IO.File]::WriteAllText($outFile, $o)
   [IO.File]::WriteAllText($errFile, $e)
-  return @{ Exit = $(if ($finished) { $proc.ExitCode } else { 124 }); WallMs = ($t1 - $t0).TotalMilliseconds }
+  $exitCode = if ($timedOut) { 124 } elseif ($memoryBlowup) { 125 } else { $proc.ExitCode }
+  return @{ Exit = $exitCode; WallMs = ($t1 - $t0).TotalMilliseconds; TimedOut = $timedOut; MemoryBlowup = $memoryBlowup; Killed = $killed; PeakBytes = $peak }
 }
 
 $passes = @(); if ($Opt -eq 1) { $passes = @('std::opt') }
@@ -171,7 +202,8 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
     if ($ph[2] -ne 'NA') { $startup_ms = ('{0:F1}' -f ($run.WallMs - [double]$ph[2])) }
     $rc = $run
   }
-  if ($rc.Exit -eq 124) { $status = 'timeout'; $detail = "no result within ${TimeoutSec}s" }
+  if ($rc.Exit -eq 125) { $status = 'memory_blowup'; $detail = "peak working set passed ${MemLimitGB} GB; the tree of pid $($rc.Killed) was ended" }
+  elseif ($rc.Exit -eq 124) { $status = 'timeout'; $detail = "no result within ${TimeoutSec}s; the tree of pid $($rc.Killed) was ended" }
   elseif ($rc.Exit -ne 0) {
     $status = 'refused'
     # The camel invocation's stderr is build-N.log: a frontend refusal says nothing in err-N.txt,
@@ -190,6 +222,22 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
   else { $status = 'different'; $detail = 'got: ' + ((Normalize $outFile) -split "`n" | Select-Object -First 2) -join '|' }
   if ($status -ne 'same') { $exec_ms = 'NA'; $startup_ms = 'NA' }
   $optName = if ($Opt -eq 1) { 'opt' } else { 'plain' }
+  if ($MetaFile) {
+    # One JSON line per repetition: what the cell cost, whether anything had to be ended, and under
+    # which process tree. `wall_ms` is the wall clock up to the moment the cell stopped -- for a cell
+    # that was ended, that is "ran until killed", not a duration the program finished in.
+    $rec = [ordered]@{
+      row = $Id; backend = $Backend; opt = $optName; size = $Size; rep = $rep
+      status = $status
+      timed_out = [bool]$rc.TimedOut
+      killed = $rc.Killed
+      memory_blowup = [bool]$rc.MemoryBlowup
+      peak_working_set_bytes = if ([long]$rc.PeakBytes -gt 0) { [long]$rc.PeakBytes } else { $null }
+      wall_ms_until_stopped = if ($wall_ms -ne 'NA') { [double]$wall_ms } else { $null }
+      cores = $Cores; host = $env:COMPUTERNAME
+    }
+    ($rec | ConvertTo-Json -Compress) | Add-Content $MetaFile -Encoding utf8
+  }
   $results += ('{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12}' -f $Id,$Backend,$optName,$Size,$status,$exec_ms,$frontend_ms,$passes_ms,$startup_ms,$wall_ms,$translate_ms,$compile_ms,$detail)
 }
 $results | ForEach-Object { $_ }
