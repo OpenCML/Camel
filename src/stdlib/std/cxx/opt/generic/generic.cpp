@@ -1044,7 +1044,13 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         // for (`branchChainPreds`, kept above, which the arm's chain head is entered from below)
         // and what waits on it. Only the second goes to the arm's tail; handing the first over as
         // well would make the statement before the branch the predecessor of two statements.
-        draft.setSyncInputs(join, {});
+        // An arm that gives a value computed outside any chain (a constant, a parameter) has no
+        // statement to hold the place: the place is then carried by a gate the handover writes, and
+        // that gate waits for what the branch waited for. Clearing the branch's wait first would
+        // leave the gate -- and the statement before the branch with it -- followed by nothing.
+        if (camel::runtime::isChainStatement(draft, armTail)) {
+            draft.setSyncInputs(join, {});
+        }
         draft.handChainPlaceTo(join, armTail, camel::runtime::PlaceHandover::DissolvedIntoIdsBlock);
     }
     // The joined chain's head stands where the branch stood: `handChainPlaceTo` gave the place to
@@ -1096,6 +1102,15 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                     }
                     const auto *userHeader = draft.header(user);
                     if (userHeader == nullptr || userHeader->kind != GCNodeKind::Gate) {
+                        continue;
+                    }
+                    // A gate that already waits for the arm's tail is where the code after the
+                    // branch is written (the place handover gave it the tail): it follows the arm,
+                    // and moving it behind the arm's head would put the code after the branch
+                    // beside the arm's statements instead of after them.
+                    if (armChainTail != kInvalidNodeRef &&
+                        std::ranges::find(draft.syncInputsOf(user), armChainTail) !=
+                            draft.syncInputsOf(user).end()) {
                         continue;
                     }
                     bool inside = draft.withUsersOf(user).empty();
