@@ -26,7 +26,17 @@ import { newestPromotionTable, parseRedTable, planIdsOf, splitReds } from './lib
 const args = process.argv.slice(2)
 const repoAt = args.indexOf('--repo')
 const repo = path.resolve(repoAt >= 0 ? args[repoAt + 1] ?? '' : process.cwd())
-const file = args.find((one, at) => !one.startsWith('--') && at !== repoAt + 1)
+// The position argument is the one word that is not a flag and not a flag's value. Skipping only
+// `repoAt + 1` was wrong the moment `--repo` was absent: `repoAt` is -1 there, so the first position
+// argument (`summary.json`) was skipped and the value of `--attributes` was read as the summary.
+const consumed = new Set()
+const takesOneValue = ['--repo', '--attributes', '--attribute']
+for (let at = 0; at < args.length; at += 1) {
+    if (!takesOneValue.includes(args[at])) continue
+    consumed.add(at)
+    consumed.add(at + 1)
+}
+const file = args.find((one, at) => !consumed.has(at) && !one.startsWith('--'))
 if (!file) {
     console.error('own-reading: a summary.json is required')
     process.exit(2)
