@@ -2705,6 +2705,8 @@ class Builder {
         // orderEffectsOnOneResourceIn alone; a signature names its resources by parameter, and that
         // is what `reach` above holds.
         std::vector<std::string> valueKeys;
+        /// The access each key was named by, in step with `valueKeys`.
+        std::vector<camel::core::sem::AccessMode> valueModes;
         bool unplaceable = false;
     };
     // The walk of one body, in the named steps it is made of: the body's ports, the uses one node
@@ -2820,7 +2822,8 @@ class Builder {
     // reader for both, so a call site names its resource and not which key function to call.
     void handleAccessKey(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value, std::string_view resourceName) const;
+        draft_node_ref_t value, std::string_view resourceName,
+        camel::core::sem::AccessMode mode = camel::core::sem::AccessMode::ReadModifyWrite) const;
     // How a node's result relates to its operands' resources, read from the operator or the callee
     // the node names -- the reading handleKeyOf needs to see through a value handed back.
     std::optional<camel::core::sem::ResultAlias> resultAliasOf(
@@ -2837,7 +2840,8 @@ class Builder {
     // it does not.
     std::optional<camel::core::sem::ResourceSignature> footprintOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
-        std::vector<std::string> *valueKeys = nullptr) const;
+        std::vector<std::string> *valueKeys                   = nullptr,
+        std::vector<camel::core::sem::AccessMode> *valueModes = nullptr) const;
     // Once every body is built: measures each one and settles the measurements against each other
     // (a callee may be written after its caller, in another module, and a body may call itself).
     // The measurements start empty and grow, so a recursive function settles at the least set its

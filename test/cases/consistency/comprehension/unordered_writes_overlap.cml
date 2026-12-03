@@ -1,0 +1,21 @@
+/**
+ * A round that writes a resource whose declaration lets two writes cross each other (`unordered`) has
+ * no conflict with the same write in another round, so the repetition stays an EACH and the compiler
+ * marks that its rounds may overlap while they write. A resource without the word is a conflict:
+ * the repetition is the LOOP that walks the rounds in order (`ordered_writes`).
+ */
+resource hits unordered
+resource trail
+
+func hit(x: int) => int uses var hits {
+    return x + 1
+}
+
+func step(x: int) => int uses var trail {
+    return x * 2
+}
+
+func main() sync {
+    println([hit(x) for x in [1, 2, 3]])
+    println([step(x) for x in [1, 2, 3]])
+}

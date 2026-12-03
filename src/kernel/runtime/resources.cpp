@@ -2449,7 +2449,7 @@ std::optional<CommitViolation> orderIncomplete(
 /// accesses, not the ones of the node that runs it -- that node's own list is empty.
 bool footprintWrites(const GraphFootprint &footprint) {
     for (const sem::ResourceAccess &access : footprint.accesses) {
-        if (roundConflictsWithItself(access.mode)) {
+        if (roundConflictsWithItself(access.modifiers, access.mode)) {
             return true;
         }
     }
@@ -2508,7 +2508,7 @@ std::optional<CommitViolation> eachBodyWrite(
         }
         const bool inCondition = one->kind == GCRegionKind::EachCond;
         for (const NodeAccess &access : accesses.accesses) {
-            if (!roundConflictsWithItself(access.mode)) {
+            if (!roundConflictsWithItself(access.modifiers, access.mode)) {
                 continue;
             }
             return CommitViolation{
@@ -2595,13 +2595,33 @@ uint64_t editOriginOf(
 
 } // namespace
 
-bool roundConflictsWithItself(camel::core::sem::AccessMode mode) {
+bool roundConflictsWithItself(
+    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode) {
     // A read is the same access in every round, and with nothing ordered between the rounds that is
-    // exactly what "may run at once" asks; a write needs an order, and no edge can write one.
-    return mode != camel::core::sem::AccessMode::Read;
+    // exactly what "may run at once" asks. A write needs an order and no edge can write one --
+    // unless the resource's declaration lets two such writes cross each other
+    // (`sem::accessesConflict`, the one pair rule): the same access in another round is the pair
+    // asked about. An atomic update takes only values and is one indivisible access: the same one
+    // in another round is whole whichever runs first, so the rounds' having no order costs it
+    // nothing.
+    if (mode == camel::core::sem::AccessMode::AtomicUpdate) {
+        return false;
+    }
+    return mode != camel::core::sem::AccessMode::Read &&
+           camel::core::sem::accessesConflict(modifiers, mode, modifiers, mode);
 }
 
-bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+namespace {
+
+/// What the rounds of `owner` do with the resources: whether any access of the regions it owns
+/// writes, and whether any of them conflicts with itself in another round.
+struct RoundsReading {
+    bool writes    = false;
+    bool conflicts = false;
+};
+
+RoundsReading readRounds(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    RoundsReading reading;
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
     Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
     const NodeAccessTable table(graph, resolver);
@@ -2621,19 +2641,38 @@ bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t 
             continue;
         }
         for (const NodeAccess &access : table.of(ref).accesses) {
-            if (roundConflictsWithItself(access.mode)) {
-                return true;
+            reading.writes = reading.writes || sem::writes(access.mode);
+            if (roundConflictsWithItself(access.modifiers, access.mode)) {
+                reading.conflicts = true;
             }
         }
         // A function value's write is behind it, on its own graph: the same answer the commit's
         // refusal gives, read here without a message (the compiler asks this one to choose a
         // shape).
         const GCGraph *callee = calleeGraphOf(program, graph, ref);
-        if (callee != nullptr && footprintWrites(walk.run(callee))) {
-            return true;
+        if (callee != nullptr) {
+            const GraphFootprint footprint = walk.run(callee);
+            for (const sem::ResourceAccess &access : footprint.accesses) {
+                reading.writes = reading.writes || sem::writes(access.mode);
+            }
+            if (footprintWrites(footprint)) {
+                reading.writes    = true;
+                reading.conflicts = true;
+            }
         }
     }
-    return false;
+    return reading;
+}
+
+} // namespace
+
+bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    return readRounds(program, graph, owner).conflicts;
+}
+
+bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    const RoundsReading reading = readRounds(program, graph, owner);
+    return reading.writes && !reading.conflicts;
 }
 
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the
