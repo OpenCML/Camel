@@ -219,5 +219,12 @@
     "tree_sha": "af0891a010886c8ba019bd7479892f50537179dd",
     "tree_sha_basis": "lane/rq1-matrix-runner, the build the matrix counts CSV was produced by (source: internal/reports/cc-prelim/rq1-matrix/matrix-resized-prelim-b1.meta.json)",
     "note": "the reading records this line on 2026-12-04 to answer \"which Camel build is behind the Camel column\". No number in the CSV changed."
+  },
+  "ratio_columns": {
+    "state": "withdrawn from the CSV on 2026-12-04",
+    "why": "two of the Camel numbers behind the ratios were wrong: a2 used the under-measured nvm cell (5.2 ms where the matrix cell is 375.8 ms, status under-measured-do-not-use) and b3 recorded one matvec rather than the whole run of the row",
+    "rule": "a ratio is computed from the matrix cells and the peer column at read time; it is not carried in this file",
+    "kept": "the peer columns (cpython_ms, node_ms, clang_ms) and camel_nvm_ms stay, with camel_nvm_status marking the two rows whose Camel number cannot be used",
+    "note": "no peer number changed"
   }
 }
