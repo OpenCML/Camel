@@ -49,7 +49,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
-| FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | readings-1204/fault-826/fault-b3.meta.json: timed on the build host |
+| FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
 | TILES-1 | pending | — | — | — | — | — | — |
 | RQ3-L9 | pending | — | — | — | — | — | — |
@@ -386,4 +386,3 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - RQ1-M7: readings-1204/rq1m7/perf-matrix.meta.json: names no tree; readings-1204/rq1m7/perf-matrix.meta.json: names no tree
 - RQ1-M8: readings-1204/rq1m8/runs-raw.json: names no tree
 - RQ1-M12: no meta for readings-1204/rq1-m12-b1.csv
-- FAULT-1: readings-1204/fault-826/fault-b3.meta.json: timed on the build host

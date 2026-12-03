@@ -299,12 +299,14 @@
       "readings-1204/fault-826/fault-shapes-by-stage-b3.csv"
     ],
     "note": "final batch b3: identical to b2 cell by cell",
-    "meta": "readings-1204/fault-826/fault-b3.meta.json"
+    "meta": "readings-1204/fault-826/fault-b3.meta.json",
+    "timing": false
   },
   "FAULT-2": {
     "status": "prelim",
     "files": [],
-    "note": "archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)"
+    "note": "archive CC2027/eval/results/29ea0a011 (e9_summary.json, e9_reduced.json)",
+    "timing": false
   },
   "TILES-1": {
     "status": "pending",
