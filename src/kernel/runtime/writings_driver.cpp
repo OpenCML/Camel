@@ -333,6 +333,13 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         recorded           = &*step;
                     }
                     draft_.takeStatementPlace(node, made);
+                    // The place moved to the replacement: the node it replaces stands after
+                    // nothing now, so the chain closed over its old terms below does not find it
+                    // there as a second follower and give it a place of its own again (which kept
+                    // it alive, and applied the rule to it a second time).
+                    if (draft_.alive(node) && !draft_.syncInputsOf(node).empty()) {
+                        draft_.setSyncInputs(node, {});
+                    }
                     draft_.replaceAllValueUses(node, made);
                     draft_.replaceCompletionRefs(node, made);
                     for (gc_node_ref_t wait : waits) {

@@ -1887,6 +1887,11 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         // The block is read through `sameSyncBlock`, which looks through the `Inline` region a
         // splice gave the code it moved: a predecessor that came from an inlined body is a
         // statement of this block all the same.
+        // Only a gate is taken from another region of the block, and only one nothing follows: it
+        // is the tail place of a spliced body. Taking the end of any statement chain in an Inline
+        // region fails mnist (a println loses its place in fold of train_step$spec5); the likely
+        // reason is a statement that ends the caller's chain but is also reached by the call's own
+        // old place, which the end-of-chain walk then steps over. Not confirmed.
         const bool sameRaw = nodeRegion(pred) == nodeRegion(place.entry);
         bool free          = true;
         for (gc_node_ref_t follower : syncUsersOf(pred)) {
