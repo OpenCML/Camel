@@ -1,9 +1,10 @@
 # Residual bytes: the allocator's own live-block count at four trip counts, with a forward-only
-# control. -Install is the shared reading install (its bin\camel.exe); -Write records the csv.
-#   pwsh -NoProfile -File run_res.ps1 -Install D:\path\to\install -Write
+# control. -Install is the shared reading install (its bin\camel.exe); -Write records the csv;
+# -Tag names the outputs so the profile and Release runs stay apart.
 param(
     [Parameter(Mandatory = $true)][string]$Install,
-    [switch]$Write
+    [switch]$Write,
+    [string]$Tag = 'release'
 )
 $out = 'D:\Temp\cc-eval\lib-compare\redo'
 $raw = Join-Path $out 'raw'
@@ -13,6 +14,8 @@ if (-not (Test-Path $exe)) { throw "no camel.exe under $Install" }
 $env:CAMEL_HOME = $Install
 $env:PATH = (Join-Path $Install 'bin') + ';' + $env:PATH
 $binSha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+$dll = Join-Path $Install 'libs\libcamel.dll'
+$dllSha = if (Test-Path $dll) { (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower() } else { 'absent' }
 $binItem = Get-Item $exe
 $rows = New-Object System.Collections.Generic.List[object]
 $peaks = @{}
@@ -26,7 +29,7 @@ function Load-Now {
 
 $log = New-Object System.Collections.Generic.List[string]
 [void]$log.Add('install=' + $Install)
-[void]$log.Add('binary=' + $exe + ' sha256=' + $binSha)
+[void]$log.Add('binary=' + $exe + ' sha256=' + $binSha + ' libcamel=' + $dllSha)
 [void]$log.Add('load_before=' + (Load-Now))
 [void]$log.Add('window_start=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 
@@ -34,8 +37,8 @@ foreach ($leg in 'tape', 'forward-only') {
     foreach ($r in 3, 6, 9, 12) {
         $name = if ($leg -eq 'tape') { "res_p3_r$r" } else { "resfwd_p3_r$r" }
         $prog = Join-Path $out ($name + '.cml')
-        $so = Join-Path $raw ("$name.stdout.txt")
-        $se = Join-Path $raw ("$name.stderr.txt")
+        $so = Join-Path $raw ($Tag + '-' + $name + '.stdout.txt')
+        $se = Join-Path $raw ($Tag + '-' + $name + '.stderr.txt')
         $p = Start-Process -FilePath $exe -PassThru -NoNewWindow -RedirectStandardOutput $so -RedirectStandardError $se `
             -ArgumentList @($prog, 'std::profile', 'gc_stats=1', 'block_trace=true', 'report=false', 'std::fvm')
         $p.WaitForExit()
@@ -43,7 +46,7 @@ foreach ($leg in 'tape', 'forward-only') {
         $stdout = @(Get-Content $so -ErrorAction SilentlyContinue) + @(Get-Content $se -ErrorAction SilentlyContinue)
         $blocks = $stdout | Where-Object { $_ -match '^\[camel\] blocks: ' } | Select-Object -First 1
         $resLine = $stdout | Where-Object { $_ -like 'RES *' } | Select-Object -First 1
-        $resLine = $stdout | Where-Object { $_ -like 'RES *' } | Select-Object -First 1
+$resLine = $stdout | Where-Object { $_ -like 'RES *' } | Select-Object -First 1
         if (-not $blocks) { [void]$log.Add("${name}: NO BLOCKS LINE (exit=$($p.ExitCode))"); continue }
         $bytes = [int64]([regex]::Match($blocks, 'bytes=(\d+)').Groups[1].Value)
         $peak = [int64]([regex]::Match($blocks, 'peak=(\d+)').Groups[1].Value)
@@ -56,8 +59,8 @@ foreach ($leg in 'tape', 'forward-only') {
 }
 [void]$log.Add('window_end=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 [void]$log.Add('load_after=' + (Load-Now))
-$log | Set-Content (Join-Path $out 'residual.runlog.txt') -Encoding utf8
-if ($Write) { $rows | Export-Csv (Join-Path $out 'lib-compare-residual-redo.csv') -Encoding utf8 }
+$log | Set-Content (Join-Path $out 'residual.') -Encoding utf8
+        $log | Set-Content (Join-Path $out ('residual-' + $Tag + '.runlog.txt')) -Encoding utf8
 
 '  === 存活块字节（allocator 自己的计数）:'
 $rows | ForEach-Object { '   {0,-13} rounds={1,2} live_blocks={2,3} live_bytes={3,7} peak={4,7}' -f $_.leg, $_.rounds, $_.live_blocks, $_.live_bytes, $_.peak_bytes }
@@ -72,5 +75,7 @@ if ($tape.Count -ge 2) {
     '  === 前向对照的存活块字节: ' + (($fwd | ForEach-Object { "$($_.rounds)→$($_.live_bytes)" }) -join '  ')
 }
 '  === 二进制: ' + $binSha + ' mtime=' + $binItem.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
+
+
 
 

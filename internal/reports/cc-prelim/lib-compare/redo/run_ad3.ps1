@@ -11,6 +11,8 @@ if (-not (Test-Path $exe)) { throw "no camel.exe under $Install" }
 $env:CAMEL_HOME = $Install
 $env:PATH = (Join-Path $Install 'bin') + ';' + $env:PATH
 $binSha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+$dll = Join-Path $Install 'libs\libcamel.dll'
+$dllSha = if (Test-Path $dll) { (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower() } else { 'absent' }
 
 function Load-Now {
     $cpu = (Get-Counter '\Processor(_Total)\% Processor Time' -MaxSamples 3 -SampleInterval 1 -ErrorAction SilentlyContinue |
@@ -22,7 +24,7 @@ function Load-Now {
 $rows = New-Object System.Collections.Generic.List[object]
 $log = New-Object System.Collections.Generic.List[string]
 [void]$log.Add('install=' + $Install)
-[void]$log.Add('binary=' + $exe + ' sha256=' + $binSha)
+[void]$log.Add('binary=' + $exe + ' sha256=' + $binSha + ' libcamel=' + $dllSha)
 [void]$log.Add('load_before=' + (Load-Now))
 [void]$log.Add('window_start=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 
