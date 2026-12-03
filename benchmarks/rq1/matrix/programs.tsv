@@ -13,5 +13,5 @@ c2	mandelbrot-rows	c2_mandelbrot_rows.cml	size=500	size=120
 c4	pfib	c4_pfib.cml	n=20 cutoff=10	n=33 cutoff=25
 c3	kfold	../../parallel/cases/kfold.cml	n=200 epochs=5	n=200 epochs=20
 d1	mlp-2048	../../cc/paper-data/mlp-e-size.cml	n=64	n=2048
-d2	image-pipeline	../../cc/paper-data/image-pipeline.cml	-	-
+d2	image-pipeline	../../cc/paper-data/image-pipeline.cml	-	steps=64
 d3	mlp-64	../../cc/paper-data/mlp-e-size.cml	n=64	n=64

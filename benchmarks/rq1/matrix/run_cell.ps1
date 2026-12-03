@@ -79,7 +79,14 @@ function Get-Phases([string]$tp) {
 function Read-Text([string]$p) { if (Test-Path $p) { return [IO.File]::ReadAllText($p) } return '' }
 function Normalize([string]$p) {
   if (-not (Test-Path $p)) { return '' }
-  (Get-Content $p -Raw) -replace "`r", '' -replace '[ \t]+(\r?\n)', '$1' -replace '\s+$', ''
+  $t = (Get-Content $p -Raw) -replace "`r", '' -replace '[ \t]+(\r?\n)', '$1' -replace '\s+$', ''
+  # The D rows print their own timing on the same line as the value that is being checked
+  # (`BENCH n=2048 steps=8000 loss_last=... train_ns=41616037200`). That number is the program's own
+  # duration: it differs on every run, so comparing it as text made every D cell read as `different`
+  # and threw away a good `exec_ms`. Blank the field on both sides -- what is compared stays the
+  # loss the training reached and the pipeline's checksum, which are the parts that must not move.
+  if ($Id -in @('d1', 'd2', 'd3')) { $t = $t -replace '(train_ns|pipeline_ns)=\d+', '$1=<own timing>' }
+  return $t
 }
 # Runs a process pinned and at high priority; returns @{ Exit; WallMs; Stdout; Stderr }
 # -PrependPath is the Windows stand-in for the `-Wl,-rpath` that run_cell.sh passes on POSIX:
