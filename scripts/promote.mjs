@@ -105,6 +105,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BATCH_WALK, findBatchReading as findBatchReadingIn } from './lib/batch-reading.mjs'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
@@ -468,61 +469,19 @@ function holderAlive(root) {
 
 // ---------------------------------------------------------------- start
 
-const BATCH_WALK = 50
-
 /**
- * The newest reading the merge seat left on the first-parent chain from `tip` (at most BATCH_WALK
- * commits). A reading of the whole fast layer without a new red (`camel-read/<sha>.summary.json` in the
- * git common dir and a record that says `scope=whole` and `new=0`) is returned as `{ sha, summary }`.
- * A reading of only the plans a batch touched (`scope=selected`, or a record from before scopes were
- * written) says nothing about the rest of the layer, so the walk stops there and returns
- * `{ selected: sha }`: the promotion has to read the layer itself. Null when there is no record.
+ * The newest reading the merge seat left on the first-parent chain from `tip`. Which file is a record,
+ * what makes one whole, and what stands in for a missing `summary.json` live in
+ * `scripts/lib/batch-reading.mjs`, beside the test that reads them.
  */
-/** Whether a reading record's reds are all answered for: `new=0`, or every `red=` line has an `attribute=` line. */
-function recordStands(lines) {
-    const field = (key) => {
-        const one = lines.find((entry) => entry.startsWith(`${key}=`))
-        return one === undefined ? '' : one.slice(key.length + 1).trim()
-    }
-    const fresh = field('new')
-    if (fresh === '0') return true
-    if (!/^\d+$/.test(fresh)) return false
-    const attributes = lines
-        .filter((entry) => entry.startsWith('attribute='))
-        .map((entry) => entry.slice('attribute='.length).split('\t')[0].trim())
-    return lines
-        .filter((entry) => entry.startsWith('red='))
-        .every((entry) => {
-            const [plan = '', test = ''] = entry.slice('red='.length).split('\t')
-            return attributes.includes(`${plan}/${test}`)
-        })
-}
-
 function findBatchReading(repo, tip) {
     const commonRaw = git(repo, ['rev-parse', '--git-common-dir'], { allowFailure: true })
     if (!commonRaw) return null
     const readDir = path.join(path.resolve(repo, commonRaw), 'camel-read')
     const chain = (git(repo, ['rev-list', '--first-parent', '-n', String(BATCH_WALK), tip], { allowFailure: true }) || '').split('\n').filter(Boolean)
-    for (const sha of chain) {
-        const summary = path.join(readDir, `${sha}.summary.json`)
-        let record
-        try {
-            record = fs.readFileSync(path.join(readDir, sha), 'utf8').split(/\r?\n/)
-        } catch {
-            continue
-        }
-        if (record.includes('scope=whole') && recordStands(record) && fs.existsSync(summary)) {
-            const line = record.find((entry) => entry.startsWith('backends='))
-            const attributes = record
-                .filter((entry) => entry.startsWith('attribute='))
-                .map((entry) => entry.slice('attribute='.length).split('\t')[0].trim())
-                .filter(Boolean)
-            return { sha, summary, backends: line ? line.slice('backends='.length).split(',').filter(Boolean) : null, attributes }
-        }
-        return { selected: sha }
-    }
-    return null
+    return findBatchReadingIn(readDir, chain)
 }
+
 
 /**
  * The files whose content decides a promotion's verdict, and why each is on the list. The orchestrating
@@ -1159,10 +1118,25 @@ async function runWorker(flags) {
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
-            // for a layer run, and goes through the same completeness check below.
-            summaryFile = config.batchReading.summary
+            // for a layer run, and goes through the same completeness check below. A record without
+            // its `summary.json` still names the reading -- its rows are its reds and its numbers are
+            // its own `total=`/`pass=`/`fail=` -- so the file is written here rather than the reading
+            // being refused for a file the merge seat did not keep.
+            if (config.batchReading.summary) {
+                summaryFile = config.batchReading.summary
+            } else {
+                summaryFile = path.join(dir, 'batch-record-summary.json')
+                fs.writeFileSync(
+                    summaryFile,
+                    JSON.stringify({
+                        tier: config.batchReading.record.tier,
+                        test_timings: config.batchReading.record.rows,
+                        from_record: config.batchReading.sha,
+                    }),
+                )
+            }
             layer = { code: 0 }
-            appendLog(dir, `[layer] reused the merge batch's whole-layer reading of ${config.batchReading.sha}; no layer run`)
+            appendLog(dir, `[layer] reused the merge batch's whole-layer reading of ${config.batchReading.sha}; no layer run${config.batchReading.summary ? '' : ' (the record alone: it kept no summary.json)'}`)
         } else {
             const layerStarted = Date.now()
             layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout })
@@ -1209,6 +1183,9 @@ async function runWorker(flags) {
         }
         let rows = null
         let readTier = null
+        // A reading taken from the record alone has no per-case pass rows: its rows are the reds. Its
+        // counts are the record's, so the record's `readings` block says what the merge seat measured.
+        const recordTotals = config.batchReading && !config.batchReading.summary ? config.batchReading.record.totals : null
         try {
             const read = readSummary(summaryFile)
             rows = read.rows
@@ -1247,7 +1224,7 @@ async function runWorker(flags) {
         // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
         // reading adds (a first reading of it) from a red of a layer both readings held (new).
         let inTree = new Map()
-        if (rows && previous?.cases) {
+        if (rows && previous?.cases && !recordTotals) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
             // chose among the copies of an entry, and the copy it left out was read by the promotion that
@@ -1306,7 +1283,7 @@ async function runWorker(flags) {
         }
         if (problems.length) throw new Error(`no complete reading, nothing was recorded or published: ${problems.join('; ')}`)
         if (previousError) throw previousError
-        const acceptedAbsent = previous.cases
+        const acceptedAbsent = previous.cases && !recordTotals
             ? [...accepted].filter((name) => !rows.some((row) => `${row.plan}/${row.test}` === name) && previous.cases.has(name.replace('/', '\t')))
             : []
         fs.copyFileSync(summaryFile, path.join(dir, 'layer-summary.json'))
@@ -1347,13 +1324,21 @@ async function runWorker(flags) {
         const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
-        const readings = {
-            total: rows.length,
-            pass: count('pass'),
-            fail: red.size,
-            skip: count('skip'),
-            known: count('xfail'),
-        }
+        const readings = recordTotals && Number.isInteger(recordTotals.total)
+            ? {
+                  total: recordTotals.total,
+                  pass: Number.isInteger(recordTotals.pass) ? recordTotals.pass : Math.max(0, recordTotals.total - red.size),
+                  fail: red.size,
+                  skip: Math.max(0, recordTotals.total - (Number.isInteger(recordTotals.pass) ? recordTotals.pass : 0) - red.size),
+                  known: 0,
+              }
+            : {
+                  total: rows.length,
+                  pass: count('pass'),
+                  fail: red.size,
+                  skip: count('skip'),
+                  known: count('xfail'),
+              }
         const merges = previous.tip
             ? (git(repo, ['log', '--merges', '--first-parent', '--format=%h %s', `${previous.tip}..${tip}`], { allowFailure: true }) || '')
                   .split('\n').filter(Boolean)
@@ -1438,6 +1423,11 @@ async function runWorker(flags) {
             comparison: {
                 against: previous.table || 'nothing (no earlier promotion)',
                 new_reds: newReds.length,
+                // The same rule the push applies to a merge: a new red is a red a lane owns and has
+                // named, not automatically a refusal. The names travel with the count so the record
+                // checker refuses exactly the reds nobody answered for, and can say which and where.
+                attributed_reds: newReds.length - unanswered.length,
+                unattributed_reds: unanswered.map(display),
                 vanished_reds: vanished.length,
                 red_names_file: `${config.reports}/${redsName}`,
                 // What this reading measured that the one before it did not. A layer added is a first
