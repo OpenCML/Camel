@@ -120,35 +120,26 @@ const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code)
 /// call through a closure is the closure itself and not a value the callee takes.
 std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref);
 
-/// Whether the node waits for a statement: an order or sync edge, or a control edge from anything
-/// but a branch. A control edge from a branch to a node of one of its arms is where the node lives
-/// (the arm's region), not a statement it waits for.
+/// Whether the node waits for a statement: an order or sync edge.
 inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
-    if (!graph.orderPredsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) {
-        return true;
-    }
-    return !graph.ctrlInputsOf(ref).empty();
+    return !graph.orderInputsOf(ref).empty() || !graph.syncInputsOf(ref).empty();
 }
 
-/// The statements `ref` waits for: its order and sync predecessors and its control predecessors
-/// that are not a branch, each list as the graph stores it. The three edge kinds are carried to a
-/// copy one by one (`setOrderInputs`, `setSyncInputs`, `setCtrlInputs`), so they are kept apart.
+/// The statements `ref` waits for: its order and sync predecessors, each list as the graph stores
+/// it. The two edge kinds are carried to a copy one by one (`setOrderInputs`, `setSyncInputs`), so
+/// they are kept apart.
 struct StatementPreds {
     std::vector<gc_node_ref_t> order;
     std::vector<gc_node_ref_t> sync;
-    std::vector<gc_node_ref_t> ctrl;
-    bool any() const { return !order.empty() || !sync.empty() || !ctrl.empty(); }
+    bool any() const { return !order.empty() || !sync.empty(); }
 };
 inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
     StatementPreds preds;
-    for (const rt::GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-        preds.order.push_back(edge.pred);
+    for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+        preds.order.push_back(pred);
     }
-    for (const rt::GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-        preds.sync.push_back(edge.pred);
-    }
-    for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
-        preds.ctrl.push_back(pred);
+    for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+        preds.sync.push_back(pred);
     }
     return preds;
 }
@@ -1488,8 +1479,8 @@ struct Half {
             }
             return true;
         };
-        std::vector<gc_node_ref_t> order, sync, ctrl;
-        if (!mapped(preds.order, order) || !mapped(preds.sync, sync) || !mapped(preds.ctrl, ctrl)) {
+        std::vector<gc_node_ref_t> order, sync;
+        if (!mapped(preds.order, order) || !mapped(preds.sync, sync)) {
             return refuseAt(
                 refusal,
                 source->view(),
@@ -1502,9 +1493,6 @@ struct Half {
         }
         if (!sync.empty()) {
             draft.setSyncInputs(copyOf[ref], sync);
-        }
-        if (!ctrl.empty()) {
-            draft.setCtrlInputs(copyOf[ref], ctrl);
         }
         return true;
     }
@@ -1558,7 +1546,6 @@ struct Half {
                     const StatementPreds preds = statementPredsOf(*source, ref);
                     reads.insert(reads.end(), preds.order.begin(), preds.order.end());
                     reads.insert(reads.end(), preds.sync.begin(), preds.sync.end());
-                    reads.insert(reads.end(), preds.ctrl.begin(), preds.ctrl.end());
                 }
                 for (gc_node_ref_t input : reads) {
                     // A value that crosses the cut is read out of the residual tuple: walking into
