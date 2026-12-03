@@ -96,6 +96,36 @@ function(camel_taskflow_with_worker_stack target)
         "${_needle}"
         "_workers[id]._thread = ::camel::utils::BigStackThread("
         _executor "${_executor}")
+
+    # executor.hpp: how long an idle worker spins before it blocks.
+    #
+    # A worker that finds nothing steals in a loop and only yields after a burst of empty steals
+    # (`MAX_STEALS`), then keeps stealing up to `100 + MAX_STEALS` more before it gives up and
+    # leaves for the blocking wait (`Executor::_wait_for_task`'s two-phase sleep). On a host that
+    # runs many programs at once -- the matrix runs dozens of cells on one build host -- that spin
+    # is not free: a worker waiting on a run whose work is serial spins on the cores the serial
+    # part is using, and the wall time then measures the contention. A burst of four empty steals
+    # is enough to catch a task another worker just pushed, so the spin is short and the give-up
+    # happens at the same burst: after it the worker sleeps.
+    foreach(_spin_needle
+        "const size_t MAX_STEALS = ((num_queues() + 1) << 1);"
+        "if(num_steals > 100 + MAX_STEALS) {")
+        string(FIND "${_executor}" "${_spin_needle}" _at)
+        if(_at EQUAL -1)
+            message(FATAL_ERROR
+                "'${_spin_needle}' not found in taskflow/core/executor.hpp of ${_source}.
+"
+                "${_camel_taskflow_help}")
+        endif()
+    endforeach()
+    string(REPLACE
+        "const size_t MAX_STEALS = ((num_queues() + 1) << 1);"
+        "const size_t MAX_STEALS = 4;"
+        _executor "${_executor}")
+    string(REPLACE
+        "if(num_steals > 100 + MAX_STEALS) {"
+        "if(num_steals > MAX_STEALS) {"
+        _executor "${_executor}")
     file(WRITE "${_patched}/executor.hpp.new" "${_executor}")
     foreach(_name worker executor)
         execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different

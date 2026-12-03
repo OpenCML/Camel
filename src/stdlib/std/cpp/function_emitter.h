@@ -172,7 +172,25 @@ class FunctionEmitter {
     /// rounds in a `for (;;)`. The nodes of its regions are in `order`, before the LOOP node.
     void lowerLoop(
         Frame &frame, gc_node_ref_t loop, const std::vector<gc_node_ref_t> &order, Block &out);
-    
+    /// An EACH, written as the rounds of a loop that carries no state: the value is the array of
+    /// what the rounds give, or the first round's result that is a value.
+    void lowerEach(
+        Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out);
+    /// What walking an array or an interval opens: the array the rounds read and the index of the
+    /// next one.
+    struct Iteration {
+        std::string array;
+        std::string index;
+    };
+    Iteration openIteration(
+        Frame &frame, gc_node_ref_t owner, gc_node_ref_t iterable, bool interval,
+        const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out);
+    /// The start of a round: it ends the repetition when the array is spent, else binds the
+    /// element.
+    void bindRoundElement(
+        Frame &frame, gc_node_ref_t iterable, const std::string &array, const std::string &index,
+        gc_node_ref_t element, Block &round);
+
     void lowerCall(
         Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail,
         bool &handled);

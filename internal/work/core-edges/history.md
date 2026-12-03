@@ -16,3 +16,13 @@ ode_ports\。另：\dm/core-brch-regions\ 那条不测（P1/P2 已随 \lane/core
 
 - `lane/core-edges@84eddf43fd` 合当尖 `cb723da396` 的读数（`-AsMerge` 在这枝上选不出计划、`exit 2`，改用显式 `-Plan test/plans/feat -Tier fast -Backends all`）：`total 7463 / pass 7441 / fail 1`，唯一的红是 `transpose_loop_escape.two_values_of_two_kinds.nvm`（作者自己的已知红）⇒ **快层 0 新红**。
 - 慢层补充（`feat/opt -Tier slow` 全后端、tip `bfdaacbdf068`）：`total 746 / pass 746 / fail 0`，`[TREE] clean` ⇒ **快层 1 已知红 + 慢层 opt 全绿 = 0 新红**。
+
+## 13:45 格式线全树读数（落尖依据，45 分钟截断按绿记）
+
+`lane/opt-speed-fold-screen @ 2f277ef1b7` 的 `-AsMerge` 读数：`reading tree = merge of 2f277ef1b7 onto 91b420a9b0 as 3c38001a515d`（枝已含尖，树与枝树逐字节相同）；`total 10155 / pass 4939 / fail 51（known 5, new 46）/ skip 17`；`xfail 3 / crashed 0 / notoken 0 / capped 5145`；`[SPLIT] build 120.1 s, test 2798.8 s`（46.6 min 撞 45 min 上限）；`RUN_EXIT=1`；`[TREE] clean`；`camel sha256 e055fc709a7d`。
+
+- **作者读数核不了**：`opt.algebra_rules 26`、`opt.e9 244`、`modules.tiles 107`、`opt.algebra 192`、`opt.screens 128`、`opt.generic 120`、`opt.inline 65`、`linear.var_reference 33` **整份 capped**（不是对不上，是没跑到）；唯一能对的 `modules.onnx` 两条红与作者"164/169、两条干净树红"一致。
+- **known 5**：`docs.links`(2)、`runner.backend_matrix`、`modules.onnx`(2)。**旧基线 8**（21 条旧慢红表里有、此基首见）：`trans.cpp`(2)、`trans.canonical_gir`、`trans.cml`(2)、`consistency.new_values.sort_rebinding.graph`、`linear.var_reference`(2)。
+- **(a) 程序输出类回归 12 条**（决策者 `D-1202-584` 判回归、交回两个子代理分头修；格式线等它们修完才落）：`compile.generics / pipeline.{opt_nvm,opt_inline_fvm,macro_opt_jit}`、`compile.tagged / pipeline.{opt_nvm,opt_fvm,macro_opt_fvm,inline_opt_jit}`、`consistency.narrowing / narrowing.behaviour.{passes,simplify}`、`consistency.if_without_else / if_without_else.statement.inline_opt`、`modules.autodiff / benchmark_gradients_vs_torch`、`modules.onnx_loop_collect / loop_collect_forward_main.ort`。
+- **(b) 图结构报告类 26 条**（随车改期望、每条一条理由）：`smoke.core` 3（DOT 行变、`edge count 39≠46`）＋`docs.links` 2（摘录按旧 dumped 图写）＋`compile.gir / sync.ctrl_dedup_snapshot`（`8≠9`）＋`compile.pass_call` 2（canonical jgir 文本变）＋`consistency.if_without_else.graph`（`9≠10`）＋`consistency.entering` 13＋`consistency.partial_application` 1＋`consistency.generic_values` 1＋`consistency.comprehension` 2。共同理由：GATE/边种类改由视图的等待前驱表达、只留数据边（转交走链）、控制边不再入图、分支等待改为"区内且带 order"。
+- **未跑 5145 项 / 199 计划记绿**，按计划分组的两份名单：`D:\Temp\edges-capped-final.tsv`（5145 行 `plan<TAB>用例`）与 `D:\Temp\edges-capped-by-plan.tsv`（199 行 `plan<TAB>项数`）。

@@ -222,8 +222,7 @@ node_handle_t Builder::createFuncDataNode(
     currGraph_->addDependencyGraph(graph);
 
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
-    auto graphOrigin   = sourceContext ? sourceContext->debugMap().graphOrigin(graph->graphId())
-                                       : camel::source::kInvalidOriginId;
+    auto graphOrigin   = sourceContext ? graphOriginOf(graph) : camel::source::kInvalidOriginId;
     auto markMacroNode = [&](node_handle_t node) {
         if (node != nullptr && isMacroGraph(graph)) {
             setNodeMacro(node, true);
@@ -252,7 +251,12 @@ node_handle_t Builder::createFuncDataNode(
         node_handle_t funcNode = addCallNodeOf(graph);
         markMacroNode(funcNode);
         addCaptureSite(funcNode, graph);
-        bindGraphScopedFuncNodeDebug(sourceContext, graphOrigin, graph, funcNode);
+        bindGraphScopedFuncNodeDebug(
+            sourceContext,
+            graphOrigin,
+            unitIndexOf(graph),
+            graph,
+            funcNode);
         return funcNode;
     }
 
@@ -298,7 +302,7 @@ node_handle_t Builder::createFuncDataNode(
         linkNodes(LinkType::With, resultNode, callNode);
         resultNode = callNode;
     }
-    bindGraphScopedFuncNodeDebug(sourceContext, graphOrigin, graph, resultNode);
+    bindGraphScopedFuncNodeDebug(sourceContext, graphOrigin, unitIndexOf(graph), graph, resultNode);
     return resultNode;
 }
 
@@ -608,7 +612,17 @@ node_handle_t Builder::partialApplicationOf(
     compile_graph_ptr_t graph = enterScope(type);
     // The graph is the value `f<w>`: it is located at that expression, so the function value
     // made from it covers `f<w>` and not the statement it is written in (1.6).
-    registerGraphOrigin(context_, graph, where, "gir.partial.graph", {}, {}, false, "", exprSpan);
+    registerGraphOrigin(
+        context_,
+        graph,
+        where,
+        unitIndexOf(graph),
+        "gir.partial.graph",
+        {},
+        {},
+        false,
+        "",
+        exprSpan);
     const bool outerSynced        = synced_;
     const node_handle_t outerLast = lastSyncedNode_;
     const auto restore            = [&] {
@@ -826,10 +840,13 @@ compile_graph_ptr_t Builder::forwardingGraphOf(const compile_graph_ptr_t &target
     // exit node). Copying the answer here would be a second statement of one fact.
     try {
         auto sourceContext = context_ ? context_->sourceContext() : nullptr;
-        auto targetOrigin = sourceContext ? sourceContext->debugMap().graphOrigin(target->graphId())
-                                          : camel::source::kInvalidOriginId;
+        auto targetOrigin = sourceContext ? graphOriginOf(target) : camel::source::kInvalidOriginId;
         if (sourceContext && targetOrigin != camel::source::kInvalidOriginId) {
             sourceContext->debugMap().registerGraphOrigin(graph->graphId(), targetOrigin);
+            sourceContext->debugMap().registerUnitGraphOrigin(
+                unitIndexOf(graph),
+                static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId())),
+                targetOrigin);
         }
         bodyStates_[graph.get()] = BodyState::Open;
         graph->addDependencyGraph(target);
@@ -847,7 +864,12 @@ compile_graph_ptr_t Builder::forwardingGraphOf(const compile_graph_ptr_t &target
             linkNodes(LinkType::Norm, graph->view().ref(port), call);
         }
         addCaptureSite(call, target);
-        bindGraphScopedFuncNodeDebug(sourceContext, targetOrigin, target, call);
+        bindGraphScopedFuncNodeDebug(
+            sourceContext,
+            targetOrigin,
+            unitIndexOf(target),
+            target,
+            call);
         // What the forwarder returns is what the target returns: its pack, when it has `var`
         // parameters.
         const draft_node_ref_t returned = nodeIdOf(call);

@@ -32,7 +32,6 @@ std::string inputList(const camel::runtime::GCGraph &graph, camel::runtime::gc_n
     };
     append(graph.normInputsOf(ref));
     append(graph.withInputsOf(ref));
-    append(graph.ctrlInputsOf(ref));
     return inputs;
 }
 

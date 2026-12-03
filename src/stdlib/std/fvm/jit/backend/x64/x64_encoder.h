@@ -1293,6 +1293,12 @@ class Encoder {
         emitBytes({0xf2, 0x0f, 0x58, 0xc1});
         asmLine("addsd xmm0, xmm1");
     }
+    /// cvtsi2sd xmm0, reg: the signed 64-bit integer in `reg` as a double in xmm0.
+    void cvtsi2sdXmm0FromReg(uint8_t reg) {
+        const uint8_t rex = static_cast<uint8_t>(0x48 | ((reg >> 3) & 1));
+        emitBytes({0xf2, rex, 0x0f, 0x2a, static_cast<uint8_t>(0xC0 | (reg & 7))});
+        asmLine(std::string("cvtsi2sd xmm0, ") + regName(reg));
+    }
     void subXmm0FromReg(uint8_t reg) {
         uint8_t regEnc = reg & 7;
         uint8_t modrm  = static_cast<uint8_t>(0xC8 | (regEnc & 7));

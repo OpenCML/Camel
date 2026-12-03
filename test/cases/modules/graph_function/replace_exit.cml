@@ -3,7 +3,7 @@
 // re-points the read the anchor is -- the graph naming which node it hands out is a reader of that
 // node -- and it does not take the anchor away, because the anchor is the graph's, not the value's.
 
-import { Graph, Node, graph_of, nodes, inputs, value_users, exit, open, replace, add_constant, commit, op, op_name } from graph
+import { Graph, Node, nodes, inputs, value_users, exit, replace, add_constant, op, op_name } from graph
 
 // The function every reading is about: the exit hands out `a * 3`.
 func subject() => int sync {
@@ -35,21 +35,25 @@ func muls(g: Graph) => int spelling {
     return len(nodes(g)->filter<func (n: Node) => bool opText(n) == ':op/mul_l'>)
 }
 
+/// The multiplications of the graph of a function value, read in a block.
+func mulsOf::<F>(f: F) => int spelling {
+    return view h = f { muls(h) }
+}
+
 func main() spelling sync {
-    let g = graph_of(subject)
-    let d = open(subject)
-    let anchor = exitOf(d)
-    let before = handedOut(d)[0]
-    println(`[before] handed=${opText(before)} muls=${muls(g)}`)
-    // A value of the type the exit hands out, made in the same draft.
-    let seven = add_constant::<int>(d, 7)
-    replace(anchor, seven)
-    // The anchor is still there, still hands out the node it did, and its readers are the new
-    // value's: that is what `replace` of an anchor re-points, and nothing was erased.
-    println(`[after] anchor_alive=${exitOf(d) == anchor} old_alive=${muls(d) == 1} old_users=${len(value_users(before))} handed=${opText(handedOut(d)[0])} muls=${muls(d)}`)
-    let edited = commit::<() => int, () => int>(d) !! subject
-    let h = graph_of(edited)
-    println(`[committed] muls=${muls(h)}`)
+    println(`[before] handed=${view g = subject { opText(handedOut(g)[0]) }} muls=${mulsOf(subject)}`)
+    let made = edit d = subject {
+        let anchor = exitOf(d)
+        let before = handedOut(d)[0]
+        // A value of the type the exit hands out, made in the same draft.
+        let seven = add_constant::<int>(d, 7)
+        replace(anchor, seven)
+        // The anchor is still there, still hands out the node it did, and its readers are the new
+        // value's: that is what `replace` of an anchor re-points, and nothing was erased.
+        println(`[after] anchor_alive=${exitOf(d) == anchor} old_alive=${muls(d) == 1} old_users=${len(value_users(before))} handed=${opText(handedOut(d)[0])} muls=${muls(d)}`)
+    }
+    let edited = made !! subject
+    println(`[committed] muls=${mulsOf(edited)}`)
     println('[run] the edited function:')
     println(edited())
 }

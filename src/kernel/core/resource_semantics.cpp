@@ -47,6 +47,8 @@ std::string_view accessModeName(AccessMode mode) {
         return "write";
     case AccessMode::ReadModifyWrite:
         return "rmw";
+    case AccessMode::AtomicUpdate:
+        return "atomic";
     }
     return "rmw";
 }
@@ -284,6 +286,12 @@ ResourceModifierConflict conflictOf(const ResourceModifiers &modifiers) {
     if (modifiers.observed && modifiers.readonly) {
         return ResourceModifierConflict::ObservedReadonly;
     }
+    if (modifiers.exclusive && modifiers.unordered) {
+        return ResourceModifierConflict::ExclusiveUnordered;
+    }
+    if (modifiers.exclusive && modifiers.readonly) {
+        return ResourceModifierConflict::ExclusiveReadonly;
+    }
     return ResourceModifierConflict::None;
 }
 
@@ -305,6 +313,10 @@ conflictWords(const ResourceModifiers &modifiers, ResourceModifierConflict confl
         return {"readonly", "overwriting"};
     case ResourceModifierConflict::ObservedReadonly:
         return {"observed", "readonly"};
+    case ResourceModifierConflict::ExclusiveUnordered:
+        return {"exclusive", "unordered"};
+    case ResourceModifierConflict::ExclusiveReadonly:
+        return {"exclusive", "readonly"};
     }
     return {};
 }
@@ -326,6 +338,7 @@ constexpr auto kModifierRows = std::to_array<ModifierRow>({
     {"overwriting", &ResourceModifiers::overwriting},
     {"readonly", &ResourceModifiers::readonly},
     {"observed", &ResourceModifiers::observed},
+    {"exclusive", &ResourceModifiers::exclusive},
 });
 
 } // namespace
@@ -371,6 +384,7 @@ ResourceModifiers uniteModifiers(const ResourceModifiers &left, const ResourceMo
     united.overwriting = left.overwriting || right.overwriting;
     united.readonly    = left.readonly || right.readonly;
     united.observed    = left.observed || right.observed;
+    united.exclusive   = left.exclusive || right.exclusive;
     return united;
 }
 

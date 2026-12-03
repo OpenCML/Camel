@@ -49,13 +49,20 @@ WHAT A COUNT MEANS (the columns of `internal/reports/cc-prelim/stage-faults-inje
                 fault reached the program and this cell says nothing about refusal. A check that
                 cannot inject says so (D-1202-274); it never returns silently.
     absent      the tree has no device for the shape at all (a rule the engine will not compile, a
-                run that did not finish).
+                run that did not finish). An absent cell is judged, not only counted: its own column
+                says which of two things it is --
+                  absent_no_point  the program holds no place this shape could inject into: the
+                                   absence is in the program, and no device could have found one;
+                  absent_unseen    the program holds the place (the judgement names the node) and
+                                   the device the driver has cannot reach it: the absence is in the
+                                   device. `absent` is their sum, and neither is a miss.
 
 Exit 0 when every shape has a reading (injected + no_point + absent is not zero) and the cells add
 up to the total asked for; 1 otherwise.
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -153,6 +160,29 @@ SHAPES = [
     },
 ]
 
+# What an absent cell is, one shape at a time (D-1202-274). An absent cell is not one thing: either
+# the program holds no place the shape could inject into, or it holds one and the device the driver
+# has cannot reach it. The driver does not guess which: it probes the program (`std::gir std::nop`)
+# for the place the shape needs and names the node when it is there, so `absent_unseen` is a reading
+# of the program, not a claim about the driver. A shape with no judgement and no probe is reported
+# `absent_no_point` with the words that say no place is known -- a claim of absence needs a reading,
+# and that shape has none.
+JUDGEMENTS = {
+    "a rewrite moved a write across an arm": {
+        "program": "test/tools/faultshapes/fixtures/arm_write_moved.cml",
+        "point": "an effectful call inside a branch arm",
+        "should_exist": (
+            "yes: the then arm of `choose` holds the call `announce(1)`, whose own graph writes "
+            "(`:io/println`), so a rewrite that dropped the call would move that write out of the arm"
+        ),
+        "device": (
+            "a rule whose left side is the call -- the engine refuses it: `the left side has a term "
+            "that is not an operator, a constant or a parameter`, so the device cannot name the node"
+        ),
+        "probe": "effectful_call_in_arm",
+    },
+}
+
 
 def cells(shape):
     """The parameter cells one shape can be injected in, in a fixed order."""
@@ -184,44 +214,130 @@ def run_camel(args, timeout=120):
         return None, "", str(error)
 
 
+def gir_nodes_edges(out):
+    """The nodes and edges of a `std::gir` dump: {id: (label, type)} and [(from, to, type)]."""
+    nodes, edges = {}, []
+    for line in out.splitlines():
+        match = re.match(
+            r'\s*([A-Za-z0-9_]+) \[label="([^"]*)", type="([^"]*)"', line
+        )
+        if match:
+            nodes[match.group(1)] = (match.group(2), match.group(3))
+            continue
+        match = re.match(
+            r'\s*([A-Za-z0-9_]+) -> ([A-Za-z0-9_]+) \[label="[^"]*", type="([^"]*)"', line
+        )
+        if match:
+            edges.append((match.group(1), match.group(2), match.group(3)))
+    return nodes, edges
+
+
+def effectful_call_in_arm(fixture):
+    """The effectful call a branch arm holds, as the words to quote, or None.
+
+    This is the place shape 13 needs (a write inside an arm that a rewrite could move out): a call
+    node under a BRCH's control, fed into the arm's JOIN, where the JOIN carries a SYNC effect. It is
+    read off the program's own graph (`std::gir std::nop`), so a driver that reports
+    `absent_unseen` has seen the node it could not use.
+    """
+    code, out, err = run_camel([fixture, "std::gir", "std::nop"])
+    if code != 0:
+        return None
+    nodes, edges = gir_nodes_edges(out + "\n" + err)
+    arms = {}
+    for src, dst, kind in edges:
+        if kind == "WITH" and dst in nodes and nodes[dst][1] == "JOIN":
+            arms.setdefault(dst, []).append(src)
+    sync_joins = {src for src, dst, kind in edges if kind == "SYNC" and src in nodes}
+    controlled = {}
+    for src, dst, kind in edges:
+        if kind == "CTRL" and src in nodes and nodes[src][1] == "BRCH":
+            controlled[dst] = src
+    for join in sorted(arms):
+        if join not in sync_joins:
+            continue
+        for member in sorted(arms[join]):
+            label, kind = nodes.get(member, ("", ""))
+            if kind not in ("FUNC", "OPER", "CALL"):
+                continue
+            branch = controlled.get(member)
+            if branch is None:
+                continue
+            return (
+                f'node {member} "{label}" ({kind}) under {branch} (BRCH), as the arm of {join}, '
+                f"whose graph carries the write"
+            )
+    return None
+
+
+def judge_absent(shape, text):
+    """Classify an absent fixture cell: `absent_no_point` or `absent_unseen`, with the judgement.
+
+    `text` is the run whose rule did not compile (the engine's own words are quoted in the note).
+    A shape with no judgement and no probe is `absent_no_point` and says so -- "no place is known
+    to exist", not "the program was searched and has none" -- because a claim of absence needs a
+    reading, and this one has none.
+    """
+    judgement = JUDGEMENTS.get(shape["fault"], {})
+    if "fixture" not in shape:
+        return "absent_no_point", f"absent_no_point: no probe for this shape ({first_line(text)})"
+    fixture = os.path.join(FIXTURES, shape["fixture"])
+    probe = judgement.get("probe")
+    place = effectful_call_in_arm(fixture) if probe == "effectful_call_in_arm" else None
+    if place is None:
+        searched = "the program holds no place this shape could inject into" if probe else (
+            "no place is known to exist: this shape has no probe, so the absence was not read"
+        )
+        return "absent_no_point", (
+            f"absent_no_point: {searched} ({excerpt(text, 'RuleInvalid', 150)})"
+        )
+    return "absent_unseen", (
+        f"absent_unseen: the program does hold the place ({place}); "
+        f"the device cannot reach it -- {judgement.get('device', 'the device cannot name it')}"
+    )
+
+
 def inject(shape, backend, opt):
-    """Run one injection. Returns (refused, found, kind, note).
+    """Run one injection. Returns (refused, found, kind, note, absent_kind).
 
     `kind` is "", "no_point", or "absent", and the two are counted apart. `no_point` says the check
     itself printed `no injection point` -- it found nothing to draft, so the fault never reached the
     program and the cell says nothing about whether a commit would refuse it. `absent` says the tree
     has no device for the shape at all (a rule the engine will not compile, or a run that did not
-    finish). Neither is a miss: a miss is a fault that was in the program and a check that did not
-    see it (D-1202-274).
+    finish); `absent_kind` is then `absent_no_point` (the program holds no place: a real absence) or
+    `absent_unseen` (it holds one and the device cannot reach it: a limitation of the device), and it
+    is "" otherwise. Neither is a miss: a miss is a fault that was in the program and a check that
+    did not see it (D-1202-274).
     """
     if "fixture" in shape:
         fixture = os.path.join(FIXTURES, shape["fixture"])
         if not os.path.isfile(fixture):
-            return 0, 0, "absent", "absent: no fixture in the tree"
+            return 0, 0, "absent", "absent: no fixture in the tree", "absent_no_point"
         code, out, err = run_camel([fixture, backend])
         text = out + "\n" + err
         # A rule the engine will not compile injects nothing: the program is the clean one, so
         # the cell is absent and the reason is the engine's own words, quoted.
         if "RuleInvalid" in text or "RuleTwoWay" in text:
-            return 0, 0, "absent", f"absent: the tree has no injector that compiles ({excerpt(text, 'RuleInvalid', 150)})"
+            absent_kind, note = judge_absent(shape, text)
+            return 0, 0, "absent", note, absent_kind
         if code != 0:
-            return 0, 0, "absent", f"absent: the fixture did not run (exit {code}): {first_line(err or out)}"
+            return 0, 0, "absent", f"absent: the fixture did not run (exit {code}): {first_line(err or out)}", "absent_no_point"
         # The fixture prints its clean run under `[clean]` and the rewritten one under `[after]`;
         # the differential reading finds the injection when the two sections read differently (a
         # changed value, or a write that is there in one section and not in the other).
         clean, after = sections(out)
         if clean is None:
-            return 0, 0, "no_point", f"no_point: the fixture injected nothing (no [clean]/[after] pair: {first_line(out)})"
+            return 0, 0, "no_point", f"no_point: the fixture injected nothing (no [clean]/[after] pair: {first_line(out)})", ""
         if clean != after:
-            return 0, 1, "", f"found: [clean] {compact(clean)} != [after] {compact(after)}"
+            return 0, 1, "", f"found: [clean] {compact(clean)} != [after] {compact(after)}", ""
         fired = labelled(out, "[rewrites]")
         suffix = f"; the rules fired {fired} rewrite(s)" if fired else ""
-        return 0, 0, "no_point", f"no_point: the rewrite changed nothing ({compact(clean)}){suffix}"
+        return 0, 0, "no_point", f"no_point: the rewrite changed nothing ({compact(clean)}){suffix}", ""
     case = shape["case"]
     passes = (["std::opt"] if opt else []) + [shape["pass"], backend]
     code, out, err = run_camel([case] + passes)
     if code is None:
-        return 0, 0, "absent", f"absent: the run did not finish ({first_line(err)})"
+        return 0, 0, "absent", f"absent: the run did not finish ({first_line(err)})", "absent_no_point"
     text = out + "\n" + err
     # Every pass that injects an illegal draft prints both halves: the draft that must be refused
     # and a control that must not be. The refusal is read from the words only the refusal path
@@ -229,14 +345,14 @@ def inject(shape, backend, opt):
     # from the control's `published it, and nothing was refused`, which is a legal draft and not a
     # miss. A miss is the other defect print: `the commit published it, which is the defect`.
     if "refused at the commit" in text or "refused, check=" in text or "refused=1" in text:
-        return 1, 0, "", "refused"
+        return 1, 0, "", "refused", ""
     if "no injection point:" in text:
         # The check says it found nothing to draft: there is no fault in this program, so the cell
         # is not a miss and not a refusal -- it is a cell without an injection point, quoted.
-        return 0, 0, "no_point", f"no_point: {excerpt(text, 'no injection point:', 150)}"
+        return 0, 0, "no_point", f"no_point: {excerpt(text, 'no injection point:', 150)}", ""
     if "which is the defect" in text:
-        return 0, 0, "", "missed: the commit published the draft, which is the defect"
-    return 0, 0, "", f"missed: the pass printed no refusal and no injection point (exit {code})"
+        return 0, 0, "", "missed: the commit published the draft, which is the defect", ""
+    return 0, 0, "", f"missed: the pass printed no refusal and no injection point (exit {code})", ""
 
 
 def sections(out):
@@ -347,11 +463,16 @@ def main():
     print(f"total requested={args.total} allocated={allocated}")
     for shape, chosen in zip(SHAPES, plan):
         injected = refused = found = absent = no_point = 0
+        absent_no_point = absent_unseen = 0
         notes = []
         for backend, opt in chosen:
-            was_refused, was_found, kind, note = inject(shape, backend, opt)
+            was_refused, was_found, kind, note, absent_kind = inject(shape, backend, opt)
             if kind == "absent":
                 absent += 1
+                if absent_kind == "absent_unseen":
+                    absent_unseen += 1
+                else:
+                    absent_no_point += 1
             elif kind == "no_point":
                 no_point += 1
             else:
@@ -371,6 +492,8 @@ def main():
                 "missed": missed,
                 "no_point": no_point,
                 "absent": absent,
+                "absent_no_point": absent_no_point,
+                "absent_unseen": absent_unseen,
                 "notes": notes,
             }
         )
@@ -380,27 +503,54 @@ def main():
             print(f"    {note}")
 
     print("")
-    print("| kind | fault | cells | injected | refused | found | missed | no_point | absent |")
-    print("|---|---|---|---|---|---|---|---|---|")
+    print("| kind | fault | cells | injected | refused | found | missed | no_point | absent "
+          "| absent_no_point | absent_unseen |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for row in rows:
         print(f"| {row['kind']} | {row['fault']} | {row['cells']} | {row['injected']} "
               f"| {row['refused']} | {row['found']} | {row['missed']} | {row['no_point']} "
-              f"| {row['absent']} |")
+              f"| {row['absent']} | {row['absent_no_point']} | {row['absent_unseen']} |")
     totals = {key: sum(row[key] for row in rows)
-              for key in ("cells", "injected", "refused", "found", "missed", "no_point", "absent")}
+              for key in ("cells", "injected", "refused", "found", "missed", "no_point",
+                          "absent", "absent_no_point", "absent_unseen")}
     print("")
     print(f"SHAPES rows={len(rows)} cells={totals['cells']} "
           f"injected={totals['injected']} refused={totals['refused']} "
           f"found={totals['found']} missed={totals['missed']} "
-          f"no_point={totals['no_point']} absent={totals['absent']}")
+          f"no_point={totals['no_point']} absent={totals['absent']} "
+          f"(absent_no_point={totals['absent_no_point']} absent_unseen={totals['absent_unseen']})")
+
+    # One judgement line per absent cell (D-1202-274): an absent cell is either a program with no
+    # place to inject or a place the device cannot reach, and the two are different readings.
+    judged = [(shape, row) for shape, row in zip(SHAPES, rows) if row["absent"]]
+    if judged:
+        print("")
+        print("absent cells, judged one by one")
+        for shape, row in judged:
+            judgement = JUDGEMENTS.get(shape["fault"], {})
+            program = judgement.get("program") or (
+                shape.get("fixture")
+                and os.path.join("test/tools/faultshapes/fixtures", shape["fixture"])
+            ) or shape.get("case", "")
+            for note in (note for note in row["notes"] if "absent_" in note):
+                backend, _, said = note.partition(": ")
+                kind = "absent_unseen" if said.startswith("absent_unseen") else "absent_no_point"
+                place = re.search(r"the program does hold the place \((.*?)\); ", said)
+                place = place.group(1) if place else f"none ({excerpt(said, 'absent_no_point:', 150)})"
+                print(f"  #{SHAPES.index(shape) + 1} {backend} {kind} | program={program} "
+                      f"| point={place} "
+                      f"| should_exist={judgement.get('should_exist', 'no place was found to judge')} "
+                      f"| why_not_found={judgement.get('device', said)}")
 
     if args.csv:
         with open(args.csv, "w", encoding="utf-8") as handle:
-            handle.write("kind,fault,cells,injected,refused,found,missed,no_point,absent\n")
+            handle.write("kind,fault,cells,injected,refused,found,missed,no_point,absent,"
+                         "absent_no_point,absent_unseen\n")
             for row in rows:
                 handle.write(f"{row['kind']},{row['fault']},{row['cells']},{row['injected']},"
                              f"{row['refused']},{row['found']},{row['missed']},"
-                             f"{row['no_point']},{row['absent']}\n")
+                             f"{row['no_point']},{row['absent']},"
+                             f"{row['absent_no_point']},{row['absent_unseen']}\n")
 
     unread = [row["fault"] for row in rows
               if row["injected"] + row["no_point"] + row["absent"] < 1]

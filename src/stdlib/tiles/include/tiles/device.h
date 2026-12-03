@@ -4,6 +4,7 @@
 // Typed device values own native storage, never pointers into Camel's moving heap.
 
 #pragma once
+#include "camel/core/array/dlpack_device.h"
 #include "camel/core/type/other.h"
 #include "tiles/program.h"
 #include <cstddef>
@@ -12,6 +13,10 @@
 #include <span>
 #include <vector>
 
+namespace camel::core::mm {
+class Block;
+}
+
 namespace camel::tiles {
 // Backend-owned storage has a checked dynamic type. It must never retain Camel
 // heap pointers; concrete backends own their context and native allocation.
@@ -19,9 +24,9 @@ struct DeviceStorage {
     virtual ~DeviceStorage()                                                  = default;
     virtual std::vector<std::byte> read(uint64_t address, size_t bytes) const = 0;
 };
-// Native submissions may expose pending leaves only inside the backend. Camel
-// operators must wait before publishing a Device value. Completion is separate
-// from allocation ownership, including for aliases and zero-byte results.
+// A resident leaf can carry unfinished work until a host reader observes it.
+// Completion is separate from allocation ownership, including for aliases
+// and zero-byte results.
 struct DeviceCompletion {
     virtual ~DeviceCompletion() = default;
     virtual void wait() const   = 0;
@@ -33,6 +38,10 @@ struct DeviceValue {
     uint64_t address = 0;
     std::shared_ptr<DeviceStorage> owner;
     std::shared_ptr<DeviceCompletion> completion;
+    core::array::DLDevice placement{core::array::kDLCPU, 0};
+    /// An ordinary Array borrower can publish an alias over the same Block.
+    std::shared_ptr<core::mm::Block> block;
+    size_t offset = 0;
 };
 // One host leaf of a transfer batch. `bytes` must outlive the call; the batch is
 // synchronous, so no pointer is retained afterwards.
@@ -54,6 +63,7 @@ std::shared_ptr<const DeviceValue> placeOnDevice(std::shared_ptr<const DeviceVal
 // Own a native host snapshot for portable execution; no moving-heap references.
 std::shared_ptr<DeviceValue>
 retainHostValue(const Shape &shape, DType dtype, std::span<const std::byte> data);
+std::shared_ptr<DeviceValue> retainHostBytes(Shape shape, DType dtype, std::vector<std::byte> data);
 std::vector<std::shared_ptr<DeviceValue>> executeResident(std::shared_ptr<const Program> program);
 
 class DeviceType final : public core::type::OtherType {
@@ -79,10 +89,10 @@ class DeviceType final : public core::type::OtherType {
     explicit DeviceType(core::type::Type *host);
 };
 const DeviceType *asDeviceType(const core::type::Type *type);
+bool deviceArrayType(const core::type::Type *type);
 // The element type a scalar leaf keeps on the device, or nothing when the device has no value of
 // that type. A scalar leaf takes the element type it is written with (design principles 7.3), so
-// `Device<f32>` holds a 4-byte value with an empty shape and `Device<float>` holds 8 bytes: the
-// two are the same rank-0 value the tensor path already carries, and the places that name one
-// element type alone ask here instead. `tensor::isTensorType` answers for tensor leaves.
+// `Device<f32>` holds a 4-byte value with an empty shape, and `Device<float>` and `Device<int>`
+// each hold 8 bytes. `deviceArrayType` answers for tensor leaves.
 std::optional<DType> deviceScalarDType(const core::type::Type *leaf);
 } // namespace camel::tiles

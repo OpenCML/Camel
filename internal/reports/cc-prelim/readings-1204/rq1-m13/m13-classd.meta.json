@@ -1,0 +1,74 @@
+{
+  "reading": "RQ1-M13",
+  "tree_sha": "9e62d629edce7de00bf42f24d55a80955921abed",
+  "binary": "D:\\Temp\\rq12-release-9e62d629\\bin\\camel.exe",
+  "binary_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
+  "libcamel_sha256": "28FE5EED27BBCF32ED947E2E635213DC7F7AF6E4FC117EB4C93DBEC54A6C0A56",
+  "config": "Release",
+  "note_non_tip": "not the integration tip: the class D programmes do not run through the prl control edge that 5ff04f01c7 changes",
+  "machine": "i7-14700K, 20 cores / 28 logical",
+  "mask": "0x0FFF5555",
+  "mask_how": "the caller sets its own processor affinity before spawning, so the child inherits it: (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]0x0FFF5555",
+  "threads": 20,
+  "threads_why": "set bits in 0x0FFF5555: 8 P-cores one thread each plus 12 E-cores = 20 physical cores; OMP_NUM_THREADS and MKL_NUM_THREADS set to that",
+  "python": "py -3.11, torch 2.4.1+cpu (eager, threads=20 recorded by the script), numpy 2.4.3",
+  "numpy_threads_note": "image-pipeline.numpy.py records threads=1 and does not apply it: the NumPy side is single-threaded by construction; the mask still confines it",
+  "reps": 5,
+  "camel_runs": "camel <program> std::fvm [--arg <arg>], affinity inherited",
+  "python_runs": "py -3.11 <script> [--n <n>], affinity inherited",
+  "time_taken_from": "the programme prints train_ns (MLP) or pipeline_ns (image pipeline); start-up, compilation and tensor construction are outside the span",
+  "summary": {
+    "D1-large-MLP / camel": {
+      "n": 5,
+      "median_ms": 41752.891,
+      "min_ms": 41075.918,
+      "max_ms": 60142.98,
+      "spread_pct": 45.7
+    },
+    "D1-large-MLP / pytorch-or-numpy": {
+      "n": 5,
+      "median_ms": 36888.869,
+      "min_ms": 31247.27,
+      "max_ms": 44981.553,
+      "spread_pct": 37.2
+    },
+    "D3-small-MLP / camel": {
+      "n": 5,
+      "median_ms": 458.787,
+      "min_ms": 429.002,
+      "max_ms": 586.924,
+      "spread_pct": 34.4
+    },
+    "D3-small-MLP / pytorch-or-numpy": {
+      "n": 5,
+      "median_ms": 7953.899,
+      "min_ms": 4271.706,
+      "max_ms": 11449.91,
+      "spread_pct": 90.2
+    },
+    "D2-image-pipeline / camel": {
+      "n": 5,
+      "median_ms": 25.354,
+      "min_ms": 22.844,
+      "max_ms": 29.58,
+      "spread_pct": 26.6
+    },
+    "D2-image-pipeline / pytorch-or-numpy": {
+      "n": 5,
+      "median_ms": 287.897,
+      "min_ms": 269.717,
+      "max_ms": 548.245,
+      "spread_pct": 96.7
+    }
+  },
+  "load1_sequence": [
+    36.0,
+    3.0,
+    22.0,
+    4.0,
+    17.0
+  ],
+  "window": "2026-12-04 00:50:21 - 01:04 +08:00",
+  "first_pass_note": "the first pass ran the PyTorch rows with '--n 2048' passed as one argument, which argparse rejected; those rows are replaced here by the corrected pass, and the camel and NumPy rows are the same measurements as in the first pass",
+  "not_measured": {}
+}

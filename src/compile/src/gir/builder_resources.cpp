@@ -282,6 +282,14 @@ std::optional<std::string> Builder::moduleVariableOf(
 void Builder::addAmbientUse(
     BodyReach &walk, const std::string &name, sem::AccessMode mode,
     const sem::ResourceModifiers &modifiers) const {
+    walk.touches.push_back(
+        BodyReach::Touch{
+            .cls       = sem::ResourceClass::Ambient,
+            .name      = name,
+            .mode      = mode,
+            .modifiers = modifiers,
+            .ambient   = true,
+            .node      = walk.current});
     ResourceSignature &out = walk.reach;
     const auto found = std::find_if(out.ambient.begin(), out.ambient.end(), [&](const auto &use) {
         return use.name == name;
@@ -414,8 +422,9 @@ bool Builder::readCalleeSignature(
             operand = norm[at];
         }
         if (use.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, operand, use.name);
+            handleAccessKey(walk, graph, transaction, operand, use.name, use.mode);
         }
+        noteValueTouch(walk, use.cls, use.name, use.mode, operand);
         if (walk.captured.contains(operand)) {
             if (!placeCapturedUse(walk, graph, transaction, operand, use.mode)) {
                 return false;
@@ -425,7 +434,11 @@ bool Builder::readCalleeSignature(
         const auto port = walk.ports.find(operand);
         if (port == walk.ports.end()) {
             // The operand is a value the body computed, not one of its caller's: a use through it
-            // is not a use of a resource the caller still holds.
+            // is not a use of a resource the caller still holds -- except a draft, which a handle
+            // computed from a parameter belongs to (see `addDraftUseThroughHandles`).
+            if (use.cls == sem::ResourceClass::Handle && use.name == kDraftResourceName) {
+                addDraftUseThroughHandles(walk, transaction, use.mode);
+            }
             continue;
         }
         addParamUse(walk, port->second, use.cls, use.name, use.mode);
@@ -453,6 +466,10 @@ bool Builder::readCalleeSignature(
     }
     for (sem::ResourceClass cls : sig.anyOf) {
         walk.reach.anyOf.push_back(cls);
+    }
+    if (!sig.anyOf.empty()) {
+        walk.unknown.push_back(
+            {.node = id, .what = "a call that reaches resources it cannot name"});
     }
     if (sig.allocates) {
         walk.reach.allocates = sig.allocates;
@@ -595,6 +612,7 @@ void Builder::mergeKnownClosureReach(
     for (const std::string &key : handleKeys) {
         if (!key.empty()) {
             walk.valueKeys.push_back(key);
+            walk.valueModes.push_back(sem::AccessMode::ReadModifyWrite);
         }
     }
     for (const auto &use : measured.ambient) {
@@ -618,6 +636,8 @@ void Builder::readUnknownValue(BodyReach &walk) const {
     // parameter of function type that writes no clause of its own (resource-generic, design
     // principles 3.3): a function that wrote a clause carries the clause, and a function that wrote
     // none carries the set its own body was measured to reach, so those two are read above.
+    walk.unknown.push_back(
+        {.node = walk.current, .what = "a call through a value that names no clause"});
     for (sem::ResourceClass cls :
          {sem::ResourceClass::Variable,
           sem::ResourceClass::Object,
@@ -694,9 +714,47 @@ std::optional<sem::ResultAlias> Builder::resultAliasOf(
     return std::nullopt;
 }
 
+void Builder::addDraftUseThroughHandles(
+    BodyReach &walk, const runtime::GraphTransaction &transaction, sem::AccessMode mode) const {
+    // A handle taken from a draft is an access to the draft (`draftKeyOf`), and a body that
+    // edits through a handle it computed from one of its parameters (`nodes(g)[i]` of a `g` it was
+    // handed) edits the draft that parameter came from. The use is written on the parameters that
+    // can hold a handle, by type, as a call that takes a handle is ordered by type
+    // (`reachOfFunc`): without it the body measures as pure and a call of it whose result nothing
+    // reads is dropped with its edits.
+    const auto &draft = transaction.graph();
+    for (const auto &[port, index] : walk.ports) {
+        if (!draft.alive(port)) {
+            continue;
+        }
+        if (mentionsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(port))))) {
+            addParamUse(walk, index, sem::ResourceClass::Handle, kDraftResourceName, mode);
+        }
+    }
+}
+
+void Builder::noteValueTouch(
+    BodyReach &walk, sem::ResourceClass cls, const std::string &name, sem::AccessMode mode,
+    draft_node_ref_t value) const {
+    // Only a resource that is a value with an identity can be locked by that value: a handle and
+    // a foreign resource. A variable or an object is a cell of the frame, and an ambient resource
+    // is noted where its name is added (addAmbientUse).
+    if (cls != sem::ResourceClass::Handle && cls != sem::ResourceClass::Foreign) {
+        return;
+    }
+    walk.touches.push_back(
+        BodyReach::Touch{
+            .cls   = cls,
+            .name  = name,
+            .mode  = mode,
+            .value = value,
+            .node  = walk.current});
+}
+
 void Builder::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t value, std::string_view resourceName) const {
+    draft_node_ref_t value, std::string_view resourceName,
+    camel::core::sem::AccessMode mode) const {
     // A handle access names a value, not a parameter of this body (design effects plan 3.2): the
     // key is the container that value belongs to, read off it (handleKeyOf), and it is read before
     // any port test, because a handle this body made itself is no port of the caller and still has
@@ -712,11 +770,12 @@ void Builder::handleAccessKey(
                            ? draftKeyOf(walk, graph, transaction, value, key)
                            : handleKeyOf(walk, graph, transaction, value, key);
     walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
+    walk.valueModes.push_back(mode);
 }
 
 bool Builder::handleKeyOf(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t value, std::string &key) const {
+    draft_node_ref_t value, std::string &key, draft_node_ref_t *root) const {
     // The resource a handle value names (design effects plan 3.2: the key is the handle's value).
     // The value is followed through the nodes that only name the same handle again -- a gate, a
     // copy, and a result the operator says is the operand it was handed -- until it lands on a
@@ -730,6 +789,9 @@ bool Builder::handleKeyOf(
     while (draft.alive(value) && seen.insert(value).second) {
         if (const auto port = walk.ports.find(value); port != walk.ports.end()) {
             key = handleOrderKeyOf(nodeTypeOf(draft.ref(value)), std::format("p{}", port->second));
+            if (root != nullptr) {
+                *root = value;
+            }
             return true;
         }
         if (walk.captured.contains(value)) {
@@ -740,6 +802,9 @@ bool Builder::handleKeyOf(
             key = handleOrderKeyOf(
                 nodeTypeOf(draft.ref(value)),
                 std::format("c{}", static_cast<unsigned>(at->second)));
+            if (root != nullptr) {
+                *root = value;
+            }
             return true;
         }
         const node_handle_t node = draft.ref(value);
@@ -753,6 +818,9 @@ bool Builder::handleKeyOf(
             }
             key =
                 handleOrderKeyOf(nodeTypeOf(port), std::format("c{}", static_cast<unsigned>(*at)));
+            if (root != nullptr) {
+                *root = nodeIdOf(port);
+            }
             return true;
         }
         const auto kind = nodeKindOf(node);
@@ -782,6 +850,9 @@ bool Builder::handleKeyOf(
             }
         }
         key = std::format("h{}", static_cast<unsigned>(value));
+        if (root != nullptr) {
+            *root = value;
+        }
         return true;
     }
     return false;
@@ -846,6 +917,10 @@ bool Builder::reachOfOper(
         // `Effectful` (or a clause nobody stated) is the one that reaches outside the program
         // (design principles 3.3). A draft node is not something a fact can be anchored on.
         const sem::Effect effect = table.effectOf(uri);
+        if (effect == sem::Effect::Undeclared) {
+            walk.unknown.push_back(
+                {.node = id, .what = "the operator '" + uri + "' has no effect record"});
+        }
         spec = sem::conservativeResources(
             draft.normInputsOf(id).size(),
             draft.withInputsOf(id).size(),
@@ -905,8 +980,43 @@ bool Builder::reachOfOper(
             return false;
         }
         if (access.resource.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, inputs[at], access.resource.name);
+            handleAccessKey(
+                walk,
+                graph,
+                transaction,
+                inputs[at],
+                access.resource.name,
+                access.mode);
         }
+        // A cell this body made itself (`var v = ...` written here) is a resource of the body's
+        // own, and one that is neither a port of its caller nor one of its captures: the two tests
+        // below place an access on a parameter or on a capture, so this one fell through them and
+        // reached nothing at all. It is the box the body holds, and the ordering is the only reader
+        // of `valueKeys` (`footprintOf`: "They are not part of the signature ... and only the
+        // ordering of the effects on one resource reads them"), so the access is written there,
+        // keyed the one way a handle is keyed (`handleKeyOf`: one key per box) and not into
+        // `walk.reach`: a cell of its own is no effect of the body and no clause of its type is
+        // widened by reading it. Two accesses on one cell then carry one key and the statements
+        // between them can be ordered; two cells stay two keys and keep no order, as they keep none
+        // today.
+        if (access.resource.cls == sem::ResourceClass::Variable) {
+            const node_handle_t cell = draft.ref(inputs[at]);
+            // A `var` cell is a port of the body that made it, which is what the draft keeps it as
+            // (a `let` binds a value and stays a Data node, so it is no cell of anybody), and the
+            // two exclusions after that test are the ones the tests below make: a cell this body
+            // was handed as a parameter or took as a capture is placed by them.
+            const bool localCell = nodeGraphOf(cell) == graph &&
+                                   nodeKindOf(cell) == runtime::GCNodeKind::Port &&
+                                   walk.ports.find(inputs[at]) == walk.ports.end() &&
+                                   !walk.captured.contains(inputs[at]);
+            if (localCell) {
+                std::string key;
+                const bool keyed = handleKeyOf(walk, graph, transaction, inputs[at], key);
+                walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
+                continue;
+            }
+        }
+        noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, inputs[at]);
         if (walk.captured.contains(inputs[at])) {
             if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
                 return false;
@@ -915,7 +1025,12 @@ bool Builder::reachOfOper(
         }
         const auto port = walk.ports.find(inputs[at]);
         if (port == walk.ports.end()) {
-            continue; // a value the body computed, not one of its caller's
+            // a value the body computed, not one of its caller's; a draft is the exception
+            if (access.resource.cls == sem::ResourceClass::Handle &&
+                access.resource.name == kDraftResourceName) {
+                addDraftUseThroughHandles(walk, transaction, access.mode);
+            }
+            continue;
         }
         addParamUse(walk, port->second, access.resource.cls, access.resource.name, access.mode);
     }
@@ -1067,7 +1182,8 @@ bool Builder::reachOfCall(
 
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
-    std::vector<std::string> *valueKeys) const {
+    std::vector<std::string> *valueKeys,
+    std::vector<camel::core::sem::AccessMode> *valueModes) const {
     FunctionType *type = graph->funcType();
     if (type == nullptr) {
         return std::nullopt; // the body did not build (an error was reported)
@@ -1125,6 +1241,9 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         // the signature -- a signature names its resources by parameter -- and only the ordering of
         // the effects on one resource reads them.
         *valueKeys = std::move(walk.valueKeys);
+    }
+    if (valueModes != nullptr) {
+        *valueModes = std::move(walk.valueModes);
     }
     std::sort(walk.reach.params.begin(), walk.reach.params.end(), [](const auto &a, const auto &b) {
         return a.index < b.index;
@@ -1388,7 +1507,8 @@ bool Builder::eachRoundsConflict(
         }
         made.push_back(id);
         std::vector<std::string> valueKeys;
-        const auto reach = footprintOf(graph, id, &valueKeys);
+        std::vector<camel::core::sem::AccessMode> valueModes;
+        const auto reach = footprintOf(graph, id, &valueKeys, &valueModes);
         // A reach the walk cannot place is read conservatively, as the ordering walk reads it: the
         // round may touch anything, so it may write. What the walk can name but not tell apart
         // (`anyOf`) is the same answer, for the reason the commit's refusal takes it: an unnamed
@@ -1403,8 +1523,18 @@ bool Builder::eachRoundsConflict(
             conflict = true;
             nameReason("unnamed");
         }
+        // A box the rounds reach by a handle (a `Ref`) is one value, whichever round names it: a
+        // write to it that is not one atomic update is the same access in another round, and
+        // conflicts with itself. The box is not asked for its modifiers -- a handle names a box,
+        // not a declaration.
+        for (size_t i = 0; i < valueModes.size(); ++i) {
+            if (camel::runtime::roundConflictsWithItself({}, valueModes[i])) {
+                conflict = true;
+                nameReason("writes");
+            }
+        }
         for (const ResourceKey &key : named.keys) {
-            if (camel::runtime::roundConflictsWithItself(key.mode)) {
+            if (camel::runtime::roundConflictsWithItself(key.modifiers, key.mode)) {
                 conflict = true;
                 nameReason("writes");
             }
@@ -1459,11 +1589,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             }
             push(draft.normInputsOf(here));
             push(draft.withInputsOf(here));
-            push(draft.ctrlInputsOf(here));
             push(draft.syncInputsOf(here));
             push(draft.orderInputsOf(here));
         }
         return false;
+    };
+    // A call that reaches a handle through what it is given is an access to it even when its type
+    // writes no clause, so it takes an order edge though the node is freely arrangeable by its kind.
+    std::unordered_set<node_handle_t> handleCalls;
+    const auto takesAnOrder = [&](node_handle_t node) {
+        return handleCalls.contains(node) || nodeTakesAnOrder(node);
     };
     const auto record = [&](uint32_t blockRegion,
                             draft_node_ref_t stands,
@@ -1547,13 +1682,13 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     std::ranges::find(sourcePreds, nodeIdOf(target)) != sourcePreds.end()) {
                     continue;
                 }
-                if (nodeTakesAnOrder(target) && nodeTakesAnOrder(source) &&
+                if (takesAnOrder(target) && takesAnOrder(source) &&
                     linkCheek(target, source)) {
                     linkNodes(LinkType::Order, target, source);
                 }
                 continue;
             }
-            if (!nodeTakesAnOrder(source) || !linkCheek(source, target)) {
+            if (!takesAnOrder(source) || !linkCheek(source, target)) {
                 continue;
             }
             // An edge the data path already carries says nothing, and one against it would be
@@ -1589,11 +1724,47 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         // `isEffectNode` answered no and the read was free to run after the `commit` that ends the
         // draft. an edge sits on effects, on nodes that may fault, or on nodes that
         // access a resource a write reaches; `nodeTakesAnOrder` is the one answer to the last two.
+        // A call of a function whose signature names a handle among the resources it reaches by
+        // parameter (it reads or writes the draft its argument names) is the same: the call is an
+        // access to that handle, and keeps its written order with the other accesses to it. Its
+        // signature is the summary of its body, so the access the body makes through the parameter
+        // is the access the call makes through the argument.
+        bool callTakesHandleByType = false;
+        const bool callReachesAHandle = [&] {
+            if (nodeKindOf(node) != runtime::GCNodeKind::Func) {
+                return false;
+            }
+            // A handle handed in, directly or inside a container (a list of nodes, a list of
+            // graphs), is what the callee may edit or read: the call is ordered with every access
+            // before it, since what it does through the container is not in its footprint.
+            for (const draft_node_ref_t input : draft.normInputsOf(id)) {
+                if (mentionsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(input))))) {
+                    callTakesHandleByType = true;
+                }
+            }
+            if (callTakesHandleByType) {
+                return true;
+            }
+            std::vector<std::string> keys;
+            const auto reach = footprintOf(graph, id, &keys);
+            if (!reach.has_value()) {
+                return false;
+            }
+            return std::ranges::any_of(
+                       keys,
+                       [](const std::string &key) { return key.starts_with("H"); }) ||
+                   std::ranges::find(reach->anyOf, sem::ResourceClass::Handle) !=
+                       reach->anyOf.end();
+        }();
         const bool declaresAccesses =
-            nodeKindOf(node) == runtime::GCNodeKind::Oper &&
-            operIdOf(node) != camel::core::kNoOper &&
-            camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node));
-        if ((!isEffectNode(graph, node) && !declaresAccesses) || !nodeTakesAnOrder(node)) {
+            callReachesAHandle ||
+            (nodeKindOf(node) == runtime::GCNodeKind::Oper &&
+             operIdOf(node) != camel::core::kNoOper &&
+             camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node)));
+        if (callReachesAHandle) {
+            handleCalls.insert(node);
+        }
+        if ((!isEffectNode(graph, node) && !declaresAccesses) || !takesAnOrder(node)) {
             continue;
         }
         std::vector<std::string> valueKeys;
@@ -1630,6 +1801,9 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     }),
                 named.keys.end());
         } else {
+            named.unnamed = true;
+        }
+        if (callTakesHandleByType) {
             named.unnamed = true;
         }
         if (!named.unnamed && named.keys.empty()) {
@@ -1692,6 +1866,13 @@ void Builder::checkInferredResources() {
         if (body != nullptr) {
             writtenInPlace.insert(body);
         }
+    }
+    // The value an `attempt(f)` makes around a closure written in place is a closure written in
+    // place too: it has no clause of its own, and what it reaches is the closure it wraps
+    // (footprintOf), so it is asked through the body that holds it like any other in-place closure.
+    for (const auto &[wrapper, wrapped] : faultIsolationBodies_) {
+        (void)wrapped;
+        writtenInPlace.insert(wrapper);
     }
     for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
         const auto measured = inferredResources_.find(graph.get());

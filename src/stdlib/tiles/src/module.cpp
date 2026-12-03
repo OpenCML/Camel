@@ -13,6 +13,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/trace.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/native.h"
@@ -30,16 +31,21 @@
 #include "tiles/internal/capability.h"
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/graph_values.h"
+#include "tiles/internal/host_jit.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/profile_hooks.h"
 #include "tiles/internal/regions.h"
+#include "tiles/internal/resident_block.h"
+#include "tiles/internal/submission.h"
 #include "tiles/internal/tree_transfer.h"
 #include "tiles/program.h"
+#include <algorithm>
 #include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -59,6 +65,7 @@ struct Ask {
 };
 
 template <class F> slot_t checked(Ask ask, F &&body) {
+    pollRetiredBlocks();
     try {
         return body();
     } catch (const DeviceUnavailable &e) {
@@ -87,6 +94,8 @@ template <class F> slot_t checked(Ask ask, F &&body) {
         // the other shape of this: there the run named a device that must exist.
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::DeviceNotSelected, ask.oper, e.what());
+    } catch (const core::error::RuntimeFault &) {
+        throw;
     } catch (const std::exception &e) {
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::RuntimeError,
@@ -183,9 +192,13 @@ std::string segmentEntry(const RegionSegment &segment, const std::string &field,
     // The plan of a type-only template: `Deferred` reading, because the values its inputs take
     // are the ones the call that runs the segment binds, and a report made before that call has
     // none. Everything else is the plan the outline generated for the segment.
-    return "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" +
-           jsonString(segment.graph->graph()->name()) + ",\"" + field + "\":" +
-           inspect(compileTypes(segment.graph, ctx.facts()), InputBindings::Deferred) + "}";
+    const auto &graph = *segment.graph->graph();
+    const auto entry =
+        "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" + jsonString(graph.name());
+    if (!canCompileRegionTemplate(segment.graph, ctx.facts()))
+        return entry + ",\"specialization\":\"at_invocation\"}";
+    return entry + ",\"" + field +
+           "\":" + inspect(compileTypes(segment.graph, ctx.facts()), InputBindings::Deferred) + "}";
 }
 // What a segment report does not have: the values of the segment's inputs, which the call that
 // runs it binds while the scope runs. Saying it keeps the reading from being taken for a run.
@@ -200,10 +213,14 @@ std::string segmentPlanReport(const std::vector<RegionSegment> &segments, Contex
 std::string segmentSourceReport(const std::vector<RegionSegment> &segments, Context &ctx) {
     std::string text;
     for (size_t i = 0; i < segments.size(); ++i) {
-        const auto program = compileTypes(segments[i].graph, ctx.facts());
-        text += "// segment " + std::to_string(i) + ": " + segments[i].graph->graph()->name() +
-                " (call " + std::to_string(segments[i].call) +
-                "), inputs unbound: the call that runs it binds them\n" + program.source + "\n";
+        const auto &graph = *segments[i].graph->graph();
+        text += "// segment " + std::to_string(i) + ": " + graph.name() + " (call " +
+                std::to_string(segments[i].call) +
+                "), inputs unbound: the call that runs it binds them\n";
+        if (canCompileRegionTemplate(segments[i].graph, ctx.facts()))
+            text += compileTypes(segments[i].graph, ctx.facts()).source() + "\n";
+        else
+            text += "// CUDA source specializes from the invocation shapes\n";
     }
     return text;
 }
@@ -237,7 +254,7 @@ slot_t sourceKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return td::toSlot(
                 ::String::from(segmentSourceReport(segments, ctx), core::mm::autoSpace()));
         auto program = prepare(with, norm, ctx);
-        return td::toSlot(::String::from(program.source, core::mm::autoSpace()));
+        return td::toSlot(::String::from(program.source(), core::mm::autoSpace()));
     });
 }
 slot_t inspectKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -271,28 +288,18 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
     core::mm::NoCollectionScope noCollection;
     size_t leaf = 0, offset = 0;
     auto rebuild = [&](auto &&self, Type *type) -> slot_t {
-        if (const auto scalar = deviceScalarDType(type)) {
-            // A scalar leaf comes back as its element type: 4 bytes for f32, 8 for float.
-            ++leaf;
-            if (*scalar == DType::F32) {
-                float value;
-                std::memcpy(&value, data.data() + offset, sizeof(value));
-                offset += sizeof(value);
-                return td::toSlot(value);
-            }
-            double value;
-            std::memcpy(&value, data.data() + offset, sizeof(value));
-            offset += sizeof(value);
-            return td::toSlot(value);
-        }
-        if (tensor::isTensorType(type)) {
-            const auto &shape  = program->nodes[program->outputs.at(leaf++)].shape;
-            const size_t count = elements(shape);
-            auto *out = tensor::createTensor(TypeCode::Float32, shape, core::mm::autoSpace());
-            if (count)
-                std::memcpy(out->rawData(), data.data() + offset, count * sizeof(float));
-            offset += count * sizeof(float);
-            return td::toSlot(static_cast<td::Object *>(out));
+        if (deviceScalarDType(type) || deviceArrayType(type)) {
+            const auto &output = program->nodes.at(program->outputs.at(leaf++));
+            const size_t width = bytes(output);
+            if (width > data.size() - offset)
+                throw std::runtime_error("device result payload is incomplete");
+            const auto value = hostLeafValue(
+                type,
+                output.shape,
+                output.dtype,
+                std::span(data).subspan(offset, width));
+            offset += width;
+            return value;
         }
         if (type->code() == TypeCode::Tuple) {
             auto *types = static_cast<TupleType *>(type);
@@ -307,7 +314,10 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
             object->set(i, self(self, types->typeAt(i)), types);
         return td::toSlot(object);
     };
-    return rebuild(rebuild, static_cast<FunctionType *>(with.type(0))->exitType());
+    const auto result = rebuild(rebuild, static_cast<FunctionType *>(with.type(0))->exitType());
+    if (leaf != program->outputs.size() || offset != data.size())
+        throw std::runtime_error("device result payload disagrees with the result type");
+    return result;
 }
 slot_t runCompiledKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *fn = with.get<::Function *>(0);
@@ -320,23 +330,70 @@ slot_t availableKernel(ArgsView &, ArgsView &, Context &) {
     // "no device here": `available()` answers a capability question, not a configuration one.
     return checked([] { return td::toSlot(available()); });
 }
-slot_t wrapDevice(std::shared_ptr<DeviceValue> resident) {
-    auto *owner = new std::shared_ptr<DeviceValue>(std::move(resident));
-    td::ForeignResourceDescriptor descriptor;
-    descriptor.kind    = "tiles.Device";
-    descriptor.deleter = [](void *p) { delete static_cast<std::shared_ptr<DeviceValue> *>(p); };
-    return td::toSlot(
-        td::ForeignResourceObject::create(core::mm::autoSpace(), std::move(descriptor), owner));
+std::vector<size_t> inputExports(ArgsView &with) {
+    if (with.size() == 1)
+        return {};
+    const auto *indices = with.get<::Tuple *>(1);
+    std::vector<size_t> result;
+    result.reserve(indices->size());
+    for (size_t i = 0; i < indices->size(); ++i)
+        result.push_back(static_cast<size_t>(indices->get<int64_t>(i)));
+    return result;
 }
-slot_t runResidentPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
+
+slot_t wrapInputExports(
+    ArgsView &with, ArgsView &norm, slot_t original, std::span<const size_t> ordinals,
+    std::span<const std::shared_ptr<DeviceValue>> placed = {}) {
+    if (ordinals.empty())
+        return original;
+    core::mm::NoCollectionScope noCollection;
+    auto *type = static_cast<TupleType *>(with.resultType());
+    auto *out  = ::Tuple::create(type->size(), core::mm::autoSpace());
+    out->set(0, original, type);
+    for (size_t i = 0; i < ordinals.size(); ++i) {
+        const auto slot = !placed.empty() && placed[i]
+                              ? residentArrayValue(type->typeAt(i + 1), placed[i])
+                              : (with.get<::Function *>(0)->graph()->normPorts().size() == 1
+                                     ? norm.slot(0)
+                                     : norm.get<::Tuple *>(0)->get<slot_t>(ordinals[i]));
+        out->set(i + 1, slot, type);
+    }
+    return td::toSlot(out);
+}
+
+slot_t runResidentPrepared(
+    ArgsView &with, std::shared_ptr<const Program> program, bool queueRegion = false,
+    bool blocks = false, ArgsView *norm = nullptr, std::span<const size_t> exports = {}) {
     return checked([&] {
-        auto values = executeResident(std::move(program));
+        std::vector<size_t> inputs;
+        for (const auto ordinal : exports) {
+            if (program->parameterInputCounts.at(ordinal) != 1) {
+                inputs.push_back(SIZE_MAX);
+                continue;
+            }
+            size_t offset = 0;
+            for (size_t i = 0; i < ordinal; ++i)
+                offset += program->parameterInputCounts[i];
+            inputs.push_back(program->parameterInputs.at(offset));
+        }
+        auto values = queueRegion ? executeRegionResident(std::move(program), inputs)
+                                  : executeResident(std::move(program));
         core::mm::NoCollectionScope noCollection;
-        auto *resultType = residentType(static_cast<FunctionType *>(with.type(0))->exitType());
+        auto *exitType   = static_cast<FunctionType *>(with.type(0))->exitType();
+        auto *resultType = blocks ? blockResidentType(exitType) : residentType(exitType);
         size_t leaf      = 0;
+        std::unordered_map<const DeviceValue *, slot_t> arrays;
         auto rebuild     = [&](auto &&self, Type *type) -> slot_t {
             if (asDeviceType(type))
                 return wrapDevice(values.at(leaf++));
+            if (blocks && deviceArrayType(type)) {
+                const auto &value = values.at(leaf++);
+                if (const auto found = arrays.find(value.get()); found != arrays.end())
+                    return found->second;
+                const auto array = residentArrayValue(type, value);
+                arrays.emplace(value.get(), array);
+                return array;
+            }
             if (type->code() == TypeCode::Tuple) {
                 auto *types = static_cast<TupleType *>(type);
                 auto *out   = ::Tuple::create(types->size(), core::mm::autoSpace());
@@ -350,7 +407,15 @@ slot_t runResidentPrepared(ArgsView &with, std::shared_ptr<const Program> progra
                 out->set(i, self(self, types->typeAt(i)), types);
             return td::toSlot(out);
         };
-        return rebuild(rebuild, resultType);
+        const auto original = rebuild(rebuild, resultType);
+        return exports.empty()
+                   ? original
+                   : wrapInputExports(
+                         with,
+                         *norm,
+                         original,
+                         exports,
+                         std::span<const std::shared_ptr<DeviceValue>>(values).subspan(leaf));
     });
 }
 slot_t runCompiledDeviceKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -367,6 +432,9 @@ slot_t uploadKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 slot_t downloadKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] { return transferTree(norm, false); });
+}
+slot_t downloadBlockKernel(ArgsView &, ArgsView &norm, Context &) {
+    return checked([&] { return transferBlockTree(norm.type(0), norm.slot(0), false, false); });
 }
 // Called only while collection is inhibited; aggregates are rebuilt with exact types.
 slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
@@ -401,50 +469,14 @@ slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
         return td::toSlot(output);
     }
     if (retain) {
-        if (const auto scalar = deviceScalarDType(hostType)) {
-            if (*scalar == DType::F32) {
-                const float value32 = td::fromSlot<float>(value);
-                return wrapDevice(
-                    retainHostValue({}, DType::F32, std::as_bytes(std::span(&value32, 1))));
-            }
-            const double value64 = td::fromSlot<double>(value);
-            return wrapDevice(
-                retainHostValue({}, DType::F64, std::as_bytes(std::span(&value64, 1))));
-        }
-        auto *tensor = td::fromSlot<tensor::Array *>(value);
-        if (tensor->dtype() != TypeCode::Float32)
-            throw std::runtime_error("host resident tensors require f32 elements");
-        const auto shape = tensor->shapeVector();
-        return wrapDevice(retainHostValue(
-            shape,
-            DType::F32,
-            std::as_bytes(std::span(tensor->dataAs<float>(), elements(shape)))));
+        auto host = snapshotHostLeaf(hostType, value, "tiles:retain_host");
+        return wrapDevice(
+            retainHostBytes(std::move(host.shape), host.dtype, std::move(host.bytes)));
     }
     auto *wrapper       = td::fromSlot<td::ForeignResourceObject *>(value);
     const auto resident = *wrapper->resourceAs<std::shared_ptr<DeviceValue>>();
     const auto data     = downloadValue(*resident);
-    if (const auto scalar = deviceScalarDType(hostType)) {
-        if (resident->dtype != *scalar)
-            throw std::runtime_error("resident scalar type mismatch");
-        if (*scalar == DType::F32) {
-            if (data.size() != sizeof(float))
-                throw std::runtime_error("resident scalar type mismatch");
-            float value32;
-            std::memcpy(&value32, data.data(), sizeof(value32));
-            return td::toSlot(value32);
-        }
-        if (data.size() != sizeof(double))
-            throw std::runtime_error("resident scalar type mismatch");
-        double value64;
-        std::memcpy(&value64, data.data(), sizeof(value64));
-        return td::toSlot(value64);
-    }
-    if (resident->dtype != DType::F32)
-        throw std::runtime_error("resident tensor type mismatch");
-    auto *tensor = tensor::createTensor(TypeCode::Float32, resident->shape, core::mm::autoSpace());
-    if (!data.empty())
-        std::memcpy(tensor->rawData(), data.data(), data.size());
-    return td::toSlot(tensor);
+    return hostLeafValue(hostType, resident->shape, resident->dtype, data);
 }
 slot_t retainHostKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] {
@@ -457,7 +489,7 @@ slot_t retainHostKernel(ArgsView &, ArgsView &norm, Context &) {
 // and `run_preferred_resident` take either form — the region pass hands them resident inputs,
 // while a direct call usually has host arguments — and both declare the host aggregate as their
 // ordinary parameter.
-slot_t hostArgument(Type *hostType, Type *givenType, slot_t value) {
+slot_t hostArgument(Type *hostType, Type *givenType, slot_t value, bool passBlocks) {
     if (asDeviceType(givenType))
         return hostResidentValue(hostType, value, false);
     if (hostType->code() == TypeCode::Tuple) {
@@ -468,7 +500,7 @@ slot_t hostArgument(Type *hostType, Type *givenType, slot_t value) {
         for (size_t i = 0; i < host->size(); ++i)
             out->set(
                 i,
-                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i)),
+                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks),
                 host);
         return td::toSlot(out);
     }
@@ -480,13 +512,18 @@ slot_t hostArgument(Type *hostType, Type *givenType, slot_t value) {
         for (size_t i = 0; i < host->size(); ++i)
             out->set(
                 i,
-                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i)),
+                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks),
                 host);
         return td::toSlot(out);
     }
+    if (!passBlocks && deviceArrayType(givenType)) {
+        if (auto *array = td::fromSlot<Array *>(value))
+            array->requireHostElements("tiles CPU fallback");
+    }
     return value;
 }
-slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+slot_t invokeResidentWrapper(
+    ArgsView &with, ArgsView &norm, Context &ctx, bool device, bool blocks = false) {
     auto *type = static_cast<FunctionType *>(with.type(0));
     core::mm::RootHandle root(core::mm::autoSpace(), "tiles.host.arguments");
     std::vector<slot_t> arguments;
@@ -499,7 +536,7 @@ slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         auto *tuple     = ::Tuple::create(fields.size(), core::mm::autoSpace());
         root.reset(tuple, tupleType);
         if (fields.size() == 1) {
-            const auto host = hostArgument(fields[0], norm.type(0), norm.slot(0));
+            const auto host = hostArgument(fields[0], norm.type(0), norm.slot(0), device);
             tuple->set(0, host, tupleType);
             arguments.push_back(host);
         } else {
@@ -507,7 +544,7 @@ slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             auto *given  = static_cast<TupleType *>(norm.type(0));
             for (size_t i = 0; i < fields.size(); ++i) {
                 const auto host =
-                    hostArgument(fields[i], given->typeAt(i), packed->get<slot_t>(i));
+                    hostArgument(fields[i], given->typeAt(i), packed->get<slot_t>(i), device);
                 tuple->set(i, host, tupleType);
                 arguments.push_back(host);
             }
@@ -518,11 +555,18 @@ slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // graph execution, and do not translate/replay faults from the original graph.
     const auto result = execute::invokeFunction(ctx, with.get<::Function *>(0), {}, arguments);
     return checked([&] {
+        if (blocks)
+            return transferBlockTree(type->exitType(), result, true, device);
+        if (device)
+            return transferTree(type->exitType(), result, true);
         core::mm::NoCollectionScope noCollection;
         return hostResidentValue(type->exitType(), result, true);
     });
 }
-slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return invokeResidentWrapper(with, norm, ctx, false);
+}
+slot_t retainPreferred(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks) {
     const auto ordinal = configuredCudaOrdinal();
     std::string probeMiss;
     const bool gpu = checked([&] {
@@ -536,12 +580,22 @@ slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return false;
         }
     });
+    if (blocks)
+        return checked([&] { return transferBlockTree(norm.type(0), norm.slot(0), true, gpu); });
     return gpu ? uploadKernel(with, norm, ctx) : retainHostKernel(with, norm, ctx);
 }
-slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return retainPreferred(with, norm, ctx, false);
+}
+slot_t retainBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return retainPreferred(with, norm, ctx, true);
+}
+slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks) {
+    const auto exports = blocks ? inputExports(with) : std::vector<size_t>{};
     std::shared_ptr<Program> program;
-    std::string refusalOper;
+    std::string refusalOper, refusalDetail;
     bool refusalShape = false;
+    bool runtimeShape = false;
     // Whether the run has a device at all. A run without one is not a missing program: the host
     // runs the program, and `--devices cpu` names that on purpose.
     const auto ordinal = configuredCudaOrdinal();
@@ -557,23 +611,72 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
             return false;
         }
     });
+    if (blocks && with.size() == 1 && execute::selectedDevices().cpu) {
+        auto *fn   = with.get<::Function *>(0);
+        auto *type = static_cast<FunctionType *>(with.type(0))->exitType();
+        if (deviceArrayType(type) && isQueuedRegion(fn, ctx.facts()) &&
+            canCompileRegionTemplate(fn, ctx.facts())) {
+            std::string reason;
+            std::optional<kernel::HostResult> result;
+            checked([&] {
+                std::shared_ptr<const kernel::HostKernel> image;
+                std::optional<Program> bound;
+                try {
+                    core::mm::NoCollectionScope noCollection;
+                    image = kernel::hostExecutable(fn, ctx.facts(), reason);
+                    if (image)
+                        bound = prepare(with, norm, ctx, true);
+                } catch (const UnsupportedComputation &miss) {
+                    reason = miss.what();
+                }
+                if (bound)
+                    result = kernel::executeHostProgram(*image, *bound, reason);
+                return slot_t{};
+            });
+            if (result) {
+                if (core::traceEnabled(core::TraceArea::Plan))
+                    core::trace(core::TraceArea::Plan)
+                        << "TILES_HOST_KERNEL implementation=x64_sse_f32_add native_stores="
+                        << result->stores << '\n';
+                core::mm::NoCollectionScope noCollection;
+                return hostLeafValue(type, result->shape, result->dtype, result->bytes);
+            }
+            if (core::traceEnabled(core::TraceArea::Plan))
+                core::trace(core::TraceArea::Plan) << "TILES_HOST_FALLBACK " << reason << '\n';
+        }
+    }
     if (device) {
         auto *segment = with.get<::Function *>(0);
+        // The pass already selected and ordered the device regions. Calling this
+        // wrapper runs those required submissions and their explicit host code.
+        // Recompiling the wrapper would mistake the generated exec for a kernel.
+        if (!isQueuedRegion(segment, ctx.facts())) {
+            const auto regions = regionSegments(*segment->graph());
+            if (std::ranges::any_of(regions, [&](const RegionSegment &region) {
+                    return isQueuedRegion(region.graph, ctx.facts());
+                }))
+                return wrapInputExports(
+                    with,
+                    norm,
+                    invokeResidentWrapper(with, norm, ctx, true, blocks),
+                    exports);
+        }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
-            try {
-                program = std::make_shared<Program>(prepare(with, norm, ctx, true));
-            } catch (const UnsupportedComputation &) {
-                // The graph-bound template is the reusable form, but it needs the parameter
-                // types to fix the shapes. When the call site is the only place that knows
-                // them, specialize from the actual arguments instead of sending the work to
-                // the host: the host path is a different execution of the same graph, and it
-                // neither raises a Tile's own fault nor uses a granted contraction.
+            if (canCompileRegionTemplate(segment, ctx.facts())) {
                 try {
-                    program = std::make_shared<Program>(prepare(with, norm, ctx));
-                } catch (const UnsupportedComputation &e) {
-                    refusalOper  = e.oper();
-                    refusalShape = e.reason() == UnsupportedComputation::Reason::Shape;
+                    program = std::make_shared<Program>(prepare(with, norm, ctx, true));
+                    return slot_t{};
+                } catch (const UnsupportedComputation &) {
+                    // A direct call can still specialize from values used as attributes.
                 }
+            }
+            try {
+                program = std::make_shared<Program>(prepare(with, norm, ctx));
+            } catch (const UnsupportedComputation &e) {
+                refusalOper   = e.oper();
+                refusalDetail = e.what();
+                refusalShape  = e.reason() == UnsupportedComputation::Reason::Shape;
+                runtimeShape  = e.reason() == UnsupportedComputation::Reason::RuntimeShape;
             }
             return slot_t{};
         });
@@ -587,12 +690,11 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
         // The first scope of a run that wanted a device and found none: the host runs it, and the
         // run says so once (design principles 13.4). Reaching this call is what says the scope is
         // there -- the pass writes it in place of a `#gpu` scope and leaves an untagged program
-        // alone -- while the segment's own graph no longer carries the fact, so it is the call and
-        // not a placement read here. `--devices cpu` chose the host, so it never falls back and
-        // never says this.
+        // alone. `--devices cpu` chose the host and never needs the warning.
         if (!device && ordinal)
             warnHostFallback(probeMiss);
-        if (device && bodyPlacementOf(fn->graph()->view()).placement == Placement::GpuRequired) {
+        if (device && !runtimeShape &&
+            bodyPlacementOf(fn->graph()->view()).placement == Placement::GpuRequired) {
             // A refusal with no operator names the class the compiler could not build, which is
             // always about the use's shapes or types; one with an operator says which one.
             const bool shape = refusalOper.empty() || refusalShape;
@@ -603,9 +705,16 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
                 std::string(fn->graph()->name()),
                 // The message takes the whole predicate, as the compile-time report does.
                 "operator '" + who + "' has no device program",
-                shape ? "no device program for this shape" : "no device program for this operator");
+                std::string(
+                    shape ? "no device program for this shape"
+                          : "no device program for this operator") +
+                    ": " + refusalDetail);
         }
-        return runHostResidentKernel(with, norm, ctx);
+        return wrapInputExports(
+            with,
+            norm,
+            invokeResidentWrapper(with, norm, ctx, false, blocks),
+            exports);
     }
     // Selection is complete before transfers. Transfer/compile/launch faults
     // propagate; none trigger replay of the graph on another target.
@@ -621,29 +730,52 @@ slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) 
             }
         return slot_t{};
     });
-    return runResidentPrepared(with, std::move(program));
+    return runResidentPrepared(
+        with,
+        std::move(program),
+        isQueuedRegion(with.get<::Function *>(0), ctx.facts()),
+        blocks,
+        &norm,
+        exports);
 }
-slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
+slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return runPreferredResident(with, norm, ctx, false);
+}
+slot_t runBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return runPreferredResident(with, norm, ctx, true);
+}
+slot_t driverInfo(std::string (*read)(), const char *uri) {
     // The declaration is `() => string!`, so what the call answers is a value of the tagged form:
     // the description goes in the value half of the two-field tuple (docs/technical/
     // 29_nullable_and_fallible_values.md). A bare string slot would answer a value whose first
     // word is read as the tag, which is neither "a value" nor "failed".
     static const TupleType *resultType = TupleType::fallible(Type::String());
     try {
-        return td::makeOk(
-            td::toSlot(::String::from(deviceInfo(), core::mm::autoSpace())), resultType);
+        return td::makeOk(td::toSlot(::String::from(read(), core::mm::autoSpace())), resultType);
     } catch (const BackendUnavailable &e) {
         // This build or this machine having no device is not a broken run: the call answers an
         // error value of kind `DeviceUnavailable` and the caller decides how to report it. An
         // ordinal the run named with `--devices` and that is not there is the other shape of
         // this: it is refused at start-up, before any graph runs, and stays a fault.
-        return td::makeError("DeviceUnavailable", e.what(), "<tiles::device>");
+        return td::makeError("DeviceUnavailable", e.what(), uri);
     }
+}
+slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {
+    return driverInfo(deviceInfo, "<tiles::device>");
+}
+slot_t memoryStatsKernel(ArgsView &, ArgsView &, Context &) {
+    return driverInfo(memoryStats, "<tiles::memory_stats>");
+}
+slot_t synchronizeKernel(ArgsView &, ArgsView &, Context &) {
+    return checked(Ask{"tiles:synchronize", {}}, [] {
+        synchronizeDevice();
+        return NullSlot;
+    });
 }
 
 bool supportedLeaves(Type *type) {
     return !core::type::tree::firstRejectedLeaf(type, [](Type *leaf) {
-        return deviceScalarDType(leaf) || tensor::isTensorType(leaf);
+        return deviceScalarDType(leaf) || deviceArrayType(leaf);
     });
 }
 // Placement changes storage, not the computation function's tensor signature.
@@ -709,9 +841,8 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             {{"tiles:upload",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
-                  "(T: Tensor, float, struct or tuple) => Device<T>",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  "(T: f32, i64 or bool array, supported scalar, struct or tuple) => Device<T>",
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
                       auto *result = transferTreeType(norm[0], true);
@@ -723,8 +854,7 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
                   "(Device<T>) => T",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
                       auto *result = transferTreeType(norm[0], false);
@@ -736,8 +866,7 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => DeviceAggregate",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       auto result = resolve(with, norm, false);
                       if (!result)
                           return result;
@@ -750,32 +879,34 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> { return resolve(with, norm, true); })}}),
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
+                      return resolve(with, norm, true);
+                  })}}),
         OperatorGroup::create(
             "inspect",
             {{"tiles:inspect",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> { return resolve(with, norm, true); })}}),
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
+                      return resolve(with, norm, true);
+                  })}}),
         OperatorGroup::create(
             "benchmark",
             {{"tiles:benchmark",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
                   "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> { return resolve(with, norm, true); })}}),
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
+                      return resolve(with, norm, true);
+                  })}}),
         OperatorGroup::create(
             "regions",
             {{"tiles:regions",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {0, {}}},
                   "<fn: Function>() => string",
-                  [](const type_vec_t &with, const type_vec_t &norm)
-                      -> std::optional<Type *> {
+                  [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (with.size() != 1 || !norm.empty() ||
                           with[0]->code() != TypeCode::Function)
                           return std::nullopt;
@@ -789,12 +920,13 @@ class TilesModule final : public BuiltinModule {
     explicit TilesModule(context_ptr_t ctx) : BuiltinModule("tiles", ctx) {
         tensor::ops::registerTensorOps();
         registerRegionPass(
-            {&retainPreferredKernel,
-             &runPreferredResidentKernel,
-             &downloadKernel,
-             "tiles:retain_preferred",
-             "tiles:run_preferred_resident",
-             "tiles:download"});
+            {&retainBlockKernel,
+             &runBlockKernel,
+             &downloadBlockKernel,
+             "tiles:retain_block",
+             "tiles:exec_block",
+             "tiles:download_block",
+             true});
         // The operator surface of a program, grouped by what the device can run: the reading the
         // support surface's gap list is measured with.
         registerCensusPass();
@@ -889,6 +1021,9 @@ class TilesModule final : public BuiltinModule {
                     {"retain_host", &retainHostKernel},
                     {"retain_preferred", &retainPreferredKernel},
                     {"run_preferred_resident", &runPreferredResidentKernel},
+                    {"retain_block", &retainBlockKernel},
+                    {"exec_block", &runBlockKernel},
+                    {"download_block", &downloadBlockKernel},
                     {"run_host_resident", &runHostResidentKernel},
                     {"upload", &uploadKernel},
                     {"download", &downloadKernel},
@@ -897,6 +1032,8 @@ class TilesModule final : public BuiltinModule {
                     {"regions", &regionsKernel},
                     {"benchmark", &benchmarkKernel},
                     {"available", &availableKernel},
+                    {"memory_stats", &memoryStatsKernel},
+                    {"synchronize", &synchronizeKernel},
                     {"device", &deviceKernel}});
         });
         core::OperatorTable::instance().set("tiles:retain_host", {.pure = false});
@@ -907,6 +1044,11 @@ class TilesModule final : public BuiltinModule {
         core::OperatorTable::instance().set(
             "tiles:run_preferred_resident",
             {.pure = false, .callsGraphs = true, .readsGraphs = true});
+        core::OperatorTable::instance().set("tiles:retain_block", {.pure = false});
+        core::OperatorTable::instance().set("tiles:download_block", {.pure = false});
+        core::OperatorTable::instance().set(
+            "tiles:exec_block",
+            {.pure = false, .callsGraphs = true, .readsGraphs = true});
         // The operators that initialize a driver or compile code are never constant-folded.
         core::OperatorTable::instance().declare(
             "tiles",
@@ -916,6 +1058,8 @@ class TilesModule final : public BuiltinModule {
              {"inspect", false},
              {"benchmark", false},
              {"available", false},
+             {"memory_stats", false},
+             {"synchronize", false},
              {"device", false}});
         // `regions` reads the graph of the function value it is handed and answers the region
         // analysis as a string; its own contract says it neither executes the graph nor
@@ -955,6 +1099,9 @@ class TilesModule final : public BuiltinModule {
             const auto readsDevice = [&] {
                 return operandAccess(ResourceClass::Foreign, 0, AccessMode::Read, device.name);
             };
+            const auto readsArray = [] {
+                return operandAccess(ResourceClass::Object, 0, AccessMode::Read);
+            };
             const auto driver = [](AccessMode mode) { return ambientAccess("tiles:driver", mode); };
             core::OperatorTable::instance().declareResources(
                 "tiles",
@@ -967,6 +1114,23 @@ class TilesModule final : public BuiltinModule {
                     {"download",
                      ResourceSpec{
                          .accesses       = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .externalEffect = true}},
+                    {"retain_block",
+                     ResourceSpec{
+                         .accesses = {readsArray(), driver(AccessMode::ReadModifyWrite)},
+                         .result   = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
+                         .externalEffect = true}},
+                    {"download_block",
+                     ResourceSpec{
+                         .accesses =
+                             {readsArray(), readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .result = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
+                         .externalEffect = true}},
+                    {"exec_block",
+                     ResourceSpec{
+                         .accesses =
+                             {readsArray(), readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .result = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
                          .externalEffect = true}},
                     {"run_compiled",
                      ResourceSpec{
@@ -990,6 +1154,8 @@ class TilesModule final : public BuiltinModule {
                     {"source", externalAmbient("tiles:driver", AccessMode::Read)},
                     {"inspect", externalAmbient("tiles:driver", AccessMode::Read)},
                     {"available", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
+                    {"memory_stats", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
+                    {"synchronize", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     {"device", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     // `retain_preferred` keeps a value where the run prefers to compute it: with a
                     // device it uploads (`retainPreferredKernel` falls through to `uploadKernel`,
@@ -1043,4 +1209,17 @@ class TilesModule final : public BuiltinModule {
 
 extern "C" camel::core::module::Module *camel_module_create(camel::core::context::Context *ctx) {
     return new camel::tiles::TilesModule(ctx->shared_from_this());
+}
+
+extern "C" void camel_tiles_gpu_info_v1(void (*writeReport)(const char *)) {
+    using nlohmann::json;
+    const auto info   = camel::tiles::cudaRuntimeInfo();
+    const json report = {
+        {"status", info.status},
+        {"driver_version", info.driverVersion ? json(*info.driverVersion) : json(nullptr)},
+        {"nvrtc_version", info.nvrtcVersion ? json(*info.nvrtcVersion) : json(nullptr)},
+        {"device_count", info.deviceCount ? json(*info.deviceCount) : json(nullptr)},
+        {"reason", info.reason.empty() ? json(nullptr) : json(info.reason)},
+    };
+    writeReport(report.dump(-1, ' ', true, json::error_handler_t::replace).c_str());
 }

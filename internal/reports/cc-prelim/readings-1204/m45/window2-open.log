@@ -1,0 +1,13 @@
+TIP=05e5a36a90536547762bbd6264d9445190a9fc69
+HEAD is now at 05e5a36a90 Merge the lane fsh-dev at b2478a6c53: the owner rules, the readings list and the thirty-minute cap
+HEAD=05e5a36a90536547762bbd6264d9445190a9fc69  dirty_paths=0
+  build> [DONE] Copied all build artifacts
+  build> [STEP] Collecting Release build artifacts to out/latest/
+  build> [STEP] Bundled onnxruntime.dll from G:\DevEnvs\Python\Python312\Lib\site-packages\onnxruntime\capi\onnxruntime.dll: `run` loads it from out/<tag>/lib
+  build> [DONE] Artifacts collected to out/latest/
+  build> [STEP] Stamped out/latest/build-info.json: 05e5a36a90 (clean), 1426 source files, fingerprint c07e3593d1e5, options 3cb13550dff5 (defaults)
+  build> [DONE] Release build completed
+BUILD_EXIT=0  BUILD_SECONDS=229
+build-info revision=05e5a36a90536547762bbd6264d9445190a9fc69  config=Release  dirty=False
+sha256 bin\camel.exe = 6A14E64C48A1AEBA397704CFCE20601EBB7F51C60F6C48969C6DE8427AC52341
+sha256 libs\libcamel.dll = 4D05AB52168F91EAE3E0FE23902C508EFDCB45518AB6E0D496B4E0A5D64DE69F

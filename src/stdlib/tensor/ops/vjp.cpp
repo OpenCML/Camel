@@ -8,11 +8,13 @@
 #include "vjp.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/core/tags.h"
 
-#include "../type.h"
 #include "../attrs.h"
 #include "../dtype.h"
+#include "../type.h"
 #include "op_def.h"
+#include "registry.h"
 
 #include <array>
 #include <stdexcept>
@@ -152,6 +154,17 @@ vjp_node_t addTensorOper(
         refuseUntypedGradient(uri);
     }
     return builder.addOper(type, uri, span, attrs);
+}
+
+vjp_node_t
+addTensorComparison(VjpBuilder &builder, std::string_view uri, vjp_node_t lhs, vjp_node_t rhs) {
+    const auto *def = OpRegistry::instance().find(uri);
+    const std::array types{builder.nodeType(lhs), builder.nodeType(rhs)};
+    const auto result = def ? def->infer(InferContext(types)) : std::nullopt;
+    if (!result || !*result)
+        throw std::logic_error(
+            "vjp: cannot infer comparison result for '" + std::string(uri) + "'");
+    return builder.addOper(*result, uri, std::array{lhs, rhs});
 }
 
 namespace {
@@ -337,10 +350,13 @@ void accumulateMatmulGradients(
     vjp_node_t rhs,
     vjp_node_t dy,
     attr::AttrSetId forwardAttrs) {
-    // The gradient operators run the same licence decision as the forward matmul: tensor::fuse
-    // writes tensor.kernel on the forward node, and the rule carries that one key to the nodes it
-    // emits. Copying the whole set would also copy tensor.fusion, which describes a forward group.
-    const attr::AttrValueId kernel = attr::valueOf(forwardAttrs, kernelAttrKey());
+    // A strict forward contraction also fixes the accumulation order of each pullback, even
+    // when differentiation runs before tensor::fuse has chosen its implementation.
+    const auto permissions =
+        core::tag::permissionsInEffect(forwardAttrs, 0, core::sem::NumericPolicy::relaxed());
+    const auto kernel = !(permissions & core::sem::kReassociate)
+                            ? attr::symbol(kCanonicalKernel)
+                            : attr::valueOf(forwardAttrs, kernelAttrKey());
     const attr::AttrSetId attrs =
         kernel == attr::kNoValue ? attr::kNoAttrs : attr::single(kernelAttrKey(), kernel);
     builder.accumulateGradient(
@@ -358,7 +374,7 @@ vjp_node_t reluGradient(VjpBuilder &builder, vjp_node_t output, vjp_node_t dy) {
     // not a name this rule can state - it serves f32 and f64 models alike - so the gradient names
     // it and `cast_like` puts the mask at that type: 0 and 1, read as the gradient's numbers.
     const vjp_node_t mask =
-        addTensorOper(builder, "tensor:gt", {output, builder.addStaticFloat(0.0)});
+        addTensorComparison(builder, "tensor:gt", output, builder.addStaticFloat(0.0));
     const vjp_node_t selected =
         addTensorOperFor(builder, dy, "tensor:cast_like", {mask, dy});
     return addTensorOper(builder, "tensor:multiply", {selected, dy});

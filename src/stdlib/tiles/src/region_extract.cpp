@@ -13,7 +13,11 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
+#include "graph/graph_view.h"
+#include "src/stdlib/tensor/attrs.h"
+#include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/graph_values.h"
+#include "tiles/internal/lowering.h"
 #include "tiles/internal/regions.h"
 #include <optional>
 #include <stdexcept>
@@ -42,6 +46,34 @@ ty::Type *typeOf(const rt::GCGraph &source, size_t id) {
 }
 } // namespace
 namespace {
+/// Preserve numerical implementation choices across outlining. Explicit permission bits
+/// travel separately. Strict matmul uses the canonical choice on both device and host.
+core::attr::AttrSetId numericAttrs(const rt::GCGraph &source, rt::gc_node_ref_t ref, bool safeFp) {
+    if (source.node(ref)->kind != rt::GCNodeKind::Oper)
+        return core::attr::kNoAttrs;
+    const auto *lowering = operatorLowering(source.nodeBodyAs<rt::GCOperBody>(ref)->oper);
+    if (lowering && lowering->kind == LoweringKind::AdamRatesStep) {
+        const auto key   = core::attr::key(kAdamRatesGuardAttr);
+        const auto value = core::attr::valueOf(source.nodeAttrs(ref), key);
+        return !safeFp && value == core::attr::unit() &&
+                       (core::tag::effectivePermissions(
+                            source,
+                            ref,
+                            core::sem::NumericPolicy::relaxed()) &
+                        core::sem::kReassociate) != 0
+                   ? core::attr::single(key, value)
+                   : core::attr::kNoAttrs;
+    }
+    if (!lowering ||
+        (lowering->kind != LoweringKind::Matmul && lowering->kind != LoweringKind::MatmulGradient))
+        return core::attr::kNoAttrs;
+    const auto key    = tensor::kernelAttrKey();
+    const auto choice = safeFp || !allowsLibraryMatmul(source, ref)
+                            ? core::attr::symbol(tensor::kCanonicalKernel)
+                            : core::attr::valueOf(source.nodeAttrs(ref), key);
+    return choice == core::attr::kNoValue ? core::attr::kNoAttrs : core::attr::single(key, choice);
+}
+
 /// The nodes in the condition and the body regions of the LOOP node `loop`, in node order.
 std::vector<rt::gc_node_ref_t> loopInternals(const rt::GCGraph &source, rt::gc_node_ref_t loop) {
     const uint32_t cond = source.loopRegionOf(loop, rt::GCRegionKind::LoopCond);
@@ -70,7 +102,7 @@ std::vector<rt::gc_node_ref_t> loopInternals(const rt::GCGraph &source, rt::gc_n
 /// are the nodes `sourceToNode` has), and gives `sourceToNode` the copies.
 std::vector<rt::gc_node_ref_t> copyLoopNodes(
     const rt::GCGraph &source, rt::GraphDraft &draft, std::vector<rt::gc_node_ref_t> &sourceToNode,
-    rt::gc_node_ref_t loop) {
+    rt::gc_node_ref_t loop, bool safeFp) {
     const auto nodes = loopInternals(source, loop);
     for (auto ref : nodes) {
         const auto *node = source.node(ref);
@@ -93,6 +125,7 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
                  .runtimeFlags = node->flags,
                  .origin       = source.nodeOrigin(ref),
                  .permissions  = permissions,
+                 .attrs        = numericAttrs(source, ref, safeFp),
                  .payload      = source.nodePayloadBytes(ref)});
         }
         draft.setNodeOrigin(sourceToNode[ref], source.nodeOrigin(ref));
@@ -103,17 +136,22 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
             "a loop reads a node the region does not hold");
         return sourceToNode[input];
     };
+    const auto &view = source.view();
+    using camel::graph::EdgeKind;
     for (auto ref : nodes) {
-        std::vector<rt::gc_node_ref_t> norm, with, ctrl;
+        std::vector<rt::gc_node_ref_t> norm, with, sync, order;
         for (auto input : source.normInputsOf(ref))
             norm.push_back(mappedInput(input));
         for (auto input : source.withInputsOf(ref))
             with.push_back(mappedInput(input));
-        for (auto input : source.ctrlInputsOf(ref))
-            ctrl.push_back(mappedInput(input));
+        for (auto input : view.predecessors(ref, EdgeKind::Sync))
+            sync.push_back(mappedInput(input));
+        for (auto input : view.predecessors(ref, EdgeKind::Order))
+            order.push_back(mappedInput(input));
         draft.setNormInputs(sourceToNode[ref], norm);
         draft.setWithInputs(sourceToNode[ref], with);
-        draft.setCtrlInputs(sourceToNode[ref], ctrl);
+        draft.setSyncInputs(sourceToNode[ref], sync);
+        draft.setOrderInputs(sourceToNode[ref], order);
     }
     return nodes;
 }
@@ -147,7 +185,8 @@ void makeLoopRegions(
 }
 } // namespace
 
-RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id) {
+RegionDraft
+extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, bool safeFp) {
     require(!region.members.empty() && !region.outputs.empty(), "empty region or result");
     RegionDraft result{
         rt::GraphTransaction::open(id),
@@ -189,31 +228,33 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
         draft.setNodeOrigin(target, source.nodeOrigin(static_cast<rt::gc_node_ref_t>(id)));
         result.sourceToNode[id] = target;
     }
+    const auto &view = source.view();
+    using camel::graph::EdgeKind;
     for (auto id : region.members) {
         const auto ref   = static_cast<rt::gc_node_ref_t>(id);
         const auto *node = source.node(ref);
         require(
             node->kind == rt::GCNodeKind::Oper || node->kind == rt::GCNodeKind::Loop,
             "unsupported region member");
-        // A member may be a statement of its block (an operator written in an arm, or a loop
-        // written in the body). Its control edges order it and carry no value, so the extracted
-        // graph does not copy them: a region holds the code, not the place in a chain, and the
-        // call node the pass writes where the member was takes that place
-        // (docs/design/gpu/plan.cn.md 2.5). A member read's one `with` argument is the member, a
-        // constant the region takes as an input.
+        // The enclosing call takes the segment's place in the outer block. Waits between
+        // members still order their computations, including which fault is observed first.
         require(
-            node->kind == rt::GCNodeKind::Loop || rt::memberReadOf(source, ref).has_value() ||
-                rt::kernelArgumentsOf(source, ref).with.empty(),
+            node->kind == rt::GCNodeKind::Loop || rt::kernelArgumentsOf(source, ref).with.empty() ||
+                rt::memberReadOf(source, ref).has_value(),
             "context arguments in region");
         std::vector<rt::gc_node_ref_t> inputs;
         for (auto input : source.normInputsOf(ref))
             inputs.push_back(mapped(input));
+        std::vector<rt::gc_node_ref_t> sync;
+        for (auto pred : view.predecessors(ref, EdgeKind::Sync))
+            if (members.contains(pred))
+                sync.push_back(mapped(pred));
         std::vector<rt::gc_node_ref_t> captures;
         // The condition and the body of a loop are regions of the graph: their nodes are copied
         // into the draft first, the LOOP node takes their results as its With inputs.
         std::vector<rt::gc_node_ref_t> loopNodes;
         if (node->kind == rt::GCNodeKind::Loop) {
-            loopNodes = copyLoopNodes(source, draft, result.sourceToNode, ref);
+            loopNodes = copyLoopNodes(source, draft, result.sourceToNode, ref, safeFp);
             for (auto input : source.withInputsOf(ref))
                 captures.push_back(mapped(input));
         } else {
@@ -232,12 +273,23 @@ RegionDraft extractRegion(const rt::GCGraph &source, const Segment &region, rt::
              .runtimeFlags = node->flags,
              .origin       = source.nodeOrigin(ref),
              .permissions  = permissions,
+             .attrs        = numericAttrs(source, ref, safeFp),
              .payload      = source.nodePayloadBytes(ref),
              .normInputs   = inputs,
              .withInputs   = captures});
+        draft.setSyncInputs(result.sourceToNode[id], sync);
         if (node->kind == rt::GCNodeKind::Loop) {
             makeLoopRegions(source, draft, result.sourceToNode, ref);
         }
+    }
+    // Order edges do not make a value a dependency of extraction. Their endpoints
+    // are mapped once all member values are present.
+    for (auto id : region.members) {
+        std::vector<rt::gc_node_ref_t> order;
+        for (auto pred : view.predecessors(id, EdgeKind::Order))
+            if (members.contains(pred))
+                order.push_back(mapped(pred));
+        draft.setOrderInputs(mapped(id), order);
     }
     std::vector<rt::gc_node_ref_t> outputs;
     std::vector<ty::Type *> types;

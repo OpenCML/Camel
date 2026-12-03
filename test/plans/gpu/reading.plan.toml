@@ -28,7 +28,18 @@ expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
-    const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
+    // The real CUDA result and kernel source are observable in both build configurations.
+    const lines = input.stdout.split('\n')
+    assert(!/no device/.test(lines[0]), `device() answered a device, not the no-device value: ${lines[0]}`)
+    assert(/sm_\d+/.test(lines[0]), `device() names the compute capability: ${lines[0]}`)
+    assert(Number(lines[1]) === 0, `the device and the host agree element by element (gap ${lines[1]})`)
+    assert(/extern "C" __global__ void \w+\(/.test(input.stdout), 'the source names the kernel that ran')
+
+    const file = input.test_tmp + '/profile.json'
+    const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+    assert(fs.existsSync(file) !== unavailable, input.stderr)
+    if (unavailable) return
+    const report = JSON.parse(fs.readFileSync(file, 'utf8'))
 
     // The device the run used, as the report names it: `cuda:<ordinal>`.
     assert(/^cuda:\d+$/.test(String(report.device)), 'the report names the device the run used')
@@ -44,13 +55,6 @@ async ({ input, assert }) => {
     assert(work.transfers >= 2, 'the value crossed to the device and back')
     assert(work.syncs >= 1, 'the host waited for the device')
 
-    // The program's own lines: the device's description, the gap against the host, and the source
-    // of the kernel that ran.
-    const lines = input.stdout.split('\n')
-    assert(!/no device/.test(lines[0]), `device() answered a device, not the no-device value: ${lines[0]}`)
-    assert(/sm_\d+/.test(lines[0]), `device() names the compute capability: ${lines[0]}`)
-    assert(Number(lines[1]) === 0, `the device and the host agree element by element (gap ${lines[1]})`)
-    assert(/extern "C" __global__ void \w+\(/.test(input.stdout), 'the source names the kernel that ran')
 }
 """
 timeout_ms = 180000

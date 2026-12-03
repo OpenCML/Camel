@@ -13,17 +13,19 @@
  * and no longer depends on a position.
  */
 
-import { kind, nodes, constant, graph_of } from graph
+import { kind, nodes, constant } from graph
 import { Node, NodeKind } from graph
 
 func main() sync {
-    let ns = nodes(graph_of(main))->filter<func (n: Node) => bool {
-        kind(n) == NodeKind::Oper
-    }>
-    println(constant::<i32>(ns[0]) == null)
-    println(constant::<int>(ns[0]) == null)
-    println(constant::<f32>(ns[0]) == null)
-    println(constant::<float>(ns[0]) == null)
-    println(constant::<bool>(ns[0]) == null)
-    println(constant::<string>(ns[0]) == null)
+    view d = main {
+        let ns = nodes(d)->filter<func (n: Node) => bool {
+            kind(n) == NodeKind::Oper
+        }>
+        println(constant::<i32>(ns[0]) == null)
+        println(constant::<int>(ns[0]) == null)
+        println(constant::<f32>(ns[0]) == null)
+        println(constant::<float>(ns[0]) == null)
+        println(constant::<bool>(ns[0]) == null)
+        println(constant::<string>(ns[0]) == null)
+    }
 }

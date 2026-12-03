@@ -2,9 +2,9 @@
 
 Status: architecture direction accepted by the user on 2026-10-16; concrete public
 signatures and implementation remain in progress. Placement is the `#gpu` label, which `tiles::compile` reads;
-target descriptors and compiled CPU kernels remain pending. This extends the approved
+target descriptors remain pending. This extends the approved
 [Tiles route](../tiles-route/README.cn.md), preserving its graph semantics and
-numerical contract. CUDA is currently the only compiled device backend.
+numerical contract. CUDA and a bounded x64 CPU backend produce executable kernels.
 
 ## Public boundary
 
@@ -56,7 +56,26 @@ Reads dispatch through the owning storage and validate the requested extent.
 `retainHostValue` creates an immutable native host snapshot, including empty
 tensors; it does not initialize CUDA. Native storage must not hold moving Camel
 heap pointers or hidden `slot_t` values. This establishes storage for CPU fallback,
-but automatic host/device routing and compiled CPU kernels remain pending.
+and ordinary host execution can return a CPU tensor directly.
+
+## Compiled CPU addition
+
+With `--devices cpu`, `tiles::compile` can execute a statically shaped outlined f32
+tensor addition on x64 Windows or Linux. It specializes the same checked pointwise
+kernel body as the CUDA generator, including broadcast index maps. The initial
+emitter resolves at most 4,096 lanes and elements to scalar SSE instructions. Each
+bound access must fit its buffer and every output element must have exactly one writer.
+The generated function reads the current invocation's operands and writes fresh
+output storage. Its sealed instruction pages are cached with the graph revision,
+declaration epoch and CPU target in the current context.
+
+Selection requires round-to-nearest, gradual underflow and masked SIMD exceptions.
+An unsupported launch or an executable-memory policy restriction selects the existing
+host graph before execution. Allocation and execution failures propagate. The
+`--trace plan` reading `TILES_HOST_KERNEL` is emitted after the generated function
+returns its completed store count. `TILES_HOST_FALLBACK` gives the reason a candidate
+was declined. This backend uses the repository's x64 encoder and has no runtime
+compiler or GPU SDK dependency.
 
 ## Implementation sequence
 

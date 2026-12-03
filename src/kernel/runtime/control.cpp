@@ -1,9 +1,10 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-/* Bounded control reduction over mandatory data/control paths, preserving branch boundaries. */
+/* Bounded wait analysis over order and sync paths, preserving branch boundaries. */
 
 #include "camel/runtime/control.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -12,18 +13,13 @@
 namespace camel::runtime {
 namespace {
 
-/// Removing one control edge can make the next one provable -- a target's own list is read again,
-/// and a walk stops at the nodes a boundary protects -- so one graph is swept until a sweep adds
-/// nothing. The count is a guard, not a budget: a graph settles in a couple of sweeps.
-constexpr size_t kMaxControlSweeps = 8;
-
 bool isBoundary(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft = transaction.graph();
     const auto *h = draft.header(id);
     return !h || h->kind == GCNodeKind::Brch;
 }
 
-bool controlPath(
+bool waitPath(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t predecessor,
     gc_node_ref_t user, size_t &maxWork) {
     const auto &draft = transaction.graph();
@@ -38,15 +34,17 @@ bool controlPath(
         if (!seen.insert(node).second || isBoundary(transaction, node)) {
             continue;
         }
-        for (auto input : draft.ctrlInputsOf(node)) {
-            if (!maxWork) {
-                return false;
+        for (auto group : {draft.syncInputsOf(node), draft.orderInputsOf(node)}) {
+            for (auto input : group) {
+                if (!maxWork) {
+                    return false;
+                }
+                --maxWork;
+                if (input == predecessor) {
+                    return true;
+                }
+                work.push_back(input);
             }
-            --maxWork;
-            if (input == predecessor) {
-                return true;
-            }
-            work.push_back(input);
         }
     }
     return false;
@@ -54,14 +52,13 @@ bool controlPath(
 
 } // namespace
 
-bool hasControlDependency(
+bool hasWaitPath(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t predecessor,
     gc_node_ref_t user, size_t maxWork) {
-    return controlPath(transaction, predecessor, user, maxWork);
+    return waitPath(transaction, predecessor, user, maxWork);
 }
 
-std::vector<gc_node_ref_t>
-controlFrontier(
+std::vector<gc_node_ref_t> waitFrontier(
     const camel::runtime::GraphTransaction &transaction, std::span<const gc_node_ref_t> inputs,
     size_t maxWork) {
     std::vector<gc_node_ref_t> roots;
@@ -78,7 +75,7 @@ controlFrontier(
                 continue;
             }
             --maxWork; // bound pair probes as well as the edges they inspect
-            if (controlPath(transaction, roots[i], roots[j], maxWork)) {
+            if (waitPath(transaction, roots[i], roots[j], maxWork)) {
                 removed[i] = true;
                 break;
             }
@@ -93,26 +90,40 @@ controlFrontier(
     return keep;
 }
 
-bool appendControlDependency(
+bool appendWait(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t predecessor, gc_node_ref_t user,
     size_t maxWork) {
-    auto &draft          = transaction.edit();
-    const auto existing = draft.ctrlInputsOf(user);
-    if (predecessor == user || std::ranges::find(existing, predecessor) != existing.end()) {
+    auto &draft = transaction.edit();
+    if (predecessor == user) {
+        return false;
+    }
+    const auto waits = [&](gc_node_ref_t node) {
+        return std::ranges::find(draft.syncInputsOf(user), node) !=
+                   draft.syncInputsOf(user).end() ||
+               std::ranges::find(draft.orderInputsOf(user), node) !=
+                   draft.orderInputsOf(user).end();
+    };
+    if (waits(predecessor)) {
         return false;
     }
     const auto *h = draft.header(user);
     // A direct value input already orders ordinary users after its producer. Calls are
     // excluded: the inliner intentionally adds explicit argument ordering just before it
     // removes the call and may discard an unused argument. That edge must reach the body.
-    // A GATE must still have at least one CTRL input while its wait is only a control edge
-    // (`docs/design/effects/edges.cn.md` 5.3): its wait is the sync predecessor, so a gate that has
-    // one needs no control input at all, and nothing here appends one for its sake. The owner of these
-    // rules is the finished graph, executed by the seal check at commit, not the draft's writers.
     const auto *source = draft.header(predecessor);
-    if (h && source && h->kind != GCNodeKind::Loop && h->kind != GCNodeKind::Func &&
-        h->kind != GCNodeKind::Call && !isBoundary(transaction, user) &&
-        (h->kind != GCNodeKind::Gate || !existing.empty() || !draft.syncInputsOf(user).empty())) {
+    // Nothing runs a port: a value that is a region's port is there before any node of the region
+    // reads it, so waiting for one orders nothing (`reduceControlDependencies` drops such edges for
+    // the same reason). The edge is not written either, because the node that waits may stand in
+    // another region than the one whose port it would name -- a gate bypassed inside a repetition's
+    // body hands its wait to its readers, and one of them can be outside the body.
+    if (h && source && source->kind == GCNodeKind::Port && h->kind != GCNodeKind::Gate) {
+        return false;
+    }
+    if (h && source && source->kind != GCNodeKind::Brch && h->kind != GCNodeKind::Loop &&
+        h->kind != GCNodeKind::Func && h->kind != GCNodeKind::Call &&
+        !isBoundary(transaction, user) &&
+        (h->kind != GCNodeKind::Gate ||
+         !draft.view().predecessors(user, camel::graph::EdgeKind::Sync).empty())) {
         for (auto inputs : {draft.normInputsOf(user), draft.withInputsOf(user)}) {
             for (auto input : inputs) {
                 if (!maxWork) {
@@ -125,185 +136,10 @@ bool appendControlDependency(
             }
         }
     }
-    if (hasControlDependency(transaction, predecessor, user, maxWork)) {
+    if (hasWaitPath(transaction, predecessor, user, maxWork)) {
         return false;
     }
-    draft.appendControlEdge(user, predecessor);
-    return true;
-}
-
-size_t reduceControlDependencies(camel::runtime::GraphTransaction &transaction, size_t maxWork) {
-    auto &draft = transaction.edit();
-    if (!maxWork) {
-        return 0;
-    }
-    const size_t slots = draft.nodeSlotCount();
-    std::vector<bool> protectedNode(slots, false);
-    size_t edges   = 0;
-    size_t removed = 0;
-    // Nothing runs a port or a constant: waiting for one orders nothing. (The front end orders
-    // the code of a branch arm after the values the arm reads, whatever they are.) A GATE
-    // keeps its control input, which it needs.
-    for (gc_node_ref_t id = 0; id < slots; ++id) {
-        const auto *h = draft.header(id);
-        if (!h || draft.ctrlInputsOf(id).empty()) {
-            continue;
-        }
-        std::vector<gc_node_ref_t> keep;
-        for (gc_node_ref_t pred : draft.ctrlInputsOf(id)) {
-            const auto *source = draft.header(pred);
-            if (source && (source->kind == GCNodeKind::Port || source->kind == GCNodeKind::Data)) {
-                continue;
-            }
-            keep.push_back(pred);
-        }
-        if (keep.empty() && h->kind == GCNodeKind::Gate && draft.syncInputsOf(id).empty()) {
-            continue;
-        }
-        if (keep.size() < draft.ctrlInputsOf(id).size()) {
-            removed += draft.ctrlInputsOf(id).size() - keep.size();
-            draft.setCtrlInputs(id, keep);
-        }
-    }
-    for (gc_node_ref_t id = 0; id < slots; ++id) {
-        const auto *h = draft.header(id);
-        if (!h) {
-            continue;
-        }
-        edges += draft.ctrlInputsOf(id).size() + draft.normInputsOf(id).size() +
-                 draft.withInputsOf(id).size();
-        protectedNode[id] =
-            protectedNode[id] || isBoundary(transaction, id) || h->kind == GCNodeKind::Loop;
-    }
-    maxWork = std::min(maxWork, 8 * (slots + edges));
-    // Epochs avoid clearing graph-sized scratch arrays for every target. Mandatory value inputs
-    // seed the walk directly; the other control inputs seed only their parents, so a control edge
-    // cannot prove itself. merge arm values are alternatives, never mandatory predecessors: a walk
-    // may reach a completed merge/LOOP as its endpoint but cannot walk through it. The owner of
-    // these rules is the finished graph, executed by the seal check at commit, not the draft's
-    // writers.
-    //
-    // The sweep runs twice, for two readings of the graph. The first is the value-path reduction
-    // the pass has always made. The second reads the sync edge as an ordering of its own: it is the
-    // edge a statement of a `sync` block waits through, and it carries "used" with that order, so
-    // the control edge the builder writes beside it says nothing more
-    // (docs/design/effects/edges.cn.md 1.5). The kinds that still read the control kind themselves
-    // keep theirs -- the GATE, whose wait it is, and the call, whose predecessors the inline splice
-    // hands to the body through it -- until those paths are on the sync edge too.
-    //
-    // Both readings prove a wait redundant through the orderings the graph already holds: the value
-    // inputs a target is computed from, and, in the second reading, a `sync` block's chain. An
-    // order edge proves nothing here: it orders without carrying "used", and a control edge is also
-    // how the runtime keeps its predecessor alive.
-    std::vector<size_t> candidate(slots, 0), seen(slots, 0), redundant(slots, 0);
-    size_t epoch = 0;
-    const auto reduce = [&](bool readSync) {
-        for (size_t sweep = 0; sweep < kMaxControlSweeps && maxWork; ++sweep) {
-            const size_t removedBefore = removed;
-            for (gc_node_ref_t target = 0; target < slots && maxWork; ++target) {
-                if (protectedNode[target] || draft.ctrlInputsOf(target).empty()) {
-                    continue;
-                }
-                const auto *targetHeader = draft.header(target);
-                if (readSync && targetHeader != nullptr &&
-                    (targetHeader->kind == GCNodeKind::Gate ||
-                     targetHeader->kind == GCNodeKind::Func ||
-                     targetHeader->kind == GCNodeKind::Call)) {
-                    continue;
-                }
-                // A wait is given up only where the node waits for more than one thing: the lone
-                // control edge of a statement records what it waits for, and the change that stops
-                // writing the control kind beside a sync edge takes that one, not this one.
-                if (readSync && draft.ctrlInputsOf(target).size() < 2) {
-                    continue;
-                }
-                const bool hasValues =
-                    !draft.normInputsOf(target).empty() || !draft.withInputsOf(target).empty();
-                const bool hasSync = readSync && !draft.syncInputsOf(target).empty();
-                if (!hasValues && !hasSync && draft.ctrlInputsOf(target).size() == 1) {
-                    continue;
-                }
-                const size_t thisEpoch = ++epoch;
-                std::vector<gc_node_ref_t> roots;
-                for (auto pred : draft.ctrlInputsOf(target)) {
-                    if (candidate[pred] != thisEpoch) {
-                        candidate[pred] = thisEpoch;
-                        roots.push_back(pred);
-                    }
-                }
-                size_t localWork = std::min<size_t>(256, maxWork);
-                std::vector<gc_node_ref_t> work;
-                const auto push = [&](auto inputs) {
-                    for (auto pred : inputs) {
-                        if (!localWork) {
-                            return;
-                        }
-                        --localWork;
-                        --maxWork;
-                        work.push_back(pred);
-                    }
-                };
-                const auto expand = [&](gc_node_ref_t node) {
-                    if (protectedNode[node]) {
-                        return;
-                    }
-                    push(draft.normInputsOf(node));
-                    push(draft.withInputsOf(node));
-                    push(draft.ctrlInputsOf(node));
-                    if (readSync) {
-                        push(draft.syncInputsOf(node));
-                    }
-                };
-                push(draft.normInputsOf(target));
-                push(draft.withInputsOf(target));
-                if (readSync) {
-                    push(draft.syncInputsOf(target));
-                }
-                for (auto root : roots) {
-                    expand(root);
-                }
-                while (!work.empty()) {
-                    const auto node = work.back();
-                    work.pop_back();
-                    if (seen[node] == thisEpoch) {
-                        continue;
-                    }
-                    seen[node]    = thisEpoch;
-                    const auto *h = draft.header(node);
-                    const bool completedBoundary =
-                        h && (h->kind == GCNodeKind::Brch || h->kind == GCNodeKind::Loop);
-                    if (candidate[node] == thisEpoch &&
-                        (!protectedNode[node] || completedBoundary)) {
-                        redundant[node] = thisEpoch;
-                    }
-                    expand(node);
-                }
-                std::vector<gc_node_ref_t> keep;
-                for (auto root : roots) {
-                    if (redundant[root] != thisEpoch) {
-                        keep.push_back(root);
-                    }
-                }
-                // No predecessor is put back when every wait of a target falls away. The builder
-                // owns that wait -- a
-                // GATE gets its sync predecessor where the block's chain ends
-                // (docs/design/effects/edges.cn.md 5.3, Builder::writeSyncLink), a place this reduction
-                // cannot see -- so no graph that can be built reaches that case; one that did would be
-                // refused at
-                // commit by the runtime's own "GATE node without a wait" rule (src/kernel/runtime/graph.cpp).
-                if (keep.size() < draft.ctrlInputsOf(target).size()) {
-                    removed += draft.ctrlInputsOf(target).size() - keep.size();
-                    draft.setCtrlInputs(target, keep);
-                }
-            }
-            if (removed == removedBefore) {
-                break;
-            }
-        }
-    };
-    reduce(false);
-    reduce(true);
-    return removed;
+    return draft.appendWait(user, predecessor);
 }
 
 namespace {
@@ -397,7 +233,6 @@ size_t reduceOrderingEdges(
                     if (readsEveryKind) {
                         walk(draft.normUsersOf(from));
                         walk(draft.withUsersOf(from));
-                        walk(draft.ctrlUsersOf(from));
                     }
                     if (proven || !maxWork) {
                         break;

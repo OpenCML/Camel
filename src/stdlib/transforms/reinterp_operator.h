@@ -16,8 +16,8 @@
  * lifted signature, and how a primitive is replaced by its rule. The transform therefore keeps a
  * table of *hosts* -- one per rule set -- and asks it twice, with the same key: the type resolver
  * asks which signature `reinterp<H>(f)` has, and the kernel asks to build the graph. The key is the
- * declaring module of `H`'s type, read off the type in both places, so a call cannot be typed by one
- * rule set and built by another, and there is no list of names in either place: a rule set that
+ * declaring module of `H`'s type, read off the type in both places, so a call cannot be typed by
+ * one rule set and built by another, and there is no list of names in either place: a rule set that
  * registers a host is a rule set `reinterp` accepts.
  */
 
@@ -43,7 +43,8 @@ struct ReinterpHost {
     std::string typeFunction;
     /// The lifted function type `reinterp<H>(f)` has for the function type `function` (the result
     /// of the call), or nullopt when the rule set has no lift for that function.
-    std::optional<camel::core::type::FunctionType *> (*lifted)(camel::core::type::FunctionType *function);
+    std::optional<camel::core::type::FunctionType *> (*lifted)(
+        camel::core::type::FunctionType *function);
     /// Why `lifted` answered nothing, for the diagnostic of an unresolvable call.
     std::optional<std::string> (*explain)(camel::core::type::FunctionType *function);
     /// The kernel: builds the lifted function of the function value in `norm`.

@@ -100,7 +100,7 @@ case = "../../../cases/opt/generic/control_data_paths.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
 ({ input, assert }) => {
- const g = JSON.parse(input.normalized.stdout).graphs.find(g => g.name === 'main')
+ const g = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
  const nodes = new Map(g.nodes.map(n => [n.id, n]))
  const controls = g.edges.filter(e => e.kind === 'control')
  const unpaired = controls.filter(e => !g.edges.some(x => x.kind === 'sync' && x.source === e.source && x.target === e.target))

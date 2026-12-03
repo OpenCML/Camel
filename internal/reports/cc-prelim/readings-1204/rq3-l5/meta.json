@@ -1,0 +1,60 @@
+{
+  "claim_rq3_l5": "\"N1 checks the measured optimization and execution chain, while the full \\lang{} library chain has outcome \\mock{?}.\"",
+  "spec": "internal/reports/cc-prelim/READINGS-SPEC.md: RQ3-L5 N4, full Lang library chain with in-program ONNX",
+  "program": "benchmarks/cc/paper-data/training-chain-n4.cml",
+  "command": "/home/zjwei/camel-work/wt-witness/out/latest/bin/camel benchmarks/cc/paper-data/training-chain-n4.cml std::fvm",
+  "exit_code": 0,
+  "stdout_lines": [
+    "N4 step=cse impl=Lang-opt::cse nodes_before=6 nodes_after=6",
+    "N4 step=vjp impl=vjp-library nodes=16 loss=1.150550022088423 gw1_sum=-0.4235209 gb1_sum=-0.02297081 gw2_sum=-7.363269e-08 gb2_sum=6.519258e-08",
+    "N4 grad w1_0_0=-0.0014889218 w1_3_7=0.030441388 b1_5=0.0055625425 w2_1_2=0.01477233 b2_0=-0.13168265",
+    "N4 step=onnx impl=onnx-model ran",
+    "N4 step=run impl=in-program-onnx-run rows=256 maxabs=0.0 maxout=5.2761245"
+  ],
+  "stderr_last200": [],
+  "implementation": {
+    "opt::cse": "Lang, src/stdlib/opt.cml",
+    "with_grad": "Lang library vjp (src/stdlib/vjp.cml), not the autodiff engine",
+    "onnx::model / onnx::run": "native lib/onnx (src/stdlib/onnx/module.cpp), not Python ORT",
+    "forward reference": "std::fvm"
+  },
+  "references": {
+    "numpy_finite_differences": {
+      "loss": 1.1505500203927732,
+      "fd": {
+        "w1_0_0": -0.0013783981090087494,
+        "w1_3_7": 0.03044140456968103,
+        "b1_5": 0.005564677781910721,
+        "w2_1_2": 0.014773813310986483,
+        "b2_0": -0.13168227799106313
+      }
+    },
+    "jax": {
+      "value": 1.1505500078201294,
+      "grad": {
+        "w1_0_0": -0.0014889216981828213,
+        "w1_3_7": 0.030441395938396454,
+        "b1_5": 0.005562541540712118,
+        "w2_1_2": 0.014772335067391396,
+        "b2_0": -0.13168269395828247
+      },
+      "sum": {
+        "w1": -0.42352086305618286,
+        "b1": -0.0229707770049572,
+        "w2": 4.0512531995773315e-08,
+        "b2": 9.313225746154785e-09
+      }
+    },
+    "jax_reason": null
+  },
+  "tree": "750989087b509fa93a3eb099575ab0993562e430",
+  "dirty": false,
+  "binary": "/home/zjwei/camel-work/wt-witness/out/latest/bin/camel",
+  "machine": {
+    "hostname": "tangshan88",
+    "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+    "cpu_count": 32
+  },
+  "verdict": "N4 step=cse impl=Lang-opt::cse nodes_before=6 nodes_after=6 N4 step=vjp impl=vjp-library nodes=16 loss=1.150550022088423 gw1_sum=-0.4235209 gb1_sum=-0.02297081 gw2_sum=-7.363269e-08 gb2_sum=6.519258e-08 N4 grad w1_0_0=-0.0014889218 w1_3_7=0.030441388 b1_5=0.0055625425 w2_1_2=0.01477233 b2_0=-0.13168265 N4 step=onnx impl=onnx-model ran N4 step=run impl=in-program-onnx-run rows=256 maxabs=0.0 maxout",
+  "reading_kind": "counts and errors (no timing is read from this run)"
+}

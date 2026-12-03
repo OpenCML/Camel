@@ -4,6 +4,11 @@
 // Finalize CUDA work exactly once, retaining executable, inputs and faults until completion.
 
 #include "tiles/internal/cuda_submission.h"
+#include "camel/core/error/runtime.h"
+#include "tiles/internal/access.h"
+#include "tiles/internal/kernel_fault.h"
+#include "tiles/internal/mixed_gemm.h"
+#include "tiles/program.h"
 
 #include <memory>
 #include <mutex>
@@ -11,6 +16,66 @@
 #include <climits>
 #include <stdexcept>
 #include <utility>
+
+namespace camel::tiles::kernel {
+void checkFault(const Program &program, const FaultRecord &fault) {
+    if (fault.source == UINT32_MAX)
+        return;
+    const auto &node = program.nodes.at(fault.source);
+    const core::error::ExecutionSiteHint site{.cachedOrigin = node.origin, .keepRaiseSite = true};
+    if (node.op == "mean_axis")
+        throw core::error::RuntimeFault(
+            core::error::RuntimeDiag::InvalidArgument,
+            {"mean", "a reduction over no elements"},
+            "",
+            nullptr,
+            site);
+    if (checksClassLabels(node.op)) {
+        const auto &logits  = program.nodes.at(node.inputs.at(0)).shape;
+        const auto &labels  = program.nodes.at(node.inputs.at(1)).shape;
+        const bool gradient = node.op == "ce_labels_grad";
+        const std::string operation =
+            gradient ? "softmax_cross_entropy_grad" : "softmax_cross_entropy";
+        if (labels.at(0) != logits.at(0))
+            throw core::error::RuntimeFault(
+                core::error::RuntimeDiag::TensorDimensionMismatch,
+                {operation, "requires one label per logits row"},
+                "",
+                nullptr,
+                site);
+        if (logits.at(0) == 0) {
+            const std::string kernel =
+                gradient ? "softmax_cross_entropy_labels_grad" : "softmax_cross_entropy_labels";
+            throw core::error::RuntimeFault(
+                core::error::RuntimeDiag::RuntimeError,
+                {kernel + ": " + operation + " requires non-empty batch and class dimensions"},
+                "",
+                nullptr,
+                site);
+        }
+        throw core::error::RuntimeFault(
+            core::error::RuntimeDiag::IndexOutOfRange,
+            {std::to_string(fault.index),
+             "the class dimension of " + operation,
+             std::to_string(logits.at(1))},
+            "",
+            nullptr,
+            site);
+    }
+    if (node.op == "take") {
+        const auto extent = program.nodes.at(node.inputs.at(0)).shape.at(0);
+        throw core::error::RuntimeFault(
+            core::error::RuntimeDiag::IndexOutOfRange,
+            {std::to_string(fault.index),
+             "the first dimension of the input tensor",
+             std::to_string(extent)},
+            "",
+            nullptr,
+            site);
+    }
+    throw std::runtime_error("division by zero at Tiles node " + std::to_string(fault.source));
+}
+} // namespace camel::tiles::kernel
 
 namespace camel::tiles::cuda_detail {
 Submission::Submission(
@@ -43,7 +108,9 @@ void Submission::release() const noexcept {
     // Resources drains even after a failed record/query. Module and input/output
     // owners remain live until that drain has completed or the driver has failed.
     resources_.reset();
+    gemm_.reset();
     owners_.clear();
+    afterSuccess_ = nullptr;
     dependencies_.clear();
     program_.reset();
     module_.reset();
@@ -61,6 +128,18 @@ void Submission::keepAlive(std::shared_ptr<void> owner) {
         throw std::logic_error("cannot retain an owner after CUDA submission finish");
     if (owner)
         owners_.push_back(std::move(owner));
+}
+void Submission::keepGemm(std::shared_ptr<MixedGemm> gemm) {
+    std::lock_guard lock(mutex_);
+    if (state_ != State::Open || gemm_)
+        throw std::logic_error("cannot attach a second GEMM lease or change a finished submission");
+    gemm_ = std::move(gemm);
+}
+void Submission::afterSuccess(std::function<void()> action) {
+    std::lock_guard lock(mutex_);
+    if (state_ != State::Open || afterSuccess_)
+        throw std::logic_error("cannot attach a second action or change a finished submission");
+    afterSuccess_ = std::move(action);
 }
 void Submission::depend(std::shared_ptr<DeviceCompletion> dependency) {
     {
@@ -108,12 +187,13 @@ void Submission::finish(CUdeviceptr fault) {
         throw std::logic_error("CUDA submission finish called twice");
     try {
         if (fault) {
-            faultHost_ = static_cast<unsigned *>(resources_->allocateHost(sizeof(unsigned)));
+            faultHost_ = static_cast<kernel::FaultRecord *>(
+                resources_->allocateHost(sizeof(*faultHost_), "kernel fault download staging"));
             Current current(backend_->api, backend_->context);
             backend_->api.check(
                 backend_->api
-                    .cuMemcpyDtoHAsync(faultHost_, fault, sizeof(unsigned), resources_->stream),
-                "read scalar fault asynchronously");
+                    .cuMemcpyDtoHAsync(faultHost_, fault, sizeof(*faultHost_), resources_->stream),
+                "read kernel fault asynchronously");
         }
         // Record even when there are no launches or no output elements: stream
         // dependencies and the fault copy are part of completion in every case.
@@ -159,18 +239,28 @@ bool Submission::settle(bool blocking) const {
         else
             complete = event_->ready();
         if (complete) {
+            resources_->markDrained();
+            if (gemm_) {
+                gemm_->markCompleted();
+                gemm_.reset();
+            }
             for (const auto &dependency : dependencies_) {
+                // A same-device dependency is already ordered before this
+                // event. Finalize it without another host synchronization.
+                if (dependency->ready())
+                    continue;
                 if (blocking)
                     dependency->wait();
-                else if (!dependency->ready()) {
+                else {
                     complete = false;
                     break;
                 }
             }
         }
-        if (complete && faultHost_ && *faultHost_ != UINT_MAX)
-            throw std::runtime_error(
-                "division by zero at Tiles node " + std::to_string(*faultHost_));
+        if (complete && faultHost_)
+            kernel::checkFault(*program_, *faultHost_);
+        if (complete && afterSuccess_)
+            afterSuccess_();
     } catch (...) {
         failure = std::current_exception();
     }

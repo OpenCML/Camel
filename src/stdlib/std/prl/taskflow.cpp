@@ -14,6 +14,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/execute/atomic_locks.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -22,6 +23,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
@@ -573,6 +575,21 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
 // Graph plans
 // ---------------------------------------------------------------------------------------------
 
+namespace {
+
+/// Whether the graph has an `atomic` block: its region is where the locks are taken.
+bool graphHasAtomicRegion(const GCGraph *graph) {
+    for (uint32_t region = 1; region < graph->regionCount(); ++region) {
+        const camel::runtime::GCRegion *record = graph->region(region);
+        if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
     if (graph == nullptr) {
         return true; // unknown callee
@@ -597,6 +614,11 @@ bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
         // What a node is and which operator it names are the face's answers; the walk keeps the
         // representation because a callee is a `GraphId` in the program's table, which the face
         // does not answer (`CalleeRef` names the value).
+        // A graph with an atomic block is never run as bytecode: the block takes locks.
+        if (graphHasAtomicRegion(current)) {
+            heavy = true;
+            break;
+        }
         const camel::graph::GraphView &view = current->view();
         for (const camel::graph::NodeRef ref : view.nodes()) {
             switch (view.kindOf(ref)) {
@@ -898,6 +920,9 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
                     continue;
                 }
                 const auto &o = loops[other];
+                if (o.guard) {
+                    continue; // the test before a condition, not a repetition
+                }
                 // A repetition that starts inside this one would be entered from several blocks at
                 // once; one this repetition stands inside of would enter it again every round.
                 if (o.begin >= loop.begin && o.begin <= loop.position) {
@@ -1082,6 +1107,11 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     if (!plan.shared->loops.empty()) {
         throw PlanMismatch{"it has a loop"};
     }
+    // An atomic block takes its locks around the nodes of its region, which one activation runs on
+    // one thread: the node-by-node evaluator does that (runLinearBody), the scopes do not.
+    if (graphHasAtomicRegion(graph)) {
+        throw PlanMismatch{"it has an atomic block"};
+    }
     std::vector<uint32_t> pos(blocks, kNo);
     for (size_t i = 0; i < topo.size(); ++i) {
         if (topo[i] >= blocks) {
@@ -1229,7 +1259,6 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             for (auto outputs :
                  {graph->normOutputsOf(ref),
                   graph->withOutputsOf(ref),
-                  graph->ctrlOutputsOf(ref),
                   graph->uses().sync(ref)}) {
                 for (gc_node_ref_t out : outputs) {
                     if (out >= blocks || seen[out] != 0) {
@@ -1316,10 +1345,14 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     const auto pairKey = [](gc_node_ref_t from, gc_node_ref_t to) {
         return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
     };
-    // A divide hands each half a piece of a value. A recursion whose two calls pass scalars --
-    // `fib` is the canonical one -- divides nothing: the work per call does not shrink with the
-    // argument, and a task per call costs more than the call (docs/design-principles.cn.md 231), so
-    // the old judgement stands for it.
+    // A divide hands each half a piece of a value: a `map` or a `reduce` splits its collection, and
+    // each half receives a piece of it -- that is what this judgement reads. A recursion whose two
+    // calls pass scalars -- `fib` is the canonical one -- offers no such piece and no static size:
+    // how much work an activation holds is a function of its argument, which only the run knows. Its
+    // granularity is therefore not decided here; it is decided while the run happens, by an idle
+    // worker and the split's depth ceiling (handoff.cpp, `takeCallForFork`), and below that ceiling
+    // the recursion runs in order. One task per call is never made, which is what
+    // docs/design-principles.cn.md 231 asks for.
     const auto takesAPiece = [&](gc_node_ref_t callRef) {
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(*graph, callRef)) {
@@ -1456,6 +1489,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
 
     // Granularity (see graphIsHeavy in the header): which items are worth a task. Arm scopes
     // have larger indices than the scope of their branch, so they are decided first.
+    //
+    // The split budget is the number of divide-and-conquer calls this plan may split off as tasks:
+    // two per worker, the same multiple the hand-off already spends on calls in flight
+    // (handoff.cpp, `call.openCalls > 2 * workers`). It bounds *tasks in flight*, not the depth of
+    // a recursion: the plan is built once per graph, so the count is static and spent in scope
+    // order, and a plan that runs out of it falls back to the judgement that was there before
+    // (kind, selfCallSplit, graphIsHeavy) with nothing added -- a leaf is never split to fill the
+    // budget up.
+    size_t splitBudget = 2 * std::max<size_t>(1, executor_.num_workers());
     std::vector<std::vector<uint8_t>> worthTask(plan.scopes.size());
     std::vector<uint8_t> scopeHasWorthyItem(plan.scopes.size(), 0);
     for (size_t s = plan.scopes.size(); s-- > 0;) {
@@ -1473,6 +1515,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 worth = requireNode(graph, item.node)->kind != GCNodeKind::Func ||
                         selfCallSplit[s][i] != 0 ||
                         graphIsHeavy(programs_.of(graph).calleeOf(*graph, item.node));
+                // A divide-and-conquer recursion is light by construction (graphIsHeavy: "a cycle
+                // of light graphs stays light"), so the judgement above never splits it, and both
+                // halves of every divide run on one thread. A call that received a piece of a
+                // value does divide the work (takesAPiece, above), and spending the budget on the
+                // first of those is what gives the halves of the first few levels to two workers.
+                if (!worth && splitBudget > 0 && takesAPiece(item.node)) {
+                    worth = true;
+                    --splitBudget;
+                }
                 break;
             case ItemKind::Branch:
                 for (int32_t armScope : plan.branches[item.branch].armScopes) {
@@ -1775,6 +1826,11 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                          "profile build (`npm run profile`), and this build is not one.\n";
         }
     }
+    // Every profile run of the pass, whatever it asked to be printed: the wait share is a reading
+    // of the run, not one of the diagnostic counters `gc_stats` turns on.
+    if constexpr (camel::profile::kProfile) {
+        reportJoinWait();
+    }
     return nullptr;
 }
 
@@ -1814,7 +1870,35 @@ void TaskflowExecSchedPass::reportThreads() {
         total.frameGive,
         total.frameListEmpty,
         total.frameListOver);
-    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
+    std::cerr << std::format(
+        "[taskflow] waits: gc_gate={} inline_runs={}\n",
+        total.gcGateWaits,
+        total.forkInlineRuns);
+}
+
+void TaskflowExecSchedPass::reportJoinWait() {
+    if constexpr (!camel::profile::kProfile) {
+        return;
+    }
+    // The wait for a handed-off activation, in the units and the shape the workstation's runner
+    // reads it in: nanoseconds over the threads (the numerator of the wait share), the worker count
+    // and the run's wall clock (its denominator), then the reporting thread's own share. The two
+    // lines are one reading, printed once per run; `joinWaitNs` is counted per thread at the wait
+    // itself, so the sum is thread time and the denominator is thread time too.
+    const camel::profile::counters::ThreadCounts total =
+        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
+    const std::uint64_t wallNs =
+        static_cast<std::uint64_t>(std::max<int64_t>(0, steadyNowNs() - threadReportStartNs_));
+    const std::uint64_t workers = static_cast<std::uint64_t>(executor_.num_workers());
+    std::cerr << std::format(
+        "[prl-join] join_wait_ns={} workers={} wall_ns={}\n",
+        total.joinWaitNs,
+        workers,
+        wallNs);
+    std::cerr << std::format(
+        "[prl-join-main] join_wait_ns={} wall_ns={}\n",
+        camel::profile::counters::thread().joinWaitNs,
+        wallNs);
 }
 
 slot_t TaskflowExecSchedPass::evalGraphTF(GCGraph *graph, Frame *frame) {
@@ -2124,6 +2208,7 @@ size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
     }
     ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
     camel::execute::requireFirstDimension(iterated, loop.origin);
+    iterated->requireHostElements("each");
     return iterated->size();
 }
 
@@ -2205,11 +2290,47 @@ void TaskflowExecSchedPass::runLinearBody(
     // Same as NodeVM: the (tail, merge) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<size_t, size_t>> enclosingArms;
 
+    // The atomic blocks of the graph: the locks of a block are taken when the first node of its
+    // region runs and given back after the last one, and by unwinding when the activation faults.
+    // A block whose last node is skipped (an arm not taken) keeps them until another block starts
+    // or the activation ends.
+    std::unordered_map<uint32_t, size_t> atomicLast;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (const uint32_t block =
+                camel::runtime::atomicRegionAround(*graph, graph->nodeRegion(nodes[i]));
+            block != 0) {
+            atomicLast[block] = i;
+        }
+    }
+    std::optional<camel::execute::AtomicGuard> held;
+    uint32_t heldRegion   = 0;
+    const auto identityOf = [&](gc_node_ref_t ref) -> const void * {
+        auto *handle = camel::core::rtdata::fromSlot<camel::core::rtdata::ForeignResourceObject *>(
+            frame->get<slot_t>(dataIndexOf(graph, ref)));
+        return handle == nullptr || handle->disposed() ? nullptr : handle->resource();
+    };
+
     const auto &shared   = *plan.shared;
     uint32_t resumedLoop = camel::execute::kNoLoop;
     for (size_t i = 0; i < nodes.size(); ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
         const auto *node            = requireNode(graph, nodeRef);
+        if (!atomicLast.empty()) {
+            const uint32_t block =
+                camel::runtime::atomicRegionAround(*graph, graph->nodeRegion(nodeRef));
+            if (block != 0 && block != heldRegion) {
+                held.reset();
+                held.emplace(
+                    camel::execute::atomicLockTargets(
+                        camel::runtime::atomicLocksOf(*graph, block),
+                        identityOf));
+                heldRegion = block;
+            }
+            if (held.has_value() && atomicLast[heldRegion] < i) {
+                held.reset();
+                heldRegion = 0;
+            }
+        }
 
         if (tillPos != kNoPosition) {
             if (tillPos == i) {
@@ -2718,7 +2839,15 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
         if (anchorWanted) {
             boxes.begin();
         }
-        const slot_t result = function(withView, normView, *context_);
+        // A fault the operator raises is described here, at this node, as every other path that
+        // runs an operator describes it (executePreparedOperator): a round of a repetition run in
+        // blocks reaches this function and no other.
+        slot_t result = NullSlot;
+        try {
+            result = function(withView, normView, *context_);
+        } catch (const RuntimeFault &fault) {
+            raiseFault(fault, graph, nodeRef);
+        }
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
         }
@@ -3009,7 +3138,27 @@ void TaskflowExecSchedPass::runOnExecutor(tf::Taskflow &flow) {
     } else {
         // get(), not wait(): a failure inside a task (a runtime fault in a `map` element) is
         // rethrown here instead of being dropped.
-        executor_.run(flow).get();
+        //
+        // This thread waits for the whole flow, and the part of its life that was neither this
+        // flow's work nor its own is the wait: in a profile build it is counted beside the handoff
+        // wait (`counters.h` joinWaitNs). A taskflow program has no `handoff` wait, so without this
+        // the reading was always zero there and could not say what the wait cost. The blocking
+        // form of this wait (announcing it with `mm::BlockingWaitScope` so a collector can proceed
+        // instead of giving up on this thread) is a separate change, not made here.
+        if constexpr (camel::profile::kProfile) {
+            const int64_t waitBegin = steadyNowNs();
+            try {
+                executor_.run(flow).get();
+            } catch (...) {
+                camel::profile::counters::thread().joinWaitNs +=
+                    static_cast<std::uint64_t>(steadyNowNs() - waitBegin);
+                throw;
+            }
+            camel::profile::counters::thread().joinWaitNs +=
+                static_cast<std::uint64_t>(steadyNowNs() - waitBegin);
+        } else {
+            executor_.run(flow).get();
+        }
     }
 }
 
@@ -3034,9 +3183,13 @@ TaskflowExecSchedPass::runMarkedOperator(GCGraph *graph, gc_node_ref_t nodeRef, 
     // elementCalls); the property that lets the calls run at once is `independent`, the
     // operator's name does not matter.
     using camel::core::sem::ElementShape;
-    const auto *calls =
-        OperatorTable::instance().elementCalls(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper);
+    const auto oper   = graph->nodeBodyAs<GCOperBody>(nodeRef)->oper;
+    const auto *calls = OperatorTable::instance().elementCalls(oper);
     GUARD(calls != nullptr, "A marked operator declares how it calls its function.");
+    if (calls->shape != ElementShape::Isolate) {
+        const auto slot = dataIndexOf(graph, graph->normInputsOf(nodeRef).front());
+        arrayAt(frame, slot)->requireHostElements(oper);
+    }
     switch (calls->shape) {
     case ElementShape::Isolate:
         return executeIsolateNode(graph, nodeRef, frame);
@@ -3070,8 +3223,11 @@ slot_t TaskflowExecSchedPass::executeLinearMarkedOperator(
     // own value is a collection, so its own holds are filtered out by the slot's type -- the same
     // answer the other back ends give.
     return camel::execute::callOperator({graph->execPlan(), *frame, nodeRef}, [&] {
-        if (const auto value = runMarkedOperator(graph, nodeRef, frame)) {
-            return *value;
+        try {
+            if (const auto value = runMarkedOperator(graph, nodeRef, frame))
+                return *value;
+        } catch (const RuntimeFault &fault) {
+            raiseFault(fault, graph, nodeRef);
         }
         const auto *node = requireNode(graph, nodeRef);
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);

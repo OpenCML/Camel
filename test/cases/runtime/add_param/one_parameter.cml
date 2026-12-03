@@ -12,7 +12,8 @@
 // This is the operator's half of the reading; `test::add_param` (plan `runtime.add_param`) reads the
 // other half, where the same port node is published once a signature declares it.
 
-import { Graph, Node, NodeKind, graph_of, nodes, kind, type_of, type_name, open, add_param, commit } from graph
+import { Graph, Node, NodeKind, nodes, kind, type_of, type_name, add_param } from graph
+import { ref, get, set } from state
 
 func subject(x: int) => int {
     return x + 1
@@ -34,13 +35,13 @@ func typeText(n: Node) => string {
 }
 
 func main() spelling sync {
-    let g = graph_of(subject)
-    let before = len(portsOf(g))
-    let d = open(subject)
-    let made = add_param(portsOf(d)[0])
-    let madeText = typeText(made)
-    let edited = commit::<(x: int) => int, (x: int) => int>(d) !! subject
-    let h = graph_of(edited)
-    let after = len(portsOf(h))
-    println(`[add_param] ports=${before}->${after} made=${madeText}`)
+    let before = view g = subject { len(portsOf(g)) }
+    let madeText = ref('')
+    let made = edit d = subject {
+        let port = add_param(portsOf(d)[0])
+        set(madeText, typeText(port))
+    }
+    let edited = made !! subject
+    let after = view h = edited { len(portsOf(h)) }
+    println(`[add_param] ports=${before}->${after} made=${get(madeText)}`)
 }

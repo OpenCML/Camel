@@ -270,7 +270,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
         draft.setNormInputs(ca, ax);
         draft.setNormInputs(cb, ax);
         const std::array<rt::gc_node_ref_t, 1> after{ca};
-        draft.setCtrlInputs(cb, after);
+        draft.setOrderInputs(cb, after);
         finish(*transaction, cb);
         encode(*transaction, "typed-same");
     }
@@ -287,7 +287,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
         const rt::gc_node_ref_t global =
             draft.addOperNode(Type::Int64(), nullptr, "semtest:unnamed");
         const std::array<rt::gc_node_ref_t, 1> after{cell};
-        draft.setCtrlInputs(global, after);
+        draft.setOrderInputs(global, after);
         finish(*transaction, global);
         encode(*transaction, "unnamed-global");
     }
@@ -343,7 +343,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
         }
         if (withCtrl) {
             const std::array<rt::gc_node_ref_t, 1> after{first};
-            draft.setCtrlInputs(second, after);
+            draft.setOrderInputs(second, after);
         }
         finish(*transaction, second);
         encode(*transaction, caller == kOpenTwice       ? "open-twice"

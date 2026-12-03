@@ -24,7 +24,7 @@ case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  const unread=gates.filter(n=>n.id!==g.exit&&g.edges.every(e=>e.source!==n.id||e.kind!=='normal'));
  assert(unread.length>0,'no unread gate is left, so the setup no longer exercises the rewrite');
@@ -39,7 +39,7 @@ case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
    // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
@@ -58,7 +58,7 @@ case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","std::cxx::dce","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
    // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
@@ -77,7 +77,7 @@ case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
    // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
@@ -96,7 +96,7 @@ case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::cxx::dce","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
    // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that

@@ -8,7 +8,8 @@
 // round before made.
 //
 // The second argument is a `var` that does not escape, so it becomes SSA: the graph has no
-// read node and every copy works on the value the write made (`k` is 5 here). spin is called with
+// read node and every copy works on the value the write made (`k` is 5 here, but not a constant
+// the compiler knows: the copies are keyed on `n` alone). spin is called with
 // a constant, and a copy whose chain reached no recursion would be inlined into its caller, so
 // the table would drop it again (see tick below): spin is what keeps these copies reachable from
 // the root in later rounds.
@@ -18,6 +19,8 @@
 //
 // The constants are all different on purpose: cse merges equal constants, and rewriting walk
 // itself would change its revision and invalidate every entry made for it.
+import { rand } from random
+
 func spin(n: int) => int {
     return if n <= 0 then 1 else spin(n - 1)
 }
@@ -39,7 +42,9 @@ func tick(k: int) => int {
 }
 
 func main() sync {
-    var k = 5
+    // Five, written so that the compiler cannot know it: with the second argument a constant too, the
+    // whole chain folds to numbers and no copy of walk is left in the program to be reused.
+    var k = if rand() > 2.0 then 0 else 5
     let p = walk(6, k)
     let q = walk(4, k)
     // A value the first chain already bound: walk(5, 4) is one of its links, so this request gets

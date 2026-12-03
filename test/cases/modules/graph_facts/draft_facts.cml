@@ -8,7 +8,7 @@
 // The comparison is made by the plan's verify script, which pairs each `published <query>` line
 // with the `draft <query>` line under it and refuses a pair that differs.
 
-import { Node, RegionKind, graph_of, nodes, open, abort, permissions, tags, region_of, region_kind, shape_text } from graph
+import { Node, RegionKind, nodes, permissions, tags, region_of, region_kind, shape_text } from graph
 import { reshape } from tensor
 
 func subject(xs: f32[]) => f32[...] {
@@ -17,29 +17,30 @@ func subject(xs: f32[]) => f32[...] {
 }
 
 func main() spelling sync {
-    let published = graph_of(subject)
-    let draft = open(subject)
-    let p = nodes(published)
-    let d = nodes(draft)
-    println('published nodes')
-    println(p)
-    println('draft nodes')
-    println(d)
-    println('published permissions')
-    println(p->map<func (n: Node) => int { permissions(n) }>)
-    println('draft permissions')
-    println(d->map<func (n: Node) => int { permissions(n) }>)
-    println('published tags')
-    println(p->map<func (n: Node) => string { tags(n) }>)
-    println('draft tags')
-    println(d->map<func (n: Node) => string { tags(n) }>)
-    println('published region')
-    println(p->map<func (n: Node) => RegionKind { region_kind(region_of(n)) }>)
-    println('draft region')
-    println(d->map<func (n: Node) => RegionKind { region_kind(region_of(n)) }>)
-    println('published shape')
-    println(p->map<func (n: Node) => string { shape_text(n) ?? '-' }>)
-    println('draft shape')
-    println(d->map<func (n: Node) => string { shape_text(n) ?? '-' }>)
-    abort(draft)
+    view published = subject {
+        let _ = edit draft = subject {
+            let p = nodes(published)
+            let d = nodes(draft)
+            println('published nodes')
+            println(p)
+            println('draft nodes')
+            println(d)
+            println('published permissions')
+            println(p->map<func (n: Node) => int { permissions(n) }>)
+            println('draft permissions')
+            println(d->map<func (n: Node) => int { permissions(n) }>)
+            println('published tags')
+            println(p->map<func (n: Node) => string { tags(n) }>)
+            println('draft tags')
+            println(d->map<func (n: Node) => string { tags(n) }>)
+            println('published region')
+            println(p->map<func (n: Node) => RegionKind { region_kind(region_of(n)) }>)
+            println('draft region')
+            println(d->map<func (n: Node) => RegionKind { region_kind(region_of(n)) }>)
+            println('published shape')
+            println(p->map<func (n: Node) => string { shape_text(n) ?? '-' }>)
+            println('draft shape')
+            println(d->map<func (n: Node) => string { shape_text(n) ?? '-' }>)
+        }
+    }
 }

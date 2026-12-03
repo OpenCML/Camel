@@ -151,6 +151,16 @@ inline constexpr std::string_view StructLenArr         = ":struct/len_arr";
 inline constexpr std::string_view TangentScatterAddArr = ":tangent/scatter_add_arr";
 inline constexpr std::string_view TangentInitArr       = ":tangent/init_arr";
 inline constexpr std::string_view TangentLastArr       = ":tangent/last_arr";
+    /// The operators the JIT reads out of a bytecode's operand and compares by id: the element
+    /// read and write a round of a loop runs most, the in-place form of the write, and the
+    /// integer-to-float widening. A backend has no declaration in scope to resolve, and the
+    /// operand may name another form of the operator, so it asks the table for the id of the one
+    /// it means; the names live here with the table, and no reader spells one (architecture,
+    /// section 7).
+    inline constexpr std::string_view IndexArr          = ":op/idx_arr";
+    inline constexpr std::string_view SetIndex           = ":op/set_index";
+    inline constexpr std::string_view SetIndexInPlace    = ":op/set_index_in_place";
+    inline constexpr std::string_view IntToFloat         = ":op/ltod";
 } // namespace uri
 
 /**
@@ -281,6 +291,17 @@ struct OperatorTraits {
     /// constants is evaluated ahead of time by `std::macro`, and the result is materialised as a
     /// constant. `grad` and `with_grad` declare it; an ordinary operator does not.
     bool macro = false;
+    /// The macro operator expands from the graph of its function operand **as compiled**: a rewrite
+    /// pass holds back everything that would change that graph before the operator is expanded
+    /// (`std::cxx::inline` inlines nothing into the graphs such an operator can reach, and nothing
+    /// anywhere while its operand is not yet a constant). A macro operator that reads the code of
+    /// its operand as it stands leaves this false: its operand may be a value the program computes,
+    /// which only becomes known when the calls that make it are inlined, so holding the rewrites
+    /// back would keep it from ever being expanded (the transforms `jvp`, `split`, `transpose`,
+    /// `vmap`, `first_with_as_param`). It is set on the C++ autodiff engine's operators only,
+    /// because that engine's pullback builder needs the un-inlined operand; it goes when that
+    /// engine stops needing it.
+    bool operandAsCompiled = false;
     /// Its calls may be evaluated ahead of time and their results kept as values (the foldable
     /// fact of the record). False for an operator that must run where the program writes it,
     /// though running it has no effect: a rule's value holds the functions of its sides, and a
@@ -525,6 +546,12 @@ class OperatorTable {
     bool isMacro(OperId id) const {
         const sem::OperatorSemantics *facts = record(id);
         return facts != nullptr && facts->macro;
+    }
+    /// True when the operator is a macro operator that wants its function operand's graph as
+    /// compiled (`OperatorTraits::operandAsCompiled`). Lock-free.
+    bool keepsOperandAsCompiled(OperId id) const {
+        const sem::OperatorSemantics *facts = record(id);
+        return facts != nullptr && facts->macro && facts->operandAsCompiled;
     }
     bool isMacro(std::string_view uri) const {
         const std::optional<OperatorTraits> traits = find(uri);

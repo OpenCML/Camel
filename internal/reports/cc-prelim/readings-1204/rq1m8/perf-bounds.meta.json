@@ -1,0 +1,85 @@
+{
+  "what": "RQ1-M8 parallel upper bound: per-program nodes, longest path and the ratio, with the three-run identity check",
+  "written_at": "2026-12-04T02:55+08:00",
+  "written_by": "coordinator, after the fact",
+  "note_why_late": "the run itself wrote no meta; this page records what the artefacts and the batch install say, and marks what cannot be recovered",
+  "install_revision": "9e62d629ed (reconstructed: the same install the rest of the 22:37 batch used; the run recorded no version line of its own)",
+  "camel_exe_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
+  "version_string": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)",
+  "machine": {
+    "host": "KOGLER-WORKSTATION",
+    "os": "Microsoft Windows 11 Insider Preview 10.0.26340",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "logical_cores": 28,
+    "memory_gb": 63.7
+  },
+  "files": [
+    "bounds-raw.json (c1_monte_carlo stream_hits, c2_mandelbrot_rows row_sum, c4_pfib pfib; each with same3=true)",
+    "structure-raw.csv",
+    "runs-raw.json",
+    "after-export.json"
+  ],
+  "instrument": "std::stats for nodes/path, three runs compared as a string; no timing",
+  "cannot_recover": "no per-run start/end time and no load record exist for this reading",
+  "zero": {
+    "text": "0 or 1 means the graph is a chain: every node has one predecessor and one successor, so the work and the critical path are the same length and the bound is 1"
+  },
+  "bound_definition": {
+    "text": "bound = the work of the graph divided by its critical path, both counted in nodes: work is the number of nodes the graph executes, the critical path is the longest chain of dependent nodes. The Lang library counts it through the view (the value the library computes), which is the same figure the RQ1-M8 spec asks for.",
+    "units": "a pure number, no time unit",
+    "what_it_is_not": "not a speed-up: it is the largest factor a scheduler with unlimited cores could reach on this graph, and it says nothing about how much of it a real run keeps",
+    "source": "the three .cml programs in the same directory, GIR node counts and edges; see rq1-m8-structure.csv for the raw counts"
+  },
+  "spec": "internal/reports/cc-prelim/READINGS-SPEC.md, RQ1-M8",
+  "csv": "perf-bounds.csv (program,bound): c1_monte_carlo 1.6667, c2_mandelbrot_rows 2.5385, c4_pfib 2.0",
+  "c0_reading": {
+    "program": "c0_markov_chain.cml",
+    "bound": 1.000166,
+    "bound_definition": "T1 / T_serial, both time::timed spans in one std::prl -t 1 run (no wall clock)",
+    "why_it_matters": "prl is about 1.4x faster than fvm here, yet the structure has no parallel work; -t 1 and -t 8 differ by 0.1 percent, so the difference is scheduling overhead, not parallel speed-up",
+    "reading": {
+      "prl_t1_total_ms_median": 70.09,
+      "prl_t1_samples": [
+        70.09,
+        70.27,
+        69.18,
+        71.11,
+        68.91
+      ],
+      "prl_t8_total_ms_median": 70.16,
+      "prl_t8_samples": [
+        69.9,
+        70.48,
+        91.47,
+        70.16,
+        69.07
+      ],
+      "outlier_note": "91.47 ms was taken at load1=45 and is labelled an outlier",
+      "difference": "0.1 percent or less",
+      "load1": [
+        35,
+        22,
+        26,
+        23,
+        22,
+        26,
+        45,
+        24,
+        38,
+        34
+      ],
+      "mask": "0x0FFF5555",
+      "priority": "High",
+      "camel_processes_before": 0,
+      "window": "2026-12-04 03:39-03:47 workstation"
+    },
+    "machine": "the workstation KOGLER-WORKSTATION",
+    "command": "camel -t 1|-t 8 benchmarks/cc/paper-data/bounds/markov_chain-timed.cml --arg states=64 --arg steps=200 std::prl",
+    "files": [
+      "D:\\Temp\\perf-bounds-c0\\c0-prl-t1-t8.csv",
+      "D:\\Temp\\perf-bounds-c0\\perf-bounds.csv"
+    ],
+    "written_by": "cap-probe, merged into the canonical file by the coordinator"
+  },
+  "superseded": "two perf-bounds files existed until 04:10 (internal/reports/cc-prelim/perf-bounds.csv, an empty stub from 12-02, and this canonical one); the stub and its meta were deleted and the c0 row was merged here (D-1204-69)"
+}

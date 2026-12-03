@@ -37,7 +37,10 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
+#include "camel/core/rule_index.h"
 #include "camel/core/tangent_space.h"
+#include "camel/core/type/other.h"
+#include "camel/runtime/graph.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
@@ -69,6 +72,17 @@ using camel::core::type::FunctionType;
 using camel::core::type::Type;
 
 void refuseMember(WalkContext &ctx, TransposeRefusalCause cause, std::optional<size_t> param) {
+    // A site that stops the walk on a value whose type has no cotangent space has already named the
+    // step that stopped it. A later site reached on the way out describes what it could not do once
+    // the answer was refused, and letting it replace the cause hands the reader the wrong step --
+    // `a parameter is never read` after a value that *was* read lost its cotangent.
+    if (ctx.state.refusal.lookup == "no-tangent-space") {
+        // The line is still written, so the site's own continuation reads as a reading and not as
+        // a fragment: what changed is only that the sentence stays the one the first stop recorded.
+        ctx.os << "TRANSPOSE function=" << ctx.function->name()
+               << " skip=" << transposeRefusalWord(cause);
+        return;
+    }
     ctx.state.refusal       = TransposeRefusal{cause, param};
     ctx.state.refusal.graph = ctx.function->name();
     ctx.os << "TRANSPOSE function=" << ctx.function->name()
@@ -424,14 +438,63 @@ bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {
     return camel::core::tangentSpaceOf(type).hasSpace() || camel::core::hasPartialTangent(type);
 }
 
+namespace {
+
+/// Whether a value of this type is one a module defined (`Device<...>`, a graph handle, a
+/// transaction). Such a value holds data under a meaning the language does not number: a zero of it
+/// is not the zero of a discrete type, and a cotangent at it is a derivative the program asked for.
+/// Discrete scalars, and the aggregates built of them, are not this.
+bool isModuleTypeValue(const Type *type) {
+    return dynamic_cast<const camel::core::type::OtherType *>(type) != nullptr;
+}
+
+/// The operator of the step that answered `ref`, when a step answered it: the uri the transpose
+/// family files its rules under. Empty for a value a port or a literal answered.
+std::string_view stepUriOf(const camel::runtime::GCGraph *function, gc_node_ref_t ref) {
+    if (const auto *body = function->nodeBodyAs<camel::runtime::GCOperBody>(ref)) {
+        return body->uri();
+    }
+    return {};
+}
+
+} // namespace
+
 void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t from) {
     std::vector<gc_node_ref_t> &zeroedValues = ctx.book.zeroedValues;
     if (std::find(zeroedValues.begin(), zeroedValues.end(), target) != zeroedValues.end()) {
         return;
     }
-    zeroedValues.push_back(target);
     const camel::runtime::GCNode *node = ctx.function->node(target);
     const Type *type                   = node != nullptr ? node->dataType() : nullptr;
+    // A module type is not a discrete value: `Device<...>` holds the same numbers as the host
+    // value it was made from, so the cotangent at it is a derivative the program asked for. The
+    // step that answered it is named here, with the port and the node it produced, and the walk
+    // refuses -- recording the zero instead would hand back a number where a derivative was asked
+    // for (design principles 9.9), and the reason would not even be true: `download(upload(x))`
+    // reads `x`. Discrete values are untouched: an `int` or a `bool` has no derivative to lose, and
+    // its zero stays the zero of its own type (the reading `transpose_no_tangent.bool_condition`
+    // pins).
+    if (isModuleTypeValue(type)) {
+        gc_node_ref_t step      = target;
+        std::string_view uri    = stepUriOf(ctx.function, step);
+        size_t operandCount     = ctx.function->normInputsOf(step).size();
+        if (uri.empty()) {
+            step         = from;
+            uri          = stepUriOf(ctx.function, step);
+            operandCount = ctx.function->normInputsOf(step).size();
+        }
+        if (uri.empty() ||
+            camel::core::transposeRulesOf(std::string(uri), operandCount).empty()) {
+            refuseMember(ctx, TransposeRefusalCause::Rule);
+            ctx.state.refusal.node   = target;
+            ctx.state.refusal.uri    = std::string(uri);
+            ctx.state.refusal.lookup = "no-tangent-space";
+            ctx.os << " uri=" << uri << " node=" << target << " port=" << target
+                   << " reason=no-tangent-space\n";
+            return;
+        }
+    }
+    zeroedValues.push_back(target);
     ctx.os << "TRANSPOSE function=" << ctx.function->name() << " contribution=0 node=" << target
            << " type=" << (type != nullptr ? type->toString() : std::string("?"))
            << " space=none from=" << from << '\n';
@@ -1157,15 +1220,19 @@ bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount) {
         return false;
     }
     for (const auto &match : laws) {
-        if (match.status != camel::core::RuleLookup::Found || !match.rule.parameterTypes.has_value()) {
+        if (match.status != camel::core::RuleLookup::Found ||
+            !match.rule.parameterTypes.has_value()) {
             return false;
         }
-        // The names the left side binds: its head first (`index_into,xs,i`), then the operands and any
-        // `<>` value (`append,value,xs`). A law's parameter the left side does not bind is a port the walk
-        // fills, and the walk fills one kind -- the extents.
+        // The names the left side binds: its head first (`index_into,xs,i`), then the operands and
+        // any
+        // `<>` value (`append,value,xs`). A law's parameter the left side does not bind is a port
+        // the walk fills, and the walk fills one kind -- the extents.
         const std::string &written = match.rule.variables;
         const size_t listed =
-            written.empty() ? 0 : static_cast<size_t>(std::count(written.begin(), written.end(), ',')) + 1;
+            written.empty()
+                ? 0
+                : static_cast<size_t>(std::count(written.begin(), written.end(), ',')) + 1;
         const size_t boundCount = match.rule.head.empty() || listed == 0 ? listed : listed - 1;
         if (match.rule.parameterTypes->size() != boundCount + 1) {
             return false;
@@ -1183,7 +1250,7 @@ std::optional<size_t> unstatedParameterForExtentsLaw(
     bool open = false;
     for (const gc_node_ref_t operand : operands) {
         const camel::runtime::GCNode *const node = ctx.function->node(operand);
-        const Type *const type                    = node != nullptr ? node->dataType() : nullptr;
+        const Type *const type                   = node != nullptr ? node->dataType() : nullptr;
         if (camel::core::type::statedExtentsOf(type).has_value()) {
             return std::nullopt;
         }
@@ -1192,8 +1259,8 @@ std::optional<size_t> unstatedParameterForExtentsLaw(
     if (!open) {
         return std::nullopt;
     }
-    // The walk-back is asked of the function's own node count: the step may be one of a loop body's, met
-    // before the walk's bookkeeping holds the count.
+    // The walk-back is asked of the function's own node count: the step may be one of a loop
+    // body's, met before the walk's bookkeeping holds the count.
     const camel::graph::FrozenGraphAdapter face(*ctx.function);
     const size_t paramCount = face.funcType() != nullptr ? face.funcType()->normTypesCount() : 0;
     for (const gc_node_ref_t operand : operands) {

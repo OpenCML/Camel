@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 
 namespace camel::core::context {
@@ -57,7 +58,22 @@ class ArgsView {
     camel::core::OperId oper() const { return oper_; }
     void setOper(camel::core::OperId oper) { oper_ = oper; }
 
-    template <typename T> T get(size_t index) const { return rtdata::fromSlot<T>(slot(index)); }
+    // A native operator asking for an array normally consumes its elements on the host.
+    // Metadata, block forwarding and reloading a checked argument after a safepoint use
+    // arrayValue() instead. Scalar arguments never inspect a device.
+    Array *arrayValue(size_t index) const { return rtdata::fromSlot<Array *>(slot(index)); }
+    template <typename T> T get(size_t index) const {
+        if constexpr (std::is_same_v<T, Array *> || std::is_same_v<T, const Array *>)
+            return hostArray(index);
+        else
+            return rtdata::fromSlot<T>(slot(index));
+    }
+    Array *hostArray(size_t index) const {
+        auto *array = arrayValue(index);
+        if (array)
+            array->requireHostElements(oper_);
+        return array;
+    }
     template <typename T> void set(size_t index, T value) { setSlot(index, rtdata::toSlot(value)); }
 
   private:

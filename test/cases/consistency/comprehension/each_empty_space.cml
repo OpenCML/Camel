@@ -1,0 +1,27 @@
+/**
+ * The condition of a repetition runs only for a round that exists. A space with no round left --
+ * an empty array, or the array an earlier repetition left empty -- gives the condition nothing to
+ * read, so it must not run: here it would divide by zero, take the length of a string that is not
+ * there, and read an element of an array that is not there.
+ */
+
+func longer(s: string) => bool {
+    return len(s) > 2
+}
+
+func firstBig(xs: int[]) => bool {
+    return xs[0] > 1
+}
+
+func main() sync {
+    let none: int[] = []
+    println(each for x in none if 10 / x > 0 do x)
+    let words: string[] = []
+    println(each for s in words if longer(s) do s)
+    let rows: int[][] = []
+    println(each for r in rows if firstBig(r) do r)
+    let spent = each for x in [5] if x == 1 do x
+    println(each for x in spent if 10 / x > 0 do x)
+    println(each for x in spent if 10 / x > 0 do x * 2)
+    println(each for r in [[1, 5], [3]] if firstBig(r) do r)
+}

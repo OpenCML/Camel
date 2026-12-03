@@ -12,7 +12,7 @@
  * `run` does not share them, so half the pairs of this census cannot even arise under it.
  */
 import { flatten } from array
-import { graphs_of, nodes } from graph
+import { graphs, nodes } from graph
 import { Rule, saturate, extract } from rewrite
 import { nodes as node_cost } from rules
 import {
@@ -91,7 +91,9 @@ func f32_arrays() => f32[][] {
 // source that differs.
 
 func nodes_of::<F>(f: F) => int when is_function::<F>() {
-    return len(flatten(graphs_of(f)->map<nodes>))
+    return view d = f {
+        len(flatten(graphs(d)->map<nodes>))
+    }
 }
 
 with <ra: Rule[], rb: Rule[]>

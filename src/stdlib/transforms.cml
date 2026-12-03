@@ -13,7 +13,7 @@
 
 import { rules as jvp_rules } from rulesets.jvp
 import { rules as vmap_rules } from rulesets.vmap
-import { is_function, Jvp, Vmap } from types
+import { is_function, Jvp, Transpose, Vmap } from types
 
 /// Forward mode: `jvp(f)` is `reinterp<jvp>(f)`, whose type is `Jvp<F>` (`types.cml`; a result that holds a function lifts member by
 /// member), the function that takes the parameters of `f`
@@ -31,3 +31,13 @@ export func jvp::<F>(f: F) => Jvp<F> when is_function::<F>() {
 export func vmap::<F>(f: F) => Vmap<F> when is_function::<F>() {
     return reinterp<vmap_rules>(f)
 }
+
+/// Reverse mode over a function of one value: `transpose(f)` is the function that takes the
+/// cotangent of `f`'s result and answers the cotangents of `f`'s parameters (`Transpose<F>`,
+/// `types.cml`). The result is the reverse transform of `f`, a graph the transform builds once and
+/// keeps; that a call of it may be built ahead of time is the declaration's `#macro`, which
+/// `src/compile/src/gir/builder_modules.cpp#declareNativeOperator` copies into the operator table.
+/// @example let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })
+#op('transforms:transpose')
+#macro
+export func transpose::<F>(f: F) => Transpose<F> when is_function::<F>()

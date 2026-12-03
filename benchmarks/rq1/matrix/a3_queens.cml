@@ -31,3 +31,11 @@ func main(n: int) sync {
     var down: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
     println(place(0, n, rows, up, down))
 }
+
+// The whole search as one unit, so the driver can time it and `main` keeps its own path.
+export func count_queens(n: int) => int sync {
+    var rows: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    var up: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    var down: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    return place(0, n, rows, up, down)
+}

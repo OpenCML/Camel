@@ -7,12 +7,15 @@
 
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/source/ids.h"
 #include "tiles/dtype.h"
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Function;
@@ -48,6 +51,8 @@ struct Node {
     // Owned host input or scalar constant. Outer runtime values are excluded from source
     // cache keys; embedded loop-body constants contribute their exact bits.
     std::vector<float> data;
+    std::vector<int64_t> integerData;
+    std::vector<uint8_t> boolData;
     std::optional<uint64_t>
         scalarBits; // Owned runtime f64 input, including exact special-value bits.
     // reindex: source linear address = offset + sum(output_coordinate[d] * strides[d]).
@@ -56,6 +61,7 @@ struct Node {
     std::vector<size_t> strides;
     DType dtype                           = DType::F32;
     core::sem::PermissionMask permissions = core::sem::kNoPermissions;
+    bool allowLibraryMatmul = false; // The graph permits a library accumulation order.
     size_t semantic =
         SIZE_MAX; // Originating operator contract; absent for native/synthetic inputs.
     // Owned core declaration instance, specialized to this call; no graph or GC pointers.
@@ -64,6 +70,7 @@ struct Node {
         resident;                           // Borrowed immutable input, retained through execution.
     std::shared_ptr<const LoopRegion> loop; // Owned recurrence; its body is compiled once.
     std::vector<ResultType> results;        // Nonempty only on multi-result operation producers.
+    camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
 };
 
 struct Launch {
@@ -79,12 +86,23 @@ struct Launch {
 struct ScheduleOptions {
     bool fuseElementwise = true;
     bool parallelMax     = true;
+    bool libraryMatmul   = true;
 };
 // Planning may precede value binding. Execution always requires complete inputs.
 enum class InputBindings { Required, Deferred };
 struct StoragePlan {
     std::vector<size_t> slots; // Node -> physical allocation; SIZE_MAX means register-only.
     std::vector<size_t> bytes;
+};
+struct CaptureStoragePlan {
+    StoragePlan storage;
+    // Corresponds to the extra slots appended to the original storage plan.
+    std::vector<size_t> retainedInputs;
+};
+// One process-local code generation result. The structural key excludes invocation values.
+struct GeneratedCuda {
+    std::string key;
+    std::string source;
 };
 struct Program {
     struct OperatorContract {
@@ -97,36 +115,56 @@ struct Program {
     std::vector<OperatorContract> contracts; // No graph or collector pointers.
     std::vector<Node> nodes;
     std::vector<size_t> outputs = {0}; // Ordered tensor leaves of the Camel result.
-    std::string source;
     std::vector<Launch> launches;
     StoragePlan storage;
     size_t graphFactInstances = 0, specializedInstances = 0;
-    // Type-only templates bind exactly these nodes, in function parameter order.
-    // Embedded constants and captures are never invocation bindings.
+    // Input leaves in argument order and then depth-first field order. The per-argument counts
+    // delimit the ranges in parameterInputs. Constants and captures are not invocation bindings.
     std::vector<size_t> parameterInputs;
+    std::vector<size_t> parameterInputCounts;
+
+    const std::string &source() const { return generated_ ? generated_->source : rawSource_; }
+    const std::shared_ptr<const GeneratedCuda> &generatedCuda() const { return generated_; }
+    void replaceSource(std::string source) {
+        generated_.reset();
+        rawSource_ = std::move(source);
+    }
+
+  private:
+    friend void generate(Program &, ScheduleOptions, InputBindings);
+    std::shared_ptr<const GeneratedCuda> generated_;
+    std::string rawSource_;
 };
 
 // A recurrence owns its subprogram and exact iteration values. Body inputs correspond to
 // outer Node.inputs (state first, captures afterwards); each lane retains its own state.
 // All next-state values are computed before any current state is updated.
 struct LoopRegion {
+    struct CountedWhile {
+        size_t counterState; // Index into stateInputs.
+        size_t limitCapture; // Index into captureInputs.
+    };
     Program body;
     std::vector<int64_t> domain;
     std::vector<size_t> stateInputs;
     std::vector<size_t> captureInputs;
     std::vector<size_t> nextStates;
+    // The matched signed counter is advanced by one when below the bound. Its
+    // nextStates entry forwards the counter port; the loop control advances it.
+    std::optional<CountedWhile> countedWhile;
 };
 
 size_t elements(const Shape &shape);
 size_t bytes(const Node &node);
 const void *hostData(const Node &node);
-/// The storage bytes of a node's host copy, in the node's element width: an f32 or f64 node
+/// The storage bytes of a node's host copy, in the node's element width: an f32, f64 or i64 node
 /// contributes its bits unchanged, a bf16 or f16 node its elements rounded once into the element
 /// type. `bytes(node)` is the length of what it returns.
 std::vector<std::byte> hostStorage(const Node &node);
 Program compile(
     Function *function, const std::vector<Argument> &arguments, runtime::fact::FactStore &facts);
-// Closure-free regions with static f32 tensor or f64 scalar parameters. No input buffers needed.
+// Closure-free regions with static f32/i64 tensor or f64 scalar parameters. No input buffers
+// needed.
 Program compileTypes(Function *function, runtime::fact::FactStore &facts);
 void generate(
     Program &program, ScheduleOptions options = {},
@@ -138,7 +176,11 @@ void schedule(
     InputBindings bindings = InputBindings::Required);
 // Rebind a cached launch plan to this invocation's host/resident allocation needs.
 void planStorage(Program &program, InputBindings bindings = InputBindings::Required);
-void validatePlan(const Program &program, InputBindings bindings = InputBindings::Required);
+std::optional<CaptureStoragePlan> planCaptureStorage(
+    const Program &program, std::span<const size_t> inputs, size_t (*capacityFor)(size_t));
+void validatePlan(
+    const Program &program, InputBindings bindings = InputBindings::Required,
+    const StoragePlan *alternate = nullptr);
 // The plan of a program, as JSON. `Deferred` reads a type-only template: the plan of a segment
 // the outline generated, whose invocation values the call that runs it binds (compileTypes).
 std::string inspect(
@@ -146,6 +188,8 @@ std::string inspect(
 std::vector<std::byte> execute(std::shared_ptr<const Program> program);
 std::string benchmark(std::shared_ptr<const Program> program);
 std::string deviceInfo();
+std::string memoryStats();
+void synchronizeDevice();
 bool available();
 
 } // namespace camel::tiles

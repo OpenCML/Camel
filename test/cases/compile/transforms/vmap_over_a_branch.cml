@@ -1,0 +1,28 @@
+/**
+ * A branch inside the function `vmap` batches is taken: the condition is computed from the row
+ * (`x > 0.0`), so the two arms are chosen between element by element rather than once for the whole
+ * body. Both arms are batches -- `x * 2.0` and `x` each depend on the row, so neither is the one-row
+ * batch a constant would lift as -- and the value of the branch is the elementwise choice of them.
+ *
+ * The walk reaches the arms at all because they are regions of the same graph and a walk that copies
+ * node by node does not see them through the edges: `branch_walk.h` makes one region per region of the
+ * body and one branch per `Brch` before the walk begins, the arms are written into their own regions,
+ * and the branch is closed on the value that selects the arm.
+ *
+ * The reading names the rule the answer is made of: `vmap_rule_gt` batches the comparison into a
+ * batch of `bool`, one per row. The choice between the arms is not a rule of its own -- the arms are
+ * regions and the branch is closed on the value that selects one, so the choice is the branch node
+ * the walk writes rather than a `select` the ruleset would have to name. `[1.0, 2.0, 3.0]` answers
+ * `[2.0, 4.0, 6.0]` -- the same value the row-by-row loop gives.
+ */
+import rulesets.vmap
+import { vmap } from transforms
+
+func scale(x: f32) => f32 {
+    return if x > 0.0 then x * 2.0 else x
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    println(vmap(scale)(xs))
+}

@@ -1,10 +1,10 @@
 /**
- * The declaration of `graph:graph_of` takes one ordinary argument, the function: a call with none
+ * The declaration of `graph:graphs` takes one ordinary argument, the function: a call with none
  * is refused at the call, and the candidate the message lists is the declaration's.
  */
 
-import { graph_of } from graph
+import { graphs } from graph
 
 func main() sync {
-    println(graph_of())
+    println(graphs())
 }

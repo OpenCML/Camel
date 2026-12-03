@@ -3,8 +3,9 @@
 
 #include "graphviz.h"
 #include "camel/core/node_attrs.h"
-#include "camel/core/tags.h"
 #include "camel/core/operator_semantics.h"
+#include "camel/core/symbol.h"
+#include "camel/core/tags.h"
 #include "camel/passes/trans/gir_metadata.h"
 
 #include "camel/core/rtdata/base.h"
@@ -12,6 +13,7 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/source/manager.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
@@ -314,7 +316,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     if (!config_.regions) {
         for (uint32_t region = 1; region < graph->regionCount(); ++region) {
             const auto &record = *graph->region(region);
-            if (record.attrs == camel::core::attr::kNoAttrs) {
+            // An atomic block is a fact of its own: what it locks is graph content as much as a
+            // tag is, so its line is printed with a tag or without one.
+            const bool atomic = record.kind == camel::runtime::GCRegionKind::Atomic;
+            if (record.attrs == camel::core::attr::kNoAttrs && !atomic) {
                 continue;
             }
             const char *kind = "region";
@@ -340,8 +345,29 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             case camel::runtime::GCRegionKind::Block:
                 kind = "block";
                 break;
+            case camel::runtime::GCRegionKind::Atomic:
+                kind = "atomic";
+                break;
             default:
                 break;
+            }
+            if (atomic) {
+                res += std::format(
+                    "{}{}region #{} {} parent={} locks=\"{}\"{};\n",
+                    baseIndent_,
+                    indent_,
+                    region,
+                    kind,
+                    record.parent,
+                    escape(
+                        camel::runtime::atomicLocksText(
+                            camel::runtime::atomicLocksOf(*graph, region))),
+                    record.attrs == camel::core::attr::kNoAttrs
+                        ? std::string()
+                        : std::format(
+                              " attrs=\"{}\"",
+                              escape(camel::core::attr::text(record.attrs))));
+                continue;
             }
             res += std::format(
                 "{}{}region #{} {} parent={} attrs=\"{}\";\n",
@@ -440,11 +466,17 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 break;
             case camel::runtime::GCRegionKind::Inline: {
                 const auto *source = program_->graph(region.inlineOf);
-                title              = "inlined " + (source ? source->name() : string("?"));
+                title = "inlined " + (region.inlineName != 0
+                                          ? string(camel::core::symbolText(region.inlineName))
+                                          : (source ? source->name() : string("?")));
                 break;
             }
             case camel::runtime::GCRegionKind::Block:
                 title = "block";
+                break;
+            case camel::runtime::GCRegionKind::Atomic:
+                title = "atomic locks=" +
+                        camel::runtime::atomicLocksText(camel::runtime::atomicLocksOf(*graph, *at));
                 break;
             default:
                 break;
@@ -852,40 +884,6 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                     baseIndent_,
                     indent_,
                     edgeSource(inputIndex),
-                    nodeIdent(node),
-                    outIdx,
-                    i);
-            }
-        }
-
-        for (size_t i = 0; i < graph->ctrlInputsOf(nodeIndex).size(); ++i) {
-            auto inputIndex   = graph->ctrlInputsOf(nodeIndex)[i];
-            const auto *input = lookupRecord(graph, inputIndex);
-            GUARD(input != nullptr, "Runtime ctrl-input record is missing.");
-            size_t outIdx = 0;
-            for (auto outIndex : graph->ctrlOutputsOf(inputIndex)) {
-                if (outIndex == nodeIndex) {
-                    break;
-                }
-                outIdx++;
-            }
-            if (!config_.rich) {
-                res += std::format(
-                    "{}{}{} -> {} [label=\"{}|{}\", type=\"{}\"];\n",
-                    baseIndent_,
-                    indent_,
-                    nodeIdent(input),
-                    nodeIdent(node),
-                    outIdx,
-                    i,
-                    "CTRL");
-            } else {
-                res += std::format(
-                    "{}{}{} -> {} [label=\"{}|{}\", type=\"CTRL\", style=dashed, "
-                    "arrowhead=empty];\n",
-                    baseIndent_,
-                    indent_,
-                    nodeIdent(input),
                     nodeIdent(node),
                     outIdx,
                     i);

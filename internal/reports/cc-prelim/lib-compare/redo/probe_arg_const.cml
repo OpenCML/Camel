@@ -1,0 +1,26 @@
+// Probe: the weight arrives through --arg (a bound constant of the entry graph) and then through a
+// with-parameter. Does the rule see it as constant?
+import { run } from rewrite
+import { matmul_int8 } from rulesets.int8
+import { matmul } from tensor
+
+type M = { w: float[2, 2] }
+
+#[change_precision]
+with <m: M>
+func model(x: float[2, 2]) => float[2, 2] {
+    return matmul(x, m.w)
+}
+
+func main(w: float[2, 2]) sync {
+    let m: M = { w: w }
+    let xs: float[2, 2] = [[1.0, 0.5], [0.25, 2.0]]
+    let reference = model<m>(xs)
+    let r = match model<m>->run<[matmul_int8]> {
+        case error e => (-1, reference)
+        case r => (r.rewrites, r.result(xs))
+    }
+    `ARG rewrites={}`->format<r.0>->println
+    `ARG ref={}`->format<reference>->println
+    `ARG quant={}`->format<r.1>->println
+}

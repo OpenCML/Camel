@@ -154,3 +154,84 @@ export function planIdsOf(tree, plans) {
     }
     return ids
 }
+
+/**
+ * A plan a reading names, as a path relative to a tree: a record keeps the path the run used, which
+ * on the build host starts at that run's own checkout (`/home/<user>/<root>/<seat>/test/plans/...`).
+ * Everything from `test/plans/` on is the same in both trees, and a name that carries no such part
+ * is taken as it stands.
+ */
+export function planPathOf(recorded) {
+    const slashed = String(recorded).replace(/\\/g, '/')
+    const at = slashed.indexOf('test/plans/')
+    return at >= 0 ? slashed.slice(at) : slashed
+}
+
+/**
+ * The reading this repository holds of one commit, as the runner wrote it beside the record of what
+ * it was read against: `<dir>/<sha>.lane` names the plans it read (`plans=`) and the cases it found
+ * red (`red=`).
+ *
+ * A merge batch is made of trees that were read before they were merged, so a red one of those
+ * readings found is not a red this merge made -- `merge-batch` judges with them. A reading taken with
+ * the checkout dirty (`dirty=1`) is not a reading of that commit's tree, and its names are not
+ * evidence about it: it answers nothing.
+ */
+export function readingOfCommit(dir, sha) {
+    let text
+    try {
+        text = fs.readFileSync(path.join(dir, `${sha}.lane`), 'utf8')
+    } catch {
+        return null
+    }
+    const plans = []
+    const reds = new Set()
+    let dirty = false
+    for (const raw of text.split(/\r?\n/)) {
+        if (raw.startsWith('plans=')) plans.push(...raw.slice('plans='.length).split(',').filter(Boolean))
+        else if (raw.startsWith('dirty=')) dirty = raw.slice('dirty='.length).trim() !== '0'
+        else if (raw.startsWith('red=')) {
+            const cells = raw.slice('red='.length).split('\t')
+            if (cells.length >= 2 && cells[0] && cells[1]) reds.add(`${cells[0]}\t${cells[1]}`)
+        }
+    }
+    if (dirty) return null
+    return { name: `${sha}.lane`, plans, reds }
+}
+
+/**
+ * The reds and the plan coverage of the readings this repository holds of `shas`, as one pair: every
+ * red those readings found, and every plan they read. A commit with no record, or with a dirty one,
+ * contributes neither -- it cannot excuse a red and it cannot claim to have read a plan.
+ */
+export function readingsOfCommits(dir, shas) {
+    const reds = new Set()
+    const plans = new Set()
+    const names = []
+    for (const sha of shas) {
+        const one = readingOfCommit(dir, sha)
+        if (!one) continue
+        names.push(one.name)
+        for (const key of one.reds) reds.add(key)
+        for (const plan of one.plans) plans.add(planPathOf(plan))
+    }
+    return { reds, plans: [...plans], names }
+}
+/**
+ * The reds a set of tables and readings does not list, split three ways. A case whose plan declares it
+ * `flaky` names the defect that makes it fail on its own, and the runner has already given it its
+ * second attempt: its red is printed and recorded and does not stop a batch. Every other red outside
+ * the evidence is judged by the range the evidence covers (`covered`, the plan ids some reading of the
+ * same parts actually read): a case whose plan was read and not found red there is new, and a case
+ * whose plan no such reading read is outside its range -- named apart, not called new, because a merge
+ * is not where a case that no reading has covered is judged. `covered` omitted says no range was ever
+ * stated, and then every red outside the evidence is new.
+ */
+export function splitReds(reds, { known, covered = null }) {
+    const outside = reds.filter((row) => !isKnownRed(row, known))
+    const intermittent = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
+    const rest = outside.filter((row) => !intermittent.includes(row))
+    const gap = covered ? rest.filter((row) => !covered.has(String(row.plan))) : []
+    const newReds = rest.filter((row) => !gap.includes(row)).map((row) => ({ plan: String(row.plan), case: String(row.test) }))
+    return { intermittent, gap, newReds }
+}

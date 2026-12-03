@@ -21,6 +21,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', ROOT / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test' / 'tools'))
 from camel_arg import camel_from_argv  # noqa: E402
 
@@ -128,7 +130,7 @@ def verify_device(text, folder, a, b):
 
 
 def resident_matrix():
-    with tempfile.TemporaryDirectory(prefix='camel-loop-multi-') as folder:
+    with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-loop-multi-') as folder:
         folder = Path(folder)
         a, b = prepare(folder)
         env = dict(os.environ, CAMEL_HOME=INSTALL, TILES_TEST_OUT=str(folder))

@@ -84,8 +84,6 @@ inline runtime::DraftEdgeKind toDraftEdgeKind(LinkType type) {
     case LinkType::Norm:
     case LinkType::With:
         return runtime::DraftEdgeKind::Data;
-    case LinkType::Ctrl:
-        return runtime::DraftEdgeKind::Ctrl;
     case LinkType::Order:
         return runtime::DraftEdgeKind::Order;
     case LinkType::Sync:
@@ -201,10 +199,6 @@ inline std::span<const draft_node_ref_t> withInputsOf(node_handle_t node) {
     return nodeDraftOf(node)->withInputsOf(node.id);
 }
 
-inline std::span<const draft_node_ref_t> ctrlInputsOf(node_handle_t node) {
-    return nodeDraftOf(node)->ctrlInputsOf(node.id);
-}
-
 /// The statement this one is written directly after in the same `sync` block, if any
 /// (docs/design/effects/edges.cn.md 1.5).
 inline std::span<const draft_node_ref_t> syncInputsOf(node_handle_t node) {
@@ -217,10 +211,6 @@ inline std::span<const draft_node_ref_t> normUsersOf(node_handle_t node) {
 
 inline std::span<const draft_node_ref_t> withUsersOf(node_handle_t node) {
     return nodeDraftOf(node)->withUsersOf(node.id);
-}
-
-inline std::span<const draft_node_ref_t> ctrlUsersOf(node_handle_t node) {
-    return nodeDraftOf(node)->ctrlUsersOf(node.id);
 }
 
 inline bool nodeIsKind(node_handle_t node, runtime::GCNodeKind kind) {
@@ -248,17 +238,6 @@ inline void linkNodes(LinkType type, node_handle_t from, node_handle_t to) {
         "Compile-time link must stay within one graph: an edge belongs to the graph that owns "
         "both of its ends, and a link into another graph outlives the graph it was built in");
     nodeGraphOf(from)->link(toDraftEdgeKind(type), from, to, toPortRole(type));
-}
-
-inline void tryRemoveCtrlLink(node_handle_t from, node_handle_t to) {
-    // if from has already linked to to by a ctrl link, remove it first
-    // sometimes we may need to change a ctrl link (linked before) to a data link
-    // because data link has higher priority than ctrl link
-    // and we don't want to have duplicate links
-    if (!from || !to || nodeGraphOf(from) != nodeGraphOf(to)) {
-        return;
-    }
-    (void)nodeGraphOf(from)->unlink(runtime::DraftEdgeKind::Ctrl, from, to);
 }
 
 inline bool linkCheek(node_handle_t from, node_handle_t to) {

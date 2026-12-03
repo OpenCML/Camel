@@ -1,21 +1,31 @@
-import { creation_id, id, Node, nodes, graph_of } from graph
+import { creation_id, id, Node, nodes } from graph
 import { NodeKind, Value } from graph
 
 func main() spelling sync {
     let p = main
-    println(graph_of(p) == graph_of(main))
-    println(graph_of(p) != graph_of(main))
-    let ns = nodes(graph_of(p))
-    let first: Value = ns[0]
-    println(first == ns[0])
-    println(first == ns[1])
-    println(id(first))
-    println(id(ns[1]))
+    view a = p {
+        view b = main {
+            println(a == b)
+            println(a != b)
+        }
+    }
+    view d = p {
+        let ns = nodes(d)
+        let first: Value = ns[0]
+        println(first == ns[0])
+        println(first == ns[1])
+        println(id(first))
+        println(id(ns[1]))
+    }
     // The number a graph was created with is a counter, so the case reads the order of two graphs
     // and never the counter's value at this point of the program: a change that builds more graphs
     // earlier moves both numbers and leaves this `true` (agents/refactor.md: a test does not measure
     // a count that changes for reasons unrelated to the reading).
-    println(creation_id(graph_of(later)) > creation_id(graph_of(p)))
+    view a = later {
+        view b = p {
+            println(creation_id(a) > creation_id(b))
+        }
+    }
     let k: NodeKind = NodeKind::Oper
     println(k)
 }

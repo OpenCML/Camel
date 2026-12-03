@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Oct. 18, 2026
+ * Updated: Dec. 04, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -13,12 +13,15 @@
 // backend's function table, and every injection is restored by construction.
 #include "tiles/internal/cuda_backend.h"
 #include "tiles/internal/cuda_resources.h"
+#include "tiles/program.h"
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
+#include <utility>
 
 using namespace camel::tiles::cuda_detail;
 
@@ -42,6 +45,7 @@ struct AllocProbe {
     decltype(Api::cuMemHostAlloc) allocHost;
     int failDevice = 0, failHost = 0;
     int attemptsDevice = 0, attemptsHost = 0;
+    const std::shared_ptr<AllocationLease> *mustRetire = nullptr;
     CUresult failure = CUDA_ERROR_OUT_OF_MEMORY;
     inline static thread_local AllocProbe *active = nullptr;
     explicit AllocProbe(Api &a) : api(a), allocDevice(a.cuMemAlloc), allocHost(a.cuMemHostAlloc) {
@@ -61,6 +65,8 @@ struct AllocProbe {
             --probe.failDevice;
             return probe.failure;
         }
+        if (probe.mustRetire && *probe.mustRetire)
+            return CUDA_ERROR_OUT_OF_MEMORY;
         return probe.allocDevice(pointer, bytes);
     }
     static CUresult CUDAAPI host(void **pointer, size_t bytes, unsigned flags) {
@@ -71,6 +77,30 @@ struct AllocProbe {
             return probe.failure;
         }
         return probe.allocHost(pointer, bytes, flags);
+    }
+};
+
+// Model a retired owner becoming ready just after the last ordinary poll. Returning
+// its lease takes the pool mutex, so the reclaimer must run outside that mutex.
+struct ReadyRetirement {
+    std::shared_ptr<AllocationLease> lease;
+    int polls = 0;
+    PressureReclaimer previous;
+    inline static thread_local ReadyRetirement *active = nullptr;
+
+    explicit ReadyRetirement(std::shared_ptr<AllocationLease> value)
+        : lease(std::move(value)), previous(exchangePressureReclaimer(&poll)) {
+        active = this;
+    }
+    ~ReadyRetirement() {
+        exchangePressureReclaimer(previous);
+        active = nullptr;
+    }
+    static void poll() noexcept {
+        if (active) {
+            ++active->polls;
+            active->lease.reset();
+        }
     }
 };
 
@@ -86,15 +116,20 @@ void testAllocationFailureRecovery() {
     {
         auto fixture = AllocationLease::device(backend, 256);
     }
-    const auto deviceArmed = device.stats();
-    require(deviceArmed.idleEntries == 1, "the device OOM fixture did not cache a block");
     {
+        ReadyRetirement retirement(AllocationLease::device(backend, 1024));
+        const auto deviceArmed = device.stats();
+        require(deviceArmed.idleEntries == 1, "the device OOM fixture did not cache a block");
         AllocProbe probe(api);
+        probe.mustRetire  = &retirement.lease;
         probe.failDevice  = 1;
         auto lease        = AllocationLease::device(backend, 4096);
         const auto during = device.stats();
         require(lease && lease->capacity() == 4096, "the device OOM retry produced no block");
         require(probe.attemptsDevice == 2, "the device OOM path did not attempt exactly one retry");
+        require(
+            retirement.polls == 1 && !retirement.lease,
+            "the OOM path did not poll the retired owner exactly once");
         require(
             during.oomRetries == deviceArmed.oomRetries + 1,
             "the device OOM retry count is wrong");
@@ -102,8 +137,8 @@ void testAllocationFailureRecovery() {
             during.trims == deviceArmed.trims + 1,
             "the device OOM path did not trim the same-kind idle list");
         require(
-            during.freed == deviceArmed.freed + 1,
-            "the device OOM reclaim did not free the same-kind idle block");
+            during.freed == deviceArmed.freed + 2,
+            "the device OOM retry did not free both the idle block and the retired lease");
         require(
             during.idleEntries == 0 && during.idleBytes == 0,
             "the device OOM path left reusable blocks behind");
@@ -119,13 +154,24 @@ void testAllocationFailureRecovery() {
     }
     const auto deviceStopped = device.stats();
     {
+        Resources resources(backend);
+        camel::tiles::Program program;
+        program.nodes = {{.op = "input", .shape = {16}}, {.op = "relu", .shape = {1025}}};
+        program.storage.slots = {0, 0};
+        program.storage.bytes = {4200};
         AllocProbe probe(api);
         probe.failDevice = 2;
         bool propagated  = false;
         try {
-            (void)AllocationLease::device(backend, 4096);
-        } catch (const std::exception &) {
+            (void)resources.allocateStorage(program, 0);
+        } catch (const std::runtime_error &error) {
             propagated = true;
+            const std::string_view message(error.what());
+            require(message.contains("device memory after reclaim and retry"), "missing OOM cause");
+            require(message.contains("4200 bytes requested"), "missing storage slot byte count");
+            require(message.contains("4352 bytes of pool capacity"), "missing rounded byte count");
+            require(message.contains("tensor f32[1025] at node 1 (relu)"), "missing tensor node");
+            require(message.contains("4100 logical tensor bytes"), "missing tensor byte count");
         }
         require(propagated, "two consecutive device OOM failures did not propagate");
         require(
@@ -149,7 +195,8 @@ void testAllocationFailureRecovery() {
             deviceFailed.abandoned == deviceStopped.abandoned,
         "a failed device OOM attempt cached or abandoned a phantom block");
     require(
-        deviceFailed.idleEntries == 0 && deviceFailed.idleBytes == 0,
+        deviceFailed.idleEntries == 0 && deviceFailed.idleBytes == 0 && deviceFailed.liveBytes == 0 &&
+            deviceFailed.peakReservedBytes == deviceStopped.peakReservedBytes,
         "a failed device OOM attempt left a cached phantom");
     // A non-OOM driver error is final: one attempt, no retry, nothing counted.
     device.trim();
@@ -209,13 +256,21 @@ void testAllocationFailureRecovery() {
     }
     const auto hostStopped = host.stats();
     {
+        Resources resources(backend);
         AllocProbe probe(api);
         probe.failHost  = 2;
         bool propagated = false;
         try {
-            (void)AllocationLease::host(backend, 4096);
-        } catch (const std::exception &) {
+            (void)resources.allocateHost(4096, "tensor download staging");
+        } catch (const std::runtime_error &error) {
             propagated = true;
+            const std::string_view message(error.what());
+            require(
+                message.contains("pinned host memory after reclaim and retry"),
+                "missing pinned OOM cause");
+            require(message.contains("4096 bytes requested"), "missing pinned byte count");
+            require(
+                message.contains("tensor download staging"), "missing pinned allocation purpose");
         }
         require(propagated, "two consecutive pinned OOM failures did not propagate");
         require(
@@ -262,6 +317,26 @@ void testAllocationFailureRecovery() {
             hostRejected.trims == hostClean.trims && hostRejected.freed == hostClean.freed,
         "a non-OOM pinned failure was retried, counted or released something");
     std::cout << "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed\n";
+}
+
+void testPoolByteHighWater() {
+    auto backend = std::make_shared<Backend>();
+    auto &pool   = backend->pool(PoolKind::Device);
+    auto small   = AllocationLease::device(backend, 17);
+    small.reset();
+    auto large        = AllocationLease::device(backend, 300);
+    const auto active = pool.stats();
+    require(active.liveBytes == 512 && active.idleBytes == 256, "wrong live or idle pool bytes");
+    require(active.peakLiveBytes == 512, "idle bytes were counted towards peak live bytes");
+    require(active.peakReservedBytes == 768, "peak reserve missed concurrently idle bytes");
+    large.reset();
+    const auto idle = pool.stats();
+    require(idle.liveBytes == 0 && idle.idleBytes == 768, "release did not move bytes to idle");
+    require(idle.peakReservedBytes == 768, "peak reserve added unrelated live and idle peaks");
+    pool.trim();
+    const auto trimmed = pool.stats();
+    require(trimmed.liveBytes == 0 && trimmed.idleBytes == 0, "trim did not clear reserved bytes");
+    require(trimmed.peakReservedBytes == 768, "trim erased the reserve high-water mark");
 }
 
 struct SyncProbe {
@@ -399,6 +474,7 @@ void testDisabledReuse(DisableCause cause) {
 } // namespace
 
 void runMemoryPoolFailureChecks() {
+    testPoolByteHighWater();
     testAllocationFailureRecovery();
     testDisabledReuse(DisableCause::Drain);
     testDisabledReuse(DisableCause::Context);

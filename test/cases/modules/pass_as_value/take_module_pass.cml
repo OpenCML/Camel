@@ -6,7 +6,7 @@
 // hands back is the program it was given -- which is what the reading below says: the pass was taken
 // by its module and its name, the call went through, and the graph it answered is `f`'s.
 import tensor
-import { graph_of, name } from graph
+import { name } from graph
 
 func f(x: float) => float {
     return 3.0 / x
@@ -19,5 +19,5 @@ func main() spelling sync {
     // A call applies the pass to the function value it is given and hands the program back; `!!` is
     // the fallback the pass's `F!` answer needs where it is called.
     let g = p(f) !! f
-    println(`taken: ${name(graph_of(g))}`)
+    println(`taken: ${view d = g { name(d) }}`)
 }

@@ -96,6 +96,7 @@ enum class RuntimeDiag : uint32_t {
     // of replaying the graph on the host (GPU design 6.1). That discovery is the run's own, so it is a
     // runtime fault and stays a diagnostic.
     GpuScopeNoDeviceProgram = 0x0001A7,
+    HostArrayAccess         = 0x000227,
     // An operator the device back end has no use of, asked for by an operator that needs one
     // (`inspect`, `source`, `benchmark`, `regions`). No `#gpu` scope is claimed: the graph may be a
     // function no tag covers (`source<noisy>`) or one segment of a scope the pass has cut, and a
@@ -121,14 +122,14 @@ enum class RuntimeDiag : uint32_t {
     // No other fault in this table is of that kind, so the code says so in its own words and it is
     // never isolated by
     // `attempt` (`isIsolatableFault`: a defect of the compiler is not a fault of the program).
-    NullSlotUnwrapped = 0x0001B2,
+    NullSlotUnwrapped          = 0x0001B2,
+    PassExclusiveOutsideAtomic = 0x0001B3,
     // A call of a `#jit` function reached `jit:exec` and the machine code for it is not there: the build
     // has no code generator, the backend that met the call is not the fast VM, or the code generator
     // refused this graph version. The refusal is the promise itself -- `#jit` is never replayed on the
     // interpreter -- so it is a fault of the run, found where the operator runs, and it names what it
     // could not compile: the function, and the operator when the back end named one (a refusal after the
     // blocker scan names none, and the message says so rather than guessing one).
-    JitExecHasNoKernel = 0x0001B6,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

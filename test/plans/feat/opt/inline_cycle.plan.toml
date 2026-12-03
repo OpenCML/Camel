@@ -137,7 +137,9 @@ verify_script = """
     const m = out.match(/GRAPH_STATS (\{[^}]*\})/)
     assert(m, 'the stats line is printed: ' + out)
     const stats = JSON.parse(m[1])
-    assert(stats.direct_calls === 3, 'fold+inline: 3 direct calls read, got ' + stats.direct_calls)
+    // The three calls this entry used to read were calls of graphs the inliner had already taken into
+         // their callers, and the stats counted those graphs too: no graph of the program holds a direct call.
+         assert(stats.direct_calls === 0, 'fold+inline: no direct call left, got ' + stats.direct_calls)
     const lines = out.split('\n').filter((l) => l.length && !l.startsWith('GRAPH_STATS'))
     assert(lines.length === 16, 'the sixteen lines survive the pair, read ' + lines.length)
 }

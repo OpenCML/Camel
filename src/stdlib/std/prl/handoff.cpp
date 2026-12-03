@@ -6,6 +6,7 @@
 // per-thread interpreters that run them (TaskflowBytecodeHandoff, handoff.h).
 
 #include "handoff.h"
+#include <chrono>
 #include <thread>
 
 #include "camel/core/global_config.h"
@@ -178,6 +179,31 @@ struct ForkHandle {
     /// an earlier run -- can share a group with this one.
     uint64_t group = 0;
     std::atomic<int> done{0};
+    /// 1 while a thread is blocked on this call, 0 otherwise. Written by the waiter and by nobody
+    /// else, so the thread that runs the activation can ask one question -- "is somebody waiting
+    /// for me" -- without reading another thread's list. `openCalls` and `handles_` were the other
+    /// candidates and are worse for this: both would have to be read across threads, and neither
+    /// means "waiting" -- a join that ran the activation work-first never waits in this loop at
+    /// all.
+    std::atomic<int> awaited{0};
+};
+
+/// Marks a handle awaited for exactly as long as this object lives, and clears it on every exit --
+/// an early return or an exception included. The runner reads it before it offers a call of its own
+/// (`runForkBody`), so a stale 1 would cost the run parallelism it could have had.
+struct AwaitedFlag {
+    explicit AwaitedFlag(ForkHandle *handle) : handle_(handle) {
+        handle_->awaited.store(1, std::memory_order_release);
+    }
+    ~AwaitedFlag() { clear(); }
+    /// Drops the mark early: the join that ran the activation work-first is its runner, not a
+    /// waiter, and the runner offers calls of its own (runForkBody).
+    void clear() { handle_->awaited.store(0, std::memory_order_release); }
+    AwaitedFlag(const AwaitedFlag &)            = delete;
+    AwaitedFlag &operator=(const AwaitedFlag &) = delete;
+
+  private:
+    ForkHandle *handle_;
 };
 
 /// The states of a ForkHandle: nobody has claimed the call, one thread has, and it has run. The
@@ -209,6 +235,23 @@ void destroyForkHandles(std::vector<void *> &handles) {
     }
 }
 
+/// How deep the split of a recursion may go, in call levels: two levels below the depth at which
+/// the tree has a leaf per worker, so that the leaves are tasks of a few levels' worth and not a
+/// call each. One worker never gets here (the caller takes no call at all), two split the top level
+/// only, twenty split six levels -- about two leaves per worker, the same reading the scope split of
+/// the scheduler uses. Deeper than this a call is run by its caller, in order: a task below it
+/// would cost a region and a submission the activation it wraps cannot pay back.
+size_t forkDepthCeiling(size_t workers) {
+    if (workers <= 2) {
+        return 1;
+    }
+    size_t levels = 0;
+    for (size_t lanes = workers; lanes > 1; lanes >>= 1) {
+        ++levels;
+    }
+    return levels + 2;
+}
+
 void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
     if constexpr (camel::profile::kProfile) {
         noteForkCall(call);
@@ -236,10 +279,12 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         }
         return nullptr;
     }
-    // Only near the top of the split: a fork costs a task and a region, so it is taken while the
-    // tree is still coarse (about two leaves per worker) and not below it. What stays here is run
-    // by the caller as bytecode, which is the lazy half of the split.
-    if (call.openCalls > 2 * static_cast<uint64_t>(workers)) {
+    // Only near the top of the split: a fork costs a task and a region, so it is taken while the tree
+    // is still coarse -- above `forkDepthCeiling(workers)` levels the activation below a call is no
+    // longer worth a task of its own, and the recursion below that level runs in order on the caller
+    // that keeps it. What stays here is run by the caller as bytecode, which is the lazy half of the
+    // split.
+    if (call.openCalls > forkDepthCeiling(workers)) {
         forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
         return nullptr;
     }
@@ -343,12 +388,27 @@ void TaskflowBytecodeHandoff::runForkBody(void *raw) {
         // A fault of this activation is not recorded here: it is kept and raised where the caller
         // waits for the value, and that is the thread and the scope the run records it in.
         const camel::core::error::DescribedFaultScope describedFaults;
-        // No fork is offered from a taken call, whichever thread runs it: a worker that waited for
-        // a child of its own would hold the thread the pool needs for that very child, and the
-        // caller that ran it here would wait inside the wait it is already in. The scope says so
-        // to the interpreter -- the invariant above, made a fact of the hook rather than of the
-        // thread the activation happens to run on.
-        const FastVmForkScope noNestedForks({});
+        // A call offered from inside this activation is handed off while nobody is waiting for the
+        // activation itself. With a waiter it is not: a nested task would be a task the pool has to
+        // take while the only thread that can run it is the one already blocked on this activation,
+        // and with every worker blocked that way the run stops. Who is waiting is asked of the
+        // handle (`awaited`), not of `openCalls` or the run's list of handles: only the waiter
+        // writes it, and only the waiter knows the difference between "waiting for it" and "ran it
+        // work-first, therefore waiting for nothing". The scope saves the hook this thread had and
+        // puts it back on exit, so the installation lives for this execution alone: a worker thread
+        // carries nothing for the calls that come after it.
+        const bool parentWaiting = handle->awaited.load(std::memory_order_acquire) != 0;
+        // A task forked at the ceiling is the last one worth making: below it the recursion runs in
+        // order, so this activation's calls are not offered again -- and this subtree pays for the
+        // asking once, when the scope is installed here, not once per call under it. The ceiling is
+        // read as "at or above": the offer that was taken is the one at the ceiling itself (the
+        // offer side refuses `call.openCalls > ceiling`), so its children are already past it.
+        const bool atCeiling =
+            handle->openCalls >= forkDepthCeiling(forkWorkers_.load(std::memory_order_relaxed));
+        const FastVmForkScope nestedForks(
+            parentWaiting || !forksUseful() || atCeiling
+                ? FastVmForkHook{}
+                : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
         // The activation's safepoints leave and re-enter this thread's region through the gate, as
         // a hosted call's do. Without the scope the interpreter's call boundary falls back to the
         // allocator (fvm/hosted.cpp, fastVmSafepointSlowPath) and collects there: that collection
@@ -405,7 +465,18 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     // same one the pool task takes, and it is never given back: the task that arrives later finds
     // it taken and returns, so one activation has one runner and one frame has one thread.
     int expected = kQueued;
+    // Marked before the claim, so the race is closed in the safe direction: a worker that takes the
+    // activation later sees "somebody is waiting" even if it looked during this thread's first few
+    // instructions. A join that runs it work-first clears the mark for itself, because then it is
+    // the runner and not a waiter.
+    AwaitedFlag awaited(handle);
     if (handle->state.compare_exchange_strong(expected, kClaimed, std::memory_order_acq_rel)) {
+        if constexpr (camel::profile::kProfile) {
+            // A fork no worker took: this thread runs it, so the hand-off brought no parallelism
+            // here. Read beside `forkTaken`, which counts the ones that did go elsewhere.
+            ++camel::profile::counters::thread().forkInlineRuns;
+        }
+        awaited.clear();
         runForkBody(raw);
     }
     // Waiting for this activation is a blocking wait: the region this thread is in is left for the
@@ -415,6 +486,10 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     // the wait is what held the collector off until it gave up; it was also the only thing keeping
     // the arguments and the value alive, which is why both are roots now.
     TaskflowGcRegion *const region = tActiveHandoffRegion;
+    std::chrono::steady_clock::time_point waitStarted;
+    if constexpr (camel::profile::kProfile) {
+        waitStarted = std::chrono::steady_clock::now();
+    }
     if (region != nullptr) {
         region->leave();
     }
@@ -423,6 +498,15 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     }
     if (region != nullptr) {
         region->enter();
+    }
+    if constexpr (camel::profile::kProfile) {
+        // What the wait cost. Read beside `busyNs`, it is the part of a thread's life that neither
+        // ran work nor waited for the pool: the reading that says whether the wait is worth a
+        // blocking form (counters.h, joinWaitNs).
+        camel::profile::counters::thread().joinWaitNs +=
+            static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                           std::chrono::steady_clock::now() - waitStarted)
+                                           .count());
     }
     // The value is the caller's own slot, written there by the thread that ran the activation.
     slot_t value = NullSlot;
@@ -830,6 +914,31 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     }
     for (const auto &[graph, pc] : handoff->entries()) {
         planFor(graph)->bytecodeEntry = pc;
+    }
+    // Whether an offer can lead anywhere: a worker that is not the caller, and a call in the image
+    // whose callee is one of the image's own graphs -- the shape a fork is about. Both are facts of
+    // the run, read once here: with one worker the answer is no whatever the image holds, and an
+    // image of graphs that call nothing outside themselves has nothing to offer. Where it is no, the
+    // fragments run on the bytecode std::fvm runs, with no hook installed (handoff.h, `call`).
+    {
+        bool reachesAnother = false;
+        for (const auto &[graph, pc] : handoff->entries()) {
+            const camel::graph::GraphView &view = graph->view();
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
+                    continue;
+                }
+                if (handoff->entries().find(programs_.of(graph).calleeOf(*graph, ref)) !=
+                    handoff->entries().end()) {
+                    reachesAnother = true;
+                    break;
+                }
+            }
+            if (reachesAnother) {
+                break;
+            }
+        }
+        handoff->setForksUseful(executor_.num_workers() > 1 && reachesAnother);
     }
     handoff_ = std::move(handoff);
 }

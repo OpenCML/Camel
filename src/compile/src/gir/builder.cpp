@@ -89,9 +89,13 @@ void Builder::buildEntryCall() {
         // program as a whole (a translation pass that finds nothing to translate): it
         // shares the origin of `main`, also after passes have inlined `main` into it.
         if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-            const auto mainOrigin = sourceContext->debugMap().graphOrigin(entryGraph->graphId());
+            const auto mainOrigin = graphOriginOf(entryGraph);
             if (mainOrigin != camel::source::kInvalidOriginId) {
                 sourceContext->debugMap().registerGraphOrigin(rootGraph_->graphId(), mainOrigin);
+                sourceContext->debugMap().registerUnitGraphOrigin(
+                    unitIndexOf(rootGraph_),
+                    static_cast<std::uint32_t>(camel::runtime::toValue(rootGraph_->graphId())),
+                    mainOrigin);
                 // Also as the origin of the entry function: the entry graph is rewritten (and
                 // renamed) by passes, the question "where is main" outlives that. That question
                 // is about the program the context runs, so only building that program records
@@ -182,6 +186,10 @@ void Builder::buildEntryCall() {
         auto empty = rootGraph_->addStaticDataNode(Data::null());
         setGraphReturnFromResult(rootGraph_, nodeIdOf(empty), nodeIdOf(empty), Type::Void());
     }
+    // The module's own root graph holds the top-level statements and is finished here, where no
+    // `registerBuiltBody` sees it: an order edge from the module's earlier code into a loop it
+    // writes is written on the loop node like the edges of every other body.
+    rehomeOrderEdges(rootGraph_);
 }
 
 void Builder::registerBuiltBody(const compile_graph_ptr_t &graph) {
@@ -707,9 +715,8 @@ node_handle_t Builder::resolveNodeByRef(const std::string &name) {
             throw BuildAbortException();
         }
         auto sourceContext = context_ ? context_->sourceContext() : nullptr;
-        auto origin        = (sourceContext && currGraph_)
-                                 ? sourceContext->debugMap().graphOrigin(currGraph_->graphId())
-                                 : camel::source::kInvalidOriginId;
+        auto origin        = (sourceContext && currGraph_) ? graphOriginOf(currGraph_)
+                                                           : camel::source::kInvalidOriginId;
         diags_->of(SemanticDiag::UnresolvedReference).atOrigin(origin).commit(name);
         throw BuildAbortException();
     }
@@ -1570,6 +1577,24 @@ void Builder::buildFuncBody(
     const BlockHeadModuleScope headScope(
         blockHeadModules_,
         GCT::Tree::of(gct)->blockHeadModuleOf(gct));
+    // The scope the body is written in, for what a block's handles may do (checkHandleScopes): a
+    // block's own body, a function whose signature names a handle type, or -- for a lambda -- the
+    // scope it is written in. A named function is built where a call asks for it, so it never takes
+    // the scope of that place.
+    HandleScope handleScope = HandleScope::Plain;
+    if (const int blockKind = GCT::Tree::of(gct)->blockKindOf(gct); blockKind != 0) {
+        handleScope = blockKind == 2 ? HandleScope::Edit : HandleScope::View;
+    } else if (signatureMentionsGraphHandle(funcType)) {
+        handleScope = HandleScope::Helper;
+    } else if (name.empty() && !handleScopeStack_.empty()) {
+        handleScope = handleScopeStack_.back();
+    }
+    handleScopeStack_.push_back(handleScope);
+    handleScopes_[graph.get()] = handleScope;
+    struct HandleScopePop {
+        std::vector<HandleScope> &stack;
+        ~HandleScopePop() { stack.pop_back(); }
+    } handleScopePop{handleScopeStack_};
     // The attributes its decorators grant join those in force where it is written (each key's
     // combine rule, camel/core/node_attrs.h), for everything written in it; so do the facts of
     // the tags written before it, which hold for the nodes of its body (`on nodes`).
@@ -1601,7 +1626,7 @@ void Builder::buildFuncBody(
     auto outerStaticValues = std::move(staticValueScopes_);
     staticValueScopes_.clear();
     try {
-        registerGraphOrigin(context_, graph, gct, "gir.func.graph");
+        registerGraphOrigin(context_, graph, gct, unitIndexOf(graph), "gir.func.graph");
         const auto withPorts = graph->view().withPorts();
         for (size_t i = 0; i < withPorts.size(); ++i) {
             node_handle_t port = graph->view().ref(withPorts[i]);
@@ -1771,8 +1796,7 @@ void Builder::buildFuncBody(
             }
         }
         if (!funcType->hasExitType()) {
-            inferredExitGraphs_.insert(
-                camel::runtime::toValue(graph->graphId())); // the body sets it from now on
+            inferredExitGraphs_.insert(unitGraphKeyOf(graph)); // the body sets it from now on
         }
         // The values of the instance's `constas` parameters: the body reads them as static
         // values, much as a `static for` reads its round's `n` (design principles 5.4). They
@@ -1793,7 +1817,7 @@ void Builder::buildFuncBody(
         // when the block is written without decorators.
         const bool dropped = droppedBodies_.contains(gct->at(1)) && !gct->at(1)->synced();
         if (dropped) {
-            droppedGraphs_.insert(camel::runtime::toValue(graph->graphId()));
+            droppedGraphs_.insert(unitGraphKeyOf(graph));
         }
         node_handle_t bodyResult = visitBodyNode(gct->at(1));
         setBodyResult(graph, dropped ? nullptr : bodyResult);
@@ -1805,7 +1829,7 @@ void Builder::buildFuncBody(
             graph->edit().setRegionAttrs(0, bodyTags.nodes);
         }
         // A body declared `: void` drops the value of its last statement.
-        if (!inferredExitGraphs_.contains(camel::runtime::toValue(graph->graphId())) &&
+        if (!inferredExitGraphs_.contains(unitGraphKeyOf(graph)) &&
             isVoidGraphExitType(funcType->exitType())) {
             rejectDiscardedValue(bodyKeyOf(graph.get()));
         }
@@ -1864,7 +1888,12 @@ void Builder::buildFuncBody(
             measuredThroughOpenCallee_ = false;
         }
         if (recorder_) {
-            recorder_->functionBuilt(gct->origin(), name, graph->graphId(), funcType);
+            recorder_->functionBuilt(
+                gct->origin(),
+                name,
+                graph->graphId(),
+                unitIndexOf(graph),
+                funcType);
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
         // Say which function was being compiled; the allocator does not know.
@@ -1940,6 +1969,26 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             regionScope.outer);
         regionScope.transaction->edit().setRegionAttrs(block, blockTags.nodes);
         regionScope.transaction->edit().setInsertRegion(block);
+    }
+    // An `atomic` block is a region of its own, nested in the one around it. The values its list
+    // names are built before the region opens, so they are values of the place the block is written
+    // in and the block can wait for them. What it locks is settled later (checkAtomicBlocks).
+    if (gct->atomic()) {
+        AtomicBlock atomic;
+        atomic.graph = currGraph_;
+        atomic.unit  = unit_;
+        if (const auto *locks = GCT::Tree::of(gct)->atomicLocksOf(gct)) {
+            atomic.written = *locks;
+            for (const GCT::AtomicLock &lock : *locks) {
+                atomic.values.push_back(
+                    lock.value == nullptr ? node_handle_t{} : valueNodeOf(visit(lock.value)));
+            }
+        }
+        atomic.region = regionScope.transaction->edit().addRegion(
+            runtime::GCRegionKind::Atomic,
+            regionScope.transaction->edit().insertRegion());
+        regionScope.transaction->edit().setInsertRegion(atomic.region);
+        atomicBlocks_.push_back(std::move(atomic));
     }
     // The `using namespace` written in this block are in force in it (design principles 10.2).
     UsingScope usings(*this, GCT::Tree::of(gct)->usingsOf(gct));
@@ -2209,8 +2258,8 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // the two are then one graph (design principles 2.1, 3.4).
             const bool waitsOnTail =
                 nodeIsKind(res, runtime::GCNodeKind::Gate) &&
-                std::ranges::find(ctrlInputsOf(res), nodeIdOf(lastSyncedNode_)) !=
-                    ctrlInputsOf(res).end();
+                std::ranges::find(syncInputsOf(res), nodeIdOf(lastSyncedNode_)) !=
+                    syncInputsOf(res).end();
             if (waitsOnTail) {
                 linkNodes(LinkType::Sync, lastSyncedNode_, res);
             } else {

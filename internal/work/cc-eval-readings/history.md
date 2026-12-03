@@ -710,3 +710,26 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 取出成新枝 **`lane/cc-eval-stage-faults-instrument @ 7e33059522f2`**（基 = 当尖 `7227bdf41cb4`），两笔：仪器 7 文件 **+88/−62**；AST 记录 **5 行**（`-UpdateAstHashes -AstOnly` 只重记五个 bounds 路径，其余 1100+ 行未动）。读数：第一次只落仪器笔时三红（`frontend.ast_record_changed`/`ast_record`/`ast_snapshot`，因五个 `.cml` 改了而合法），补 5 行后 `reading tree = the branch tip 7e33059522f2 (it already contains 7227bdf41cb4)`、`total 135 / pass 113 / fail 0 (known 0, new 0)` / skip 22、`[TREE] clean`、`check-doc-links`/`gpu-plans`/`cc-faults` 全 exit 0。**红→绿是合法的**（先红在记录、补记录后归零），不是把红藏起来。
 
 **读数页的复现入口**：`benchmarks/cc/paper-data/bounds.mjs`——它写 `perf-bounds.csv`/`perf-bounds-spans.csv` 与 meta，别人要复现这些数直接跑它，不靠读数页。三份未提交的本地读数存 `D:\Temp\cc-faults-local\`。原枝已打 `archive/cc-eval-stage-faults-4e1f8331de9f` 后删除；事项 `branches` 里把旧名换成新枝名。
+
+- 2026-12-03 05:50（协调者） **v1 探针改库链路：数值逐位相同、耗时超线性**（`597185f018`，只改 `benchmarks/cc/probes/v1_version_live.cml:12` 的 `import { with_grad } from autodiff` → `from vjp`，依据 `src/stdlib/vjp.cml:208` 原话）：rounds=100/1000/3000 → vjp 0 s / 3 s / 68 s（≈22×），engine 三档都 <1 s；rounds=10000 原规模 vjp **>6.5 分钟未跑完**（CPU 388 s 按纪律停）。两臂 print 值逐位相同（575/5750/17250/57500）。
+- **归因读数（`task-683`，探针自身命令 `camel --gc graph_mb=1 <probe> opt::cse std::profile gc_stats=1 report=false hints=false std::fvm`，二进制 `28d89986de/AE0870C3DF582844`、无 dirty）**：
+  | rounds | versions_max | versions_final | programs_max | collections | sweep_ms | major_pause_ms | 墙钟 |
+  |---|---|---|---|---|---|---|---|
+  | 100 | 924 | 924 | 204 | 2 | 1.32 | 3.02 | 0 s |
+  | 1000 | 5530 | 5530 | 1520 | 5 | 43.5 | 80.1 | 3 s |
+  | 3000 | 19054 | 19054 | 5384 | 7 | 2605 | 3054 | 59 s |
+  - 判读（决策者 `D-1202-419` 改定）：**`versions_final == versions_max`（三档皆然）⇒ 每轮建的图一张都没回收，这是泄漏**；sweep 平方与墙钟平方是"存活集只涨不降"的后果。**3000 档墙钟 59 s 里 sweep 只占 2.6 s、major pause 3.1 s，另约 56 s 未归因**（我最初写成"sweep 是平方项"，被决策者纠）。`fvm_code_bytecodes` 10245→93945→279945 近线性 ⇒ **排除"每次提交重编整个可达闭包"**。
+  - 后续不归本车道：A/B 在决策者子代理的内核修复构建上跑（同三档同命令）；修复后若 `versions_final` 仍等于 max ⇒ 查"谁还引用着这些图"（根集合里每张存活图的引用来源计数），不钻 sweep；若回收而墙钟仍平方，再用 profile 分阶段计时找那 56 s。
+  - **论文**：v1 vjp 版**不引**、**不拿 engine 版顶替库的链**，等归因；冻结前修不好就照实引能跑完的规模并写明规模行为。
+  - 读数页已落枝 `lane/cc-eval-readings-autodiff-parity`：`internal/reports/cc-prelim/v1-gc-counts.csv` + `.meta.json`（`02d54dd94e`），meta 结论句按 `D-1202-419` 口径逐字写"every graph built per round is kept … about 56 s … not accounted for"。
+
+- 2026-12-03 07:25（协调者） **预约读数（`D-1202-451`）：两项泄漏修复落尖后量版本/程序表增长**。等两项修复（**内核引用表按存活节点推** + **转置成员缓存不再挂程序**）到 integration 后、在**那个尖**上量：探针 `benchmarks/cc/probes/v1_version_live.cml`（用 `597185f018` 的 `import { with_grad } from vjp` 改法）、`rounds=10^5`；两档 = 默认阈值 / `--gc graph_mb=1`；每档记 `graph_versions_max`/`graph_versions_final`/`graph_programs_max`/`graph_collections`/图空间峰值内存/进程工作集峰值/墙钟；meta 写二进制 sha256 与库路径。**性质：计数类，按初步读数随时量；同尖同二进制、两档之间不换二进制**。落地那批的 sha 由决策者另报。已派 `lane-editview-commit` 先备命令表与 meta 模板、核 `597185f018` 可取性，**未跑**。
+
+
+- 2026-12-04 04:45（协调者） **今夜到此刻，本事项的读数结论汇总（`D-1204-61/68/69/70` 的落地）**：
+  - **R7 定版读数（同机同窗）**：宿主 `88zjwei`，profile 构建 `8ea5191831`（改前）/ `169b04d46d`（改后），7+7 轮、`load1` 24.35–25.93、每轮 `TRAIN` 行一致；`commit` 中位 28.893 ms（13 个相位）、`first_execution` 0.738 ms（2 个相位）；**逐轮占比中位 5.117% → 10.759%**，中位之比 5.083% → 10.398%，两段合计 29.62 ms = 旧分子 28.74 ms 的 **1.03 倍**；改前/改后的“旧口径”几乎相同（5.117% vs 5.230%）⇒ 增多的是**被量到的部分**，不是程序变慢。`24.072/852.299` 的 **6.300%** 标“估算”（宿主机段值加到工作站记录分子上），**不与工作站 `852.299 / 2.864%` 混用**。
+  - **RQ2-2 首次拿到真读数**（`lane-witness`，run `20261204_033810_5556_2xva`，排队 300.4 s 取票、跑 9.45 s）：`[PASS] onnx_vs_direct`、`[SUMMARY] total: 1, pass: 1, fail: 0`；7/7 reps `max_abs=0.0`、`logits_sum=-192.71596`；**配对 direct 0.1093 ms**，`build 76.54`、`onnx_first 80.94`、`onnx_warm 49.98` ⇒ **首次 746×（394–1259）、热 470×（86–1067）**。口径：本页“2.1 ms 直接调用”**不是**本程序的 direct；本体读数在 `load1≈57–59` 下取 ⇒ 标“负载下读数，不与安静窗比较”。
+  - **C0（`D-1204-68`/`69`）**：`prl -t 1` 70.09 ms / `-t 8` 70.16 ms，差 0.1% 内；`bound = 1.000166` ⇒ **“`prl` 比 `fvm` 快约 1.4× 不是并行收益，是调度开销差；该程序结构上无可并行功（每轮读上一轮写的分布，并行度 1）”**。`perf-bounds` 已**合成一份**（正本 `readings-1204/rq1m8/perf-bounds.csv`，含 `c1/c2/c4/c0`；旧 `cc-prelim/perf-bounds.csv` 及其 meta 已删）。
+  - **M4/M5 出处纠正**（`lane-misc`）：`m45/perf-prl.meta.json`、`perf-jit-opt.meta.json` 的 `host` 改**工作站**、`install_revision` 改 **`05e5a36a90`**（依 `window2-open.log`/`cap-m4.log`）；连带纠正 `camel_exe_sha256`（`6A14E64C…`）、`version_string`（`…g05e5a36a90`）并补 `install`/`libcamel_sha256`/`config`/`dirty`；**两个 CSV 与尖逐字节相同**（只纠出处、没改数）。
+  - **M11（`D-1204-70` 改口径）**：作废根因是**正确性**（`std::opt` 把自递归特化成副本），±7% 的时间差不算答案 ⇒ 已在构建机上做带/不带 `std::opt` 的**图数 + 输出一致**复检（`lane-stdlib-reds`），结论三选一；矩阵里 9 个 `opt=1` 格**照跑照落盘但 `opt_cells_status = pending`**，未写“可用”。
+  - **对端审计**：b4 的 `0.0719 ms` 可用（三窗 ≤8%，脚注写“对端 5 轮与 Camel `rounds=5` 是两处独立字面量”）；**a4 的 node 列 `unstable-do-not-use`**（0.1702/0.3255/0.3313，V8 tier-up 落在计时区间内）；比值一律按矩阵格重算、分母固定 `camel_nvm_ms`（a4 的 nvm 与 jit 差 4.4×）。

@@ -22,6 +22,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
@@ -60,11 +61,11 @@ size_t declaredWithPorts(const GCGraph &graph) {
     return with.size() - captured.size();
 }
 
-PortPlacement portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
+std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
     const auto closure = graph.closureNodes();
     for (size_t i = 0; i < closure.size(); ++i) {
         if (closure[i] == ref) {
-            return {PortGroup::Capture, i};
+            return PortPlacement{camel::graph::PortGroup::Capture, i};
         }
     }
     const auto with       = graph.withPorts();
@@ -75,16 +76,16 @@ PortPlacement portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
         }
         // Past the declared ones, a `with` port is a capture, and its number is its position in
         // the capture table -- not its index among the `with` ports.
-        return i < declared ? PortPlacement{PortGroup::With, i}
-                            : PortPlacement{PortGroup::Capture, i - declared};
+        return i < declared ? PortPlacement{camel::graph::PortGroup::Context, i}
+                            : PortPlacement{camel::graph::PortGroup::Capture, i - declared};
     }
     const auto norm = graph.normPorts();
     for (size_t i = 0; i < norm.size(); ++i) {
         if (norm[i] == ref) {
-            return {PortGroup::Norm, i};
+            return PortPlacement{camel::graph::PortGroup::Normal, i};
         }
     }
-    return {};
+    return std::nullopt;
 }
 
 namespace {
@@ -346,28 +347,33 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
             // one reading of that question: a `with` port past the declared ones is a capture, and
             // its number is the capture's position -- not the port's index among the `with` ports,
             // which is what a declared clause never says (`Builder::numberBodyPorts`).
-            const camel::runtime::PortPlacement placement =
+            const std::optional<camel::runtime::PortPlacement> placement =
                 camel::runtime::portPlacement(*graph, origin.node);
-            sem::ResourceBinding binding;
-            switch (placement.group) {
-            case camel::runtime::PortGroup::Norm:
-                binding = {sem::ResourceBinding::Kind::Norm, static_cast<uint8_t>(placement.index)};
-                break;
-            case camel::runtime::PortGroup::With:
-                binding = {sem::ResourceBinding::Kind::With, static_cast<uint8_t>(placement.index)};
-                break;
-            case camel::runtime::PortGroup::Capture:
-                binding = {
-                    sem::ResourceBinding::Kind::Capture,
-                    static_cast<uint8_t>(placement.index)};
-                break;
-            case camel::runtime::PortGroup::None:
+            if (!placement) {
                 // A port of no group: the graph does not number it, so no clause can name it. That
                 // is an access of no nameable resource, not a capture whose number might match one
                 // a clause wrote, so it is read as unknown of its class -- the reading a declared
                 // clause can only cover through `any`.
                 addAny(fp, access.resource.cls);
                 continue;
+            }
+            sem::ResourceBinding binding;
+            switch (placement->group) {
+            case camel::graph::PortGroup::Normal:
+                binding = {
+                    sem::ResourceBinding::Kind::Norm,
+                    static_cast<uint8_t>(placement->index)};
+                break;
+            case camel::graph::PortGroup::Context:
+                binding = {
+                    sem::ResourceBinding::Kind::With,
+                    static_cast<uint8_t>(placement->index)};
+                break;
+            case camel::graph::PortGroup::Capture:
+                binding = {
+                    sem::ResourceBinding::Kind::Capture,
+                    static_cast<uint8_t>(placement->index)};
+                break;
             }
             addAccess(
                 fp,
@@ -1047,14 +1053,13 @@ bool reaches(const GCGraph &graph, gc_node_ref_t from, gc_node_ref_t to, bool ct
         visit(graph.normInputsOf(ref));
         visit(graph.withInputsOf(ref));
         if (ctrl) {
-            visit(graph.ctrlInputsOf(ref));
             // A sync edge carries the order of the statement written directly before it, and an
             // order edge only orders: both say "this runs after that", which is the question here.
-            for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-                visitOne(edge.pred);
+            for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+                visitOne(pred);
             }
-            for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-                visitOne(edge.pred);
+            for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+                visitOne(pred);
             }
         }
         if (graph.containsNodeRef(to) && seen[to]) {
@@ -1583,6 +1588,16 @@ BeyondCoverage beyondCoverage(
             }
             continue;
         }
+        // A handle a body reaches without taking it as a parameter -- one it captured from the
+        // block around it, as the body of an inner `view` captures the root of the outer one -- is
+        // named where it is made, not in a `uses` clause: the clause names resources by parameter.
+        // It is counted with the other handles the analysis knows by class and passed.
+        if (access.resource.cls == ResourceClass::Handle) {
+            if (report != nullptr) {
+                ++report->anyHandle;
+            }
+            continue;
+        }
         const bool unnamed = access.resource.cls == ResourceClass::Unknown;
         if (unnamed && report != nullptr) {
             ++report->anyUnknown;
@@ -1874,6 +1889,8 @@ std::string_view commitCheckName(CommitCheck check) {
         return "declared signature";
     case CommitCheck::DeclaredEffect:
         return "declared effect";
+    case CommitCheck::Exclusive:
+        return "exclusive";
     }
     return "effect";
 }
@@ -2435,7 +2452,7 @@ std::optional<CommitViolation> orderIncomplete(
 /// accesses, not the ones of the node that runs it -- that node's own list is empty.
 bool footprintWrites(const GraphFootprint &footprint) {
     for (const sem::ResourceAccess &access : footprint.accesses) {
-        if (roundConflictsWithItself(access.mode)) {
+        if (roundConflictsWithItself(access.modifiers, access.mode)) {
             return true;
         }
     }
@@ -2494,7 +2511,7 @@ std::optional<CommitViolation> eachBodyWrite(
         }
         const bool inCondition = one->kind == GCRegionKind::EachCond;
         for (const NodeAccess &access : accesses.accesses) {
-            if (!roundConflictsWithItself(access.mode)) {
+            if (!roundConflictsWithItself(access.modifiers, access.mode)) {
                 continue;
             }
             return CommitViolation{
@@ -2542,6 +2559,42 @@ std::optional<CommitViolation> eachBodyWrite(
     return std::nullopt;
 }
 
+/// The rule of `exclusive`, read over the accesses a table already holds
+/// (`exclusiveOutsideAtomic`).
+std::optional<CommitViolation> exclusiveUse(
+    const Program &program, const GCGraph &graph, const NodeAccessTable &table,
+    std::span<const gc_node_ref_t> scope,
+    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody) {
+    for (gc_node_ref_t ref : scope) {
+        if (!graph.containsNodeRef(ref)) {
+            continue;
+        }
+        for (const NodeAccess &access : table.of(ref).accesses) {
+            if (!access.modifiers.exclusive || !inEachFamilyBody(graph, ref) ||
+                atomicRegionAround(graph, graph.nodeRegion(ref)) != 0) {
+                continue;
+            }
+            return CommitViolation{
+                .check  = CommitCheck::Exclusive,
+                .graph  = &graph,
+                .first  = ref,
+                .second = ref,
+                .origin = graph.nodeOrigin(ref),
+                .text   = std::format(
+                    "{} of graph '{}' uses the exclusive resource `{}` ({}) in the body of an "
+                    "each-family node outside an `atomic` block: the rounds of that body may run "
+                    "at the same time, and an exclusive resource does not allow its accesses to "
+                    "interleave between rounds -- write the access inside `atomic {{ ... }}`",
+                    namedNode(program, graph, ref),
+                    graph.name(),
+                    core::sem::resourceDisplayName(access.resource.name),
+                    nodeAccessText(access)),
+            };
+        }
+    }
+    return std::nullopt;
+}
+
 /// Where the edit that made `node` was written, read off the draft's record: the position of the
 /// last entry whose region is the node's own region or a region around it (a note records the region
 /// its primitives touched, and a node an edit made inside a branch is under the region the note
@@ -2581,13 +2634,33 @@ uint64_t editOriginOf(
 
 } // namespace
 
-bool roundConflictsWithItself(camel::core::sem::AccessMode mode) {
+bool roundConflictsWithItself(
+    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode) {
     // A read is the same access in every round, and with nothing ordered between the rounds that is
-    // exactly what "may run at once" asks; a write needs an order, and no edge can write one.
-    return mode != camel::core::sem::AccessMode::Read;
+    // exactly what "may run at once" asks. A write needs an order and no edge can write one --
+    // unless the resource's declaration lets two such writes cross each other
+    // (`sem::accessesConflict`, the one pair rule): the same access in another round is the pair
+    // asked about. An atomic update takes only values and is one indivisible access: the same one
+    // in another round is whole whichever runs first, so the rounds' having no order costs it
+    // nothing.
+    if (mode == camel::core::sem::AccessMode::AtomicUpdate) {
+        return false;
+    }
+    return mode != camel::core::sem::AccessMode::Read &&
+           camel::core::sem::accessesConflict(modifiers, mode, modifiers, mode);
 }
 
-bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+namespace {
+
+/// What the rounds of `owner` do with the resources: whether any access of the regions it owns
+/// writes, and whether any of them conflicts with itself in another round.
+struct RoundsReading {
+    bool writes    = false;
+    bool conflicts = false;
+};
+
+RoundsReading readRounds(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    RoundsReading reading;
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
     Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
     const NodeAccessTable table(graph, resolver);
@@ -2607,19 +2680,65 @@ bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t 
             continue;
         }
         for (const NodeAccess &access : table.of(ref).accesses) {
-            if (roundConflictsWithItself(access.mode)) {
-                return true;
+            reading.writes = reading.writes || sem::writes(access.mode);
+            if (roundConflictsWithItself(access.modifiers, access.mode)) {
+                reading.conflicts = true;
             }
         }
         // A function value's write is behind it, on its own graph: the same answer the commit's
         // refusal gives, read here without a message (the compiler asks this one to choose a
         // shape).
         const GCGraph *callee = calleeGraphOf(program, graph, ref);
-        if (callee != nullptr && footprintWrites(walk.run(callee))) {
-            return true;
+        if (callee != nullptr) {
+            const GraphFootprint footprint = walk.run(callee);
+            for (const sem::ResourceAccess &access : footprint.accesses) {
+                reading.writes = reading.writes || sem::writes(access.mode);
+            }
+            if (footprintWrites(footprint)) {
+                reading.writes    = true;
+                reading.conflicts = true;
+            }
         }
     }
+    return reading;
+}
+
+} // namespace
+
+bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    return readRounds(program, graph, owner).conflicts;
+}
+
+bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    const RoundsReading reading = readRounds(program, graph, owner);
+    return reading.writes && !reading.conflicts;
+}
+
+bool nodeInUnorderedEachBody(const GCGraph &graph, gc_node_ref_t node) {
+    uint32_t region = graph.nodeRegion(node);
+    for (uint32_t steps = 0;
+         region != 0 && region < graph.regionCount() && steps <= graph.regionCount();
+         ++steps) {
+        const GCRegion *one = graph.region(region);
+        if (one == nullptr) {
+            break;
+        }
+        if ((one->kind == GCRegionKind::EachBody || one->kind == GCRegionKind::EachCond) &&
+            one->owner != kInvalidNodeRef) {
+            return graph.eachBodyOf(one->owner).unordered != 0;
+        }
+        region = one->parent;
+    }
     return false;
+}
+
+std::optional<CommitViolation> exclusiveOutsideAtomic(
+    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> scope,
+    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody) {
+    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
+    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    const NodeAccessTable table(graph, resolver);
+    return exclusiveUse(program, graph, table, scope, inEachFamilyBody);
 }
 
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the
@@ -2896,6 +3015,11 @@ std::optional<CommitViolation> commitViolation(
     // same question there, and an in-place edit answers for its node's region like a splice does.
     std::vector<gc_node_ref_t> scope(made.begin(), made.end());
     scope.insert(scope.end(), changed.begin(), changed.end());
+    // The rule of `exclusive` is asked of the same nodes: an each-family body is where the rounds
+    // interleave, and an exclusive resource may not.
+    if (auto exclusive = exclusiveUse(program, graph, table, scope, nodeInUnorderedEachBody)) {
+        return withSignatureNote(*exclusive);
+    }
     // A write in an EACH body is refused before the pair reading: the rounds have no order, so the
     // pair to look for is the access and itself, which the pair reading cannot ask.
     if (auto eachWrite = eachBodyWrite(program, graph, table, scope)) {
@@ -2941,6 +3065,8 @@ void reportCommitViolation(
             return core::error::RuntimeDiag::DeclaredSignatureMismatch;
         case CommitCheck::DeclaredEffect:
             return core::error::RuntimeDiag::DeclaredEffectExceeded;
+        case CommitCheck::Exclusive:
+            return core::error::RuntimeDiag::PassExclusiveOutsideAtomic;
         }
         return core::error::RuntimeDiag::PassEffectBeyondType;
     }();

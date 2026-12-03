@@ -1,0 +1,28 @@
+{
+  "csv": "lib-compare-onnx-check.csv",
+  "contract": "internal/plans/2026-12-01-paper-data-contract.cn.md section 1",
+  "producedFor": "D:\\Temp\\cc-eval\\lib-compare (batch for internal/reports/cc-prelim)",
+  "what": "the ONNX-versus-Lang maximum error, checked against the readings already in the tree, not re-measured: the dispatch (D-1202-659 item 3) says the numbers exist (max_abs_diff=0.0, twelve comparisons consistent) and asks for a check",
+  "re_run": "nothing was re-run; every row cites the file and line its number comes from",
+  "twelve_note": "the \"十二次一致\" is `compared=12` in internal/reports/2026-12-01-n1-training-chain.cn.md (twelve comparisons inside one round), not twelve separate runs; the four rounds in the h2 row are the repeated-run reading",
+  "verdict": "ONNX Runtime against the Lang baseline: max abs difference 0.0 (bitwise identical) in the recorded window; the four C1 rounds and the numpy cross-check agree as well",
+  "sources": [
+    "internal/reports/2026-12-01-h2-row-reading.cn.md:63-78",
+    "internal/reports/2026-11-30-w5-rq2-ablation-readings.cn.md:116,278,332",
+    "internal/reports/2026-12-01-n1-training-chain.cn.md:25-26,60"
+  ],
+  "tree": "784ee536b753ac31ecee3bb8c58132c2bad0a050 (D:\\Projects\\Camel HEAD; dirty files at reading time: 28)",
+  "binary": "D:\\Projects\\Camel\\out\\latest\\bin\\camel.exe sha256=46622f2f5984f264e6d2abc57958f863c38be899d8beaea27119126af6a27a6a mtime=2026-12-03 01:03:34 (not used: nothing re-run)",
+  "machine": {
+    "host": "KOGLER-WORKSTAT",
+    "platform": "win32 10.0.26340",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_cpus": 28,
+    "memory_gb": 63.7,
+    "load_1m_5m_15m": "not available on win32 (no loadavg); the proxy \\Processor(_Total)\\% Processor Time is recorded below",
+    "read_at": "2026-12-03 17:18:57"
+  },
+  "load_at_read": "48.1%",
+  "reading_class": "prelim-not-quiet (the item is a document check; no timing is read here)"
+}

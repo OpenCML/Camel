@@ -1,0 +1,26 @@
+  nvm n=50 1.0 s
+  nvm n=100 2.6 s
+  nvm n=200 7.4 s
+  nvm n=400 25.1 s
+  nvm n=800 93.7 s
+  nvm n=1600 372.0 s
+  fvm n=50 372.7 s
+  fvm n=100 373.4 s
+  fvm n=200 374.7 s
+  fvm n=400 378.3 s
+  fvm n=800 390.1 s
+  fvm n=1600 436.3 s
+  jit n=50 437.0 s
+  jit n=100 437.8 s
+  jit n=200 439.1 s
+  jit n=400 442.6 s
+  jit n=800 454.6 s
+  jit n=1600 505.1 s
+  cpp n=50 514.9 s
+  cpp n=100 524.1 s
+  cpp n=200 534.0 s
+  cpp n=400 543.3 s
+  cpp n=800 552.9 s
+  cpp n=1600 563.3 s
+size-sweep: 120 row(s) -> D:\Temp\rq1-m12-b1.csv
+DONE rows 120 in 9.4 min

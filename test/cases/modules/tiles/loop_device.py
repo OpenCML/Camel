@@ -10,6 +10,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[4]
+scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', ROOT / 'tmp' / 'test'))
+scratch.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test' / 'tools'))
 from camel_arg import camel_from_argv  # noqa: E402
 
@@ -44,7 +46,7 @@ a = [0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000,
 b = [0x3f800000] * len(a)
 a += [rng.getrandbits(32) for _ in range(256)]
 b += [rng.getrandbits(32) for _ in range(256)]
-with tempfile.TemporaryDirectory(prefix='camel-loop-device-') as folder:
+with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-loop-device-') as folder:
     folder = Path(folder)
     write(folder / 'a.npy', a)
     write(folder / 'b.npy', b)

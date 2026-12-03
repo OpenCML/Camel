@@ -12,6 +12,10 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#ifndef _WIN32
+#include <sched.h>
+#endif
+
 #include "camel/core/context/context.h"
 #include "camel/core/type/resolver.h"
 
@@ -269,6 +273,21 @@ ModuleResolver::searchReport(const std::string &moduleName, const std::string &i
 }
 
 size_t hardwareThreadCount() {
+#ifndef _WIN32
+    // The cores this process may run on, not the machine's total. A run under a CPU mask (the
+    // matrix pins a cell to two or twenty cores) must size every pool of it to what it may use: a
+    // pool sized by `hardware_concurrency()` starts one worker per masked-out core, and those
+    // workers have nothing to run but still contend for the cores that are left -- which is what a
+    // cell's wall time then measures instead of the program.
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (sched_getaffinity(0, sizeof(mask), &mask) == 0) {
+        const int permitted = CPU_COUNT(&mask);
+        if (permitted > 0) {
+            return static_cast<size_t>(permitted);
+        }
+    }
+#endif
     const unsigned hardware = std::thread::hardware_concurrency();
     return hardware == 0 ? 1 : static_cast<size_t>(hardware);
 }

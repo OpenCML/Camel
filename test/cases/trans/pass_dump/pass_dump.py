@@ -82,9 +82,14 @@ def main() -> int:
         report = json.loads(diff.stdout)
         removed = [(e["type"], e["label"]) for e in report["removed"]]
         added = [(e["type"], e["label"]) for e in report["added"]]
-        check(removed == [("FUNC", "add_one")], f"removed is the macro call (got {removed})")
+        # The macro call, and the nodes of the function it called: once nothing calls `add_one` it is no
+        # graph of the program, so its own nodes are gone from the snapshot too (a graph is part of the
+        # program only while a node names it).
+        check(sorted(removed) == sorted([("FUNC", "add_one"), ("ARGS", "ARGS"), ("EXIT", "EXIT"),
+                                         ("PORT", "x"), ("OPER", ":op/add_l"), ("DATA", "1")]),
+              f"removed is the macro call and the function it called (got {removed})")
         check(added == [("DATA", "42")], f"added is the materialized constant (got {added})")
-        call = report["removed"][0]
+        call = next(e for e in report["removed"] if e["type"] == "FUNC")
         # `span` is the source range as the compiler stores it -- line and column 0-based -- and the
         # call `add_one(41)` is the eleventh line of `basic.cml` (`location` reads `basic.cml:11:17`,
         # 1-based). The check read `9:` (line 10) until 2026-11-29: the call was on line 10 before the

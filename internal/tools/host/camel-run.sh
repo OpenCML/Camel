@@ -84,15 +84,21 @@ digest_of() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
 self_sha() { sha_of; }
 
-# The taker of the same version as this script. A checkout keeps it at `internal/tools/host-tokens.sh`,
-# one directory above this file; an install keeps it beside the installed copy, because `install`
-# copies the two together and records both. Which layout this is follows from the same question
-# `version_check` asks: git can name a checkout's version and cannot name an install's.
+# The taker of the same version as this script. An install keeps it beside the installed copy, because
+# `install` copies the two together and records both. A checkout has one too, one directory above this
+# file -- and does not use it: the pool's taker is the *installed* copy, on a checkout exactly as on an
+# install (D-1204-58). A serve started out of a checkout is the host's serve for every lane, including
+# the lanes running a different version of this script, and those are the ones whose leases then fail
+# with "no token within the wait" while the pool has free tokens. So `taker_path` answers the installed
+# copy from a checkout too, and a host with no install is told to install one instead of borrowing a
+# checkout's copy.
+installed_taker() { printf '%s/host-tokens.sh\n' "$INSTALL_DIR"; }
+
 taker_path() {
     local dir
     dir=$(dirname "$SELF")
     if [ -n "$(sha_of)" ]; then
-        printf '%s/../host-tokens.sh' "$dir"
+        installed_taker
     else
         printf '%s/host-tokens.sh' "$dir"
     fi
@@ -230,6 +236,12 @@ cmd_plan() {
         echo 'tokensPeak: 0'
         exec "$@"
     fi
+    # The plan's cases take their tokens through the installed taker, which the runner starts; a host
+    # with no install has nothing to start, and saying that here is the difference between "install it"
+    # and a run whose every case is silently `notoken` (D-1204-58).
+    local taker
+    taker=$(taker_path)
+    [ -x "$taker" ] || die "token pool present but the installed taker $taker is missing: refusing to run plans outside the pool. 请在构建机执行 \`camel-run.sh install\`"
     echo "tokensWanted: $want"
     pool_report
     load_line
@@ -256,7 +268,7 @@ cmd_build() {
     # this process exits whatever the build does.
     local taker
     taker=$(taker_path)
-    [ -x "$taker" ] || die "token pool present but $taker is missing: refusing to build outside the pool"
+    [ -x "$taker" ] || die "token pool present but the installed taker $taker is missing: refusing to build outside the pool. 请在构建机执行 \`camel-run.sh install\`"
     # `tokensWanted`, not `tokensPeak`: the peak is what the pool recorded while this build was
     # running, and a line printed before the tokens are taken is a claim about the future.
     echo "tokensWanted: $want"
@@ -281,7 +293,7 @@ cmd_status() {
 cmd_install() {
     # Idempotent: running it twice changes nothing after the first time, and it says so either way.
     mkdir -p "$INSTALL_DIR" || die "cannot create $INSTALL_DIR"
-    local here sha digest taker taker_digest changed=0 src dst
+    local here sha digest taker taker_digest changed=0 src dst head tip
     here=$(cd "$(dirname "$SELF")" && pwd)
     sha=$(self_sha)
     [ -z "$sha" ] && die "cannot name this script's version; install from a checkout of origin/integration"
@@ -292,6 +304,15 @@ cmd_install() {
     # record exists to prevent, and the reason `version_check` compares digests at all.
     if [ -n "$(git -C "$here" status --porcelain --untracked-files=no -- "$SELF" "$taker" 2>/dev/null)" ]; then
         die "the checkout at $here has uncommitted changes to this script or its taker, so $sha would name bytes that commit does not contain. Commit them, then install"
+    fi
+    # Only the tip installs. The installed copy is the one every run on this host loads, so an install from
+    # a lane's tree would put that lane's bytes where every lane reads them. `CAMEL_RUN_INSTALL_ANY_REF=1`
+    # is the deliberate exception, and the refusal names both commits so the reason is checkable.
+    if [ "${CAMEL_RUN_INSTALL_ANY_REF:-0}" != 1 ]; then
+        head=$(git -C "$here" rev-parse HEAD 2>/dev/null)
+        tip=$(git -C "$here" rev-parse --verify -q 'refs/remotes/origin/integration^{commit}' 2>/dev/null)
+        [ -n "$tip" ] || die "not installing: $here cannot read origin/integration, so there is no tip to check this checkout against. Fetch it, then install (or set CAMEL_RUN_INSTALL_ANY_REF=1 to install a non-tip on purpose)"
+        [ "$head" = "$tip" ] || die "not installing: this checkout's HEAD ($head) is not the tip of origin/integration ($tip), and the installed copy is what every run on this host loads. Install from a checkout of the tip, or set CAMEL_RUN_INSTALL_ANY_REF=1 to install a non-tip on purpose"
     fi
     digest=$(digest_of "$SELF")
     taker_digest=$(digest_of "$taker")
@@ -447,10 +468,11 @@ cmd_self_test() {
     local checks=6
     # 6. an install carries its taker: the installed copy resolves `host-tokens.sh` beside itself and
     #    its record holds both digests, and a taker changed after the install is refused by name.
-    #    Only a checkout can install, so the installed copy skips this.
+    #    Only a checkout can install, so the installed copy skips this; a self-test installs from whatever
+    #    tree it is in, so it says so with `CAMEL_RUN_INSTALL_ANY_REF=1` rather than pretending to be the tip.
     if [ -n "$(sha_of)" ]; then
         checks=$((checks + 2))
-        out=$(CAMEL_RUN_HOME="$root/bin" bash "$SELF" install 2>&1 && CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
+        out=$(CAMEL_RUN_HOME="$root/bin" CAMEL_RUN_INSTALL_ANY_REF=1 bash "$SELF" install 2>&1 && CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
         code=$?
         case "$code:$out" in
             0:*'CAMEL_RUN '*)

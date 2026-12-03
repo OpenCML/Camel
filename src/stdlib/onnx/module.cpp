@@ -646,25 +646,36 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // What the operator owes its caller is the value the function type says: an array when the
     // translated function returns one, and the one element itself when it returns a scalar -- the
     // runtime keeps an f32 as its bit pattern in a slot, and a model hands every tensor back with
-    // a shape, so a one-element output of a scalar function is that element.
+    // a shape, so a one-element output of a scalar function is that element. The declared type, not
+    // the element count, is what tells the two apart: a function that returns `f32[1]` answers the
+    // array, a function that returns `f32` answers the element. Left as the array, a scalar call's
+    // slot held the array's handle where the caller reads a float -- `chain_vjp_onnx` printed
+    // `runtime=-897.31396` and `runtime=-9.318241e+36` in two runs, the bits of a handle read as an
+    // f32, a different number each run.
     const camel::core::type::Type *wanted = with.resultType();
+    // `ResultOf<F>!` arrives as the fallible tuple `(value, error)`: what the model's function
+    // answers is its first element. A call that declares only the value keeps `wanted` itself.
+    const camel::core::type::Type *wantedValue = wanted;
+    if (wanted != nullptr && wanted->code() == camel::core::type::TypeCode::Tuple &&
+        static_cast<const camel::core::type::TupleType *>(wanted)->size() > 0) {
+        wantedValue = static_cast<const camel::core::type::TupleType *>(wanted)->typeAt(0);
+    }
     const bool wantedIsArray =
-        wanted != nullptr && wanted->code() == camel::core::type::TypeCode::Array;
-    if (false && result->numel() == 1) {
+        wantedValue != nullptr && wantedValue->code() == camel::core::type::TypeCode::Array;
+    const bool wantedIsTuple =
+        wantedValue != nullptr && wantedValue->code() == camel::core::type::TypeCode::Tuple;
+    slot_t value = 0;
+    if (wantedValue != nullptr && !wantedIsArray && !wantedIsTuple && result->numel() == 1) {
         const std::size_t bytes =
             result->elementSize() < sizeof(slot_t) ? result->elementSize() : sizeof(slot_t);
-        slot_t value = 0;
         std::memcpy(&value, result->rawData(), bytes);
-        releaseAll();
-        return value;
+    } else {
+        value = camel::tensor::ops::wrap(nullptr, result);
     }
-    // The call declares what it reads back: `ResultOf<F>` arrives as a tuple of the function's
-    // results, so the one result travels in a one-element tuple; a call that declares only the
-    // value reads the array itself (`wrap`).
-    const bool wantedIsTuple =
-        wanted != nullptr && wanted->code() == camel::core::type::TypeCode::Tuple;
-    const slot_t value = camel::tensor::ops::wrap(nullptr, result);
-    if (wantedIsTuple) {
+    // The call declares what it reads back: a fallible result arrives as a tuple of the value and
+    // its error, so the one value travels in a two-element tuple; a call that declares only the
+    // value reads it directly.
+    if (wanted != nullptr && wanted->code() == camel::core::type::TypeCode::Tuple) {
         auto *tuple = ::Tuple::create(2, camel::tensor::ops::resultAllocator());
         tuple->set(0, value);
         tuple->set(1, 0);
@@ -744,6 +755,20 @@ bool OnnxModule::load() {
     camel::core::OperatorTable::instance().set("onnx:save", {.pure = false, .readsGraphs = false});
     camel::core::OperatorTable::instance().declareResources(
         "onnx:save",
+        camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite));
+    // `onnx::run` computes through the ONNX runtime the model targets: it loads that library and
+    // creates a session for the model's bytes, then runs the session on the arguments. Nothing in
+    // the program is changed, but the runtime is a file outside it -- the library it opens, and
+    // what the runtime keeps beside it -- so the resource is the file system, ambient and
+    // read-modify-written, the access `onnx:save` states above: the vocabulary is the one the other
+    // modules name their ambient resources with (`fs`, as `stdlib/fs.cml` declares it), and a name
+    // of its own here would be a resource no `uses` clause could be written to cover.
+    // The model value it is handed is not a resource: it owns its bytes. Left undeclared, every
+    // operand of the call read conservatively, so a program that ran a model reached a resource no
+    // clause could name (`model_mlp_run.cml`: `no clause can name what node 28 of graph 'main'
+    // (onnx:run) reaches`), and the analysis could prove nothing about the call's own effect.
+    camel::core::OperatorTable::instance().declareResources(
+        "onnx:run",
         camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite));
     // The type `Model<F>` the module's values have (see model.h).
     camel::core::type::registerNativeType("onnx", "Model", camel::onnx::ModelType::get());

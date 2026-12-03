@@ -3,6 +3,7 @@
 
 /* The regions of a graph under construction (camel/runtime/graph.h, GCRegion). */
 
+#include "camel/core/symbol.h"
 #include "camel/runtime/draft.h"
 
 #include <algorithm>
@@ -54,9 +55,8 @@ GraphDraft::addRegion(GCRegionKind kind, uint32_t parent, gc_node_ref_t owner, u
 }
 
 uint32_t GraphDraft::addInlineRegion(uint32_t parent, GraphId callee, gc_node_ref_t callSite) {
-    const uint32_t id     = addRegion(GCRegionKind::Inline, parent);
-    regions_[id].inlineOf = callee;
-    regions_[id].callSite = callSite;
+    const uint32_t id = addRegion(GCRegionKind::Inline, parent);
+    setRegionInline(id, callee, callSite);
     return id;
 }
 
@@ -125,12 +125,23 @@ void GraphDraft::setRegionPorts(uint32_t id, std::span<const gc_node_ref_t> port
     }
 }
 
-void GraphDraft::setRegionInline(uint32_t id, GraphId callee, gc_node_ref_t callSite) {
+void GraphDraft::setRegionInline(
+    uint32_t id, GraphId callee, gc_node_ref_t callSite, uint32_t name) {
     noteOriginalRegions();
     ++mutations_;
     ASSERT(id > 0 && id < regions_.size(), "No such region.");
     regions_[id].inlineOf = callee;
     regions_[id].callSite = callSite;
+    // The name is the function's, kept beside its id: the id names a graph only while the program
+    // holds one.
+    if (name == 0 && program_ != nullptr && isValid(callee)) {
+        if (const GCGraph *graph = program_->graph(callee)) {
+            name = camel::core::internSymbol(graph->name());
+        }
+    }
+    if (name != 0) {
+        regions_[id].inlineName = name;
+    }
 }
 
 void GraphDraft::setRegionOwner(uint32_t id, gc_node_ref_t owner, uint32_t index) {
@@ -168,11 +179,13 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     if (!syncInputsOf(user).empty() || !syncUsersOf(user).empty()) {
         return;
     }
-    // Inline and Block regions only say where code came from: their values are read from outside.
+    // Inline, Block and Atomic regions only say where code came from: their values are read from
+    // outside.
     const auto controlOf = [&](uint32_t region) {
         while (region != 0 && region < regions_.size() &&
                (regions_[region].kind == GCRegionKind::Inline ||
                 regions_[region].kind == GCRegionKind::Block ||
+                regions_[region].kind == GCRegionKind::Atomic ||
                 regions_[region].kind == GCRegionKind::Dead)) {
             region = regions_[region].parent;
         }

@@ -118,8 +118,8 @@ async ({ input, assert }) => {
 timeout_ms = 60000
 
 # The device side: a region run through `tiles`, whose kernels, bytes and waits the report counts.
-# On a machine without a CUDA device the same program runs on the host and the counters stay 0, so
-# the test asserts the shape of the report, not the numbers.
+# This case explicitly uses the device and checks the result on every build. The report sections
+# are required when the install collects profile counters.
 #
 # The card is the runner's to pick, not device 0: on a host other people share, the lowest ordinal
 # is often the one someone else has filled, and the run would then die holding "no free memory for
@@ -129,11 +129,46 @@ timeout_ms = 60000
 name = "device_region.nvm"
 kind = "behavior"
 case = "../../cases/gpu/profile/device_region.cml"
-args = ["${case}", "std::profile", "std::nvm"]
+args = ["--devices", "0", "${case}", "std::profile", "std::nvm"]
 cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
-expect_stdout_contains = ["PROFILE camel", "tiles:run_preferred_resident", "device kernels"]
+verify_script = """
+({ input, assert }) => {
+    const printed = input.normalized.stdout
+    const unavailable = input.normalized.stderr.includes('profile not recorded:') &&
+        input.normalized.stderr.includes('kept only by a profile build')
+    const counted = printed.includes('PROFILE camel')
+    assert(counted !== unavailable, input.normalized.stderr)
+    assert(printed.split(/\r?\n/).includes('76'), printed)
+    if (counted)
+        assert(printed.includes('tiles:run_preferred_resident') && printed.includes('device kernels'), printed)
+}
+"""
 timeout_ms = 120000
+
+[[tests]]
+name = "readonly_scalar_cache"
+kind = "behavior"
+desc = "A single kernel is called six times with an ordinary dynamic f32 coefficient and a resident array. Exact scalar bits determine reuse, including opposite zero signs."
+case = "../../cases/modules/tiles/readonly_scalar_cache.cml"
+args = ["--devices", "0", "--arg", "value=2.0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+verify_script = """
+async ({input, assert}) => {
+    const fs = await import('node:fs')
+    const rows = input.stdout.split(/\r?\n/).filter(line => line.startsWith('[')).map(line => JSON.parse(line))
+    const expected = [64, 64, 0, 128, 0, 64].map(high => [0, 0, 0, high, 0, 0, 0, high])
+    assert(JSON.stringify(rows) === JSON.stringify(expected), JSON.stringify(rows))
+    const work = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
+    // One eight-byte tensor upload and three distinct four-byte scalars. All six results are read.
+    assert(work.kernels === 6 && work.to_device_bytes === 20 && work.to_host_bytes === 48 &&
+           work.transfers === 10, JSON.stringify(work))
+}
+"""
+timeout_ms = 60000
 
 # The whole-program profile is not printed twice: without the pass, nothing changes.
 [[tests]]
@@ -143,4 +178,45 @@ case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_not_contains = ["PROFILE camel", "hints - loops"]
+timeout_ms = 60000
+
+[[tests]]
+name = "explicit_device_synchronization"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/synchronize.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["Tiles synchronize passed on gpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "type_only_parameter_upload"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/type_only_parameters.py"
+args = ["${case}", "--camel", "${camel}"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+expect_stdout_contains = ["CUDA type-only and mixed-use parameter checks passed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "forward_input_exports"
+desc = "A private pullback reuses the unchanged allocation of a forward input already read on CUDA."
+kind = "behavior"
+case = "../../cases/modules/tiles/forward_input_exports.cml"
+args = ["--devices", "0", "--arg", "n=4", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+expect_stdout_contains = ["27.0\n{ a: [[2.0, 2.0], [3.0, 3.0]], b: [[11.0, 11.0], [16.0, 16.0]] }", 'value_type="((f32[...], f32[...]), f32[...], f32[...])"']
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const { device_work: work } = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
+    assert(work.kernels > 0 && work.to_device_bytes <= 60 && work.to_host_bytes === 40, JSON.stringify(work))
+}
+"""
 timeout_ms = 60000

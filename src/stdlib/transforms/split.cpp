@@ -604,9 +604,10 @@ bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
         const size_t count =
             camel::core::aggregateSize(const_cast<camel::core::type::Type *>(type));
         for (size_t i = 0; i < count; ++i) {
-            if (typeNeedsAShapeWitness(camel::core::aggregateElement(
-                    const_cast<camel::core::type::Type *>(type),
-                    i))) {
+            if (typeNeedsAShapeWitness(
+                    camel::core::aggregateElement(
+                        const_cast<camel::core::type::Type *>(type),
+                        i))) {
                 return true;
             }
         }
@@ -837,7 +838,7 @@ bool planBranch(
             }
         } else if (node->kind == rt::GCNodeKind::Port) {
             const auto at = std::find(ports.begin(), ports.end(), ref);
-            side          = at != ports.end() &&
+            side = at != ports.end() &&
                    parameterOfPort(function->funcType(), static_cast<size_t>(at - ports.begin()))
                        .second;
             if (!side && tangentPorts != nullptr && tangentPorts->contains(ref)) {
@@ -1065,8 +1066,8 @@ bool planBranch(
                      std::all_of(plan.fields.begin(), plan.fields.end(), [](const auto &arm) {
                          return arm.empty();
                      });
-    plan.residualType = plan.fieldless ? Type::Bool()
-                                       : residualEnumOf(function->name(), join, fieldTypes);
+    plan.residualType =
+        plan.fieldless ? Type::Bool() : residualEnumOf(function->name(), join, fieldTypes);
     return true;
 }
 
@@ -1932,8 +1933,8 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // the type.
     TupleType *forwardExit = TupleType::create(std::vector<Type *>{result, halves.backward});
     halves.forward         = FunctionType::create(withParams, forwardParams, forwardExit)
-                         ->withResources(function->resources());
-    halves.closure = closure;
+                                 ->withResources(function->resources());
+    halves.closure         = closure;
     // What the call `split(f)` answers: the forward half, which hands out `(y, lin)`. There is no
     // second component to hand out: `lin` does not exist until the residuals do, so the forward
     // half is the one that makes it.
@@ -2149,7 +2150,9 @@ bool buildBackwardBranch(
         draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&enumPort, 1));
         isFirst = draft.addOperNode(Type::Bool(), nullptr, ":op/eq_l");
         const std::array<gc_node_ref_t, 2> compared{tag, constant(0)};
-        draft.setNormInputs(isFirst, std::span<const gc_node_ref_t>(compared.data(), compared.size()));
+        draft.setNormInputs(
+            isFirst,
+            std::span<const gc_node_ref_t>(compared.data(), compared.size()));
     }
     const auto tangentRootsOf = [&](const ArmCut &arm) {
         std::vector<gc_node_ref_t> roots;
@@ -2490,8 +2493,9 @@ SplitGraph cutBranchGraph(
     rt::GCGraph *function, std::ostream &os, const std::vector<ArmCut> &arms) {
     SplitGraph built;
     // What crosses the cut: the value of every value parameter, and the enum of the arm that ran.
-    // The condition does not cross: the enum's tag is the arm the forward half took, so the backward
-    // half picks the same arm by reading it (design 4.2) and carries nothing the tag derives.
+    // The condition does not cross: the enum's tag is the arm the forward half took, so the
+    // backward half picks the same arm by reading it (design 4.2) and carries nothing the tag
+    // derives.
     std::vector<Residual> cuts;
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
     // The value half, one residual per parameter in the parameters' order: the lift writes all the
@@ -2525,13 +2529,14 @@ SplitGraph cutBranchGraph(
         }
     }
     // A branch the arms read from outside themselves (computed before the exit branch) crosses as
-    // the enum its own forward branch made, like a branch the tangent side reads in a straight body.
+    // the enum its own forward branch made, like a branch the tangent side reads in a straight
+    // body.
     for (gc_node_ref_t outer : armPlan.outside) {
         if (!function->view().isBranchValue(outer)) {
             // A member of that branch's pair the arms read (the value `step` answered, which an
             // arm hands to a rule beside its tangent): the backward half's own branch answers the
             // tangent alone, so the value crosses like any value the tangent side reads.
-            const std::optional<MemberRead> member = memberReadOf(*function, outer);
+            const std::optional<MemberRead> member  = memberReadOf(*function, outer);
             const std::span<const gc_node_ref_t> in = function->normInputsOf(outer);
             if (member.has_value() && member->kind == rt::MemberKind::TupleIndex &&
                 in.size() == 1 && function->view().isBranchValue(in.front()) &&
@@ -2680,8 +2685,7 @@ SplitGraph cutBranchGraph(
             gc_node_ref_t value = forward.copyOf[one.node];
             if (one.branch) {
                 const auto made = forward.branchEnum.find(one.node);
-                value           = made != forward.branchEnum.end() ? made->second
-                                                                    : rt::kInvalidNodeRef;
+                value = made != forward.branchEnum.end() ? made->second : rt::kInvalidNodeRef;
             }
             if (value == rt::kInvalidNodeRef && one.parameter != Residual::kNotAParameter) {
                 // A value parameter the arms did not happen to read still crosses: the half's port
@@ -2941,11 +2945,12 @@ bool classifyLoopReads(
                     reads.push_back(
                         LoopProjection{ref, 0, false, static_cast<int>(at - stateCount)});
                 } else if (at < stateCount + 2 * cut.collected) {
-                    reads.push_back(LoopProjection{
-                        ref,
-                        0,
-                        true,
-                        static_cast<int>(at - stateCount - cut.collected)});
+                    reads.push_back(
+                        LoopProjection{
+                            ref,
+                            0,
+                            true,
+                            static_cast<int>(at - stateCount - cut.collected)});
                 } else {
                     return false;
                 }
@@ -3967,16 +3972,11 @@ SplitGraph buildSplitGraph(
                 exitStatements.sync.end(),
                 preds.sync.begin(),
                 preds.sync.end());
-            exitStatements.ctrl.insert(
-                exitStatements.ctrl.end(),
-                preds.ctrl.begin(),
-                preds.ctrl.end());
         }
-        std::vector<gc_node_ref_t> exitOrder, exitSync, exitCtrl;
+        std::vector<gc_node_ref_t> exitOrder, exitSync;
         for (const auto &[from, into] :
              {std::pair{&exitStatements.order, &exitOrder},
-              std::pair{&exitStatements.sync, &exitSync},
-              std::pair{&exitStatements.ctrl, &exitCtrl}}) {
+              std::pair{&exitStatements.sync, &exitSync}}) {
             for (gc_node_ref_t statement : *from) {
                 if (statement >= function->nodeCount()) {
                     os << "REINTERP split function=" << function->name()
@@ -4125,7 +4125,7 @@ SplitGraph buildSplitGraph(
         // once prints once here too, because a call of this half calls the lift's forward side
         // once.
         gc_node_ref_t exit = out;
-        if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty() || !exitCtrl.empty()) {
+        if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty()) {
             std::vector<gc_node_ref_t> gateInputs;
             gateInputs.reserve(exitWaits.size() + 1);
             gateInputs.push_back(out);
@@ -4139,9 +4139,6 @@ SplitGraph buildSplitGraph(
             }
             if (!exitSync.empty()) {
                 draft.setSyncInputs(gate, exitSync);
-            }
-            if (!exitCtrl.empty()) {
-                draft.setCtrlInputs(gate, exitCtrl);
             }
             exit = gate;
         }

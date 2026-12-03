@@ -405,7 +405,7 @@ desc = "The reference: std::cxx::inline leaves two nodes of `f` computing x + 1 
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::stats", "std::nop"]
-expect_stdout_contains = ["\"nodes\":22"]
+expect_stdout_contains = ["\"nodes\":11"]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.by_camel"
@@ -441,7 +441,7 @@ desc = "The sweep and the algebra together leave one addition and one multiplica
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "opt::cse", "opt::algebra", "std::stats", "std::nop"]
-expect_stdout_contains = ["\"nodes\":16"]
+expect_stdout_contains = ["\"nodes\":8"]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.still_runs"

@@ -53,7 +53,7 @@
 - **Order**：只排序——两端都执行时前者在后者之前，不传递"被用到"（`LinkType::Order`，`compile/include/camel/compile/gir/types.h`；`docs/design/effects/edges.cn.md` 1）。
 - **Sync**：`sync` 块里相邻语句之间的边，既排序又让前一条因此**被用到**（`LinkType::Sync`）；它是边，不是节点，见 §4.5。
 
-节点间通过 `LinkType` 连接：建图期是 `linkNodes(LinkType, from, to)`（`compile/src/gir/builder_support.h`），改写期是 `GraphDraft` 上的 setter（如 `setSyncPredecessor`）。同步边与顺序边不进输入端口列表，各存一列（`GCGraphSyncEdge` / `GCGraphOrderEdge`，`kernel/include/camel/runtime/graph.h`）。
+节点间通过 `LinkType` 连接：建图期是 `linkNodes(LinkType, from, to)`（`compile/src/gir/builder_support.h`），改写期是 `GraphDraft` 上的 setter（如 `setSyncPredecessor`）。同步边与顺序边不是端口，但与数据边同在节点的输入表里，各占一组（`GCGraph::syncInputsOf` / `orderInputsOf`，`kernel/include/camel/runtime/graph.h`）。
 
 对外只读访问统一使用：
 
@@ -133,7 +133,7 @@
 `SYNC` 节点已从模型里删掉，`GCNodeKind` 里它原来的编号 12 空着（`graph.h#GCNodeKind`）；原来由它承担的"把多条控制前驱收敛成一个后继"改由**同步边**表达（`docs/design/effects/edges.cn.md` 5.3）。
 
 - **语义**：`sync` 块里一条语句跟在书写在它前面的那条语句之后，且前者因此**被用到**——不只是先后（`docs/design/effects/edges.cn.md` 1）。一条语句最多跟一条、也最多被一条跟，所以链不分支（封存检查 `checkSyncEdges` 与 `checkSyncChainForks`，`kernel/runtime/graph_edges.cpp`）。
-- **表示**：`LinkType::Sync`（`compile/include/camel/compile/gir/types.h`）；运行图上不进输入端口列，单独存一列 `GCGraphSyncEdge`（`GCGraph::syncPredsOf()` / `graph.syncEdges()`；draft 侧是 `GraphDraft::syncInputsOf()` / `setSyncPredecessor()`）。
+- **表示**：`LinkType::Sync`（`compile/include/camel/compile/gir/types.h`）；运行图上不进数据端口，是节点输入表里紧接在 `with` 组之后的 `sync` 组（`GCGraph::syncInputsOf()`；draft 侧是 `GraphDraft::syncInputsOf()` / `setSyncPredecessor()`）。
 - **由谁写**：构图器的 `writeSyncStatement(from, to)`（`compile/src/gir/builder_helpers.h`）给两端打上"同步块语句"标记，再连一条 `Sync` 边与**同对的**一条 `Ctrl` 边——后者只为仍读这个种类的消费者保留，判定不看它。链上是否写这一对由 `chainLinkSaysSomething` 决定：纯值节点不在链上，已被数据依赖蕴含的先后不再重复写。
 - **链尾**：链尾要连到块的值；值节点不归这个块独有时生成 `GATE`——数据端口读该值，等待就是链尾（同步前驱；仍在用控制边的旧图写的是 `Ctrl` 入边，封存检查两者都接受），值原样放行（`docs/design/effects/edges.cn.md` 5.3、`kernel/runtime/graph.cpp`）。
 - **冗余**：**顺序边**的冗余不在建图时省，由 `std::cxx::order`（`reduceOrderDependencies`）与规范导出的约简（`reduceDocumentOrdering`，`lib/std/gir/json/gir_canonical.cpp`）去掉；同步链在建图时只写说了什么的那一对（上一条）。
@@ -179,7 +179,7 @@
 节点没有基类，也没有子类：建图与改写期是带尾块的记录，运行期是定长记录。
 
 - **建图 / 改写期**：`DraftNodeHeader`（`kernel/include/camel/runtime/draft.h#DraftNodeHeader`）——`kind`、`dataType`、`dataIndex`、`runtimeFlags`、数值许可 `permissions`、属性 `attrs`、源名 `name`、源位置 `origin`、所在区域 `region`，以及五组入边的计数（`Norm`/`With`/`Ctrl`/`Order`/`Sync`）；负载与邻接表在这条记录的尾块里，经 `DraftNodeView` 读写（`kernel/include/camel/runtime/draft.h#DraftNodeView`）。
-- **运行期**：`GCNode`（`kernel/include/camel/runtime/graph.h#GCNode`）——28 字节，字段 `kind` / `flags` / `dataIndex` / `typeId` / `inBegin` / `withBegin` / `ctrlBegin` / `payload`；输入经 `GCGraph::normInputsOf` / `withInputsOf` / `ctrlInputsOf` 与 `normOutputsOf` / `withOutputsOf` / `ctrlOutputsOf` 读，负载经 `GCGraph::nodeBodyAs<T>()` 读（都在 `kernel/include/camel/runtime/graph.h`）。顺序边与同步边不在节点里，是图上的两列（`GCGraphOrderEdge` / `GCGraphSyncEdge`，同文件）。
+- **运行期**：`GCNode`（`kernel/include/camel/runtime/graph.h#GCNode`）——28 字节，字段 `kind` / `flags` / `dataIndex` / `typeId` / `inBegin` / `withOff` / `syncOff` / `orderOff` / `payload`；输入是输入表里的一段，依次分成 `norm`、`with`、`sync`、`order` 四组，`inBegin` 是整段的起点，后三组的起点是距它的 16 位偏移，经 `GCGraph::normInputsOf` / `withInputsOf` / `syncInputsOf` / `orderInputsOf` 读，反向经 `normOutputsOf` / `withOutputsOf` / `syncUsersOf` / `orderUsersOf` 读；负载经 `GCGraph::nodeBodyAs<T>()` 读（都在 `kernel/include/camel/runtime/graph.h`）。顺序边与同步边不是端口，但与数据边同在这一段里，图上没有另外的边表。
 - **写入口**：draft 上是 `GraphDraft::setNormInputs` / `setWithInputs` / `setCtrlInputs` / `setOrderInputs` / `setSyncPredecessor`（`kernel/include/camel/runtime/draft.h#setNormInputs`）；运行期只读。
 - **已移除**：`Node` 基类与它的 `inDegree` / `outDegree` / `isSource()` / `isReturn()` / `link` / `unlink` / `replace` / `clone(graph)` / `detach()` / `freezeAdjacency(arena)` 都不在了——度数按输入/输出视图自己数，改写用 draft 的 setter，拿一张图的可写副本用 `GraphDraft::decode()`。
 
@@ -248,7 +248,7 @@
 
 - 编码后的 `GCGraph` 只读：任何追加运行时/静态槽、改邻接、改依赖边的路径都必须先 `GraphDraft::decode()` 到可写副本。
 - 运行期入口（FastVM/JIT/Taskflow/Macro）不再补全布局，只接受编码完成的 `GCGraph`。
-- 裁剪子图由改写遍自己负责：内联删掉 `FUNC` 路径后，用 `GraphDraft::dropUncalledGraphs(graphs)` 把已无人调用的图从依赖表与子图表里去掉（`kernel/runtime/draft.cpp#dropUncalledGraphs`），并同步更新受影响的输入/输出边。
+- 子图引用表由提交按活节点推出：依赖表来自活的 `FUNC`/`BIND` 节点所指的图（`GraphDraft::namedGraphOf`，`kernel/runtime/draft.cpp#namedGraphOf`），静态引用来自活节点读到的常量，没有活节点读的静态槽在提交时释放；改写遍删掉节点后不用另行裁剪，已无人指的图不再属于程序。
 - `GCGraph` 析构不承担"自动修复依赖关系"的职责；依赖与子图引用表的一致性必须在改写时收口。
 
 ### 7.4 RuntimeGraphDraftSession

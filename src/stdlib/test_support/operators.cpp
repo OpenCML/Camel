@@ -4,6 +4,7 @@
 #include "operators.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/mm.h"
 #include "camel/core/operator.h"
 #include <format>
 
@@ -45,8 +46,30 @@ Rendezvous &rendezvous() {
 
 } // namespace
 
+// An ordinary array whose metadata can be observed on any host. Its test-owned backing
+// allocation is labelled CUDA; host operators must diagnose it without reading the payload.
+static slot_t deviceArray(ArgsView &, ArgsView &, Context &) {
+    using namespace camel::core;
+    static Int64 values[] = {17, 29};
+    const int64_t shape[] = {2};
+    auto *block = mm::Block::adoptExternal(values, sizeof(values), {}, {array::kDLCUDA, 7});
+    try {
+        auto *result = Array::wrap(
+            mm::autoSpace(),
+            type::ArrayType::create(type::Type::Int64()),
+            shape,
+            block);
+        block->release();
+        return toSlot(result);
+    } catch (...) {
+        block->release();
+        throw;
+    }
+}
+
 std::unordered_map<std::string, operator_t> getTestSupportOpsMap() {
     return {
+        {"device_array", deviceArray},
         {"rendezvous", __test_support_rendezvous__},
         {"thread_count", __test_support_thread_count__},
         {"with_probe", __test_support_with_probe__},
@@ -191,10 +214,10 @@ slot_t __test_support_with_probe__(ArgsView &with, ArgsView &, Context &) {
 slot_t __test_support_with_probe_array__(ArgsView &with, ArgsView &norm, Context &) {
     return toSlot(
         with.get<Int64>(0) * 10000 + with.get<Int64>(1) * 100 + with.get<Int64>(2) +
-        static_cast<Int64>(norm.get<Array *>(0)->size()));
+        static_cast<Int64>(norm.arrayValue(0)->size()));
 }
 
 // `tag * 10 + length of the axes`: the two-argument declaration of the same name.
 slot_t __test_support_arity_two__(ArgsView &with, ArgsView &, Context &) {
-    return toSlot(with.get<Int64>(0) * 10 + static_cast<Int64>(with.get<Array *>(1)->size()));
+    return toSlot(with.get<Int64>(0) * 10 + static_cast<Int64>(with.arrayValue(1)->size()));
 }

@@ -8,6 +8,8 @@
 #include "state.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/intern.h"
 
 #include <ostream>
@@ -62,14 +64,20 @@ OtherType *OptimizerStateType::cloneWithParams(std::span<Type *const> params) co
 }
 
 OptimizerStateObject *OptimizerStateObject::create(
-    ::Tuple *trees, TupleType *treesType, int64_t step, mm::IAllocator &allocator) {
+    ::Tuple *trees, TupleType *treesType, int64_t step, mm::IAllocator &allocator, Array *clock) {
     void *mem = allocator.alloc(sizeof(OptimizerStateObject), alignof(OptimizerStateObject));
     if (!mem) {
         throw std::bad_alloc();
     }
-    auto *state = new (mem) OptimizerStateObject(trees, treesType, step);
+    auto *state = new (mem) OptimizerStateObject(trees, treesType, step, clock);
     mm::writeBarrier(state, nullptr, trees, treesType);
+    if (clock)
+        mm::writeBarrier(state, nullptr, clock, clockType());
     return state;
+}
+
+ArrayType *OptimizerStateObject::clockType() {
+    return ArrayType::create(Type::Int64(), kAdamClockShape);
 }
 
 bool OptimizerStateObject::equals(const rtdata::Object *other, const Type *type, bool deep) const {
@@ -85,6 +93,8 @@ rtdata::Object *
 OptimizerStateObject::clone(mm::IAllocator &allocator, const Type *type, bool deep) const {
     (void)type;
     auto *trees = static_cast<::Tuple *>(trees_->clone(allocator, treesType_, deep));
+    // The replica can always be re-created from the host step. A clone has
+    // no need to keep a block from the allocator's source device alive.
     return create(trees, treesType_, step_, allocator);
 }
 
@@ -109,6 +119,17 @@ void OptimizerStateObject::updateRefs(
             .slotName  = "trees",
             .slotIndex = rtdata::RefTraceInfo::npos,
         }));
+    if (clock_)
+        clock_ = static_cast<Array *>(relocate(
+            clock_,
+            clockType(),
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = clockType(),
+                .ownerKind = "OptimizerStateObject",
+                .slotName  = "clock",
+                .slotIndex = rtdata::RefTraceInfo::npos}));
 }
 
 } // namespace camel::nn

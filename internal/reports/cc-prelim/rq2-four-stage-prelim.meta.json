@@ -1,0 +1,36 @@
+{
+  "round": "rq2 four-section and C3, first reading",
+  "tree": "D:\\Projects\\Camel-wt\\perf-rq1",
+  "tree_sha": "66a844bed3 (worktree); branch lane/rq1-matrix-runner tip aca406c58f",
+  "camel_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
+  "leak_fix": "this build does not include the leak fix",
+  "program": "benchmarks/rq2/four_stage.cml",
+  "sections": "CAMEL_RQ2_STAGE = (whole), read, scalar, train, eval",
+  "data": "benchmarks/artifacts/rq2, seed 20261130, N=256, D=16, steps=200",
+  "method": "exec_ms = the depth-0 `pass` row of --time-phases; wall is recorded but not used as a reading",
+  "reps": 5,
+  "threads": "-t 1 and -t 20 (the mask names 20 cores: 8 P with hyper-threading + 12 E)",
+  "ratios": {
+    "definition": "T_1 = prl -t 1, T_S = fvm -t 1 (the serial reference, the denominator), T_P = prl -t 20; all three from the same depth-0 pass row",
+    "whole": "T_1/T_S = 1.105, T_S/T_P = 0.828",
+    "read": "T_1/T_S = 1.056, T_S/T_P = 0.514",
+    "scalar": "T_1/T_S = 1.105, T_S/T_P = 0.594",
+    "train": "T_1/T_S = 0.939 (prl single-threaded is faster than fvm here), T_S/T_P = 1.006",
+    "eval": "T_1/T_S = 1.095, T_S/T_P = 0.618"
+  },
+  "conclusions": [
+    "the whole-program ratio T_1/T_S is 1.105, just above the 1.1 line the fib reading uses",
+    "T_S/T_P in read, scalar and eval is 0.514 / 0.594 / 0.618: parallelism is slower than serial there, because those sections are 2-3 ms long and thread wake-up and join cost more than the work",
+    "the explanation is the machine: the affinity mask names 20 cores (8 P with hyper-threading + 12 E), the runtime was not told 28, so slow and fast cores are mixed and parked cores pay wake-up latency -- this is a characteristic of the host, not noise averaged away"
+  ],
+  "wall_jitter": "wall spread 76-925 ms on the same cell while the workstation carried other work; the readings are exec_ms, the wall is recorded and not used",
+  "c3": {
+    "program": "benchmarks/rq2/c3_onnx_run.cml",
+    "what": "four_stage.cml eval forward pass built with onnx::model and computed by onnx::run in the same process; exec_ms is the scheduling pass",
+    "agreement": "max_abs_diff = 0.0 against the direct call; logits_sum = -192.71596, logits_mean = -0.18819918, the same digits as C0 eval",
+    "exec_median_ms": "fvm 167.5, jit 160.9, prl 153.0, nvm 133.3 (5 reps)",
+    "note": "the ONNX path costs 130-170 ms against 2.1-2.3 ms for the direct eval call, so the run is dominated by session creation, not by the forward pass",
+    "runtime": "ONNX Runtime 1.31.0 (API version 22) from $CAMEL_HOME/lib; the system copy at C:\\Windows\\System32 (1.17.1) is loaded first without CAMEL_HOME and run then fails with RuntimeUnavailable"
+  },
+  "host_load": "workstation carried other work during the window; per-section exec_ms is stable while wall is not"
+}

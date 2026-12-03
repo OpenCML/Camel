@@ -24,3 +24,10 @@ func main(streams: int, m: int) sync {
     let hits = [ stream_hits(fold(root, s), m) for s in 0 .. streams ]
     println(loop acc = 0 for h in hits do acc + h)
 }
+
+// Every stream as one unit (see `count_queens`).
+export func total_hits(streams: int, m: int) => int sync {
+    let root = key(42)
+    let hits = [ stream_hits(fold(root, s), m) for s in 0 .. streams ]
+    return loop acc = 0 for h in hits do acc + h
+}

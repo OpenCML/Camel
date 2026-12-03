@@ -54,6 +54,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "function_constant"
+desc = "A named function is a constant argument: `with_grad(loss)` is evaluated by std::macro, the way `cube(3)` is, so the gradient function is built before the run. The log names the evaluation of `with_grad`, and the output is what the program prints without the pass. Its red condition is a function argument (or the rule set that library macro captures) not counting as a constant: the call stays a run-time call and the log has no such line."
+kind = "behavior"
+case = "../../../cases/trans/macro/function_constant.cml"
+args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
+expect_exit = 0
+expect_stdout_contains = ["27", "-3.0"]
+expect_stderr_contains = ["Execute direct macro 'vjp::with_grad<"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "closure_runtime_call"
 desc = "Exercises a macro-generated closure whose captured static value is later invoked by the normal runtime."
 kind = "behavior"
@@ -479,5 +491,25 @@ assert(wrapper >= 0, `the wrapper graph is named among the graphs: ${line}`)
 assert(stats.macro[wrapper] === true, `the gradient wrapper is a macro graph: ${line}`)
 const root = stats.graph_names.indexOf('__root__')
 assert(root >= 0 && stats.macro[root] === false, `an ordinary graph is not one: ${line}`)
+}
+"""
+
+[[tests]]
+name = "library_instance_dropped"
+desc = "The call of a macro that is a Camel function (the library with_grad, expanded in the second macro round, after std::opt inlined the function that holds the call) is replaced by its expansion, and the graph that macro was instantiated in for that call is not left behind in the program: the committed graph's reference tables follow its live nodes, so the instance a replaced call named is no longer listed as a graph the program holds."
+kind = "behavior"
+case = "../../../cases/trans/macro/library_instance_dropped.cml"
+args = ["${case}", "std::macro", "std::opt", "std::macro", "std::stats"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout || ''
+const line = out.split('\n').find((one) => one.startsWith('GRAPH_STATS '))
+assert(line, `the stats line is printed: ${out}`)
+const stats = JSON.parse(line.slice('GRAPH_STATS '.length))
+const left = stats.graph_names.filter((name) => name.startsWith('vjp::with_grad'))
+assert(left.length === 0, `the instance of with_grad that the call named is no longer a graph of the program: ${left.join(', ')}`)
 }
 """

@@ -107,13 +107,14 @@ OperatorTraits OperatorTable::traitsOf(const sem::OperatorSemantics &facts) {
         .mayFault = facts.mayFault(),
         // Calling the function values it receives (declared, or by calling elements) is what
         // makes the call depend on those functions.
-        .callsGraphs     = facts.callsGraphs || facts.elementCalls.has_value(),
-        .readsGraphs     = facts.readsGraphs,
-        .macro           = facts.macro,
-        .foldable        = facts.foldable,
-        .mayNotTerminate = facts.mayNotTerminate,
-        .withAfterNorm   = facts.withAfterNorm,
-        .freshResult     = facts.freshResult,
+        .callsGraphs       = facts.callsGraphs || facts.elementCalls.has_value(),
+        .readsGraphs       = facts.readsGraphs,
+        .macro             = facts.macro,
+        .operandAsCompiled = facts.operandAsCompiled,
+        .foldable          = facts.foldable,
+        .mayNotTerminate   = facts.mayNotTerminate,
+        .withAfterNorm     = facts.withAfterNorm,
+        .freshResult       = facts.freshResult,
     };
 }
 
@@ -274,6 +275,7 @@ void OperatorTable::set(std::string_view uri, OperatorTraits traits) {
     facts.callsGraphs     = traits.callsGraphs;
     facts.readsGraphs     = traits.readsGraphs;
     facts.macro           = traits.macro;
+    facts.operandAsCompiled = traits.operandAsCompiled;
     facts.foldable        = traits.foldable;
     facts.mayNotTerminate = traits.mayNotTerminate;
     facts.withAfterNorm   = traits.withAfterNorm;
@@ -1081,6 +1083,7 @@ void OperatorTable::declareSemantics(std::string_view uri, sem::OperatorSemantic
         semantics.callsGraphs   = semantics.callsGraphs || old->callsGraphs;
         semantics.readsGraphs   = semantics.readsGraphs || old->readsGraphs;
         semantics.macro         = semantics.macro || old->macro;
+        semantics.operandAsCompiled = semantics.operandAsCompiled || old->operandAsCompiled;
         semantics.withAfterNorm = semantics.withAfterNorm || old->withAfterNorm;
         if (!semantics.faults && old->faults) {
             semantics.faults = old->faults;

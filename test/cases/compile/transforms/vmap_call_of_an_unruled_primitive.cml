@@ -1,0 +1,23 @@
+/**
+ * A callee is batched like any function, and what has no batching refuses *by name* where it is
+ * written: `f` calls `sin`, the family holds no rule for that primitive, and `vmap(g)` stops at
+ * the `sin` in `f` -- not at the call, which is a call of `f` batched. `math:sin_d` is the same
+ * primitive `jvp` names when it has no forward rule, so both transforms say what "a primitive with
+ * no law" is with one example.
+ */
+import rulesets.vmap
+import { vmap } from transforms
+import { sin } from math
+
+func f(x: float) => float {
+    return sin(x) + 1.0
+}
+
+func g(x: float) => float {
+    return f(x) + 1.0
+}
+
+func main() sync {
+    let xs: float[3] = [1.0, 2.0, 3.0]
+    println(vmap(g)(xs))
+}

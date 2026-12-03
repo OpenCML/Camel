@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-344 diagnostics: 322 errors, 22 warnings. 15 carry a machine-applicable edit, 329 say why they carry none.
+355 diagnostics: 332 errors, 23 warnings. 15 carry a machine-applicable edit, 340 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -292,9 +292,18 @@ prints one entry.
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
+| `0x03000223` | [SemanticDiag::ExclusiveUnorderedResource](#exclusiveunorderedresource) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
 | `0x03000226` | [SemanticDiag::ExpressionNestedTooDeep](#expressionnestedtoodeep) | Error | no |
+| `0x03000229` | [SemanticDiag::ExclusiveReadonlyResource](#exclusivereadonlyresource) | Error | no |
+| `0x0300022A` | [SemanticDiag::AtomicNested](#atomicnested) | Error | no |
+| `0x0300022B` | [SemanticDiag::AtomicUnlistedExclusive](#atomicunlistedexclusive) | Error | no |
+| `0x0300022C` | [SemanticDiag::AtomicUnknownFootprint](#atomicunknownfootprint) | Error | no |
+| `0x0300022D` | [SemanticDiag::AtomicEntryNotAResource](#atomicentrynotaresource) | Error | no |
+| `0x03000230` | [SemanticDiag::HandleLeavesBlock](#handleleavesblock) | Error | no |
+| `0x03000231` | [SemanticDiag::HandleOutsideBlock](#handleoutsideblock) | Error | no |
+| `0x03000232` | [SemanticDiag::EditNeedsEditBlock](#editneedseditblock) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x031000C1` | [SemanticDiag::EachFallbackToOrderedLoop](#eachfallbacktoorderedloop) | Warn | no |
@@ -310,6 +319,7 @@ prints one entry.
 | `0x031001C1` | [SemanticDiag::FailNotExecuted](#failnotexecuted) | Warn | no |
 | `0x031001C2` | [SemanticDiag::StatementAfterFail](#statementafterfail) | Warn | no |
 | `0x031001C3` | [SemanticDiag::UnusedAssignedValue](#unusedassignedvalue) | Warn | no |
+| `0x031001C4` | [SemanticDiag::AtomicListedUntouched](#atomiclisteduntouched) | Warn | no |
 | `0x04000000` | [RuntimeDiag::RuntimeError](#runtimeerror) | Error | no |
 | `0x04000001` | [RuntimeDiag::DivisionByZero](#divisionbyzero) | Error | no |
 | `0x04000002` | [RuntimeDiag::IndexOutOfRange](#indexoutofrange) | Error | no |
@@ -355,10 +365,11 @@ prints one entry.
 | `0x040001B0` | [RuntimeDiag::PassEffectBeyondType](#passeffectbeyondtype) | Error | no |
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
-| `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
+| `0x040001B3` | [RuntimeDiag::PassExclusiveOutsideAtomic](#passexclusiveoutsideatomic) | Error | no |
 | `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
+| `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -6969,15 +6980,17 @@ Reading the spelling is a capability a signature writes in the same clause as 'p
 **Example** (`test/cases/trans/spelling/undeclared.cml`, run as `camel test/cases/trans/spelling/undeclared.cml`)
 
 ```camel
-import { Graph, graph_of, name } from graph
+import { Graph, name } from graph
 
 func entry_name(g: Graph) => string {
     return name(g)
 }
 
 func main() {
-    let text = entry_name(graph_of(main))
-    len(text)
+    view d = main {
+        let text = entry_name(d)
+        len(text)
+    }
 }
 ```
 
@@ -9547,6 +9560,36 @@ func main() sync {
 }
 ```
 
+### ExclusiveUnorderedResource
+
+`0x03000223` · Error · `SemanticDiag::ExclusiveUnorderedResource`
+
+**Fix**
+
+None: choice: the two words cannot both hold
+
+**Message**
+
+```text
+The resource '{0}' is declared both 'exclusive' and 'unordered'.
+```
+
+**Help**
+
+```text
+An `exclusive` resource keeps the rounds of an `each`-family body from interleaving their accesses; an `unordered` one says two writes may be swapped freely. A resource cannot ask for both (design concurrency, the declaration of what a resource allows). Drop one of the two words.
+```
+
+**Example** (`test/cases/effects/err_resource_exclusive_unordered.cml`, run as `camel test/cases/effects/err_resource_exclusive_unordered.cml`)
+
+```camel
+resource session exclusive unordered
+
+func main() {
+    println(1)
+}
+```
+
 ### TopLevelVarMutable
 
 `0x03000224` · Error · `SemanticDiag::TopLevelVarMutable`
@@ -9657,6 +9700,280 @@ func f(x: int) => int {
 
 func main() => int {
     return f(1)
+}
+```
+
+### ExclusiveReadonlyResource
+
+`0x03000229` · Error · `SemanticDiag::ExclusiveReadonlyResource`
+
+**Fix**
+
+None: choice: the two words cannot both hold
+
+**Message**
+
+```text
+The resource '{0}' is declared both 'exclusive' and 'readonly'.
+```
+
+**Help**
+
+```text
+A `readonly` resource is never written, so its accesses cannot interleave in a way that matters, and `exclusive` has nothing to keep apart (design concurrency, the declaration of what a resource allows). Drop one of the two words.
+```
+
+**Example** (`test/cases/effects/err_resource_exclusive_readonly.cml`, run as `camel test/cases/effects/err_resource_exclusive_readonly.cml`)
+
+```camel
+resource catalog readonly exclusive
+
+func main() {
+    println(1)
+}
+```
+
+### AtomicNested
+
+`0x0300022A` · Error · `SemanticDiag::AtomicNested`
+
+**Fix**
+
+None: choice: how to merge or separate the two blocks is the writer's decision
+
+**Message**
+
+```text
+An 'atomic' block cannot be written inside another 'atomic' block.
+```
+
+**Help**
+
+```text
+A block takes every resource it locks at its entry, in one order, and that is what makes it free of deadlock; a second block inside it would take resources while holding some. Write one block that covers both, or move the inner one out.
+```
+
+**Example** (`test/cases/effects/err_atomic_nested.cml`, run as `camel test/cases/effects/err_atomic_nested.cml`)
+
+```camel
+import state
+
+func main() sync {
+    let a = state::ref(0)
+    atomic {
+        atomic {
+            state::set(a, 1)
+        }
+    }
+    println(state::get(a))
+}
+```
+
+### AtomicUnlistedExclusive
+
+`0x0300022B` · Error · `SemanticDiag::AtomicUnlistedExclusive`
+
+**Fix**
+
+None: choice: adding it to the list or dropping the list is the writer's decision
+
+**Message**
+
+```text
+The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list.
+```
+
+**Help**
+
+```text
+A list after `atomic` narrows what the block locks to the resources it names. An `exclusive` resource must not interleave with another round, so it cannot be left out of the list. Add it to the list, or write the block without a list to lock everything it touches.
+```
+
+**Example** (`test/cases/effects/atomic_exclusive_unlisted.cml`, run as `camel test/cases/effects/atomic_exclusive_unlisted.cml`)
+
+```camel
+import state
+
+resource session exclusive
+
+func send(x: int) => int uses var session {
+    return x
+}
+
+func main() sync {
+    let a = state::ref(0)
+    atomic (a) {
+        state::set(a, send(1))
+    }
+    println(state::get(a))
+}
+```
+
+### AtomicUnknownFootprint
+
+`0x0300022C` · Error · `SemanticDiag::AtomicUnknownFootprint`
+
+**Fix**
+
+None: context: the record belongs to the declaration of the operator
+
+**Message**
+
+```text
+What this 'atomic' block touches cannot be told: {0}.
+```
+
+**Help**
+
+```text
+An `atomic` block locks the resources it touches, and the compiler reads them from the effect record of each operator in the block. An operator with no record may touch anything, so it is refused instead of guessed. Declare what the operator touches, or move the call out of the block.
+```
+
+**Example** (`test/cases/effects/err_atomic_unknown_footprint.cml`, run as `camel test/cases/effects/err_atomic_unknown_footprint.cml`)
+
+```camel
+func run_twice(f: (x: int) => int) => int {
+    atomic {
+        f(1) + f(2)
+    }
+}
+
+func main() {
+    println(run_twice(func (x: int) => int {
+        x * 2
+    }))
+}
+```
+
+### AtomicEntryNotAResource
+
+`0x0300022D` · Error · `SemanticDiag::AtomicEntryNotAResource`
+
+**Fix**
+
+None: choice: which resource was meant is the writer's decision
+
+**Message**
+
+```text
+'{0}' in the list of this 'atomic' block is not a resource.
+```
+
+**Help**
+
+```text
+The list after `atomic` names the resources the block locks: a resource declared with `resource`, or a value that is a handle (a `Ref`, a connection). Any other value has no identity another round could hold. Write a handle or the name of a declared resource.
+```
+
+*No example: no test small enough to show raises it.*
+
+### HandleLeavesBlock
+
+`0x03000230` · Error · `SemanticDiag::HandleLeavesBlock`
+
+**Fix**
+
+None: choice: which answer the block should hand on in place of the handle is the writer's
+
+**Message**
+
+```text
+A graph handle cannot leave the block it belongs to: the value of this block has the type {0}.
+```
+
+**Help**
+
+```text
+A graph, a node, a region, a type, an operator, a tag and a draft are handles that a `view` or `edit` block gives its body, and they are good for as long as the block runs. What a view block hands on is a plain value -- a number, a text, a list of them -- so a handle, or a closure that took one, cannot be its value. Ask the question inside the block and hand on the answer, for instance `view d = f { len(nodes(d)) }` and not `view d = f { nodes(d) }`.
+```
+
+**Example** (`test/cases/modules/graph_scope/leaves_as_value.cml`, run as `camel test/cases/modules/graph_scope/leaves_as_value.cml std::nvm`)
+
+```camel
+// The value of a view block is a plain value: a node is a handle, and a handle does not leave the
+// block it belongs to.
+import { nodes } from graph
+
+func f(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let n = view d = f { nodes(d)[0] }
+    println(n == n)
+}
+```
+
+### HandleOutsideBlock
+
+`0x03000231` · Error · `SemanticDiag::HandleOutsideBlock`
+
+**Fix**
+
+None: choice: whether the code belongs in the block or in a graph operator is the writer's
+
+**Message**
+
+```text
+A graph handle is held where no block is running: this value has the type {0}.
+```
+
+**Help**
+
+```text
+Handles come from the head of a `view` or `edit` block, so a function that is neither the body of a block nor takes or gives a handle in its signature can hold none: a box, a list, a record or a local of such a type would keep the handle for after the block has ended. Do the work that needs the handle inside the block, or write the function with the handle in its signature, which makes it a graph operator that only a block calls.
+```
+
+**Example** (`test/cases/modules/graph_scope/held_outside.cml`, run as `camel test/cases/modules/graph_scope/held_outside.cml std::nvm`)
+
+```camel
+// A box that would keep a node for after the block ended is made in a function that is no block's
+// body and names no handle in its signature.
+import { Node } from graph
+import { Ref, ref, get } from state
+
+func main() sync {
+    let box: Ref<Node?> = ref::<Node?>(null)
+    println(get(box) == null)
+}
+```
+
+### EditNeedsEditBlock
+
+`0x03000232` · Error · `SemanticDiag::EditNeedsEditBlock`
+
+**Fix**
+
+None: choice: whether the block is meant to change the graph is the writer's
+
+**Message**
+
+```text
+{0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited.
+```
+
+**Help**
+
+```text
+A `view` block reads the graph of a function and changes nothing; the operators that replace, erase, evaluate, order, inline or outline a node, or add to a graph, are written in an `edit` block, whose handles name the draft they change. Change the head of the block to `edit`, or do the reading in the view and the change in an edit.
+```
+
+**Example** (`test/cases/modules/graph_scope/edit_in_view.cml`, run as `camel test/cases/modules/graph_scope/edit_in_view.cml std::nvm`)
+
+```camel
+// The handles of a view block read a graph that is not being edited: the operator that changes a
+// node is written in an edit block.
+import { nodes, inputs, replace } from graph
+
+func f(x: int) => int {
+    return (x + 0) * 2
+}
+
+func main() sync {
+    view d = f {
+        let n = nodes(d)[0]
+        replace(n, inputs(n)[0])
+    }
 }
 ```
 
@@ -10190,6 +10507,41 @@ func main() {
     let y = x
     x = 1
     println(y)
+}
+```
+
+### AtomicListedUntouched
+
+`0x031001C4` · Warn · `SemanticDiag::AtomicListedUntouched`
+
+**Fix**
+
+None: choice: the entry or the access is wrong, and which one is the writer's decision
+
+**Message**
+
+```text
+'{0}' is in the list of this 'atomic' block but nothing in the block touches it.
+```
+
+**Help**
+
+```text
+The list names the resources the block locks; a resource nothing in the block touches is locked for no reason. Remove it from the list, or write the access that was meant.
+```
+
+**Example** (`test/cases/effects/atomic_list_untouched.cml`, run as `camel test/cases/effects/atomic_list_untouched.cml std::nvm`)
+
+```camel
+import state
+
+func main() sync {
+    let a = state::ref(0)
+    let b = state::ref(0)
+    atomic (a, b) {
+        state::set(a, 1)
+    }
+    println(state::get(a))
 }
 ```
 
@@ -11441,7 +11793,7 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 The `#gpu` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#cpu` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.
 ```
 
-**Example** (`test/cases/gpu/nofallback/runtime_refusal.cml`, run as `camel test/cases/gpu/nofallback/runtime_refusal.cml tiles::compile std::nvm`)
+**Example** (`test/cases/gpu/nofallback/runtime_refusal.cml`, run as `camel --devices 0 test/cases/gpu/nofallback/runtime_refusal.cml tiles::compile std::nvm`)
 
 ```camel
 /// (e) The runtime side of the same promise: `product` is `#gpu` but its signature is generic,
@@ -11938,42 +12290,27 @@ func main() {
 }
 ```
 
-### JitExecHasNoKernel
+### PassExclusiveOutsideAtomic
 
-`0x040001B6` · Error · `RuntimeDiag::JitExecHasNoKernel`
+`0x040001B3` · Error · `RuntimeDiag::PassExclusiveOutsideAtomic`
 
 **Fix**
 
-None: runtime: the build has no code generator for an operator, and no program edit adds one
+None: choice: which accesses belong together in one atomic block is the writer's decision
 
 **Message**
 
 ```text
-`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.
+'{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1}
 ```
 
 **Help**
 
 ```text
-The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
+The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
 ```
 
-**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::fvm`)
-
-```camel
-// `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
-// run the function's machine code. A pipeline that does not name that pass must say so -- the label
-// has no reader -- rather than run as if the code had been compiled, so this program is the reading
-// of the tag alone: it runs, prints the value, and carries the warning that names the pass.
-#jit
-func square(x: int) => int {
-    x * x
-}
-
-func main() sync {
-    println(square(7))
-}
-```
+*No example: no test small enough to show raises it.*
 
 ### PassNameNeedsItsModule
 
@@ -12098,6 +12435,52 @@ A block's declaration is the whole of what its value may do: a resource it does 
 ```
 
 *No example: no test small enough to show raises it.*
+
+### HostArrayAccess
+
+`0x04000227` · Error · `RuntimeDiag::HostArrayAccess`
+
+**Fix**
+
+None: runtime: the device holding the actual array is known when the operator runs
+
+**Message**
+
+```text
+Host operator '{0}' cannot access the elements of an array on {1} device {2}.
+```
+
+**Help**
+
+```text
+Download the array to the CPU before using its elements in this host operation.
+```
+
+**Example** (`test/cases/modules/host_array_access.cml`, run as `camel --arg mode=1 test/cases/modules/host_array_access.cml std::fvm`)
+
+```camel
+import { device_array } from test_support
+import { reshape, shape } from tensor
+import { encode } from json
+
+func twice(x: int) => int { return x * 2 }
+
+func main(mode: int) sync {
+    let xs = device_array()
+    println(shape(xs))
+    println(len(xs))
+    if mode == 1 then println(xs[0])
+    if mode == 2 then println(xs->map<twice>)
+    if mode == 3 then println(xs)
+    if mode == 4 then println(encode((17, xs)))
+    if mode == 5 then {
+        let matrix = xs->reshape<[1, 2]>
+        println(len(shape(matrix)))
+        println(shape(matrix[0]))
+    }
+    return 0
+}
+```
 
 ### PassesNeverRun
 

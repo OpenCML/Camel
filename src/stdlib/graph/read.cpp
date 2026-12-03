@@ -141,29 +141,6 @@ TupleType *nullableOf(Type *payload) { return TupleType::nullable(payload); }
 
 // ---- a function ----
 
-/// The graphs of a function: its own and every graph it calls, directly or not, once each in the
-/// order of their ids. The program they live in is the function's, and does not appear.
-slot_t graphsOfKernel(ArgsView &, ArgsView &norm, Context &) {
-    const auto *function   = norm.get<::Function *>(0);
-    const Program *program = function->program();
-    auto *root             = function->graph();
-    if (program == nullptr || root == nullptr) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.graphs_of",
-            "the function has no graph");
-    }
-    auto graphs = camel::runtime::collectReachableGraphs(*program, root);
-    std::sort(graphs.begin(), graphs.end(), [](const auto *a, const auto *b) {
-        return toValue(a->id()) < toValue(b->id());
-    });
-    std::vector<Handle *> items;
-    for (const auto *graph : graphs) {
-        items.push_back(graphHandle(program, graph->id()));
-    }
-    return handleArray(HandleKind::Graph, items);
-}
-
 // ---- a graph ----
 
 /// The canonical numbering of one Program, solved once and remembered: `nodes` asks for a whole
@@ -321,7 +298,7 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
     if (handle->transaction() != nullptr) {
         return handleArray(HandleKind::Graph, draftGraphHandles(handle, "graph.graphs"));
     }
-    // A published graph answers the graphs it reaches the same way `graphs_of` does for a
+    // A published graph answers the graphs it reaches the same way a draft does for a
     // function: its own and every graph it calls, once each, in the order of their ids.
     const Program *program = handle->program();
     auto *root             = program != nullptr ? program->graph(handle->graph()) : nullptr;
@@ -354,8 +331,10 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
         return std::format("the graph '{}' yields nothing, so there is no result to read", graph);
     };
     // A node that anchors a draft is the same node the published graph anchors, so a draft answers
-    // its own exit: the draft's, which the commit publishes.
+    // its own exit: the draft's, which the commit publishes. A draft that is over answers with the
+    // fault every other read of it gives, not with the graph the commit freed.
     if (const auto *transaction = handle->transaction()) {
+        requireOpenDraft(handle, "graph.exit");
         const auto out = transaction->graph().exitNode();
         const auto *declared = transaction->graph().funcType();
         const auto *yield    = declared != nullptr ? declared->exitType() : nullptr;
@@ -400,10 +379,16 @@ slot_t inputsOf(ArgsView &norm, const char *site, int group) {
             take(view.draft().withInputsOf(view.ref));
             break;
         case 2:
-            take(view.draft().syncInputsOf(view.ref));
+            for (const auto pred :
+                 view.draft().view().predecessors(view.ref, camel::graph::EdgeKind::Sync)) {
+                refs.push_back(pred);
+            }
             break;
         default:
-            take(view.draft().orderInputsOf(view.ref));
+            for (const auto pred :
+                 view.draft().view().predecessors(view.ref, camel::graph::EdgeKind::Order)) {
+                refs.push_back(pred);
+            }
             break;
         }
     } else {
@@ -416,13 +401,15 @@ slot_t inputsOf(ArgsView &norm, const char *site, int group) {
             take(graph.withInputsOf(handle->index()));
             break;
         case 2:
-            for (const auto &edge : graph.syncPredsOf(handle->index())) {
-                refs.push_back(edge.pred);
+            for (const auto pred :
+                 graph.view().predecessors(handle->index(), camel::graph::EdgeKind::Sync)) {
+                refs.push_back(pred);
             }
             break;
         default:
-            for (const auto &edge : graph.orderPredsOf(handle->index())) {
-                refs.push_back(edge.pred);
+            for (const auto pred :
+                 graph.view().predecessors(handle->index(), camel::graph::EdgeKind::Order)) {
+                refs.push_back(pred);
             }
             break;
         }
@@ -570,18 +557,13 @@ slot_t usersKernel(ArgsView &, ArgsView &norm, Context &) {
     const NodeView view = viewOf(handle, "graph.users");
     std::vector<gc_node_ref_t> users;
     if (view.isDraft()) {
-        for (auto refs :
-             {view.draft().normUsersOf(view.ref),
-              view.draft().withUsersOf(view.ref),
-              view.draft().ctrlUsersOf(view.ref)}) {
+        for (auto refs : {view.draft().normUsersOf(view.ref), view.draft().withUsersOf(view.ref)}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     } else {
         const GCGraph &graph = graphOf(handle, "graph.users");
         for (auto refs :
-             {graph.normOutputsOf(handle->index()),
-              graph.withOutputsOf(handle->index()),
-              graph.ctrlOutputsOf(handle->index())}) {
+             {graph.normOutputsOf(handle->index()), graph.withOutputsOf(handle->index())}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     }
@@ -1196,17 +1178,10 @@ slot_t reachesKernel(ArgsView &, ArgsView &norm, Context &) {
         seen[at] = true;
         if (from.isDraft()) {
             const auto &draft = from.draft();
-            for (auto run :
-                 {draft.normInputsOf(at), draft.withInputsOf(at), draft.ctrlInputsOf(at)}) {
-                work.insert(work.end(), run.begin(), run.end());
-            }
-            for (const gc_node_ref_t in : draft.syncInputsOf(at)) {
-                work.push_back(in);
-            }
+            draft.forEachDependency(at, [&](gc_node_ref_t in) { work.push_back(in); });
         } else {
             const GCGraph &graph = graphOf(a, "graph.reaches");
-            for (auto run :
-                 {graph.normInputsOf(at), graph.withInputsOf(at), graph.ctrlInputsOf(at)}) {
+            for (auto run : {graph.normInputsOf(at), graph.withInputsOf(at)}) {
                 work.insert(work.end(), run.begin(), run.end());
             }
             for (const camel::graph::NodeRef pred :
@@ -1228,9 +1203,7 @@ slot_t controlRegionsKernel(ArgsView &, ArgsView &norm, Context &) {
     const NodeView node = viewOf(handle, "graph.control_regions");
     std::vector<uint32_t> ids;
     const auto keepKind = [&](camel::runtime::GCRegionKind kind) {
-        return kind == camel::runtime::GCRegionKind::Arm ||
-               kind == camel::runtime::GCRegionKind::LoopCond ||
-               kind == camel::runtime::GCRegionKind::LoopBody;
+        return camel::runtime::isControlRegionKind(kind);
     };
     if (node.isDraft()) {
         const auto &draft = node.draft();
@@ -1287,10 +1260,7 @@ slot_t constantKernel(ArgsView &, ArgsView &norm, Context &) {
               : graphOf(handle, "graph.constant").normInputsOf(handle->index()).empty()) ||
         !(node.isDraft()
               ? node.draft().withInputsOf(node.ref).empty()
-              : graphOf(handle, "graph.constant").withInputsOf(handle->index()).empty()) ||
-        !(node.isDraft()
-              ? node.draft().ctrlInputsOf(node.ref).empty()
-              : graphOf(handle, "graph.constant").ctrlInputsOf(handle->index()).empty())) {
+              : graphOf(handle, "graph.constant").withInputsOf(handle->index()).empty())) {
         return NullSlot;
     }
     if (node.isDraft()) {
@@ -1465,7 +1435,6 @@ struct ReadOp {
 
 const std::vector<ReadOp> &readOps() {
     static const std::vector<ReadOp> ops = {
-        {"graphs_of", graphsOfKernel},
         {"name", nameKernel},
         {"nodes", nodesKernel},
         {"nodes_before_edits", nodesBeforeEditsKernel},

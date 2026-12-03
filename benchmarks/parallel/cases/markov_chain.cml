@@ -10,7 +10,7 @@
 //
 // `--arg states=` and `--arg steps=` size it.
 
-func build_matrix(states: int) => float[] sync {
+export func build_matrix(states: int) => float[] sync {
     var t: float[] = []
     loop k = 0 while k < states * states do {
         let i = k / states
@@ -22,7 +22,7 @@ func build_matrix(states: int) => float[] sync {
     return t
 }
 
-func next_state(p: float[], t: float[], states: int) => float[] sync {
+export func next_state(p: float[], t: float[], states: int) => float[] sync {
     var q: float[] = []
     loop j = 0 while j < states do {
         var sum = 0.0

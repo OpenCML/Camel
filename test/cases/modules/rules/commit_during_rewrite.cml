@@ -4,19 +4,17 @@
  * plain `true`, so the interleaving is written in the right side rather than in a condition.
  */
 
-import { Graph, Node, nodes, open, commit, add_constant } from graph
+import { Graph, Node, nodes, add_constant } from graph
 import { rewrite } from rewrite
 
 rule add_zero(x: int) when true { x + 0 => publishes(x) }
 
 func publishes(x: int) => int sync {
     let p = redex
-    let d = open(p)
-    add_constant(d, 1)
-    sync {
+    let published = edit d = p {
+        add_constant(d, 1)
         println('added node ', len(nodes(d)))
     }
-    let published = commit::<(x: int) => int, (x: int) => int>(d)
     return match published {
         case error e => sync {
             println('inner error value: ', e.kind)

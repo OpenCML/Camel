@@ -1,0 +1,2 @@
+BENCH batch=8 steps=64 pipeline_ns=27817100
+checksum sha256=7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61

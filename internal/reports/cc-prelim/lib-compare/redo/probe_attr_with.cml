@@ -1,0 +1,8 @@
+with <k: float>
+func f(x: float) #[change_precision] => float {
+    return x * k
+}
+
+func main() sync {
+    `ok`->println
+}

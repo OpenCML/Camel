@@ -410,6 +410,21 @@ gc_node_ref_t addPort(rt::GraphTransaction &transaction, Type *type) {
     return draft.addPortNode(type, draft.allocateRuntimeSlot(type));
 }
 
+/// `value` read through a GATE that waits for `wait`, or `value` itself when the wait cannot be
+/// written (a wait that is no statement of the value's region has no place to stand): a gate needs
+/// a wait of its own, so one that could not be given it is not made.
+rt::gc_node_ref_t
+gateWaiting(rt::GraphTransaction &transaction, rt::gc_node_ref_t value, rt::gc_node_ref_t wait) {
+    auto &draft                  = transaction.edit();
+    const rt::gc_node_ref_t gate = draft.addGateNode(draft.header(value)->dataType);
+    draft.setNormInputs(gate, std::span<const rt::gc_node_ref_t>(&value, 1));
+    if (!draft.appendWait(gate, wait)) {
+        draft.eraseNode(gate);
+        return value;
+    }
+    return gate;
+}
+
 /// Makes `result` what the graph returns, keeping the effects the old exit waited for.
 void setResult(rt::GraphTransaction &transaction, gc_node_ref_t result) {
     auto &draft                   = transaction.edit();
@@ -417,9 +432,7 @@ void setResult(rt::GraphTransaction &transaction, gc_node_ref_t result) {
     const gc_node_ref_t oldOutput = draft.outputNode();
     gc_node_ref_t exit            = result;
     if (oldExit != kInvalidNodeRef && oldExit != oldOutput && oldExit != result) {
-        exit = draft.addGateNode(typeOf(transaction, result));
-        draft.setNormInputs(exit, std::span<const gc_node_ref_t>(&result, 1));
-        draft.setCtrlInputs(exit, std::span<const gc_node_ref_t>(&oldExit, 1));
+        exit = gateWaiting(transaction, result, oldExit);
     }
     draft.setOutputNode(exit);
     draft.setExitNode(exit);
@@ -452,7 +465,8 @@ bool regionMember(const rt::GraphTransaction &transaction, uint32_t r, uint32_t 
             return false;
         }
         const rt::GCRegionKind kind = draft.region(r).kind;
-        if (kind != rt::GCRegionKind::Inline && kind != rt::GCRegionKind::Block) {
+        if (kind != rt::GCRegionKind::Inline && kind != rt::GCRegionKind::Block &&
+            kind != rt::GCRegionKind::Atomic) {
             return false;
         }
         r = draft.region(r).parent;
@@ -564,7 +578,7 @@ bool hasOrdering(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
         // only the control kind would answer "no order" for a statement its block's chain holds,
         // and the GATE that keeps a gradient behind the function's own effects would not be built
         // at all (below, where the gradient's result is waited on).
-        if (!draft.ctrlInputsOf(current).empty() || !draft.syncInputsOf(current).empty()) {
+        if (draft.hasWaits(current)) {
             return true;
         }
         for (auto inputs : {draft.normInputsOf(current), draft.withInputsOf(current)}) {
@@ -603,11 +617,7 @@ void pruneUnreachable(rt::GraphTransaction &transaction) {
         // statement carries is written in the control kind or, where the chain of its block has
         // moved onto the sync kind, as its sync predecessor; reading only the control kind would
         // prune the statements a chain holds up.
-        for (auto inputs :
-             {draft.normInputsOf(node),
-              draft.withInputsOf(node),
-              draft.ctrlInputsOf(node),
-              draft.syncInputsOf(node)}) {
+        for (const auto &inputs : std::views::single(draft.dependenciesOf(node))) {
             for (gc_node_ref_t input : inputs) {
                 if (!live[input]) {
                     stack.push_back(input);
@@ -997,11 +1007,9 @@ class ForwardRewrite {
     std::vector<gc_node_ref_t> orderingOf(gc_node_ref_t node) const {
         std::vector<gc_node_ref_t> ctrl;
         while (true) {
-            for (auto waits : {draft().ctrlInputsOf(node), draft().syncInputsOf(node)}) {
-                for (gc_node_ref_t before : waits) {
-                    if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
-                        ctrl.push_back(before);
-                    }
+            for (gc_node_ref_t before : draft().waitsToInheritFrom(node)) {
+                if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
+                    ctrl.push_back(before);
                 }
             }
             const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(draft(), node);
@@ -1849,12 +1857,8 @@ void ForwardRewrite::expandKernelBodies() {
         draft().setNodeOrigin(direct, draft().nodeOrigin(id));
         draft().setWithInputs(direct, withInputs);
         draft().setNormInputs(direct, normInputs);
-        draft().setCtrlInputs(direct, copyOf(draft().ctrlInputsOf(id)));
         takeSyncPlace(id, direct);
         draft().replaceAllValueUses(id, direct);
-        for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(id))) {
-            draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, id, direct);
-        }
         if (draft().outputNode() == id) {
             draft().setOutputNode(direct);
         }
@@ -1995,12 +1999,6 @@ void ForwardRewrite::redirectAnchors(gc_node_ref_t node, gc_node_ref_t value) {
                 input = value;
             }
         }
-    }
-    // Control users (e.g. a later BRCH that must run after the values its arms capture) now wait
-    // for the value, which itself waits for the call.
-    // (Only the edges: the branch structure, e.g. BRCH -> merge, still names the merge itself.)
-    for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(node))) {
-        draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, node, value);
     }
     if (draft().outputNode() == node) {
         draft().setOutputNode(value);
@@ -2258,8 +2256,8 @@ gc_node_ref_t addTangentSum(
 /// Whether the reverse loop goes on: one more round while the index is not negative. The
 /// condition is a region of the reverse pass's own graph, like every loop a program has. The
 /// states are the loop's own (the round index first), so a caller that carries the same shape
-/// states the same condition through `buildReverseCondRegion` (reverse_loop.h of the transforms module, used by
-/// the transpose of a loop as well).
+/// states the same condition through `buildReverseCondRegion` (reverse_loop.h of the transforms
+/// module, used by the transpose of a loop as well).
 void buildReverseCond(const ReverseLoop &loop, rt::GraphTransaction &transaction, uint32_t region) {
     camel::transforms::buildReverseCondRegion(transaction, region, reverseStateTypes(loop));
 }
@@ -2494,7 +2492,6 @@ bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
             for (const std::span<const gc_node_ref_t> users :
                  {draft().normUsersOf(value),
                   draft().withUsersOf(value),
-                  draft().ctrlUsersOf(value),
                   draft().syncUsersOf(value)}) {
                 for (gc_node_ref_t user : users) {
                     if (reach_.insert(user).second) {
@@ -2864,18 +2861,11 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
     draft().setWithInputs(direct, std::span(withInputs).subspan(1));
     draft().setNormInputs(direct, copyOf(draft().normInputsOf(call)));
     // The call ran after its callee value was there; keep what that value waited for.
-    std::vector<gc_node_ref_t> ctrl = copyOf(draft().ctrlInputsOf(call));
-    for (gc_node_ref_t before : orderingOf(withInputs.front())) {
-        if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
-            ctrl.push_back(before);
-        }
-    }
-    draft().setCtrlInputs(direct, ctrl);
     takeSyncPlace(call, direct);
-    draft().replaceAllValueUses(call, direct);
-    for (gc_node_ref_t user : copyOf(draft().ctrlUsersOf(call))) {
-        draft().replaceInput(rt::DraftEdgeKind::Ctrl, user, call, direct);
+    for (gc_node_ref_t before : orderingOf(withInputs.front())) {
+        (void)draft().appendWait(direct, before);
     }
+    draft().replaceAllValueUses(call, direct);
     if (draft().outputNode() == call) {
         draft().setOutputNode(direct);
     }
@@ -2938,14 +2928,10 @@ void ForwardRewrite::rewriteClosureCall(
     draft().setWithInputs(direct, std::span(withInputs).subspan(1));
     draft().setNormInputs(direct, norm);
     // The call ran after the closure was built; keep what the closure waited for.
-    std::vector<gc_node_ref_t> ctrl = copyOf(draft().ctrlInputsOf(call));
-    for (gc_node_ref_t before : orderingOf(calleeValue)) {
-        if (std::find(ctrl.begin(), ctrl.end(), before) == ctrl.end()) {
-            ctrl.push_back(before);
-        }
-    }
-    draft().setCtrlInputs(direct, ctrl);
     takeSyncPlace(call, direct);
+    for (gc_node_ref_t before : orderingOf(calleeValue)) {
+        (void)draft().appendWait(direct, before);
+    }
     // Everything that named the call names the direct call now: its users, the site records that
     // already read its value, the graph's own result, and the region whose result it is (a loop
     // body or an arm whose value is the closure call). `split` then carries the same uses to the
@@ -3262,9 +3248,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         const gc_node_ref_t oldResult = draft().region(region).result;
         gc_node_ref_t armResult       = result;
         if (oldResult != kInvalidNodeRef && oldResult != result) {
-            armResult = draft().addGateNode(typeOf(transaction_, result));
-            draft().setNormInputs(armResult, std::span<const gc_node_ref_t>(&result, 1));
-            draft().setCtrlInputs(armResult, std::span<const gc_node_ref_t>(&oldResult, 1));
+            armResult = gateWaiting(transaction_, result, oldResult);
         }
         draft().setRegionResult(region, armResult);
         armResults.push_back(armResult);
@@ -4878,6 +4862,17 @@ void Engine::build(Pending &pending) {
     }
     forward.setFuncType(forwardType);
 
+    // The pullback carries the tags of the source's body. A derived graph runs the source's code,
+    // and placement is one of the tags a body carries -- `#gpu` written on the function is a fact
+    // of its body region, and the back end reads it there -- so the backward of a device function
+    // is device code, not a host graph to run node by node. The decoded source keeps its body's
+    // tags; the pullback is opened empty, so it is given them here, where the two graphs are handed
+    // over.
+    const camel::core::attr::AttrSetId sourceTags = pending.source->graph().region(0).attrs;
+    if (sourceTags != camel::core::attr::kNoAttrs) {
+        pullback.setRegionAttrs(0, sourceTags);
+    }
+
     group_.define(plan.forward, std::move(pending.source));
     group_.define(plan.pullback, std::move(pullbackOwner));
 }
@@ -5124,9 +5119,7 @@ LoopBodyPlan Engine::buildLoopBody(
     const gc_node_ref_t oldResult = draft.region(bodyRegion).result;
     gc_node_ref_t bodyResult      = fill;
     if (oldResult != kInvalidNodeRef && oldResult != fill) {
-        bodyResult = draft.addGateNode(typeOf(transaction, fill));
-        draft.setNormInputs(bodyResult, std::span<const gc_node_ref_t>(&fill, 1));
-        draft.setCtrlInputs(bodyResult, std::span<const gc_node_ref_t>(&oldResult, 1));
+        bodyResult = gateWaiting(transaction, fill, oldResult);
     }
     draft.setRegionResult(bodyRegion, bodyResult);
     std::vector<gc_node_ref_t> with = copyOf(draft.withInputsOf(loop));
@@ -5276,10 +5269,7 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // gradient waits for it, so that the function's effects all happen, in their order.
     const gc_node_ref_t ran = draft.exitNode();
     if (ran != kInvalidNodeRef && ran != result && hasOrdering(*transaction, ran)) {
-        const gc_node_ref_t gate = draft.addGateNode(typeOf(*transaction, result));
-        draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&result, 1));
-        draft.setCtrlInputs(gate, std::span<const gc_node_ref_t>(&ran, 1));
-        result = gate;
+        result = gateWaiting(*transaction, result, ran);
     }
     setResult(*transaction, result);
     pruneUnreachable(*transaction);

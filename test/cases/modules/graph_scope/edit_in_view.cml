@@ -1,0 +1,14 @@
+// The handles of a view block read a graph that is not being edited: the operator that changes a
+// node is written in an edit block.
+import { nodes, inputs, replace } from graph
+
+func f(x: int) => int {
+    return (x + 0) * 2
+}
+
+func main() sync {
+    view d = f {
+        let n = nodes(d)[0]
+        replace(n, inputs(n)[0])
+    }
+}

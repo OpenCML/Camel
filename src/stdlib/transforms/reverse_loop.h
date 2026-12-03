@@ -5,10 +5,10 @@
  * The counting loop a reverse pass runs over a forward loop's rounds.
  *
  * A reverse pass runs the rounds the forward pass ran, from the last to the first. The writers of
- * such a loop differ only in how they know the number of rounds: one reads the tape the forward half
- * recorded, the other recomputes it from the loop's own control (an interval's bounds, an array's
- * length, a condition re-run). This file states "how many rounds were there" and "when is the count
- * spent" once, so every writer of a reverse loop reads the same answer.
+ * such a loop differ only in how they know the number of rounds: one reads the tape the forward
+ * half recorded, the other recomputes it from the loop's own control (an interval's bounds, an
+ * array's length, a condition re-run). This file states "how many rounds were there" and "when is
+ * the count spent" once, so every writer of a reverse loop reads the same answer.
  */
 
 #pragma once
@@ -46,7 +46,7 @@ namespace reverse_loop_detail {
 inline camel::runtime::gc_node_ref_t addOperNode(
     camel::runtime::GraphTransaction &transaction, camel::core::type::Type *type,
     std::string_view uri, std::span<const camel::runtime::gc_node_ref_t> in) {
-    auto &draft                          = transaction.edit();
+    auto &draft                              = transaction.edit();
     const camel::runtime::gc_node_ref_t node = draft.addOperNode(type, nullptr, uri);
     draft.setNormInputs(node, in);
     return node;
@@ -64,13 +64,14 @@ addInt(camel::runtime::GraphTransaction &transaction, int64_t value) {
 
 /// The round a reverse counting loop starts at: `rounds - 1`, with the number taken from the
 /// caller's source. The value is an `int` the condition region compares against zero.
-inline camel::runtime::gc_node_ref_t reverseFirstRound(
-    camel::runtime::GraphTransaction &transaction, const ReverseRoundCount &rounds) {
+inline camel::runtime::gc_node_ref_t
+reverseFirstRound(camel::runtime::GraphTransaction &transaction, const ReverseRoundCount &rounds) {
     using camel::core::type::Type;
     camel::runtime::gc_node_ref_t count = rounds.value;
     if (rounds.source == ReverseRoundCount::Source::TapeLength) {
         const std::array<camel::runtime::gc_node_ref_t, 1> tape{rounds.tape};
-        count = reverse_loop_detail::addOperNode(transaction, Type::Int64(), ":struct/len_arr", tape);
+        count =
+            reverse_loop_detail::addOperNode(transaction, Type::Int64(), ":struct/len_arr", tape);
     }
     const std::array<camel::runtime::gc_node_ref_t, 2> begin{
         count,

@@ -8,6 +8,8 @@
 #include "tiles/internal/index_expr.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -22,7 +24,7 @@ namespace camel::tiles::kernel {
 // (design principles 7.3), which is why `apply` refuses a narrow operand and the body spells the
 // two conversions as explicit casts (`cast` widens exactly; a cast into a narrow type rounds once).
 struct ScalarType {
-    enum Kind { F32, F64, F16, BF16, I32, U32, I64 } kind;
+    enum Kind { F32, F64, F16, BF16, I32, U32, I64, Bool } kind;
     ScalarType(Kind kind);
     ScalarType(DType type);
     bool operator==(const ScalarType &) const = default;
@@ -33,6 +35,8 @@ enum class ScalarOp {
     Exp,
     Log,
     Sqrt,
+    Gelu,
+    GeluGrad,
     Add,
     Subtract,
     Multiply,
@@ -40,6 +44,9 @@ enum class ScalarOp {
     Maximum,
     Minimum,
     Fma,
+    CountTrue,
+    IncrementI64,
+    AdamCorrection,
     Cast,
     Bitcast,
     BitAnd,
@@ -55,12 +62,14 @@ struct ScalarValue {
     static ScalarValue i32(int32_t value);
     static ScalarValue u32(uint32_t value);
     static ScalarValue i64(int64_t value);
+    static ScalarValue boolean(bool value);
     // A narrow value holds the element's sixteen bits: the f32 rounded once, ties to even.
     static ScalarValue f16(float value);
     static ScalarValue bf16(float value);
     int32_t asI32() const;
     uint32_t asU32() const;
     int64_t asI64() const;
+    bool asBool() const;
     float asF32() const;
     double asF64() const;
     // The number widened into a register wide enough to compute with: an f32 or f64 as itself (an
@@ -82,9 +91,14 @@ class ScalarExpr {
     // arithmetic remains refused), so a position can be stored and nothing else can be derived.
     static ScalarExpr fromIndex(IndexExpr index, ScalarType type);
     static ScalarExpr apply(ScalarOp op, std::vector<ScalarExpr> inputs);
+    static ScalarExpr countTrue(ScalarExpr count, ScalarExpr selected);
+    static ScalarExpr incrementI64(ScalarExpr value);
+    static ScalarExpr adamCorrection(ScalarExpr beta, ScalarExpr step);
     static ScalarExpr cast(ScalarType type, ScalarExpr input);
     static ScalarExpr bitcast(ScalarType type, ScalarExpr input);
     ScalarType type() const;
+    std::optional<std::string_view> symbolName() const;
+    std::span<const ScalarExpr> operandsOf(ScalarOp operation) const;
     // The index this register reads, or nullptr for every other expression.
     const IndexExpr *index() const;
     ScalarValue evaluate(const std::unordered_map<std::string, ScalarValue> &bindings) const;
@@ -92,7 +106,7 @@ class ScalarExpr {
     std::unordered_map<std::string, ScalarType> symbols() const;
     std::string cuda() const;
 };
-enum class ScalarCompare { Equal, NotEqual, Less, LessEqual };
+enum class ScalarCompare { Equal, NotEqual, Less, LessEqual, Greater };
 // Same-type comparisons: integers remain exact; IEEE NaNs compare unequal and
 // either floating signed zero equals zero. Mixed types require an explicit cast.
 struct ScalarPredicate {
@@ -101,7 +115,8 @@ struct ScalarPredicate {
     bool evaluate(const std::unordered_map<std::string, ScalarValue> &bindings) const;
     std::string cuda() const;
 };
+std::optional<ScalarCompare> tensorComparison(std::string_view opcode);
 // Build the arithmetic body of a lowered elementwise instruction, using symbols a/b.
 ScalarExpr elementwiseExpression(std::string_view op, DType type = DType::F32);
-std::string scalarCudaPreamble();
+std::string scalarCudaPreamble(bool gelu = false);
 } // namespace camel::tiles::kernel

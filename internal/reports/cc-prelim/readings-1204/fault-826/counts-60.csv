@@ -1,0 +1,14 @@
+kind,fault,cells,injected,refused,found,missed,no_point,absent,absent_no_point,absent_unseen
+illegal graph,conflicting writes unordered,5,5,5,0,0,0,0,0,0
+illegal graph,effect beyond the type,5,5,5,0,0,0,0,0,0
+illegal graph,input cycle,5,5,5,0,0,0,0,0,0
+illegal graph,exit region,5,5,5,0,0,0,0,0,0
+illegal graph,ancestor region,5,5,5,0,0,0,0,0,0
+illegal graph,sister arm,5,5,5,0,0,0,0,0,0
+illegal graph,port type,5,5,5,0,0,0,0,0,0
+illegal graph,made graph port type,5,5,5,0,0,0,0,0,0
+illegal graph,loop body read,4,4,4,0,0,0,0,0,0
+illegal graph,splice a write into an arm,4,4,4,0,0,0,0,0,0
+legal graph changed semantics,one rule rewrote a + b into a - b,4,4,0,4,0,0,0,0,0
+legal graph changed semantics,a rule set let a rewrite see another writing,4,4,0,4,0,0,0,0,0
+legal graph changed semantics,a rewrite moved a write across an arm,4,0,0,0,0,0,4,4,0

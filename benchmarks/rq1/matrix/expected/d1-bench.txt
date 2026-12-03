@@ -1,0 +1,1 @@
+BENCH n=2048 steps=8000 loss_first=1.0 loss_last=2.6753027419258724e-16 train_ns=41616037200

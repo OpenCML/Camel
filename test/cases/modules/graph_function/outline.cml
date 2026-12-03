@@ -15,7 +15,8 @@
 // graph it becomes is `(int, int) => int` with the addition as its body, and the call that stands in
 // its place reads those same two values.
 
-import { Graph, Node, NodeKind, graph_of, graphs_of, name, nodes, inputs, kind, op, op_name, creation_id, callee, exit, id, is_anchor, open, outline, commit } from graph
+import { Graph, Node, NodeKind, graphs, name, nodes, inputs, kind, op, op_name, creation_id, callee, exit, id, is_anchor, outline } from graph
+import { ref, get, set } from state
 
 func subject(n: int) => int sync {
     println('first')
@@ -75,43 +76,51 @@ func kinds(g: Graph, i: int, acc: string) => string spelling {
 
 /// The number an id names is *spelling* (design 9.5): reading it needs a declaration that writes
 /// `spelling`, which is why the readings below carry that clause.
-func holdsId(xs: Graph[], want: int, i: int) => bool spelling {
+func holdsId(xs: int[], want: int, i: int) => bool {
     return if i >= len(xs) then false
-    else if creation_id(xs[i]) == want then true else holdsId(xs, want, i + 1)
+    else if xs[i] == want then true else holdsId(xs, want, i + 1)
 }
 
 /// The first id in `after` that is in no graph of `before`, -1 when the two name the same graphs.
-func idNotIn(after: Graph[], before: Graph[], i: int) => int spelling {
+func idNotIn(after: int[], before: int[], i: int) => int {
     return if i >= len(after) then -1
-    else if !holdsId(before, creation_id(after[i]), 0) then creation_id(after[i]) else idNotIn(after, before, i + 1)
+    else if !holdsId(before, after[i], 0) then after[i] else idNotIn(after, before, i + 1)
+}
+
+/// The creation numbers of the graphs a function value reaches, read in a block.
+func idsOf(f: (x: int) => int) => int[] spelling {
+    return view d = f { graphs(d)->map<creation_id> }
 }
 
 /// `outline` the addition of `subject`, commit that, and read what the committed function reaches.
 func outlined() => int spelling sync {
-    let g = graph_of(subject)
-    let before = graphs_of(subject)
-    println(`[shape] ${shape(g, 0, '')}`)
-    let groupText = `${id(onlyAdd(g))}:${opText(onlyAdd(g))}`
-    let d = open(subject)
-    let made = outline([onlyAdd(d)])
-    // What the operator answered belongs to the draft: read it before the commit. It is the call the
-    // group's value is read from now (`callee` is null on a node of a draft: the graph it names is
-    // in this draft's program, which the handle does not name).
-    let callReads = len(inputs(made))
-    let callIsCall = isCall(made)
-    let edited = commit::<(n: int) => int, (n: int) => int>(d) !! subject
-    let after = graphs_of(edited)
+    let before = idsOf(subject)
+    println(`[shape] ${view g = subject { shape(g, 0, '') }}`)
+    let groupText = view g = subject { `${id(onlyAdd(g))}:${opText(onlyAdd(g))}` }
+    let callReads = ref(0)
+    let callIsCall = ref(false)
+    let made = edit d = subject {
+        let call = outline([onlyAdd(d)])
+        // What the operator answered belongs to the draft: read it inside the block. It is the call
+        // the group's value is read from now (`callee` is null on a node of a draft: the graph it
+        // names is in this draft's program, which the handle does not name).
+        set(callReads, len(inputs(call)))
+        set(callIsCall, isCall(call))
+    }
+    let edited = made !! subject
+    let after = idsOf(edited)
     let newId = idNotIn(after, before, 0)
     println(`[outline] graphs=${len(before)}->${len(after)} new_id=${newId} in_committed=${holdsId(after, newId, 0)} group=${groupText}`)
-    println(`[outline] call is_call=${callIsCall} call_reads=${callReads}`)
+    println(`[outline] call is_call=${get(callIsCall)} call_reads=${get(callReads)}`)
     // The call's callee, read in the committed graph: the graph the group became, and what it holds.
-    let h = graph_of(edited)
-    let call = theCall(h)
-    let madeGraph = callee(call) ?? h
-    let madeExit = exit(madeGraph) ?? call
-    println(`[outline] made_graph=${name(madeGraph)} nodes=${len(nodes(madeGraph))} exit_reads=${len(inputs(madeExit))}`)
-    println(`[outline] made kinds:${kinds(madeGraph, 0, '')}`)
-    println(`[outline] subject after:${shape(h, 0, '')}`)
+    view h = edited {
+        let call = theCall(h)
+        let madeGraph = callee(call) ?? h
+        let madeExit = exit(madeGraph) ?? call
+        println(`[outline] made_graph=${name(madeGraph)} nodes=${len(nodes(madeGraph))} exit_reads=${len(inputs(madeExit))}`)
+        println(`[outline] made kinds:${kinds(madeGraph, 0, '')}`)
+        println(`[outline] subject after:${shape(h, 0, '')}`)
+    }
     println('[outline] the edited function runs:')
     edited(4)
     return 0
@@ -119,10 +128,11 @@ func outlined() => int spelling sync {
 
 /// The same commit, no `outline`: the delivery set is empty and the program holds no new graph.
 func control() => int spelling sync {
-    let before = graphs_of(subject)
-    let d = open(subject)
-    let edited = commit::<(n: int) => int, (n: int) => int>(d) !! subject
-    let after = graphs_of(edited)
+    let before = idsOf(subject)
+    let made = edit d = subject {
+    }
+    let edited = made !! subject
+    let after = idsOf(edited)
     let newId = idNotIn(after, before, 0)
     println(`[control] graphs=${len(before)}->${len(after)} new_id=${newId}`)
     return 0

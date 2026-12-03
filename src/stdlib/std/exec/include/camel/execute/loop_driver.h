@@ -286,6 +286,8 @@ template <typename Host> inline void driveLoopRounds(const LoopShape &shape, Hos
                 }
                 // The round's value, along the first dimension and in the form its declared type
                 // says (loopRoundValue).
+                if (round == 0)
+                    array->requireHostElements("for");
                 element = loopRoundValue(array, round, host.elementType());
             }
             takeLoopRound(

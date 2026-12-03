@@ -1,0 +1,113 @@
+id = "gpu.transformer"
+tier = "slow"
+tags = ["gpu", "tiles", "training", "transformer"]
+
+[[tests]]
+name = "one_sgd_update"
+desc = "Run the benchmark Transformer's SGD step on identical f32 inputs and 16 parameter leaves on CPU and CUDA. The GPU variant adds four scope annotations to the benchmark source. cuBLAS must execute the four-head attention batches and the two feed-forward weight gradients."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/transformer_training_step.py"
+args = ["${case}", "--camel", "${camel}"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["cuBLAS executed attention batches and both FFN weight gradients", "both losses and all 16 parameter updates agree"]
+timeout_ms = 120000
+
+[[tests]]
+name = "shape_index_sqrt"
+kind = "behavior"
+case = "../../cases/modules/tiles/shape_index_sqrt.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+expect_stdout_contains = ["[[1.0, 2.0, 3.0, 4.0], [-1.0, -2.0, -3.0, -4.0]]\n[[1.0, 2.0, 3.0, 4.0], [-1.0, -2.0, -3.0, -4.0]]\n3.0\n-0.0\nnan"]
+
+[[tests]]
+name = "shape_index_out_of_range"
+kind = "negative"
+case = "../../cases/modules/tiles/shape_index_sqrt.cml"
+args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "shape_index_sqrt.cml:11:45"]
+
+[[tests]]
+name = "reshape_shape_metadata"
+desc = "A reshape can specialize from another tensor's extents. A separate reshape whose extents come from an ordinary array argument retains its runtime-data fallback."
+kind = "behavior"
+case = "../../cases/modules/tiles/reshape_shape_metadata.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["matching/tiles.region/", "[[2.0, 3.0], [4.0, 5.0]]"]
+verify_script = """
+({ input, assert }) => {
+    const fallback = input.stdout.split(/\r?\n/)
+        .filter(line => line.startsWith('TILES_PLACEMENT_FALLBACK '))
+        .map(line => JSON.parse(line.slice('TILES_PLACEMENT_FALLBACK '.length)))
+    assert(fallback.some(row => row.graph === 'arbitrary' && row.operator === 'tensor:reshape' &&
+        row.reason === 'runtime_shape_dependency'), JSON.stringify(fallback))
+    assert(!fallback.some(row => row.graph === 'matching'), JSON.stringify(fallback))
+}
+"""
+
+[[tests]]
+name = "shape_metadata_list"
+desc = "A plan specializes a reshape from array extents and an integer argument supplied as a literal at all reachable calls. Two shapes and two arguments use the same helper. A shape expression that reads an ordinary array element still falls back."
+kind = "behavior"
+case = "../../cases/modules/tiles/shape_metadata_list.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["divide_axis/tiles.region/", "[[[2.0, 3.0], [4.0, 5.0]]]", "[[[2.0, 3.0], [4.0, 5.0], [6.0, 7.0]]]", "[[[2.0], [3.0], [4.0], [5.0]]]", "[[2.0, 3.0, 4.0, 5.0]]"]
+verify_script = """
+({ input, assert }) => {
+    const decisions = input.stdout.split(/\r?\n/)
+        .filter(line => line.startsWith('TILES_PLACEMENT_FALLBACK '))
+        .map(line => JSON.parse(line.slice('TILES_PLACEMENT_FALLBACK '.length)))
+    assert(decisions.some(row => row.graph === 'from_payload' && row.operator === 'tensor:reshape' &&
+        row.reason === 'runtime_shape_dependency'), JSON.stringify(decisions))
+    assert(!decisions.some(row => row.graph === 'divide_axis'), JSON.stringify(decisions))
+}
+"""
+
+[[tests]]
+name = "shape_metadata_list_division_by_zero"
+kind = "negative"
+case = "../../cases/modules/tiles/shape_metadata_list.cml"
+args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::DivisionByZero", "shape_metadata_list.cml:6:46"]
+
+[[tests]]
+name = "nested_closure_placement"
+desc = "A device-only nested closure inherits placement through a captured function. A closure shared with a CPU call and a closure whose capture has two possible targets keep their original host behavior."
+kind = "behavior"
+case = "../../cases/modules/tiles/nested_closure_placement.cml"
+args = ["--devices", "0", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const out = input.stdout.split(/\r?\n/)
+    assert(JSON.stringify(out.filter(line => line.startsWith('['))) ===
+        JSON.stringify(['[[11.0]]', '[[11.0]]', '[11.0]', '[11.0]', '[22.0]']), input.stdout)
+    assert(out.filter(line => line.includes('label="tiles:exec_block", type="OPER"')).length === 1,
+        'only the private nested closure may be outlined')
+    const file = input.test_tmp + '/profile.json'
+    const unavailable = input.stderr.includes('profile not recorded:') && input.stderr.includes('kept only by a profile build')
+    assert(fs.existsSync(file) !== unavailable, input.stderr)
+    if (unavailable) return
+    const work = JSON.parse(fs.readFileSync(file, 'utf8')).device_work
+    assert(work.kernels === 1, JSON.stringify(work))
+}
+"""

@@ -516,10 +516,9 @@ void GraphDraft::appendInput(
     // Value inputs are positional and may legitimately repeat, e.g. `(x, x)`, `[x, x]`, or
     // `x + x`; `with` inputs carry ordered payloads for FILL/merge/CALL. The runtime graph must
     // preserve that multiplicity instead of collapsing repeated edges into a set. Every other
-    // kind states a dependency, each stated once: a control input, an order input, and a sync
-    // edge (one statement is written directly before another, once).
-    if (kind == DraftEdgeKind::Ctrl || kind == DraftEdgeKind::Order ||
-        kind == DraftEdgeKind::Sync) {
+    // kind states a dependency, each stated once: an order input, and a sync edge (one statement
+    // is written directly before another, once).
+    if (kind == DraftEdgeKind::Order || kind == DraftEdgeKind::Sync) {
         const auto present = inputsOf(userId, kind, role);
         const auto users   = usersOf(inputId, slot);
         const bool already =
@@ -570,7 +569,7 @@ bool GraphDraft::unlinkInput(
     DraftNodeHeader &h = draftNode->header;
     auto *base         = reinterpret_cast<gc_node_ref_t *>(draftNode->tail + h.payloadBytes);
     const size_t total = static_cast<size_t>(h.normInputCount) + h.withInputCount +
-                         h.ctrlInputCount + h.orderInputCount + h.syncInputCount;
+                         h.orderInputCount + h.syncInputCount;
     const size_t at    = static_cast<size_t>(&*it - base);
     std::memmove(base + at, base + at + 1, (total - at - 1) * sizeof(gc_node_ref_t));
     switch (slot) {
@@ -579,9 +578,6 @@ bool GraphDraft::unlinkInput(
         break;
     case DraftEdgeSlot::ContextPorts:
         h.withInputCount--;
-        break;
-    case DraftEdgeSlot::Ctrl:
-        h.ctrlInputCount--;
         break;
     case DraftEdgeSlot::Order:
         h.orderInputCount--;
@@ -679,9 +675,6 @@ void GraphDraft::rewriteNode(gc_node_ref_t id, const DraftNodeInit &init) {
     const std::vector<gc_node_ref_t> oldWithInputs(
         DraftNodeView::withInputs(draftNode).begin(),
         DraftNodeView::withInputs(draftNode).end());
-    const std::vector<gc_node_ref_t> oldCtrlInputs(
-        DraftNodeView::ctrlInputs(draftNode).begin(),
-        DraftNodeView::ctrlInputs(draftNode).end());
     const std::vector<gc_node_ref_t> oldOrderInputs(
         DraftNodeView::orderInputs(draftNode).begin(),
         DraftNodeView::orderInputs(draftNode).end());
@@ -694,9 +687,6 @@ void GraphDraft::rewriteNode(gc_node_ref_t id, const DraftNodeInit &init) {
     }
     for (gc_node_ref_t oldInput : oldWithInputs) {
         removeUserRef(oldInput, id, DraftEdgeSlot::ContextPorts);
-    }
-    for (gc_node_ref_t oldInput : oldCtrlInputs) {
-        removeUserRef(oldInput, id, DraftEdgeSlot::Ctrl);
     }
     for (gc_node_ref_t oldInput : oldOrderInputs) {
         removeUserRef(oldInput, id, DraftEdgeSlot::Order);
@@ -757,7 +747,6 @@ void GraphDraft::rewriteNode(gc_node_ref_t id, const DraftNodeInit &init) {
     const DraftNode *rebuilt  = node(id);
     const auto newNormInputs  = copy(DraftNodeView::normInputs(rebuilt));
     const auto newWithInputs  = copy(DraftNodeView::withInputs(rebuilt));
-    const auto newCtrlInputs  = copy(DraftNodeView::ctrlInputs(rebuilt));
     const auto newOrderInputs = copy(DraftNodeView::orderInputs(rebuilt));
     const auto newSyncInputs  = copy(DraftNodeView::syncInputs(rebuilt));
     for (gc_node_ref_t input : newNormInputs) {
@@ -765,9 +754,6 @@ void GraphDraft::rewriteNode(gc_node_ref_t id, const DraftNodeInit &init) {
     }
     for (gc_node_ref_t input : newWithInputs) {
         appendUserRef(input, id, DraftEdgeSlot::ContextPorts);
-    }
-    for (gc_node_ref_t input : newCtrlInputs) {
-        appendUserRef(input, id, DraftEdgeSlot::Ctrl);
     }
     for (gc_node_ref_t input : newOrderInputs) {
         appendUserRef(input, id, DraftEdgeSlot::Order);

@@ -1,0 +1,14 @@
+install=D:\Projects\Camel-wt\read-install\out\release-install
+binary=D:\Projects\Camel-wt\read-install\out\release-install\bin\camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a libcamel=aa5f529e0d61ee21b361528a73213f2dd9b8e79df0a0a07c2e1e1e149daf491f
+load_before=12.9
+window_start=2026-12-03 18:35:45
+n=64 run1: BIG n=64 fval=0.25 gsum=32.000004
+n=64 run2: BIG n=64 fval=0.25 gsum=32.000004
+n=64 run3: BIG n=64 fval=0.25 gsum=32.000004
+n=256 run1: BIG n=256 fval=0.25 gsum=32.000004
+n=256 run2: BIG n=256 fval=0.25 gsum=32.000004
+n=256 run3: BIG n=256 fval=0.25 gsum=32.000004
+jax n=64: {"n": 64, "jax_version": "0.12.1", "device": "cpu:0", "default_backend": "cpu", "rows": 32, "features": 64, "classes": 10, "fval": 0.25, "gsum_w1": 32.000003814697266, "forward_ns": [91100, 50300, 23900, 33600, 64400, 27100, 31900, 42800, 20700, 17600], "gradient_ns": [64300, 67800, 58000, 55000, 52900, 52800, 53100, 52500, 52600, 52900], "forward_median_ns": 32750, "gradient_median_ns": 53000}
+jax n=256: {"n": 256, "jax_version": "0.12.1", "device": "cpu:0", "default_backend": "cpu", "rows": 32, "features": 64, "classes": 10, "fval": 0.25, "gsum_w1": 32.000003814697266, "forward_ns": [142700, 73500, 61400, 63700, 61800, 61300, 61900, 61200, 61200, 66600], "gradient_ns": [257400, 258100, 200100, 174200, 169700, 176800, 185000, 199500, 228700, 220200], "forward_median_ns": 61850, "gradient_median_ns": 199800}
+window_end=2026-12-03 18:35:48
+load_after=18.5

@@ -8,9 +8,11 @@
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/source/manager.h"
+#include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/gir_metadata.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
@@ -312,6 +314,8 @@ std::string dumpJsonRuntimeGraph(
                     return "inline";
                 case GCRegionKind::Block:
                     return "block";
+                case GCRegionKind::Atomic:
+                    return "atomic";
                 case GCRegionKind::EachBody:
                     return "each_body";
                 case GCRegionKind::EachCond:
@@ -343,7 +347,11 @@ std::string dumpJsonRuntimeGraph(
                 if (region.result != kInvalidNodeRef)
                     entry["result"] = nodeId(g, region.result);
                 if (region.kind == GCRegionKind::Inline) {
-                    if (const GCGraph *source = program.graph(region.inlineOf))
+                    // The name the region recorded when the body was inlined; the function may be
+                    // no graph of the program by now.
+                    if (region.inlineName != 0)
+                        entry["inlined"] = std::string(camel::core::symbolText(region.inlineName));
+                    else if (const GCGraph *source = program.graph(region.inlineOf))
                         entry["inlined"] = source->name();
                 }
                 // The region's boundary ports and parameters, as the comparison form writes them:
@@ -372,6 +380,12 @@ std::string dumpJsonRuntimeGraph(
                             camel::core::type::sourceTypeSpelling(
                                 region.params->normTypeAt(i)->toString()));
                     entry["params"] = json{{"with", std::move(with)}, {"norm", std::move(norm)}};
+                }
+                if (region.kind == GCRegionKind::Atomic) {
+                    json locks = json::array();
+                    for (const auto &lock : atomicLocksOf(*g, r))
+                        locks.push_back(lock.name);
+                    entry["locks"] = std::move(locks);
                 }
                 if (region.attrs != camel::core::attr::kNoAttrs) {
                     entry["attrs"] = attrSetJson(region.attrs);
@@ -441,7 +455,7 @@ std::string dumpJsonRuntimeGraph(
                     {"index",
                      at == captureRank.end() ? port.index : static_cast<uint32_t>(at->second)}};
             }
-            if (node->kind == GCNodeKind::Func)
+            if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind)
                 value["callee"] = graphId(program.calleeOf(*g, ref));
             if (functionValued) {
                 // What the value is, as data: the graph it stands for and the size of the closure
@@ -596,20 +610,15 @@ std::string dumpJsonRuntimeGraph(
                 g->withInputsOf(ref),
                 [&](auto source) { return g->withOutputsOf(source); },
                 capturedSlots);
-            edges(
-                "control",
-                g->ctrlInputsOf(ref),
-                [&](auto source) { return g->ctrlOutputsOf(source); },
-                noSlots);
             // An order edge and a sync edge are not ports: they live in the graph's own arrays,
             // which is what `std::gir` draws them from too, so neither has an input slot and
             // neither is addressed by one (docs/design/effects/edges.cn.md 1.5, 5). A dump that
             // left them out showed a `sync` block's statements joined by nothing.
             const auto chainEdges = [&](const char *edgeKind, auto preds) {
                 std::vector<gc_node_ref_t> sources;
-                for (const auto &edge : preds) {
-                    if (g->containsNodeRef(edge.pred)) {
-                        sources.push_back(edge.pred);
+                for (const gc_node_ref_t pred : preds) {
+                    if (g->containsNodeRef(pred)) {
+                        sources.push_back(pred);
                     }
                 }
                 std::sort(sources.begin(), sources.end(), [&](gc_node_ref_t a, gc_node_ref_t b) {
@@ -622,8 +631,8 @@ std::string dumpJsonRuntimeGraph(
                          {"kind", edgeKind}});
                 }
             };
-            chainEdges("order", g->orderPredsOf(ref));
-            chainEdges("sync", g->syncPredsOf(ref));
+            chainEdges("order", g->orderInputsOf(ref));
+            chainEdges("sync", g->syncInputsOf(ref));
         }
         document["graphs"].push_back(std::move(graph));
     }

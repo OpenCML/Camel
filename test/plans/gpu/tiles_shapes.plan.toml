@@ -1,0 +1,43 @@
+id = "gpu.tiles_shapes"
+order = 909
+tier = "slow"
+tags = ["gpu", "tiles"]
+
+[defaults]
+cuda_free_device = true
+
+[[tests]]
+name = "mapped_static_attributes_specialize_open_rank_on_cuda"
+kind = "behavior"
+case = "../../cases/modules/tiles/mapped_shape_provenance.cml"
+args = ["--devices", "0", "--arg", "mode=1", "--arg", "end=3", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const [plan, result] = input.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line))
+  assert(plan.kernels === 1, 'the mapped static attributes should fuse into one kernel')
+  assert(/sm_[0-9]+/.test(result.device), 'the benchmark must measure a CUDA device')
+  assert(result.correctness_before.mismatches === 0 && result.correctness_after.mismatches === 0,
+         'optimized and canonical device layouts disagreed')
+  assert(!result.identical_device_code, 'the benchmark should execute two different schedules')
+}
+"""
+
+[[tests]]
+name = "preferred_region_leaves_a_data_bound_on_the_host"
+kind = "behavior"
+case = "../../cases/modules/tiles/mapped_shape_provenance.cml"
+args = ["--devices", "0", "--arg", "mode=4", "--arg", "end=5", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["40.0"]
+
+[[tests]]
+name = "preferred_region_preserves_host_data_bound_fault"
+kind = "behavior"
+case = "../../cases/modules/tiles/mapped_shape_provenance.cml"
+args = ["--devices", "0", "--arg", "mode=4", "--arg", "end=9", "${case}", "std::nvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["SliceOutOfRange", "The range 1 to 9 is out of range for an array of length 6"]

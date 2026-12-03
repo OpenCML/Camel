@@ -1,0 +1,67 @@
+import { from_array, to_array } from bytes
+import { exp, from_bytes, max, reshape, shape, softmax, softmax_grad, to_bytes, transpose, zeros, ones_like } from tensor
+
+#gpu
+func normalize(x: f32[...]) => (f32[...], f32[...]) {
+    return (softmax(x), softmax<-2>(transpose(x)))
+}
+
+#gpu
+func exponent_terms(x: f32[...]) => f32[...] {
+    return exp(x - max<-1, true>(x))
+}
+
+#gpu
+func gradient(y: f32[...], dy: f32[...]) => (f32[...], f32[...]) {
+    return (softmax_grad(y, dy), softmax_grad(transpose(y), transpose(dy), 0))
+}
+
+#gpu
+func normalize_single(x: f32[...]) => f32[...] {
+    return softmax(x)
+}
+
+func show(name: string, value: f32[...]) sync {
+    println(name)
+    println(shape(value))
+    println(to_array(to_bytes(value)))
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, -2.0, 0.5, 1000.0, 1001.0, 999.5] as f32[])
+    let first = normalize(x)
+    show('first', first.0)
+    show('first_transposed', first.1)
+    show('terms', exponent_terms(x))
+    let rebound = normalize(transpose(x))
+    show('rebound', rebound.0)
+    show('rebound_transposed', rebound.1)
+    let empty = zeros::<f32>([2, 0])
+    let voids = normalize(empty)
+    show('empty', voids.0)
+    show('empty_transposed', voids.1)
+
+    let y = reshape<[1, 4]>([0.5, 0.25, 0.125, 0.125] as f32[])
+    let dy = reshape<[1, 4]>([67108864.0, 1.0, -268435456.0, 4.0] as f32[])
+    let derivative = gradient(y, dy)
+    show('gradient', derivative.0)
+    show('gradient_transposed', derivative.1)
+    let empty_grad = gradient(empty, empty)
+    show('empty_gradient', empty_grad.0)
+    show('empty_gradient_transposed', empty_grad.1)
+
+    // Two distinct NaN payloads, both signs of infinity, and signed zero.
+    let special = from_bytes::<f32>(from_array([
+        69, 35, 193, 127, 0, 0, 128, 63,
+        33, 67, 197, 255, 0, 0, 0, 64,
+        0, 0, 128, 127, 0, 0, 128, 255,
+        0, 0, 0, 63, 0, 0, 128, 255,
+        0, 0, 128, 255, 0, 0, 128, 255,
+        0, 0, 0, 0, 0, 0, 0, 128
+    ]), [6, 2])
+    let probabilities = normalize(special).0
+    show('special', probabilities)
+    show('special_gradient', gradient(probabilities, ones_like(probabilities)).0)
+    let single = reshape<[1]>([135.0] as f32[])
+    show('single', normalize_single(single))
+}

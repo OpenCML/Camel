@@ -473,6 +473,9 @@ struct OperatorSemantics {
     /// of it ahead of time when its arguments are constants. `grad` and `with_grad` are the
     /// macro operators of this repository; a declaration tag is not an operator trait.
     bool macro = false;
+    /// The macro operator's expansion is written against its function operand's graph as compiled
+    /// (see `OperatorTraits::operandAsCompiled`).
+    bool operandAsCompiled = false;
     /// The operator's kernel takes the with-arguments of a call after the ordinary ones, as one
     /// list (`kernelArgumentsOf`): a fact about the kernel's argument order, not about the
     /// language, where the graph keeps a with-argument on its own edge. `reshape<shape>(x)` is

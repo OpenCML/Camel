@@ -126,7 +126,9 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
             'a reading of a whole layer is what stands for a tree; run the plans whole, or use the merge batch, which reads what a change touches',
         )
     }
-    if (record.dirty !== '0') {
+    // `dirty` is written as a number by the run that reports it, so the comparison is on its text: a
+    // clean checkout reads `0` and must pass.
+    if (String(record.dirty) !== '0') {
         return refuse(
             `the run ${run} began on a checkout that was not clean (dirty=${record.dirty ?? 'absent'})`,
             'a reading of a dirty tree names no tree; run it on a clean checkout',

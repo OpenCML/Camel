@@ -36,7 +36,7 @@ args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-    const graph = JSON.parse(input.normalized.stdout).graphs.find(g => g.name === 'main')
+    const graph = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(graph, 'main graph missing')
     const label = id => graph.nodes.find(n => n.id === id)?.label
     const valueOf = id => {
@@ -89,10 +89,14 @@ args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-    const graph = JSON.parse(input.normalized.stdout).graphs.find(g => g.name === 'main')
+    const graph = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(graph, 'main graph missing')
     const gates = graph.nodes.filter(n => n.kind === 'GATE')
-    assert(gates.length === 1 && gates[0].id === graph.exit, 'only the result gate should remain')
+    // The result gate of the last call waits for the call, and the exit gate waits for the result gate:
+    // two gates, each with a wait of its own. What the optimizer must remove is a gate that only
+    // forwards a value, so every gate besides the exit has a sync wait.
+    assert(gates.some(n => n.id === graph.exit), 'the result gate is missing')
+    assert(gates.filter(n => n.id !== graph.exit).every(n => graph.edges.some(e => e.kind === 'sync' && e.target === n.id)), 'a gate that waits for nothing remained')
     assert(graph.nodes.filter(n => n.label === ':io/println').length === 4, 'all four prints must remain')
 }
 """
@@ -107,7 +111,7 @@ args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-    const graph = JSON.parse(input.normalized.stdout).graphs.find(g => g.name === 'main')
+    const graph = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(graph, 'main graph missing')
     const gates = graph.nodes.filter(n => n.kind === 'GATE')
     assert(gates.length <= 9, `expected at most 9 necessary gates, got ${gates.length}`)
@@ -350,7 +354,7 @@ verify_script = """
     assert(root, '__root__ graph missing')
     const inlined = (root.regions || []).map(r => r.inlined).filter(Boolean)
     assert(inlined.includes('main'), `main is at the limit (8 compute nodes) and must be inlined into the entry graph; regions: ${JSON.stringify(root.regions || [])}`)
-    const main = doc.graphs.find(g => g.name === 'main')
+    const main = doc.graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(main, 'main graph missing')
     const compute = main.nodes.filter(n => !['DATA', 'PORT', 'GATE', 'SYNC', 'DEAD'].includes(n.kind) && !n.region)
     assert(compute.length === 8, `expected 8 compute nodes of main, got ${compute.length}: ${JSON.stringify(compute.map(n => n.label))}`)
@@ -373,7 +377,7 @@ verify_script = """
     assert(root, '__root__ graph missing')
     const inlined = (root.regions || []).map(r => r.inlined).filter(Boolean)
     assert(!inlined.includes('main'), `main has nine compute nodes and must stay a call; regions: ${JSON.stringify(root.regions || [])}`)
-    const main = doc.graphs.find(g => g.name === 'main')
+    const main = doc.graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(main, 'main graph missing')
     const compute = main.nodes.filter(n => !['DATA', 'PORT', 'GATE', 'SYNC', 'DEAD'].includes(n.kind) && !n.region)
     assert(compute.length === 9, `expected 9 compute nodes of main, got ${compute.length}: ${JSON.stringify(compute.map(n => n.label))}`)

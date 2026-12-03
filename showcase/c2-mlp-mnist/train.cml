@@ -21,7 +21,7 @@
 import { with_grad } from autodiff
 import { load_tree, save_tree } from ckpt
 import { read_text } from fs
-import { adam, adam_state, softmax_cross_entropy } from nn
+import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
 import { trim } from str
 import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
 import { now } from time
@@ -38,6 +38,7 @@ type Mlp = {
 
 // == model ==
 // x: [batch, 784] -> hidden: [batch, 128] -> logits: [batch, 10].
+#gpu
 with <m: Mlp>
 func logits(x: f32[...]) => f32[...] {
     let hidden = relu(x @ m.w1 + m.b1)
@@ -47,6 +48,7 @@ func logits(x: f32[...]) => f32[...] {
 // == loss ==
 // The training loss of one minibatch.  Its `with` parameter is the whole parameter tree, so
 // `with_grad` gives back a tree of the same shape.  The targets are integer class labels.
+#gpu
 with <m: Mlp>
 func loss(x: f32[...], labels: int[...]) => float {
     return float(softmax_cross_entropy(logits<m>(x), labels))
@@ -84,6 +86,16 @@ func report(losses: float[], steps: int, log_every: int) {
     }>
 }
 
+#gpu
+func initial_state(m: Mlp) => OptimizerState {
+    return adam_state(m)
+}
+
+#gpu
+func update_model(m: Mlp, gradient: Mlp, opt: OptimizerState, lr: float) => (Mlp, OptimizerState) {
+    return adam(m, gradient, opt, lr)
+}
+
 func main(
     data: string,
     steps: int,
@@ -119,13 +131,13 @@ func main(
     // epoch reshuffles, and the PyTorch counterpart walks the same order.
     let started = now()
     let loss_with_grad = with_grad(loss)
-    let (trained, state, final_step, losses) = loop m = model, opt = adam_state(model), step = 0, losses = [] as float[] while step < steps do {
+    let (trained, state, final_step, losses) = loop m = model, opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
         let offset = (step / batches) * rows + (step % batches) * batch
         let chosen = slice(order, 0, offset, offset + batch)
         let x = take(train_x, chosen)
         let y = take(train_labels, chosen)
         let (value, gradient) = loss_with_grad<m>(x, y)
-        let next = adam(m, gradient, opt, lr)
+        let next = update_model(m, gradient, opt, lr)
         (next.0, next.1, step + 1, losses->append<value>)
     }
     let elapsed = now() - started
@@ -140,8 +152,8 @@ func main(
     // reading it back checks that identity and the SHA-256 of every leaf.  `save_tree`
     // replaces a directory as a whole, so the next run writes over the previous one.
     let dir = data + '/checkpoint'
-    let _ = trained->save_tree<dir, dataset_id>
-    let restored = dir->load_tree::<Mlp><dataset_id> !! model
+    let _ = (trained->save_tree<dir, dataset_id>)!
+    let restored = (dir->load_tree::<Mlp><dataset_id>)!
     let after_restore = evaluate(restored, val_x, val_labels)
     let drift = tree_reduce<func (total: float, leaf: float) => float {
         total + leaf

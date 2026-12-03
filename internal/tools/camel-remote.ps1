@@ -129,6 +129,27 @@
 # checks out/latest -- the guard checks the install the plan will actually use, not the one the last
 # build wrote.
 #
+# --- which install `-NoBuild` reads ----------------------------------------
+# out/<tag> in this checkout is the first place the guard looks, and it is not the only one. A tree
+# that was renamed, or removed and cloned again, keeps the install of the same sources under its old
+# checkout name -- the worktree pool is where that happens (`~/camel-work/*`). So when out/<tag> does
+# not hold a build of these sources, the guard searches every other checkout's out/<tag> and takes the
+# one whose stamp matches this tree's content (`scripts/build-info.js check --install <dir> --root
+# $R`), which is what makes an install this tree's: the bytes it was built from, never its directory
+# or its branch name. Nothing found is exit 4, and the message lists every path searched and what was
+# wrong with it -- a search nobody can audit is a search that did not happen.
+#
+# An install found that way is read for the whole run: the plan is handed `--camel <path>/bin/camel`
+# (so the provenance line names the install its reading belongs to), out/<tag> is pointed at it while
+# the run lasts so the checkers that name out/<tag> read the same install, and the link is removed
+# with the run. The run's header names the path and says the match was by fingerprint.
+#
+# --- a build that makes no step is not a failed build ----------------------
+# A `-Build` run on a tree that is already the latest compiles nothing, and that is a reading, not a
+# failure: the build says `BUILD_STEPS steps=0`, the run prints that the tree is already the latest,
+# the plan runs against the install already there, and the exit code is the plan's and the checkers'.
+# `state=build-not-made` is for a run that has nothing to read; this one has its plan.
+#
 # --- the build configuration is the profile build unless a caller says otherwise -------
 # `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
 # `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
@@ -1565,7 +1586,7 @@ function Get-CamelCancelMarker([string]$RelDir) {
     # quotes would turn it into a directory name that does not exist -- the marker would read as absent
     # and a cancelled run would be fetched as if it had finished.
     $cmd = 'cat "' + $hostDir + '/CANCELLED" 2>/dev/null'
-    return ((& $sshExe -o ConnectTimeout=20 $sshHost $cmd) 2>&1 | Out-String).Trim()
+    return Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost -Command $cmd
 }
 function Write-CamelCancelled([string]$Marker) {
     Write-Host '[camel-remote] this run was cancelled: it is not a reading'
@@ -2473,6 +2494,12 @@ $run = @{
     tokens          = $null
     tokensPeak      = $null
     pool            = @{ size = $null; inUse = $null }
+    # Set when the build ran and made no step: the tree is already the latest and the install below it
+    # is this tree's own, so a run that ends without its plan is not a build that failed to happen.
+    buildUptodate   = $false
+    # The install a `-NoBuild` run read when its own out/<tag> held none of these sources: found by
+    # fingerprint in another checkout, and the one path the reading belongs to.
+    install         = $null
     # Seconds the current stage has been running; the number a heartbeat row can change every time.
     stageSeconds    = $null
 }
@@ -2915,6 +2942,13 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
     # three branches cannot drift into recording in one and not in another. Empty when the channel
     # was not asked for, which is what keeps the block out of an ordinary run's output.
     $listKnownArg = if ($ListKnown) { ' --list-known' } else { '' }
+    # A `-NoBuild` run reads an install this tree's own out/<tag> may not hold: the guard looks for a
+    # build of these sources (by fingerprint) and exports the path it found as `CAMEL_PLAN_INSTALL`.
+    # The plan then names that install rather than letting the runner default to out/<tag>, so the
+    # run's own provenance line carries the path its reading belongs to instead of a path that does
+    # not exist in this checkout. Unset -- every run that built, and every `-NoBuild` whose own
+    # out/<tag> was the tree's build -- expands to nothing, so the command is unchanged.
+    $installArg = '${CAMEL_PLAN_INSTALL:+ --camel "$CAMEL_PLAN_INSTALL/bin/camel"}'
     # A plan can carry a case whose check reads a diff (`--changed` inside the case, e.g. the record's
     # fast case). On the host that base branch does not exist: the host has this checkout's commits,
     # not `origin/develop`, so the checker falls back to `HEAD~1` -- the last commit only -- and on a
@@ -2954,11 +2988,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
             # with the layer named, which is the one form the runner does not have to guess a layer
             # for. No `--changed-files`: the change is what selected nothing, and reading the layer
             # through it would be the widening this fallback is not.
-            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg"
+            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
         } else {
             $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
             $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
         }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
@@ -2969,7 +3003,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
     } else {
         ':'
     }
@@ -3102,7 +3136,7 @@ echo "HOST_JOBS=$CAMEL_JOBS"
     $vscodeDeps = if ($planArgs -or $Changed) {
         "if [ -d `"`$R/editors/vscode`" ] && [ ! -d `"`$R/editors/vscode/node_modules/vscode-textmate`" ]; then" + "`n" +
         "    echo '[camel-remote] installing editors/vscode dev dependencies (npm ci) so the grammar snapshot runs'" + "`n" +
-        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`$R/internal/tools/host-tokens.sh`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
+        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
         "fi"
     } else { ':' }
 
@@ -3180,11 +3214,11 @@ echo '__CAMEL_REMOTE_AST_FILE_END__'
             $generatedRegenerate = [string]$generatedEntry.regenerate
             $generatedBlock = @'
 echo '[camel-remote] --- generated REL: CHECK ---'
-if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
     echo '[camel-remote] generated REL is current'
 else
     echo '[camel-remote] generated REL is stale: REGEN'
-    if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- REGEN < /dev/null && timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+    if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- REGEN < /dev/null && timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
         echo '[camel-remote] generated REL regenerated and current'
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
@@ -3402,12 +3436,14 @@ else
         gpu_reds=`$(printf '%s\n' "`$gpu_clean" | sed -nE 's/^\[FAIL\] ([^ ]+).*/\1/p')
         gpu_nfail=`$(printf '%s\n' "`$gpu_reds" | grep -c . || true)
         # EVERY name, not the first twenty. A truncated list was read as the whole list by the
-        # ratchet below, and that made `no longer red ... can be trimmed` print for recorded names
-        # that were red in the very same run. The count is in `fail=`;
-        # `red_more` now says how many names the line withheld, and it is 0. `printf "%s", $0`, not
-        # `printf "%s"`: a missing argument prints nothing, which read as "no red names" while
-        # `fail=` said sixteen. The `$0` is escaped because this text is a PowerShell here-string and
-        # an unescaped `$0` arrives at the host as nothing at all.
+        # ratchet below, and that made 'no longer red ... can be trimmed' print for recorded names
+        # that were red in the very same run. The count is in 'fail=';
+        # 'red_more' now says how many names the line withheld, and it is 0. The awk prints each name
+        # with an explicit format and the whole record, not with a bare format: a missing argument prints
+        # nothing, which read as "no red names" while 'fail=' said sixteen. This text is a PowerShell
+        # here-string, so a backtick followed by a letter is an escape ('n' is a line break) and every
+        # dollar sign the host must see is escaped; a comment is not exempt from either, so it carries
+        # neither.
         gpu_red=`$(printf '%s\n' "`$gpu_reds" | awk 'NR>1{printf ","} {printf "%s", `$0}')
         # The skipped names, so the local side can tell "not red because it passed" from "not red
         # because it did not run": only the first lets a recorded name go.
@@ -3744,6 +3780,19 @@ phase_mark() {
 }
 phase_mark script-start
 R=`$HOME/camel-work/$name
+# The host has one pool script, and a run loads the installed copy of it -- 'bin/host-tokens.sh', put there
+# by `camel-run.sh install` -- not the copy in whichever tree it was told to run. A lane tree carries the
+# bytes its branch changed, and a pool served by two versions of its own taker breaks its own queue: the
+# tickets one version writes are not the tickets the other reads, so free seats sit unused while a ticket
+# waits. The tree's copy is the fallback, for a host where nothing has been installed yet.
+TOKENS_SH="`${CAMEL_RUN_HOME:-`$HOME/camel-work/bin}/host-tokens.sh"
+if [ -f "`$TOKENS_SH" ]; then
+        if [ -f "`$R/internal/tools/host-tokens.sh" ] && ! cmp -s "`$R/internal/tools/host-tokens.sh" "`$TOKENS_SH"; then
+        echo "[camel-remote] this tree's host-tokens.sh differs from the installed one; the run uses the installed copy `$TOKENS_SH, because the pool is one per host"
+    fi
+else
+        TOKENS_SH="`$R/internal/tools/host-tokens.sh"
+fi
 # One lock per checkout, taken before anything touches the tree and released only at the end: two
 # runs against the same checkout must not overlap at all, because the second one's build replaces
 # out/latest underneath the first one's tests (2026-11-03: that, not the load, is what made a
@@ -3783,7 +3832,7 @@ tree_holder() {
         printf 'host=%s pid=%s since=%s run=%s cmd=%s (that pid is gone: a process it started may still hold the lock)' "`${host:-?}" "`$pid" "`${since:-?}" "`${run:-?}" "`${cmd:-?}"
     fi
 }
-# Which processes have the lock file open, named by pid and command. `flock` says the lock is taken
+# Which processes have the lock file open, named by pid and command. 'flock' says the lock is taken
 # and the record in the file says which run took it; neither says who is holding it *now*. Those are
 # different facts exactly when the run has died and something it started lives on: the record names a
 # pid that is gone, the lock is still held, and a message that stops there leaves a reader nothing to
@@ -3877,11 +3926,11 @@ phase_mark cleanup
 # Other runs' scratch directories in /tmp are not this run's to remove (rule 12): the run that left
 # one an hour ago may still be the tree a person is reading, and a directory older than a day is not
 # evidence that nobody is using it. Name what is old and leave it; the run's own scratch goes at the
-# end of the run (see the `rm -rf` beside `exit`), and its name carries its own run id.
-# One `find` for the whole sweep. The per-entry `find` this replaces forked once per old scratch
+# end of the run (see the 'rm -rf' beside 'exit'), and its name carries its own run id.
+# One 'find' for the whole sweep. The per-entry 'find' this replaces forked once per old scratch
 # directory -- several hundred on this host, every run, for a list that is only printed -- and the
 # batch form reads the same field (`-mmin +1440` on the directory itself) in one process. `-print0`
-# and `read -d ''` keep a worktree name with a space in it one name, which the glob did not.
+# and a read with an empty delimiter keep a worktree name with a space in it one name, which the glob did not.
 while IFS= read -r -d '' old; do
     echo "[camel-remote] leaving old scratch `$old: not created by this run (remove it yourself when you know it is done)"
 done < <(find /tmp -mindepth 1 -maxdepth 1 -name 'camel-remote-*' -type d -mmin +1440 -print0 2>/dev/null)
@@ -3897,7 +3946,7 @@ fi
 size_mb=`$(cat "`$sizecache" 2>/dev/null)
 # `[ "" -lt 5242880 ]` is an error, not a small number: bash takes the else branch and the disk
 # guard silently does not run, which is a broken reading that looks like "there is room". Say so
-# instead, and never print the empty answer as `0 GB free`.
+# instead, and never print the empty answer as '0 GB free'.
 case "`$freekb" in
     ''|*[!0-9]*)
         echo "[camel-remote] host: free space unknown (df answered '`$freekb'), `${size_mb:-?} MB of checkouts; the low-disk guard did not run"
@@ -3980,7 +4029,7 @@ else
 fi
 $fetchStamp
 # --- the tree under test, as it was handed over -----------------------------
-# The baseline for `tree_probe` below, taken once the tree is in the state this run asked for: the
+# The baseline for 'tree_probe' below, taken once the tree is in the state this run asked for: the
 # commit, this run's own uncommitted change (the patch above), and its untracked files. A porcelain
 # line that shows up in a later reading but not in this one was written *during* this run, which is
 # the question -- a lane's own dirty tree is its business, not the build's doing.
@@ -3990,7 +4039,7 @@ git -C "`$R" status --porcelain --untracked-files=no > "`$tree_handover" 2>/dev/
 phase_mark handover
 # `--untracked-files=no` is the discrimination the whole probe rests on: build outputs are ignored or
 # untracked by construction, so they never appear here, while the tracked generated files
-# (`registry.tsv`, `semantic.cpp`) are exactly what a generator that runs inside the build must not
+# ('registry.tsv', 'semantic.cpp') are exactly what a generator that runs inside the build must not
 # touch. Dropping the flag would turn the probe into noise about `out/`, and a wall that reds on
 # build outputs is one readers learn to skip.
 tree_probe() {
@@ -4130,6 +4179,11 @@ export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
 # The pool's queue order and CPU priority for this run (-TokenClass); the build stage below queues in
 # a class of its own, set on that one command.
 export CAMEL_TOKEN_CLASS='$TokenClass'
+# The pool's load gate is off for every run this script starts, so no caller has to remember it: the
+# gate reads the other work on a shared host, a run it refuses measured nothing, and the load it reads
+# is often the run in front of it, which then never finishes. Every stage below (build, checkers,
+# plan) inherits this. A caller that wants the gate back names a number in its own environment.
+export CAMEL_TOKEN_LOAD_MAX="`${CAMEL_TOKEN_LOAD_MAX:-0}"
 # The plan step's runner names its run directory this (it is set on that one command, see `$runPlan`),
 # so the fetch after the plan (-FromThisRun) reads exactly this run's directory.
 echo "[camel-remote] run name: $runName"
@@ -4159,8 +4213,8 @@ echo '__CAMEL_REMOTE_SYNCED__'
 (
     while :; do
         sleep 10
-        if [ -f "`$R/internal/tools/host-tokens.sh" ]; then
-            pool_line=`$(CAMEL_LANE='$name' bash "`$R/internal/tools/host-tokens.sh" show 2>/dev/null |
+        if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
+            pool_line=`$(CAMEL_LANE='$name' bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" show 2>/dev/null |
                 awk -v lane='$name' '
                     /^free=/ { seen = 1; for (i = 1; i <= NF; i++) { if (`$i ~ /^free=/) free = substr(`$i, 6); if (`$i ~ /^held=/) held = substr(`$i, 6) } }
                     /held by pid/ { flat = `$0; gsub(/ +/, " ", flat); if (index(flat, " " lane " ") > 0) mine++ }
@@ -4178,14 +4232,93 @@ echo '__CAMEL_REMOTE_SYNCED__'
 ) 6>&- &
 tokens_reporter=`$!
 if [ '$NoBuild' = 'True' ]; then
+    # --- which install this run reads ---------------------------------------
+    # A `-NoBuild` run reads a build of *these sources*, and this tree's own out/<tag> is the first
+    # place to look. It is not the only place: a checkout that was renamed, or removed and cloned
+    # again, leaves the install of the same sources under its old name, and a run that refuses there
+    # is refusing an install it already has. What makes an install this tree's is the stamp inside it
+    # checked against these sources ('build-info.js check --install <dir> --root the checkout') -- never its
+    # directory name or its branch, because two checkouts of one commit are the same sources and two
+    # branches of one checkout are not.
+    #
+    # Every path looked at is kept: "no install of this tree" is only useful with the paths that were
+    # searched beside it, and a lane that has to build anyway needs to see that the search happened
+    # before it gives up an hour.
+    verify_dir="out/$verifyTag"
+    install_found=''
+    install_searched=''
+    own_real=`$(cd "out/$verifyTag" 2>/dev/null && pwd -P)
+    for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag"; do
+        cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
+        # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
+        if [ -n "`$cand_real" ] && [ -n "`$own_real" ] && [ "`$cand_real" = "`$own_real" ] && [ "`$cand" != "out/$verifyTag" ]; then
+            continue
+        fi
+        if [ ! -d "`$cand" ]; then
+            install_searched="`$install_searched`$cand: no such directory
+"
+            continue
+        fi
+        if [ ! -f "`$cand/build-info.json" ]; then
+            install_searched="`$install_searched`$cand: no build-info.json, so it does not say which sources it was built from
+"
+            continue
+        fi
+        cand_out=`$(node scripts/build-info.js check --install "`$cand" --root "`$R" $guardArgs 2>&1)
+        cand_rc=`$?
+        if [ "`$cand_rc" -eq 0 ]; then
+            verify_dir="`$cand"
+            install_found="`$cand"
+            break
+        fi
+        # One line per path, not the checker's whole comparison: what the refusal has to answer is
+        # "where did you look, and what was wrong there", and ten candidates' worth of per-file
+        # differences buries that in a wall nobody reads. The one-line reason is the checker's own
+        # summary of the difference; the comparison itself is one command away, and the last line of
+        # the refusal names it.
+        cand_reason=`$(printf '%s\n' "`$cand_out" | sed -n 's/^\[camel-remote\] *//; s/^ *//; s/ *$//; /^changed since the build: /p' | head -1)
+        if [ -z "`$cand_reason" ]; then
+            cand_reason=`$(printf '%s\n' "`$cand_out" | sed -n 's/^ *//; /^fingerprint [0-9a-f][0-9a-f]* /p' | head -1)
+        fi
+        if [ -z "`$cand_reason" ]; then
+            cand_reason=`$(printf '%s\n' "`$cand_out" | grep -v '^$' | head -1 | sed 's/^\[camel-remote\] *//; s/^ *//')`
+        fi
+        install_searched="`$install_searched`$cand: built from other sources -- `$cand_reason
+"
+    done
+    if [ -z "`$install_found" ]; then
+        echo "[camel-remote] -NoBuild refused: no install of these sources was found, so this run has nothing to read. The paths searched, in this order:"
+        printf '%s' "`$install_searched" | sed 's/^/[camel-remote]   /'
+        echo '[camel-remote] the full comparison for one of those paths: node scripts/build-info.js check --install <path> --root <this checkout>'
+        echo "[camel-remote] -NoBuild reads a build of this tree's own sources: run the same command with -Build once, and this case has an install to read"
+        echo '__CAMEL_REMOTE_STALE_BINARY__'
+        exit 4
+    fi
+    if [ "`$verify_dir" != "out/$verifyTag" ]; then
+        echo "[camel-remote] -NoBuild: out/$verifyTag in this tree holds no install of these sources; found this tree's build by fingerprint at `$verify_dir"
+        echo "[camel-remote] -NoBuild: install=`$verify_dir (found by fingerprint -- not by a directory or branch name -- so the plan and the checkers of this run read this path)"
+        export CAMEL_PLAN_INSTALL="`$verify_dir"
+        # The plan command, the checkers and the product notes below all name the install as
+        # out/<tag>. One symlink is how one install answers every one of them, so no path in this run
+        # reads a directory this run did not find.
+        mkdir -p out
+        rm -f "out/$verifyTag"
+        ln -s "`$verify_dir" "out/$verifyTag"
+        symlinked_install='True'
+    else
+        # The first candidate answers, which is the ordinary case: the reading says so, so that
+        # "which install did this run read" has one answer in every -NoBuild run, found here or found
+        # in another checkout.
+        echo "[camel-remote] -NoBuild: install=out/$verifyTag (this tree's own out/$verifyTag; its stamp was checked against these sources)"
+    fi
     # The install is judged by what it is, not by what a stamp says it is. Two runs share a checkout:
     # one builds, and the next one sends its own sources over the same files and runs -NoBuild against
     # the install the first one produced. The stamp agrees with the tree in that case -- it was written
     # from the same commit -- while the binary below it is another build's, and the reading that comes
     # out belongs to a tree that is not this run's. So the products are read: their own mtime and hash,
     # and whether any source this run sent is newer than them.
-    art_bin="out/$verifyTag/bin/camel"
-    art_lib="out/$verifyTag/libs/libcamel.so"
+    art_bin="`$verify_dir/bin/camel"
+    art_lib="`$verify_dir/libs/libcamel.so"
     art_note=''
     for art in "`$art_bin" "`$art_lib"; do
         if [ -f "`$art" ]; then
@@ -4199,7 +4332,7 @@ if [ '$NoBuild' = 'True' ]; then
     # half-copied collect, another tree's build landed on top) or merely touched, and either way its
     # mtime stops answering "is this the product that build made". The record beside the install is
     # what answers that, so it is read before anything below trusts the numbers.
-    art_rec="out/$verifyTag/.camel-artefacts"
+    art_rec="`$verify_dir/.camel-artefacts"
     art_replaced=''
     art_touched=''
     if [ -f "`$art_rec" ]; then
@@ -4247,7 +4380,13 @@ if [ '$NoBuild' = 'True' ]; then
         fi
     fi
     art_newer=''
-    if [ -f "`$art_bin" ]; then
+    if [ "`$verify_dir" != "out/$verifyTag" ]; then
+        # An install found in another checkout carries that checkout's file times, not this run's
+        # transfer's, so "a source is newer than the product" answers a question about two machines'
+        # clocks here instead of about these sources. The stamp above and the product record below
+        # are what this run read; the mtime comparison is left out and said so.
+        echo "[camel-remote] out/${verifyTag}: the source-newer-than-product comparison is not read for an install found in another checkout (its times are that checkout's); the stamp and the product record are this run's reading"
+    elif [ -f "`$art_bin" ]; then
         art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib -type f -newer "`$art_bin" 2>/dev/null | head -5 )
     fi
     if [ -n "`$art_newer" ]; then
@@ -4282,6 +4421,14 @@ if [ '$NoBuild' = 'True' ]; then
     fi
 fi
 if [ '$NoBuild' != 'True' ]; then
+    # A `-NoBuild` run that read an install from another checkout leaves out/<tag> as a symlink to it,
+    # and this run must build nowhere near that: `collect-out` writes into out/<tag>, which through a
+    # link is the other checkout's install. A link left behind by a run that died before its cleanup
+    # is removed here, before anything writes below it.
+    if [ -L "out/$verifyTag" ]; then
+        echo "[camel-remote] out/$verifyTag is a symlink left by an earlier -NoBuild run (it points at `$(readlink "out/$verifyTag")); removing the link, so this build writes its own install"
+        rm -f "out/$verifyTag"
+    fi
     # --- the build, on the token pool ----------------------------------------
     # A build is a set of worker processes like anything else this host runs, so it takes tokens
     # instead of one of two fixed slots: one token per compile, held while that compile runs. Its
@@ -4291,10 +4438,10 @@ if [ '$NoBuild' != 'True' ]; then
     # The build is bounded on progress, not on its total. On a host other work has filled, the pool
     # hands a build the width that is free, and every unit rebuilt at a width of one or two is slow,
     # not hung: a bound on the total stopped such a build halfway and left the run with no reading
-    # at all. What says a build is stuck is that it stopped finishing steps -- the generator writes
-    # a line for each one -- so the bound is the time since the last line. The outer bound only
-    # keeps a build from outliving the working day. The build runs in a session of its own so that
-    # stopping it stops every compiler under it.
+    # at all. What says a build is stuck is that the generator's step number has stopped changing --
+    # it writes one line per finished step, `[k/n]` -- so the bound is the time since the last step
+    # that finished, and a build that keeps finishing steps runs to its end whatever it takes. The
+    # build runs in a session of its own so that stopping it stops every compiler under it.
     # Where the build's time goes, so a slow build arrives with its cause: ccache writes this run's
     # own statistics log (concurrent runs share the cache, so the cache's global counters cannot say
     # what one run did), and the generator's log gains one line per step this build ran.
@@ -4307,23 +4454,80 @@ if [ '$NoBuild' != 'True' ]; then
     # getCmakeLauncherFlags), and the generator may start as many jobs as the pool has tokens; a job
     # waiting for its token holds no CPU. A build that starts while plan runs hold most tokens widens
     # as soon as they are given back, and a full rebuild uses every token nobody else is using.
-    build_width="`${CAMEL_TOKENS:-24}"
+    #
+    # What the generator is told to start at a time is the width the pool hands this build now, not the
+    # pool's size: the build asks for the pool's width ('take-up-to', which reports what it got and
+    # gives it straight back) and runs the generator at that number. On a host where the merge seat is
+    # running, a build that started at the size of the pool would fill the machine with jobs that can
+    # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
+    # machine with no token pool keeps the width this script has always used.
+    build_ask="`${CAMEL_TOKENS:-24}"
+    build_width="`$build_ask"
+    if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
+        build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \
+            bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" take-up-to "`$build_ask" -- true 2>/dev/null \
+            | sed -n 's/^HOST_BUILD_JOBS=//p' | tail -1)
+        case "`$build_got" in
+            ''|*[!0-9]*) echo "[camel-remote] the token pool named no width; the build runs at `$build_width" ;;
+            *) build_width="`$build_got" ;;
+        esac
+    fi
     echo "HOST_BUILD_JOBS=`$build_width"
+    build_started_s=`$(date +%s)
+    # The build's clock, in nanoseconds, so the total this run reports carries the build's own span
+    # and not the wrapper's. Set here, before the build starts: the total is read after it ends.
     build_started_ns=`$(date +%s%N)
-    build_idle_limit=1200
-    build_total_limit=10800
+    # A build is ended when it stops working, and for no other reason: on a host other work has filled,
+    # every unit rebuilt at a width of one or two is slow, not hung, so a bound on the total ends a build
+    # that is still working. Working is two facts, and either one keeps the build alive: the generator
+    # writes a line per finished step (`[k/n]`), and the tree's compilers spend CPU. The step line alone
+    # is not enough -- the whole width can be inside one long compile line, printing nothing for twenty
+    # minutes while every core is busy -- so the bound is that neither has moved for twenty minutes. A
+    # build that keeps working runs to its end however long that takes.
+    build_stall_limit=1200
     build_progress=`$(mktemp)
+    # The CPU seconds of every process in the build's session, read the same way the kill names it: the
+    # build runs under `setsid`, so its session is its own and no other run's CPU is counted in.
+    build_group_cpu() {
+        ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
+    }
 # `6>&-` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
-    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`$R/internal/tools/host-tokens.sh" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
+    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
+    build_last_step=''
+    build_last_cpu=''
+    build_last_step_at=`$(date +%s)
+    build_last_step_elapsed=0
     while kill -0 "`$build_pid" 2>/dev/null; do
         sleep 15
-        build_idle=`$(( `$(date +%s) - `$(stat -c %Y "`$build_progress") ))
-        build_total=`$(( (`$(date +%s%N) - build_started_ns) / 1000000000 ))
-        if [ "`$build_idle" -ge "`$build_idle_limit" ] || [ "`$build_total" -ge "`$build_total_limit" ]; then
-            build_stopped="no step finished for `${build_idle} s, `${build_total} s in all"
+        build_now=`$(date +%s)
+        build_total=`$(( build_now - build_started_s ))
+        # The step number is read from the build's own log, not from the log's mtime: a compiler warning
+        # or a token line moves the mtime without a step finishing, and reading that as progress is how
+        # a stuck build stays alive.
+        build_step=`$(tail -c 400000 "`$build_progress" 2>/dev/null | grep -oE '\[[0-9]+/[0-9]+\]' | tail -1)
+        build_cpu=`$(build_group_cpu)
+        build_cpu_grew=''
+        if [ -n "`$build_cpu" ]; then
+            if [ -z "`$build_last_cpu" ]; then
+                build_cpu_grew='yes'
+            elif awk "BEGIN {exit !(`$build_cpu > `$build_last_cpu)}"; then
+                build_cpu_grew='yes'
+            fi
+            build_last_cpu="`$build_cpu"
+        fi
+        if { [ -n "`$build_step" ] && [ "`$build_step" != "`$build_last_step" ]; } || [ -n "`$build_cpu_grew" ]; then
+            # A finished step or a busy compiler: either way the build is working, and the twenty
+            # minutes start again from here.
+            [ -n "`$build_step" ] && build_last_step="`$build_step"
+            build_last_step_at=`$build_now
+            build_last_step_elapsed="`$build_total"
+        fi
+        build_idle=`$(( build_now - build_last_step_at ))
+        if [ "`$build_idle" -ge "`$build_stall_limit" ]; then
+            build_stopped='yes'
             kill -TERM -- "-`$build_pid" 2>/dev/null
             sleep 5
             kill -KILL -- "-`$build_pid" 2>/dev/null
@@ -4333,7 +4537,14 @@ if [ '$NoBuild' != 'True' ]; then
     wait "`$build_pid"
     code=`$?
     if [ -n "`$build_stopped" ]; then
-        echo "[camel-remote] build stopped: `$build_stopped"
+        # Two facts, and the second is the one that separates "slow" from "stuck": the total is how long
+        # the build ran, the step is where it stopped moving.
+        echo "[camel-remote] build timed out after `${build_total} s, no plan run"
+        if [ -n "`$build_last_step" ]; then
+            echo "[camel-remote] last progress `${build_last_step} at `${build_last_step_elapsed} s"
+        else
+            echo "[camel-remote] last progress: none (no step finished and the tree's CPU did not grow)"
+        fi
         code=124
     fi
     # A build that did not exit zero, OR that printed a compiler error and still exited zero, fails the
@@ -4344,13 +4555,23 @@ if [ '$NoBuild' != 'True' ]; then
     if [ -f "`$build_progress" ]; then
         build_errors=`$(grep -nE '(^|: )(error|fatal error): |^\[FAIL\]|^Error: ' "`$build_progress" | head -5)
     fi
-    build_ms=`$(( (`$(date +%s%N) - build_started_ns) / 1000000 ))
+    build_ms=`$(( (`$(date +%s%N) - `${build_started_ns:-`$(date +%s%N)}) / 1000000 ))
     # The plan runner folds this into its [SPLIT] line; it is the build's own clock, not this
     # script's (which also carries the npm wrapper).
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
-    node "`$R/scripts/build-report.mjs" --ninja-log "`$ninja_log" --from-line "`$ninja_before" --ccache-log "`$CCACHE_STATSLOG" 2>&1 || true
+    # Captured so the number of steps this build ran can be read here. Zero steps on a clean tree is
+    # "nothing to rebuild": the tree is already the latest, and the install below it is this tree's
+    # own. Treating that as a build that failed to happen sends the caller to look at a build with
+    # nothing wrong with it, and at a plan that was never the thing that stopped.
+    build_report=`$(node "`$R/scripts/build-report.mjs" --ninja-log "`$ninja_log" --from-line "`$ninja_before" --ccache-log "`$CCACHE_STATSLOG" 2>&1 || true)
+    printf '%s\n' "`$build_report"
+    build_steps=`$(printf '%s\n' "`$build_report" | sed -n 's/^BUILD_STEPS steps=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+    if [ "`$code" -eq 0 ] && [ "`${build_steps:-x}" = "0" ]; then
+        echo "[camel-remote] build: nothing to rebuild -- this tree is already the latest, so this run reads the install already in out/$verifyTag; a build that makes no step is not a failure"
+        echo 'BUILD_UPTODATE=1'
+    fi
     if [ `$code -ne 0 ] || [ -n "`$build_errors" ]; then
         if [ -n "`$build_errors" ]; then
             echo "[camel-remote] the build printed a compile error while exiting `$code:"
@@ -4414,7 +4635,7 @@ run_note plan
 $jobsBudget
 # Taken before this run's own runner starts: every process this counts is a plan running BESIDE this
 # one. A run started by hand over ssh holds no tokens, so this is the number that says whether the
-# reading about to be taken was taken in company. One line, and the caller carries it into `busy`.
+# reading about to be taken was taken in company. One line, and the caller carries it into 'busy'.
 echo "HOST_TEST_PROCS_AT_START=`$(pgrep -fc 'run-tests\.mjs' 2>/dev/null || echo 0)"
 $planMarker
 # The plan's stderr is folded into its own stdout here, on the host, before it leaves this script.
@@ -4462,7 +4683,7 @@ $checkBlocks
 fi
 # --- the generated-file step (only with -Generate) ---------------------------
 # After the checkers and before the exit code: a file whose own check still fails after being
-# regenerated makes this run fail, and the caller's `rc=0` is then its exit condition. It touches
+# regenerated makes this run fail, and the caller's 'rc=0' is then its exit condition. It touches
 # `code` and not `checkfail`: it is not one of the -Check rows and must not be counted as one.
 $generateStage
 # --- the gpu observation ----------------------------------------------------
@@ -4471,15 +4692,23 @@ $generateStage
 # thing it does not do is touch `code` -- `checkfail` is untouched by it, so no reading it prints can
 # decide this run.
 $gpuBlock
+# A `-NoBuild` run that read an install found in another checkout pointed out/<tag> at it for the
+# length of the reading (the plan command and the checkers name that path). The link goes with the
+# run: a checkout left holding it would answer the next run's out/<tag> with another tree's install,
+# which is exactly the "a reading of a tree that is not this run's" the guard exists to refuse.
+if [ -n "`${symlinked_install:-}" ]; then
+    rm -f "`$R/out/$verifyTag"
+    echo "[camel-remote] out/${verifyTag}: the symlink to `$install_found is removed with this run (until the next build, this checkout's out/$verifyTag is empty)"
+fi
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (`/tmp/camel-remote-<name>-<stamp>`, made above by `scp -r`), so this is the one
-# `rm -rf` here that removes a directory this run created -- a run that dies before this line
+# 'rm -rf' here that removes a directory this run created -- a run that dies before this line
 # leaves its own directory behind, and a later run names it instead of deleting it.
 cd /tmp && rm -rf '$remoteScratch'
 # The exit code travels in-band, on its own line, as the run's last output.
 #
 # Why: the caller reads `$LASTEXITCODE` on the line after the ssh pipeline, so a session that never
-# closes takes the code with it -- and `exit $code` closes the shell, not the fd that every process the
+# closes takes the code with it -- and 'exit' closes the shell, not the fd that every process the
 # run started inherited. On 2026-11-25 four runs printed every reading and hung there, and the record
 # that has to name the run's exit could not be written. This line is written after the scratch
 # directory is removed, so a marker means the run finished; the caller takes the code from it, cuts
@@ -4976,11 +5205,43 @@ exit `$code
                         } catch {
                             Write-Host "[camel-remote] the build of $($commit.Substring(0, 9)) could not be recorded for the push hook: $($_.Exception.Message)"
                         }
+                    } elseif ($commonDir -ne '' -and $commit -match '^[0-9a-f]{40}$' -and $dirtyTracked.Count -eq 0) {
+                        # The other reason a green build leaves no record, and the one that cost a merge
+                        # gate two refusals: an untracked file (a `attrs*.tsv` pulled off a run) is not
+                        # carried by the build, so `$buildsCommitAlone` is false and nothing is written
+                        # for `camel-built/<sha>`. The push hook then refuses "no commit from there to
+                        # the tip was built", which reads as if no build ran. Saying it here, where the
+                        # decision is made and the file list is in hand, is the one line that turns
+                        # that refusal into a repair; nothing about what is written or when changes.
+                        $hintUntracked = @($untracked | Where-Object { $_ -ne $fetchLocalRel })
+                        if ($hintUntracked.Count -gt 0) {
+                            Write-Host ("[camel-remote] {0} untracked file(s) in the tree ({1}), so this build recorded no camel-built/{2}: integration's hook will refuse 'no commit from there to the tip was built' -- move them aside, build, move them back (their content does not change)" -f $hintUntracked.Count, (($hintUntracked | Select-Object -First 3) -join ', '), $commit.Substring(0, 9))
+                        }
                     }
                 } else {
                     Set-BuildPhase 'fail' "[camel-remote] build failed on the host (exit $buildExit)"
                     $run.lastLine = "[camel-remote] build failed on the host (exit $buildExit)"
                 }
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            # A build that ran and made no step: the tree is already the latest, and the install
+            # below it is this tree's own. Recorded as its own reading rather than inferred from the
+            # exit code, because the state of a run that ends without its plan is decided from what
+            # the build said, and "nothing to rebuild" has to arrive as a reading, not as a silence.
+            if ($line -match '^BUILD_UPTODATE=1\s*$') {
+                $run.buildUptodate = $true
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            # The install a `-NoBuild` run reads, when the guard found it by fingerprint somewhere
+            # other than this checkout's own out/<tag>. Kept on the row, because a reading is only
+            # comparable with another from the same install and its own lines are the only place the
+            # path is said.
+            if ($line -match '^\[camel-remote\] -NoBuild: install=(\S+)') {
+                $run.install = $Matches[1]
                 Publish-Run
                 Write-Host $line
                 return
@@ -5172,7 +5433,18 @@ exit `$code
     # way nothing was built (see `Get-CamelNotBuiltState`), and the sentence below the summary says it in
     # words.
     $notBuilt = $null
-    if ($null -eq $run.buildJobs -and $code -ne 0) {
+    # A build that ran and made no step is not a run with nothing built: the tree was already the
+    # latest, the install under it is this tree's own, and the plan reads the install that is there.
+    # So this case is never one of the not-built states, whatever the exit code says -- the exit code
+    # of such a run is the plan's and the checkers', not a verdict about a build that had nothing left
+    # to do.
+    #
+    # "Nothing was built" also has to mean "and nothing was read": `-NoBuild` runs never build, so
+    # their exit code is the plan's and the checkers' -- and reading a red checker as `build-not-made`
+    # told a reader with a plan's [SUMMARY] above them that no plan had run. The plan stage's own
+    # start is what says a reading exists; without it, and with nothing built, the state names the
+    # way the run had nothing to read.
+    if ($null -eq $run.buildJobs -and $code -ne 0 -and $null -eq $planStartedAt -and -not $run.buildUptodate) {
         $notBuilt = Get-CamelNotBuiltState -BuildFailed:($null -ne $buildExit -and $buildExit -ne 0) `
             -BuildExit $(if ($null -ne $buildExit) { [int]$buildExit } else { -1 }) `
             -Cancelled:$streamTimedOut -NotRequested:($NoBuild -and $null -eq $buildExit)
@@ -5390,7 +5662,7 @@ function Get-CamelCancelMarker([string]$RelDir) {
     # quotes would turn it into a directory name that does not exist -- the marker would read as absent
     # and a cancelled run would be fetched as if it had finished.
     $cmd = 'cat "' + $hostDir + '/CANCELLED" 2>/dev/null'
-    return ((& $sshExe -o ConnectTimeout=20 $sshHost $cmd) 2>&1 | Out-String).Trim()
+    return Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost -Command $cmd
 }
 function Write-CamelCancelled([string]$Marker) {
     Write-Host '[camel-remote] this run was cancelled: it is not a reading'
@@ -5408,9 +5680,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
     $remoteLogRoot = '$HOME/camel-work/{0}/test/results/log' -f $name
     $runPath = ''
     try {
-        $runPath = ((& $sshExe -o ConnectTimeout=20 $sshHost `
-                        (New-CamelRunDirCommand -LogRootOnHost $remoteLogRoot -Run $runName)) 2>&1 |
-                    Out-String).Trim()
+        $runPath = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
+            -Command (New-CamelRunDirCommand -LogRootOnHost $remoteLogRoot -Run $runName)
     } catch {
         $runPath = ''
     }
@@ -5668,8 +5939,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 Write-Host "[camel-remote] gpu-plans: the reading named only part of its reds ($($gpuReading.redMore) not named), so a recorded name it did not print is not shown to have stopped: nothing was called no longer red"
             }
             if ($gpuChanged.Count -gt 0) {
-                foreach ($name in $gpuChanged) {
-                    Write-Host "[camel-remote] gpu-plans: RED FOR ANOTHER REASON: $name was recorded for '$($gpuReason[$name])', red now for '$($gpuEvidence[$name])' -- the entry no longer says what is wrong, so this is news and not a known red"
+                foreach ($changedName in $gpuChanged) {
+                    Write-Host "[camel-remote] gpu-plans: RED FOR ANOTHER REASON: $changedName was recorded for '$($gpuReason[$changedName])', red now for '$($gpuEvidence[$changedName])' -- the entry no longer says what is wrong, so this is news and not a known red"
                 }
                 if ($code -eq 0) { $code = 5 }
             }

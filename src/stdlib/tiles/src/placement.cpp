@@ -8,9 +8,11 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/program.h"
+#include "tiles/internal/closure_targets.h"
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <optional>
 #include <sstream>
 #include <string_view>
@@ -24,18 +26,15 @@ namespace attr = camel::core::attr;
 using camel::graph::GraphView;
 using camel::graph::NodeRef;
 
-/// The graph of the function constant a node holds, or nullptr when the node is not one or holds
-/// no function: a DATA node whose static slot is a `Function` value (a named function, or the
-/// derived graph an expansion pass leaves at a grad call site). The slot is the one `constantOf`
-/// answers -- a DATA node's static index, decoded through the node's type -- so the read needs no
-/// payload byte (`graph_view.h`, the payload boundary).
-const runtime::GCGraph *functionGraphOf(const GraphView &view, NodeRef id) {
-    const std::optional<::slot_t> slot = view.constantOf(id);
-    if (!slot.has_value() || *slot == NullSlot) {
-        return nullptr;
-    }
-    auto *fn = camel::core::rtdata::fromSlot<::Function *>(*slot);
-    return fn == nullptr ? nullptr : fn->graph();
+/// The graph a static function constant names, asked of the kernel's one reader for it. A call
+/// operand that is a constant of another type -- `with_grad(loss)<1.5>` leaves the double 1.5
+/// among the call's operands -- names no graph: `constantOf` hands out the word of any constant,
+/// and the reader decodes that word through the node's type (`graph_view.h`). Reading the word
+/// here as a `Function` instead is what a pointer decoded from the bits of 1.5 costs.
+const runtime::GCGraph *staticFunctionGraphOf(
+    const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t id) {
+    const runtime::GCStaticFunctionAnswer answer = graph.staticFunctionGraphOf(id);
+    return answer.hasGraph() ? program.graph(answer.graph) : nullptr;
 }
 
 attr::AttrSetId bodyAttrs(const GraphView &view) {
@@ -85,6 +84,8 @@ const char *regionKindName(runtime::GCRegionKind kind) {
         return "inline";
     case GCRegionKind::Block:
         return "block";
+    case GCRegionKind::Atomic:
+        return "atomic";
     case GCRegionKind::EachBody:
         return "each_body";
     case GCRegionKind::EachCond:
@@ -123,8 +124,8 @@ void addCounts(nlohmann::json &entry, const Counts &counts) {
 
 } // namespace
 
-bool holdsStaticFunction(const GraphView &view, NodeRef node) {
-    return functionGraphOf(view, node) != nullptr;
+bool holdsStaticFunction(const runtime::GCGraph &graph, runtime::gc_node_ref_t node) {
+    return graph.staticFunctionGraphOf(node).hasGraph();
 }
 
 const runtime::GCGraph *calleeGraphOf(
@@ -142,12 +143,8 @@ const runtime::GCGraph *calleeGraphOf(
     // site with the function constant of the derived graph (docs/design/gpu/plan.cn.md 2.6), and a
     // call through it is a call to that graph, exactly as a written call to a named function is.
     // A value that is not a constant names no one graph: the run chooses the callee.
-    for (const runtime::gc_node_ref_t operand : graph.withInputsOf(id)) {
-        if (const auto *callee = functionGraphOf(graph.view(), operand)) {
-            return callee;
-        }
-    }
-    return nullptr;
+    const auto inputs = graph.withInputsOf(id);
+    return inputs.empty() ? nullptr : staticFunctionGraphOf(program, graph, inputs.front());
 }
 
 const char *placementName(Placement placement) {
@@ -317,6 +314,9 @@ std::string placementReport(const runtime::Program &program) {
 }
 
 GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : everyNode_(everyNodeOnDevice) {
+    const auto *root = program.root();
+    const auto targets =
+        root ? std::optional<ClosureTargets>(std::in_place, program, *root) : std::nullopt;
     // A body tag makes the whole graph a device unit.
     std::vector<const runtime::GCGraph *> scopes;
     for (const auto *graph : program.graphs()) {
@@ -328,10 +328,12 @@ GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : 
     // A call written in a device scope (a `#gpu` body or block) makes the callee one too, even
     // when the code around the block is the host's: that call is still a device call.
     const auto addCall = [&](const auto &graph, runtime::gc_node_ref_t id) {
-        if (placementOf(graph.view(), id).fact == "cpu")
+        if (graph.node(id)->kind != runtime::GCNodeKind::Func ||
+            placementOf(graph.view(), id).fact == "cpu")
             return;
         const auto *callee = calleeGraphOf(program, graph, id);
-        if (callee == nullptr || scopeOf_.contains(callee))
+        if (callee == nullptr || scopeOf_.contains(callee) ||
+            bodyPlacementOf(callee->view()).fact == "cpu")
             return;
         const auto found = scopeOf_.find(&graph);
         scopeOf_.emplace(callee, found == scopeOf_.end() ? &graph : found->second);
@@ -342,11 +344,32 @@ GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : 
             if (placementOf(graph->view(), id).onDevice())
                 addCall(*graph, id);
     // Transitive: a helper of a helper is called by the scope as well.
-    for (size_t next = 0; next < scopes.size(); ++next) {
-        const auto *graph = scopes[next];
-        for (runtime::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id)
-            addCall(*graph, id);
-    }
+    size_t next = 0;
+    do {
+        for (; next < scopes.size(); ++next) {
+            const auto *graph = scopes[next];
+            for (runtime::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id)
+                addCall(*graph, id);
+        }
+        if (!targets)
+            break;
+        // An indirect graph can inherit placement only if every call site is covered. Revisit
+        // candidates when the worklist adds another caller to a device scope.
+        for (const auto *candidate : program.graphs()) {
+            if (scopeOf_.contains(candidate) || targets->escapes(*candidate) ||
+                bodyPlacementOf(candidate->view()).fact == "cpu")
+                continue;
+            const auto callers = targets->callers(*candidate);
+            if (callers.empty() || !std::ranges::all_of(callers, [&](const auto &caller) {
+                    return targets->at(*caller.graph, caller.call) == candidate &&
+                           covers(*caller.graph, caller.call);
+                }))
+                continue;
+            const auto *scope = scopeOf(*callers.front().graph);
+            scopeOf_.emplace(candidate, scope ? scope : callers.front().graph);
+            scopes.push_back(candidate);
+        }
+    } while (next < scopes.size());
 }
 
 bool GpuScopes::covers(const runtime::GCGraph &graph, runtime::gc_node_ref_t node) const {

@@ -1,0 +1,2739 @@
+{
+  "status": "preliminary_not_quiet",
+  "shape": [
+    512,
+    512
+  ],
+  "steps": 2,
+  "clock": "Camel time::timed, prepared host input through host observation of output",
+  "startup_clock": "launcher wall clock through ready handshake after pass pipeline and host setup",
+  "cold_definition": "first stencil execution in a fresh Camel process, after pass pipeline",
+  "warm_definition": "one identical untimed window per process, then measured on original input",
+  "pool_scope": "process lifetime, including any untimed warmup",
+  "statistics": {
+    "method": "paired percentile bootstrap",
+    "draws": 10000,
+    "seed": 20261203
+  },
+  "camel": {
+    "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+    "sha256": "e0b6023ef52e0c4c93f91a0f8273ad0b37e101a29cf21f5293b7d658e8a7ef2c"
+  },
+  "build_info": {
+    "revision": "ce78c75e28655b52539341dee0396247bd045119",
+    "dirty": false,
+    "config": "Release",
+    "footprint": "1971f8993795_promotion/129_198_gce78c75e28",
+    "source_fingerprint": "c77725b642556a577d6714c9488338cdbb61b936901a7d616d077cc8b83e0470"
+  },
+  "runtime_libraries": [
+    {
+      "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\libs\\libcamel.dll",
+      "sha256": "5253a46e04c248c82984d7e748b7bbadf43e484c60703cf113867fc31acb0fdf"
+    },
+    {
+      "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\stdlib\\tiles.cmo",
+      "sha256": "06fda8b41dd19ee3abf0796124d577c8417c544dd30bd29617b55f14acc6fbc3"
+    }
+  ],
+  "source": {
+    "path": "D:\\Projects\\Camel\\benchmarks\\rq2\\hotspot\\hotspot.cml",
+    "sha256": "a032d88a67ea2139303e230b69252989f6d2ce8f262ddb5c4c7585831981016a"
+  },
+  "instrumented_source": {
+    "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+    "sha256": "fe193daede2a1e0c5873f83fd01a4bc325f9f9ca5129718128caa5a262c1f637"
+  },
+  "runtime_environment": {
+    "CUDA_VISIBLE_DEVICES": null,
+    "CUDA_DEVICE_ORDER": null,
+    "CUDA_CACHE_DISABLE": null,
+    "CUDA_CACHE_PATH": null,
+    "CUDA_MODULE_LOADING": null,
+    "OMP_NUM_THREADS": null
+  },
+  "data": {
+    "kind": "synthetic_deterministic",
+    "origin": "measure.py integer index recipe",
+    "npy": [
+      {
+        "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+        "sha256": "932b61750b1fddf8921b2842346e47a3a608117bf335173715a71d83f7217f58"
+      },
+      {
+        "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+        "sha256": "33ff09b62bffeca436f9c82e4980f45fe9a9d536ede9d6da724b9a9b80b2be47"
+      }
+    ]
+  },
+  "rodinia_source_url": "https://github.com/socal-ucr/Rodinia/tree/master/cuda/hotspot",
+  "rodinia_original_cuda_executable": "not supplied",
+  "machine_before": {
+    "utc": "2026-12-03T09:46:05.995047+00:00",
+    "platform": "Windows-11-10.0.26340-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 28,
+    "cpu_load_percent": 25.0,
+    "gpus": [
+      {
+        "index": "0",
+        "uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "name": "NVIDIA GeForce RTX 4060 Ti",
+        "driver_version": "630.20",
+        "utilization.gpu": "5",
+        "utilization.memory": "2",
+        "memory.total": "16380",
+        "memory.used": "2222",
+        "temperature.gpu": "39",
+        "power.draw": "30.14",
+        "pstate": "P0"
+      }
+    ],
+    "compute_apps": [
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "14300",
+        "process_name": "C:\\Windows\\System32\\ShellHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "14888",
+        "process_name": "C:\\Program Files\\LogiOptionsPlus\\logivoice\\logioptionsplus_logivoice.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "13768",
+        "process_name": "C:\\Windows\\explorer.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "4528",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18640",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18068",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18616",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21176",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.LockApp_cw5n1h2txyewy\\LockApp.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21544",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "24308",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "17052",
+        "process_name": "C:\\Program Files\\WindowsApps\\Microsoft.YourPhone_1.26102.184.0_x64__8wekyb3d8bbwe\\PhoneExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21520",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\TextInputHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "20684",
+        "process_name": "C:\\Program Files\\WindowsApps\\B9ECED6F.ArmouryCrate_6.7.6.0_x64__qmba6cd70vzyy\\ArmouryCrate.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "12172",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "6416",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "31768",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "36716",
+        "process_name": "C:\\Program Files\\WindowsApps\\45479liulios.17062D84F7C46_2.11.300.0_x64__p7pnf6hceqser\\snipaste.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "28916",
+        "process_name": "D:\\Projects\\panel-deck\\src\\PanelDeck\\bin\\Release\\net8.0-windows\\PanelDeck.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "38164",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\resources\\cua_node\\bin\\node_modules\\@oai\\sky\\bin\\windows\\swift\\x64\\codex-computer-use-swift.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "22908",
+        "process_name": "C:\\Users\\Zhenjie\\AppData\\Local\\FlowLauncher\\app-2.1.4\\Flow.Launcher.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "6780",
+        "process_name": "G:\\Office\\Sunlogin\\SunloginClient\\flutter\\AweSun.exe",
+        "used_memory": "[N/A]"
+      }
+    ],
+    "other_camel_pids": [],
+    "other_camel_count": 0
+  },
+  "pair_window_order": [
+    [
+      "cold",
+      "warm"
+    ],
+    [
+      "warm",
+      "cold"
+    ],
+    [
+      "cold",
+      "warm"
+    ],
+    [
+      "warm",
+      "cold"
+    ],
+    [
+      "cold",
+      "warm"
+    ],
+    [
+      "warm",
+      "cold"
+    ],
+    [
+      "cold",
+      "warm"
+    ],
+    [
+      "warm",
+      "cold"
+    ],
+    [
+      "cold",
+      "warm"
+    ],
+    [
+      "warm",
+      "cold"
+    ],
+    [
+      "cold",
+      "warm"
+    ]
+  ],
+  "cold_pairs": [
+    {
+      "index": 1,
+      "discarded": true,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 4392,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-01-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 67886400,
+        "elapsed_ns": 8209600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-01-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 9756,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-01-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 355045000,
+        "elapsed_ns": 98912400,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-01-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 2,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 16568,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-02-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 273204000,
+        "elapsed_ns": 93012400,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-02-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 17804,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-02-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 46430800,
+        "elapsed_ns": 8616600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-02-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 3,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 20808,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-03-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 44378500,
+        "elapsed_ns": 8738400,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-03-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 41936,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-03-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 255125600,
+        "elapsed_ns": 92898500,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-03-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 4,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 35144,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-04-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 263383300,
+        "elapsed_ns": 97921200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-04-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 38920,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-04-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 50104200,
+        "elapsed_ns": 9159900,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-04-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 5,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 28640,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-05-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 52967300,
+        "elapsed_ns": 9721200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-05-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 10940,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-05-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 258942800,
+        "elapsed_ns": 92397000,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-05-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 6,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 41432,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-06-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 271343500,
+        "elapsed_ns": 95229100,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-06-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 28464,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-06-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 47118700,
+        "elapsed_ns": 8733800,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-06-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 7,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 36260,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-07-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 46899500,
+        "elapsed_ns": 8840800,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-07-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 10028,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-07-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 253365600,
+        "elapsed_ns": 95153900,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-07-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 8,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 37108,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-08-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 284839600,
+        "elapsed_ns": 98892300,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-08-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 18920,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-08-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 55215800,
+        "elapsed_ns": 8512200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-08-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 9,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 25044,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-09-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 51188700,
+        "elapsed_ns": 9421900,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-09-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 38804,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-09-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 273128500,
+        "elapsed_ns": 96576600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-09-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 10,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 8024,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-10-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 310740400,
+        "elapsed_ns": 95432300,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-10-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 41036,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-10-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 46723300,
+        "elapsed_ns": 8816500,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-10-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 11,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 34464,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-11-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 49714900,
+        "elapsed_ns": 9043300,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-11-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 35212,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-11-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "startup_ns": 275488200,
+        "elapsed_ns": 94023300,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cold-11-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    }
+  ],
+  "warm_pairs": [
+    {
+      "index": 1,
+      "discarded": true,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 41276,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-01-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 260912800,
+        "elapsed_ns": 4317600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-01-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 10260,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-01-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 45268200,
+        "elapsed_ns": 7362400,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-01-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 2,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 4328,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-02-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 46093900,
+        "elapsed_ns": 7313700,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-02-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 36356,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-02-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 281765000,
+        "elapsed_ns": 4528000,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-02-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 3,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 39544,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-03-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 254053300,
+        "elapsed_ns": 4311200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-03-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 12480,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-03-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 50722100,
+        "elapsed_ns": 8001400,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-03-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 4,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 27260,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-04-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 49390700,
+        "elapsed_ns": 7725400,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-04-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 41476,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-04-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 309850200,
+        "elapsed_ns": 4258000,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-04-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 5,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 41588,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-05-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 281069300,
+        "elapsed_ns": 4099300,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-05-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 20980,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-05-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 51760300,
+        "elapsed_ns": 7491100,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-05-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 6,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 33628,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-06-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 48809000,
+        "elapsed_ns": 7598600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-06-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 8212,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-06-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 267860100,
+        "elapsed_ns": 4404000,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-06-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 7,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 33728,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-07-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 264459600,
+        "elapsed_ns": 4147100,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-07-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 37240,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-07-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 47683700,
+        "elapsed_ns": 7857900,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-07-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 8,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 22372,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-08-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 50418300,
+        "elapsed_ns": 7351600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-08-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 37788,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-08-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 257219100,
+        "elapsed_ns": 4652600,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-08-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 9,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 18868,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-09-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 267350600,
+        "elapsed_ns": 4024300,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-09-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 21384,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-09-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 49265500,
+        "elapsed_ns": 6966200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-09-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 10,
+      "discarded": false,
+      "order": [
+        "cpu",
+        "cuda"
+      ],
+      "cpu": {
+        "pid": 29768,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-10-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 48141800,
+        "elapsed_ns": 8582200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-10-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cuda": {
+        "pid": 17332,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-10-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 288462500,
+        "elapsed_ns": 4504200,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-10-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    },
+    {
+      "index": 11,
+      "discarded": false,
+      "order": [
+        "cuda",
+        "cpu"
+      ],
+      "cuda": {
+        "pid": 14684,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-11-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 269337000,
+        "elapsed_ns": 4034700,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-11-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_first_cpu": 0.0
+      },
+      "cpu": {
+        "pid": 37672,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-11-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "startup_ns": 52974100,
+        "elapsed_ns": 6770900,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\warm-11-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_first_cpu": 0.0
+      }
+    }
+  ],
+  "machine_after": {
+    "utc": "2026-12-03T09:46:18.786071+00:00",
+    "platform": "Windows-11-10.0.26340-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 28,
+    "cpu_load_percent": 49.0,
+    "gpus": [
+      {
+        "index": "0",
+        "uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "name": "NVIDIA GeForce RTX 4060 Ti",
+        "driver_version": "630.20",
+        "utilization.gpu": "5",
+        "utilization.memory": "2",
+        "memory.total": "16380",
+        "memory.used": "2218",
+        "temperature.gpu": "39",
+        "power.draw": "30.22",
+        "pstate": "P0"
+      }
+    ],
+    "compute_apps": [
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "14300",
+        "process_name": "C:\\Windows\\System32\\ShellHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "14888",
+        "process_name": "C:\\Program Files\\LogiOptionsPlus\\logivoice\\logioptionsplus_logivoice.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "13768",
+        "process_name": "C:\\Windows\\explorer.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "4528",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18640",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18068",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18616",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21176",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.LockApp_cw5n1h2txyewy\\LockApp.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21544",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "24308",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "17052",
+        "process_name": "C:\\Program Files\\WindowsApps\\Microsoft.YourPhone_1.26102.184.0_x64__8wekyb3d8bbwe\\PhoneExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21520",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\TextInputHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "20684",
+        "process_name": "C:\\Program Files\\WindowsApps\\B9ECED6F.ArmouryCrate_6.7.6.0_x64__qmba6cd70vzyy\\ArmouryCrate.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "12172",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "6416",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "31768",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "36716",
+        "process_name": "C:\\Program Files\\WindowsApps\\45479liulios.17062D84F7C46_2.11.300.0_x64__p7pnf6hceqser\\snipaste.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "28916",
+        "process_name": "D:\\Projects\\panel-deck\\src\\PanelDeck\\bin\\Release\\net8.0-windows\\PanelDeck.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "38164",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\resources\\cua_node\\bin\\node_modules\\@oai\\sky\\bin\\windows\\swift\\x64\\codex-computer-use-swift.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "22908",
+        "process_name": "C:\\Users\\Zhenjie\\AppData\\Local\\FlowLauncher\\app-2.1.4\\Flow.Launcher.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "6780",
+        "process_name": "G:\\Office\\Sunlogin\\SunloginClient\\flutter\\AweSun.exe",
+        "used_memory": "[N/A]"
+      }
+    ],
+    "other_camel_pids": [],
+    "other_camel_count": 0
+  },
+  "cold_summary": {
+    "cpu_ns": {
+      "samples": [
+        8616600,
+        8738400,
+        9159900,
+        9721200,
+        8733800,
+        8840800,
+        8512200,
+        9421900,
+        8816500,
+        9043300
+      ],
+      "median": 8828650.0,
+      "min": 8512200,
+      "bootstrap_percentile_95": [
+        8677500.0,
+        9232600.0
+      ]
+    },
+    "cuda_ns": {
+      "samples": [
+        93012400,
+        92898500,
+        97921200,
+        92397000,
+        95229100,
+        95153900,
+        98892300,
+        96576600,
+        95432300,
+        94023300
+      ],
+      "median": 95191500.0,
+      "min": 92397000,
+      "bootstrap_percentile_95": [
+        93012400.0,
+        96676750.0
+      ]
+    },
+    "paired_speedup": {
+      "samples": [
+        0.0926392610017589,
+        0.0940639515169782,
+        0.09354358402470558,
+        0.10521120815610896,
+        0.09171356234596358,
+        0.09291053756073056,
+        0.08607545784656642,
+        0.09755882895028402,
+        0.0923848634057861,
+        0.09618147842077443
+      ],
+      "median": 0.09322706079271807,
+      "min": 0.08607545784656642,
+      "bootstrap_percentile_95": [
+        0.09217641167386123,
+        0.09618147842077443
+      ]
+    },
+    "cpu_startup_ns": {
+      "samples": [
+        46430800,
+        44378500,
+        50104200,
+        52967300,
+        47118700,
+        46899500,
+        55215800,
+        51188700,
+        46723300,
+        49714900
+      ],
+      "median": 48416800.0,
+      "min": 44378500,
+      "bootstrap_percentile_95": [
+        46723300.0,
+        51341100.0
+      ]
+    },
+    "cuda_startup_ns": {
+      "samples": [
+        273204000,
+        255125600,
+        263383300,
+        258942800,
+        271343500,
+        253365600,
+        284839600,
+        273128500,
+        310740400,
+        275488200
+      ],
+      "median": 272236000.0,
+      "min": 253365600,
+      "bootstrap_percentile_95": [
+        258942800.0,
+        279021800.0
+      ]
+    },
+    "paired_samples": 10,
+    "process_pool_high_water_max_bytes": {
+      "peak_live_bytes": 14703104,
+      "peak_reserved_bytes": 14703104
+    }
+  },
+  "warm_summary": {
+    "cpu_ns": {
+      "samples": [
+        7313700,
+        8001400,
+        7725400,
+        7491100,
+        7598600,
+        7857900,
+        7351600,
+        6966200,
+        8582200,
+        6770900
+      ],
+      "median": 7544850.0,
+      "min": 6770900,
+      "bootstrap_percentile_95": [
+        7228650.0,
+        7863400.0
+      ]
+    },
+    "cuda_ns": {
+      "samples": [
+        4528000,
+        4311200,
+        4258000,
+        4099300,
+        4404000,
+        4147100,
+        4652600,
+        4024300,
+        4504200,
+        4034700
+      ],
+      "median": 4284600.0,
+      "min": 4024300,
+      "bootstrap_percentile_95": [
+        4099300.0,
+        4504200.0
+      ]
+    },
+    "paired_speedup": {
+      "samples": [
+        1.6152164310954065,
+        1.8559565782148821,
+        1.8143259746359794,
+        1.8274095577293685,
+        1.725386012715713,
+        1.8947939524004727,
+        1.580105747324077,
+        1.731033968640509,
+        1.9053772034989565,
+        1.6781669021240737
+      ],
+      "median": 1.7726799716382442,
+      "min": 1.580105747324077,
+      "bootstrap_percentile_95": [
+        1.6703012219055597,
+        1.8559565782148821
+      ]
+    },
+    "cpu_startup_ns": {
+      "samples": [
+        46093900,
+        50722100,
+        49390700,
+        51760300,
+        48809000,
+        47683700,
+        50418300,
+        49265500,
+        48141800,
+        52974100
+      ],
+      "median": 49328100.0,
+      "min": 46093900,
+      "bootstrap_percentile_95": [
+        48141800.0,
+        51089300.0
+      ]
+    },
+    "cuda_startup_ns": {
+      "samples": [
+        281765000,
+        254053300,
+        309850200,
+        281069300,
+        267860100,
+        264459600,
+        257219100,
+        267350600,
+        288462500,
+        269337000
+      ],
+      "median": 268598550.0,
+      "min": 254053300,
+      "bootstrap_percentile_95": [
+        262284850.0,
+        284765900.0
+      ]
+    },
+    "paired_samples": 10,
+    "process_pool_high_water_max_bytes": {
+      "peak_live_bytes": 27292672,
+      "peak_reserved_bytes": 27292672
+    }
+  },
+  "separate_memory_audit": {
+    "interval_seconds": 0.05,
+    "working_set": "Windows kernel peak_wset, sampled via psutil",
+    "gpu": "WDDM GPU Process Memory dedicated usage, sampled per process tree",
+    "gpu_error": null,
+    "trials": {
+      "fresh_first-cpu": {
+        "pid": 24652,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-fresh_first-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-fresh_first-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_cold_cpu": 0.0,
+        "process_samples": {
+          "launcher_pid": 24652,
+          "workers": [
+            {
+              "pid": 24652,
+              "name": "camel.exe",
+              "ppid": 26648,
+              "peak_working_set_bytes": 13787136
+            }
+          ],
+          "command": [
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+            "--devices",
+            "cpu",
+            "--arg",
+            "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+            "--arg",
+            "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+            "--arg",
+            "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-fresh_first-cpu\\result.npy",
+            "--arg",
+            "steps=2",
+            "--arg",
+            "warmup=false",
+            "--arg",
+            "cuda=false",
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+            "std::fvm"
+          ],
+          "started": "2026-12-03T17:46:20.836835+08:00",
+          "finished": "2026-12-03T17:46:20.895919+08:00",
+          "returncode": 0,
+          "peak_working_set_bytes": 13787136,
+          "gpu_dedicated_peak_bytes": null,
+          "gpu_samples": 0,
+          "poll_attempts": 1,
+          "working_set_successful_reads_by_pid": {
+            "24652": 1
+          },
+          "working_set_successful_process_reads": 1
+        }
+      },
+      "fresh_first-cuda": {
+        "pid": 37644,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-fresh_first-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=false",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 0,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-fresh_first-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 9459456,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 14703104,
+          "peak_reserved_bytes": 14703104,
+          "reserved_bytes": 14703104
+        },
+        "max_error_vs_cold_cpu": 0.0,
+        "process_samples": {
+          "launcher_pid": 37644,
+          "workers": [
+            {
+              "pid": 37644,
+              "name": "camel.exe",
+              "ppid": 26648,
+              "peak_working_set_bytes": 200892416
+            }
+          ],
+          "command": [
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+            "--devices",
+            "0",
+            "--arg",
+            "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+            "--arg",
+            "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+            "--arg",
+            "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-fresh_first-cuda\\result.npy",
+            "--arg",
+            "steps=2",
+            "--arg",
+            "warmup=false",
+            "--arg",
+            "cuda=true",
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+            "tiles::compile",
+            "std::fvm"
+          ],
+          "started": "2026-12-03T17:46:20.911294+08:00",
+          "finished": "2026-12-03T17:46:21.310072+08:00",
+          "returncode": 0,
+          "peak_working_set_bytes": 200892416,
+          "gpu_dedicated_peak_bytes": 116269056,
+          "gpu_samples": 4,
+          "poll_attempts": 6,
+          "working_set_successful_reads_by_pid": {
+            "37644": 5
+          },
+          "working_set_successful_process_reads": 5
+        }
+      },
+      "warm-cpu": {
+        "pid": 39468,
+        "device": "cpu",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "cpu",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-warm-cpu\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=false",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-warm-cpu\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "max_error_vs_cold_cpu": 0.0,
+        "process_samples": {
+          "launcher_pid": 39468,
+          "workers": [
+            {
+              "pid": 39468,
+              "name": "camel.exe",
+              "ppid": 26648,
+              "peak_working_set_bytes": 7462912
+            }
+          ],
+          "command": [
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+            "--devices",
+            "cpu",
+            "--arg",
+            "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+            "--arg",
+            "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+            "--arg",
+            "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-warm-cpu\\result.npy",
+            "--arg",
+            "steps=2",
+            "--arg",
+            "warmup=true",
+            "--arg",
+            "cuda=false",
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+            "std::fvm"
+          ],
+          "started": "2026-12-03T17:46:21.326073+08:00",
+          "finished": "2026-12-03T17:46:21.412371+08:00",
+          "returncode": 0,
+          "peak_working_set_bytes": 7462912,
+          "gpu_dedicated_peak_bytes": null,
+          "gpu_samples": 0,
+          "poll_attempts": 2,
+          "working_set_successful_reads_by_pid": {
+            "39468": 1
+          },
+          "working_set_successful_process_reads": 1
+        }
+      },
+      "warm-cuda": {
+        "pid": 41028,
+        "device": "0",
+        "command": [
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+          "--devices",
+          "0",
+          "--arg",
+          "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+          "--arg",
+          "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+          "--arg",
+          "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-warm-cuda\\result.npy",
+          "--arg",
+          "steps=2",
+          "--arg",
+          "warmup=true",
+          "--arg",
+          "cuda=true",
+          "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+          "tiles::compile",
+          "std::fvm"
+        ],
+        "warmup_windows": 1,
+        "result": {
+          "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-warm-cuda\\result.npy",
+          "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+        },
+        "pool": {
+          "idle_bytes": 5243648,
+          "live_bytes": 22049024,
+          "peak_idle_bytes": 5243648,
+          "peak_live_bytes": 27292672,
+          "peak_reserved_bytes": 27292672,
+          "reserved_bytes": 27292672
+        },
+        "max_error_vs_cold_cpu": 0.0,
+        "process_samples": {
+          "launcher_pid": 41028,
+          "workers": [
+            {
+              "pid": 41028,
+              "name": "camel.exe",
+              "ppid": 26648,
+              "peak_working_set_bytes": 201023488
+            }
+          ],
+          "command": [
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-release-ce78c75e28\\bin\\camel.exe",
+            "--devices",
+            "0",
+            "--arg",
+            "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+            "--arg",
+            "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+            "--arg",
+            "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\memory-warm-cuda\\result.npy",
+            "--arg",
+            "steps=2",
+            "--arg",
+            "warmup=true",
+            "--arg",
+            "cuda=true",
+            "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+            "tiles::compile",
+            "std::fvm"
+          ],
+          "started": "2026-12-03T17:46:21.430378+08:00",
+          "finished": "2026-12-03T17:46:21.819103+08:00",
+          "returncode": 0,
+          "peak_working_set_bytes": 201023488,
+          "gpu_dedicated_peak_bytes": 116269056,
+          "gpu_samples": 4,
+          "poll_attempts": 5,
+          "working_set_successful_reads_by_pid": {
+            "41028": 5
+          },
+          "working_set_successful_process_reads": 5
+        }
+      }
+    }
+  },
+  "separate_profile_audit": {
+    "pid": 37552,
+    "device": "0",
+    "command": [
+      "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+      "--devices",
+      "0",
+      "--arg",
+      "temperature=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\temperature.npy",
+      "--arg",
+      "power=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\power.npy",
+      "--arg",
+      "output=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cuda-profile-audit\\result.npy",
+      "--arg",
+      "steps=2",
+      "--arg",
+      "warmup=false",
+      "--arg",
+      "cuda=true",
+      "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\hotspot_window.cml",
+      "tiles::compile",
+      "std::profile",
+      "json=D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cuda-profile-audit\\profile.json",
+      "std::fvm"
+    ],
+    "warmup_windows": 0,
+    "result": {
+      "path": "D:\\Projects\\Camel\\tmp\\test\\hotspot-freeze-final-1746\\measurement\\cuda-profile-audit\\result.npy",
+      "sha256": "f14ca10425b4f3bf1057ce3fff2fc560610dc6ff3e4edd35ff025c2645be712d"
+    },
+    "pool": {
+      "idle_bytes": 5243648,
+      "live_bytes": 9459456,
+      "peak_idle_bytes": 5243648,
+      "peak_live_bytes": 14703104,
+      "peak_reserved_bytes": 14703104,
+      "reserved_bytes": 14703104
+    },
+    "device_work": {
+      "kernels": 19,
+      "kernel_ns": 0,
+      "to_device_bytes": 3178584,
+      "to_host_bytes": 1048612,
+      "transfers": 34,
+      "syncs": 34,
+      "compiles": 5,
+      "compile_ns": 140904500
+    },
+    "camel": {
+      "path": "G:\\Camel-validation\\tiles-freeze-integration-5fd00c49\\out\\latest\\bin\\camel.exe",
+      "sha256": "16b90f553605a5b926b71159d5ed3b8724952c45e8ba63a311c7f38385f43c6d"
+    },
+    "max_error_vs_first_cpu": 0.0
+  }
+}

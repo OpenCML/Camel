@@ -1,0 +1,18 @@
+{
+  "what": "RQ1-M12 size sweep of b1_mandelbrot: n = 50..1600 on nvm/fvm/jit/cpp, opt on, 5 reps, 120 rows",
+  "written_at": "2026-12-04T02:55+08:00",
+  "written_by": "coordinator, after the fact",
+  "install_revision": null,
+  "install_revision_status": "not recorded at run time and not recoverable: rq1-m12.log, rq1-m12-b1.csv and rq1-m12-smoke.csv carry no version line, no build line and no tree sha",
+  "camel_exe_sha256": null,
+  "camel_exe_sha256_status": "not recorded; the same three artefacts name no binary",
+  "why_it_matters": "this is the only row of the night that carries numbers but cannot show which build produced them; treat the row as readable for the shape of the sweep and not as evidence about a particular build",
+  "files": [
+    "rq1-m12-b1.csv (120 data rows)",
+    "rq1-m12-smoke.csv",
+    "rq1-m12.log (ends: DONE rows 120 in 9.4 min)"
+  ],
+  "instrument": "size-sweep driver, whole-process wall clock per size, backend by backend",
+  "install_revision_best_effort": "9e62d629ed",
+  "install_revision_best_effort_basis": "the only install on the build host that night: the same one the 22:37 batch and the m45 window name. The run itself recorded nothing, so this is the likely build and not a proved one."
+}

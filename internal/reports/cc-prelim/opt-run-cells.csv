@@ -1,0 +1,15 @@
+id,base_ms,opt_ms,opt_over_base,reps,marker
+a1,8.6304,9.1728,1.063,3,prelim-not-quiet
+a2,541.3973,479.3452,0.885,3,prelim-not-quiet
+a3,878.4581,880.9251,1.003,3,prelim-not-quiet
+a4,361.5429,392.9349,1.087,3,prelim-not-quiet
+b1,2077.6165,2046.744,0.985,3,prelim-not-quiet
+b2,5465.7129,5653.7659,1.034,3,prelim-not-quiet
+b3,1091.1531,969.7289,0.889,3,prelim-not-quiet
+b4,832.5109,864.0505,1.038,3,prelim-not-quiet
+c0,72.5912,81.5037,1.123,3,prelim-not-quiet
+c1,555.9107,468.8949,0.843,3,prelim-not-quiet
+c2,2080.589,2093.1671,1.006,3,prelim-not-quiet
+c4,91.3135,98.7419,1.081,3,prelim-not-quiet
+D1,215468.3422,223163.1106,1.036,3,prelim-not-quiet
+D3,424.2418,424.5628,1.001,3,prelim-not-quiet

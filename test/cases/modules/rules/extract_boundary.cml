@@ -13,7 +13,7 @@
  * extraction and after it, and how many string constants nothing reads; with the boundary
  * implemented the extraction deletes the added constant and the graph keeps its original size.
  */
-import { Node, Graph, nodes, name, users, is_constant, type_of, type_name, constant, graphs_of } from graph
+import { Node, Graph, nodes, name, users, is_constant, type_of, type_name, constant, graphs } from graph
 import { saturate, extract } from rewrite
 import { nodes as sizeCost } from rules
 
@@ -35,8 +35,8 @@ func main() spelling sync {
     println(tag('a'), tag('b'))
 }
 
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
@@ -52,9 +52,15 @@ func typeText(n: Node) => string {
 /// The string constants of `function` that nothing reads: a constant has no effect, so an
 /// extraction that follows the boundary deletes one that no kept node reads.
 func unreadConstants::<F>(p: F, function: string) => int spelling {
-    return len(nodesOf(p, function)->filter<func (n: Node) => bool {
-        is_constant(n) && typeText(n) == 'string' && len(users(n)) == 0
-    }>)
+    return view d = p {
+        len(nodesIn(d, function)->filter<func (n: Node) => bool {
+            is_constant(n) && typeText(n) == 'string' && len(users(n)) == 0
+        }>)
+    }
+}
+
+func sizeOf::<F>(p: F, function: string) => int spelling {
+    return view d = p { len(nodesIn(d, function)) }
 }
 
 /// Saturates, reports the graph, extracts, reports it again. The extraction is the second step so
@@ -70,7 +76,7 @@ export func check::<F>(p: F) => F! spelling sync {
 func reportTabled::<F>(q: F) => F! spelling sync {
     println(
         'tabled nodes',
-        len(nodesOf(q, 'tag')),
+        sizeOf(q, 'tag'),
         'unread constants',
         unreadConstants(q, 'tag')
     )
@@ -84,7 +90,7 @@ func reportTabled::<F>(q: F) => F! spelling sync {
 func reportExtracted::<F>(r: F) => F! spelling sync {
     println(
         'extracted nodes',
-        len(nodesOf(r, 'tag')),
+        sizeOf(r, 'tag'),
         'unread constants',
         unreadConstants(r, 'tag')
     )

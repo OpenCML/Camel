@@ -276,7 +276,7 @@ loss after:  0.0000
 [[1.9999925], [-0.99998784]]
 ```
 
-The listing walks the graphs in the order `graphs_of` gives them. Since the gradient is the library's,
+The listing walks the graphs in the order `graphs(d)` gives them. Since the gradient is the library's,
 that is 59 graphs and 217 nodes: the rules a transform is built from, the graphs those rules make, and
 then the program's own. The last three lines are the program's own output, because the pass hands the
 program on and it runs.
@@ -290,9 +290,9 @@ own (the seed `grad` reads `vjp` at, and the ones the transpose builds), six of 
 their own. Reading 3 is where that matters.
 
 One interface gap this reading ran into, written down because the 9.5 work needs it as input:
-`graph_of(p)` hands a pass the program's root (`__root__`), not the entry function, and `callee`
+The root of a `view` or `edit` block over the program is the program's root (`__root__`), not the entry function, and `callee`
 answers null for the root's indirect call, so the entry's body has no spelling-free accessor at all
--- a pass must walk `graphs_of(p)` and tell the graphs apart by their content. `stdlib/graph.cml` is
+-- a pass must walk `graphs(d)` and tell the graphs apart by their content. `stdlib/graph.cml` is
 not changed here; filling that gap belongs to the spelling-invisible interface, not to this example.
 
 ## Reading 2: a rewrite that loses an effect — accepted

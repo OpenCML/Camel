@@ -36,6 +36,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/gir_metadata.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/effects.h"
@@ -146,6 +147,8 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "inline";
     case camel::runtime::GCRegionKind::Block:
         return "block";
+    case camel::runtime::GCRegionKind::Atomic:
+        return "atomic";
     case camel::runtime::GCRegionKind::Dead:
         return "dead";
     }
@@ -764,6 +767,7 @@ class CmlPrinter {
             // than here where all this check knows is that the region is not a branch or loop one.
             case camel::runtime::GCRegionKind::EachBody:
             case camel::runtime::GCRegionKind::EachCond:
+            case camel::runtime::GCRegionKind::Atomic:
                 break;
             default:
                 fail(
@@ -1206,11 +1210,8 @@ class CmlPrinter {
             for (const gc_node_ref_t input : graph_->withInputsOf(ref)) {
                 depend(input);
             }
-            for (const gc_node_ref_t input : graph_->ctrlInputsOf(ref)) {
-                depend(input);
-            }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph_->syncPredsOf(ref)) {
-                depend(edge.pred);
+            for (const gc_node_ref_t pred : graph_->syncInputsOf(ref)) {
+                depend(pred);
             }
         }
         auto later = [&](gc_node_ref_t a, gc_node_ref_t b) {
@@ -1304,8 +1305,7 @@ class CmlPrinter {
                         if (node == nullptr) {
                             continue;
                         }
-                        if (!candidate->ctrlInputsOf(ref).empty() ||
-                            !candidate->syncPredsOf(ref).empty()) {
+                        if (!candidate->syncInputsOf(ref).empty()) {
                             effect = true;
                             break;
                         }
@@ -2329,6 +2329,58 @@ class CmlPrinter {
         std::string tailIndent;
     };
 
+    /// The `atomic` block that the statements of control region `region` print inside: the Atomic
+    /// region `ref` is in, when the block is written in `region` itself. A node of an arm inside
+    /// the block is printed where the arm opens, in the block, and is not wrapped again there.
+    uint32_t atomicBlockOf(gc_node_ref_t ref, uint32_t region) const {
+        const uint32_t block = camel::runtime::atomicRegionAround(*graph_, graph_->nodeRegion(ref));
+        if (block == 0) {
+            return 0;
+        }
+        uint32_t around = graph_->region(block)->parent;
+        while (around != 0 && graph_->region(around)->kind != camel::runtime::GCRegionKind::Arm &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopCond &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopBody &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachBody &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachCond) {
+            around = graph_->region(around)->parent;
+        }
+        return around == region ? block : 0;
+    }
+
+    /// Wraps the lines printed since `from` in `atomic (locks) { ... }`. A lock is written as the
+    /// name the program binds its value to, or as the resource it is; a handle that has no name in
+    /// the source cannot be written, and the graph is refused.
+    void wrapAtomic(uint32_t block, size_t from) {
+        std::string list;
+        for (const camel::runtime::AtomicLock &lock :
+             camel::runtime::atomicLocksOf(*graph_, block)) {
+            std::string text = lock.name;
+            if (!lock.ambient) {
+                if (declared_.contains(lock.value)) {
+                    text = declared_[lock.value];
+                } else if (graph_->node(lock.value)->kind == camel::runtime::GCNodeKind::Port) {
+                    text = expression(lock.value).text;
+                } else {
+                    fail(lock.value, "an atomic block locks a value the source has no name for");
+                }
+            }
+            list += (list.empty() ? "" : ", ") + text;
+        }
+        for (size_t i = from; i < lines_.size(); ++i) {
+            std::string indented = "    " + lines_[i];
+            for (size_t at = indented.find('\n'); at != std::string::npos;
+                 at        = indented.find('\n', at + 5)) {
+                indented.insert(at + 1, "    ");
+            }
+            lines_[i] = std::move(indented);
+        }
+        lines_.insert(
+            lines_.begin() + static_cast<std::ptrdiff_t>(from),
+            indent_ + (list.empty() ? std::string("atomic {") : "atomic (" + list + ") {"));
+        lines_.push_back(indent_ + "}");
+    }
+
     void printStatements() {
         gc_node_ref_t tail          = camel::runtime::resolveRuntimeTailValueRef(graph_);
         bool tailPrintedAsStatement = false;
@@ -2346,6 +2398,8 @@ class CmlPrinter {
         // A local copy: printing a lambda or a region switches the printer to another graph and
         // back, and that replaces `topo_` while this loop walks it.
         const std::vector<gc_node_ref_t> order = topo_;
+        uint32_t openBlock                     = 0;
+        size_t openAt                          = 0;
         for (const gc_node_ref_t ref : order) {
             const camel::runtime::GCNode *node = graph_->node(ref);
             if (node == nullptr) {
@@ -2355,7 +2409,18 @@ class CmlPrinter {
             if (control_->controlOf(ref) != 0) {
                 continue;
             }
+            const uint32_t block = atomicBlockOf(ref, 0);
+            if (block != openBlock) {
+                if (openBlock != 0) {
+                    wrapAtomic(openBlock, openAt);
+                }
+                openBlock = block;
+                openAt    = lines_.size();
+            }
             processNode(ref, tail, true, tailPrintedAsStatement);
+        }
+        if (openBlock != 0) {
+            wrapAtomic(openBlock, openAt);
         }
         if (valueWrite != camel::runtime::kInvalidNodeRef) {
             tailPrintedAsStatement = true;
@@ -2416,12 +2481,25 @@ class CmlPrinter {
         // Same reason as in `printStatements`: a nested lambda replaces `topo_` while this loop
         // walks it.
         const std::vector<gc_node_ref_t> order = topo_;
+        uint32_t openBlock                     = 0;
+        size_t openAt                          = 0;
         for (const gc_node_ref_t ref : order) {
             const camel::runtime::GCNode *node = graph_->node(ref);
             if (node == nullptr || control_->controlOf(ref) != region) {
                 continue;
             }
+            const uint32_t block = atomicBlockOf(ref, region);
+            if (block != openBlock) {
+                if (openBlock != 0) {
+                    wrapAtomic(openBlock, openAt);
+                }
+                openBlock = block;
+                openAt    = lines_.size();
+            }
             processNode(ref, tail, functionBody, tailPrintedAsStatement);
+        }
+        if (openBlock != 0) {
+            wrapAtomic(openBlock, openAt);
         }
 
         Body body;
@@ -2750,19 +2828,19 @@ class CmlPrinter {
 
     /// Whether the source wrote a `sync` block around this region's statements: the answer is
     /// decided by the sync edge. A `sync` block orders one statement after another, which is the
-    /// sync edge the builder writes between the two (`syncPredsOf`, docs/design/effects/edges.cn.md
-    /// 1.5); a branch or loop links its region to the owner with a control edge, so that edge says
-    /// nothing here. A value handed on behind a gate to make a write run waits through the control
-    /// kind alone: that is no block's chain, and printing it as one would make the block's reads
-    /// settle as the reads of a chain (Builder::markNonRetainingReads) and print a graph the
-    /// source did not write.
+    /// sync edge the builder writes between the two (`syncInputsOf`,
+    /// docs/design/effects/edges.cn.md 1.5); a branch or loop links its region to the owner with a
+    /// control edge, so that edge says nothing here. A value handed on behind a gate to make a
+    /// write run waits through the control kind alone: that is no block's chain, and printing it as
+    /// one would make the block's reads settle as the reads of a chain
+    /// (Builder::markNonRetainingReads) and print a graph the source did not write.
     bool regionNeedsSync(uint32_t region) const {
         for (const gc_node_ref_t ref : topo_) {
             if (graph_->node(ref) == nullptr || control_->controlOf(ref) != region) {
                 continue;
             }
-            for (const camel::runtime::GCGraphSyncEdge &edge : graph_->syncPredsOf(ref)) {
-                const gc_node_ref_t source = edge.pred;
+            for (const gc_node_ref_t pred : graph_->syncInputsOf(ref)) {
+                const gc_node_ref_t source = pred;
                 if (graph_->node(source) != nullptr && control_->controlOf(source) == region) {
                     return true;
                 }

@@ -5,7 +5,11 @@
  * Screens of the generic optimization passes (see rewrite.h): conditions read from a frozen graph
  * that every rewrite of the pass needs, so that a graph without them is not opened as a draft.
  * Each one must stay at least as permissive as the pass it screens for: when a pass learns a new
- * rewrite, its screen has to admit the graphs that rewrite applies to.
+ * rewrite, its screen has to admit the graphs that rewrite applies to. A screen is therefore a
+ * superset of the facts its pass reads, never an approximation of them -- a necessary condition
+ * that is merely nearby is a screen that skips a graph the pass would rewrite, which
+ * `check_screens` reports as an internal error. Where two passes read the same fact, one screen
+ * asks the other's question rather than keeping a second copy of it (`mayFold` asks `mayMerge`).
  */
 
 #include "rewrite.h"
@@ -16,6 +20,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/graph.h"
+#include "graph/chain_place.h"
 #include "graph/graph_view.h"
 
 #include <algorithm>
@@ -109,11 +114,25 @@ bool mayFold(const GCGraph &graph) {
     if (!graph.hasNodePayload()) {
         return true;
     }
+    // A fold also merges: two nodes with the same pure operator over the same inputs are one value
+    // after it (`MergeSeen` in `foldDraft`), so a graph holding such a pair is a graph the fold
+    // rewrites with no constant in it at all. That is the fact `mayMerge` reads, and the two
+    // screens are not allowed to be written apart -- this one asks the same question rather than
+    // keeping a second copy of it (a fold that merges two equal expressions over parameters failed
+    // the `check_screens` gate until it did).
+    if (mayMerge(graph)) {
+        return true;
+    }
     const auto &table = OperatorTable::instance();
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         const auto norm         = graph.normInputsOf(ref);
         const auto with         = graph.withInputsOf(ref);
+        // The fold stage also erases the chain gates nothing reads or follows
+        // (`eraseOrphanedChainGates`), so a graph holding one is a graph it writes.
+        if (camel::graph::isOrphanedChainGate(graph.view(), ref)) {
+            return true;
+        }
         // A conversion, a copy, a construction and a member read are asked by their shape, not by
         // the node kind that still spells them: the shape is the question the operator record
         // answers, and asking it here is what lets the four kinds go.
@@ -280,8 +299,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         // A gate that waits and forwards its value hands its waits to its consumers. The wait is
         // read in either kind: a gate the block's chain runs through waits through the sync edge.
         if (node->kind == GCNodeKind::Gate && graph.normInputsOf(ref).size() == 1 &&
-            graph.withInputsOf(ref).empty() &&
-            (!graph.ctrlInputsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) &&
+            graph.withInputsOf(ref).empty() && !graph.syncInputsOf(ref).empty() &&
             valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
             return true;
         }
@@ -331,14 +349,7 @@ bool mayReduceOrder(const GCGraph &graph) {
         const gc_node_ref_t ref = it.ref();
         // Several order edges meeting in one node: one of them may be implied by a path of order
         // and sync edges (docs/design/effects/edges.cn.md 5.4). The pass reads the same condition.
-        if (graph.orderPredsOf(ref).size() >= 2) {
-            return true;
-        }
-        const size_t ctrl = graph.ctrlInputsOf(ref).size();
-        // Redundant control inputs: several, or one that a value input makes unnecessary. The
-        // control-edge kind is still in the graph, so the pass still reduces it.
-        if (ctrl >= 2 ||
-            (ctrl == 1 && (!graph.normInputsOf(ref).empty() || !graph.withInputsOf(ref).empty()))) {
+        if (graph.orderInputsOf(ref).size() >= 2) {
             return true;
         }
     }

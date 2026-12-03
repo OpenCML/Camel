@@ -1,0 +1,35 @@
+/**
+ * The smallest model whose function answers a scalar: `direct` and `run` must agree value for
+ * value. A model hands every tensor back with a shape, so this one comes back as a one-element
+ * tensor of an `f32` -- and the call declares the element. Read as the array, the value printed
+ * through `run` is not the number the direct call gives (`runtime=-897.31396` against
+ * `direct=0.1875` in the chain this shrinks), and the two numbers change from run to run.
+ */
+
+import { model, run } from onnx
+
+func scale(x: f32[2]) => f32 {
+    return x[0] * 0.5 + x[1] * -0.25
+}
+
+func main() => string! sync {
+    let x = [0.25, -0.75] as f32[2]
+    let direct = scale(x)
+    return match model(scale, x) {
+        case error e => {
+            return e
+        }
+        case m => {
+            return match x->run<model: m> {
+                case error e => {
+                    return e
+                }
+                case y => {
+                    println(`direct ${direct}`)
+                    println(`runtime ${y}`)
+                    return if y == direct then 'same' else 'differ'
+                }
+            }
+        }
+    }
+}

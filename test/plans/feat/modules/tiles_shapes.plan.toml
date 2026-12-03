@@ -1,0 +1,48 @@
+id = "modules.tiles_shapes"
+order = 832
+tier = "fast"
+tags = ["modules", "tiles"]
+
+[[tests]]
+name = "metadata_regions_and_data_shape_boundaries"
+kind = "behavior"
+case = "../../../cases/modules/tiles/mapped_shape_provenance.cml"
+args = ["--devices", "cpu", "--arg", "mode=0", "--arg", "end=3", "${case}", "tiles::compile", "std::gir", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const lines = input.stdout.trim().split(/\r?\n/)
+  const prefix = 'TILES_PLACEMENT_FALLBACK '
+  const choices = lines.filter(line => line.startsWith(prefix)).map(line => JSON.parse(line.slice(prefix.length)))
+  const reports = lines.filter(line => line.startsWith('{"schema":1,"segments":')).map(line => JSON.parse(line))
+  assert(choices.length === 2, JSON.stringify(choices))
+  for (const [graph, oper, operand] of [['data_bound', ':op/slice_sub', 4], ['data_shape', 'tensor:reshape', 2]]) {
+    const choice = choices.find(row => row.graph === graph)
+    assert(choice?.placement === 'host' && choice.reason === 'runtime_shape_dependency' &&
+           choice.operator === oper && choice.operand === operand, JSON.stringify(choice))
+    assert(!input.stdout.includes(`Function(graph=${graph}/tiles.region/`), `${graph} was split`)
+  }
+  assert(input.stdout.includes('Function(graph=metadata/tiles.region/'), 'metadata specialization did not outline')
+  assert(reports.length === 3 && reports[0].segments.length === 1 && reports.slice(1).every(report =>
+    report.host_reason === 'runtime_shape_dependency' && report.segments.length === 0 && report.regions.length === 0),
+    JSON.stringify(reports))
+  assert(JSON.stringify(lines.filter(line => /^[0-9]+[.]0$/.test(line)).map(Number)) === '[40,10,18,126]',
+         'different input extents or run-time bounds changed the values')
+}
+"""
+
+[[tests]]
+name = "inspect_declines_run_time_data_bound"
+kind = "behavior"
+case = "../../../cases/modules/tiles/mapped_shape_provenance.cml"
+args = ["--devices", "cpu", "--arg", "mode=2", "--arg", "end=3", "${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["GraphNoDeviceProgram", "'tiles:inspect'", "operand 4 determines the device shape or indexing from run-time data"]
+
+[[tests]]
+name = "benchmark_declines_run_time_data_bound"
+kind = "behavior"
+case = "../../../cases/modules/tiles/mapped_shape_provenance.cml"
+args = ["--devices", "cpu", "--arg", "mode=3", "--arg", "end=3", "${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["GraphNoDeviceProgram", "'tiles:benchmark'", "operand 4 determines the device shape or indexing from run-time data"]

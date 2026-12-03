@@ -30,6 +30,7 @@
 #include "camel/utils/str.h"
 #include "clipp/clipp.h"
 #include "config.h"
+#include "gpu_info.h"
 #include "opencmlrc.h"
 
 #include <filesystem>
@@ -772,6 +773,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         startupLast = std::chrono::steady_clock::now();
     };
     bool showVersion           = false; // Version information
+    bool showGpuInfo           = false;
     bool showHelp              = false; // Help information
     bool showDocs              = false; // Documentation information
     vector<string> docsModules = {};    // `camel docs [<module>]: which module's documentation
@@ -902,6 +904,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     auto infoFlags =
         (option("-V", "--version").set(showVersion).set(selectedCommand, Command::Info) %
              "show version",
+         option("--gpu-info").set(showGpuInfo).set(selectedCommand, Command::Info) %
+             "report the installed GPU backend and runtime versions as JSON",
          option("-h", "--help").set(showHelp).set(selectedCommand, Command::Info) %
              "show this help message");
     auto docsCommand =
@@ -1162,6 +1166,10 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
 #else
         cout << "Camel v" << VERSION << " (Debug " << camelBuildFootprint() << ")" << endl;
 #endif
+    }
+
+    if (showGpuInfo) {
+        printGpuInfo();
     }
 
     if (showHelp) {

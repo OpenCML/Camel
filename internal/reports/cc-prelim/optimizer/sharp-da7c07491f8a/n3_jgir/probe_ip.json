@@ -1,0 +1,106 @@
+{
+  "canonical": true,
+  "decls": [],
+  "entry": null,
+  "format": "camel.gir",
+  "graphs": [
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n3",
+      "id": "g0",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "normal"
+          },
+          "type": 2
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 2,
+          "value": {
+            "k": "i64",
+            "v": 2
+          }
+        },
+        {
+          "id": "n2",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n1"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/mul_l@1.0"
+          },
+          "type": 2
+        },
+        {
+          "id": "n3",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n2"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n2"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": ":op/add_l@1.0"
+          },
+          "type": 2
+        }
+      ],
+      "normalPorts": [
+        "n0"
+      ],
+      "regions": [],
+      "root": true,
+      "signature": 1
+    }
+  ],
+  "root": "g0",
+  "tags": [],
+  "types": [
+    {
+      "k": "none"
+    },
+    {
+      "exit": 2,
+      "k": "func",
+      "norm": [
+        {
+          "type": 2,
+          "var": false
+        }
+      ],
+      "rest": false,
+      "with": []
+    },
+    {
+      "k": "int"
+    }
+  ],
+  "version": 2
+}
+12

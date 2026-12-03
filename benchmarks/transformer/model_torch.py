@@ -20,7 +20,7 @@ import torch
 from torch import nn
 
 from common import torch_utils as tu
-from common.models import D_MODEL, LN_EPS, N_HEADS
+from common.models import LN_EPS, N_HEADS
 from common.runner import Runner
 
 
@@ -41,7 +41,7 @@ class Block(nn.Module):
         self.ln2 = _layer_norm(w, "ln2")
         self.ffn = nn.Sequential(tu.linear(w, "ffn1"), nn.GELU(approximate="tanh"), tu.linear(w, "ffn2"))
         self.heads = N_HEADS
-        self.scale = 1.0 / math.sqrt(D_MODEL // N_HEADS)  # Python constant: no tracer warnings
+        self.scale = 1.0 / math.sqrt(w["q_w"].shape[0] // N_HEADS)  # Python constant: no tracer warnings
 
     def _mha(self, a):
         b, s, d = a.shape

@@ -3,6 +3,7 @@
 
 #include "reinterp_walk.h"
 
+#include "branch_walk.h"
 #include "graph/graph_view.h"
 #include "node_operator.h"
 #include "node_order.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <span>
+#include <utility>
 
 namespace camel::transforms {
 
@@ -34,7 +36,7 @@ namespace {
 
 template <typename Draft> class DraftAdapter final : public WalkDraft {
   public:
-    explicit DraftAdapter(Draft &draft) : draft_(draft) {}
+    explicit DraftAdapter(Draft &draft) : draft_(draft), branches_(draft) {}
     gc_node_ref_t staticValue(slot_t value, Type *type, bool constant) override {
         return constant ? draft_.materializeStaticValue(value, type, rt::kGCNodeFlagConstant)
                         : draft_.materializeStaticValue(value, type);
@@ -49,9 +51,41 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
         draft_.setWithInputs(made, with);
         return made;
     }
+    void copyRegions(const rt::GCGraph &source, std::vector<uint32_t> &lifted) override {
+        branches_.openRegions(source, lifted);
+    }
+    void writeIn(uint32_t region) override { draft_.setInsertRegion(region); }
+    void setArmResult(gc_node_ref_t brch, uint32_t arm, gc_node_ref_t result) override {
+        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(brch);
+        GUARD(branch != nullptr, "setArmResult on a node that is not a branch of this member");
+        branch->setArmResult(arm, result);
+    }
+    gc_node_ref_t
+    closeBranch(gc_node_ref_t brch, Type *valueType, gc_node_ref_t condition) override {
+        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(brch);
+        GUARD(branch != nullptr, "closeBranch on a node that is not a branch of this member");
+        return branch->finishBranch(valueType, condition);
+    }
+    void discardBranch(gc_node_ref_t brch) override {
+        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(brch);
+        if (branch == nullptr) {
+            return;
+        }
+        const gc_node_ref_t node = branch->brch();
+        if (branch->state() == rt::BranchState::Open) {
+            branch->discard();
+        }
+        // The node the branch was begun on is not the copy's value -- the host's node is -- and a
+        // `BRCH` left begun and unwritten reaches the graph as a branch with no arm, which the
+        // runtime refuses. The erasure hands the arms' regions and what stands in them to the block
+        // the branch was written in, so a value an arm yields is still a node the host can read.
+        draft_.eraseNode(node);
+    }
+    void discardBranches() override { branches_.discardAll(); }
 
   private:
     Draft &draft_;
+    BranchRegions<Draft> branches_;
 };
 
 } // namespace
@@ -146,423 +180,606 @@ bool ReinterpWalk::run() {
         withPort.push_back(port);
     }
 
+    // The copy's regions and the branches they hold, made before the walk: an arm is a region of
+    // the same graph, so a walk that copies node by node reaches it through the region table
+    // rather than through an edge, and a branch has to exist before the walk gets to its `Brch`
+    // (`branch_walk.h`). A body with no region but its own copies nothing here.
+    std::vector<uint32_t> liftedRegion;
+    draft_->copyRegions(*function, liftedRegion);
+    struct DiscardOnExit {
+        WalkDraft &draft;
+        ~DiscardOnExit() { draft.discardBranches(); }
+    } discardOnExit{*draft_};
+
+    // The branches a host took: each is closed once its arms have yielded. A branch's value is not
+    // an input of the `Brch` -- the arms' results are -- so no order over the value edges puts it
+    // before the nodes that read it, and a walk that closed branches only after its loop refused
+    // the most ordinary body there is: `let y = if ...; return y * 2.0`.
+    struct TakenBranch {
+        gc_node_ref_t ref;
+        Lift out;
+        bool closed = false;
+    };
+    std::vector<TakenBranch> takenBranches;
+
     bool complete = true;
     std::string why;
-    const std::vector<gc_node_ref_t> order = dependencyOrderOf(*function);
-    for (gc_node_ref_t ref : order) {
-        if (!complete) {
-            break;
-        }
-        const rt::GCNode *node = function->node(ref);
-        if (node == nullptr) {
-            continue;
-        }
-        ++seenKinds;
-        // A tuple the body builds or reads lifts by component.
-        if (const NodeCase nodeCase = nodeCaseOf(*function, ref);
-            nodeCase == NodeCase::Fill || nodeCase == NodeCase::Access) {
-            if (nodeCase == NodeCase::Fill) {
-                const auto fill  = fillPayloadOf(*function, ref);
-                const Type *type = function->node(ref)->dataType();
-                bool ordered =
-                    fill.has_value() && fill->fillKind == rt::GCFillKind::Tuple &&
-                    type != nullptr && type->code() == TypeCode::Tuple &&
-                    fill->values.size() == fill->slots.size() &&
-                    fill->values.size() == tt::as_ptr<TupleType>(const_cast<Type *>(type))->size();
-                for (size_t i = 0; ordered && i < fill->slots.size(); ++i) {
-                    ordered = static_cast<size_t>(fill->slots[i]) == i;
-                }
-                std::vector<Type *> memberTypes;
-                std::vector<gc_node_ref_t> members;
-                bool constant = true;
-                for (size_t i = 0; ordered && i < fill->values.size(); ++i) {
-                    const gc_node_ref_t member = fill->values[i];
-                    if (member >= function->nodeCount() || !lift_[member].valid()) {
-                        ordered = false;
-                        break;
-                    }
-                    members.push_back(lift_[member].chain);
-                    memberTypes.push_back(
-                        const_cast<Type *>(draft.header(lift_[member].chain)->dataType));
-                    constant = constant && lift_[member].constant;
-                }
-                if (!ordered) {
-                    stopAt(
-                        ref,
-                        "a construction",
-                        "",
-                        "only a tuple whose members are listed in order is lifted, member by "
-                        "member");
-                    complete = false;
-                    break;
-                }
-                auto *liftedTuple = TupleType::create(memberTypes);
-                std::vector<size_t> slots(members.size());
-                for (size_t i = 0; i < slots.size(); ++i) {
-                    slots[i] = i;
-                }
-                const gc_node_ref_t tupleTemplate = draft.materializeStaticValue(
-                    toSlot<camel::core::rtdata::Object *>(
-                        ::Tuple::create(members.size(), mm::autoSpace())),
-                    liftedTuple);
-                const std::vector<rt::gc_slot_idx_t> slotList(slots.begin(), slots.end());
-                const gc_node_ref_t made =
-                    draft.addConstruction(liftedTuple, tupleTemplate, members, slotList);
-                lift_[ref] = Lift{made, rt::kInvalidNodeRef, constant};
-                ++copiedKinds;
-                continue;
-            }
-            const std::optional<MemberRead> read = memberReadOf(*function, ref);
-            const Type *liftedTuple = read.has_value() && read->value < function->nodeCount() &&
-                                              lift_[read->value].valid()
-                                          ? draft.header(lift_[read->value].chain)->dataType
-                                          : nullptr;
-            if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex ||
-                liftedTuple == nullptr || liftedTuple->code() != TypeCode::Tuple ||
-                read->place >= tt::as_ptr<TupleType>(const_cast<Type *>(liftedTuple))->size()) {
-                stopAt(
-                    ref,
-                    "a member read",
-                    "",
-                    "only the member of a lifted tuple, read by place, is lifted");
-                complete = false;
-                break;
-            }
-            Type *memberType =
-                tt::as_ptr<TupleType>(const_cast<Type *>(liftedTuple))->typeAt(read->place);
-            const gc_node_ref_t made  = draft.addMemberReadNode(memberType, read->place);
-            const gc_node_ref_t whole = lift_[read->value].chain;
-            draft.setNormInputs(made, std::span<const gc_node_ref_t>(&whole, 1));
-            lift_[ref] = Lift{made, rt::kInvalidNodeRef, lift_[read->value].constant};
-            ++copiedKinds;
-            continue;
-        }
 
-        // A function value that is a graph of the program lifts to the value that names its
-        // lifted graph, with the captures it carries read as constants of that graph.
-        const auto liftFunctionValue = [&](gc_node_ref_t at,
-                                           const rt::GCGraph *graph,
-                                           GraphId graphId,
-                                           const ::Tuple *closure) -> bool {
-            FunctionType *liftedSignature = nullptr;
-            std::string valueWhy          = "the value names no graph of the program";
-            const std::optional<GraphId> lifted =
-                graph != nullptr
-                    ? liftedFunction(*graph, graphId, closure, liftedSignature, valueWhy)
-                    : std::nullopt;
-            if (!lifted.has_value()) {
-                if (stop.origin == camel::source::kInvalidOriginId) {
-                    stopAt(at, "", "a function value", valueWhy);
-                }
+    // What a node needs before it can be lifted is a lift for each of its normal inputs. A node
+    // that reads a branch is such a node, and one that is not ready yet is put aside rather than
+    // refused, the sweep being repeated while it makes progress. A node that never becomes ready is
+    // lifted the way the walk always lifted it -- on the second pass nothing is put aside -- so a
+    // body this tier cannot lift stops with the reading it gave before.
+    std::vector<char> liftedNode(function->nodeCount(), 0);
+    const auto normalsLifted = [&](gc_node_ref_t ref) {
+        for (gc_node_ref_t input : function->normInputsOf(ref)) {
+            if (input < function->nodeCount() && !lift_[input].valid()) {
                 return false;
             }
-            auto *named = ::Function::create(
-                group.program(),
-                *lifted,
-                TupleType::create(std::vector<Type *>{}),
-                mm::autoSpace());
-            lift_[at] = Lift{
-                draft.materializeStaticValue(
-                    toSlot<::Function *>(named),
-                    liftedSignature,
-                    rt::kGCNodeFlagConstant),
-                rt::kInvalidNodeRef,
-                true};
-            return true;
-        };
+        }
+        return true;
+    };
 
-        switch (node->kind) {
-        case rt::GCNodeKind::Port: {
-            if (lift_[ref].valid()) {
-                break;
+    // Closes every branch whose arms have all yielded. With `onlyReady` false the ones still
+    // unready are closed too -- or stopped on -- so a branch whose arms never yielded keeps the
+    // reading it always gave. Each arm's value is named on the branch before it is closed, and what
+    // the branch is worth is the host's answer: the branch as the body wrote it, or a value the
+    // host made another way.
+    const auto closeReadyBranches = [&](bool onlyReady) {
+        for (TakenBranch &taken : takenBranches) {
+            if (!complete || taken.closed) {
+                continue;
             }
-            if (const auto withAt = std::find(sourceWith.begin(), sourceWith.end(), ref);
-                withAt != sourceWith.end()) {
-                const size_t index = static_cast<size_t>(withAt - sourceWith.begin());
-                if (index >= withPort.size()) {
-                    stopAt(
-                        ref,
-                        "a port",
-                        "a captured variable",
-                        "a variable the body captures and writes has no lifted value to read");
-                    complete = false;
-                    break;
-                }
-                lift_[ref] = Lift{withPort[index]};
-                ++copiedKinds;
-                break;
-            }
-            if (captureSlot[ref] != static_cast<size_t>(-1)) {
-                const size_t at = captureSlot[ref];
-                if (captured_ == nullptr || at >= captured_->size()) {
-                    stopAt(
-                        ref,
-                        "",
-                        "a capture",
-                        "the function value does not carry the value it captures");
-                    complete = false;
-                    break;
-                }
-                const slot_t value = captured_->get<slot_t>(at);
-                Type *type         = node->dataType();
-                bool lifted        = false;
-                if (type != nullptr && type->code() == TypeCode::Function) {
-                    auto *fn = fromSlot<::Function *>(value);
-                    lifted   = liftFunctionValue(
-                        ref,
-                        fn != nullptr ? program->graph(fn->graphId()) : nullptr,
-                        fn != nullptr ? fn->graphId() : GraphId{},
-                        fn != nullptr ? fn->tuple() : nullptr);
-                } else {
-                    Lift out;
-                    lifted = host_.liftConstant(*this, ref, type, value, out, why);
-                    if (lifted) {
-                        lift_[ref]          = out;
-                        lift_[ref].constant = true;
-                    } else if (stop.origin == camel::source::kInvalidOriginId) {
-                        stopAt(ref, "", "a capture", why);
-                    }
-                }
-                if (!lifted) {
-                    complete = false;
-                    break;
-                }
-                ++copiedKinds;
-                break;
-            }
-            const auto parameter = std::find(sourceParameters.begin(), sourceParameters.end(), ref);
-            if (parameter == sourceParameters.end() ||
-                static_cast<size_t>(parameter - sourceParameters.begin()) >= batchPort.size()) {
-                stopAt(
-                    ref,
-                    "a port",
-                    "a port",
-                    "a port that is neither a parameter nor a capture of the function has no "
-                    "reading");
+            const gc_node_ref_t ref = taken.ref;
+            const auto normals      = function->normInputsOf(ref);
+            if (function->node(ref) == nullptr || normals.empty()) {
+                stopAt(ref, "a branch", "", "the branch names no value that chooses an arm");
                 complete = false;
-                break;
+                continue;
             }
-            lift_[ref] = Lift{batchPort[static_cast<size_t>(parameter - sourceParameters.begin())]};
-            ++copiedKinds;
-            break;
+            const gc_node_ref_t condition = normals.front();
+            if (condition >= function->nodeCount() || !lift_[condition].valid()) {
+                stopAt(ref, "a branch", "", "the value that chooses an arm was not lifted");
+                complete = false;
+                continue;
+            }
+            // The arms in the order the branch numbers them (`GCRegion::index`), which is the order
+            // the condition selects by; the region's own number in the graph means nothing to the
+            // branch.
+            std::vector<std::pair<uint32_t, uint32_t>> armRegions;
+            bool everyArmLifted = true;
+            for (uint32_t r = 1; r < function->regionCount(); ++r) {
+                const rt::GCRegion *arm = function->region(r);
+                if (arm == nullptr || arm->kind != rt::GCRegionKind::Arm || arm->owner != ref) {
+                    continue;
+                }
+                if (arm->result >= function->nodeCount() || !lift_[arm->result].valid()) {
+                    everyArmLifted = false;
+                    break;
+                }
+                armRegions.emplace_back(arm->index, r);
+            }
+            if (!everyArmLifted) {
+                if (onlyReady) {
+                    continue;
+                }
+                stopAt(ref, "a branch", "", "an arm of the branch was not lifted");
+                complete = false;
+                continue;
+            }
+            std::sort(
+                armRegions.begin(),
+                armRegions.end(),
+                [](const auto &left, const auto &right) { return left.first < right.first; });
+            std::vector<uint32_t> arms;
+            arms.reserve(armRegions.size());
+            for (const auto &entry : armRegions) {
+                const uint32_t r        = entry.second;
+                const rt::GCRegion *arm = function->region(r);
+                arms.push_back(liftedRegion[r]);
+                draft_->setArmResult(ref, liftedRegion[r], lift_[arm->result].chain);
+            }
+            Lift out = taken.out;
+            if (host_.closeBranch(*this, ref, condition, arms, out)) {
+                // The host made the value its own way (a batched condition is an elementwise choice
+                // of two arms, not a branch): the branch this walk began is ended as discarded
+                // rather than encoded with arms nothing named.
+                draft_->discardBranch(ref);
+            }
+            if (!out.valid()) {
+                if (state_.stop.origin == camel::source::kInvalidOriginId) {
+                    stopAt(ref, "a branch", "", "no value was named for the branch");
+                }
+                complete = false;
+                continue;
+            }
+            lift_[ref]   = out;
+            taken.closed = true;
         }
-        case rt::GCNodeKind::Gate:
-            // A gate only forwards; the walk reaches what it carries through the exit.
-            ++copiedKinds;
-            break;
-        case rt::GCNodeKind::Data: {
-            const std::optional<slot_t> constant = function->view().constantOf(ref);
-            if (!constant.has_value()) {
-                stopAt(ref, "", "a constant", "the slot of the constant is not readable");
-                complete = false;
-                break;
-            }
-            Type *const constantType = const_cast<Type *>(function->view().typeOf(ref));
-            if (constantType != nullptr && constantType->code() == TypeCode::Function) {
-                auto *fn = fromSlot<::Function *>(*constant);
-                if (!liftFunctionValue(
-                        ref,
-                        fn != nullptr ? program->graph(fn->graphId()) : nullptr,
-                        fn != nullptr ? fn->graphId() : GraphId{},
-                        fn != nullptr ? fn->tuple() : nullptr)) {
-                    complete = false;
-                    break;
-                }
-                ++copiedKinds;
-                break;
-            }
-            if (constantType != nullptr && constantType->code() == TypeCode::Tuple) {
-                // A tuple constant is the template of a construction: the construction writes a
-                // template of its own, and a reader that wants the tuple as a value finds no lift.
-                ++copiedKinds;
-                break;
-            }
-            Lift out;
-            if (!host_.liftConstant(*this, ref, constantType, *constant, out, why)) {
-                if (stop.origin == camel::source::kInvalidOriginId) {
-                    stopAt(ref, "", "a constant", why);
-                }
-                complete = false;
-                break;
-            }
-            lift_[ref]          = out;
-            lift_[ref].constant = true;
-            ++copiedKinds;
-            break;
-        }
-        case rt::GCNodeKind::Oper: {
-            Lift out;
-            if (!host_.liftPrimitive(*this, ref, out)) {
-                complete = false;
-                break;
-            }
-            lift_[ref] = out;
-            ++copiedKinds;
-            break;
-        }
-        case rt::GCNodeKind::Func: {
-            Type *valueType = function->node(ref)->dataType();
-            if (valueType != nullptr && valueType->code() == TypeCode::Function) {
-                const auto *named = program->calleeOf(*function, ref);
-                if (named == nullptr ||
-                    !named->view().ports(camel::graph::PortGroup::Capture).empty()) {
-                    stopAt(
-                        ref,
-                        "",
-                        "a function value",
-                        named == nullptr ? "the node names no graph of the program"
-                                         : "the function captures values the node does not carry");
-                    complete = false;
-                    break;
-                }
-                if (!liftFunctionValue(ref, named, function->calleeIdOf(ref), nullptr)) {
-                    complete = false;
-                    break;
-                }
-                ++copiedKinds;
-                break;
-            }
-            // A call of a function of the program: the rule set is asked first, by the callee's
-            // name; a call it holds nothing for is a call of the callee lifted itself.
-            const auto *callee = program->calleeOf(*function, ref);
-            if (callee == nullptr) {
-                ++stop.asked;
-                stopAt(ref, "a call", "a call", "the call names no graph of the program");
-                complete = false;
-                break;
-            }
-            Lift out;
-            bool handled = false;
-            if (!host_.liftCallByRule(*this, ref, callee->name(), out, handled)) {
-                complete = false;
-                break;
-            }
-            if (handled) {
-                lift_[ref] = out;
-                ++copiedKinds;
-                break;
-            }
-            FunctionType *liftedSignature = nullptr;
-            std::string calleeWhy;
-            const std::optional<GraphId> lifted = liftedFunction(
-                *callee,
-                function->calleeIdOf(ref),
-                nullptr,
-                liftedSignature,
-                calleeWhy);
-            if (!lifted.has_value()) {
-                if (stop.origin == camel::source::kInvalidOriginId) {
-                    stopAt(ref, "a call", callee->name(), calleeWhy);
-                }
-                complete = false;
-                break;
-            }
-            std::vector<gc_node_ref_t> arguments;
-            for (gc_node_ref_t input : function->normInputsOf(ref)) {
-                if (input >= function->nodeCount() || !lift_[input].valid()) {
-                    stopAt(ref, "a call", callee->name(), "an argument was not lifted");
-                    complete = false;
-                    break;
-                }
-                arguments.push_back(lift_[input].chain);
-            }
-            std::vector<gc_node_ref_t> withArguments;
-            for (gc_node_ref_t input : function->withInputsOf(ref)) {
+    };
+
+    bool progress         = true;
+    const auto noteLifted = [&](gc_node_ref_t ref) {
+        liftedNode[ref] = 1;
+        progress        = true;
+        closeReadyBranches(true);
+    };
+
+    const std::vector<gc_node_ref_t> order = dependencyOrderOf(*function);
+    for (int pass = 0; pass < 2 && complete; ++pass) {
+        const bool putAsideUnready = pass == 0;
+        progress                   = true;
+        while (complete && progress) {
+            progress = false;
+            for (gc_node_ref_t ref : order) {
                 if (!complete) {
                     break;
                 }
-                if (input >= function->nodeCount() || !lift_[input].valid()) {
-                    stopAt(ref, "a call", callee->name(), "a `with` argument was not lifted");
+                const rt::GCNode *node = function->node(ref);
+                if (node == nullptr || liftedNode[ref] != 0) {
+                    continue;
+                }
+                if (putAsideUnready && !normalsLifted(ref)) {
+                    continue;
+                }
+                ++seenKinds;
+                // What the copy of this node is written into: the region of the body it came from.
+                // A body whose nodes are all in the member itself writes where it always did.
+                const uint32_t sourceRegion = function->nodeRegion(ref);
+                draft_->writeIn(
+                    sourceRegion < liftedRegion.size() ? liftedRegion[sourceRegion] : 0);
+                // A tuple the body builds or reads lifts by component.
+                if (const NodeCase nodeCase = nodeCaseOf(*function, ref);
+                    nodeCase == NodeCase::Fill || nodeCase == NodeCase::Access) {
+                    if (nodeCase == NodeCase::Fill) {
+                        const auto fill  = fillPayloadOf(*function, ref);
+                        const Type *type = function->node(ref)->dataType();
+                        bool ordered = fill.has_value() &&
+                                       fill->fillKind == rt::GCFillKind::Tuple && type != nullptr &&
+                                       type->code() == TypeCode::Tuple &&
+                                       fill->values.size() == fill->slots.size() &&
+                                       fill->values.size() ==
+                                           tt::as_ptr<TupleType>(const_cast<Type *>(type))->size();
+                        for (size_t i = 0; ordered && i < fill->slots.size(); ++i) {
+                            ordered = static_cast<size_t>(fill->slots[i]) == i;
+                        }
+                        std::vector<Type *> memberTypes;
+                        std::vector<gc_node_ref_t> members;
+                        bool constant = true;
+                        for (size_t i = 0; ordered && i < fill->values.size(); ++i) {
+                            const gc_node_ref_t member = fill->values[i];
+                            if (member >= function->nodeCount() || !lift_[member].valid()) {
+                                ordered = false;
+                                break;
+                            }
+                            members.push_back(lift_[member].chain);
+                            memberTypes.push_back(
+                                const_cast<Type *>(draft.header(lift_[member].chain)->dataType));
+                            constant = constant && lift_[member].constant;
+                        }
+                        if (!ordered) {
+                            stopAt(
+                                ref,
+                                "a construction",
+                                "",
+                                "only a tuple whose members are listed in order is lifted, member "
+                                "by "
+                                "member");
+                            complete = false;
+                            break;
+                        }
+                        auto *liftedTuple = TupleType::create(memberTypes);
+                        std::vector<size_t> slots(members.size());
+                        for (size_t i = 0; i < slots.size(); ++i) {
+                            slots[i] = i;
+                        }
+                        const gc_node_ref_t tupleTemplate = draft.materializeStaticValue(
+                            toSlot<camel::core::rtdata::Object *>(
+                                ::Tuple::create(members.size(), mm::autoSpace())),
+                            liftedTuple);
+                        const std::vector<rt::gc_slot_idx_t> slotList(slots.begin(), slots.end());
+                        const gc_node_ref_t made =
+                            draft.addConstruction(liftedTuple, tupleTemplate, members, slotList);
+                        lift_[ref] = Lift{made, rt::kInvalidNodeRef, constant};
+                        ++copiedKinds;
+                        noteLifted(ref);
+                        continue;
+                    }
+                    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                    const Type *liftedTuple = read.has_value() &&
+                                                      read->value < function->nodeCount() &&
+                                                      lift_[read->value].valid()
+                                                  ? draft.header(lift_[read->value].chain)->dataType
+                                                  : nullptr;
+                    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex ||
+                        liftedTuple == nullptr || liftedTuple->code() != TypeCode::Tuple ||
+                        read->place >=
+                            tt::as_ptr<TupleType>(const_cast<Type *>(liftedTuple))->size()) {
+                        stopAt(
+                            ref,
+                            "a member read",
+                            "",
+                            "only the member of a lifted tuple, read by place, is lifted");
+                        complete = false;
+                        break;
+                    }
+                    Type *memberType =
+                        tt::as_ptr<TupleType>(const_cast<Type *>(liftedTuple))->typeAt(read->place);
+                    const gc_node_ref_t made  = draft.addMemberReadNode(memberType, read->place);
+                    const gc_node_ref_t whole = lift_[read->value].chain;
+                    draft.setNormInputs(made, std::span<const gc_node_ref_t>(&whole, 1));
+                    lift_[ref] = Lift{made, rt::kInvalidNodeRef, lift_[read->value].constant};
+                    ++copiedKinds;
+                    noteLifted(ref);
+                    continue;
+                }
+
+                // A function value that is a graph of the program lifts to the value that names its
+                // lifted graph, with the captures it carries read as constants of that graph.
+                const auto liftFunctionValue = [&](gc_node_ref_t at,
+                                                   const rt::GCGraph *graph,
+                                                   GraphId graphId,
+                                                   const ::Tuple *closure) -> bool {
+                    FunctionType *liftedSignature = nullptr;
+                    std::string valueWhy          = "the value names no graph of the program";
+                    const std::optional<GraphId> lifted =
+                        graph != nullptr
+                            ? liftedFunction(*graph, graphId, closure, liftedSignature, valueWhy)
+                            : std::nullopt;
+                    if (!lifted.has_value()) {
+                        if (stop.origin == camel::source::kInvalidOriginId) {
+                            stopAt(at, "", "a function value", valueWhy);
+                        }
+                        return false;
+                    }
+                    auto *named = ::Function::create(
+                        group.program(),
+                        *lifted,
+                        TupleType::create(std::vector<Type *>{}),
+                        mm::autoSpace());
+                    lift_[at] = Lift{
+                        draft.materializeStaticValue(
+                            toSlot<::Function *>(named),
+                            liftedSignature,
+                            rt::kGCNodeFlagConstant),
+                        rt::kInvalidNodeRef,
+                        true};
+                    return true;
+                };
+
+                switch (node->kind) {
+                case rt::GCNodeKind::Port: {
+                    if (lift_[ref].valid()) {
+                        break;
+                    }
+                    if (const auto withAt = std::find(sourceWith.begin(), sourceWith.end(), ref);
+                        withAt != sourceWith.end()) {
+                        const size_t index = static_cast<size_t>(withAt - sourceWith.begin());
+                        if (index >= withPort.size()) {
+                            stopAt(
+                                ref,
+                                "a port",
+                                "a captured variable",
+                                "a variable the body captures and writes has no lifted value to "
+                                "read");
+                            complete = false;
+                            break;
+                        }
+                        lift_[ref] = Lift{withPort[index]};
+                        ++copiedKinds;
+                        break;
+                    }
+                    if (captureSlot[ref] != static_cast<size_t>(-1)) {
+                        const size_t at = captureSlot[ref];
+                        if (captured_ == nullptr || at >= captured_->size()) {
+                            stopAt(
+                                ref,
+                                "",
+                                "a capture",
+                                "the function value does not carry the value it captures");
+                            complete = false;
+                            break;
+                        }
+                        const slot_t value = captured_->get<slot_t>(at);
+                        Type *type         = node->dataType();
+                        bool lifted        = false;
+                        if (type != nullptr && type->code() == TypeCode::Function) {
+                            auto *fn = fromSlot<::Function *>(value);
+                            lifted   = liftFunctionValue(
+                                ref,
+                                fn != nullptr ? program->graph(fn->graphId()) : nullptr,
+                                fn != nullptr ? fn->graphId() : GraphId{},
+                                fn != nullptr ? fn->tuple() : nullptr);
+                        } else {
+                            Lift out;
+                            lifted = host_.liftConstant(*this, ref, type, value, out, why);
+                            if (lifted) {
+                                lift_[ref]          = out;
+                                lift_[ref].constant = true;
+                            } else if (stop.origin == camel::source::kInvalidOriginId) {
+                                stopAt(ref, "", "a capture", why);
+                            }
+                        }
+                        if (!lifted) {
+                            complete = false;
+                            break;
+                        }
+                        ++copiedKinds;
+                        break;
+                    }
+                    const auto parameter =
+                        std::find(sourceParameters.begin(), sourceParameters.end(), ref);
+                    if (parameter == sourceParameters.end() ||
+                        static_cast<size_t>(parameter - sourceParameters.begin()) >=
+                            batchPort.size()) {
+                        stopAt(
+                            ref,
+                            "a port",
+                            "a port",
+                            "a port that is neither a parameter nor a capture of the function has "
+                            "no "
+                            "reading");
+                        complete = false;
+                        break;
+                    }
+                    lift_[ref] =
+                        Lift{batchPort[static_cast<size_t>(parameter - sourceParameters.begin())]};
+                    ++copiedKinds;
+                    break;
+                }
+                case rt::GCNodeKind::Gate:
+                    // A gate only forwards; the walk reaches what it carries through the exit.
+                    ++copiedKinds;
+                    break;
+                case rt::GCNodeKind::Data: {
+                    const std::optional<slot_t> constant = function->view().constantOf(ref);
+                    if (!constant.has_value()) {
+                        stopAt(ref, "", "a constant", "the slot of the constant is not readable");
+                        complete = false;
+                        break;
+                    }
+                    Type *const constantType = const_cast<Type *>(function->view().typeOf(ref));
+                    if (constantType != nullptr && constantType->code() == TypeCode::Function) {
+                        auto *fn = fromSlot<::Function *>(*constant);
+                        if (!liftFunctionValue(
+                                ref,
+                                fn != nullptr ? program->graph(fn->graphId()) : nullptr,
+                                fn != nullptr ? fn->graphId() : GraphId{},
+                                fn != nullptr ? fn->tuple() : nullptr)) {
+                            complete = false;
+                            break;
+                        }
+                        ++copiedKinds;
+                        break;
+                    }
+                    if (constantType != nullptr && constantType->code() == TypeCode::Tuple) {
+                        // A tuple constant is the template of a construction: the construction
+                        // writes a template of its own, and a reader that wants the tuple as a
+                        // value finds no lift.
+                        ++copiedKinds;
+                        break;
+                    }
+                    Lift out;
+                    if (!host_.liftConstant(*this, ref, constantType, *constant, out, why)) {
+                        if (stop.origin == camel::source::kInvalidOriginId) {
+                            stopAt(ref, "", "a constant", why);
+                        }
+                        complete = false;
+                        break;
+                    }
+                    lift_[ref]          = out;
+                    lift_[ref].constant = true;
+                    ++copiedKinds;
+                    break;
+                }
+                case rt::GCNodeKind::Oper: {
+                    Lift out;
+                    if (!host_.liftPrimitive(*this, ref, out)) {
+                        complete = false;
+                        break;
+                    }
+                    lift_[ref] = out;
+                    ++copiedKinds;
+                    break;
+                }
+                case rt::GCNodeKind::Func: {
+                    Type *valueType = function->node(ref)->dataType();
+                    if (valueType != nullptr && valueType->code() == TypeCode::Function) {
+                        const auto *named = program->calleeOf(*function, ref);
+                        if (named == nullptr ||
+                            !named->view().ports(camel::graph::PortGroup::Capture).empty()) {
+                            stopAt(
+                                ref,
+                                "",
+                                "a function value",
+                                named == nullptr
+                                    ? "the node names no graph of the program"
+                                    : "the function captures values the node does not carry");
+                            complete = false;
+                            break;
+                        }
+                        if (!liftFunctionValue(ref, named, function->calleeIdOf(ref), nullptr)) {
+                            complete = false;
+                            break;
+                        }
+                        ++copiedKinds;
+                        break;
+                    }
+                    // A call of a function of the program: the rule set is asked first, by the
+                    // callee's name; a call it holds nothing for is a call of the callee lifted
+                    // itself.
+                    const auto *callee = program->calleeOf(*function, ref);
+                    if (callee == nullptr) {
+                        ++stop.asked;
+                        stopAt(ref, "a call", "a call", "the call names no graph of the program");
+                        complete = false;
+                        break;
+                    }
+                    Lift out;
+                    bool handled = false;
+                    if (!host_.liftCallByRule(*this, ref, callee->name(), out, handled)) {
+                        complete = false;
+                        break;
+                    }
+                    if (handled) {
+                        lift_[ref] = out;
+                        ++copiedKinds;
+                        break;
+                    }
+                    FunctionType *liftedSignature = nullptr;
+                    std::string calleeWhy;
+                    const std::optional<GraphId> lifted = liftedFunction(
+                        *callee,
+                        function->calleeIdOf(ref),
+                        nullptr,
+                        liftedSignature,
+                        calleeWhy);
+                    if (!lifted.has_value()) {
+                        if (stop.origin == camel::source::kInvalidOriginId) {
+                            stopAt(ref, "a call", callee->name(), calleeWhy);
+                        }
+                        complete = false;
+                        break;
+                    }
+                    std::vector<gc_node_ref_t> arguments;
+                    for (gc_node_ref_t input : function->normInputsOf(ref)) {
+                        if (input >= function->nodeCount() || !lift_[input].valid()) {
+                            stopAt(ref, "a call", callee->name(), "an argument was not lifted");
+                            complete = false;
+                            break;
+                        }
+                        arguments.push_back(lift_[input].chain);
+                    }
+                    std::vector<gc_node_ref_t> withArguments;
+                    for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                        if (!complete) {
+                            break;
+                        }
+                        if (input >= function->nodeCount() || !lift_[input].valid()) {
+                            stopAt(
+                                ref,
+                                "a call",
+                                callee->name(),
+                                "a `with` argument was not lifted");
+                            complete = false;
+                            break;
+                        }
+                        withArguments.push_back(lift_[input].chain);
+                    }
+                    if (!complete) {
+                        break;
+                    }
+                    Type *resultType         = host_.liftedType(function->node(ref)->dataType());
+                    const gc_node_ref_t call = draft.addFuncNode(
+                        *lifted,
+                        resultType,
+                        0,
+                        draft.allocateRuntimeSlot(resultType));
+                    draft.addDependency(*lifted);
+                    if (!arguments.empty()) {
+                        draft.setNormInputs(call, arguments);
+                    }
+                    if (!withArguments.empty()) {
+                        draft.setWithInputs(call, withArguments);
+                    }
+                    lift_[ref] = Lift{call};
+                    ++copiedKinds;
+                    break;
+                }
+                case rt::GCNodeKind::Call: {
+                    // A call through a value: the callee value is the first `with` input, and its
+                    // lift is the lifted function; the call is a call of it with the lifted
+                    // arguments.
+                    std::vector<gc_node_ref_t> liftedWith;
+                    bool lifted = function->withInputsOf(ref).size() > 0;
+                    for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                        lifted = lifted && input < function->nodeCount() && lift_[input].valid();
+                        if (lifted) {
+                            liftedWith.push_back(lift_[input].chain);
+                        }
+                    }
+                    std::vector<gc_node_ref_t> arguments;
+                    for (gc_node_ref_t input : function->normInputsOf(ref)) {
+                        lifted = lifted && input < function->nodeCount() && lift_[input].valid();
+                        if (lifted) {
+                            arguments.push_back(lift_[input].chain);
+                        }
+                    }
+                    if (!lifted) {
+                        ++stop.asked;
+                        stopAt(
+                            ref,
+                            "a call",
+                            "a call through a value",
+                            "the callee value or an argument has no lift");
+                        complete = false;
+                        break;
+                    }
+                    Type *resultType         = host_.liftedType(function->node(ref)->dataType());
+                    const gc_node_ref_t call = draft.addCallNode(resultType);
+                    if (!arguments.empty()) {
+                        draft.setNormInputs(call, arguments);
+                    }
+                    draft.setWithInputs(call, liftedWith);
+                    lift_[ref] = Lift{call};
+                    ++copiedKinds;
+                    break;
+                }
+                case rt::GCNodeKind::Brch: {
+                    // A host that takes branches answers them; one that does not keeps the reading
+                    // this tier has always given a body with a branch in it. A branch that is taken
+                    // is closed as soon as its arms have yielded, which the sweep sees to after
+                    // every node it lifts.
+                    Lift branchOut;
+                    if (!host_.liftBranch(*this, ref, branchOut)) {
+                        stopAt(
+                            ref,
+                            "a branch",
+                            "",
+                            "the elementwise tier lifts straight-line bodies");
+                        complete = false;
+                        break;
+                    }
+                    takenBranches.push_back(TakenBranch{ref, branchOut, false});
+                    ++copiedKinds;
+                    break;
+                }
+                case rt::GCNodeKind::Loop:
+                    stopAt(ref, "a loop", "", "the elementwise tier lifts straight-line bodies");
+                    complete = false;
+                    break;
+                case rt::GCNodeKind::Bind:
+                    stopAt(
+                        ref,
+                        "a closure",
+                        "",
+                        "a closure made in the body captures values the lifted function would have "
+                        "to take "
+                        "as ports of its own; the elementwise tier lifts none");
+                    complete = false;
+                    break;
+                case rt::GCNodeKind::Dead:
+                    break;
+                default:
+                    stopAt(
+                        ref,
+                        "a node of another kind",
+                        "",
+                        std::string("node kind ") + std::to_string(static_cast<int>(node->kind)) +
+                            " has no reading in the elementwise tier");
                     complete = false;
                     break;
                 }
-                withArguments.push_back(lift_[input].chain);
-            }
-            if (!complete) {
-                break;
-            }
-            Type *resultType = host_.liftedType(function->node(ref)->dataType());
-            const gc_node_ref_t call =
-                draft.addFuncNode(*lifted, resultType, 0, draft.allocateRuntimeSlot(resultType));
-            draft.addDependency(*lifted);
-            if (!arguments.empty()) {
-                draft.setNormInputs(call, arguments);
-            }
-            if (!withArguments.empty()) {
-                draft.setWithInputs(call, withArguments);
-            }
-            lift_[ref] = Lift{call};
-            ++copiedKinds;
-            break;
-        }
-        case rt::GCNodeKind::Call: {
-            // A call through a value: the callee value is the first `with` input, and its lift is
-            // the lifted function; the call is a call of it with the lifted arguments.
-            std::vector<gc_node_ref_t> liftedWith;
-            bool lifted = function->withInputsOf(ref).size() > 0;
-            for (gc_node_ref_t input : function->withInputsOf(ref)) {
-                lifted = lifted && input < function->nodeCount() && lift_[input].valid();
-                if (lifted) {
-                    liftedWith.push_back(lift_[input].chain);
+                if (complete) {
+                    noteLifted(ref);
                 }
             }
-            std::vector<gc_node_ref_t> arguments;
-            for (gc_node_ref_t input : function->normInputsOf(ref)) {
-                lifted = lifted && input < function->nodeCount() && lift_[input].valid();
-                if (lifted) {
-                    arguments.push_back(lift_[input].chain);
-                }
-            }
-            if (!lifted) {
-                ++stop.asked;
-                stopAt(
-                    ref,
-                    "a call",
-                    "a call through a value",
-                    "the callee value or an argument has no lift");
-                complete = false;
-                break;
-            }
-            Type *resultType         = host_.liftedType(function->node(ref)->dataType());
-            const gc_node_ref_t call = draft.addCallNode(resultType);
-            if (!arguments.empty()) {
-                draft.setNormInputs(call, arguments);
-            }
-            draft.setWithInputs(call, liftedWith);
-            lift_[ref] = Lift{call};
-            ++copiedKinds;
-            break;
-        }
-        case rt::GCNodeKind::Brch:
-            stopAt(ref, "a branch", "", "the elementwise tier lifts straight-line bodies");
-            complete = false;
-            break;
-        case rt::GCNodeKind::Loop:
-            stopAt(ref, "a loop", "", "the elementwise tier lifts straight-line bodies");
-            complete = false;
-            break;
-        case rt::GCNodeKind::Bind:
-            stopAt(
-                ref,
-                "a closure",
-                "",
-                "a closure made in the body captures values the lifted function would have to take "
-                "as ports of its own; the elementwise tier lifts none");
-            complete = false;
-            break;
-        case rt::GCNodeKind::Dead:
-            break;
-        default:
-            stopAt(
-                ref,
-                "a node of another kind",
-                "",
-                std::string("node kind ") + std::to_string(static_cast<int>(node->kind)) +
-                    " has no reading in the elementwise tier");
-            complete = false;
-            break;
         }
     }
+    // A branch whose arms never yielded: closed here, so the stop names the branch the walk used to
+    // name rather than stopping on nothing.
+    closeReadyBranches(false);
+
     if (!complete) {
         host_.readStop(*this);
         return false;

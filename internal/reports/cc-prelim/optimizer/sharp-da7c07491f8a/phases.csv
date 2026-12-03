@@ -1,0 +1,67 @@
+program,side,run,load_compile_ms,passes_ms,commit_ms,total_ms,n_passes,passes_detail
+p1_fib.cml,cpp,0,17.295,75.443,0.131,95.245,3,std::defunctionalize report=false=0.249;std::opt=75.18;std::nop=0.014
+p1_fib.cml,cpp,1,16.973,75.237,0.125,94.271,3,std::defunctionalize report=false=0.145;std::opt=75.064;std::nop=0.027
+p1_fib.cml,cpp,2,14.528,80.488,0.15,96.926,3,std::defunctionalize report=false=0.144;std::opt=80.33;std::nop=0.014
+p1_fib.cml,cpp,3,14.715,75.164,0.154,91.62,3,std::defunctionalize report=false=0.143;std::opt=75.006;std::nop=0.014
+p1_fib.cml,cpp,4,14.617,106.771,0.274,123.43,3,std::defunctionalize report=false=0.143;std::opt=106.603;std::nop=0.025
+p1_fib.cml,cpp,5,15.743,74.579,0.116,92.835,3,std::defunctionalize report=false=0.146;std::opt=74.42;std::nop=0.013
+p1_fib.cml,cpp,6,14.162,67.341,0.248,83.542,3,std::defunctionalize report=false=0.173;std::opt=67.154;std::nop=0.014
+p1_fib.cml,cpp,7,14.35,64.094,0.108,80.008,3,std::defunctionalize report=false=0.155;std::opt=63.926;std::nop=0.013
+p1_fib.cml,cpp,8,13.165,63.105,0.125,77.928,3,std::defunctionalize report=false=0.139;std::opt=62.952;std::nop=0.013
+p1_fib.cml,cpp,9,18.047,63.381,0.106,83.502,3,std::defunctionalize report=false=0.141;std::opt=63.226;std::nop=0.014
+p1_fib.cml,cpp,10,13.636,62.829,0.212,78.281,3,std::defunctionalize report=false=0.183;std::opt=62.632;std::nop=0.014
+p1_fib.cml,lang,0,15.634,157.499,0.093,272.367,6,opt::inline=30.17;opt::fold=28.353;opt::cse=30.497;opt::algebra=39.403;opt::dce=29.065;std::nop=0.011
+p1_fib.cml,lang,1,17.161,151.756,0.099,280.527,6,opt::inline=28.896;opt::fold=30.148;opt::cse=29.611;opt::algebra=31.53;opt::dce=31.558;std::nop=0.011
+p1_fib.cml,lang,2,15.985,164.707,0.105,278.056,6,opt::inline=30.671;opt::fold=36.086;opt::cse=35.965;opt::algebra=35.537;opt::dce=26.435;std::nop=0.011
+p1_fib.cml,lang,3,16.403,147.787,0.109,261.028,6,opt::inline=27.44;opt::fold=27.59;opt::cse=30.627;opt::algebra=32.953;opt::dce=29.164;std::nop=0.013
+p1_fib.cml,lang,4,15.069,149.898,0.128,265.586,6,opt::inline=28.976;opt::fold=28.82;opt::cse=29.213;opt::algebra=34.93;opt::dce=27.947;std::nop=0.011
+p1_fib.cml,lang,5,16.013,167.357,0.271,288.462,6,opt::inline=30.262;opt::fold=36.453;opt::cse=37.305;opt::algebra=36.602;opt::dce=26.723;std::nop=0.011
+p1_fib.cml,lang,6,15.866,148.763,0.113,266.188,6,opt::inline=30.675;opt::fold=28.713;opt::cse=30.968;opt::algebra=31.39;opt::dce=27.007;std::nop=0.011
+p1_fib.cml,lang,7,13.764,145.754,0.175,254.298,6,opt::inline=28.964;opt::fold=28.313;opt::cse=29.287;opt::algebra=31.994;opt::dce=27.185;std::nop=0.011
+p1_fib.cml,lang,8,15.842,151.628,0.134,265.644,6,opt::inline=29.034;opt::fold=28.448;opt::cse=31.381;opt::algebra=34.295;opt::dce=28.46;std::nop=0.011
+p1_fib.cml,lang,9,19.652,159.317,0.302,283.167,6,opt::inline=31.172;opt::fold=31.365;opt::cse=33.481;opt::algebra=32.492;opt::dce=30.796;std::nop=0.011
+p1_fib.cml,lang,10,17.08,186.198,0.089,309.284,6,opt::inline=34.309;opt::fold=34.455;opt::cse=35.383;opt::algebra=51.253;opt::dce=30.787;std::nop=0.011
+p2_expr.cml,cpp,0,13.002,60.746,0.033,75.129,3,std::defunctionalize report=false=0.139;std::opt=60.594;std::nop=0.013
+p2_expr.cml,cpp,1,13.294,64.523,0.169,79.867,3,std::defunctionalize report=false=0.179;std::opt=64.33;std::nop=0.013
+p2_expr.cml,cpp,2,12.99,59.877,0.107,74.359,3,std::defunctionalize report=false=0.151;std::opt=59.713;std::nop=0.013
+p2_expr.cml,cpp,3,12.893,62.437,0.097,76.897,3,std::defunctionalize report=false=0.141;std::opt=62.283;std::nop=0.013
+p2_expr.cml,cpp,4,12.273,60.913,0.129,74.899,3,std::defunctionalize report=false=0.141;std::opt=60.76;std::nop=0.013
+p2_expr.cml,cpp,5,12.631,62.009,0.226,76.335,3,std::defunctionalize report=false=0.141;std::opt=61.855;std::nop=0.013
+p2_expr.cml,cpp,6,12.973,60.879,0.131,75.332,3,std::defunctionalize report=false=0.154;std::opt=60.712;std::nop=0.013
+p2_expr.cml,cpp,7,14.202,63.638,0.229,79.858,3,std::defunctionalize report=false=0.141;std::opt=63.484;std::nop=0.013
+p2_expr.cml,cpp,8,13.024,61.767,0.107,76.313,3,std::defunctionalize report=false=0.142;std::opt=61.612;std::nop=0.013
+p2_expr.cml,cpp,9,14.544,63.367,0.141,79.503,3,std::defunctionalize report=false=0.141;std::opt=63.212;std::nop=0.013
+p2_expr.cml,cpp,10,13.95,64.845,0.095,80.521,3,std::defunctionalize report=false=0.166;std::opt=64.666;std::nop=0.013
+p2_expr.cml,lang,0,14.589,148.679,0.165,260.918,6,opt::inline=30.418;opt::fold=27.696;opt::cse=29.849;opt::algebra=31.793;opt::dce=28.914;std::nop=0.01
+p2_expr.cml,lang,1,15.713,151.76,0.102,267.278,6,opt::inline=30.696;opt::fold=29.663;opt::cse=30.332;opt::algebra=33.689;opt::dce=27.37;std::nop=0.01
+p2_expr.cml,lang,2,14.604,149.589,0.151,258.573,6,opt::inline=29.866;opt::fold=28.505;opt::cse=30.322;opt::algebra=32.529;opt::dce=28.357;std::nop=0.011
+p2_expr.cml,lang,3,15.567,150.212,0.331,262.687,6,opt::inline=30.353;opt::fold=28;opt::cse=32.149;opt::algebra=31.766;opt::dce=27.934;std::nop=0.01
+p2_expr.cml,lang,4,15.396,148.389,0.145,260.839,6,opt::inline=29.568;opt::fold=28.286;opt::cse=29.917;opt::algebra=32.027;opt::dce=28.581;std::nop=0.01
+p2_expr.cml,lang,5,14.682,149.811,0.075,260.551,6,opt::inline=30.204;opt::fold=31.045;opt::cse=29.573;opt::algebra=32.311;opt::dce=26.669;std::nop=0.01
+p2_expr.cml,lang,6,15.511,161.11,0.161,278.508,6,opt::inline=31.852;opt::fold=29.333;opt::cse=33.051;opt::algebra=33.709;opt::dce=33.153;std::nop=0.01
+p2_expr.cml,lang,7,16.659,150.055,0.108,264.257,6,opt::inline=29.566;opt::fold=28.452;opt::cse=30.921;opt::algebra=32.842;opt::dce=28.264;std::nop=0.01
+p2_expr.cml,lang,8,15.84,151.978,0.251,263.864,6,opt::inline=32.1;opt::fold=30.629;opt::cse=30.061;opt::algebra=31.566;opt::dce=27.611;std::nop=0.011
+p2_expr.cml,lang,9,16.786,148.929,0.149,264.883,6,opt::inline=28.937;opt::fold=28.074;opt::cse=30.367;opt::algebra=34.7;opt::dce=26.84;std::nop=0.011
+p2_expr.cml,lang,10,15.314,167.304,0.951,282.118,6,opt::inline=32.742;opt::fold=28.908;opt::cse=32.43;opt::algebra=37.331;opt::dce=35.88;std::nop=0.013
+p3_call.cml,cpp,0,14.856,70.839,0.036,87.301,3,std::defunctionalize report=false=0.157;std::opt=70.65;std::nop=0.032
+p3_call.cml,cpp,1,13.61,63.762,0.145,79.105,3,std::defunctionalize report=false=0.156;std::opt=63.575;std::nop=0.031
+p3_call.cml,cpp,2,13.471,65.088,0.097,80.33,3,std::defunctionalize report=false=0.154;std::opt=64.903;std::nop=0.031
+p3_call.cml,cpp,3,14.261,67.276,0.101,83.45,3,std::defunctionalize report=false=0.154;std::opt=67.092;std::nop=0.031
+p3_call.cml,cpp,4,13.136,65.716,0.115,80.688,3,std::defunctionalize report=false=0.155;std::opt=65.53;std::nop=0.031
+p3_call.cml,cpp,5,13.296,66.6,0.062,81.687,3,std::defunctionalize report=false=0.154;std::opt=66.414;std::nop=0.033
+p3_call.cml,cpp,6,13.155,64.511,0.093,79.314,3,std::defunctionalize report=false=0.155;std::opt=64.325;std::nop=0.031
+p3_call.cml,cpp,7,12.965,63.079,0.096,77.784,3,std::defunctionalize report=false=0.156;std::opt=62.889;std::nop=0.033
+p3_call.cml,cpp,8,13.395,62.659,0.094,77.812,3,std::defunctionalize report=false=0.191;std::opt=62.435;std::nop=0.033
+p3_call.cml,cpp,9,12.812,63.197,0.126,77.536,3,std::defunctionalize report=false=0.153;std::opt=63.014;std::nop=0.031
+p3_call.cml,cpp,10,12.736,61.601,0.102,75.934,3,std::defunctionalize report=false=0.163;std::opt=61.408;std::nop=0.031
+p3_call.cml,lang,0,15.662,149.946,0.088,260.509,6,opt::inline=29.459;opt::fold=28.34;opt::cse=32.562;opt::algebra=31.882;opt::dce=27.682;std::nop=0.022
+p3_call.cml,lang,1,13.993,172.918,0.794,279.886,6,opt::inline=30.283;opt::fold=31.721;opt::cse=31.59;opt::algebra=41.129;opt::dce=38.165;std::nop=0.03
+p3_call.cml,lang,2,15.013,151.125,0.123,271.523,6,opt::inline=29.415;opt::fold=29.731;opt::cse=29.831;opt::algebra=33.271;opt::dce=28.855;std::nop=0.022
+p3_call.cml,lang,3,15.114,144.276,0.116,254.475,6,opt::inline=29.176;opt::fold=27.505;opt::cse=29.551;opt::algebra=31.418;opt::dce=26.604;std::nop=0.022
+p3_call.cml,lang,4,14.457,156.405,0.11,267.983,6,opt::inline=29.454;opt::fold=30.103;opt::cse=33.553;opt::algebra=34.32;opt::dce=28.953;std::nop=0.022
+p3_call.cml,lang,5,14.355,148.012,0.127,256.407,6,opt::inline=29.366;opt::fold=27.904;opt::cse=31.638;opt::algebra=31.599;opt::dce=27.482;std::nop=0.022
+p3_call.cml,lang,6,15.074,148.689,0.147,257.315,6,opt::inline=29.509;opt::fold=27.606;opt::cse=30.911;opt::algebra=32.288;opt::dce=28.352;std::nop=0.022
+p3_call.cml,lang,7,16.7,154.493,0.146,273.393,6,opt::inline=31.834;opt::fold=30.517;opt::cse=30.368;opt::algebra=32.611;opt::dce=29.14;std::nop=0.023
+p3_call.cml,lang,8,17.393,151.191,0.133,273.927,6,opt::inline=30.642;opt::fold=28.132;opt::cse=30.316;opt::algebra=33.505;opt::dce=28.573;std::nop=0.023
+p3_call.cml,lang,9,16.998,148.832,0.091,266.091,6,opt::inline=28.891;opt::fold=27.93;opt::cse=30.709;opt::algebra=32.674;opt::dce=28.605;std::nop=0.022
+p3_call.cml,lang,10,15.543,145.165,0.127,260.253,6,opt::inline=28.7;opt::fold=28.101;opt::cse=29.838;opt::algebra=30.884;opt::dce=27.62;std::nop=0.022

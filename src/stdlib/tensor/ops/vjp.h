@@ -72,6 +72,10 @@ vjp_node_t addTensorOper(
     std::initializer_list<vjp_node_t> inputs,
     attr::AttrSetId attrs = attr::kNoAttrs);
 
+/// Build a mask using the comparison's result rule, including its broadcast shape.
+vjp_node_t
+addTensorComparison(VjpBuilder &builder, std::string_view uri, vjp_node_t lhs, vjp_node_t rhs);
+
 /// The same, for a node that is the gradient *of* `primal`: it takes that value's tangent type. A
 /// gradient has the element type and the shape of the value it is the gradient of (design
 /// principles 9.9), and that type is where its element type is. Without this the rule would have to

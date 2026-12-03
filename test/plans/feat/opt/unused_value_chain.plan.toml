@@ -65,7 +65,7 @@ case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::cxx::dce", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const byId=new Map(g.nodes.map(n=>[n.id,n]));
  const valueKinds=new Set(['normal','context','control','sync']);
  const preds=new Map();
@@ -124,7 +124,7 @@ case = "../../../cases/opt/generic/unused_pure_chain.cml"
 args = ["${case}", "std::cxx::dce", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  assert(g.nodes.filter(n=>n.kind==='OPER').length===0,'a pure value survived dce');
  assert(g.nodes.filter(n=>n.kind==='GATE').length===0,'a pure value kept a gate alive');
  assert(g.nodes.length===1,'the graph still holds '+g.nodes.length+' nodes');
@@ -138,7 +138,7 @@ case = "../../../cases/opt/generic/unused_pure_chain.cml"
 args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
- const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
+ const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  assert(g.nodes.length===1,'the graph still holds '+g.nodes.length+' nodes');
 }
 '''

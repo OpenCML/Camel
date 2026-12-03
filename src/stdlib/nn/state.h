@@ -12,10 +12,17 @@
 
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/other.h"
 
+class Array;
+
 namespace camel::nn {
+
+// Only the optimizer graph rewrite attaches this fact to its state pack/unpack.
+inline constexpr char kAdamStateClockAttr[] = ":nn.internal.adam-state-clock";
+inline constexpr int64_t kAdamClockShape[]  = {1};
 
 namespace mm     = camel::core::mm;
 namespace rtdata = camel::core::rtdata;
@@ -43,12 +50,15 @@ class OptimizerStateObject : public rtdata::Object {
     OptimizerStateObject &operator=(const OptimizerStateObject &) = delete;
 
     /// A state holding `trees` (of type `treesType`) after `step` updates.
-    static OptimizerStateObject *
-    create(::Tuple *trees, type::TupleType *treesType, int64_t step, mm::IAllocator &allocator);
+    static OptimizerStateObject *create(
+        ::Tuple *trees, type::TupleType *treesType, int64_t step, mm::IAllocator &allocator,
+        Array *clock = nullptr);
+    static type::ArrayType *clockType();
 
     ::Tuple *trees() const { return trees_; }
     type::TupleType *treesType() const { return treesType_; }
     int64_t step() const { return step_; }
+    Array *clock() const { return clock_; }
 
     bool
     equals(const rtdata::Object *other, const type::Type *type, bool deep = false) const override;
@@ -59,12 +69,13 @@ class OptimizerStateObject : public rtdata::Object {
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 
   private:
-    OptimizerStateObject(::Tuple *trees, type::TupleType *treesType, int64_t step)
-        : trees_(trees), treesType_(treesType), step_(step) {}
+    OptimizerStateObject(::Tuple *trees, type::TupleType *treesType, int64_t step, Array *clock)
+        : trees_(trees), treesType_(treesType), step_(step), clock_(clock) {}
 
     ::Tuple *trees_;
     type::TupleType *treesType_;
     int64_t step_;
+    Array *clock_; // Optional ordinary one-element copy of step_, immutable across state forks.
 };
 
 } // namespace camel::nn

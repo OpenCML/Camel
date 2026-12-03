@@ -10,7 +10,6 @@ digraph GraphIR {
         N00 -> N01 [label="0|0", type="NORM"];
         N01 -> N02 [label="0|0", type="NORM"];
         N02 -> N03 [label="0|0", type="NORM"];
-        N02 -> N03 [label="0|0", type="CTRL"];
         N02 -> N03 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];

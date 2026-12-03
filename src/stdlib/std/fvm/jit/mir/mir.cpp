@@ -147,6 +147,12 @@ std::string mirToString(const Mir &m) {
         os << "vxmm.load v" << static_cast<int>(m.r0) << ", [0x" << std::hex << m.imm64 << std::dec
            << "]";
         break;
+    case MirOp::VXmmSqrt:
+        os << "vxmm.sqrt v" << static_cast<int>(m.r0) << ", v" << static_cast<int>(m.r1);
+        break;
+    case MirOp::VCvtI2D:
+        os << "vcvt.i2d v" << static_cast<int>(m.r0) << ", v" << static_cast<int>(m.r1);
+        break;
     case MirOp::VXmmAdd:
         os << "vxmm.add v" << static_cast<int>(m.r0) << ", v" << static_cast<int>(m.r1) << ", v"
            << m.imm32;
@@ -627,6 +633,8 @@ size_t mirSizeBytes(const Mir &m) {
     case MirOp::VXmmSub:
     case MirOp::VXmmMul:
     case MirOp::VXmmDiv:
+    case MirOp::VXmmSqrt:
+    case MirOp::VCvtI2D:
         return 5 + 4;
     case MirOp::VXmmCmpSetB:
     case MirOp::VXmmCmpSetBE:

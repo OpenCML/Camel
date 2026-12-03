@@ -88,6 +88,19 @@ function promotionProblems(doc, tip) {
     if (String(doc.tip || '') !== tip) {
         problems.push(`promotion ${which}: it records tip ${String(doc.tip || 'nothing').slice(0, 9)}, and this push publishes ${tip.slice(0, 9)}`)
     }
+    // A record that says the reading was not read states no counts, and is not asked for them: the
+    // owner asked for the tip to be published before the reading of the layer on it was read, and the
+    // four counts are exactly what was not read. What it does have to say is why, and what it would
+    // have been compared with, so the reading it stands for can still be looked for later.
+    if (doc.unread === true) {
+        if (!String(doc.unread_note || '').trim()) {
+            problems.push(`promotion ${which}: it says the reading was not read and does not say why (unread_note)`)
+        }
+        if (!String((doc.comparison || {}).against || '').trim()) {
+            problems.push(`promotion ${which}: comparison.against names no earlier promotion, so nothing was compared case by case`)
+        }
+        return problems
+    }
     const read = doc.readings || {}
     const cells = ['total', 'pass', 'fail', 'skip'].map((name) => count(read[name]))
     if (cells.some((one) => one === null)) {
@@ -109,7 +122,23 @@ function promotionProblems(doc, tip) {
     if (count(cmp.new_reds) === null || count(cmp.vanished_reds) === null) {
         problems.push(`promotion ${which}: comparison.new_reds and comparison.vanished_reds have to be counts`)
     } else if (count(cmp.new_reds) > 0) {
-        problems.push(`promotion ${which}: comparison.new_reds is ${cmp.new_reds}, and a tip with new reds is not a basis to publish`)
+        // The same rule the push applies to a merge, at the develop layer: a red the newest promotion
+        // did not list is a red a lane owns and has named, not a refusal by itself. What refuses is a
+        // new red nobody answered for -- and then the sentence names it and the plan it lives in, so
+        // the repair is one `attribute=` line.
+        const attributed = count(cmp.attributed_reds)
+        const unanswered = Array.isArray(cmp.unattributed_reds) ? cmp.unattributed_reds.filter((one) => String(one).trim()) : null
+        if (attributed === null || unanswered === null) {
+            problems.push(
+                `promotion ${which}: comparison.new_reds is ${cmp.new_reds}, so the record has to say how many of them name a lane ` +
+                    '(comparison.attributed_reds) and which name none (comparison.unattributed_reds)',
+            )
+        } else if (unanswered.length > 0 || attributed < count(cmp.new_reds)) {
+            const named = unanswered.length > 0 ? `: ${unanswered.join(', ')}` : ''
+            problems.push(
+                `promotion ${which}: comparison.new_reds is ${cmp.new_reds}, and ${unanswered.length > 0 ? unanswered.length : count(cmp.new_reds) - attributed} of them name no lane that owns them${named}`,
+            )
+        }
     }
     // A timeout is not a red until it was run alone and failed again: that is the one thing this
     // field has to show, and the two lists are what makes "every timeout accounted for" checkable
@@ -195,6 +224,14 @@ function doVerifyPromotion() {
         say('  A develop push is checked against a promotion record, so a record that cannot say which tip,')
         say('  which layer, what it was compared with, or what its timeouts did is not one.')
         process.exit(1)
+    }
+    if (record.doc.unread === true) {
+        say(
+            `promotion-record: the tip ${localSha.slice(0, 9)} has a promotion record (${record.file}): ` +
+                `promotion ${record.doc.promotion ?? '?'}, the reading was not read -- ${String(record.doc.unread_note)}, ` +
+                `and would have been compared with ${String(record.doc.comparison.against)}`,
+        )
+        process.exit(0)
     }
     const read = record.doc.readings
     say(

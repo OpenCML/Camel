@@ -71,6 +71,12 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
   输出里的 `TILES_RESIDENCY` 是**图的答案**——每个值住在哪个块——`--devices 0`、`--devices cpu` 和
   不写 `--devices` 三种情况下它逐字相同：这份报告说的是这个作用域被切给了设备，不是哪块设备跑了它。
 
+  这个例子先打印设备函数的求和结果 12，再打印主机对照的 12。排查其他程序时，可从以下几处入手。
+
+  - 运行 `camel --gpu-info` 查看当前安装的 Tiles、驱动、NVRTC 和设备数量。状态异常时，`reason` 会点出加载失败的组件。
+  - 如果出现 `TagHasNoReader`，在流水线中加入 `tiles::compile`。训练程序用到 `with_grad` 时，先用 `std::macro` 展开反向图，再运行 `tiles::compile std::fvm`。
+  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#cpu` 块，把张量计算留在 `#gpu` 函数里。用 `std::macro tiles::census std::nop` 查看展开后的 `tensor` 和 `nn` 算子覆盖。即使 `gap=0`，标量数学、数组下标或某次调用的形状仍可能阻止整个区域上卡。用 `std::macro tiles::compile std::gir std::nop` 查看具体区域的编译结果与拒绝原因。
+
 - `--profile-mode <normal|full>`：`--profile` 启动的剖析器模式；`full` 在写出报告时同时打开 Perfetto 界面（需要 `--profile`）  
 - `-n`, `--no-cache`：不使用缓存模块  
 - `-I`, `--include <dir>`：添加模块搜索根（可多次使用）。模块的 `import` 按这样的顺序查找：导入它的模块自己的目录，然后是按给出顺序排列的每个 `-I` 目录，然后是 `CAMEL_PACKAGES` 列出的目录，最后是标准库（设计原则 10.2）。入口程序与库模块同一条规则：它自己的目录就是入口文件所在目录，而这个目录不是任何别的模块的搜索根，所以一个库无论被谁导入，它的 import 都解析到同一处。`CAMEL_PACKAGES` 添加的是与 `-I` 同类的根：排在各个 `-I` 之后、标准库之前。相对路径按入口文件所在目录解析。不存在的 `-I` 根不会被静默跳过：无法解析的 import 是 `ModuleNotFound` 诊断，它按这个顺序列出试过的每个目录，并说明其中哪些不存在（缺的那个根就在其中）。只有 `.cml` 和 `.cmo` 是模块文件：程序旁边同名的 Markdown 文档、文本文件不是模块 `foo`；同一目录里名字 `xx` 指的是 `xx.cmo`，它旁边的 `xx.cml` 是它的声明模块  
@@ -175,7 +181,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 ### 遍的参数
 
-遍是标准库里的函数（设计原则 9.3）：它的名字、说明和参数是模块 `.cml` 文件里的一条声明——核心的遍在 `src/stdlib/std.cml`，模块的遍在 `src/stdlib/<module>.cml`——流水线从那里读取。参数写作遍名之后的 `key=value` **词，不带括号**：`camel m.cml std::opt safe_fp=true growth_budget=8192 std::fvm`。值是一个词，按声明给这个参数的类型读（设计原则 9.3）：`bool`、`int`、`float` 参数取该类型的 Camel 常量表达式——布尔、整数、浮点字面量，以及作用在它们上的运算符（`n=2*8`、`growth_budget=2*8+1`）——值必须是一个词，带空格的表达式省掉空格写；`int[]` 参数取数组常量，元素全是整数（`axes=[0,1]`，空数组写 `[]`）；`string` 参数取那个词的原文，不需要引号（`onnx::export_model out=model.onnx` 写出的文件就叫 `model.onnx`），值里有空格时用 shell 的引号，与任何命令行工具一样；引号必须作为那个词的一部分到达命令行，所以整条遍写法要一起引起来（`'onnx::export_model out="a b.onnx"'`）；声明写成 `T?` 的参数另外接受 `null`，默认值是 `null` 时可以整个省略，省略即 `null`（不是"没有值"）。声明就是函数自己的 `with` 列表，所以遵守函数的规则（设计原则 4.4）：名字、`:`、类型（`bool`、`int`、`float`、`string`、`int[]`，以及可空的 `T?`）、默认值写 `= 值`；没有默认值的参数是必需参数，必需参数不能跟在有默认值的参数后面。用 Camel 写的遍，其声明就是函数自己的 `with` 列表、写不出默认值，因此只取 `bool`、`int`、`float`、`string` 四种标量；`int[]` 与 `T?` 需要一条带默认值的声明。**默认值是在声明处求值一次的常量表达式**，不在每次调用时重算：帮助列表显示值本身（`top: int = 24`，不是 `top=8*3`）。`when` 子句是遍的适用条件：流水线认的是 `is_function::<F>()`，别的条件会被拒绝而不是假定成立。遍只收它所作用的那个函数，一个普通形参；带同样条件、普通形参更多的无函数体声明是要一个函数的算子（`onnx::export_model(f, example)`），不是遍。括号形式（`std::opt(safe_fp=true)`）、命令行上的冒号写法（`safe_fp: true`）和位置参数都已删除，均报告 `RuntimeDiag::InvalidPassParameter`（`0x04000060`），消息说明应该怎么写。声明在流水线解析时按模块搜索路径读取；找不到模块的 `.cml` 文件，或文件里没有声明这个遍，流水线拒绝这个遍，而不是拿声明从未给过的默认值去跑内核：消息写明模块和读到的文件（或找过的那些路径），所以缺少标准库的安装会直接说出来，而不是把遍报成不存在。
+遍是标准库里的函数（设计原则 9.3）：它的名字、说明和参数是模块 `.cml` 文件里的一条声明——核心的遍在 `src/stdlib/std.cml`，模块的遍在 `src/stdlib/<module>.cml`——流水线从那里读取。参数写作遍名之后的 `key=value` **词，不带括号**：`camel m.cml std::opt safe_fp=true growth_budget=8192 std::fvm`。值是一个词，按声明给这个参数的类型读（设计原则 9.3）：`bool`、`int`、`float` 参数取该类型的 Camel 常量表达式——布尔、整数、浮点字面量，以及作用在它们上的运算符（`n=2*8`、`growth_budget=2*8+1`）——值必须是一个词，带空格的表达式省掉空格写；`int[]` 参数取数组常量，元素全是整数（`axes=[0,1]`，空数组写 `[]`）；`string` 参数取那个词的原文，不需要引号（`onnx::export_model out=model.onnx` 写出的文件就叫 `model.onnx`），值里有空格时用 shell 的引号，与任何命令行工具一样；引号必须作为那个词的一部分到达命令行，所以整条遍写法要一起引起来（`'onnx::export_model out="a b.onnx"'`）；声明写成 `T?` 的参数另外接受 `null`，默认值是 `null` 时可以整个省略，省略即 `null`（不是"没有值"）。声明就是函数自己的 `with` 列表，所以遵守函数的规则（设计原则 4.4）：名字、`:`、类型（`bool`、`int`、`float`、`string`、`int[]`，以及可空的 `T?`）、默认值写 `= 值`；没有默认值的参数是必需参数，必需参数不能跟在有默认值的参数后面。**默认值是在声明处求值一次的常量表达式**，不在每次调用时重算：帮助列表显示值本身（`top: int = 24`，不是 `top=8*3`）。`when` 子句是遍的适用条件：流水线认的是 `is_function::<F>()`，别的条件会被拒绝而不是假定成立。遍只收它所作用的那个函数，一个普通形参；带同样条件、普通形参更多的无函数体声明是要一个函数的算子（`onnx::export_model(f, example)`），不是遍。括号形式（`std::opt(safe_fp=true)`）、命令行上的冒号写法（`safe_fp: true`）和位置参数都已删除，均报告 `RuntimeDiag::InvalidPassParameter`（`0x04000060`），消息说明应该怎么写。声明在流水线解析时按模块搜索路径读取；找不到模块的 `.cml` 文件，或文件里没有声明这个遍，流水线拒绝这个遍，而不是拿声明从未给过的默认值去跑内核：消息写明模块和读到的文件（或找过的那些路径），所以缺少标准库的安装会直接说出来，而不是把遍报成不存在。
 
 遍的设置是参数：
 

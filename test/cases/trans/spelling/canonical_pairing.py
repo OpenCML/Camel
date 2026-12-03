@@ -78,28 +78,28 @@ func main() => int {
 # Reads the spelling of the program -- the name of a graph -- and declares the capability, which is
 # the other half of the rule: what one declaration may do, another may not.
 DECLARED = """\
-import { Graph, graph_of, name } from graph
+import { Graph, name } from graph
 
 func isTarget(g: Graph) => bool spelling {
     return name(g) == 'main'
 }
 
 func main() => int spelling {
-    return if isTarget(graph_of(main)) then 0 else 1
+    return view d = main { if isTarget(d) then 0 else 1 }
 }
 """
 
 # Reads the spelling and declares nothing. `main` calls it so that the body is built, and the
 # propagation makes the refusal reach `main` too.
 UNDECLARED = """\
-import { Graph, graph_of, name } from graph
+import { Graph, name } from graph
 
 func entry_name(g: Graph) => string {
     return name(g)
 }
 
 func main() => int {
-    let text = entry_name(graph_of(main))
+    let text = view d = main { entry_name(d) }
     return len(text)
 }
 """

@@ -21,6 +21,7 @@ namespace camel::tensor::ops {
 // ---------------------------------------------------------------- runtime args
 
 /// Tensor argument; numeric arrays are converted when `allowArray` is set.
+Array *tensorMetadataArg(ArgsView &args, size_t index, bool allowArray = false);
 Array *tensorArg(ArgsView &args, size_t index, bool allowArray = false);
 
 /// Tensor, numeric array, or scalar operand. `storage` keeps a scalar alive for the operand's

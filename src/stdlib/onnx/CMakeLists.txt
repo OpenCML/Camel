@@ -27,6 +27,10 @@ add_camel_module(
   LINK_MODULES
     tensor
     nn
+    # `reduceLoopOf` (`transforms/reduce_loop.h`): the one place a fold is read as the loop it is,
+    # which the export needs because ONNX has a `Loop` and no fold. The alternative -- a second
+    # reading of a fold here -- would be a table that drifts from the rewrite that already states it.
+    transforms
   EXTRA_LIBS
     nlohmann_json::nlohmann_json
 )

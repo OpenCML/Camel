@@ -1,0 +1,32 @@
+/**
+ * A loop of a graph that runs as framed code calls a small graph that has frameless machine code:
+ * the call is made on the spot, with no exit to the driver. The answers are the interpreter's, and
+ * a fault inside the callee (a division by zero) is reported as the interpreter reports it.
+ */
+
+func weight(i: int, j: int) => float {
+    let ij = i + j
+    return 1.0 / float((ij * (ij + 1)) / 2 + i + 1)
+}
+
+func quotient(a: int, b: int) => int {
+    return a / b
+}
+
+func total(n: int) => float {
+    let r = loop i = 0, acc = 0.0 while i < n do {
+        let inner = loop j = 0, s = 0.0 while j < n do (j + 1, s + weight(i, j))
+        (i + 1, acc + inner.1)
+    }
+    return r.1
+}
+
+func quotients(n: int, stop: int) => int {
+    let r = loop i = 1, acc = 0 while i < n do (i + 1, acc + quotient(100, stop - i))
+    return r.1
+}
+
+func main(stop: int) sync {
+    println(total(60))
+    println(quotients(5, stop))
+}

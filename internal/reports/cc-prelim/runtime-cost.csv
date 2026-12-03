@@ -1,17 +1,18 @@
-item,program,backend,metric,value,unit,reps,take,meta
-1 selective-commit 10^2 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),302150,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-2 all-check commit 10^2 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),298950,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-1 selective-commit 10^3 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),313000,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-2 all-check commit 10^3 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),304350,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-1 selective-commit 10^4 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),304800,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-2 all-check commit 10^4 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),302650,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-1 selective-commit 10^5 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),311050,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-2 all-check commit 10^5 nodes,e8-commit,std::nvm,commit cost = median(A) - median(B),302600,ns,5,median of 4 after the warm-up,quiet window 06:24:23-06:24:37
-1/2 commit 10^6 nodes,e8-commit,std::nvm,commit cost,absent: 待静窗（17:20 后）,ns,5,absent: 读数未取，取法同 10^2-10^5 行,"not measured: the cost at 10^6 is never timed by ruling (10^6 is a count, not a timing); the counts are in the program-level row below; the reading is `node benchmarks/cc/paper-data/e8-commit-cost.mjs --sizes 1000000 --reps 5 --camel <bin> --out <csv>`; one run per --commit-check tier and A and B per the e8 driver"
-program-level commit counts,e8-program-commit,std::nvm,"graphs / nodes / graphs one commit edits, 10^2 to 10^6",2/3/21/201/2001 ; 203/2005/20041/200401/2004001 ; same as graphs,count,absent: 计数不是统计量，程序打印一次，不重复,the program prints these before its spans,"counts only; these are counts and never a timing (the program-level timings are kept in their own page, never mixed into this table)"
-3 version survival cap,opt::cse + with_grad x 10^4,std::profile,"graph_versions_max, graph_versions_final, graph_versions_live_max, graph_collections",44 / 44 / — / 19,count,1 run,the exit report's spaces line,"benchmarks/cc/probes/v1_version_live.cml; tree 28d89986de; build host (tangshan88, ssh 88zjwei) load(1m) 12.7 at start; counters only, no timing read from this run; graph_sweep_ms=122.161, graph_programs_max=5, graph_programs_final=5; graph_versions_max = versions marked alive (reachable) at collection, the bounded quantity; graph_versions_live_max = versions still in the graph space including garbage not yet collected, and it is — because that counter is not at the pin: it lives on the unmerged branch lane/misc-loop-program-versions @ 7bc91b9cab, whose tree is where it is re-read after the merge"
-4 first run of a new version,same program as 3,std::profile,exec:plan and fvm:bytecode per new version,absent: 待静窗（17:20 后）,ms/version,5,median of 4 after the warm-up,"camel benchmarks/cc/probes/v1_version_live.cml std::profile gc_stats=1, both lines read from one run per repetition; timing inside the program, so the reading needs the quiet window"
-5 stage share of one training step,training program,std::fvm,"timed(loss, opt::cse, with_grad) / timed(one step)",absent: 待静窗（17:20 后）,ratio,5,median of 4 after the warm-up,"camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::fvm; the three spans are printed by the program (time::timed), the ratio is chain_ns / step_ns"
-6 stage share of one whole run,training program,std::fvm,stage time / timed(main body),absent: 待静窗（17:20 后）,ratio,5,median of 4 after the warm-up,camel benchmarks/cc/paper-data/train-timed.cml opt::cse std::fvm; the denominator is the timed main body that same program prints
-7/8 front end share of a whole run,all RQ1 programs,std::profile,"front end time / wall clock, min and max",absent: 缺量具：std::profile 未单列前端阶段，冻结前补一行,ratio,absent: 无读数,absent: 无读数,"not measured: needs a per-front-end line in std::profile before the reading can be taken -- the instrument is missing, not the window"
-total share (answer sentence),training program,std::fvm,"commit + exec:plan + fvm:bytecode + stage, all over the main body",absent: 依赖 items 3-6 的读数，尚无,ratio,absent: 无读数,absent: 无读数,"needs items 3 to 6 first -- it is a sum of rows 12-15, not a separate measurement"
+definition,row,program,size,tier,status,reps,median_ns,a_median_ns,b_median_ns,notes
+R1-a,commit at 10^2,e8_commit.cml (e8-commit-gen.mjs),100,tiered,ok,10,293500,332100,38600,A-B, first repetition dropped
+R1-a,commit at 10^3,e8_commit.cml,1000,tiered,ok,10,304700,342100,37400,A-B, first repetition dropped
+R1-a,commit at 10^4,e8_commit.cml,10000,tiered,ok,10,307700,349100,41400,A-B, first repetition dropped
+R1-a,commit at 10^5,e8_commit.cml,100000,tiered,ok,10,313100,397800,84700,A-B, first repetition dropped
+R1-a,commit at 10^6,e8_commit.cml,1000000,tiered,ok,10,371800,944900,573100,A-B, first repetition dropped; the 10^6 generation is outside both spans
+R1-b,commit at 10^2,e8_commit.cml,100,all,ok,10,294400,333300,38900,A-B, first repetition dropped
+R1-b,commit at 10^3,e8_commit.cml,1000,all,ok,10,313100,351900,38800,A-B, first repetition dropped
+R1-b,commit at 10^4,e8_commit.cml,10000,all,ok,10,289400,329600,40200,A-B, first repetition dropped
+R1-b,commit at 10^5,e8_commit.cml,100000,all,ok,10,322700,401400,78700,A-B, first repetition dropped
+R1-b,commit at 10^6,e8_commit.cml,1000000,all,ok,10,576500,2096900,1520400,A-B, first repetition dropped; the 10^6 generation is outside both spans
+R2-a,selective commit,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R2-b,full commit,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R3,first execution of a new version,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R6,compiler share,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R5-a,chain/step,,,,,,pending,,,,measured on the training program after the restart
+R5-b,chain/main,,,,,,pending,,,,measured on the training program after the restart
+R0,share of the run,,,,,,pending,,,,the training program with the timed body as the denominator (D-1202-706 open item 1)

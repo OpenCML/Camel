@@ -1,13 +1,17 @@
 id	name	file	check_args	bench_args
-a1	fib	a1_fib.cml	n=20	n=42
-a2	binary-trees	../binary-trees/model.cml	max_depth=10	max_depth=16
-a3	queens	a3_queens.cml	n=8	n=13
-a4	permute	a4_permute.cml	n=6	n=9
-b1	mandelbrot	b1_mandelbrot.cml	size=500	size=1000
-b2	nbody	../nbody/model.cml	steps=1000	steps=300000
-b3	spectral-norm	../spectral-norm/model.cml	n=100	n=2000
-b4	sieve	b4_sieve.cml	size=5000 rounds=10	size=5000 rounds=60
-c0	markov-chain	../../parallel/cases/markov_chain.cml	states=16 steps=50	states=256 steps=2000
-c1	monte-carlo	c1_monte_carlo.cml	streams=4 m=1000	streams=8 m=800000
-c2	mandelbrot-rows	c2_mandelbrot_rows.cml	size=500	size=1000
-c4	pfib	c4_pfib.cml	n=20 cutoff=10	n=43 cutoff=25
+a1	fib	a1_fib.cml	n=20	n=33
+a2	binary-trees	../binary-trees/model.cml	max_depth=10	max_depth=11
+a3	queens	a3_queens.cml	n=8	n=10
+a4	permute	a4_permute.cml	n=6	n=7
+b1	mandelbrot	b1_mandelbrot.cml	size=500	size=400
+b2	nbody	../nbody/model.cml	steps=1000	steps=1800
+b3	spectral-norm	../spectral-norm/model.cml	n=100	n=160
+b4	sieve	b4_sieve.cml	size=5000 rounds=10	size=2500 rounds=5
+c0	markov-chain	../../parallel/cases/markov_chain.cml	states=16 steps=50	states=64 steps=50
+c1	monte-carlo	c1_monte_carlo.cml	streams=4 m=1000	streams=8 m=4000
+c2	mandelbrot-rows	c2_mandelbrot_rows.cml	size=500	size=340
+c4	pfib	c4_pfib.cml	n=20 cutoff=10	n=33 cutoff=25
+c3	kfold	../../parallel/cases/kfold.cml	n=2000 epochs=100	n=2000 epochs=100
+d1	mlp-2048	../../cc/paper-data/mlp-e-size.cml	n=64	n=2048
+d2	image-pipeline	../../cc/paper-data/image-pipeline.cml	-	steps=64
+d3	mlp-64	../../cc/paper-data/mlp-e-size.cml	n=64	n=64

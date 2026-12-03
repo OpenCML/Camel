@@ -15,9 +15,10 @@
  * `std::jgir canonical=true` reads both graphs, and the two documents have to be equal byte for
  * byte (test/plans/feat/opt/cxx_isolation.plan.toml).
  *
- * A pass is a transaction over the function the `graph` module hands out: read a node, `replace`
- * it by another, `erase` one nobody reads, evaluate an operator over constants with `eval`,
- * `commit`, and read the next round from the function that comes back.
+ * A pass is an `edit` block over a function: read a node, `replace` it by another, `erase` one
+ * nobody reads, evaluate an operator over constants with `eval`; the block's value is the changed
+ * function, and the next round is read from it. Whether a round has anything to change is asked in
+ * a `view` block first, which hands on a plain value.
  *
  *     func shrink::<F>(f: F): F! {
  *         return f->fold -> cse
@@ -29,9 +30,10 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, Draft, NodeKind, graphs_of, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, writes_captures, constant, id, open, replace, erase, eval, commit, abort, inline_call } from graph
+import { Node, Graph, NodeKind, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, writes_captures, constant, id, replace, erase, eval, inline_call } from graph
 import { saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, simplify } from rules
+import { ref, get as read_cell, set as write_cell } from state
 import { is_function } from types
 
 // ---- reading a node as the key of a comparison ----
@@ -209,7 +211,7 @@ func merge_plan(g: Graph) => (Map<int, int>, int) {
                 let seen = first->get<key>
                 if seen == null then { first = first->put<key, i> }
                 if seen != null then {
-                    let kept = seen ?? i
+                    let kept = seen
                     if !reaches_node(ns[i], ns[kept]) && attributes_merge(ns[kept], ns[i]) then {
                         keep = keep->put<i, kept>
                         merges = merges + 1
@@ -222,7 +224,7 @@ func merge_plan(g: Graph) => (Map<int, int>, int) {
     return (keep, merges)
 }
 
-// The plans of a function's graphs, in the order `graphs_of` gives them.
+// The plans of a function's graphs, in the order `graphs` gives them.
 func plans_of(gs: Graph[]) => (Map<int, int>, int)[] {
     var plans: (Map<int, int>, int)[] = []
     loop i = 0 while i < len(gs) do {
@@ -242,65 +244,58 @@ func any_plan_has_hit(plans: (Map<int, int>, int)[]) => bool {
     return hit
 }
 
-// Applies one graph's plan to the draft it belongs to: each node the plan names is replaced by the
-// node it becomes, after the two nodes' attributes have been merged into the one that stays.
+// A round that merged something is the next round's start, and one that merged nothing leaves the
+// program the round started from as the answer. A round that edits nothing hands back the function
+// it was given, so whether it merged anything is whether the block's value is that function.
+//
+// The replacements are written in the block, and not asked of a function the block calls: a call whose
+// value the block leaves unused is a call the compiler does not run. The apply was a `=> bool` with no
+// effect clause, so nothing in its type said it changes a draft, and a round written as
+// `edit d = f { apply_plans(graphs(d), plans) }` merged nothing while reporting no change -- the sweep,
+// and with it the fixpoint of `optimize`, stopped after its first round. `dce` has always written its
+// `erase` where the block is (see `erased`); this does the same with `replace`.
 //
 // The plan's numbers are places in the order the program had before the draft opened, and the draft's
 // own `nodes` is the order its nodes were **made** in -- a different order whenever an edit made a node
 // (`inline` does), which is why the plan is not read off the draft's `nodes`: the transaction refused
 // the replacement that mis-numbering produced ("the replacement is the node itself or is computed from
 // it"). `nodes_before_edits` answers the order the plan was built in, with the draft's own nodes, so a
-// number names one node on both sides. It refuses once an edit removed a node of that order, so it is
-// read before the graph's first `replace`.
-//
-// Every node a plan names becomes one the graph holds (the first writing of its value), so the
-// replacements of one graph can be read in the order the numbers give.
-func apply_plan(g: Graph, plan: (Map<int, int>, int)) => bool {
-    let ns = nodes_before_edits(g)
-    let keep = plan.0
-    var changed = false
-    loop i = 0 while i < len(ns) do {
-        let to = keep->get<i>
-        if to != null then {
-            let kept = ns[to ?? i]
-            if merge_attributes(kept, ns[i]) then {
-                replace(ns[i], kept)
-                changed = true
-            }
-        }
-        i + 1
-    }
-    return changed
-}
-
-/// Whether any graph's plan merged something.
-func apply_plans(gs: Graph[], plans: (Map<int, int>, int)[]) => bool {
-    var changed = false
-    loop i = 0 while i < len(gs) && i < len(plans) do {
-        if apply_plan(gs[i], plans[i]) then { changed = true }
-        i + 1
-    }
-    return changed
-}
-
-// Commits a round that merged something, and abandons one that merged nothing: the program the
-// round started from is then the answer.
+// number names one node on both sides. It refuses once an edit removed a node of that order, so each
+// graph reads its order first, before its own first `replace`. Every node a plan names becomes the one
+// the graph already holds (the first writing of its value), so the replacements of one graph are read
+// in the order the numbers give.
 func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
-    let d = open(f)
-    let changed = apply_plans(graphs(d), plans)
-    return if changed then committed(d)->merge_rounds else abandoned(d, f)
+    let made = edit d = f {
+        let gs = graphs(d)
+        loop gi = 0 while gi < len(gs) && gi < len(plans) do {
+            let plan = plans[gi]
+            let keep = plan.0
+            let ns = nodes_before_edits(gs[gi])
+            loop i = 0 while i < len(ns) do {
+                let to = keep->get<i>
+                if to != null then {
+                    let kept = ns[to]
+                    if merge_attributes(kept, ns[i]) then { replace(ns[i], kept) }
+                }
+                i + 1
+            }
+            gi + 1
+        }
+    }
+    return if same_function(made !! f, f) then f else made->merge_rounds
 }
 
 // The rounds of one sweep: a round reads the merges the whole program needs off the program itself,
 // and commits them in one transaction, so a chain of duplicates is done in a round per dependency
 // depth rather than a transaction per node.
 func merge_rounds::<F>(f: F) => F! when is_function::<F>() sync {
-    let plans = plans_of(graphs_of(f))
+    let plans = view d = f { plans_of(graphs(d)) }
     return if !any_plan_has_hit(plans) then f else merge_round(f, plans)
 }
 
 /// Equal values written twice are one node, until none is left.
 /// @example (func (x: int) { x * 2 + x * 2 })->cse
+#macro
 export func cse::<F>(f: F) => F! when is_function::<F>() {
     return merge_rounds(f)
 }
@@ -356,23 +351,28 @@ func dead_value(n: Node) => bool {
     return value_only(n) && len(users(n)) == 0 && !is_anchor(n) && !last_read_of_a_fault(n)
 }
 
-// An edit acts on the draft its node belongs to, so the hits are erased in the draft they were
-// found in, and that draft is the one committed.
-func erased::<F>(d: Draft<F>, hits: Node[]) => F! sync {
-    hits->foreach<func (n: Node) => void {
-        erase(n)
-    }>
-    return commit::<F, F>(d)
+// A round erases the hits it finds in the draft of its own block; a function with none is left alone.
+func has_dead::<F>(f: F) => bool {
+    return view d = f {
+        len(all_nodes(graphs(d))->filter<dead_value>) > 0
+    }
 }
 
-func dead_values::<F>(f: F) => F! when is_function::<F>() sync {
-    let d = open(f)
-    let hits = all_nodes(graphs(d))->filter<dead_value>
-    return if len(hits) == 0 then abandoned(d, f) else erased::<F>(d, hits)->dead_values
+func erased::<F>(f: F) => F! {
+    return edit d = f {
+        all_nodes(graphs(d))->filter<dead_value>->foreach<func (n: Node) => void {
+            erase(n)
+        }>
+    }
+}
+
+func dead_values::<F>(f: F) => F! when is_function::<F>() {
+    return if has_dead(f) then erased(f)->dead_values else f
 }
 
 /// Values nobody reads are erased, until none is left: the value half of `std::cxx::dce`.
 /// @example (func (x: int) { x + 1 })->dce
+#macro
 export func dce::<F>(f: F) => F! when is_function::<F>() {
     return dead_values(f)
 }
@@ -462,39 +462,37 @@ func fold_round(visited: Node[], budget: int) => bool {
     }>
 }
 
-// Commits a round that replaced something, and abandons one that replaced nothing: the program the
-// round started from is then the answer. Each is a function of its own because an effect written
-// inside an arm of a `match` or an `if` does not run, so one branch cannot commit inline while the
-// other abandons.
-func committed::<F>(d: Draft<F>) => F! sync {
-    return commit::<F, F>(d)
-}
-
-func abandoned::<F>(d: Graph, f: F) => F! sync {
-    abort(d)
-    return f
-}
-
 // Folds in one sweep of the node order until a sweep replaces nothing, which is the end (see
 // `fold_round` for why one sweep is the fixpoint of a topological order and the round recurses for
 // any other). A round whose nodes `eval` all refused (a constant expression that can only fault is
 // left as written and warned about) is such a round, and recursing on the function it started from
-// would not stop, so it is abandoned.
+// would not stop, so the function the round started from is the answer then. Whether the round
+// replaced anything is a plain value the block cannot hand on, so it is written to a cell of the
+// function and read after the block.
 func fold_rounds::<F>(f: F, budget: int) => F! when is_function::<F>() sync {
-    let d = open(f)
-    let changed = fold_round(all_nodes(graphs(d)), budget)
-    return if changed then committed(d)->fold_rounds(budget) else abandoned(d, f)
+    let changed = ref(false)
+    let g = edit d = f {
+        write_cell(changed, fold_round(all_nodes(graphs(d)), budget))
+    }
+    return if read_cell(changed) then g->fold_rounds(budget) else f
+}
+
+func has_evaluated::<F>(f: F) => bool {
+    return view d = f {
+        all_nodes(graphs(d))->any<evaluated>
+    }
 }
 
 /// A pure operation whose operands are all constants is the value they compute, until none is
 /// left. A function that holds no node to evaluate at all is answered without opening a draft.
 /// @example (func (x: int) { 1 + 2 + x })->fold
+#macro
 with </// Bytes of constants this pass may materialize in a graph: the same measure and the same
 /// default as `std::cxx::fold` (`constantBytesOf`), read through `constant_bytes`; a value
 /// above it is left as the computation that builds it, and 0 materializes none.
 constant_budget: int = 8388608>
 export func fold::<F>(f: F) => F! when is_function::<F>() {
-    return if all_nodes(graphs_of(f))->any<evaluated> then fold_rounds(f, constant_budget) else f
+    return if has_evaluated(f) then fold_rounds(f, constant_budget) else f
 }
 
 // ---- algebraic simplification ----
@@ -505,6 +503,7 @@ export func fold::<F>(f: F) => F! when is_function::<F>() {
 /// that need no numeric permission are used, as `safe_fp=true` does for `std::cxx::algebra`.
 /// @fails error value `RuleInvalid` when a rule does not compile
 /// @example (func (x: int) { x * 3 + x * 4 })->algebra
+#macro
 with <strict: bool = false>
 export func algebra::<F>(f: F) => F! when is_function::<F>() {
     return f->simplify<strict: strict>
@@ -517,6 +516,7 @@ export func algebra::<F>(f: F) => F! when is_function::<F>() {
 /// saturation found (`f->extract<nodes>` of `rules` chooses among them). With `strict` only the
 /// laws that need no permission are used, as `safe_fp=true` does for `std::opt`.
 /// @example (func (x: int) { x * 3 + x * 4 })->saturate
+#macro
 with <rounds: int = 6, strict: bool = false>
 export func saturate::<F>(f: F) => F! when is_function::<F>() {
     return f->saturate_rules<concat(algebra_laws, distribution), rounds: rounds, strict: strict>
@@ -685,12 +685,15 @@ func expand_graphs(gs: Graph[], remaining: int) => int sync {
     return if len(gs) == 0 then remaining else expand_graph(gs[0], drop<1>(gs), remaining)
 }
 
-// Commits a round that expanded something, and abandons one that expanded nothing: the program the
-// round started from is then the answer.
+// A round that expanded something is the next round's start; one that expanded nothing leaves the
+// program the round started from as the answer. What is left of the pool is written to a cell of the
+// function, as the fold's answer is.
 func inline_rounds::<F>(f: F, remaining: int) => F! when is_function::<F>() sync {
-    let d = open(f)
-    let left = expand_graphs(graphs(d), remaining)
-    return if left < remaining then committed(d)->inline_rounds(left) else abandoned(d, f)
+    let left = ref(remaining)
+    let g = edit d = f {
+        write_cell(left, expand_graphs(graphs(d), remaining))
+    }
+    return if read_cell(left) < remaining then g->inline_rounds(read_cell(left)) else f
 }
 
 /// Calls are expanded at their call sites (`inline_call`), round after round, until a round expands
@@ -699,6 +702,7 @@ func inline_rounds::<F>(f: F, remaining: int) => F! when is_function::<F>() sync
 /// as this module can read them (see the four unaligned items above).
 /// @fails fault `InvalidArgument` when a selected call is one `inline_call` refuses
 /// @example (func (x: int) { x + 1 })->inline
+#macro
 with </// Nodes a run may copy: one pool for the whole run, each expansion paying for the nodes its copy
 /// carries (`copy_cost`) -- the way `std::cxx::inline` spends one `growthSpent` (its default 4096);
 /// 0 expands nothing at all.
@@ -707,23 +711,45 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
     return inline_rounds(f, growth_budget)
 }
 
-/// The standard optimization pipeline, as a function a program names (`f->opt::optimize`) and the
-/// pipeline runs (`camel prog.cml opt::optimize`): every stage this module writes, once each, in the
-/// order the C++ pass runs the same stages inside one of its rounds -- inline, fold, cse, algebra,
-/// dce (`std/cxx/opt/generic/generic.cpp`, the round at `simplifyGraph`). The C++ engine runs those
-/// rounds up to its own bound with one growth budget spent across them and a settle run between
-/// them; a function body has no reach into that loop, so this is one pass over the stages, and a
-/// program that wants another round names the passes it wants, `f->opt::cse->opt::dce`.
-///
-/// The stages take their own defaults here, which are the C++ pass's: the inliner may copy as many
-/// nodes as `std::opt`'s `growth_budget` (4096), folding may materialize as many constant bytes as
-/// its `constant_budget` (8388608), and the algebraic stage is not restricted to strictly
-/// equivalent floating-point rewrites, which is `safe_fp=false` there. Handing these three values
-/// to the stages from a caller is the `->pass<parameter: value>` form design principles 9.3 writes,
-/// which a program cannot spell yet.
-/// @example (func (x: int) { x * 3 + x * 4 })->optimize    // the same graph, after one pass
-export func optimize::<F>(f: F) => F! when is_function::<F>() {
-    return f->inline -> fold -> cse -> algebra -> dce
+/// Whether the two function values are one function: the graph of the one is the graph of the other.
+/// A stage that has nothing to change hands back the function it was given, so a round that leaves
+/// the function as it was is a round whose result is the same graph.
+func same_function::<F>(a: F, b: F) => bool {
+    return view da = a {
+        view db = b {
+            da == db
+        }
+    }
 }
 
+/// One round of the pipeline's stages in the order the C++ pass runs them: inline, fold, cse,
+/// algebra, dce (`std/cxx/opt/generic/generic.cpp`, the round at `simplifyGraph`).
+func optimize_round::<F>(f: F, growth_budget: int, constant_budget: int, safe_fp: bool) => F! when is_function::<F>() {
+    return f->inline<growth_budget: growth_budget> -> fold<constant_budget: constant_budget> -> cse -> algebra<strict: safe_fp> -> dce
+}
 
+func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: int, safe_fp: bool, max_rounds: int) => F! when is_function::<F>() {
+    let next = optimize_round(f, growth_budget, constant_budget, safe_fp)
+    return match next {
+        case error e => next
+        case g => if round + 1 >= max_rounds || same_function(g, f) then g else optimize_from(g, round + 1, growth_budget, constant_budget, safe_fp, max_rounds)
+    }
+}
+
+/// The standard optimization pipeline, as a function a program names (`f->opt::optimize`) and the
+/// pipeline runs (`camel prog.cml opt::optimize`): the stages of this module -- inline, fold, cse,
+/// algebra, dce -- in the order the C++ pass runs them inside one of its rounds, repeated until a
+/// round leaves the function as it was or `max_rounds` rounds have run. A stage with nothing to
+/// change hands back the function it was given, so "as it was" is the same function and not a
+/// comparison of text. The parameters are the C++ pass's, with its defaults: `growth_budget` is the
+/// nodes the inliner may copy in one stage (`std::opt`'s 4096), `constant_budget` the bytes of
+/// constants folding may materialize (8388608), `safe_fp` restricts the algebraic stage to the laws
+/// that need no numeric permission, as `safe_fp=true` does for `std::opt`, and `max_rounds` is the
+/// C++ pass's own bound of 16. Each stage takes its parameter from here, which is the
+/// `->pass<parameter: value>` form.
+/// @example (func (x: int) { x * 3 + x * 4 })->optimize
+#macro
+with <growth_budget: int = 4096, constant_budget: int = 8388608, safe_fp: bool = false, max_rounds: int = 16>
+export func optimize::<F>(f: F) => F! when is_function::<F>() {
+    return optimize_from(f, 0, growth_budget, constant_budget, safe_fp, max_rounds)
+}

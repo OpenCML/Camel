@@ -8,7 +8,7 @@
  * printed 0 for everything would not pass.
  */
 
-import { Graph, graphs_of, effects } from graph
+import { Graph, graphs, effects } from graph
 import { sum } from tensor
 
 func add_int(a: int, b: int) => int {
@@ -138,35 +138,40 @@ func may_fault_bit(g: Graph) => int {
     return if effects(g).may_fault then 1 else 0
 }
 
+/// The same for the graph of the function value `f`, read in a block.
+func fault_bit::<F>(f: F) => int {
+    return view d = f { may_fault_bit(graphs(d)[0]) }
+}
+
 func main() sync {
-    println(may_fault_bit(graphs_of(add_int)[0]))
-    println(may_fault_bit(graphs_of(sub_int)[0]))
-    println(may_fault_bit(graphs_of(mul_int)[0]))
-    println(may_fault_bit(graphs_of(neg_int)[0]))
-    println(may_fault_bit(graphs_of(mul_f32)[0]))
-    println(may_fault_bit(graphs_of(neg_f32)[0]))
-    println(may_fault_bit(graphs_of(eq_int)[0]))
-    println(may_fault_bit(graphs_of(eq_text)[0]))
-    println(may_fault_bit(graphs_of(ne_text)[0]))
-    println(may_fault_bit(graphs_of(lt_int)[0]))
-    println(may_fault_bit(graphs_of(lt_text)[0]))
-    println(may_fault_bit(graphs_of(add_bf)[0]))
-    println(may_fault_bit(graphs_of(mul_f6)[0]))
-    println(may_fault_bit(graphs_of(pow_bf)[0]))
-    println(may_fault_bit(graphs_of(div_int)[0]))
-    println(may_fault_bit(graphs_of(pow_int)[0]))
-    println(may_fault_bit(graphs_of(pow_f32)[0]))
-    println(may_fault_bit(graphs_of(len_array)[0]))
-    println(may_fault_bit(graphs_of(len_text)[0]))
-    println(may_fault_bit(graphs_of(tensor_sum)[0]))
-    println(may_fault_bit(graphs_of(map_has)[0]))
-    println(may_fault_bit(graphs_of(set_contains)[0]))
-    println(may_fault_bit(graphs_of(map_eq)[0]))
-    println(may_fault_bit(graphs_of(map_ne)[0]))
-    println(may_fault_bit(graphs_of(set_subset)[0]))
-    println(may_fault_bit(graphs_of(arr_contains)[0]))
-    println(may_fault_bit(graphs_of(str_contains)[0]))
-    println(may_fault_bit(graphs_of(bytes_len)[0]))
-    println(may_fault_bit(graphs_of(bytes_eq)[0]))
-    println(may_fault_bit(graphs_of(bytes_ne)[0]))
+    println(fault_bit(add_int))
+    println(fault_bit(sub_int))
+    println(fault_bit(mul_int))
+    println(fault_bit(neg_int))
+    println(fault_bit(mul_f32))
+    println(fault_bit(neg_f32))
+    println(fault_bit(eq_int))
+    println(fault_bit(eq_text))
+    println(fault_bit(ne_text))
+    println(fault_bit(lt_int))
+    println(fault_bit(lt_text))
+    println(fault_bit(add_bf))
+    println(fault_bit(mul_f6))
+    println(fault_bit(pow_bf))
+    println(fault_bit(div_int))
+    println(fault_bit(pow_int))
+    println(fault_bit(pow_f32))
+    println(fault_bit(len_array))
+    println(fault_bit(len_text))
+    println(fault_bit(tensor_sum))
+    println(fault_bit(map_has))
+    println(fault_bit(set_contains))
+    println(fault_bit(map_eq))
+    println(fault_bit(map_ne))
+    println(fault_bit(set_subset))
+    println(fault_bit(arr_contains))
+    println(fault_bit(str_contains))
+    println(fault_bit(bytes_len))
+    println(fault_bit(bytes_eq))
+    println(fault_bit(bytes_ne))
 }

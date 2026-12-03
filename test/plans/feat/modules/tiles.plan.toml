@@ -59,6 +59,15 @@ expect_stdout_exact = "TILES_OUTLINED 2\n23296.0\n"
 timeout_ms = 180000
 
 [[tests]]
+name = "returned_closure_captures"
+kind = "behavior"
+case = "../../../cases/modules/tiles/returned_closure_captures.cml"
+args = ["--devices", "cpu", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\n[15.0, 38.0, 71.0]\n"
+timeout_ms = 30000
+
+[[tests]]
 name = "with_after_norm_plans_like_the_written_call"
 desc = "reshape<shape> and sum<axis> reach the device compiler in the kernel's argument order: the derivative written with angle brackets has the plan of the one written with the shape and the axis in parentheses, and the same value."
 kind = "behavior"
@@ -162,12 +171,245 @@ expect_stdout_contains = ["tiles core views: quasi-affine maps, strided simplifi
 timeout_ms = 10000
 
 [[tests]]
+name = "dynamic_gpu_shapes"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/dynamic_gpu_shapes.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["dynamic GPU shapes passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "projected_closures"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/projected_closures.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["projected closure scopes passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "call_targets_report"
+desc = "The opt-in call report uses the post-compile JGIR IDs, resolves a private nested closure and leaves the multi-target call unresolved."
+kind = "behavior"
+case = "../../../cases/modules/tiles/nested_closure_placement.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const prefix = 'TILES_CALL_TARGETS '
+    const lines = input.stdout.split(/\r?\n/)
+    const reports = lines.filter(line => line.startsWith(prefix))
+    assert(reports.length === 1, 'expected one post-compile call report')
+    const report = JSON.parse(reports[0].slice(prefix.length))
+    const start = lines.indexOf('{')
+    assert(start >= 0 && report.schema === 1, 'expected JGIR and schema 1')
+    const { graphs } = JSON.parse(lines.slice(start).join('\n'))
+    const byGraph = new Map(graphs.map(graph => [graph.id, graph]))
+    const expected = new Map(graphs.flatMap(graph => graph.nodes
+        .filter(node => node.kind === 'FUNC' || node.kind === 'CALL')
+        .map(node => [node.id, { graph: graph.id, node }])))
+    let deviceClosure = false
+    let unresolved = false
+    for (const row of report.calls) {
+        const wanted = expected.get(row.call)
+        assert(wanted && row.caller === wanted.graph && row.kind === wanted.node.kind,
+            'invalid or duplicate call ID ' + row.call)
+        expected.delete(row.call)
+        if (row.status === 'unresolved') {
+            assert(row.kind === 'CALL' && row.callee === null && row.callee_exec_blocks === null,
+                'unresolved call carried inferred placement')
+            unresolved = true
+            continue
+        }
+        const callee = byGraph.get(row.callee)
+        assert(row.status === 'singleton' && callee, 'missing singleton target')
+        if (row.kind === 'FUNC') assert(row.callee === wanted.node.callee, 'direct target differs from JGIR')
+        assert(row.callee_exec_blocks === callee.nodes.filter(node => node.label === 'tiles:exec_block').length,
+            'execution block count differs from JGIR')
+        deviceClosure ||= row.kind === 'CALL' && row.callee_exec_blocks > 0
+    }
+    assert(expected.size === 0 && deviceClosure && unresolved, 'incomplete call evidence')
+}
+"""
+
+[[tests]]
+name = "call_targets_report_disabled"
+kind = "behavior"
+case = "../../../cases/modules/tiles/nested_closure_placement.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nop"]
+expect_exit = 0
+expect_stdout_not_contains = ["TILES_CALL_TARGETS "]
+
+[[tests]]
+name = "resident_opaque_capture"
+desc = "A private callback gets a host capture and host result at its opaque call. A dormant pullback family can keep its tape on the device without broadening the runtime call report."
+kind = "behavior"
+case = "../../../cases/modules/tiles/resident_opaque_capture.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const newline = String.fromCharCode(10)
+    const lines = input.stdout.trim().split(newline).map(line => line.trimEnd())
+    assert(lines.pop() === '10.0', 'the callback must return the gathered value doubled')
+    const prefix = 'TILES_CALL_TARGETS '
+    const reports = lines.filter(line => line.startsWith(prefix))
+    const start = lines.indexOf('{')
+    assert(reports.length === 1 && start >= 0, 'expected a call report and JGIR')
+    const { calls } = JSON.parse(reports[0].slice(prefix.length))
+    const { graphs } = JSON.parse(lines.slice(start).join(newline))
+    const named = name => graphs.find(graph => graph.name === name)
+    const node = (graph, id) => graph.nodes.find(node => node.id === id)
+    const operand = (graph, reader, kind, index) => {
+        const edge = graph.edges.find(edge => edge.target === reader.id &&
+            edge.kind === kind && edge.targetIndex === index)
+        assert(edge, 'missing ' + kind + ' operand at ' + reader.id)
+        return node(graph, edge.source)
+    }
+
+    const main = named('main')
+    const gather = named('gather')
+    const timer = main.nodes.find(node => node.label === 'time:timed')
+    const callback = operand(main, timer, 'normal', 0)
+    const capture = operand(main, callback, 'context', 0)
+    assert(callback.kind === 'BIND' && capture.label === 'tiles:download_block',
+        'the opaque call must receive a closure with a host capture')
+    assert(operand(main, capture, 'normal', 0).callee === gather.id &&
+        node(gather, gather.exit).label === 'tiles:exec_block',
+        'the gather result must stay resident until the opaque call')
+    const callbackGraph = graphs.find(graph => graph.id === callback.callee)
+    assert(node(callbackGraph, callbackGraph.exit).label === 'tiles:download_block',
+        'the opaque caller must receive a host result')
+
+    const tape = named('make_tape')
+    const pair = node(tape, tape.exit)
+    assert(pair.label === ':op/fill', 'the tape must construct the result tuple')
+    const pullback = operand(tape, pair, 'normal', 2)
+    const saved = operand(tape, pullback, 'context', 0)
+    const twice = named('twice')
+    const dormant = named('dormant')
+    const backwardCall = dormant.nodes.find(node => node.kind === 'CALL')
+    assert(pullback.kind === 'BIND' && saved.callee === twice.id &&
+        node(twice, twice.exit).label === 'tiles:exec_block',
+        'the dormant tape must capture the device result directly')
+    assert(calls.some(row => row.caller === dormant.id && row.call === backwardCall.id &&
+        row.status === 'unresolved' && row.callee === null),
+        'the runtime call report must exclude dormant target proofs')
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "resident_opaque_capture_pair"
+desc = "Two distinct device results remain resident until the private callback is passed to the host timer."
+kind = "behavior"
+case = "../../../cases/modules/tiles/resident_opaque_capture_pair.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jgir", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(String.fromCharCode(10)).map(line => line.trimEnd())
+    assert(lines.pop() === '24.0', 'expected twice the sum of the two gathered values')
+    const { graphs } = JSON.parse(lines.slice(lines.indexOf('{')).join(String.fromCharCode(10)))
+    const main = graphs.find(graph => graph.name === 'main')
+    const gather = graphs.find(graph => graph.name === 'gather')
+    const inputs = (target, kind) => main.edges
+        .filter(edge => edge.target === target.id && edge.kind === kind)
+        .sort((a, b) => a.targetIndex - b.targetIndex)
+        .map(edge => main.nodes.find(node => node.id === edge.source))
+    const timer = main.nodes.find(node => node.label === 'time:timed')
+    const [callback] = inputs(timer, 'normal')
+    assert(callback.kind === 'BIND', 'the timer must receive a bound callback')
+    const captures = inputs(callback, 'context')
+    assert(captures.length === 2 && captures.every(node => node.label === 'tiles:download_block'),
+        'both callback captures must be downloaded at the host reader')
+    const sources = captures.map(download => inputs(download, 'normal')[0])
+    assert(sources[0].id !== sources[1].id && sources.every(node => node.callee === gather.id),
+        'each capture must read its own gather call')
+    assert(gather.nodes.find(node => node.id === gather.exit).label === 'tiles:exec_block',
+        'the shared producer must return a device value')
+}
+"""
+
+[[tests]]
+name = "adam_tree"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/adam_tree.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["Adam tree decomposition passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "f32_gemm_dispatch_plans"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/f32_gemm_dispatch.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["f32 GEMM dispatch passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "label_loss_reference"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/label_loss.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["label loss: forward and gradient passed for 6 input cases on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "take_rows_reference"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/take_rows.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["take: 8 input cases passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "i64_slice_plan_and_values"
+kind = "behavior"
+case = "../../../cases/modules/tiles/i64_slice_resident.cml"
+args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ['"kernels":1', '"logical_bytes":72', '":op/slice_sub@1.1"', "[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]"]
+timeout_ms = 10000
+
+[[tests]]
 name = "argmax_axis_scope_reasons"
+desc = "The census names the argmax recipe once. A static f32 matrix outlines and a static f64 matrix stays on the host, where two neighboring integers above 2^24 remain distinguishable."
 kind = "behavior"
 case = "../../../cases/modules/tiles/argmax_axis_scope.cml"
-args = ["--devices", "cpu", "${case}", "tiles::test_outline_compiled", "reasons=true", "declarations=true", "std::nvm"]
+args = ["--devices", "cpu", "${case}", "tiles::census", "tiles::test_outline_compiled", "reasons=true", "declarations=true", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["TILES_OUTLINED 0", "TILES_OPERATOR_DECLARATION tensor:argmax_axis declared major=1", "TILES_REGION_REASON tensor:argmax_axis unsupported_operator", "TILES_DECLARATIONS_3 tensor:layer_norm_grad undeclared major=-1; tensor:softmax declared major=1;", "TILES_OPERATOR_DECLARATION tensor:reshape declared major=1"]
+expect_stdout_contains = ["TILES_CENSUS_DEVICE tensor:argmax_axis", "TILES_OUTLINED 1", "TILES_OPERATOR_DECLARATION tensor:argmax_axis declared major=1", "TILES_REGION_REASON tensor:argmax_axis eligible", "TILES_REGION_REASON tensor:argmax_axis unsupported_index_contract", "TILES_DECLARATIONS_3 tensor:layer_norm_grad undeclared major=-1; tensor:softmax declared major=1;", "TILES_OPERATOR_DECLARATION tensor:reshape declared major=1", "[1, 0]\n[1, 2]"]
+timeout_ms = 10000
+
+[[tests]]
+name = "mask_count"
+kind = "behavior"
+case = "../../../cases/modules/tiles/mask_count.cml"
+args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[false, true, true, false]\n2.0\n0.0"]
+timeout_ms = 10000
+
+[[tests]]
+name = "matmul_relu_gradient_lowering"
+desc = "ReLU's pullback computes a bool mask, converts it to f32, and passes its gradient to both matrix operands."
+kind = "behavior"
+case = "../../../cases/modules/tiles/matmul_relu_gradient.cml"
+args = ["--devices", "cpu", "--arg", "measure=false", "${case}", "std::macro", "tiles::census", "tiles::test_outline_compiled", "reasons=true", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["TILES_CENSUS ops=9 device=9 gap=0", "TILES_CENSUS_DEVICE tensor:cast_like", "TILES_CENSUS_DEVICE tensor:matmul_grad_lhs", "TILES_CENSUS_DEVICE tensor:matmul_grad_rhs", "TILES_CENSUS_DEVICE tensor:gt", "TILES_REGION_REASON tensor:gt eligible", "TILES_REGION_REASON tensor:cast_like eligible", "TILES_REGION_REASON tensor:matmul_grad_lhs eligible", "TILES_REGION_REASON tensor:matmul_grad_rhs eligible", "{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
 timeout_ms = 10000
 
 [[tests]]
@@ -214,6 +456,15 @@ case = "../../../cases/modules/tiles/empty_mean.cml"
 args = ["--devices", "cpu", "${case}"]
 expect_exit = 1
 expect_output_contains = ["reduction core contract: empty reduction domain"]
+timeout_ms = 10000
+
+[[tests]]
+name = "empty_axis_mean"
+kind = "behavior"
+case = "../../../cases/modules/tiles/empty_axis_mean.cml"
+args = ["--devices", "cpu", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ['"implementation":"empty_axis_mean_fault"', "atomicMin("]
 timeout_ms = 10000
 
 # A function given to Tiles is read as the program wrote it, LOOP included, on every back end:
@@ -1553,3 +1804,121 @@ args = ["${case}", "--camel", "${camel}", "cpu-silent"]
 expect_exit = 0
 expect_stdout_contains = ["devices fallback cpu selection is silent: PASS"]
 timeout_ms = 120000
+
+[[tests]]
+name = "scalar_identity"
+desc = "Same-width scalar conversions preserve the declared payloads and introduce zero kernels."
+kind = "behavior"
+case = "../../../cases/modules/tiles/scalar_identity.cml"
+args = ["--devices", "cpu", "--arg", "device=false", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
+
+[[tests]]
+name = "gpu_scope.static_aggregate_arguments"
+desc = "A static device region takes one nested Model. Empty records and strings keep member reads at the host boundary."
+kind = "behavior"
+case = "../../../cases/modules/tiles/gpu_scope_aggregate.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10))
+  const parameterTypes = (scope) => {
+    const signatures = lines.filter((line) => line.includes('Function(graph=' + scope + '/tiles.region/'))
+    assert(signatures.length === 1, scope + ': ' + JSON.stringify(signatures))
+    const signature = signatures[0].split('value_type="(')[1]
+    assert(signature && signature.includes(') => '), signatures[0])
+    return signature.split(') => ')[0].split(', ').map((parameter) => parameter.split(': ')[1])
+  }
+  for (const [scope, expected] of [
+    ['model_step', ['Model']],
+    ['empty_leaf', ['f32[3]', 'f32[3]']],
+    ['string_leaf', ['f32[3]', 'f32[3]']],
+  ]) {
+    const actual = parameterTypes(scope)
+    assert(JSON.stringify(actual) === JSON.stringify(expected), scope + ': ' + JSON.stringify(actual))
+  }
+  const values = lines.filter((line) => ['model ', 'empty leaf ', 'string leaf '].some((prefix) => line.startsWith(prefix)))
+  assert(JSON.stringify(values) === JSON.stringify([
+    'model first [10.0, 21.0, 36.0]',
+    'model second [6.0, 16.0, 30.0]',
+    'model repeated [10.0, 21.0, 36.0]',
+    'empty leaf [2.0, 4.0, 6.0]',
+    'string leaf [5.0, 7.0, 9.0]',
+  ]), JSON.stringify(values))
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "gpu_scope.sgd_tree"
+desc = "Native SGD compiles nested parameter trees. CPU execution preserves discrete leaves and distinguishes tensor and scalar rounding."
+kind = "behavior"
+case = "../../../cases/modules/tiles/sgd_tree.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["Function(graph=step/tiles.region/", "Function(graph=precise/tiles.region/", "old { weights: ([[1.0, 2.0], [3.0, 4.0]], [8.0, 12.0, 16.0]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "next { weights: ([[1.125, 1.75], [3.5, 3.0]], [7.5, 12.25, 16.75]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "again { weights: ([[1.0625, 1.875], [3.25, 3.5]], [7.75, 12.125, 16.375]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "tensor rounding [0.0]", "f32 scalar keeps wide product true", "f64 scalar keeps low bit true"]
+timeout_ms = 30000
+
+[[tests]]
+name = "synchronize_refuses_host_only"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/synchronize.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["Tiles synchronize passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
+name = "escaped_capture_crosses_array_write"
+desc = "A returned closure captures the maker's original array, while indexed assignment gives the caller a new array value."
+kind = "behavior"
+case = "../../../cases/modules/tiles/escaped_capture_write.cml"
+args = ["--devices", "cpu", "--arg", "n=4", "${case}", "tiles::compile", "std::gir", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = [":op/set_index", "20.0\n18.0\n30.0"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.split(String.fromCharCode(10))
+    const node = label => lines.find(line => line.includes(label))?.trim().split(' ')[0]
+    const port = node('label="x", type="PORT", param_name="x"')
+    const closure = node('label="() => f32 pure", type="BIND"')
+    const retain = lines.find(line => line.includes(' -> ' + closure + ' [label="0|1", type="WITH"]'))?.trim().split(' ')[0]
+    assert(port && retain && lines.some(line => line.includes(retain + ' [label="tiles:retain_block"')) &&
+           lines.some(line => line.includes(port + ' -> ' + retain) && line.includes('type="NORM"')),
+           'the second capture must be the retained original x')
+    const maker = node('label="maker", type="FUNC"')
+    const writer = node('label=":op/set_index", type="OPER"')
+    const original = lines.find(line => line.includes(' -> ' + maker) && line.includes('type="NORM"'))?.trim().split(' ')[0]
+    assert(original && lines.some(line => line.includes(original + ' -> ' + writer) && line.includes('type="NORM"')),
+           'maker and the value-producing indexed assignment must read the same original array')
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "native_host_addition"
+timeout_ms = 60000
+kind = "behavior"
+case = "../../../cases/modules/tiles/host_native_add.cml"
+args = ["--trace", "plan", "--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "-e", "process.exit(process.arch === 'x64' && ['win32','linux'].includes(process.platform) ? 0 : 1)"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(String.fromCharCode(10)).map(line => line.trim())
+    const values = lines.slice(-5).map(line => JSON.parse(line))
+    const asWords = bytes => Array.from({ length: bytes.length / 4 }, (_, i) =>
+        bytes.slice(i * 4, i * 4 + 4).reduce((word, byte, j) => word + byte * 2 ** (8 * j), 0))
+    const first = asWords(values[0])
+    assert(first[0] === 0x80000000 && first[1] === 2 && first[2] === 0x3f800000, 'signed zero, subnormal or ties-to-even mismatch')
+    assert((first[3] & 0x7f800000) === 0x7f800000 && (first[3] & 0x007fffff) !== 0, 'expected NaN')
+    assert(asWords(values[1]).join() === [0x80000000,2,0x40000000,0x7f800000].join(), 'new inputs did not reach the cached addition')
+    assert(asWords(values[2]).join() === [0,0,0x3f800000,0x7f800000].join(), 'multiply fallback changed')
+    assert(values[3] === 514 && values[4].length === 0, 'broadcast or empty result changed')
+    const stores = Array.from(input.stderr.matchAll(/TILES_HOST_KERNEL implementation=x64_sse_f32_add native_stores=([0-9]+)/g), match => Number(match[1]))
+    assert(stores.join() === [4,4,257,0].join(), 'unexpected native calls or store counts: ' + stores)
+}
+"""

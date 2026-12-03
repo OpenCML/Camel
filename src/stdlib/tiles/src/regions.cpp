@@ -141,6 +141,10 @@ std::vector<Segment> partitionRegions(const std::vector<RegionNode> &nodes) {
             }
         if (region.members.empty())
             continue;
+        // The caller still needs a region to execute when only a wait keeps it live.
+        // Retain a result for that call without making it a value observation.
+        if (outputs.empty())
+            outputs.insert(region.members.back());
         region.inputs.assign(inputs.begin(), inputs.end());
         region.outputs.assign(outputs.begin(), outputs.end());
         result.push_back(std::move(region));

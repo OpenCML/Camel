@@ -1,0 +1,31 @@
+{
+  "batch": 3,
+  "csv": [
+    "fault-shapes-by-stage-b3.csv"
+  ],
+  "tree_sha": "acc7e4c3767d805673052a17369bae82722afa37",
+  "integration_tip_at_read": "05e5a36a90536547762bbd6264d9445190a9fc69",
+  "binary_sha256": "d43a744adaea1e5f5f8fb556a96a9445eb03cb1247b60931eb9af34d022905a1",
+  "build_configuration": "Release",
+  "inject_py_sha256": "270a3ee90dfa5048e3072721629dd8e071a06960c913a996e8b33805609a1731",
+  "host": "88zjwei",
+  "host_tree": "/home/zjwei/camel-work/fault-826-tree",
+  "commands": [
+    "cd /home/zjwei/camel-work/fault-826-tree && CAMEL=/home/zjwei/camel-work/fault-826-tree/out/latest/bin/camel python3 test/tools/faultshapes/inject.py --total 40 --csv /tmp/fault-shapes-40-51164.csv",
+    "cd /home/zjwei/camel-work/fault-826-tree && CAMEL=/home/zjwei/camel-work/fault-826-tree/out/latest/bin/camel python3 test/tools/faultshapes/inject.py --total 60 --csv /tmp/fault-shapes-60-51164.csv"
+  ],
+  "budget_minutes": 25,
+  "elapsed_seconds": 7,
+  "finished": true,
+  "totals_read": [
+    40,
+    60
+  ],
+  "totals_not_run": [],
+  "shapes_read": {
+    "40": 13,
+    "60": 13
+  },
+  "read_at": "2026-12-03T17:10:56.586Z",
+  "declaration": "这次读数受墙钟预算约束：预算内没有跑到的总数与形状在表里写作 `not run`，不计为通过，也不计为失败；只有表里写出计数的格子是读过的。"
+}

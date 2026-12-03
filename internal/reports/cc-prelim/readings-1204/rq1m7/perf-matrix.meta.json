@@ -1,0 +1,48 @@
+{
+  "what": "per-row sizes and graph counts, and per-cell medians, minima and repetition counts, of the performance matrix",
+  "produced_by": "benchmarks/rq1/matrix/facts.mjs",
+  "inputs": {
+    "raw": "internal/reports/cc-prelim/matrix-protocol-prelim.raw.jsonl",
+    "resized_sizes": "internal/reports/cc-prelim/rq1-matrix/matrix-resized-prelim-b1.csv",
+    "pre_resize_sizes": "internal/reports/cc-prelim/matrix-protocol-prelim.csv"
+  },
+  "size_rule": "the size column is the resized protocol size: the one the evaluated configuration uses. The pre-resize size and the program table arguments are carried as contrast columns and never as the size.",
+  "ci_rule": "ci_low and ci_high are not_measured: a CI needs at least 10 process rounds with the first dropped and a bootstrap interval; the prelim carries 3 reps; no timing run was taken in this window (the host and the workstation were both committed to other readings)",
+  "graphs_rule": "std::stats, three runs per row, the GRAPH_STATS object compared as a string; graph_stats_three_runs_identical records the comparison",
+  "rows": 16,
+  "cells": 160,
+  "raw_lines": 498,
+  "anomalies": [
+    "d1/nvm/plain: 6 raw rows for one cell",
+    "d1/nvm/opt: 6 raw rows for one cell",
+    "d1/fvm/plain: 6 raw rows for one cell",
+    "d1/fvm/opt: 6 raw rows for one cell",
+    "d1/jit/plain: 6 raw rows for one cell",
+    "d1/jit/opt: 6 raw rows for one cell"
+  ],
+  "versions": {
+    "cpython": "Python 3.12.1",
+    "node": "v24.21.0",
+    "clang": "clang version 22.1.0-rc3 (https://github.com/llvm/llvm-project 8530a2cf135c6091438b92b3778d1f23bf77d905)",
+    "numpy": "2.4.3",
+    "openblas": "scipy-openblas 0.3.31.dev",
+    "pytorch": "2.4.1+cpu"
+  },
+  "versions_note": "the pre-protocol matrix meta file has no versions field at all, so these are the strings this reading adds; each one is the interpreter or tool found on the host that ran the matrix",
+  "machine": {
+    "host": "KOGLER-WORKSTATION",
+    "logical_cores": 28,
+    "note": "earlier meta files of this batch and the pre-protocol matrix meta write KOGLER-WORKSTAT, which is the same host with the name truncated; the value above is what the host reports for itself"
+  },
+  "camel": {
+    "path": "D:\\Temp\\rq12-release-9e62d629\\bin\\camel.exe",
+    "version": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)",
+    "install_revision": "9e62d629ed",
+    "camel_exe_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
+    "version_string": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)",
+    "note": "install_revision and camel_exe_sha256 added on 2026-12-04 from the install this reading names in camel.path; the numbers are unchanged."
+  },
+  "tree": "D:\\Projects\\Camel-wt\\vmap-arms",
+  "timing": "none: this script reads files and compiles programs, it never runs a program under a timer",
+  "produced_at": "2026-12-03T17:09:38.366Z"
+}

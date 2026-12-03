@@ -7,7 +7,7 @@
 // Only what a caller can see is asserted: the number of nodes a `view` block reads from the function
 // the block handed back, and the answer that function gives. A body whose `then` path did not run
 // wrote no edit, so the commit must give a function that still answers the same way.
-import { Graph, graph_of, nodes } from graph
+import { Graph, nodes } from graph
 
 // The number of nodes the function's graph holds, read through a `view` block: a value, not a handle
 // (a handle does not leave the block it was made in).

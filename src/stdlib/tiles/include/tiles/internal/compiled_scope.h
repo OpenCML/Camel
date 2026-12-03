@@ -7,6 +7,11 @@
 #include "tiles/program.h"
 
 #include <vector>
+
+namespace camel::runtime {
+class GCGraph;
+}
+
 namespace camel::tiles {
 Program compileRegionTemplate(Function *function, runtime::fact::FactStore &facts);
 void bindRegionArguments(
@@ -17,4 +22,10 @@ Program prepareProgram(
 // Per-thread diagnostic for contract tests; never emits runtime output.
 size_t compilationExtractions();
 bool hasCompiledScope(Function *function, runtime::fact::FactStore &facts);
+bool canCompileRegionTemplate(Function *function, runtime::fact::FactStore &facts);
+void markShapeParameters(
+    Function *function, runtime::fact::FactStore &facts, std::vector<size_t> positions);
+std::vector<size_t> shapeParameters(Function *function, runtime::fact::FactStore &facts);
+void markQueuedRegion(Function *function, runtime::fact::FactStore &facts);
+bool isQueuedRegion(Function *function, runtime::fact::FactStore &facts);
 } // namespace camel::tiles

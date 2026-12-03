@@ -1,0 +1,17 @@
+id = "gpu.tiles_gelu"
+order = 905
+tier = "slow"
+tags = ["gpu", "modules", "tiles"]
+
+[[tests]]
+name = "gelu_operators"
+desc = "Compare exact CPU and CUDA GELU and its autodiff gradient for dynamic inputs and IEEE special values."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/gelu_operators.py"
+args = ["${case}", "--camel", "${camel}"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["GELU CPU/CUDA forward and gradient bits passed"]
+timeout_ms = 180000

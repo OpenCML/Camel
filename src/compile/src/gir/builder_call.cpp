@@ -3204,7 +3204,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         passed.push_back(arg);
     }
     for (const Passed &arg : passed) {
-        tryRemoveCtrlLink(arg.node, targetNode);
         linkNodes(arg.link, arg.node, targetNode);
     }
     // A function with `var` parameters hands their final values back with its result: the call's
@@ -3349,7 +3348,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (synced_) {
             writeSyncLink(lastSyncedNode_, gate);
         } else {
-            writeControlLink(targetNode, gate);
+            writeOrderLink(targetNode, gate);
         }
         LEAVE("LINK");
         return gate;
@@ -3373,7 +3372,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (synced_ && chainStatement) {
             writeSyncLink(lastSyncedNode_, gate);
         } else {
-            writeControlLink(targetNode, gate);
+            writeOrderLink(targetNode, gate);
         }
         return gate;
     }

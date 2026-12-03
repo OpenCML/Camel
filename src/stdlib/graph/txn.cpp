@@ -577,12 +577,7 @@ bool runsBefore(
             continue;
         }
         seen[node] = true;
-        for (auto group :
-             {draft.normInputsOf(node),
-              draft.withInputsOf(node),
-              draft.ctrlInputsOf(node),
-              draft.syncInputsOf(node),
-              draft.orderInputsOf(node)}) {
+        for (const auto &group : std::views::single(draft.dependenciesOf(node, true))) {
             work.insert(work.end(), group.begin(), group.end());
         }
     }
@@ -628,13 +623,14 @@ uint32_t commonRegionOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t a
     return regionA;
 }
 
-/// Whether a region only records where its code came from: an inlined body, or a block carrying
-/// tags or a decorator. Such a region "holds no execution of its own" -- it is a grouping mark a
-/// pass may dissolve, and its nodes are the nodes of the region around it
+/// Whether a region only records where its code came from: an inlined body, a block carrying
+/// tags or a decorator, or an atomic block. Such a region "holds no execution of its own" -- it is
+/// a grouping mark a pass may dissolve, and its nodes are the nodes of the region around it
 /// (docs/design/effects/edges.cn.md 5.8) -- so it is looked through wherever the graph is read.
 bool regionIsLookedThrough(camel::runtime::GCRegionKind kind) {
     return kind == camel::runtime::GCRegionKind::Inline ||
-           kind == camel::runtime::GCRegionKind::Block;
+           kind == camel::runtime::GCRegionKind::Block ||
+           kind == camel::runtime::GCRegionKind::Atomic;
 }
 
 /// The node that stands for `ref` in the region `common`, walking out of the regions it is in.
@@ -821,13 +817,14 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
             camel::facts::nodeIsFreelyArrangeable(draft, id)) {
             continue;
         }
-        const std::span<const gc_node_ref_t> reads = draft.normInputsOf(exit);
-        if (std::ranges::find(reads, id) == reads.end()) {
+        const std::vector<camel::graph::NodeRef> waits =
+            draft.view().predecessors(exit, camel::graph::EdgeKind::Sync);
+        if (std::ranges::find(waits, id) == waits.end()) {
             carried.push_back(id);
         }
     }
     for (const gc_node_ref_t id : carried) {
-        draft.appendInput(camel::runtime::DraftEdgeKind::Data, exit, id);
+        draft.appendInput(camel::runtime::DraftEdgeKind::Sync, exit, id);
     }
     return carried.size();
 }
@@ -1128,7 +1125,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
         // The statement is gone and the body's value is what it held: the node `at` named is
         // replaced by the code the body became.
         draft.replaceAllValueUses(atRef, inlined.valueExit);
-        draft.replaceAllCtrlUses(atRef, inlined.valueExit);
+        draft.replaceCompletionRefs(atRef, inlined.valueExit);
         draft.eraseNode(atRef);
     } else {
         // `at` stands in no chain, so the body's value has no reader and nothing in the block
@@ -1322,6 +1319,14 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                                        !payload->equals(state->functionType);
         slot_t result;
         try {
+            if (state->function != nullptr && !state->session.hasEdits() && !declarationStated) {
+                // Nothing was edited and the block states no other type: the function the draft was
+                // opened on is the answer, so an edit that changes nothing leaves the function it
+                // was given.
+                state->done = true;
+                wrapper->dispose();
+                return makeOk(toSlot(state->function), resultType);
+            }
             const Program *committed = state->session.commit(true, declaration, declarationStated);
             const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
             if (declaration != nullptr && published != nullptr &&
@@ -1379,19 +1384,6 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &) {
             mm::autoSpace()));
 }
 
-slot_t abortKernel(ArgsView &, ArgsView &norm, Context &) {
-    auto *draft = norm.get<Handle *>(0);
-    if (draft->draft() == nullptr) {
-        return NullSlot; // no draft, nothing to drop: `abort` of a published graph changes nothing
-    }
-    auto *wrapper = static_cast<ForeignResourceObject *>(draft->draft());
-    if (!wrapper->disposed()) {
-        wrapper->resourceAs<TxnState>()->done = true;
-        wrapper->dispose();
-    }
-    return NullSlot;
-}
-
 /// The node a transaction added for `value` in `graph`. A string is copied into the permanent
 /// space first: the draft's static slots are raw references outside the object graph, and a
 /// transaction value that has become old may not be traced at every safepoint (its wrapper is
@@ -1441,7 +1433,6 @@ const std::vector<TxnOp> &txnOps() {
         {"erase", eraseKernel},
         {"merge_attributes", mergeAttributesKernel},
         {"commit", commitKernel},
-        {"abort", abortKernel},
         {"eval", evalKernel},
         {"order", orderKernel},
         {"inline", inlineKernel},

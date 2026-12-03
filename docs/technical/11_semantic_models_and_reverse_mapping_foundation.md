@@ -215,7 +215,7 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 | `DREF / GATE` | 构图辅助或过渡节点（其中 GIR 的 `GATE` 在作为值出口门控时需同时具备 `Norm` 与 `Ctrl` 输入） |
 
 `SYNC` 不是节点，也不在这张表里：`sync` 块里语句的先后是**同步边**（`LinkType::Sync`，
-冻结图里存放在 `GCGraphSyncEdge` 侧表，读它的门是 `sync_inputs` / `syncPredsOf`），原先那个种类连同编号 12 一起删了。
+冻结图里是节点输入表的 `sync` 组，读它的门是 `sync_inputs` / `syncInputsOf`），原先那个种类连同编号 12 一起删了。
 
 ### 4.3 GCT -> GIR 的主要 lowering 模式
 

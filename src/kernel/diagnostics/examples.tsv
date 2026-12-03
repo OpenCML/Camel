@@ -22,11 +22,11 @@ RuntimeDiag::GpuScopeMacroNotExpanded	test/cases/gpu/nofallback/grad_expand.cml
 RuntimeDiag::GpuScopeNoDeviceProgram	test/cases/gpu/nofallback/runtime_refusal.cml
 RuntimeDiag::GradientElementTypeMismatch	test/cases/modules/autodiff/refuse_gradient_element_type_rule.cml
 RuntimeDiag::GraphNoDeviceProgram	test/cases/modules/tiles/reject_effect.cml
+RuntimeDiag::HostArrayAccess	test/cases/modules/host_array_access.cml
 RuntimeDiag::IndexOutOfRange	test/cases/compile/match_guard/faulting_guard.cml
 RuntimeDiag::InvalidArgument	test/cases/compile/stream/range_step_runtime.cml
 RuntimeDiag::InvalidNumberText	test/cases/consistency/faults/int_text_trailing.cml
 RuntimeDiag::InvalidPassParameter	test/cases/opt/pass_params/plain.cml
-RuntimeDiag::JitExecHasNoKernel	test/cases/opt/jit_compile/scalar_jit.cml
 RuntimeDiag::JitWithoutCodeGenerator	test/cases/linear/jit/native_registers.cml
 RuntimeDiag::MacroEvaluationFailed	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::MaxRecursionDepthExceeded	test/cases/consistency/limits/depth_direct.cml
@@ -62,6 +62,10 @@ SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/
 SemanticDiag::ArgumentsMismatch	test/cases/consistency/attempt/bad_call_argument.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
+SemanticDiag::AtomicListedUntouched	test/cases/effects/atomic_list_untouched.cml
+SemanticDiag::AtomicNested	test/cases/effects/err_atomic_nested.cml
+SemanticDiag::AtomicUnknownFootprint	test/cases/effects/err_atomic_unknown_footprint.cml
+SemanticDiag::AtomicUnlistedExclusive	test/cases/effects/atomic_exclusive_unlisted.cml
 SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/probe/editview/body_return.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
@@ -100,6 +104,7 @@ SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type
 SemanticDiag::EachBodyGivesNoValue	test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 SemanticDiag::EachFallbackToOrderedLoop	test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 SemanticDiag::EditBlockTypeNotAFunction	test/cases/probe/editview/block_type_not_a_function.cml
+SemanticDiag::EditNeedsEditBlock	test/cases/modules/graph_scope/edit_in_view.cml
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_rewrite.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml
@@ -113,6 +118,8 @@ SemanticDiag::EnumTypeArgumentNotInferred	test/cases/compile/enum/type_argument_
 SemanticDiag::EnumVariantCaseRepeated	test/cases/compile/enum/warn_duplicate_case.cml
 SemanticDiag::EnumVariantFieldCount	test/cases/compile/enum/err_field_count.cml
 SemanticDiag::EnumWrittenWhereATypeIsExpected	test/cases/compile/semantic/enum_where_type_expected.cml
+SemanticDiag::ExclusiveReadonlyResource	test/cases/effects/err_resource_exclusive_readonly.cml
+SemanticDiag::ExclusiveUnorderedResource	test/cases/effects/err_resource_exclusive_unordered.cml
 SemanticDiag::ExitInUnusedBranch	test/cases/compile/diag_json/warning_with_error.cml
 SemanticDiag::ExpressionNestedTooDeep	test/cases/compile/long_expression/var_chain_5000.cml
 SemanticDiag::ExtentNotADimension	test/cases/compile/extents/computed_negative.cml
@@ -136,6 +143,8 @@ SemanticDiag::GenericFunctionUnsupported	test/cases/compile/generics/err_decorat
 SemanticDiag::GenericInstantiationCycle	test/cases/compile/generics/err_recursive_untyped.cml
 SemanticDiag::GenericInstantiationTooDeep	test/cases/compile/generics/err_deep_types.cml
 SemanticDiag::GenericTypeArgumentGrows	test/cases/compile/generics/err_deep.cml
+SemanticDiag::HandleLeavesBlock	test/cases/modules/graph_scope/leaves_as_value.cml
+SemanticDiag::HandleOutsideBlock	test/cases/modules/graph_scope/held_outside.cml
 SemanticDiag::HandleTypeNotNominal	test/cases/effects/err_handle_not_nominal.cml
 SemanticDiag::IdentifierPatternNeedsNullableOrErrorType	test/cases/compile/not_supported/pattern_identifier.cml
 SemanticDiag::IfWithoutElseAsValue	test/cases/consistency/if_without_else/as_value_let.cml

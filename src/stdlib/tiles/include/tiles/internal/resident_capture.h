@@ -1,0 +1,40 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Reuse a demanded resident input when an outlined graph captures the same array.
+
+#pragma once
+
+#include "camel/core/oper_id.h"
+#include "tiles/internal/resident_flow.h"
+
+namespace camel::runtime {
+class RuntimeGraphDraftSession;
+}
+
+namespace camel::tiles {
+
+struct RegionInputCapture {
+    runtime::gc_node_ref_t closure;
+    size_t input;
+};
+
+std::vector<RegionInputCapture> regionInputCaptures(
+    const runtime::Program &program, const runtime::GCGraph &graph, std::span<const size_t> members,
+    std::span<const size_t> inputs);
+
+struct OriginalCapture {
+    runtime::GCGraph *graph;
+    runtime::gc_node_ref_t closure;
+    std::vector<runtime::gc_node_ref_t> inputs;
+};
+
+bool preservesCaptureObservations(
+    runtime::RuntimeGraphDraftSession &session, const runtime::Program &preview,
+    const runtime::GCGraph &root, std::span<const OriginalCapture> originals);
+
+std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
+    runtime::RuntimeGraphDraftSession &session, const runtime::Program &preview,
+    const runtime::GCGraph &root, core::OperId retain);
+
+} // namespace camel::tiles

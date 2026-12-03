@@ -54,6 +54,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/passes/trans/json/gir.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/draft.h"
@@ -110,6 +111,8 @@ std::string regionKindName(GCRegionKind kind) {
         return "inline";
     case GCRegionKind::Block:
         return "block";
+    case GCRegionKind::Atomic:
+        return "atomic";
     case GCRegionKind::Dead:
         return "dead";
     }
@@ -496,9 +499,9 @@ class CanonicalDocument {
             if (draft.header(id) == nullptr)
                 continue;
             const gc_node_ref_t node = draft.sourceRefOf(id);
-            for (gc_node_ref_t pred : draft.syncInputsOf(id))
+            for (gc_node_ref_t pred : draft.view().predecessors(id, camel::graph::EdgeKind::Sync))
                 ordering.sync[node].push_back(draft.sourceRefOf(pred));
-            for (gc_node_ref_t pred : draft.orderInputsOf(id))
+            for (gc_node_ref_t pred : draft.view().predecessors(id, camel::graph::EdgeKind::Order))
                 ordering.order[node].push_back(draft.sourceRefOf(pred));
         }
         return ordering;
@@ -1262,38 +1265,7 @@ class CanonicalDocument {
                         {"source", source == nullptr ? json(nullptr) : json(*source)}});
             }
         };
-        // The writes a region's exit GATE keeps alive are siblings: nothing joins them (design
-        // principles 3.1), so their place in the
-        // GATE's list after the value is the order the source wrote them in -- spelling, for the same
-        // reason a capture table's order is. The slot the document prints is the node's rank in the
-        // canonical order, which `CanonicalWalk` arranges as one tie group, so two writings that swap
-        // two such lines write one document.
-        const auto normals   = graph->normInputsOf(ref);
-        const GCNode *gateNode = graph->node(ref);
-        if (gateNode != nullptr && gateNode->kind == GCNodeKind::Gate && normals.size() > 2) {
-            const auto push = [&](size_t slot, gc_node_ref_t input) {
-                const std::string *source = nodeIdOf(graph, input);
-                inputs.push_back(
-                    json{
-                        {"kind", "normal"},
-                        {"slot", slot},
-                        {"source", source == nullptr ? json(nullptr) : json(*source)}});
-            };
-            push(0, normals.front());
-            std::vector<std::pair<uint32_t, gc_node_ref_t>> slots;
-            slots.reserve(normals.size() - 1);
-            for (auto it = normals.begin() + 1; it != normals.end(); ++it) {
-                slots.emplace_back(numberOf(graph, *it), *it);
-            }
-            std::stable_sort(slots.begin(), slots.end(), [](const auto &a, const auto &b) {
-                return a.first < b.first;
-            });
-            for (size_t i = 0; i < slots.size(); ++i) {
-                push(i + 1, slots[i].second);
-            }
-        } else {
-            add("normal", normals);
-        }
+        add("normal", graph->normInputsOf(ref));
         // The values a closure captured sit in the with inputs in the order of the capture table,
         // which is the order the source captured them in: spelling. The slot the document prints is
         // the value's rank in the canonical order -- the same rank the bound graph's capture port
@@ -1319,13 +1291,24 @@ class CanonicalDocument {
         } else {
             add("context", graph->withInputsOf(ref));
         }
-        add("control", graph->ctrlInputsOf(ref));
         // The two ordering edges are not ports and have no role (edges.cn.md 1.5), so what they
         // carry is the kind and, as the slot, their place in the graph's own list. They are the
         // reduced ones: what equivalence is defined on is the order no data path or other
         // ordering path already implies (docs/technical/gir-interchange.md).
         const Ordering &ordering = orderingOf(graph);
-        add("sync", edgesOfNode(ordering.sync, ref));
+        // The writes a region's exit GATE waits for are siblings: nothing joins them (design
+        // principles 3.1), so their place in the GATE's list is the order the source wrote them
+        // in -- spelling, for the same reason a capture table's order is. The slot the document
+        // prints is the node's rank in the canonical order, which `CanonicalWalk` arranges as one
+        // tie group, so two writings that swap two such lines write one document.
+        auto syncs = edgesOfNode(ordering.sync, ref);
+        if (graph->node(ref) != nullptr && graph->node(ref)->kind == GCNodeKind::Gate &&
+            syncs.size() > 1) {
+            std::stable_sort(syncs.begin(), syncs.end(), [&](gc_node_ref_t a, gc_node_ref_t b) {
+                return numberOf(graph, a) < numberOf(graph, b);
+            });
+        }
+        add("sync", syncs);
         add("order", edgesOfNode(ordering.order, ref));
         return inputs;
     }
@@ -1491,6 +1474,14 @@ class CanonicalDocument {
                 norm.push_back(addType(region.params->normTypeAt(i)));
             value["params"] = json{{"with", std::move(with)}, {"norm", std::move(norm)}};
         }
+        if (region.kind == GCRegionKind::Atomic) {
+            // What the block locks, by the names the dump shows: the ports and parameter types
+            // above are how the region stores it (runtime/atomic_region.h).
+            json locks = json::array();
+            for (const auto &lock : atomicLocksOf(*graph, original))
+                locks.push_back(lock.name);
+            value["locks"] = std::move(locks);
+        }
         if (region.attrs != attr::kNoAttrs)
             value["attrs"] = attrsJson(region.attrs);
         return value;
@@ -1555,8 +1546,6 @@ class CanonicalDocument {
             for (gc_node_ref_t input : root_->normInputsOf(ref))
                 work.push_back(input);
             for (gc_node_ref_t input : root_->withInputsOf(ref))
-                work.push_back(input);
-            for (gc_node_ref_t input : root_->ctrlInputsOf(ref))
                 work.push_back(input);
         }
         return nullptr;

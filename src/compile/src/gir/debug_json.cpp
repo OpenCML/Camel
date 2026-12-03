@@ -170,14 +170,6 @@ json expandedGraphToJson(const DraftGraphBuilder *graph) {
                 {"targetPortIndex", i},
             });
         }
-        for (size_t i = 0; i < graph->view().ctrlInputsOf(nodeId).size(); ++i) {
-            j["edges"].push_back({
-                {"sourceId", graph->view().ctrlInputsOf(nodeId)[i]},
-                {"targetId", nodeId},
-                {"linkType", "Ctrl"},
-                {"targetPortIndex", i},
-            });
-        }
     }
 
     return j;

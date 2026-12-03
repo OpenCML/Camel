@@ -1,0 +1,83 @@
+import { grad } from autodiff
+import { inf } from math
+import { sum, zeros } from tensor
+import { inspect, benchmark, run_preferred_resident, download } from tiles
+
+type Pair = { a: f32[2, 3], b: f32[3, 4] }
+
+#gpu
+func product(p: Pair) => f32[2, 4] {
+    return p.a @ p.b
+}
+
+#gpu
+#strict
+func strict_product(p: Pair) => f32[2, 4] {
+    return p.a @ p.b
+}
+
+#gpu
+func empty_product(a: f32[2, 0], b: f32[0, 4]) => f32[2, 4] {
+    return a @ b
+}
+
+with <p: Pair>
+func loss() => f32 {
+    return sum(p.a @ p.b)
+}
+
+#strict
+with <p: Pair>
+func strict_loss() => f32 {
+    return sum(p.a @ p.b)
+}
+
+#gpu
+func pullback(p: Pair) => Pair {
+    return grad(loss)<p>()
+}
+
+#gpu
+func strict_pullback(p: Pair) => Pair {
+    return grad(strict_loss)<p>()
+}
+
+func main(mode: int, measure: bool) sync {
+    let precise = f32(1.00000011920928955078125)
+    let a = if mode == 3 then [[f32(inf), 1.0, 0.0], [f32(-inf), 2.0, 0.0]] as f32[2, 3]
+    else [[precise, 0.0, 0.0], [0.0, 2.0, 0.0]] as f32[2, 3]
+    let b = [[1.0, -1.0, 0.0, 2.0], [2.0, 3.0, 4.0, -1.0], [-1.0, 0.0, 6.0, 1.0]] as f32[3, 4]
+    let p = { a: a, b: b }
+    if mode == 5 then sync {
+        println(strict_pullback(p))
+        if measure then sync {
+            println(download(run_preferred_resident<strict_pullback>(p)))
+            println(benchmark<strict_pullback>(p))
+        }
+    } else if mode == 4 then sync {
+        let empty_a = zeros::<f32>([2, 0]) as f32[2, 0]
+        let empty_b = zeros::<f32>([0, 4]) as f32[0, 4]
+        println(empty_product(empty_a, empty_b))
+        println(inspect<empty_product>((empty_a, empty_b)))
+    } else if mode == 1 then sync {
+        println(strict_product(p))
+        println(inspect<strict_product>(p))
+        if measure then sync {
+            println(download(run_preferred_resident<strict_product>(p)))
+            println(benchmark<strict_product>(p))
+        }
+    } else if mode == 2 then sync {
+        println(pullback(p))
+        if measure then sync {
+            println(download(run_preferred_resident<pullback>(p)))
+            println(benchmark<pullback>(p))
+        }
+    } else sync {
+        println(product(p))
+        println(inspect<product>(p))
+        if measure then sync {
+            println(download(run_preferred_resident<product>(p)))
+            println(benchmark<product>(p))
+        }
+    }
+}

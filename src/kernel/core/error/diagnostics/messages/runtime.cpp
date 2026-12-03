@@ -366,6 +366,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::HostArrayAccess,
+            {
+                "HostArrayAccess",
+                "Host operator '{0}' cannot access the elements of an array on {1} device {2}.",
+                "Download the array to the CPU before using its elements in this host operation.",
+            },
+        },
+        {
             RuntimeDiag::GraphNoDeviceProgram,
             {
                 "GraphNoDeviceProgram",
@@ -398,11 +406,11 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
-            RuntimeDiag::JitExecHasNoKernel,
+            RuntimeDiag::PassExclusiveOutsideAtomic,
             {
-                "JitExecHasNoKernel",
-                "`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.",
-                "The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.",
+                "PassExclusiveOutsideAtomic",
+                "'{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1}",
+                "The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).",
             },
         },
         {

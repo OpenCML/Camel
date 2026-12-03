@@ -1,0 +1,17 @@
+// A program one round of the stages does not finish: the algebra writes `x + 1 + 1` as `x + 2`
+// only after the sweep for common subexpressions of that round has run, so the two additions
+// become one node in the next round. `std::opt` runs rounds until the program stops changing, and so
+// must `opt::optimize`.
+//
+// The argument is a value of the run (the length of an environment variable), so nothing folds the
+// function away: its body is inlined into `main`, and the nodes the stages leave there are what the
+// entry counts.
+import { get_env } from env
+
+func f(x: int) => int {
+    return (x + 1 + 1) * 3 + (x + 2) * 4
+}
+
+func main() {
+    println(f(len(get_env('ROUNDS_ARGUMENT') ?? 'ab')))
+}

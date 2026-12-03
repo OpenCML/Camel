@@ -274,6 +274,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         uint32_t code;
     };
     std::vector<Event> events;
+    std::vector<uint32_t> guarded; // the repetitions that get a guard record
     std::optional<ControlRegions> regions;
     for (uint32_t li = 0; li < plan.topo.size(); ++li) {
         const gc_node_ref_t ref = plan.topo[li];
@@ -542,10 +543,27 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.begin   = !condEmpty ? condFirst : (!bodyEmpty ? bodyFirst : li);
         loop.condEnd = !bodyEmpty ? bodyFirst : li;
         events.push_back({loop.begin, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::Begin)});
+        // An EACH with a condition gets a guard record (ExecLoop::guard) after the repetitions.
+        if (each && loop.hasCond) {
+            guarded.push_back(index);
+        }
         events.push_back(
             {loop.condEnd, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::Test)});
         events.push_back({li, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::End)});
         plan.loops.push_back(loop);
+    }
+    // The test an EACH with a condition makes before its condition runs: one more record, after the
+    // repetitions, whose one event is a Test at the repetition's first node.
+    for (const uint32_t parent : guarded) {
+        ExecLoop guard                = plan.loops[parent];
+        guard.guard                   = true;
+        guard.hasCond                 = false;
+        guard.condPortCount           = 0;
+        const uint32_t at             = static_cast<uint32_t>(plan.loops.size());
+        plan.loops[parent].guardIndex = at;
+        events.push_back(
+            {guard.begin, guard.position, at * 3 + static_cast<uint32_t>(ExecLoopEvent::Test)});
+        plan.loops.push_back(guard);
     }
     if (plan.loops.empty()) {
         return;
@@ -556,14 +574,17 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             loop.stateSlots = plan.loopSlots.data() + loop.stateSlotsOffset;
         }
     }
-    std::stable_sort(events.begin(), events.end(), [](const Event &a, const Event &b) {
+    std::stable_sort(events.begin(), events.end(), [&plan](const Event &a, const Event &b) {
         if (a.position != b.position) {
             return a.position < b.position;
         }
         if (a.loopEnd != b.loopEnd) {
             return a.loopEnd > b.loopEnd; // the outer loop first
         }
-        return a.code % 3 < b.code % 3;
+        if (a.code % 3 != b.code % 3) {
+            return a.code % 3 < b.code % 3;
+        }
+        return plan.loops[a.code / 3].guard && !plan.loops[b.code / 3].guard; // the guard first
     });
     plan.loopEventOffsets.assign(plan.topo.size() + 1, 0);
     for (const Event &event : events) {
@@ -1050,41 +1071,17 @@ bool passesWhatItReadsOn(
     }
 }
 
-/// The data predecessors of `at` whose values it reads **as values**: all of them, except for a
-/// region's exit `GATE`, whose first normal input is the value it forwards and whose normal inputs
-/// after it are the reads it takes of the region's writes (`Builder::layRegionWriteEdges`, design
-/// principles 3.1).
-/// The gate *waits* on those writes -- that wait is the whole
-/// of what makes them live, and it is what `liveNodesOf` reads -- and hands nothing of theirs on,
-/// so it neither carries their value (`carried`) nor holds a reference to it (`usesAt`).
-///
-/// Read as uses, they held a reference the gate never takes, and the plan's answer disagreed with
-/// the run: `ref.reduce_takes_its_initial` laid the accumulator's give-back at the exit gate as
-/// well as at the read and took the second hold that pays for it, and std::fvm and std::jit --
-/// which apply no rows at a gate's position, because a gate compiles to nothing -- never gave it
-/// back
-/// (`released=0 live=1 disposed=1`). The same misreading turned the operator's own `void` value in
-/// `ref.foreach_gives_back` from "nothing reads it" into a use at the exit, which moved its
-/// give-back off the operator's position. A gate's trailing input is a wait, not a use.
+/// The data predecessors of `at` whose values it reads **as values**: all of them. A region's exit
+/// `GATE` takes the writes the region owes through sync edges (`Builder::layRegionWriteEdges`,
+/// design principles 3.1), so its data input is the value it forwards and nothing else: the gate
+/// waits on the writes, which is what makes them live, and hands nothing of theirs on, so no
+/// write is a use of the value it makes.
 std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at) {
-    // The reads a gate takes and hands nothing of on: its normal inputs after the first. The first
-    // is the value, so it stays; and the list is deduplicated where it is laid, so one node cannot
-    // be both.
-    std::vector<gc_node_ref_t> waits;
-    if (const GCNode *node = graph.node(at); node != nullptr && node->kind == GCNodeKind::Gate) {
-        const std::span<const gc_node_ref_t> norms = graph.normInputsOf(at);
-        for (size_t i = 1; i < norms.size(); ++i) {
-            waits.push_back(norms[i]);
-        }
-    }
     std::vector<gc_node_ref_t> read;
     for (const camel::execute::ExecutionPredecessor &predecessor :
          camel::execute::executionPredecessorsOf(graph, at)) {
         if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data ||
             predecessor.node >= graph.nodeCount()) {
-            continue;
-        }
-        if (std::find(waits.begin(), waits.end(), predecessor.node) != waits.end()) {
             continue;
         }
         read.push_back(predecessor.node);

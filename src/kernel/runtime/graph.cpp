@@ -320,10 +320,8 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
     // is a predicate, a sync edge a predecessor), which is the same six-way question either side.
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        graph.ctrlInputsOf(ref),
-        graph.orderPredsOf(ref),
-        graph.syncPredsOf(ref),
-        graph.ctrlUsersOf(ref),
+        graph.orderInputsOf(ref),
+        graph.syncInputsOf(ref),
         graph.orderUsersOf(ref),
         graph.syncUsersOf(ref));
 }
@@ -438,8 +436,6 @@ struct GraphArenaLayout {
     size_t regionBytes      = 0; // the region table
     size_t regionPortBytes  = 0; // the form ports of the regions
     size_t writingBytes     = 0; // the equivalences between nodes
-    size_t orderEdgeBytes   = 0; // the order edges between nodes
-    size_t syncEdgeBytes    = 0; // the sync edges between nodes
     size_t normPortBytes    = 0;
     size_t withPortBytes    = 0;
     size_t closureBytes     = 0;
@@ -486,12 +482,6 @@ GraphArenaLayout planGraphArenaLayout(
         .writingBytes = camel::core::mm::alignUp(
             bytesForArray<WritingUnion>(payload.writingCount),
             alignof(WritingUnion)),
-        .orderEdgeBytes = camel::core::mm::alignUp(
-            bytesForArray<GCGraphOrderEdge>(payload.orderEdgeCount),
-            alignof(GCGraphOrderEdge)),
-        .syncEdgeBytes = camel::core::mm::alignUp(
-            bytesForArray<GCGraphSyncEdge>(payload.syncEdgeCount),
-            alignof(GCGraphSyncEdge)),
         .normPortBytes = camel::core::mm::alignUp(
             bytesForArray<gc_node_ref_t>(payload.normPortCount),
             alignof(gc_node_ref_t)),
@@ -505,8 +495,7 @@ GraphArenaLayout planGraphArenaLayout(
     const size_t beforeFrameLayout =
         layout.graphBytes + layout.refBytes + layout.refRoleBytes + layout.tupleBytes +
         layout.chunkDirBytes + layout.regionBytes + layout.regionPortBytes + layout.writingBytes +
-        layout.orderEdgeBytes + layout.syncEdgeBytes + layout.normPortBytes + layout.withPortBytes +
-        layout.closureBytes;
+        layout.normPortBytes + layout.withPortBytes + layout.closureBytes;
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
@@ -721,8 +710,8 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         const gc_off_t runsEnd   = (ref & (kNodeChunkNodes - 1)) + 1 < chunk.nodeCount
                                        ? (node + 1)->inBegin
                                        : chunk.edgeCount;
-        if (!(node->inBegin <= node->withBegin && node->withBegin <= node->ctrlBegin &&
-              node->ctrlBegin <= runsEnd && runsEnd <= chunk.edgeCount)) {
+        if (!(node->withOff <= node->syncOff && node->syncOff <= node->orderOff &&
+              node->orderBegin() <= runsEnd && runsEnd <= chunk.edgeCount)) {
             throw std::runtime_error(
                 std::format(
                     "Runtime graph '{}' has node {} with inputs outside the input table.",
@@ -783,9 +772,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         for (gc_node_ref_t input : graph->withInputsOf(ref)) {
             validateRef(input, "with-input");
         }
-        for (gc_node_ref_t input : graph->ctrlInputsOf(ref)) {
-            validateRef(input, "ctrl-input");
-        }
         if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
             // A graph names another graph only through its reference table (I12/I13).
             const auto *body = graph->nodeBodyAs<GCFuncRef>(ref);
@@ -833,37 +819,27 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // `EffectLivenessFacts` does not carry it (camel/runtime/effect_liveness.h says why --
             // four call sites filled that field in three spellings, and none of them was the
             // liveness answer).
-            const bool hasWaitEdge     = !graph->ctrlInputsOf(ref).empty();
-            const bool isSyncStatement = !graph->syncPredsOf(ref).empty();
-            // A gate may also wait through **what it reads**: the inputs after the value are nodes
-            // whose running the gate's own value depends on, so it is an order of its own and not a
-            // wait that went missing (design principles 3.1: the
-            // region `GATE` is `[the value the region hands out, the region's writes...]`, one node
-            // per region, and it waits on nothing else).
-            const bool holdsReads = graph->normInputsOf(ref).size() > 1;
-            // This is an assertion, not a rule programs reach. Measured: payload validation does
-            // run on the execution path (three graphs validated for a small program, five with a
-            // fault-injection pass in the pipeline), but a gate whose waits are all taken away
-            // never gets here -- `dceDraft` removes it first
-            // (src/stdlib/std/cxx/opt/generic/generic.cpp, the dead-gate branch: no reader, and it
-            // waited on something). A fault-injection pass that stripped both the control input and
-            // the sync predecessor of the first gate committed and ran with no error, and that gate
-            // was gone afterwards (2 gates before it, 1 after). The other way a gate is left
-            // without a wait is a pass that erases the writes a region's GATE read (design
-            // principles 3.1: the region GATE is `[the value, the writes...]`, so erasing them all
-            // can empty the gate); that one the commit's own dissolve takes before this check sees
-            // it, gate with no wait and gate with no value input alike
-            // (src/kernel/runtime/draft.cpp, `dissolveUnorderedGates`; the `drop` row of
-            // test/plans/feat/opt/inline_use.plan.toml is the case that found it). If this ever
-            // fires, one of those two removals stopped working or the builder started writing a
-            // gate that nothing waits on.
-            if (!hasWaitEdge && !isSyncStatement && !holdsReads) {
+            const bool isSyncStatement = !graph->syncInputsOf(ref).empty();
+            // This is an assertion, not a rule programs reach: a gate whose waits are all taken
+            // away is dissolved by the commit (`dissolveUnorderedGates`) before this check sees it.
+            // If it ever fires, that removal stopped working or the builder started writing a gate
+            // that nothing waits on. A gate reads one value and nothing else: the writes a region
+            // owes are its sync predecessors (design principles 3.1).
+            if (!isSyncStatement) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has GATE node {} without a wait: no sync predecessor "
-                        "and no control input.",
+                        "Runtime graph '{}' has GATE node {} without a wait: no sync predecessor.",
                         graph->name(),
                         ref));
+            }
+            if (graph->normInputsOf(ref).size() != 1) {
+                throw std::runtime_error(
+                    std::format(
+                        "Runtime graph '{}' has GATE node {} with {} data inputs: a gate forwards "
+                        "one value.",
+                        graph->name(),
+                        ref,
+                        graph->normInputsOf(ref).size()));
             }
             if (graph->normInputsOf(ref).empty()) {
                 throw std::runtime_error(
@@ -1071,9 +1047,6 @@ DraftPayloadPlan planDraftPayload(
         for (gc_node_ref_t ref : draft.withInputsOf(draftId)) {
             requireAlive(draftId, ref, "with-input");
         }
-        for (gc_node_ref_t ref : draft.ctrlInputsOf(draftId)) {
-            requireAlive(draftId, ref, "ctrl-input");
-        }
         // The finished node answers for itself here: the payload the graph will hold is the one the
         // draft holds, so the question the seal check asks of the frozen graph (nodeTakesNoOrder,
         // graph_edges.cpp) is asked of this node before it is written, and the answer decides both
@@ -1113,7 +1086,7 @@ DraftPayloadPlan planDraftPayload(
         ++nodeCount;
         payloadWords += words;
         edgeCount += draft.normInputsOf(draftId).size() + draft.withInputsOf(draftId).size() +
-                     draft.ctrlInputsOf(draftId).size();
+                     draft.syncInputsOf(draftId).size() + keptOrderInputs;
         orderEdgeCount += keptOrderInputs;
         syncEdgeCount += draft.syncInputsOf(draftId).size();
     }
@@ -1271,8 +1244,6 @@ void emitDraftPayload(
             GCNode &record   = payload.nodes[planned.ref];
             record.kind      = GCNodeKind::Dead;
             record.inBegin   = static_cast<gc_off_t>(inputCursor);
-            record.withBegin = record.inBegin;
-            record.ctrlBegin = record.inBegin;
             continue;
         }
         const DraftNodeHeader *draftHeader = draft.header(planned.draftId);
@@ -1291,9 +1262,46 @@ void emitDraftPayload(
         record.dataIndex   = slotOf(planned.draftId);
         record.typeId      = typeIdOf(effectiveDraftNodeType(draft, *draftHeader));
         record.inBegin     = appendInputs(planned.ref, draft.normInputsOf(planned.draftId), "norm");
-        record.withBegin   = appendInputs(planned.ref, draft.withInputsOf(planned.draftId), "with");
-        record.ctrlBegin =
-            appendInputs(planned.ref, draft.ctrlInputsOf(planned.draftId), "control");
+        const gc_off_t withAt =
+            appendInputs(planned.ref, draft.withInputsOf(planned.draftId), "with");
+        // The sync predecessors, then the order predecessors, each by node number (what makes one
+        // graph have one table: what a dump prints and a hash mixes is the same on every build).
+        // A node that arranges itself freely takes no order edge (`dropsOrder`); a graph that is a
+        // part of the draft drops the order edge whose predecessor stayed behind.
+        const auto appendSorted = [&](std::span<const gc_node_ref_t> inputs, bool dropUnmapped) {
+            const gc_off_t begin = static_cast<gc_off_t>(inputCursor);
+            std::vector<gc_node_ref_t> preds(inputs.begin(), inputs.end());
+            std::sort(preds.begin(), preds.end());
+            for (gc_node_ref_t pred : preds) {
+                ASSERT(
+                    pred < plan.runtimeRefsByDraftId.size(),
+                    "Draft side-edge emission encountered a node outside the payload plan.");
+                const gc_node_ref_t runtimePred = plan.runtimeRefsByDraftId[pred];
+                if (runtimePred == kInvalidNodeRef && dropUnmapped) {
+                    continue;
+                }
+                ASSERT(runtimePred != kInvalidNodeRef, "Draft side-edge emission met a dead node.");
+                payload.inputs[inputCursor++] = runtimePred;
+            }
+            return begin;
+        };
+        const gc_off_t syncAt  = appendSorted(draft.syncInputsOf(planned.draftId), false);
+        const gc_off_t orderAt = planned.dropsOrder
+                                     ? static_cast<gc_off_t>(inputCursor)
+                                     : appendSorted(draft.orderInputsOf(planned.draftId), true);
+        // The groups are told apart by offsets from the first input: a node holds at most 65535
+        // inputs (graph-model R4), and a node past it is a graph the encoding cannot write.
+        if (CAMEL_UNLIKELY(inputCursor - record.inBegin > std::numeric_limits<uint16_t>::max())) {
+            throw std::runtime_error(
+                std::format(
+                    "Node {} of this graph has {} inputs, past the 65535 a node record can "
+                    "address.",
+                    planned.ref,
+                    inputCursor - record.inBegin));
+        }
+        record.withOff  = static_cast<uint16_t>(withAt - record.inBegin);
+        record.syncOff  = static_cast<uint16_t>(syncAt - record.inBegin);
+        record.orderOff = static_cast<uint16_t>(orderAt - record.inBegin);
         record.payload = planned.payload;
         // Origin ids index the origin table of the source manager, a vector of records: they
         // fit 32 bits long before memory runs out (design 3.8: a 32-bit OriginId per node).
@@ -1401,83 +1409,7 @@ void emitDraftPayload(
     // The sentinel record: its first input ends the last node's input run.
     payload.nodes[plan.nodes.size()] = GCNode{
         .inBegin   = static_cast<gc_off_t>(inputCursor),
-        .withBegin = static_cast<gc_off_t>(inputCursor),
-        .ctrlBegin = static_cast<gc_off_t>(inputCursor),
     };
-
-    // The order edges and the sync edges (docs/design/effects/edges.cn.md 1.5): neither is a port,
-    // so each is written to the graph's own array, in the node order the records have, and within
-    // one node by the predecessor's number (which is what makes the arrays sorted by (user, pred),
-    // the order every reader and every dump of them relies on).
-    const auto emitSideEdges = [&](auto *edges,
-                                   gc_cnt_t count,
-                                   const auto &inputsOf,
-                                   bool dropUnmapped,
-                                   bool dropOnFreeUser) {
-        if (count == 0) {
-            return;
-        }
-        size_t at = 0;
-        std::vector<gc_node_ref_t> preds;
-        for (const PlannedDraftNode &planned : plan.nodes) {
-            if (planned.dead) {
-                continue;
-            }
-            if (dropOnFreeUser && planned.dropsOrder) {
-                continue; // the plan counted none of its order inputs (nodeTakesNoOrder)
-            }
-            // The draft appends a side edge where the rewrite that wrote it happened to stand: a
-            // pass that collects what orders a node from a container of its own appends them in
-            // whatever order that container gives. The graph writes them by number instead, so
-            // that one graph has one array -- what a dump prints, and what a hash of it mixes, is
-            // then the same on every build (`std::gir` printed two orders of the same five order
-            // edges of one node, and the bytes differed).
-            preds.assign(inputsOf(planned.draftId).begin(), inputsOf(planned.draftId).end());
-            std::sort(preds.begin(), preds.end());
-            for (gc_node_ref_t pred : preds) {
-                ASSERT(
-                    pred < plan.runtimeRefsByDraftId.size(),
-                    "Draft side-edge emission encountered a node outside the payload plan.");
-                const gc_node_ref_t runtimePred = plan.runtimeRefsByDraftId[pred];
-                if (runtimePred == kInvalidNodeRef && dropUnmapped) {
-                    continue;
-                }
-                GUARD(
-                    at < count,
-                    std::format(
-                        "the side-edge counter says {} edges were planned, but the writer is "
-                        "already at "
-                        "edge {}: the graph about to be sealed does not hold what the plan emits",
-                        count,
-                        at));
-                ASSERT(
-                    runtimePred != kInvalidNodeRef,
-                    "Draft side-edge emission encountered a dead node.");
-                edges[at] = {planned.ref, runtimePred};
-                ++at;
-            }
-        }
-        GUARD(
-            at == count,
-            std::format(
-                "the side-edge counter says {} edges were emitted, but the target port list "
-                "planned "
-                "{}: the graph about to be sealed does not describe what its builder wrote",
-                at,
-                count));
-    };
-    emitSideEdges(
-        payload.orderEdges,
-        payload.orderEdgeCount,
-        [&](gc_node_ref_t id) { return draft.orderInputsOf(id); },
-        true,
-        true);
-    emitSideEdges(
-        payload.syncEdges,
-        payload.syncEdgeCount,
-        [&](gc_node_ref_t id) { return draft.syncInputsOf(id); },
-        false,
-        false);
 
     for (size_t i = 0; i < draft.normPorts().size(); ++i) {
         payload.normPorts[i] = plan.runtimeRefsByDraftId[draft.normPorts()[i]];
@@ -1718,12 +1650,12 @@ void verifyDraftDelivery(
     const auto sidePreds = [&](gc_node_ref_t ref, bool order) {
         std::vector<gc_node_ref_t> preds;
         if (order) {
-            for (const GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
-                preds.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+                preds.push_back(pred);
             }
         } else {
-            for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-                preds.push_back(edge.pred);
+            for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+                preds.push_back(pred);
             }
         }
         std::sort(preds.begin(), preds.end());
@@ -1750,12 +1682,6 @@ void verifyDraftDelivery(
             "context",
             mappedInputs(id, draft.withInputsOf(id), "context"),
             graph.withInputsOf(ref));
-        sameRun(
-            id,
-            ref,
-            "control",
-            mappedInputs(id, draft.ctrlInputsOf(id), "control"),
-            graph.ctrlInputsOf(ref));
         const std::vector<gc_node_ref_t> order = sidePreds(ref, true);
         if (takesNoOrder(draft, id)) {
             if (!order.empty()) {
@@ -1785,7 +1711,7 @@ void verifyDraftDelivery(
     }
 
     // And the graph's side: a node or an edge nobody wrote is as wrong as one the draft lost. The
-    // runs and the side arrays were compared as sets above, so what is left is a node the draft has
+    // input groups were compared as sets above, so what is left is a node the draft has
     // no place for.
     std::vector<gc_node_ref_t> graphToDraft(graph.nodeCount(), kInvalidNodeRef);
     for (gc_node_ref_t id = 0; id < draftToGraph.size(); ++id) {
@@ -1935,10 +1861,8 @@ bool isUnanchoredPure(const GraphDraft &draft, gc_node_ref_t node) {
     }
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        draft.ctrlInputsOf(node),
         draft.orderInputsOf(node),
         draft.syncInputsOf(node),
-        draft.ctrlUsersOf(node),
         draft.orderUsersOf(node),
         draft.syncUsersOf(node));
 }
@@ -1947,9 +1871,9 @@ namespace {
 
 /// The one walk behind both faces of a graph, with the smallest shim each side needs: a draft
 /// spells its edges with `syncInputsOf` and its region ports `regionPortsOf`, a frozen graph spells
-/// them `syncPredsOf` (edges, each naming its node) and `regionPorts`, Everything else -- what
-/// makes a node alive, what the roots are, which inputs carry reachability -- is written once,
-/// below.
+/// them `syncInputsOf` and `regionPorts`, and a branch's join lives in
+/// `DraftBrchPayload` on one side and in `GCBrchBody` on the other. Everything else -- what makes a
+/// node alive, what the roots are, which inputs carry reachability -- is written once, below.
 struct DraftLiveFace {
     const GraphDraft &draft;
 
@@ -1982,9 +1906,6 @@ struct DraftLiveFace {
 
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const {
         return draft.withInputsOf(ref);
-    }
-    std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t ref) const {
-        return draft.ctrlInputsOf(ref);
     }
     std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
         return draft.syncInputsOf(ref);
@@ -2039,15 +1960,12 @@ struct FrozenLiveFace {
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const {
         return graph.withInputsOf(ref);
     }
-    std::span<const gc_node_ref_t> ctrlInputsOf(gc_node_ref_t ref) const {
-        return graph.ctrlInputsOf(ref);
-    }
     /// The frozen graph carries a sync edge as an edge record that names its node; the walk wants
     /// the node, so the shim unwraps it here rather than making the walk know two spellings.
     std::vector<gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
         std::vector<gc_node_ref_t> inputs;
-        for (const GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
-            inputs.push_back(edge.pred);
+        for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+            inputs.push_back(pred);
         }
         return inputs;
     }
@@ -2082,9 +2000,6 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                 pushRoot(input);
             }
             for (gc_node_ref_t input : face.withInputsOf(current)) {
-                pushRoot(input);
-            }
-            for (gc_node_ref_t input : face.ctrlInputsOf(current)) {
                 pushRoot(input);
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
@@ -2154,10 +2069,8 @@ bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node) {
     }
     const auto anyOf = [&](auto... groups) { return (!groups.empty() || ...); };
     return !anyOf(
-        draft.ctrlInputsOf(node),
         draft.orderInputsOf(node),
         draft.syncInputsOf(node),
-        draft.ctrlUsersOf(node),
         draft.orderUsersOf(node),
         draft.syncUsersOf(node));
 }
@@ -2245,10 +2158,9 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
     case GCNodeKind::Loop:
         return true;
     case GCNodeKind::Gate:
-        // Either kind of wait is what makes a gate more than plain forwarding: the sync edge is
-        // what the chain of a `sync` block writes, and the control input is the other kind of wait
-        // such a gate was written with.
-        return !draft.ctrlInputsOf(node).empty() || !draft.syncInputsOf(node).empty();
+        // The wait is what makes a gate more than plain forwarding: the sync edge a `sync`
+        // block's chain writes, or what the gate waits on as a region's exit.
+        return !draft.syncInputsOf(node).empty();
     case GCNodeKind::Dead:
     case GCNodeKind::Bind:
         return false; // not nodes of a graph a pass works on
@@ -2348,9 +2260,7 @@ allocPayloadInArena(FixedBufferAllocator &arena, const GCGraphPayloadShape &shap
     payload.regionPortCount  = shape.regionPortCount;
     payload.writings         = arenaAllocArray<WritingUnion>(arena, shape.writingCount);
     payload.writingCount     = shape.writingCount;
-    payload.orderEdges       = arenaAllocArray<GCGraphOrderEdge>(arena, shape.orderEdgeCount);
     payload.orderEdgeCount   = shape.orderEdgeCount;
-    payload.syncEdges        = arenaAllocArray<GCGraphSyncEdge>(arena, shape.syncEdgeCount);
     payload.syncEdgeCount    = shape.syncEdgeCount;
     payload.normPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.normPortCount);
     payload.withPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.withPortCount);
@@ -2389,9 +2299,7 @@ GCGraphPayloadArena makePayloadArenaView(GCGraphNativePayload &payload, PayloadS
         .regionPortCount  = payload.regionPortCount,
         .writings         = payload.writings,
         .writingCount     = payload.writingCount,
-        .orderEdges       = payload.orderEdges,
         .orderEdgeCount   = payload.orderEdgeCount,
-        .syncEdges        = payload.syncEdges,
         .syncEdgeCount    = payload.syncEdgeCount,
         .inputs           = staging.inputs.data(),
         .payload          = staging.payload.data(),
@@ -2430,8 +2338,6 @@ bool chunkHolds(
     for (size_t i = 0; i < count; ++i) {
         GCNode record = staging.nodes[first + i];
         record.inBegin -= edgeBegin;
-        record.withBegin -= edgeBegin;
-        record.ctrlBegin -= edgeBegin;
         if (record.hasPayload()) {
             record.payload -= payBegin;
         }
@@ -2527,8 +2433,6 @@ void buildNodeChunks(
             for (size_t i = 0; i < count; ++i) {
                 GCNode record = staging.nodes[first + i];
                 record.inBegin -= edgeBegin;
-                record.withBegin -= edgeBegin;
-                record.ctrlBegin -= edgeBegin;
                 if (record.hasPayload()) {
                     record.payload -= payBegin;
                 }
@@ -3318,20 +3222,19 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
     mixValue(camel::core::type::TypeTable::instance().canonicalIdOf(n->typeId));
     mixInputs(normInputsOf(ref));
     mixInputs(withInputsOf(ref));
-    mixInputs(ctrlInputsOf(ref));
     // The order predecessors: part of what the node is, so two nodes that differ only in their
     // resource order are not the same node (they live in the graph's own array, not in the run).
-    const auto orderEdges = orderPredsOf(ref);
-    mixValue(static_cast<uint64_t>(orderEdges.size()));
-    for (const GCGraphOrderEdge &edge : orderEdges) {
-        mixValue(edge.pred);
+    const auto orderPreds = orderInputsOf(ref);
+    mixValue(static_cast<uint64_t>(orderPreds.size()));
+    for (gc_node_ref_t pred : orderPreds) {
+        mixValue(pred);
     }
     // The sync predecessor: the statement this one is written after, which is part of what the
     // node is, exactly as the order predecessors are.
-    const auto syncEdges = syncPredsOf(ref);
-    mixValue(static_cast<uint64_t>(syncEdges.size()));
-    for (const GCGraphSyncEdge &edge : syncEdges) {
-        mixValue(edge.pred);
+    const auto syncPreds = syncInputsOf(ref);
+    mixValue(static_cast<uint64_t>(syncPreds.size()));
+    for (gc_node_ref_t pred : syncPreds) {
+        mixValue(pred);
     }
     // A scalar constant's value lives in the static area, outside the node's record: the node is
     // the same node only when the value it names is the same one. An object's slot holds an address
@@ -3466,16 +3369,15 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     // order and the uniqueness the encoder gave the stored outputs before they were dropped.
     // Two passes over the input table: count, then place (a counting sort by source).
     //
-    // The last two groups are the side arrays, which are not in the input table: the sync edges
-    // (the fourth) and the order edges (the fifth). Both are stored sorted by (user, pred), so
-    // they are read in the same user order and placed the same way (docs/design/effects/
-    // edges.cn.md 1.5).
+    // The four groups are the norm, with, sync and order runs of each node's inputs; the sync and
+    // order runs are stored sorted by node number (docs/design/effects/edges.cn.md 1.5).
     const size_t count  = graph.nodeCount();
     const auto groupsOf = [&](gc_node_ref_t user) {
-        return std::array<std::span<const gc_node_ref_t>, 3>{
+        return std::array<std::span<const gc_node_ref_t>, 4>{
             graph.normInputsOf(user),
             graph.withInputsOf(user),
-            graph.ctrlInputsOf(user)};
+            graph.syncInputsOf(user),
+            graph.orderInputsOf(user)};
     };
     // A user reading one source twice in one group is listed once: it is skipped when the
     // previous entry placed for that (source, group) is the same user.
@@ -3483,7 +3385,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     std::vector<gc_node_ref_t> lastUser(count * kGroups, kInvalidNodeRef);
     for (gc_node_ref_t user = 0; user < count; ++user) {
         const auto groups = groupsOf(user);
-        for (size_t kind = 0; kind < 3; ++kind) {
+        for (size_t kind = 0; kind < 4; ++kind) {
             for (gc_node_ref_t input : groups[kind]) {
                 const size_t at = static_cast<size_t>(input) * kGroups + kind;
                 if (lastUser[at] != user) {
@@ -3493,24 +3395,6 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
             }
         }
     }
-    // The side arrays, each edge placed under its predecessor: the sync users in the fourth group,
-    // the order users in the fifth. Both are stored sorted by (user, pred), so one walk of each
-    // places them in the same user order the input runs have, and a user is skipped once its entry
-    // for that source is placed.
-    const auto countSide = [&](const auto &edges, size_t kind) {
-        for (const auto &edge : edges) {
-            if (!graph.containsNodeRef(edge.pred) || !graph.containsNodeRef(edge.user)) {
-                continue;
-            }
-            const size_t at = static_cast<size_t>(edge.pred) * kGroups + kind;
-            if (lastUser[at] != edge.user) {
-                lastUser[at] = edge.user;
-                ++sizes[at];
-            }
-        }
-    };
-    countSide(graph.syncEdges(), 3);
-    countSide(graph.orderEdges(), 4);
     begins_.resize(count * kGroups + 1);
     uint32_t total = 0;
     for (size_t at = 0; at < count * kGroups; ++at) {
@@ -3523,7 +3407,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     std::fill(lastUser.begin(), lastUser.end(), kInvalidNodeRef);
     for (gc_node_ref_t user = 0; user < count; ++user) {
         const auto groups = groupsOf(user);
-        for (size_t kind = 0; kind < 3; ++kind) {
+        for (size_t kind = 0; kind < 4; ++kind) {
             for (gc_node_ref_t input : groups[kind]) {
                 const size_t at = static_cast<size_t>(input) * kGroups + kind;
                 if (lastUser[at] != user) {
@@ -3533,20 +3417,6 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
             }
         }
     }
-    const auto placeSide = [&](const auto &edges, size_t kind) {
-        for (const auto &edge : edges) {
-            if (!graph.containsNodeRef(edge.pred) || !graph.containsNodeRef(edge.user)) {
-                continue;
-            }
-            const size_t at = static_cast<size_t>(edge.pred) * kGroups + kind;
-            if (lastUser[at] != edge.user) {
-                lastUser[at]         = edge.user;
-                users_[cursor[at]++] = edge.user;
-            }
-        }
-    };
-    placeSide(graph.syncEdges(), 3);
-    placeSide(graph.orderEdges(), 4);
 }
 
 const GCUseIndex &GCGraph::uses() const {
@@ -3912,9 +3782,6 @@ std::span<const gc_node_ref_t> GCGraph::withOutputsOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().with(ref) : std::span<const gc_node_ref_t>();
 }
 
-std::span<const gc_node_ref_t> GCGraph::ctrlOutputsOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().ctrl(ref) : std::span<const gc_node_ref_t>();
-}
 
 // The draft's five names for the same lists (camel/runtime/draft.h): a frozen graph reads them
 // where the table already is, so a pass asks it the question it asks of its own draft.
@@ -3926,9 +3793,6 @@ std::span<const gc_node_ref_t> GCGraph::withUsersOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().with(ref) : std::span<const gc_node_ref_t>();
 }
 
-std::span<const gc_node_ref_t> GCGraph::ctrlUsersOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().ctrl(ref) : std::span<const gc_node_ref_t>();
-}
 
 std::span<const gc_node_ref_t> GCGraph::syncUsersOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().sync(ref) : std::span<const gc_node_ref_t>();
@@ -4156,21 +4020,9 @@ gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph) {
         // carries it (docs/design/effects/edges.cn.md 5.3); `forwardedInputOf` answers
         // `kInvalidNodeRef` for this same gate, because the value it forwards and the statement it
         // waits for are two different questions.
-        const auto syncInputs = graph->syncPredsOf(current);
+        const auto syncInputs = graph->syncInputsOf(current);
         if (!syncInputs.empty()) {
-            current = syncInputs.back().pred;
-            continue;
-        }
-        // A legacy picture: a graph encoded before a GATE's wait was a sync predecessor carries
-        // that wait as a control input and has no sync edge to follow, so the control kind is read
-        // here and nowhere else. The fallback can go when no stored picture and no cached program
-        // predates the sync form -- the same condition that lets the encoder stop writing the kind,
-        // which is the `control` row of the table in docs/technical/gir-interchange.md, "Ordering
-        // edges in the two versions": version 1 (default) and version 2 (`canonical=true`) both
-        // write the control waits today, so the fallback ends with the version that stops.
-        const auto ctrlInputs = graph->ctrlInputsOf(current);
-        if (!ctrlInputs.empty()) {
-            current = ctrlInputs.back();
+            current = syncInputs.back();
             continue;
         }
         return kInvalidNodeRef;

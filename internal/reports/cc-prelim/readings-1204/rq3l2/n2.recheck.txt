@@ -1,0 +1,7 @@
+repeatability of the corpus reading
+produced_at: 2026-12-04 00:47:01 +08:00
+method: each of the 8 programs was run twice more from a copy exported out of the corpus commit
+result: for every program the two runs produced identical stdout+stderr and identical exit code; the verdicts (accepted/rejected/failed) reproduce
+runs per program in total: 3 (the reading run from the committed tree, plus these two)
+binary: D:\Temp\rq12-release-9e62d629\bin\camel.exe  (revision 9e62d629edce7de00bf42f24d55a80955921abed, Release, dirty=false)
+note: nothing here is timed, so no measuring window and no load figure apply; the number the corpus yields is a count of agreeing programs, the largest difference among them, and the refusals with their reasons

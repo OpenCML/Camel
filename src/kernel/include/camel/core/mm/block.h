@@ -30,6 +30,8 @@
 
 #pragma once
 
+#include "camel/core/array/dlpack_device.h"
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -67,9 +69,10 @@ class Block final {
 
     /// A block over memory someone else owns. `bytes` is the usable length, which is also
     /// counted as live bytes. The release callback runs when the last reference is dropped.
-    /// `device` is 0 for host memory (the only device today).
-    static Block *
-    adoptExternal(void *data, size_t bytes, BlockRelease release = {}, int device = 0);
+    /// Host memory uses kDLCPU. Other allocations name their DLPack device and ordinal.
+    static Block *adoptExternal(
+        void *data, size_t bytes, BlockRelease release = {},
+        array::DLDevice device = {array::kDLCPU, 0});
 
     /// Adds a reference (atomic: parallel execution may share a block).
     void retain() noexcept;
@@ -91,9 +94,8 @@ class Block final {
     bool unique() const noexcept { return refCount_.load(std::memory_order_acquire) == 1; }
     bool camelOwned() const noexcept { return owner_ == BlockOwner::Camel; }
     size_t refCount() const noexcept { return refCount_.load(std::memory_order_acquire); }
-    /// Device the data lives on (0 is the host). Device blocks get their field filled by the
-    /// Device lowering later; the field exists now because DLPack carries it.
-    int device() const noexcept { return device_; }
+    /// Device the data lives on. A view shares the block and its device identity.
+    array::DLDevice device() const noexcept { return device_; }
 
     /// Grows the logical length to `newBytes` (at least the current one). Only a Camel-owned,
     /// unique block can grow: a shared one must be replaced, because another value sees the
@@ -137,7 +139,7 @@ class Block final {
     size_t pacedBytes_             = 0;
     uint64_t sweepGeneration_      = 0;
     BlockRelease external_{};
-    int device_ = 0;
+    array::DLDevice device_{array::kDLCPU, 0};
 };
 
 /// Bytes of live block data (the memory pressure blocks put on the process).

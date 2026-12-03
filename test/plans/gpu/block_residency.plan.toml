@@ -1,0 +1,91 @@
+id = "gpu.block_residency"
+order = 905
+tags = ["gpu", "tiles", "residency"]
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 60000
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "conditional_observer_cpu"
+case = "../../cases/modules/tiles/ordinary_block_observation.cml"
+args = ["--devices", "cpu", "--arg", "take=false", "${case}", "std::macro", "tiles::compile", "std::nvm"]
+expect_stdout_contains = ["\n3\n[4.0, 7.0, 10.0]"]
+expect_output_not_contains = ["\n12.0\n"]
+
+[[tests]]
+name = "conditional_observer_cuda"
+case = "../../cases/modules/tiles/ordinary_block_observation.cml"
+args = ["--devices", "0", "--arg", "take=true", "${case}", "std::macro", "tiles::compile", "std::gir", "std::nvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["\n3\n12.0\n[4.0, 7.0, 10.0]"]
+verify_script = """
+({ input, assert }) => {
+    const observations = input.stdout.match(/label="tiles:download_block"/g) || [];
+    assert(observations.length === 2, 'only the arm observer and final payload cross to the host');
+}
+"""
+
+[[tests]]
+name = "adam_zero_rounds_cuda"
+case = "../../cases/modules/tiles/ordinary_adam_loop.cml"
+args = ["--devices", "0", "--arg", "rounds=0", "${case}", "std::macro", "tiles::compile", "std::nvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["\n2\n0\n[]\n", "{ weights: [1.0, 0.125], version: 7, stamps: [17, -9007199254740993] }"]
+
+[[tests]]
+name = "adam_three_rounds_cpu"
+case = "../../cases/modules/tiles/ordinary_adam_loop.cml"
+args = ["--devices", "cpu", "--arg", "rounds=3", "${case}", "std::macro", "tiles::compile", "std::nvm"]
+expect_stdout_contains = ["\n2\n3\n[1.125, 1.125, 1.125]\n", "{ weights: [0.625, 0.49999997], version: 7, stamps: [17, -9007199254740993] }", "{ weights: [1.0, 0.125], version: 7, stamps: [17, -9007199254740993] }"]
+
+[[tests]]
+name = "adam_three_rounds_cuda"
+case = "../../cases/modules/tiles/ordinary_adam_loop.cml"
+args = ["--devices", "0", "--arg", "rounds=3", "${case}", "std::macro", "tiles::compile", "std::gir", "std::nvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["\n2\n3\n[1.125, 1.125, 1.125]\n", "{ weights: [0.625, 0.49999997], version: 7, stamps: [17, -9007199254740993] }", "{ weights: [1.0, 0.125], version: 7, stamps: [17, -9007199254740993] }"]
+verify_script = '''
+({ input, assert }) => {
+    const downloads = input.stdout.split('\n').filter(line => line.includes('label="tiles:download_block"'));
+    const modelDownloads = downloads.filter(line => line.includes('value_type="Model"'));
+    assert(modelDownloads.length === 1, 'only the final model crosses to the host');
+    assert(!downloads.some(line => line.includes('value_type="(Model, Model)"')), 'optimizer moments stay on the device');
+}
+'''
+
+[[tests]]
+name = "fork_adam_state_across_cpu_and_cuda"
+case = "../../cases/modules/tiles/adam_state_fork.cml"
+args = ["--devices", "0", "--arg", "mixed=true", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ['label="tiles:exec_block"', "[0.12490624, -0.5372893]\n[0.1448908, -0.5576818]\n[0.11518791, -0.5473352]\n[0.09912823, -0.5502846]\n[0.13345006, -0.5660048]\n[0.14480926, -0.539573]\n[0.125, -0.5]"]
+verify_script = '''
+({ input, assert }) => {
+    const nodes = new Map([...input.stdout.matchAll(/^\s*(N[0-9A-F]+) \[label="([^"]+)"([^\n]*)$/gm)]
+        .map(([, ref, label, attributes]) => [ref, { label, attributes }]));
+    const inputs = [...input.stdout.matchAll(/^\s*(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="[^"]+", type="NORM"\];$/gm)];
+    const of = ref => inputs.filter(([, , to]) => to === ref).map(([, from]) => from);
+    const packs = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'nn:adam_pack');
+    assert(packs.length > 0, 'the device-scoped update packs optimizer state');
+    for (const pack of packs) {
+        const operands = of(pack);
+        const momentInputs = operands.filter(ref => nodes.get(ref).label === ':op/fill').flatMap(of);
+        assert([...operands, ...momentInputs].every(ref => nodes.get(ref).label !== 'tiles:download_block'),
+               'the update keeps its moment trees and clock resident when packing state');
+    }
+    const stateDownloads = [...nodes.keys()].filter(ref => {
+        const { label, attributes } = nodes.get(ref);
+        return label === 'tiles:download_block' && attributes.includes('OptimizerState');
+    });
+    assert(stateDownloads.length === 1, 'only the CPU fork receives a host copy of the optimizer state');
+    assert(inputs.some(([, from, to]) => from === stateDownloads[0] && nodes.get(to).label === 'on_host'),
+           'the optimizer state download feeds the CPU update');
+}
+'''

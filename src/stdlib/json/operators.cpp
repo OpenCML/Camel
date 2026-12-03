@@ -149,6 +149,7 @@ static std::optional<json> camelToJson(Type *t, slot_t s, Context &ctx) {
         Array *arr = fromSlot<Array *>(s);
         if (!arr)
             return json::array();
+        arr->requireHostElements("json:encode");
         const ArrayType *arrayType = static_cast<const ArrayType *>(t);
         Type *elemType             = arrayType->elemType();
         json jarr = json::array();

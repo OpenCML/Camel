@@ -39,3 +39,27 @@ expect_exit = 1
 expect_stdout_contains = ["max_abs_diff=0.0 rewrites=0 fired=no tol=0.05", "matmul_int8 verdict=FAIL"]
 expect_stdout_not_contains = ["verdict=PASS"]
 timeout_ms = 20000
+[[tests]]
+name = "rules.quant_int8_weight_by_name"
+desc = "The same product with the weight reaching the body by a name instead of being written in it: bound at the value (`bound<w>`, what specializing trained weights and `--arg` binding both are) captured from a module-level constant, and read as a struct field the program wrote or bound (`m.w`, which is what the fold `camel::passes::opt::foldStaticAccess` is reached for). Both are constants of the program, so the rule fires and the error is the one `rules.quant_int8_weight_round_trip` prints for the same weight -- the two subjects differ from that case only in how the weight reaches the body. Before the rewrite engine bound the captured values as constants of the graph it rewrites, both read `rewrites=0` and the quantized writing equal to the reference, and only a literal in the body could match."
+kind = "behavior"
+case = "../../../cases/modules/rules/quant_int8_bound_weight.cml"
+args = ["${case}", "--arg", "tol=0.05", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.05", "bound verdict=PASS", "captured max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.05", "captured verdict=PASS", "projected max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.05", "projected verdict=PASS", "projected_bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.05", "projected_bound verdict=PASS", "verdict=weight_by_name PASS"]
+expect_stdout_not_contains = ["verdict=FAIL", "rewrites=0"]
+timeout_ms = 20000
+
+
+[[tests]]
+name = "rules.quant_int8_weight_by_name_tolerance_is_compared"
+desc = "The same two subjects with a tolerance under the error the entry above prints (`--arg tol=0.02` against 0.0238): both comparisons fail and the case exits 1. This is the entry that puts the error of a weight that reached the body by a name into the run log: the runner keeps the stdout of a failing case, so the numbers `bound`/`captured max_abs_diff=... rewrites=1` are readable there, and without this entry a quantization whose error grew past the tolerance would still read as green."
+kind = "negative"
+case = "../../../cases/modules/rules/quant_int8_bound_weight.cml"
+args = ["${case}", "--arg", "tol=0.02", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_stdout_contains = ["bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "bound verdict=FAIL", "captured max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "captured verdict=FAIL", "projected max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "projected verdict=FAIL", "projected_bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "projected_bound verdict=FAIL", "verdict=weight_by_name FAIL"]
+expect_stdout_not_contains = ["verdict=PASS"]
+timeout_ms = 20000
