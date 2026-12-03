@@ -608,9 +608,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // for the two halves of a divide-and-conquer recursion: they are siblings whose values do
     // not feed each other and each receives a piece of a value (a `slice` of the argument), and
     // the language says such halves run concurrently, so a graph whose scope holds two such self
-    // calls is worth a split even when its body is otherwise light. A recursion that passes
-    // scalars divides nothing and keeps the old judgement. Granularity above that split is the
-    // depth ceiling's business.
+    // calls is worth a split even when its body is otherwise light. A recursion that passes scalars
+    // hands no piece of a value to either half and states no static size for an activation: its work
+    // shrinks with the argument, but only the run knows the argument, so no plan can read it. Its
+    // granularity is therefore decided while the run happens -- a call is taken while a worker is
+    // idle and the recursion is above the split's depth ceiling, and below that ceiling it runs in
+    // order (handoff.cpp, `takeCallForFork`) -- never as one task per call.
     //
     // Decided once per graph when its plan is built; nothing is measured at run time.
     // CAMEL_TF_FANOUT_ALL=1 switches the rule off (every scope that is not totally ordered
