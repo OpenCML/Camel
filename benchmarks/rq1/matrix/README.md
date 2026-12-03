@@ -191,3 +191,19 @@ to avoid them):
 headers (`src/stdlib/std/cpp/include`, `src/kernel/include`), because the build's
 `out/latest/include` is empty. This goes when that is fixed: the default is then the installation's
 `include/` and `CPP_INCLUDES` is not set.
+
+### The bench sizes
+
+The bench column carries the sizes the batch of 3 December used: they are the ones chosen so that a
+row costs more than a few milliseconds on the back ends that execute it, and every
+`expected/*-bench.txt` is computed at them (`reference.py <id> <args>` for A1-A4, B1-B4, C0-C2 and C4;
+C3's value comes from `kfold.cml`'s own arithmetic, because that row has no independent reference and
+its back ends agree with `std::fvm`).
+
+C3 is the largest row by far: **`n=2000 epochs=100`, about 5.6 s per round on `std::nvm`, so ten rounds
+are about 56 s per cell** -- roughly a hundred times the older table's cell. A run that walks the whole
+matrix at the bench size needs that much time for C3 alone.
+
+No note goes inside `programs.tsv`: `matrix.sh` derives its default id list from every non-header line
+(`tail -n +2 | cut -f1`) and `run_cell.ps1` matches ids by the first field, so a comment line in the
+table would be executed as a program.
