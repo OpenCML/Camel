@@ -159,7 +159,7 @@ std::optional<T> constant(
     const auto *h = draft.header(id);
     if (!h || h->kind != GCNodeKind::Data || h->dataType == nullptr || h->dataIndex >= 0 ||
         h->dataType->code() != ops.element || !draft.normInputsOf(id).empty() ||
-        !draft.withInputsOf(id).empty() || !draft.ctrlInputsOf(id).empty() || written(id)) {
+        !draft.withInputsOf(id).empty() || written(id)) {
         return std::nullopt;
     }
     const auto index = static_cast<size_t>(-h->dataIndex);

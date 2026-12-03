@@ -151,6 +151,16 @@ inline constexpr std::string_view StructLenArr         = ":struct/len_arr";
 inline constexpr std::string_view TangentScatterAddArr = ":tangent/scatter_add_arr";
 inline constexpr std::string_view TangentInitArr       = ":tangent/init_arr";
 inline constexpr std::string_view TangentLastArr       = ":tangent/last_arr";
+    /// The operators the JIT reads out of a bytecode's operand and compares by id: the element
+    /// read and write a round of a loop runs most, the in-place form of the write, and the
+    /// integer-to-float widening. A backend has no declaration in scope to resolve, and the
+    /// operand may name another form of the operator, so it asks the table for the id of the one
+    /// it means; the names live here with the table, and no reader spells one (architecture,
+    /// section 7).
+    inline constexpr std::string_view IndexArr          = ":op/idx_arr";
+    inline constexpr std::string_view SetIndex           = ":op/set_index";
+    inline constexpr std::string_view SetIndexInPlace    = ":op/set_index_in_place";
+    inline constexpr std::string_view IntToFloat         = ":op/ltod";
 } // namespace uri
 
 /**

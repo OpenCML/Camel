@@ -298,23 +298,21 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
 
     std::vector<std::vector<gc_node_ref_t>> pendingNormInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingWithInputs;
-    std::vector<std::vector<gc_node_ref_t>> pendingCtrlInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingOrderInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingSyncInputs;
     pendingNormInputs.reserve(sourceGraph->nodeCount());
     pendingWithInputs.reserve(sourceGraph->nodeCount());
-    pendingCtrlInputs.reserve(sourceGraph->nodeCount());
     pendingOrderInputs.reserve(sourceGraph->nodeCount());
     pendingSyncInputs.reserve(sourceGraph->nodeCount());
-    // The two orderings that are side arrays of a frozen graph (GCGraph::orderPredsOf,
-    // GCGraph::syncPredsOf) travel with the nodes they join: a clone is the same code, so the
+    // The two orderings that are groups of a frozen node's inputs (GCGraph::orderInputsOf,
+    // GCGraph::syncInputsOf) travel with the nodes they join: a clone is the same code, so the
     // statements of a copied block keep the chain they were written in
     // (docs/design/effects/edges.cn.md 1.5).
-    const auto remappedPreds = [&](auto edges) {
+    const auto remappedPreds = [&](std::span<const gc_node_ref_t> sources) {
         std::vector<gc_node_ref_t> preds;
-        preds.reserve(edges.size());
-        for (const auto &edge : edges) {
-            preds.push_back(remapNodeRef(edge.pred, result.sourceToCloned));
+        preds.reserve(sources.size());
+        for (const gc_node_ref_t pred : sources) {
+            preds.push_back(remapNodeRef(pred, result.sourceToCloned));
         }
         return preds;
     };
@@ -337,10 +335,8 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
             remapNodeSpan(sourceGraph->normInputsOf(sourceRef), result.sourceToCloned));
         pendingWithInputs.push_back(
             remapNodeSpan(sourceGraph->withInputsOf(sourceRef), result.sourceToCloned));
-        pendingCtrlInputs.push_back(
-            remapNodeSpan(sourceGraph->ctrlInputsOf(sourceRef), result.sourceToCloned));
-        pendingOrderInputs.push_back(remappedPreds(sourceGraph->orderPredsOf(sourceRef)));
-        pendingSyncInputs.push_back(remappedPreds(sourceGraph->syncPredsOf(sourceRef)));
+        pendingOrderInputs.push_back(remappedPreds(sourceGraph->orderInputsOf(sourceRef)));
+        pendingSyncInputs.push_back(remappedPreds(sourceGraph->syncInputsOf(sourceRef)));
         CAMEL_LOG_INFO_S("DraftClone", "Clone remapped inputs for sourceRef={}.", sourceRef);
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone payload for sourceRef={}.", sourceRef);
@@ -441,7 +437,6 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         const gc_node_ref_t clonedId = result.clonedNodes[i];
         owner.setNormInputs(clonedId, pendingNormInputs[i]);
         owner.setWithInputs(clonedId, pendingWithInputs[i]);
-        owner.setCtrlInputs(clonedId, pendingCtrlInputs[i]);
         owner.setOrderInputs(clonedId, pendingOrderInputs[i]);
         owner.setSyncInputs(clonedId, pendingSyncInputs[i]);
     }
@@ -506,12 +501,10 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
 
     std::vector<std::vector<gc_node_ref_t>> pendingNormInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingWithInputs;
-    std::vector<std::vector<gc_node_ref_t>> pendingCtrlInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingOrderInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingSyncInputs;
     pendingNormInputs.reserve(ordinal);
     pendingWithInputs.reserve(ordinal);
-    pendingCtrlInputs.reserve(ordinal);
     pendingOrderInputs.reserve(ordinal);
     pendingSyncInputs.reserve(ordinal);
 
@@ -527,8 +520,6 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
             remapNodeSpan(sourceDraft.normInputsOf(sourceRef), result.sourceToCloned));
         pendingWithInputs.push_back(
             remapNodeSpan(sourceDraft.withInputsOf(sourceRef), result.sourceToCloned));
-        pendingCtrlInputs.push_back(
-            remapNodeSpan(sourceDraft.ctrlInputsOf(sourceRef), result.sourceToCloned));
         // The two orderings travel with the nodes they join: the copied statements keep the chain
         // the source block wrote them in (docs/design/effects/edges.cn.md 1.5).
         pendingOrderInputs.push_back(
@@ -591,7 +582,6 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
         const gc_node_ref_t clonedId = result.clonedNodes[i];
         owner.setNormInputs(clonedId, pendingNormInputs[i]);
         owner.setWithInputs(clonedId, pendingWithInputs[i]);
-        owner.setCtrlInputs(clonedId, pendingCtrlInputs[i]);
         owner.setOrderInputs(clonedId, pendingOrderInputs[i]);
         owner.setSyncInputs(clonedId, pendingSyncInputs[i]);
     }
@@ -644,10 +634,9 @@ gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {
                 "whole graph in with cloneRuntimeGraphIntoDraft.");
         // Its inputs have to be in the draft already: an edge remapped to `kInvalidNodeRef` would
         // be the same defect in another place.
-        const std::array<std::span<const gc_node_ref_t>, 3> inputGroups{
+        const std::array<std::span<const gc_node_ref_t>, 2> inputGroups{
             source->normInputsOf(sourceRef),
-            source->withInputsOf(sourceRef),
-            source->ctrlInputsOf(sourceRef)};
+            source->withInputsOf(sourceRef)};
         for (const std::span<const gc_node_ref_t> &inputs : inputGroups) {
             for (const gc_node_ref_t input : inputs) {
                 GUARD(
@@ -687,19 +676,15 @@ gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {
             .payload      = payload,
         };
         const gc_node_ref_t made = addNode(init);
-        std::vector<gc_node_ref_t> norm, with, ctrl;
+        std::vector<gc_node_ref_t> norm, with;
         for (const gc_node_ref_t input : source->normInputsOf(sourceRef)) {
             norm.push_back(draftIdOfSourceRef(input));
         }
         for (const gc_node_ref_t input : source->withInputsOf(sourceRef)) {
             with.push_back(draftIdOfSourceRef(input));
         }
-        for (const gc_node_ref_t input : source->ctrlInputsOf(sourceRef)) {
-            ctrl.push_back(draftIdOfSourceRef(input));
-        }
         setNormInputs(made, norm);
         setWithInputs(made, with);
-        setCtrlInputs(made, ctrl);
         return made;
     }
     // Neither here nor in the graph: the ref belongs to no graph this draft knows, so there is

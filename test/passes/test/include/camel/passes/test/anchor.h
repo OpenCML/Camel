@@ -32,6 +32,26 @@ inline camel::runtime::gc_node_ref_t anchorNode(camel::runtime::GraphTransaction
     return cast;
 }
 
+/// The GATE the graph's exit stands on, for a test that wants the exit to wait for statements it
+/// wrote: the exit itself when it is a GATE, otherwise a new GATE that reads the exit and takes its
+/// place as the graph's exit. A GATE waits through sync edges, in any number, which is what keeps
+/// the statements it waits for used.
+inline camel::runtime::gc_node_ref_t exitGateOf(camel::runtime::GraphTransaction &transaction) {
+    auto &draft                              = transaction.edit();
+    const camel::runtime::gc_node_ref_t exit = draft.exitNode();
+    if (exit == camel::runtime::kInvalidNodeRef) {
+        return exit;
+    }
+    const camel::runtime::DraftNodeHeader *header = draft.header(exit);
+    if (header->kind == camel::runtime::GCNodeKind::Gate) {
+        return exit;
+    }
+    const camel::runtime::gc_node_ref_t gate = draft.addGateNode(header->dataType, header->dataIndex);
+    draft.setNormInputs(gate, std::span<const camel::runtime::gc_node_ref_t>(&exit, 1));
+    draft.setExitNode(gate);
+    return gate;
+}
+
 /// A node nothing reads and nothing executes: the null constant (slot 0, no type). It is what a
 /// test adds when it only needs the graph to change, or a node to hang an edge on that no rule about
 /// purity, chains or layout has anything to say about -- it is pure, so no order edge may end on it.

@@ -71,7 +71,6 @@ template <class Draft> DraftNodeInit snapshotOf(const Draft &draft, gc_node_ref_
     init.payload      = draft.payloadOf(id);
     init.normInputs   = draft.normInputsOf(id);
     init.withInputs   = draft.withInputsOf(id);
-    init.ctrlInputs   = draft.ctrlInputsOf(id);
     init.orderInputs  = draft.orderInputsOf(id);
     init.syncInputs   = draft.syncInputsOf(id);
     return init;

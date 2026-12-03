@@ -35,3 +35,23 @@
   - **改（第 10 项与所有同性质处）**：`attr::graphRef(id)` 及**任何写进单位产出**（编码后的图、attrs、静态槽、未来的 `.cmc`）的**跨单位引用**，**不许存 `unitIndex`、不许存程序号**——`unitIndex` 由**装载顺序**决定，同一单位缓存后装进另一个程序下标就变。单位产出里只存"**本单位 `localId`**"与"**他单位的稳定身份（模块键）+ `localId`**"，**装载时链接成程序号**。`unitIndex` 只用于内存里的表（6–8 项可以）。
   - **补验收**：**同一单位的产出装进"两个导入顺序不同"的程序，它对他单位的引用都解析到正确的图**（缓存成立的前提，不只是不撞号）。
   - 其余照清单：11 张表、55 处 A/B/C、每单位一次编码会话、`base==0`、`rel` digest 不变、撞号红/绿一对。实现已开工；交付节奏"实现一部分报一部分"，先看第 6–8 项与第 10 项"模块键"的表示形状。
+
+## 07:58 每单位分配器这一车 + 闸接计划（两条车道，成对证据齐）
+
+- **`lane/module-cache-unit-alloc` @ 7 笔（父 `dade83cc1c`）**（`lane-block-hash`）：每单位分配器 + `programGraphIds()` 显式 + `graphIds()` 单位外 GUARD（`context.h/.cpp` + 13 个调用点）、`UnitContext` 成员声明最后、`__root__` 归程序级（`builder.cpp:50` 一行）、**入口程序也换号**（`module_source.cpp:471`，`Program::contains` 互认消失）、`std::stats` 的 `units`/`program_ids` 读数；判据唯一来源 `criteria.mjs` + 宿主入口 `gate.mjs` + 快层计划。
+  - 闸：J1–J5 全 PASS、**TARGET 由红转绿**（每单位 base 1；`prelude 1`、`types 14` 为程序级内建库由 J5 守），`GATE_EXIT=0`；`[TREE] clean`；测量树已删；`check-doc-links` 中途因**行号引用**被拒（`graph_id.h:22` → `graph_id.h#GraphId`，改后 `1279 of 1279`）。
+  - reword 证法：`99e37d175d → f538dc234b`，`git show <sha> --format= | git hash-object --stdin` 前后同为 `e6acaaca2f…`——**内容一字未动，只改标题**。
+  - 老实说的缺口：`std::jgir` 的 `id` 是文档自己的图序号、**不是 `GraphId`**，给不出"换号前后 GraphId 表"；运行期 id 诊断属新活，**不顺手加**。
+- **`lane/679-module-cache-units @ 676906573f`**（`lane-enter-shape`，2 笔，第二父 `20314b1261`）：`gate.ps1` 壳化（判据只从 `criteria.mjs` 来）+ **沉默判红**（四份读数全空 ⇒ TARGET RED、exit 1；判据模块缺失也判红）+ 目标文字"each unit numbers its own graphs from 1"；压平用 `commit-tree`（**不动会移动的引用**），`git diff --stat backup/679-before-squash HEAD` = **0 行**。
+  - 成对证据：合法树（本地合入分配器枝后自建二进制）`J1–J5 PASS + TARGET PASS`、exit 0；坏树（`4a0b63318e` 留档）**12 行红**（`order_a/order_b/main_ab` base 60/61/62），`prelude/types` **不再被误判**、只由 J5 守——**上一轮那个判据冲突就此闭合**。
+  - 留档二进制：`D:\Temp\perfbin\camel-4a0b63318e.exe`（改前，跑分用）、`camel-676906573f-allocator.exe`，各带 `.json`（sha256 + build-info）。
+- **队列**：两车**按 `679` 先、`unit-alloc` 后**进（679 以它为第二父）；位置在 `merge-batch-coverage` 之后、闸车 `89a08dd30f` 之前。
+
+## 13:55 协调者：C 格（缓存帧/四张表/节点列与区域/草图/装载适配器）交回
+
+- **`lane/module-cache-stage23 @ 81c94350aa`**（`lane-oper-shape-guard`，压枝后 2 笔 + 1 merge、merge 不进压缩；备份 `backup/pre-squash` = `2d6ef259de`）：缓存帧、四张表、开关、警告、节点列、区域、草图、装载适配器；我方 34 files / +7270，全在 `src/kernel/{include/camel/utils,utils,graph}/cache_*`、`src/compile/*/cache_load.*`、`test/tools/cacheframe/*`。
+  - 等价自证：`git diff 2d6ef259de HEAD --stat` 空、`git diff d95cf8b993 9154326077 --stat` 空；探针 **310 checks / 0 failures**。
+  - 读数：`feat/compile` total 2618 / pass 1969 / fail 3（`sync.ctrl_dedup_snapshot`、`jgir_canonical_from_a_call`、`jgir_canonical_from_the_word`）；`feat/modules` total 1937 / pass 1283 / fail 9（`autodiff.open_input.opt`、`json.decode_as.opt`、`loop_collect_forward_main.export`、`reject_effect`、`selected_branch_effect`、`gpu_scope.a_function_the_device_refuses_names_the_operator`、`stdlib.stats_quantiles.inline_opt`、`rename.env_graph_identity`、`rename.process_graph_identity`）。两趟 `[TREE] clean`。
+  - 这 12 条红**不在 `known-reds` 表、在当前尖上同样红**，同属控制边/效应边一族（可见 `Runtime graph '__root__' breaks its edge invariants`），**与本车无关**；`check-doc-links` 6 处（`graph.h#GCGraphOrderEdge`、`GCGraph::orderPredsOf`、`GCGraph::orderEdges`、`gates.cpp#bypassValueGate` 等）来自尖的 `docs/design/graph-store/plan-roundtrip.cn.md`，由协调者文档侧收。
+  - 板：原板无此卡（交接页 `internal/plans/2026-12-03-graph-cache-handoff.cn.md` 块 C 直接派出）；板满 256，复用 `task-698` 补记并 `complete`。
+- **合树读数的坑**：`test/plans/feat/compile/module_cache_units.plan.toml:32` 的 `case = "../../../cases/probe/module-cache-order/main_ab.cml"` 引用的 7 个探针 case **只在 `679` 枝上** ⇒ 单枝合进尖后单跑必然缺文件红（`lane-block-hash` 实测 `3/4`）；**两枝（`unit-alloc` 与 `679`）必须同一批、按序、一次 push**，否则每次都要多读一趟。

@@ -10,6 +10,7 @@
 // channel's status for a refused body is `sayStatus(sayProblem(...))`, the hands are
 // `handsFrom(bindingRows(log))`, and the reminder is the rule's own `check`.
 
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

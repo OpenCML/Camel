@@ -1,0 +1,7 @@
+// The entry unit, importing a unit that is functions only.
+
+import { twice } from fn_only_lib
+
+func main() {
+    println(twice(21))
+}

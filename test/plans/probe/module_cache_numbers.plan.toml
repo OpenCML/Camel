@@ -1,0 +1,163 @@
+id = "probe.module_cache_numbers"
+order = 994
+tier = "fast"
+tags = ["probe", "module-cache", "numbering"]
+
+# A graph id comes from one counter per context, so the ids a unit's graphs get depend on how much of
+# the program was built before it. This reads three things a compile per unit needs: how much of the
+# program is a unit's at all (`owned`, `nested` and `segments`), the base each unit's block starts at,
+# and a digest of its ids taken relative to that base. The two cases build the same two independent
+# units in the two orders, so the digests are comparable case by case: a unit's digest that moves
+# between them says the unit's own numbering depends on the order, and one that stays says only the
+# base moved -- which is the whole difference a load has to relocate.
+#
+# The reading the two orders printed (each digest is taken relative to its block's base, so the two
+# swapped units carry the empty digest wherever they land while the modules keep theirs):
+#   graphs 61 owned 61 nested 0 segments 5
+#   types   graphs 45 base 15 span 45 contiguous 1 rel 90b424d3eb928a71
+#   prelude graphs 13 base  2 span 13 contiguous 1 rel 0256277f60a9cfb8
+#   order_a graphs  1 base 60 span  1 contiguous 1 rel 0000000000000000
+#   order_b graphs  1 base 61 span  1 contiguous 1 rel 0000000000000000
+#   main_ab graphs  1 base 62 span  1 contiguous 1 rel 0000000000000000
+# In the other order the two swapped units exchange those bases (`order_b` at 60, `order_a` at 61)
+# and the entry is `main_ba` at 62: the modules' blocks and digests are the same, and only where the
+# swapped ones start has moved. What both orders answer alike is asserted in each case below; a
+# base itself is the order, not a promise.
+
+[[tests]]
+name = "order_ab.numbers"
+desc = "the numbers two independent units get when the program imports them a then b"
+kind = "behavior"
+case = "../../cases/probe/module-cache-order/main_ab.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitNumbers"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitNumbers'))
+if (!line) {
+    fail('the build printed no unit numbers line')
+}
+const parts = line.slice(line.indexOf('UnitNumbers') + 'UnitNumbers'.length).trim().split(';')
+const head = /^graphs (\d+) owned (\d+) nested (\d+) segments (\d+)$/.exec(parts[0].trim())
+if (!head) {
+    fail('the unit numbers line does not start with its counts: ' + parts[0])
+}
+const numbers = {
+    graphs: Number(head[1]),
+    owned: Number(head[2]),
+    nested: Number(head[3]),
+    segments: Number(head[4]),
+    units: {}
+}
+for (const part of parts.slice(1)) {
+    const fields = /^(\S+) graphs (\d+) base (\d+) span (\d+) contiguous ([01]) rel ([0-9a-f]{16})$/.exec(part.trim())
+    if (!fields) {
+        fail('a unit of the unit numbers line does not have the shape this test reads: ' + part)
+    }
+    numbers.units[fields[1]] = {
+        graphs: Number(fields[2]),
+        base: Number(fields[3]),
+        span: Number(fields[4]),
+        contiguous: Number(fields[5]),
+        rel: fields[6]
+    }
+}
+assert(numbers.graphs > 0, 'the program holds no graph: every count below would be zero, and zero proves nothing')
+assert(numbers.segments >= 2, 'the program is ' + numbers.segments + ' segment(s): a numbering reading needs more than one unit')
+assert(numbers.owned + numbers.nested === numbers.graphs, 'owned ' + numbers.owned + ' plus nested ' + numbers.nested + ' is not the ' + numbers.graphs + ' graph(s) of the program')
+const names = Object.keys(numbers.units)
+assert(names.length === numbers.segments, 'the counts name ' + numbers.segments + ' segment(s) and the line gives ' + names.length + ' unit(s) of them')
+for (const name of names) {
+    assert(numbers.units[name].graphs > 0, name + ' is a segment of the program and owns no graph')
+}
+// The blocks the units take are a partition of the ids the program's graphs got: every unit's
+// block is contiguous (its ids are one after another, `span` of them, one per graph), and no two
+// units claim the same id. A build per unit moves a block to a new base; it does not change what
+// the block is made of, so these are what both orders have to answer alike.
+let sumOfGraphs = 0
+for (const name of names) {
+    const unit = numbers.units[name]
+    assert(unit.contiguous === 1, name + ' owns ' + unit.graphs + ' graph(s) in ' + unit.span + ' id(s) and they are not contiguous: a block a load relocates has to be')
+    assert(unit.span === unit.graphs, name + ' owns ' + unit.graphs + ' graph(s) spanning ' + unit.span + ' id(s): a block holds one id per graph')
+    assert(unit.span === 1 ? unit.rel === '0000000000000000' : unit.rel !== '0000000000000000', name + ' has rel ' + unit.rel + ' for ' + unit.span + ' graph(s): a block of one is its own base, and a block of many is not')
+    sumOfGraphs += unit.graphs
+}
+assert(sumOfGraphs === numbers.owned, 'the blocks account for ' + sumOfGraphs + ' graph(s) and the program owns ' + numbers.owned)
+const blocks = names.map((name) => ({ name, base: numbers.units[name].base, span: numbers.units[name].span })).sort((left, right) => left.base - right.base)
+for (let at = 1; at < blocks.length; at++) {
+    const previous = blocks[at - 1]
+    const current = blocks[at]
+    assert(current.base >= previous.base + previous.span, current.name + ' starts at ' + current.base + ', inside ' + previous.name + "'s block " + previous.base + '..' + (previous.base + previous.span - 1))
+}
+'''
+
+[[tests]]
+name = "order_ba.numbers"
+desc = "the numbers the same two units get when the program imports them b then a"
+kind = "behavior"
+case = "../../cases/probe/module-cache-order/main_ba.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitNumbers"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitNumbers'))
+if (!line) {
+    fail('the build printed no unit numbers line')
+}
+const parts = line.slice(line.indexOf('UnitNumbers') + 'UnitNumbers'.length).trim().split(';')
+const head = /^graphs (\d+) owned (\d+) nested (\d+) segments (\d+)$/.exec(parts[0].trim())
+if (!head) {
+    fail('the unit numbers line does not start with its counts: ' + parts[0])
+}
+const numbers = {
+    graphs: Number(head[1]),
+    owned: Number(head[2]),
+    nested: Number(head[3]),
+    segments: Number(head[4]),
+    units: {}
+}
+for (const part of parts.slice(1)) {
+    const fields = /^(\S+) graphs (\d+) base (\d+) span (\d+) contiguous ([01]) rel ([0-9a-f]{16})$/.exec(part.trim())
+    if (!fields) {
+        fail('a unit of the unit numbers line does not have the shape this test reads: ' + part)
+    }
+    numbers.units[fields[1]] = {
+        graphs: Number(fields[2]),
+        base: Number(fields[3]),
+        span: Number(fields[4]),
+        contiguous: Number(fields[5]),
+        rel: fields[6]
+    }
+}
+assert(numbers.graphs > 0, 'the program holds no graph: every count below would be zero, and zero proves nothing')
+assert(numbers.segments >= 2, 'the program is ' + numbers.segments + ' segment(s): a numbering reading needs more than one unit')
+assert(numbers.owned + numbers.nested === numbers.graphs, 'owned ' + numbers.owned + ' plus nested ' + numbers.nested + ' is not the ' + numbers.graphs + ' graph(s) of the program')
+const names = Object.keys(numbers.units)
+assert(names.length === numbers.segments, 'the counts name ' + numbers.segments + ' segment(s) and the line gives ' + names.length + ' unit(s) of them')
+for (const name of names) {
+    assert(numbers.units[name].graphs > 0, name + ' is a segment of the program and owns no graph')
+}
+// The blocks the units take are a partition of the ids the program's graphs got: every unit's
+// block is contiguous (its ids are one after another, `span` of them, one per graph), and no two
+// units claim the same id. A build per unit moves a block to a new base; it does not change what
+// the block is made of, so these are what both orders have to answer alike.
+let sumOfGraphs = 0
+for (const name of names) {
+    const unit = numbers.units[name]
+    assert(unit.contiguous === 1, name + ' owns ' + unit.graphs + ' graph(s) in ' + unit.span + ' id(s) and they are not contiguous: a block a load relocates has to be')
+    assert(unit.span === unit.graphs, name + ' owns ' + unit.graphs + ' graph(s) spanning ' + unit.span + ' id(s): a block holds one id per graph')
+    assert(unit.span === 1 ? unit.rel === '0000000000000000' : unit.rel !== '0000000000000000', name + ' has rel ' + unit.rel + ' for ' + unit.span + ' graph(s): a block of one is its own base, and a block of many is not')
+    sumOfGraphs += unit.graphs
+}
+assert(sumOfGraphs === numbers.owned, 'the blocks account for ' + sumOfGraphs + ' graph(s) and the program owns ' + numbers.owned)
+const blocks = names.map((name) => ({ name, base: numbers.units[name].base, span: numbers.units[name].span })).sort((left, right) => left.base - right.base)
+for (let at = 1; at < blocks.length; at++) {
+    const previous = blocks[at - 1]
+    const current = blocks[at]
+    assert(current.base >= previous.base + previous.span, current.name + ' starts at ' + current.base + ', inside ' + previous.name + "'s block " + previous.base + '..' + (previous.base + previous.span - 1))
+}
+'''

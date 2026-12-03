@@ -151,10 +151,18 @@ const printedBy = (value) => prints.find((n) => (inputs(n.id, 'normal')[0] || {}
 
 if (input.test_name.split('.').pop() === 'fold') {
     assert(!productOf(equal.join), 'the equal-armed product was not folded away')
-    const ordered = users(equal.join.id, 'control')
+    // The order the fold writes is the SYNC edge; no control edge is expected beside it. One effect
+    // is ordered after the folded value, and the kinds are read from the JSON the pass prints, not
+    // from a record. A control edge appearing beside the SYNC order is the two-edge shape coming
+    // back, so its return is the failure this file reports.
+    const ordered = users(equal.join.id, 'sync')
     assert(
         ordered.length === 1,
         `the folded value is not the one effect ordered after its branch: ${ordered.length} effects`,
+    )
+    assert(
+        users(equal.join.id, 'control').length === 0,
+        'the control edge is back beside the order the fold writes',
     )
     const folded = inputs(ordered[0].id, 'normal')[0]
     assert(

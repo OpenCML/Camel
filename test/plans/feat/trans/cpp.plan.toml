@@ -93,7 +93,7 @@ kind = "behavior"
 case = "../../../cases/trans/cpp/named_structs.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;", "Point{lit::record_2.x, lit::record_2.y}"]
+expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;", "Point{lit::record_3.x, lit::record_3.y}"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -616,12 +616,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tensor_half"
-desc = "The two reduced-precision element types are the same array: `ones::<bf16>` writes `rt::filledArray<rt::BF16>(lit::array, rt::BF16(1.0f), \"ones\", at_…)` and `zeros::<f16>` the same with `rt::F16(0.0f)` and `\"zeros\"` over the literal of its own shape (`lit::array_2`) -- the fill is a value of the element type rounded once, which is what the tensor module stores (modules/tensor/dtype.h), so the tensor is `rt::Array<rt::BF16>` / `rt::Array<rt::F16>` and the program needs no Camel library. Before this, a tensor of either width was refused by the rule: the six element types a tensor can hold are one representation, and leaving two of them refused would have made the refusal the second representation. agree_with_fvm builds and runs the program against std::fvm byte for byte."
+desc = "The two reduced-precision element types are the same array: `ones::<bf16>` writes `rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), \"ones\", at_…)` and `zeros::<f16>` the same with `rt::F16(0.0f)` and `\"zeros\"` over the literal of its own shape (`lit::array`; the literals are numbered in the order the walk meets them) -- the fill is a value of the element type rounded once, which is what the tensor module stores (modules/tensor/dtype.h), so the tensor is `rt::Array<rt::BF16>` / `rt::Array<rt::F16>` and the program needs no Camel library. Before this, a tensor of either width was refused by the rule: the six element types a tensor can hold are one representation, and leaving two of them refused would have made the refusal the second representation. agree_with_fvm builds and runs the program against std::fvm byte for byte."
 kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_ones_half.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["rt::filledArray<rt::BF16>(lit::array, rt::BF16(1.0f), \"ones\", at_", "rt::filledArray<rt::F16>(lit::array_2, rt::F16(0.0f), \"zeros\", at_"]
+expect_stdout_contains = ["rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), \"ones\", at_", "rt::filledArray<rt::F16>(lit::array, rt::F16(0.0f), \"zeros\", at_"]
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

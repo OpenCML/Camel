@@ -110,7 +110,8 @@ class ProgramIndex::Recorder final : public camel::compile::SemanticRecorder {
     struct Built {
         origin_id_t func;
         std::string name;
-        std::string graph; // graph id
+        std::string graph; // graph id, in the unit `unit`
+        std::uint32_t unit = 0;
     };
     std::vector<Bound> bound;
     std::vector<Built> built;
@@ -128,8 +129,8 @@ class ProgramIndex::Recorder final : public camel::compile::SemanticRecorder {
         FunctionType *, bool) override {}
     void functionBuilt(
         origin_id_t func, const std::string &name, camel::runtime::GraphId graph,
-        FunctionType *) override {
-        built.push_back({func, name, camel::runtime::toText(graph)});
+        std::uint32_t unitIndex, FunctionType *) override {
+        built.push_back({func, name, camel::runtime::toText(graph), unitIndex});
     }
     void valueBound(
         origin_id_t decl, const std::string &name, camel::runtime::GraphId graph, origin_id_t node,

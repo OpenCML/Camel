@@ -235,13 +235,14 @@ std::string firstDifference(
                  .empty()) {
             return difference;
         }
-        // The two side arrays of the frozen graph and the draft's two, asked as the edges they are:
-        // a statement waits for the one written before it in its `sync` block (Sync) and for the
-        // one that must run first where both run (Order). Compared as multisets, not as sequences:
-        // neither array is ordered -- two order edges say "runs before", and which of the two a
-        // representation lists first is its own bookkeeping (the encoder writes them in the order
-        // its table holds them, the draft in the order the builder pushed them). Only the data
-        // edges are compared as lists, because a port's position is part of the answer there.
+        // The sync and order groups of the frozen graph and the draft's two lists, asked as the
+        // edges they are: a statement waits for the one written before it in its `sync` block
+        // (Sync) and for the one that must run first where both run (Order). Compared as multisets,
+        // not as sequences: neither array is ordered -- two order edges say "runs before", and
+        // which of the two a representation lists first is its own bookkeeping (the encoder writes
+        // them in the order its table holds them, the draft in the order the builder pushed them).
+        // Only the data edges are compared as lists, because a port's position is part of the
+        // answer there.
         for (const EdgeKind kind : {EdgeKind::Sync, EdgeKind::Order}) {
             const char *what = kind == EdgeKind::Sync ? "sync predecessors" : "order predecessors";
             // A node the encoding gives no order edge is not compared on them: the encoder drops

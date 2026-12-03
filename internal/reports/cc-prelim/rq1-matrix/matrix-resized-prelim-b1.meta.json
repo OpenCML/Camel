@@ -1,0 +1,79 @@
+{
+  "tag": "prelim-not-quiet",
+  "batch": "batch 1 of 3 (plain, Lang back ends: nvm/fvm/jit; prl not read)",
+  "reading": "RQ1 matrix at the resized sizes, work segment only",
+  "what_is_measured": "Each row's own work, not the whole execution pass. Every driver calls time::timed once and ten more times and prints one CAMEL_DRV line per call; the cell's steady value is the median over rounds of the per-round median of calls 2..11, and first is the median over rounds of call 1.",
+  "k": 10,
+  "rounds_per_cell": 10,
+  "units": {
+    "note": "A unit is not the same size in every row; the driver says which one it takes.",
+    "row": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "b1",
+      "b4",
+      "c1",
+      "c2",
+      "c4"
+    ],
+    "advance": "b2, 1800 steps per row",
+    "multiply_av": "b3, 40 per row (an iteration is 2 av + 2 atv)",
+    "next_state": "c0, 50 per row",
+    "train_fold": "c3, 8 folds per row"
+  },
+  "sizes": {
+    "a1": "n=33",
+    "a2": "max_depth=11",
+    "a3": "n=10",
+    "a4": "n=7",
+    "b1": "size=400",
+    "b2": "steps=1800",
+    "b3": "n=160",
+    "b4": "size=2500 rounds=5",
+    "c0": "states=64 steps=50",
+    "c1": "streams=8 m=4000",
+    "c2": "size=340",
+    "c3": "n=2000 epochs=100",
+    "c4": "n=33 cutoff=25"
+  },
+  "lane_branch": "af0891a010886c8ba019bd7479892f50537179dd",
+  "lane_branch_name": "lane/rq1-matrix-runner",
+  "merge_base": "4975e8920c1b4a3942ac7b9cdd1ab99870219b5f",
+  "workspace_clean": true,
+  "binary_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
+  "tree_sha": "af0891a010886c8ba019bd7479892f50537179dd",
+  "tree_sha_basis": "the lane_branch field here is that commit: the lane/rq1-matrix-runner tip the reading ran on (tip + drivers + the cpp time::timed translation), workspace_clean true. The merge_base beside it (4975e8920c1b4a3942ac7b9cdd1ab99870219b5f) is the integration commit the lane was rebased on, not the tree read.",
+  "tree_note": "lane branch = tip + drivers + cpp timing translation; not a tip-install reading",
+  "host_load_1m": [
+    65.13,
+    52.24,
+    48.48
+  ],
+  "workstation_load_percent": 21,
+  "backends": [
+    "nvm",
+    "fvm",
+    "jit"
+  ],
+  "backends_not_read": {
+    "prl": "not-read-this-round. On a1 (fib) one call is 21.1-21.6 s and inside a round 15.7-74.5 s, so 11 calls per round is 231 s and k=10 would need 31 minutes; the batch was stopped after four rounds of a1/prl to stay inside the deadline. The other rows' prl cells were not started. The earlier table's a1/prl/plain median is 8496 ms and its maximum 19270 ms: the same pathological cell.",
+    "cpp": "not read this round. std::cpp has no translation for time::timed yet, so the cpp column is measured as the depth-0 pass row of --time-phases, which is a different instrument from the Lang columns; it is to be re-read with the same protocol once the translation lands."
+  },
+  "excluded_cells": {
+    "a2": "under-measured-do-not-use. The a2 driver built one tree (run(x,1)) where the case programme builds 2^d trees, one per depth, so its numbers are 30-80x too small. They are kept in the file with the status saying so and are not a basis for anything; a2 is being re-read with a driver that builds the full 2^d."
+  },
+  "conclusion_prl": "prl on a1 takes 21.1-21.6 s per call where jit takes 13 ms: the same programme, about 1600x apart. The known defect that explains it (thread count requested 28, mask 20, D-1202-641) is not on the tip.",
+  "started_at": "2026-12-03T18:12:00+08:00",
+  "batch_written_at": "2026-12-03T19:17:25.380349+08:00",
+  "files": [
+    "matrix-resized-prelim-b1.csv (40 data rows: 37 usable cells + the 3 under-measured a2 rows)",
+    "driver-cells-plain.csv (the raw run, one line per row x back end x round; kept in the lane's run directory, not in this tree)"
+  ],
+  "cells_read": 37,
+  "cells_status_note": "a1/prl read 4 rounds; a2 three cells under-measured (old driver); the other 36 cells read 10 rounds",
+  "opt_column": "invalidated_by_716: every opt cell of this matrix is void and will be re-read after 716 lands; do not use any opt-vs-plain comparison",
+  "note": "tree_sha is added after the fact: the reading itself recorded the tree only in prose (lane_branch, merge_base, tree_note), which names the same commit but in no field a reader or the reading list can key on. No number in the CSV changed.",
+  "batch_finished_at": "2026-12-03T19:17:28.9860520+08:00"
+}

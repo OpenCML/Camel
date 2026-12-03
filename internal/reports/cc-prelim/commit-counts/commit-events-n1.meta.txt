@@ -1,0 +1,10 @@
+claim(CC2027/eval/DESIGN.md:191): "开放的代价：从源码到开始执行的耗时，拆成前端、各阶段、提交校验；提交校验随图规模的变化（原 E8）；多版本图的内存（原 V1）。"
+N1 row (the paper's chain, D-1202-689 item 1): program D:\Temp\cc-eval\commit-counts\n1_chain.cml -- loss -> opt::cse (a pass in front of the run) -> with_grad (import { with_grad } from vjp) -> export_model writes n1.onnx; the run has jit::compile in the pipeline.
+full command line: "D:\Projects\Camel-wt\read-install\out\profile-install\bin\camel.exe" D:\Temp\cc-eval\commit-counts\n1_chain.cml "std::profile commit_check_counts=true" opt::cse jit::compile std::fvm
+result: exit 0, n1.onnx written (439 B), 3 commit events (the three [commit-check-count] lines are in run_n1_chain.log)
+same chain without the export (benchmarks/cc/paper-data/train-timed.cml, opt::cse jit::compile std::jit): 1 commit event
+tiles::compile on this chain: the run aborts with 0xC0000005 (access violation) after printing the first commit line -- observed, not patched, reported to the Lead; no commit count can be read from a run that does not finish
+profile binary: D:\Projects\Camel-wt\read-install\out\profile-install\bin\camel.exe sha256=33c90e43a607d4df1ab550584576b144aeeb7ca5e0c13545e6bf41cb5fccfff6
+release binary of the same tree (not used here): D:\Projects\Camel-wt\read-install\out\release-install\bin\camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a
+tree: da7c07491f8a30da8849c8f2122fb70388202faa clean=yes
+load_1m: 55.55 on the build host when the install was made (its own warning: readings then are not comparable to quiet-host readings); the commit counts carry no timing and are comparable within the same load

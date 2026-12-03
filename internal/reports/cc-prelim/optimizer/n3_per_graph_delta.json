@@ -1,0 +1,50 @@
+{
+  "question": "g and h are the two callers of f; their clusters carry f inlined",
+  "per_graph": [
+    {
+      "graph": "(root)",
+      "nodes_before": 0,
+      "nodes_after": 0,
+      "d_nodes": 0,
+      "edges_before": 0,
+      "edges_after": 0,
+      "d_edges": 0
+    },
+    {
+      "graph": "f",
+      "nodes_before": 6,
+      "nodes_after": 6,
+      "d_nodes": 0,
+      "edges_before": 6,
+      "edges_after": 6,
+      "d_edges": 0
+    },
+    {
+      "graph": "g",
+      "nodes_before": 8,
+      "nodes_after": 12,
+      "d_nodes": 4,
+      "edges_before": 8,
+      "edges_after": 14,
+      "d_edges": 6
+    },
+    {
+      "graph": "h",
+      "nodes_before": 8,
+      "nodes_after": 10,
+      "d_nodes": 2,
+      "edges_before": 7,
+      "edges_after": 10,
+      "d_edges": 3
+    },
+    {
+      "graph": "main",
+      "nodes_before": 26,
+      "nodes_after": 40,
+      "d_nodes": 14,
+      "edges_before": 29,
+      "edges_after": 47,
+      "d_edges": 18
+    }
+  ]
+}

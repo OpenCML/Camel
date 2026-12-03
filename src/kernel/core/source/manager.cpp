@@ -279,6 +279,18 @@ origin_id_t DebugMap::graphOrigin(camel::runtime::GraphId graph) const {
     return it == graphOrigins_.end() ? kInvalidOriginId : it->second;
 }
 
+void DebugMap::registerUnitGraphOrigin(
+    std::uint32_t unitIndex, std::uint32_t local, origin_id_t origin) {
+    if (origin != kInvalidOriginId) {
+        unitGraphOrigins_[(static_cast<std::uint64_t>(unitIndex) << 32) | local] = origin;
+    }
+}
+
+origin_id_t DebugMap::unitGraphOrigin(std::uint32_t unitIndex, std::uint32_t local) const {
+    auto it = unitGraphOrigins_.find((static_cast<std::uint64_t>(unitIndex) << 32) | local);
+    return it == unitGraphOrigins_.end() ? kInvalidOriginId : it->second;
+}
+
 origin_id_t DebugMap::nodeOrigin(const std::string &nodeId) const {
     auto it = nodeOrigins_.find(nodeId);
     return it == nodeOrigins_.end() ? kInvalidOriginId : it->second;
@@ -435,6 +447,17 @@ const SemanticBundle *SourceContext::gctSemantic(origin_id_t origin) const {
 const SemanticBundle *SourceContext::girGraphSemantic(camel::runtime::GraphId graph) const {
     auto it = girGraphs_.find(graph);
     return it == girGraphs_.end() ? nullptr : &it->second;
+}
+
+void SourceContext::registerUnitGirGraphSemantic(
+    std::uint32_t unitIndex, std::uint32_t local, SemanticBundle bundle) {
+    unitGirGraphs_[(static_cast<std::uint64_t>(unitIndex) << 32) | local] = std::move(bundle);
+}
+
+const SemanticBundle *
+SourceContext::unitGirGraphSemantic(std::uint32_t unitIndex, std::uint32_t local) const {
+    auto it = unitGirGraphs_.find((static_cast<std::uint64_t>(unitIndex) << 32) | local);
+    return it == unitGirGraphs_.end() ? nullptr : &it->second;
 }
 
 const SemanticBundle *SourceContext::girNodeSemantic(const std::string &entityId) const {

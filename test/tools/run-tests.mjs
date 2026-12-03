@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+import './git-env.mjs';
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -91,6 +92,9 @@ let leaseOfRun = null
 const BUILDS = {
     release: { dir: 'latest', label: 'Release' },
     debug: { dir: 'debug', label: 'Debug' },
+    // A Profile build lands in out/profile (scripts/collect-out.js). Only the cases that declare
+    // profile_build = true -- those that print instrumented output -- are worth running on it.
+    profile: { dir: 'profile', label: 'Profile' },
 }
 
 /**
@@ -100,7 +104,7 @@ const BUILDS = {
  * benchmark budget; both are accepted, and neither turns into an assertion.
  */
 const PLAN_FIELDS = new Set([
-    'id', 'desc', 'order', 'tier', 'debug_tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps',
+    'id', 'desc', 'order', 'tier', 'debug_tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps', 'profile_build',
 ])
 const TEST_FIELDS = new Set([
     'name', 'desc', 'kind', 'case', 'args', 'envs', 'tool', 'timeout_ms', 'cpu_budget_ms', 'verify_timeout_ms',
@@ -889,7 +893,7 @@ const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken', '
 // case, ends the running ones and prints what it did not run. The cap is the runner's own so that it
 // holds with no wrapper around it. `CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST` shortens it for the
 // runner's self-test and is not a user option.
-export const TEST_CAP_MINUTES = 45
+export const TEST_CAP_MINUTES = 30
 export function testCapMs(env = process.env) {
     const override = Number(env.CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST)
     return Number.isFinite(override) && override > 0 ? override : TEST_CAP_MINUTES * 60_000
@@ -1068,6 +1072,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         let stderr = ''
         let cpuReportText = ''
         let timedOut = false
+        // The pid this runner ended at the timeout, kept so the row can say which process it killed.
+        // Only the pid this runner started is killed: no name, no pattern (rule 11).
+        let killedPid = null
         let settled = false
         let timer = null
         let reapTimer = null
@@ -1087,6 +1094,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 signal: signal ?? null,
                 error: error || null,
                 timedOut,
+            killedPid,
                 wallMs: performance.now() - clockStart,
                 ready,
                 readyAfterMs: ready ? clockStart - started : null,
@@ -1146,6 +1154,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             if (settled || timer || !(timeoutMs > 0)) return
             timer = setTimeout(() => {
                 timedOut = true
+                killedPid = child.pid || null
                 killProcessTree(child)
                 // `close` waits for every holder of the child's output pipes, so a process the
                 // child left behind can keep it from ever coming. The bound is a promise to the
@@ -1207,24 +1216,26 @@ const LAYER_NAMES = ['fast', 'slow', 'milestone', 'debug']
 const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
 
 /**
- * What in a run needs the owner's approval, as one sentence each: the full test run (the whole suite
- * at every layer: no target, or the plans root itself, at `--tier all` or a list naming every layer),
- * and any stress plan among the plans the run selected. A named plan or subdirectory at `--tier all`
- * is an ordinary reading and needs none; the test-time cap still bounds it. A run that
- * needs none returns an empty list. The full tier and the stress plans cost hours of a shared host, so
- * the runner itself refuses them without a dispatch id (`--approved-by`); a caller that forgot the
- * flag cannot start one by accident, and a plugin or wrapper is not what enforces it.
+ * What in a run needs the owner's approval, as one sentence each: a slow or milestone layer read over
+ * the whole plan tree (no target, or the plans root itself), and any stress plan among the plans the run
+ * selected. The layers are the point and not the target: slow and milestone are cheap on the plans a
+ * change selected (`--changed`), and they are hours of a shared host when they read the whole tree, so a
+ * whole-tree run needs the owner's dispatch id for them whether the tier says `all`, `slow` or
+ * `fast,slow`. A named plan file, a named directory and a `--changed` selection are ordinary readings and
+ * need none at any layer; the test-time cap still bounds them, and a run that needs none returns an empty
+ * list. The runner itself refuses the ones that do without a dispatch id (`--approved-by`); a caller that
+ * forgot the flag cannot start one by accident, and a plugin or wrapper is not what enforces it.
  */
 export function approvalNeeds(options, plans = []) {
     const needs = []
     const layers = tierLayers(options.tier)
-    const everyLayer = layers.has('fast') && layers.has('slow') && layers.has('milestone')
     const targets = options.targets || []
     const wholeSuite =
         targets.length === 0
             ? options.selectionEmpty !== true && !options.selectionCases
             : targets.some((target) => path.resolve(target) === path.resolve(PLANS_ROOT))
-    if (everyLayer && wholeSuite) needs.push('全量测试（整棵计划树，--tier all）')
+    const broad = ['slow', 'milestone'].filter((one) => layers.has(one))
+    if (wholeSuite && broad.length > 0) needs.push(`全量测试（整棵计划树，含 ${broad.join('/')} 层）`)
     const stress = plans.filter((plan) => planKindOf(plan.__planPath || '', PLANS_ROOT) === 'stress')
     if (stress.length > 0) needs.push(`压力测试计划（${stress.length} 个，如 ${path.basename(stress[0].__planPath)}）`)
     return needs
@@ -1252,8 +1263,14 @@ function tierLayers(tier) {
     return new Set(layers)
 }
 
-/** The same value, written one way: layers in the order above, a selection of its own as it is. */
-function canonicalTier(tier) {
+/**
+ * The same value, written one way: layers in the order above, a selection of its own as it is.
+ *
+ * Exported because `test/runner.mjs` decides by it whether the `--tier` a caller wrote names the same
+ * layer the merge selection does, and that decision must be *this* rule: a second copy of "which
+ * layers `all` means, and in which order" is a copy that drifts from `--tier`.
+ */
+export function canonicalTier(tier) {
     if (tier === 'all' || tier === 'debug') return tier
     const layers = tierLayers(tier)
     return LAYER_NAMES.filter((layer) => layers.has(layer)).join(',')
@@ -1294,7 +1311,7 @@ const KNOWN_ARGV = [
     '--selection-cases[=<file>]',
     '--selection-empty',
     '--relevance-order  (start plans in the order the targets are given: the plans a change names first; the test-time cap then cuts the least relevant)',
-    '--approved-by <dispatch id>  (D-1202-340; required for the full run (the whole plan tree at --tier all) and for any stress plan; a named plan or directory at --tier all needs none, and the run says so in its header)',
+    '--approved-by <dispatch id>  (D-1202-340; required for any layer that includes slow or milestone when the run reads the whole plan tree (no target, or test/plans), and for any stress plan; --changed, a named plan file and a named directory need none at any layer, and the run says so in its header)',
 ]
 
 /**
@@ -2657,7 +2674,22 @@ export function slotPriority(entry) {
     return entry.dependencies.length > 0 || wantsProbe
 }
 
+/**
+ * What a plan that declares `profile_build = true` answers about the build this run measures: only a
+ * Profile build prints the instrumented output such a case reads, so on Release it is skipped with
+ * the reason rather than started and reported red for a difference in the build. `null` when the
+ * entry may run (it declares nothing, or this run is the Profile build).
+ */
+export function profileBuildAnswer(test, options) {
+    if (test.__profileBuild !== true) return null
+    if (options.build === 'profile') return null
+    const label = BUILDS[options.build]?.label ?? String(options.build)
+    return { skip: `needs a profile build (the plan declares profile_build = true); this run builds ${label}` }
+}
+
 async function checkPrecondition(test, sharedVars, scratch, scratchRelative, options) {
+    const profile = profileBuildAnswer(test, options)
+    if (profile) return profile
     if (!test.skip_unless || test.skip_unless.length === 0) {
         return null
     }
@@ -3009,6 +3041,8 @@ async function runVerification(test, result) {
         exit_code: result.exitCode,
         signal: result.signal,
         timed_out: result.timedOut,
+        killed: result.timedOut ? result.killedPid || null : null,
+        // wall_ms is how long it ran before it was ended, not how long the runner waited.
         error_message: result.errorMessage,
         wall_ms: result.wallMs,
         stdout: result.stdout,
@@ -3756,6 +3790,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
+        killedPid: proc.killedPid || null,
         errorMessage: proc.error ? proc.error.message : null,
         wallMs: proc.wallMs,
         stdout: proc.stdout,
@@ -3966,6 +4001,8 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
+                killed: result.timedOut ? result.killedPid || null : null,
+                // wall_ms is how long it ran before it was ended, not how long the runner waited.
                 error_message: result.errorMessage,
                 verification: result.verification
                     ? {
@@ -4233,7 +4270,7 @@ export function loadPlanEntries(planPath) {
     validatePlanSchema(doc, planPath)
     const planId = doc.id || path.basename(planPath, '.plan.toml')
     const entries = (doc.tests || [])
-        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId }))
+        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId, __profileBuild: doc.profile_build === true ? true : undefined }))
     return { doc, entries }
 }
 
@@ -6289,6 +6326,20 @@ async function executePlans(plans, options, sharedVars, logDir) {
             entry.timing.status = outcome.status
             entry.timing.timed_out = result.timedOut === true
             entry.timing.rerun = { first_timed_out: first.timedOut === true, status: outcome.status }
+            // The summary is where a timeout is read back, so it says which process the runner ended
+            // for it: a timeout reported without the pid is what made a process that kept growing look
+            // like nobody had ended it. `none` where the pid was already gone before the tree was ended.
+            // The first attempt is where a timeout usually starts: its pid is the one the run ended, and
+            // the second attempt's pid is the answer only when the first one did not end in a timeout.
+            const timed = first.timedOut === true ? first : result.timedOut === true ? result : null
+            entry.timing.killed = timed ? timed.killedPid || null : null
+            if (timed) {
+                console.error(
+                    `${COLORS.red}[TIMEOUT]${COLORS.reset} ${entry.timing.plan_path || '?'} ${entry.test.name} ` +
+                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms`,
+                )
+            }
+
         }
         // One case, one verdict, one line: the summary counts the case once (`total` does not move
         // with an attempt), `rerun` counts the attempt, and the verdict it reached counts once --

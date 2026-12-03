@@ -28,13 +28,17 @@ struct WrittenOperation {
     uint32_t arity;
 };
 
-constexpr std::array<WrittenOperation, 6> kWrittenOperations{{
+constexpr std::array<WrittenOperation, 10> kWrittenOperations{{
     {"add", "+", 2},
     {"sub", "-", 2},
     {"mul", "*", 2},
     {"div", "/", 2},
     {"neg", "-", 1},
     {"pow", "^", 2},
+    {"gt", ">", 2},
+    {"ge", ">=", 2},
+    {"lt", "<", 2},
+    {"le", "<=", 2},
 }};
 
 /// The operators whose key cannot be derived, and why. This is the code a reader of the key finds first.

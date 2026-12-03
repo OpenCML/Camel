@@ -114,7 +114,13 @@ class TaskflowBytecodeHandoff {
         fill(frame);
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
-        const FastVmForkScope forks({&hostedCallTake, &hostedCallForkJoin, this});
+        // The fork hook is installed only where an offer can be taken: a run of one worker, or one
+        // whose image has no call a worker could be given, runs the bytecode std::fvm compiles and
+        // the interpreter sees no hook at all (gotovm.cpp, `fastVmForkInstalled`). The safepoints
+        // above stay installed either way: the safepoint flag is read whether or not a call forks.
+        const FastVmForkScope forks(forksUseful()
+                                        ? FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this}
+                                        : FastVmForkHook{});
         // Every fork offered from here on belongs to this hosted call: the join of this activation
         // weighs its own forks against its own, not against the forks of the run.
         beginHostedCall();
@@ -137,6 +143,14 @@ class TaskflowBytecodeHandoff {
     /// to put one task on it (a forked call runs on a thread that is not the caller).
     void setForkWorkers(size_t workers) noexcept {
         forkWorkers_.store(workers, std::memory_order_relaxed);
+    }
+    /// Whether this run can ever offer a call to another thread (see forksUseful_): set once,
+    /// before the run, from the pool's width and the image.
+    void setForksUseful(bool useful) noexcept {
+        forksUseful_.store(useful, std::memory_order_relaxed);
+    }
+    bool forksUseful() const noexcept {
+        return forksUseful_.load(std::memory_order_relaxed);
     }
     void setForkSubmit(std::function<void(std::function<void()>)> submit) {
         forkSubmit_ = std::move(submit);
@@ -249,4 +263,12 @@ class TaskflowBytecodeHandoff {
     // itself, and a process that runs several programs in a row keeps one registry.
     camel::profile::counters::ThreadCounts forkBaseline_;
     std::atomic<size_t> forkWorkers_{1};
+    // Whether an offer of a call to another thread can lead anywhere in this run: a pool with a
+    // worker that is not the caller, and an image with a call whose cost its argument decides. When
+    // it cannot, the fragment runs on the bytecode as std::fvm runs it, without the hook: the hook
+    // is one indirect call and a reading of the call site per activation, and a run that can never
+    // take a call must not pay for the asking. The two facts are of the run, not of a program: a
+    // graph the run cannot split and a run of one worker take the same path as a program with
+    // nothing to split in it.
+    std::atomic<bool> forksUseful_{false};
 };

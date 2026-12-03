@@ -253,6 +253,16 @@ export function apply(ctx, rawConfig) {
     // ---- durable log: deliveries and acknowledgements survive a restart ----------------------
     const delivered = new Map() // id -> {id, at, mode, text}
     const acks = new Map() // id -> {id, at, status, note}
+    // Both ledgers grow with every reminder delivered and every acknowledgement taken, and nothing ever
+    // reads an old one back: after days of watching they are tens of thousands of entries the plugin
+    // holds alive. They are trimmed to the newest few hundred, oldest first.
+    const trimLedger = (map, limit) => {
+        while (map.size > limit) {
+            const first = map.keys().next()
+            if (first.done) break
+            map.delete(first.value)
+        }
+    }
     const superseded = new Map() // id -> the id of the dispatch that replaced it before it was read
     let claimed = null // the session that called oversight_claim last
     let dmLastSeen = null // the last request the oversight client made
@@ -273,8 +283,8 @@ export function apply(ctx, rawConfig) {
             if (!line.trim()) continue
             try {
                 const entry = JSON.parse(line)
-                if (entry.kind === 'say') delivered.set(entry.id, entry)
-                if (entry.kind === 'ack') acks.set(entry.id, entry)
+                if (entry.kind === 'say') { delivered.set(entry.id, entry); trimLedger(delivered, 500) }
+                if (entry.kind === 'ack') { acks.set(entry.id, entry); trimLedger(acks, 500) }
                 if (entry.kind === 'superseded') superseded.set(entry.id, entry.by)
                 if (entry.kind === 'claim') claimed = entry.session
                 if (entry.kind === 'tell') {
@@ -1143,6 +1153,7 @@ export function apply(ctx, rawConfig) {
         const from = req.headers['tailscale-user-login'] || null
         const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item }
         delivered.set(id, entry)
+    trimLedger(delivered, 500)
         record(entry)
         answer(res, 202, { id, mode, item, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
     })
@@ -1360,6 +1371,7 @@ export function apply(ctx, rawConfig) {
             async execute({ id, status, note }) {
                 const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '', item: (delivered.get(id) || {}).item || null }
                 acks.set(id, entry)
+    trimLedger(acks, 500)
                 record(entry)
                 emit(entry)
                 return { result: `${id}: ${status}` }

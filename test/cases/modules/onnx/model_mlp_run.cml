@@ -1,0 +1,43 @@
+/**
+ * A two-layer network exported and run: the weights are captured, not passed, so the model carries
+ * them as initializers, and `onnx::run` gives back what the function gives back -- the same values
+ * the direct call reads, printed side by side.
+ */
+
+import { model, run } from onnx
+import { reshape, relu } from tensor
+
+type Mlp = { w1: f32[2, 4], b1: f32[4], w2: f32[4, 1], b2: f32[1] }
+
+with <p: Mlp>
+func mlp(x: f32[2]) => f32[1] {
+    return relu(x @ p.w1 + p.b1) @ p.w2 + p.b2
+}
+
+func main() => string! sync {
+    let p: Mlp = {
+        w1: reshape<[2, 4]>([0.5, -0.25, 0.75, 0.0, 0.25, 0.5, -0.5, 1.0] as f32[]),
+        b1: reshape<[4]>([0.1, -0.2, 0.0, 0.3] as f32[]),
+        w2: reshape<[4, 1]>([1.0, -1.0, 0.5, 0.25] as f32[]),
+        b2: reshape<[1]>([-0.05] as f32[]),
+    }
+    let x = reshape<[2]>([0.3, -0.7] as f32[])
+    let direct = mlp<p>(x)
+    return match model(func (t: f32[2]) => f32[1] { mlp<p>(t) }, x) {
+        case error e => {
+            return e
+        }
+        case m => {
+            return match x->run<model: m> {
+                case error e => {
+                    return e
+                }
+                case y => {
+                    print(`direct ${direct[0]}`)
+                    print(`runtime ${y[0]}`)
+                    return if direct[0] == y[0] then 'same' else 'differ'
+                }
+            }
+        }
+    }
+}

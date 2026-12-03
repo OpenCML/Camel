@@ -1,0 +1,22 @@
+// Probe: can a vmap result be read back as an array of rows, so two writings can be compared?
+import { vmap } from transforms
+import rulesets.vmap
+import tensor
+
+let c: f32[2] = [2.0, 3.0]
+
+func one(r: f32[2]) => f32[2] {
+    return (r * r) * c
+}
+
+func batch_leg(rows: f32[4, 2]) => f32[4, 2] {
+    let batched = vmap(one)
+    return batched(rows) as f32[4, 2]
+}
+
+func main() sync {
+    let m = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]] as f32[4, 2]
+    let b = batch_leg(m)
+    println(b)
+    println(b[1])
+}

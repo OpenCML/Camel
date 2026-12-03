@@ -637,12 +637,17 @@ void refuseEffectsOf(
                     // after it is refused by `translatePrepared` with the rewrite's own sentence,
                     // so a fold the export cannot lower is still never silently passed on.
                     if (beforeSimplification && holdsALowerableFold(ctx, &programOf(ctx, g), *g)) {
-                        for (const auto inputs :
-                             {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+                        for (const auto inputs : {g->normInputsOf(ref), g->withInputsOf(ref)}) {
                             for (gc_node_ref_t input : inputs) {
                                 if (seen.insert(input).second) {
                                     work.push_back(input);
                                 }
+                            }
+                        }
+                        for (const camel::graph::NodeRef input :
+                             g->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                            if (seen.insert(input).second) {
+                                work.push_back(input);
                             }
                         }
                         continue;
@@ -659,19 +664,19 @@ void refuseEffectsOf(
                 }
             } else if (n->kind == GCNodeKind::Func) {
                 referenced = camel::onnx::programOf(ctx, g).calleeOf(*g, ref);
-            } else if (
-                n->kind == GCNodeKind::Data && n->dataIndex < 0 && n->dataType() &&
-                n->dataType()->code() == TypeCode::Function) {
-                // A function constant: the callee of an indirect call, or a closure template.
-                const auto *fn = rtdata::fromSlot<::Function *>(
-                    g->staticArea()->get<slot_t>(static_cast<size_t>(-n->dataIndex)));
-                referenced = fn ? fn->graph() : nullptr;
+            } else if (n->kind == GCNodeKind::Data && n->dataIndex < 0) {
+                // A function constant: the callee of an indirect call, or a closure template. The
+                // graph it names is the kernel's own reader for that question, which decodes the
+                // constant through the node's type: a constant of another type names no graph, so
+                // reading its word as a function is not this file's to decide.
+                const camel::runtime::GCStaticFunctionAnswer named = g->staticFunctionGraphOf(ref);
+                referenced =
+                    named.hasGraph() ? camel::onnx::programOf(ctx, g).graph(named.graph) : nullptr;
             }
             if (referenced && seenGraphs.insert(referenced).second) {
                 graphs.push_back(referenced);
             }
-            for (const auto inputs :
-                 {g->normInputsOf(ref), g->withInputsOf(ref), g->ctrlInputsOf(ref)}) {
+            for (const auto inputs : {g->normInputsOf(ref), g->withInputsOf(ref)}) {
                 for (gc_node_ref_t input : inputs) {
                     if (seen.insert(input).second) {
                         work.push_back(input);
@@ -681,9 +686,9 @@ void refuseEffectsOf(
             // The statement written before this one in a `sync` block orders it and carries "used"
             // with that order (docs/design/effects/edges.cn.md 1.5), whether or not a control edge
             // still names the same pair: an effect no value reaches is found along it too.
-            for (const auto &edge : g->syncPredsOf(ref)) {
-                if (edge.user == ref && seen.insert(edge.pred).second) {
-                    work.push_back(edge.pred);
+            for (const gc_node_ref_t pred : g->syncInputsOf(ref)) {
+                if (ref == ref && seen.insert(pred).second) {
+                    work.push_back(pred);
                 }
             }
         }
@@ -2783,8 +2788,21 @@ bool stateIsTheCollection(
     if (norm.size() != 1 || with.size() != 1) {
         return false;
     }
-    return norm.front() == loop.bodyStateParam(j) &&
-           with.front() == components[loop.stateCount() + c];
+    // A value read through a gate that only waits is the value (the gate is where the append waits
+    // for the statements before it in the round).
+    const auto throughGates = [&](gc_node_ref_t ref) {
+        for (size_t budget = 64; budget > 0; --budget) {
+            const auto *face  = g.node(ref);
+            const auto inputs = g.normInputsOf(ref);
+            if (face == nullptr || face->kind != GCNodeKind::Gate || inputs.size() != 1) {
+                break;
+            }
+            ref = inputs.front();
+        }
+        return ref;
+    };
+    return throughGates(norm.front()) == loop.bodyStateParam(j) &&
+           throughGates(with.front()) == throughGates(components[loop.stateCount() + c]);
 }
 
 /// The values a round of a loop gives the body's result: the state itself when the loop carries

@@ -353,7 +353,7 @@ assert(workers === 4, `${workers} worker(s), not the four the run was given`)
 
 [[tests]]
 name = "fork_counts.one_thread"
-desc = "With one worker no call is ever offered to another thread: the same program and the same unbounded ones, and the statistics line's `idle` is 0 rather than the count the four-worker run reports."
+desc = "With one worker the hook is not installed at all: there is no other thread to offer a call to, so the run does not pay for the asking and the statistics line reports nothing seen rather than something offered and refused."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
@@ -370,8 +370,10 @@ const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) ta
 assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
 const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
 assert(workers === 1, `${workers} worker(s), not the one the run was given`)
-assert(unbounded >= 1 && unbounded === calls - 1, `the same rule as at four workers was expected (one bounded call of mix, the rest unbounded), got calls=${calls} unbounded=${unbounded}`)
-assert(idle === 0, `${idle} call(s) were offered to another thread at one worker, and there is no other thread`)
+// One worker installs no hook (src/stdlib/std/prl/handoff.h, `call`): the fragment runs the
+// bytecode std::fvm runs, so the interpreters offer no call and the line counts none. A count
+// here would mean the run paid for an offer that could never be taken.
+assert(calls === 0 && unbounded === 0 && idle === 0, `one worker installs no hook, got calls=${calls} unbounded=${unbounded} idle=${idle}`)
 }
 """
 

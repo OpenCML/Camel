@@ -70,3 +70,21 @@ C6. **多卡（G7）**：`#shard` 的放置与数据并行。
 - 计时只在工作站。初步读数标 `prelim-not-quiet`。
 - 核心层（`src/compile`、`src/kernel`、`src/stdlib/transforms`、`src/stdlib/autodiff`、SSA、节点种类 `BIND`/`BRCH`）有人在别处同时改：tiles 只读它们的结果、不改它们；在 develop 上开枝施工，每次 develop 前进（晋级）后合进来跟上；某个核心件还没合入时，用今天已有的路径推进 tiles 侧，并在提交说明里写清依赖的是哪件。
 - 提交说明与代码注释不写任务编号、日期、角色；不强推；每一条做完提交一次，说明里写验收读数。
+
+## 6. 对照 wzj-dev@457f3d43a2 的现状与下一步
+
+已达成：A1 构建与环境、A2 一张算子表、A3 C2 算子覆盖（类标签交叉熵及梯度、比较与转换、按行取、SGD/Adam 整树更新）、A5 训练步之间的驻留、A6 C2 主机与设备整段训练对拍、A8 用户文档；B1 transformer 的 layer norm、softmax、GELU 及梯度与批量矩阵乘（cuBLAS）；B6 显存用量与分配失败点名。A7 的对照脚本已写好（`benchmarks/e16gpu/c2_cuda.py`、`benchmarks/transformer/compare_cuda.py`），还没有读数。
+
+下一步，按顺序：
+
+0. **先把 integration 合进 wzj-dev**（只合并，不换底、不强推）。截至 12-03 下午，wzj-dev 有 79 笔不在 integration 上，与 integration 冲突的是 `src/stdlib/tiles/src/region_extract.cpp`、`region_outline.cpp`、`src/tools/camel-cli/config.cpp` 和 `test/plans/feat/parse/golden/ast_hashes.txt`。Tiles 的两个文件由你按 Tiles 的语义解；`ast_hashes.txt` 用工具重新生成，不手改；`config.cpp` 两边都保留。推上 wzj-dev 后报提交号，读数记录由协调者一侧写，然后合入。格式线（S3–S7，`dm/core-edges-storage-2`）落地后再合一次 integration：格式线改了 `src/stdlib/tiles/src/compiler.cpp`（Tiles 经图视图读等待边），那次只多这一处冲突。
+1. **C2 初步读数**：在工作站上用流水线写法（`std::macro tiles::compile std::fvm`）量冷启动与预热后两段窗口，标 `preliminary_not_quiet` 交来。不必等净窗，但避开 CC 正式矩阵占用工作站的时段（12-03 18:30 起），之前或之后都行。
+2. **B2 HotSpot**：二维模板计算编到设备上，与主机一致，出读数（口径同 A7）。这是 CC 评估 H2 里非深度学习那组柱子。
+3. **程序里写的那种形式**（`loss -> with_grad -> tiles::compile`）：反向卡在库求导的宏展开上，核心一侧的修复在 `dm/core-macro-transforms-2` 上，排在合并队列。落进 integration 后复核 A4 的五行与这一形式的反向读数。
+
+几处机制问题，不急，排在上面三件之后：
+
+- "数组元素必须在主机上"的检查散在三个执行器与循环驱动十来处，每处用字符串写算子名。同一件事应只有一处：收进循环驱动与高阶算子的统一入口。
+- Tiles 按名字认 nn 的 Adam 系列算子编设备内核。作为后端的内核表可以接受；按算子语义的设计，长远应由 nn 声明、Tiles 按语义取。
+- Adam 偏差修正先在设备上算候选，主机按两组参考位模式核对，不一致改用参考值。机制偏绕，值得复查能否直接按声明的数值契约算。
+- B3 未做：tiles 私有的 `DeviceValue` 仍在，设备上的数组还不是普通数组值。

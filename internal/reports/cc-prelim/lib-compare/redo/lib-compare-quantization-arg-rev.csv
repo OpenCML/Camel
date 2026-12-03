@@ -1,0 +1,8 @@
+row,matrix,elements,s,half_step,max_abs_error,ratio_to_half_step,w_max_abs,note
+weight,W1,128,3.341188976e-03,1.670594488e-03,1.666548583e-03,0.997578,4.243310000e-01,"rule formula on the trained weights (definition level, as in the first route)"
+weight,W2,64,3.421867717e-03,1.710933858e-03,1.691102362e-03,0.988409,4.345772000e-01,"rule formula on the trained weights (definition level, as in the first route)"
+output,held-out 16x4,64,,,0.000000000e+00,,8.257301725e-01,quantised vs reference; 0 because the rule did not fire (rewrites=0)
+output-relative,held-out 16x4,64,,,0.000000000e+00,,0.000000000e+00,"quantised vs reference, relative to max|y| and elementwise"
+route,--arg binding,,,,,,,"bound float64 .npy by --arg, std::opt in front, then run<[matmul_int8]>: rewrites=0, quantised output bit-identical to the reference"
+wall-save-params,nn::save_params .npy,,,,,,,"f32 .npy from save_params cannot bind a float (f64) parameter: RuntimeDiag::EntryArgumentInvalid ... conversion to float[8, 16] failed: the array has element type f32"
+wall-is-constant,with-parameter weight,,,,,,,"weight as a with-parameter (literal-bound or --arg-bound, with and without std::opt) leaves is_constant(w) false, so the rule matches nothing: rewrites=0 in four runs"

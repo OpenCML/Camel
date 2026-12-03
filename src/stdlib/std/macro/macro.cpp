@@ -146,7 +146,10 @@ MacroRewritePass::apply(const camel::runtime::Program *program, std::ostream &os
 
             if (!roundChanged) {
                 // Nothing evaluates any more: the calls that failed in this round are final
-                // failures, and each is an error.
+                // failures, and each is an error. The calls still waiting for a constant are that
+                // round's reading too, so the run-time note is given here and not once per round:
+                // a call that was not constant in an earlier round may have been built in it.
+                evaluator.reportNotStatic();
                 evaluator.reportFailures();
                 break;
             }

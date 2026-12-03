@@ -92,7 +92,11 @@ verify_script = """
     const graph = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(graph, 'main graph missing')
     const gates = graph.nodes.filter(n => n.kind === 'GATE')
-    assert(gates.length === 1 && gates[0].id === graph.exit, 'only the result gate should remain')
+    // The result gate of the last call waits for the call, and the exit gate waits for the result gate:
+    // two gates, each with a wait of its own. What the optimizer must remove is a gate that only
+    // forwards a value, so every gate besides the exit has a sync wait.
+    assert(gates.some(n => n.id === graph.exit), 'the result gate is missing')
+    assert(gates.filter(n => n.id !== graph.exit).every(n => graph.edges.some(e => e.kind === 'sync' && e.target === n.id)), 'a gate that waits for nothing remained')
     assert(graph.nodes.filter(n => n.label === ':io/println').length === 4, 'all four prints must remain')
 }
 """

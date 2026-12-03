@@ -27,6 +27,7 @@
  * Run with `node test/tools/case-writes-stay-out-of-the-checkout.test.mjs`.
  */
 
+import './git-env.mjs';
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'

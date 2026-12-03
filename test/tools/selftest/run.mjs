@@ -950,6 +950,15 @@ const docs = plansForChanges(['docs/test-plans.md'])
 if (!hasPlan(docs, 'feat/docs_links.plan.toml')) {
     problems.push(`--changed: docs/ selected ${docs ? docs.names.join(', ') : 'nothing'}`)
 }
+// The selection records are read by the tools that answer which plan reads a moved file, so a branch
+// that only edits one of them (the moved-entry car does exactly that) must still read a plan: without
+// a rule the change reached nothing and `--changed` refused the empty selection instead of reading it.
+const selectionRecords = plansForChanges(['test/selection/moved-entries.json'])
+if (!hasPlan(selectionRecords, 'feat/tools/selfchecks.plan.toml') || !hasPlan(selectionRecords, 'smoke')) {
+    problems.push(
+        `--changed: test/selection/ selected ${selectionRecords ? selectionRecords.names.join(', ') : 'nothing'}`
+    )
+}
 // A directory rule names the plan that mirrors the path, and the file rule adds the plans
 // outside that tree that the same change can break: tensor keeps its own plans and adds
 // the autodiff plan, whose slow PyTorch comparisons stay out of --tier fast.

@@ -402,6 +402,41 @@ node scripts/test.js --build debug test\plans\feat\mm\complex.plan.toml  # one p
 The debug layer is opt-in: `npm run test`, `npm run test:all` and `--changed` never run it, so an
 ordinary run pays nothing for it.
 
+### A plan that needs a Profile build: `profile_build = true`
+
+Some cases read output only a Profile build produces -- the profiler's own counters, the cost
+probes. On a Release build they cannot pass, and they cannot honestly be called red either: the
+build under them lacks the instrumentation the case reads. Such a plan declares it:
+
+```toml
+# test/plans/feat/runtime/cost_probes.plan.toml
+profile_build = true
+
+[[tests]]
+name = "cost_probes.macro_call"
+kind = "behavior"
+case = "test/cases/runtime/cost_probes/macro_call.cml"
+```
+
+Every entry of that plan is then **skipped with the reason**, on every layer and every run that is
+not the Profile build:
+
+```text
+[SKIP] cost_probes.macro_call  needs a profile build (the plan declares profile_build = true); this run builds Release
+```
+
+and it runs when the run addresses that build:
+
+```powershell
+node scripts/test.js --build profile test\plans\feat\runtime\cost_probes.plan.toml
+```
+
+The field is the plan's, not the entry's: a case that needs one build's instrumentation is a
+property of what the plan measures, and the alternative -- a `skip_unless` probe in every entry --
+asks the same question once per case and answers it differently when one probe is mistyped.
+`--build profile` reads `out/profile`; like `--build debug` it never reads `out/latest`, so a
+Profile run cannot silently measure a Release binary.
+
 ## Parallel Execution
 
 Tests run in parallel by default, one per core (`--jobs N` overrides; `--jobs 1` is serial).

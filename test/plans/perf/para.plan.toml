@@ -123,8 +123,8 @@ timeout_ms = 60000
 
 # The same shape with the leaf written in Camel and tagged `#jit`, `benchmarks/parallel/cases/
 # merge_sort_blocks_jit.cml`: the pass `jit::compile` turns the leaf's calls into `jit:exec`. The
-# back end of this entry is `std::jit hot_threshold=0`: `std::fvm` and `std::prl` name no operator
-# for that function today, so they refuse it with `JitExecHasNoKernel` instead of running it slowly.
+# back end of this entry is `std::jit hot_threshold=0`: `std::fvm` and `std::prl` have no machine code
+# for that function, so `jit:exec` there runs the original graph and the entry measures the jit.
 # The two lines are the case's whole output, so a wrong sort cannot pass as exit 0. The size here is
 # not the case's own: 1,000,000 values, because this entry reads the pipeline and the two lines, not
 # a duration -- at 8,000,000 the same program takes about 73 s on this back end.

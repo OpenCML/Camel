@@ -1,0 +1,8 @@
+profile not recorded: the session's counts and timings (operator rows, loop rounds, storage reuse) are kept only by a profile build (`npm run profile`), and this build is not one; the run itself is unaffected.
+fvm_code_bytecodes=1505
+fvm_jit_entries=0
+[camel] gc: major=0 requested=0 deferred=0 by_large_budget=0 by_elder_exhausted=0 by_elder_block_budget=0 by_other=0 alloc_young_mb=0.0 alloc_elder_mb=0.0 alloc_large_mb=0.0 elder_overflow_objects=0 elder_overflow_mb=0.0 large_live_mb=0.0 large_high_water_mb=0.0 budget_mb=64.0 growth_percent=400 minor=0 moved=0 promoted=0 elder_live_mb=0.0 elder_reserved_mb=32.0 elder_segments=1 elder_block_live_mb=0.0 elder_block_budget_mb=64.0 minor_pause_ms=0.00 minor_pause_max_ms=0.000 major_pause_ms=0.00 major_pause_max_ms=0.000
+[camel] spaces: graph_used_kb=0 graph_peak_kb=341 graph_reserved_mb=64 graph_segments=1 graph_allocs=803 graph_limit_mb=256 graph_collections=1 graph_sweep_ms=0.0096 graph_programs_max=39 graph_programs_final=39 graph_versions_max=142 graph_versions_final=142 graph_versions_live_max=373 graph_versions_live_final=373 perm_used_kb=999 perm_peak_kb=999 perm_reserved_mb=32 perm_segments=1 perm_allocs=3704 perm_limit_mb=256 meta_used_kb=118 meta_peak_kb=118 meta_reserved_mb=16 meta_segments=1 meta_allocs=95 meta_limit_mb=256
+[camel] blocks: live=12 bytes=2576 peak=2576 created=12 freed=0
+[camel] blocks-at-peak: blocks=12 of 12 created
+[camel] blocks-at-peak: size=0KB blocks=12 bytes=2576

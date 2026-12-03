@@ -3553,6 +3553,40 @@ assert(input.normalized.output.includes('readings printed'), 'the program did no
 timeout_ms = 30000
 
 [[tests]]
+name = "model_mlp_run"
+desc = "A two-layer MLP exported and run: the weights are captured, not passed, so the model carries them as initializers, and `run` gives back what the function gives back. The row runs the optimizer's pipeline first, which is where the call's effect is held to the type the declaration states: `onnx:run` declared no resources, so the pass refused the program with `no clause can name what node 27 of graph 'main' (onnx:run) reaches: 'onnx:run' declares no resources`."
+kind = "behavior"
+case = "../../../cases/modules/onnx/model_mlp_run.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
+expect_exit = 0
+expect_stdout_contains = ["direct 0.3125runtime 0.3125same"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "model_run_scalar"
+desc = "The smallest model whose function answers a scalar: the runtime hands every tensor back with a shape, so the value comes back as a one-element tensor and the call declares the element. The row pins the two numbers to equal -- left as the array, `run` reads a handle's bits as the f32 and answers a different number each run (`chain_vjp_onnx` printed `runtime=-897.31396` against `direct=0.1875`)."
+kind = "behavior"
+case = "../../../cases/modules/onnx/model_run_scalar.cml"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const out = input.normalized.output
+assert(out.includes('same'), `the run and the direct call did not agree: ${out}`)
+const direct = out.match(/direct\s+(\S+)/)
+const runtime = out.match(/runtime\s+(\S+)/)
+assert(direct !== null && runtime !== null, `the program did not print both readings: ${out}`)
+assert(direct[1] === '0.3125', `the direct call answers 0.3125, it printed ${direct[1]}`)
+assert(runtime[1] === direct[1], `the run answers ${runtime[1]} where the direct call answers ${direct[1]}`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
 name = "model_run_wrong_shape"
 desc = "Arguments that do not fit the model are refused as a value: the model takes a f32[1, 2] and `run` is given a f32[2], so the call answers an ExportUnsupported error the program matches instead of a diagnostic."
 kind = "behavior"

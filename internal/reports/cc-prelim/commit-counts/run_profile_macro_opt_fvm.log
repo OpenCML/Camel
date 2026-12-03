@@ -1,0 +1,165 @@
+[commit-check-count] tier=tiered committed_graphs=40 before_graphs=31 encoded=20 asked=20
+[commit-check-count] tier=tiered committed_graphs=40 before_graphs=40 encoded=15 asked=15
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=40 encoded=26 asked=26
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=13 asked=13
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=4 asked=4
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=19 asked=19
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=35 asked=35
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=19 asked=19
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=21 asked=21
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=5 asked=5
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=5 asked=5
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=0 asked=0
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=5 asked=5
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=0 asked=0
+[commit-check-count] tier=tiered committed_graphs=44 before_graphs=44 encoded=29 asked=29
+CAMEL_BENCH protocol=stateful updates=consumed-by-next-step
+CAMEL_BENCH warm_ms=2.2287368774414062 loss=0.204363614320755 step=0 since_start_ms=2.230405807495117
+CAMEL_BENCH compile_ms=2.2287368774414062
+CAMEL_BENCH warmup_ms=2.2706985473632812
+CAMEL_BENCH latency_ms=1.3573169708251953 loss=0.1913938969373703 step=1 since_start_ms=3.641843795776367
+CAMEL_BENCH latency_ms=1.1889934539794922 loss=0.17998181283473969 step=2 since_start_ms=4.856348037719727
+CAMEL_BENCH latency_ms=1.3380050659179688 loss=0.16988593339920044 step=3 since_start_ms=6.215095520019531
+CAMEL_BENCH latency_ms=1.371145248413086 loss=0.16088785231113434 step=4 since_start_ms=7.613182067871094
+CAMEL_BENCH latency_ms=1.3012886047363281 loss=0.15283331274986267 step=5 since_start_ms=8.952617645263672
+CAMEL_BENCH latency_ms=1.1894702911376953 loss=0.1455870270729065 step=6 since_start_ms=10.170698165893555
+CAMEL_BENCH latency_ms=1.0595321655273438 loss=0.13904207944869995 step=7 since_start_ms=11.252641677856445
+CAMEL_BENCH latency_ms=1.0068416595458984 loss=0.1331179141998291 step=8 since_start_ms=12.279033660888672
+CAMEL_BENCH latency_ms=1.1403560638427734 loss=0.12773483991622925 step=9 since_start_ms=13.439416885375977
+CAMEL_BENCH latency_ms=1.1167526245117188 loss=0.12281951308250427 step=10 since_start_ms=14.581441879272461
+CAMEL_BENCH final_params_loss=0.11832067370414734
+PROFILE camel
+  backend              std::fvm
+  device               cpu
+  run                  670.38 ms
+  operator calls       762 (time inside them: 159.70 ms, 23.8% of the run)
+  measurement overhead 25 ns per operator call or allocation (one timestamp pair)
+  allocations          4694 calls (356 block payloads), 29.82 MiB requested, 613.9 µs inside the allocators
+                       inside operator calls: 1991 calls (356 block payloads, 29.82 MiB), 458.2 µs; the rows below
+  device kernels       0
+  transfers            0 in all: host->device 0 B, device->host 0 B
+  synchronisations     0
+
+steps - the program ran no loop: the whole run is one step
+
+operators (device, calls, total, first call, mean after the first, share of operator time,
+           allocation: time (share of the row), allocator calls, block payloads, payload bytes)
+  cpu  rewrite:rewrite                       3    137.10 ms     82.77 ms     27.16 ms   85.8%     69.8 µs (0.1%)        997          0          0 B
+  cpu  nn:save_params                        1      4.41 ms      4.41 ms            -    2.8%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:load_npy_f32                   7      3.45 ms      1.54 ms     317.8 µs    2.2%     15.5 µs (0.4%)         14          6     1.09 MiB
+  cpu  tensor:matmul                        36      3.31 ms      1.00 ms      66.0 µs    2.1%     33.0 µs (1.0%)         72         36     1.15 MiB
+  cpu  tensor:matmul_grad_rhs               33      3.14 ms     252.4 µs      90.4 µs    2.0%     49.8 µs (1.6%)         66         33     9.85 MiB
+  cpu  tensor:matmul_grad_lhs               33      2.90 ms      11.5 µs      90.2 µs    1.8%     32.3 µs (1.1%)         66         33     3.14 MiB
+  cpu  nn:sgd                               11      2.30 ms     193.5 µs     210.4 µs    1.4%     83.3 µs (3.6%)        132         55     9.87 MiB
+  cpu  tensor:sum_to                        77     875.9 µs       2.7 µs      11.5 µs    0.5%      8.4 µs (1.0%)         55         22     16.5 KiB
+  cpu  tensor:add                           36     393.1 µs      35.5 µs      10.2 µs    0.2%     34.7 µs (8.8%)         72         36     1.15 MiB
+  cpu  tensor:relu                          24     360.3 µs      26.8 µs      14.5 µs    0.2%     28.3 µs (7.9%)         48         24     1.12 MiB
+  cpu  tensor:multiply                      56     347.1 µs       7.4 µs       6.2 µs    0.2%    38.1 µs (11.0%)        112         56     1.11 MiB
+  cpu  tensor:gt                            22     314.4 µs      22.6 µs      13.9 µs    0.2%     17.6 µs (5.6%)         45         22    264.0 KiB
+  cpu  tensor:cast_like                     22     273.8 µs      11.9 µs      12.5 µs    0.2%     23.0 µs (8.4%)         44         22     1.03 MiB
+  cpu  :str/format                          14     150.2 µs      18.9 µs      10.1 µs    0.1%      900 ns (0.6%)         14          0          0 B
+  cpu  :io/println                          15     140.2 µs      22.9 µs       8.4 µs    0.1%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:shape                         77      72.6 µs       3.0 µs       915 ns    0.0%      6.2 µs (8.5%)         77          0          0 B
+  cpu  rewrite:rule_generic                 99      41.4 µs       1.4 µs       408 ns    0.0%     4.9 µs (11.8%)         99          0          0 B
+  cpu  env:get_env                          15      37.6 µs      13.7 µs       1.7 µs    0.0%      2.4 µs (6.4%)         26          0          0 B
+  cpu  tensor:broadcast_like                11      27.6 µs       6.2 µs       2.1 µs    0.0%     8.5 µs (30.8%)         22         11     27.5 KiB
+  cpu  time:now                             45      11.0 µs       1.2 µs       222 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:mean                          12      10.0 µs       2.6 µs       672 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  :struct/concat_arr                    3       6.6 µs       2.4 µs       2.1 µs    0.0%      300 ns (4.5%)          6          0          0 B
+  cpu  :op/add_s                            18       5.4 µs       1.3 µs       241 ns    0.0%     1.0 µs (18.5%)         18          0          0 B
+  cpu  :op/ftod                             12       3.9 µs       1.8 µs       190 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  ... 12 more operator(s)
+
+phases - runtime work that is not an operator call (spans, total, first, mean after the first)
+  exec:plan                            53      3.74 ms      44.6 µs      71.1 µs
+  fvm:bytecode                          1      6.82 ms      6.82 ms            -
+
+compilation - self time by phase
+  parse model                              417.4 µs
+  compile model                            186.7 µs
+  parse prelude                             2.40 ms
+  gct prelude                               2.47 ms
+  resolve types                            263.3 µs
+  parse types                              589.2 µs
+  gct types                                499.9 µs
+  declare types                            190.2 µs
+  declare prelude                           2.21 ms
+  gct model                                952.0 µs
+  resolve autodiff                         707.3 µs
+  cmo_load autodiff                         1.75 ms
+  resolve camel_bench                       28.2 µs
+  resolve env                               67.8 µs
+  cmo_load env                              1.59 ms
+  resolve nn                                65.4 µs
+  cmo_load nn                               3.77 ms
+  resolve onnx                              77.2 µs
+  cmo_load onnx                             2.67 ms
+  resolve tensor                            74.2 µs
+  cmo_load tensor                           1.87 ms
+  resolve time                              64.1 µs
+  cmo_load time                             1.87 ms
+  parse autodiff                           235.3 µs
+  gct autodiff                              25.6 µs
+  declare autodiff                          10.5 µs
+  parse camel_bench                         1.07 ms
+  gct camel_bench                          667.0 µs
+  resolve env                               37.1 µs
+  resolve onnx                              11.6 µs
+  resolve tensor                            10.8 µs
+  resolve time                              10.3 µs
+  parse env                                245.6 µs
+  gct env                                   65.0 µs
+  declare env                               64.8 µs
+  parse onnx                               248.9 µs
+  gct onnx                                 114.4 µs
+  resolve types                              8.2 µs
+  declare onnx                             203.0 µs
+  parse tensor                             589.7 µs
+  gct tensor                               313.4 µs
+  resolve types                              8.8 µs
+  declare tensor                           361.1 µs
+  parse time                               280.2 µs
+  gct time                                  64.9 µs
+  declare time                              78.4 µs
+  declare camel_bench                      199.8 µs
+  parse nn                                 589.0 µs
+  gct nn                                    48.7 µs
+  declare nn                                87.0 µs
+  declare model                            154.9 µs
+  gir model                                 9.46 ms
+  encode                                    3.04 ms
+  pass std::profile commit_check_counts=true     879.8 µs
+  pass std::macro                           4.91 ms
+  pass std::defunctionalize report=false      3.43 ms
+  pass std::opt                           582.27 ms
+  resolve rules                            102.8 µs
+  resolve rules                             11.0 µs
+  parse rules                               1.64 ms
+  gct rules                                 2.34 ms
+  resolve graph                             10.9 µs
+  cmo_load graph                            2.11 ms
+  resolve math                              12.9 µs
+  cmo_load math                             1.93 ms
+  resolve rewrite                            9.3 µs
+  cmo_load rewrite                          1.76 ms
+  resolve tensor                             9.6 µs
+  resolve types                              6.8 µs
+  resolve graph                              6.5 µs
+  resolve rewrite                            6.5 µs
+  resolve rewrite                            6.2 µs
+  parse graph                              824.2 µs
+  gct graph                                453.2 µs
+  resolve types                              9.7 µs
+  declare graph                            926.0 µs
+  parse math                                2.10 ms
+  gct math                                  1.71 ms
+  resolve types                             13.1 µs
+  declare math                              6.93 ms
+  parse rewrite                            634.0 µs
+  gct rewrite                              237.1 µs
+  resolve graph                             12.9 µs
+  resolve types                              6.3 µs
+  declare rewrite                          315.9 µs
+  library rules                             9.20 ms
+  library rules                            11.97 ms
+  pass std::fvm                            33.24 ms

@@ -50,7 +50,9 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph.h"
+#include "camel/passes/opt/static_access.h"
 #include "camel/runtime/core_facts.h"
+#include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
@@ -1052,7 +1054,121 @@ struct Application {
     // context, and the function value handed back reaches it through the heap.
     const camel::runtime::Program *program = nullptr;
     camel::runtime::RewriteStats stats;
+    /// The subject's captured values became constants of `program` (see `bindCapturedValues`): the
+    /// function value the caller gets has no closure to carry.
+    bool captured = false;
 };
+
+/// Makes the values `function` captured constants of the draft its graph is being edited as, through
+/// the entry the ONNX exporter binds captures with (`camel::runtime::bindFunctionCall`, the one
+/// `exportBound` calls -- `src/stdlib/onnx/exporter.cpp#exportBound`): each captured value becomes a
+/// constant node, the uses of the closure formal are replaced by it, and the formal is erased.
+///
+/// A rule that asks `graph::is_constant` then sees the constant the program wrote however the value
+/// reached the body: a closure capture, a `with` parameter bound at the value (`f<w>`, including an
+/// argument bound by `--arg`, which is partial application and leaves the value as a constant of the
+/// entry graph), or a module-level name. Before this, all of them were ports of the subject's graph
+/// and no rule that needs a constant could match; only a literal written in the body could.
+///
+/// The declared type of each captured slot is kept: a value whose type is more precise than its
+/// slot (a tensor that carries its shape) is read through the slot's own layout, and the shape it
+/// actually has comes in through the constant node's value.
+void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Function *function) {
+    const ::Tuple *closure = function->tuple();
+    const auto *layout     = function->closureType();
+    if (closure == nullptr || layout == nullptr || closure->size() == 0) {
+        return;
+    }
+    const auto *graph = function->graph();
+    ASSERT(graph != nullptr, "A function value the rules rewrite names no graph.");
+    const std::vector<camel::core::type::Type *> normTypes(
+        graph->normPorts().size(), nullptr);
+    camel::runtime::bindFunctionCall(transaction, function, normTypes, {});
+}
+
+/// The function `norm[index]` is, over `committed`, with no closure: `bindCapturedValues` made the
+/// values it captured constants of `committed`, so the value has none to carry and the graph it
+/// names keeps the signature it had (design principles 9.1: a transform gives a function of the
+/// type it was given).
+::Function *functionOverBound(ArgsView &norm, size_t index, const camel::runtime::Program *committed) {
+    ::Function *subject = subjectOf(norm, index);
+    const auto id       = subject->graphId();
+    mm::NoCollectionScope noCollection;
+    auto *function = ::Function::create(
+        committed,
+        committed->graph(id) != nullptr ? id : committed->root()->id(),
+        TupleType::create(),
+        mm::autoSpace());
+    return function;
+}
+
+/// Specializes one round of the calls that pass a constant `with` argument, over every graph the
+/// commit will encode: the copy of the callee the call names has that formal erased and the value
+/// written as a constant.
+///
+/// This is the half `bindCapturedValues` cannot reach. `f<w>` is a `BIND` over the declaration's
+/// graph, and the product that reads `w` is in the *callee's* graph, where `w` is a `with` port fed
+/// by the value at the call -- so binding the function value's own closure leaves the graph a rule
+/// matches holding a port. Specializing the call puts the constant where the product is.
+///
+/// Two entries, one rule each. A call the *subject* makes on a value it carries (its own closure,
+/// the functor's `this`) goes through `specializeBoundFuncCallInDraft`
+/// (`src/kernel/include/camel/runtime/draft_inline.h#specializeBoundFuncCallInDraft`), which bakes
+/// it although it is GC-managed: the value belongs to that function value, and the carrier keeps the
+/// same object. Everything else goes through the optimizer's own entry
+/// (`src/kernel/include/camel/runtime/draft_inline.h#specializeDirectFuncInDraft`), which keeps every
+/// GC-managed argument of a shared call dynamic -- a computed value another name also sees is never
+/// frozen here.
+///
+/// Only a call whose every `with` argument is a constant (or one of the subject's captured values) is
+/// specialized: a call carrying a value the program computes is left as it is. Answers whether it
+/// specialized one, which is what makes the caller loop to a fixpoint: a copy made here can hold a
+/// call of its own.
+bool specializeConstantCalls(
+    camel::runtime::RuntimeGraphDraftSession &session, camel::runtime::GCGraph *subject,
+    ::Function *function, bool bound) {
+    bool specialized = false;
+    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+        if (isRuleSide(*graph)) {
+            continue;
+        }
+        auto &transaction  = session.edit(graph);
+        auto &draft        = transaction.edit();
+        const size_t count = draft.nodeSlotCount();
+        // The subject is the value the rules were handed, so its own closure is a value the caller
+        // holds: a call it makes into a declaration that reads `with` is specialized on it
+        // (`specializeBoundFuncCallInDraft`). Every other graph only specializes on constants.
+        const bool boundGraph = bound && graph->id() == subject->id();
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < count; ++ref) {
+            const auto *node = draft.header(ref);
+            if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Func) {
+                continue;
+            }
+            const std::span<const camel::runtime::gc_node_ref_t> with = draft.withInputsOf(ref);
+            if (with.empty()) {
+                continue;
+            }
+            bool constant = true;
+            for (const camel::runtime::gc_node_ref_t value : with) {
+                const auto *argument = draft.header(value);
+                const bool carried   = boundGraph &&
+                                     std::ranges::find(draft.closureNodes(), value) !=
+                                         draft.closureNodes().end();
+                constant = constant && argument != nullptr &&
+                           (carried || (argument->runtimeFlags & camel::runtime::kGCNodeFlagConstant) != 0);
+            }
+            if (!constant) {
+                continue;
+            }
+            const bool boundCall =
+                boundGraph &&
+                camel::runtime::specializeBoundFuncCallInDraft(session, transaction, ref, function);
+            specialized |= boundCall ||
+                           camel::runtime::specializeDirectFuncInDraft(session, transaction, ref);
+        }
+    }
+    return specialized;
+}
 
 /// Applies `compiled` one way, in place, to a fixpoint over at most `maxRounds` rounds, to every
 /// graph of `base` that is not a side of a rule. A condition is Camel code, and so is a safepoint:
@@ -1065,16 +1181,72 @@ struct Application {
 /// `run` and is null for every other caller, so a plain `rewrite` records nothing and allocates
 /// nothing for the record.
 Application applyRewrite(
-    Context &ctx, const camel::runtime::Program *base, camel::runtime::GCGraph *subject,
+    Context &ctx, const camel::runtime::Program *base, ::Function *function,
     std::span<const camel::runtime::Rule> compiled, camel::core::sem::NumericPolicy policy,
     size_t maxRounds, RewriteRecord *record = nullptr,
     camel::runtime::DeletionProtection protection = {}, bool ordered = false) {
+    camel::runtime::GCGraph *subject = function->graph();
     camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), base, subject);
     camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
     camel::runtime::RewriteStats total;
     total.fixpoint                  = true;
     camel::runtime::RewriteLog *log = record != nullptr ? &record->steps : nullptr;
-    for (auto *graph : camel::runtime::collectReachableGraphs(*base, subject)) {
+    // The values the subject captured are constants of the graph the rules read, before the first
+    // round: `matmul(x, w)` with `w` bound (`f<w>`, `--arg`) or captured is a product over a
+    // constant, not over a port (see `bindCapturedValues`).
+    bool captured = function->tuple() != nullptr && function->tuple()->size() != 0;
+    // The calls that pass a value the subject carries, or a constant, into their callee are
+    // specialized before the rules run, to a fixpoint over the copies each specialization makes: the
+    // product that reads a bound weight is in the callee's graph, and only the specialized copy holds
+    // the constant where it is read (see `specializeConstantCalls`). This runs **before** the
+    // closure is bound away below, because the bound-call entry recognizes the argument as one of
+    // the graph's captured values (`GraphDraft::closureNodes`), which `bindCapturedValues` replaces
+    // with a constant. Eight rounds is the guard: a chain of calls deeper than that is left to
+    // whatever runs next, and the graph is sound either way.
+    for (size_t round = 0; round < 8; ++round) {
+        if (!specializeConstantCalls(session, subject, function, captured)) {
+            break;
+        }
+    }
+    // The values the subject captured are constants of the graph the rules read, before the first
+    // round: `matmul(x, w)` with `w` bound (`f<w>`, `--arg`) or captured is a product over a
+    // constant, not over a port (see `bindCapturedValues`).
+    if (captured) {
+        bindCapturedValues(session.edit(subject), function);
+    }
+    // A member read on a constant is a constant before the first rule asks: a weight the program
+    // wrote inside a struct reads `m.w` (an access node) until the optimizer's own static-access fold
+    // runs, and `is_constant` asks about the node, not about what it reads. The fold is the one
+    // `std::cxx::fold` runs (`camel::passes::opt::foldStaticAccess`,
+    // `src/stdlib/std/cxx/opt/include/camel/passes/opt/static_access.h#foldStaticAccess`).
+    //
+    // It is asked here with no bound, and that is not a second budget policy: the engine already
+    // materializes the values a function value carries with no bound (`bindCapturedValues`), and the
+    // bounded policy belongs to `std::opt`, whose `constant_budget` is a pass parameter this function
+    // is not given (`rewrite(p, rules)` has no such word). The bound a caller writes still decides
+    // what `std::opt` folds; the same fold reading "everything" here keeps the one implementation.
+    // Folding repeats until it stops, because folding one read can expose another (a field of a
+    // struct the fold held back before the struct itself was folded).
+    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+        if (isRuleSide(*graph)) {
+            continue;
+        }
+        auto &transaction = session.edit(graph);
+        for (size_t round = 0; round < 8; ++round) {
+            bool folded        = false;
+            const size_t count = transaction.edit().nodeSlotCount();
+            for (camel::runtime::gc_node_ref_t ref = 0; ref < count; ++ref) {
+                folded |= camel::passes::opt::foldStaticAccess(
+                    transaction, ref, std::numeric_limits<size_t>::max());
+            }
+            if (!folded) {
+                break;
+            }
+        }
+    }
+    // The rules run over everything the commit encodes -- the subject's reachable graphs and the
+    // specialized copies, which are no longer graphs of `base` and are not in its reach set.
+    for (auto *graph : session.collectReachableRuntimeGraphs()) {
         if (isRuleSide(*graph)) {
             continue;
         }
@@ -1099,7 +1271,7 @@ Application applyRewrite(
     }
     // A detached commit: the result is a value the caller holds, and the context's program stays
     // as it is (design principles 9.1); the pass driver installs what a pass hands on.
-    return {session.commit(true), total};
+    return {session.commit(true), total, captured};
 }
 
 /// `rewrite(p, rules)` and `rewrite(p, rules, strict)`: the program with the rules applied one way,
@@ -1119,7 +1291,7 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         const Application application                     = applyRewrite(
             ctx,
             base,
-            subjectOf(norm)->graph(),
+            subjectOf(norm),
             compiled,
             strict ? camel::core::sem::NumericPolicy::strict()
                    : camel::core::sem::NumericPolicy::relaxed(),
@@ -1127,7 +1299,10 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             nullptr,
             {with.get<Bool>(2), with.get<Bool>(3)},
             with.get<Bool>(4));
-        return makeOk(toSlot(functionOver(norm, 0, application.program)), resultType);
+        return makeOk(
+            toSlot(application.captured ? functionOverBound(norm, 0, application.program)
+                                        : functionOver(norm, 0, application.program)),
+            resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
         return makeError("RuleInvalid", e.what(), "<rewrite::rewrite>");
     } catch (const std::invalid_argument &e) {
@@ -1178,7 +1353,7 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         const Application application = applyRewrite(
             ctx,
             base,
-            subjectOf(norm)->graph(),
+            subjectOf(norm),
             compiled,
             strict ? camel::core::sem::NumericPolicy::strict()
                    : camel::core::sem::NumericPolicy::relaxed(),
@@ -1190,7 +1365,9 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         // The function the run produced is rooted while the struct is made: that allocation can
         // collect.
-        ::Function *produced = functionOver(norm, 0, application.program);
+        ::Function *produced = application.captured
+                                  ? functionOverBound(norm, 0, application.program)
+                                  : functionOver(norm, 0, application.program);
         mm::RootHandle producedRoot(mm::autoSpace(), produced, norm.type(0), "rewrite.run.result");
         // The struct is rooted while the fallible box is made: that allocation can collect.
         Struct *run = Struct::create(8, mm::autoSpace());
@@ -2836,7 +3013,7 @@ class RefEvaluator {
     RefValue operate(camel::runtime::gc_node_ref_t ref) {
         const camel::runtime::KernelArguments arguments =
             camel::runtime::kernelArgumentsOf(graph_, ref);
-        if (!arguments.with.empty() || !graph_.ctrlInputsOf(ref).empty()) {
+        if (!arguments.with.empty()) {
             throw std::runtime_error(
                 "the reference cannot read an operator with a context argument");
         }

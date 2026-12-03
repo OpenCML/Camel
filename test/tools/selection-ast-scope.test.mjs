@@ -14,6 +14,7 @@
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */
+import './git-env.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { everywherePlans, plansForChanges } from '../runner.mjs';
 import { inAstScope } from '../../scripts/lib/reading-scope.mjs';
 import { selectedPlans } from '../../scripts/lib/merge-selection.mjs';
+import { WHOLE_TREE_EXCLUDED_KINDS } from './plan-kinds.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FRONTEND = 'feat/parse/frontend.plan.toml';
@@ -36,9 +38,14 @@ const edge = [
     'third_party/x.cml', 'src/node_modules/x.cml', 'x/build/y.cml', 'tmp/x.cml', 'results/x.cml', 'a/tmp_q/x.cml', 'dist/x.cml',
     'vendor/x.cml', '.cache/x.cml', '__pycache__/x.cml', 'benchmarks/x.txt', 'internal.cml', 'a.cml', 'src/stdlib/std.cml',
 ];
-const disagree = [...tracked, ...edge].filter((file) => inAstScope(file) !== everywherePlans(file).includes(FRONTEND));
+// A case of a kind the whole-tree reading leaves out is one the two definitions are allowed to
+// disagree about: the AST record has a line for every `.cml`, and a change to a perf case selects the
+// measurement plans a caller names, never the record's -- which is why the rule leaves those paths out
+// by name. The set of such kinds is read from the same list the whole-tree reading itself uses.
+const kindLeftOut = (file) => WHOLE_TREE_EXCLUDED_KINDS.some((kind) => file.startsWith(`test/cases/${kind}/`));
+const disagree = [...tracked, ...edge].filter((file) => !kindLeftOut(file) && inAstScope(file) !== everywherePlans(file).includes(FRONTEND));
 check(
-    `the rule in plan-selection.json and inAstScope take the same files (${tracked.length} tracked .cml and ${edge.length} edge paths)`,
+    `the rule in plan-selection.json and inAstScope take the same files, outside the kinds a whole-tree reading leaves out (${tracked.length} tracked .cml and ${edge.length} edge paths)`,
     disagree.length === 0 && tracked.length > 100,
     disagree.slice(0, 8).join('\n'),
 );

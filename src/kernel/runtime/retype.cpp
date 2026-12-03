@@ -151,8 +151,8 @@ Type *applyTo(Type *type, const GraphTypeSubstitution &types) {
 
 size_t inputCountOf(const GraphTransaction &transaction, gc_node_ref_t ref) {
     const auto &draft = transaction.graph();
-    return draft.dataPortsOf(ref).size() + draft.ctrlInputsOf(ref).size() +
-           draft.orderInputsOf(ref).size() + draft.syncInputsOf(ref).size();
+    return draft.dataPortsOf(ref).size() + draft.orderInputsOf(ref).size() +
+           draft.syncInputsOf(ref).size();
 }
 
 } // namespace

@@ -96,6 +96,6 @@ for (const g of doc.graphs) {
     }
 }
 assert(
-    inputs(main, prints[0].id, 'control').some((n) => n.id === division.id),
+    inputs(main, prints[0].id, 'sync').some((n) => n.id === division.id),
     'the division no longer orders the print, so the round moved the order the source wrote',
 )

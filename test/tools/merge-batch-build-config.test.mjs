@@ -17,6 +17,7 @@
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

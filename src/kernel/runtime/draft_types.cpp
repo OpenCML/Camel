@@ -38,8 +38,7 @@ std::vector<gc_node_ref_t> dependencyOrder(const GraphDraft &draft) {
             return;
         }
         state[id] = 1;
-        for (auto inputs :
-             {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+        for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
             for (gc_node_ref_t in : inputs) {
                 visit(in);
             }

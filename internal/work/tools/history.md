@@ -779,3 +779,22 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 
 - 2026-12-03 07:40（协调者） **`--approved-by` 的铁规矩（`D-1202-467`，决策者定）**：**全量与压力测试必须经负责人本人同意**；`--approved-by` **只能填负责人原话批准的那条号**，**任何车道不得拿决策者或协调者的派工号充当批准**。今晚的教训：晋级 128 第二跑把 `stress/` 六个计划结构带进 `--tier fast,slow`，用 `D-1202-464` 充了 `--approved-by`，已按记录 PID 整棵停掉（`125840`/`93228`/`73732`/`97640`），改用 `-ExcludeKind perf,stress` 重跑。**晋级工具默认就该排除 stress**——选进来是缺陷，交 `lane-misc` 一笔小改（默认排除、显式点名才要求 `--approved-by`，`approvalNeeds` 语义不动）。
 - 2026-12-03 07:40（协调者） **四车并批仍然卡在"表"上**：`merge-batch` 判 22 new 全因工具只看 `promotion-127` 与 `02-daily` 两张旧表；钩子要 `camel-read/<sha>` 且 `new=0`。晋级 128（整层 fast,slow，排除 perf/stress）落地后那张表就是最新基线，重跑 `merge-batch --push` 即应判 `new=0`。**`D-1202-437` 的同层基线表**（按本次读数覆盖的计划清单对齐尖侧基线、范围不一致显式标"缺口"）仍并行，谁先到用谁。
+
+## 07:55 文档提交的钩子又多一条禁区：commit message 里不能写工作项编号
+
+- 推 docs 时被 `check-process-traces` 拒（`process traces in commit messages: 1`），点名的正是我写的 `C-1203-1` / `C-1203-2` 编号一行：钩子的口径是"**日子、谁裁的、角色、宿主、重构步号、工作项编号、派工号都不属于 commit message**"（消息说"改了什么、为什么"，文档页名与测量树可以）。
+- 处理：`commit --amend` 重写消息（未推、本地），把编号改成叙述（"a `Cell<T>` still stands for a `var` parameter…"），合并消息带 `Lane-Reading: docs-only`，推成功 `dade83cc1c..a8bdf037d1`。
+- **记给后人**：文档与代码一致——`internal/` 下要引用编号，就写在**文档正文**里，别写在提交标题/正文的"哪条派工/哪张卡"那种句式上。
+
+- 2026-12-03 09:15（协调者） **`camel-remote` 三条读数口径（`cap-probe` 实测，可核查）**：
+  1) `-TokenClass` 的取值集只有 `funnel|build|test|batch`（`internal/tools/camel-remote.ps1` 的 ValidateSet）——**没有 `readings`**；给错值是参数校验直接拒（原文 `参数"readings"不属于 ValidateSet 属性指定的集"funnel,build,test,batch"`）。读数类的跑用 `test`（与计划跑同池）；`batch` 那档若不建不跑会回 `state=build-not-made`、exit 2。
+  2) `-FromThisRun` 只读**本次调用自己那一跑**的目录（`camel-remote.ps1:557-563`、`:5225-5248`），**不存在"只取既有 run 目录、不起新跑"的开关** ⇒ `-FetchFile` 必须与**产生该文件的那一次 run 同批**，事后补取拿不到。
+  3) `-FetchFile` 回 `run <id> has no <path>; nothing was written` **不等于失败**：它的语义是"这一跑里没有这个文件"；`fail/<plan>/<entry>/stdout.txt` 只在失败时存在，PASS 的那一跑本来没有 `fail/` 目录 ⇒ 判绿看 `[SUMMARY]` 与计划 exit。
+  附两条读数纪律：计划自己声明"单独跑、属读数"时，**load 先写进读数头再用数**（`cap-probe` 本轮 `[load] 28.75 … → 36.06 …`、工具警告 `1m load > 8 -- not comparable` ⇒ 三个时间数不作数）；首跑失败要判**可复现性**（同树、`-NoBuild`、同一二进制 sha256 重跑为 PASS 且 `TREE_STATE=clean`）才可定性为"瞬时失败、非枝面引入"。
+
+- 2026-12-03 18:45（协调者） **令牌池两处门（`661/663`）**：`lane-misc` 在 `fix-pool` 改 `host-tokens.sh`——① `reserve_default` 由 `POOL_SIZE/3`（24 池 = 8）改为 `0`，检查 29 的期望跟着改成"六池上一条 run 取 6"；② "份额只在竞争时排序"试了两版（`free_tokens()` 闸、"先 `grab` 后停车"）都在宿主自检里打出协议红（`take-up-to width ''`、`readiness 0 byte(s)`、`exit 127`），20 分钟到点按 B 收回，改为**只改 `read_ticket` 的排序降级**（`funnel` 票只在 `FUNNEL_HELD ≥ share` 时才降级成 build；纯排序、不碰 `grab`、不碰 stdout 协议）。
+  - **判据改口**：不再要求"自检全绿"——装好的基线自检本身就有 **5 条红**，且同一份文件三趟分别 0/5/7 条协议红，是 `load 48–55` 下的时序抖动。改判**"新版的失败集合必须是基线 5 条的子集"**，基线与新版各跑三次交替。
+  - 直接 A/B 证据（① 生效、协议未坏）：旧脚本 `take-up-to 2` → `running at 1 of 2 … HOST_BUILD_JOBS=1`；新脚本 → `running at 2 of 2 … HOST_BUILD_JOBS=2`，两边 `exit=0`。
+  - 现场（本条要解的现象）：`show` 报 `free=20 held=4`、`ALARM 21 token(s) open of 24 … a ticket waiting 92 s`，而 `class=build` 的 10 张票 `waited` 从 41 s 单调涨到 30 s；车道的 build 票连 `show` 里都没登记。
+- 元层两条（决策者 `D-1202-686`）：① `-AsMerge` 取回要按**这趟运行实际所在的工作树**取（运行自己报出目录）——现状是它按本枝名去找，实际落在合并位的工作树（`[camel-remote] -FetchFile -FromThisRun: the host has no run directory … under camel-work/perf-rq1/…`，实际在 `camel-work/merge-seat-1/test/results/log/…`）；② **窄读不产 `new=`**：不加宽、也不让钩子放过没有 `new` 的记录，修在产出处——`scripts/own-reading.mjs` 对读到的不论多少用例都算 `new`（失败且不在最新晋级红表里的个数），17/17 全过就是 `new=0`，记录里写 `cases=narrowed` 与挑选依据。
+- `D-1202-688`（与 `647①` 一笔）：`scripts/check-edge-kind-layer.mjs` 的符号表要把**按种类读输入的同义访问器**（`waitPredecessorsOf`、`orderDependenciesOf`、`waitInputsOf` 及今后同类）一并计入——**改名不等于不再按种类读边**；判据是 `dm/core-edges-autodiff-cycle` 当前树上改名后的行照样被数到；实现文件按"定义了声明类的成员"认。拦截型检查先在尖与昨日合并上空跑。

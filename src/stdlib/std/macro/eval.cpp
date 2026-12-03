@@ -11,6 +11,7 @@
  */
 
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/resources.h"
 #include "graph/graph_view.h"
 #include "runtime.h"
 
@@ -23,6 +24,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/function_call.h"
@@ -96,21 +98,155 @@ inline gc_data_idx_t dataIndexOf(const GCGraph *graph, gc_node_ref_t nodeRef) {
     return node->dataIndex;
 }
 
-inline slot_t getStaticRuntimeNodeSlot(const GCGraph *graph, gc_node_ref_t nodeRef) {
+/// Which node kind supplies a capture of a graph: a BIND gives the values of its closure ports, and
+/// a FUNC node gives the values of the capture ports a graph that a direct call runs holds after
+/// its declared `with` ports.
+std::optional<slot_t> constantCaptureSlot(
+    const camel::runtime::Program &program, const GCGraph *graph, GCNodeKind supplier,
+    size_t inputIndex, int depth);
+
+/// The static slot of the constant input `nodeRef` of `graph` stands for: a static DATA node, or a
+/// capture of `graph` that is bound to one constant at every place the graph is entered or its
+/// function value is made. A capture is part of the function's value, so a capture bound to a
+/// constant everywhere is a constant of the function: the captures of the graph a module defines
+/// hold the values of the modules and rule sets it imports.
+///
+/// A tagged constant (`T!` or `T?`) is read apart by one pure one-input operator before the value
+/// is used, the operator the front end writes for `->`, `??` and `!!`: a constant tagged value
+/// under such a projection is the projection's result, so the judgement follows it. A value that
+/// has failed or is null has no payload to hand on and is left to the run. The walk is bounded like
+/// the capture walk; a longer chain of constants is left to the run rather than followed.
+std::optional<slot_t> constantSlotOf(
+    const camel::runtime::Program &program, const GCGraph *graph, gc_node_ref_t nodeRef,
+    int depth = 0) {
+    const auto *node = graph ? graph->node(nodeRef) : nullptr;
+    if (node == nullptr || depth >= 8) {
+        return std::nullopt;
+    }
+    if (node->kind == GCNodeKind::Data) {
+        if (node->dataIndex >= 0) {
+            return std::nullopt;
+        }
+        return graph->staticArea()->get<slot_t>(static_cast<size_t>(-node->dataIndex));
+    }
+    if (node->kind == GCNodeKind::Gate) {
+        // A gate holds the place of a node a rewrite removed and its value is the value of its one
+        // input (rewrite.cpp, bridgeMacroRewriteControl): a constant behind a gate is that
+        // constant. A rewrite that materialized a macro result where a statement stood leaves a
+        // gate, so the call that consumes the result reads it through one.
+        const auto normInputs = graph->normInputsOf(nodeRef);
+        if (normInputs.size() != 1) {
+            return std::nullopt;
+        }
+        return constantSlotOf(program, graph, normInputs.front(), depth + 1);
+    }
+    if (node->kind == GCNodeKind::Oper) {
+        // The tagged forms are read apart by one-input pure operators before anything uses the
+        // value: `:op/tag_error_value` takes the T out of a `T!` in its ok state, and
+        // `:op/tag_null_value` / `:op/tag_unwrap` do the same for a `T?`. An arrow whose left side
+        // is a macro call's result is exactly that shape -- the pass materializes the result as a
+        // constant and the front end puts the projection between it and the call that consumes it
+        // -- so the judgement follows the projection and reads the payload out of the constant it
+        // already knows. A tagged constant that has failed, or is null, has no payload to hand on
+        // and stays a run-time call. This is the same judgement as every other constant here: a
+        // node whose inputs are constant and whose operator only takes the inputs apart is
+        // constant, and nothing is decided by the name of a call.
+        const auto *body      = graph->nodeBodyAs<GCOperBody>(nodeRef);
+        const auto normInputs = graph->normInputsOf(nodeRef);
+        if (body != nullptr && normInputs.size() == 1 && graph->withInputsOf(nodeRef).empty()) {
+            const std::string_view uri = body->uri();
+            const bool isFallible      = uri == ":op/tag_error_value";
+            const bool isNullable      = uri == ":op/tag_null_value" || uri == ":op/tag_unwrap";
+            if (isFallible || isNullable) {
+                const auto inner = constantSlotOf(program, graph, normInputs.front(), depth + 1);
+                if (!inner.has_value()) {
+                    return std::nullopt;
+                }
+                if (isFallible) {
+                    if (camel::core::rtdata::isErrorValue(*inner)) {
+                        return std::nullopt;
+                    }
+                    return camel::core::rtdata::falliblePayload(*inner);
+                }
+                if (camel::core::rtdata::isNullValue(*inner)) {
+                    return std::nullopt;
+                }
+                return camel::core::rtdata::nullablePayload(*inner);
+            }
+        }
+        return std::nullopt;
+    }
+    const auto closure = graph->closureNodes();
+    for (size_t i = 0; i < closure.size(); ++i) {
+        if (closure[i] == nodeRef) {
+            return constantCaptureSlot(program, graph, GCNodeKind::Bind, i, depth);
+        }
+    }
+    // Which group the port belongs to is one question, asked of the graph by `portPlacement`,
+    // whose contract says a node of no group answers nothing: a node that is no port at all is not
+    // a capture either, and the answer it gives is the empty one.
+    const std::optional<camel::runtime::PortPlacement> placement =
+        camel::runtime::portPlacement(*graph, nodeRef);
+    if (placement.has_value() && placement->group == camel::graph::PortGroup::Capture) {
+        const auto withPorts = graph->withPorts();
+        for (size_t i = 0; i < withPorts.size(); ++i) {
+            if (withPorts[i] == nodeRef) {
+                return constantCaptureSlot(program, graph, GCNodeKind::Func, i, depth);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+/// The constant that input `inputIndex` of the nodes of kind `supplier` naming `graph` is, when
+/// every one of them supplies the same. A graph that is also named by the other kind of node, or
+/// by none, has no answer: its captures are not read off those nodes alone.
+std::optional<slot_t> constantCaptureSlot(
+    const camel::runtime::Program &program, const GCGraph *graph, GCNodeKind supplier,
+    size_t inputIndex, int depth) {
+    constexpr int kMaxCaptureDepth = 8;
+    if (depth >= kMaxCaptureDepth) {
+        return std::nullopt;
+    }
+    std::optional<slot_t> found;
+    for (const GCGraph *holder : program.graphs()) {
+        for (auto it = holder->nodes().begin(); it != holder->nodes().end(); ++it) {
+            const auto *node = *it;
+            if (node == nullptr ||
+                (node->kind != GCNodeKind::Bind && node->kind != GCNodeKind::Func) ||
+                holder->calleeIdOf(it.ref()) != graph->id()) {
+                continue;
+            }
+            if (node->kind != supplier) {
+                return std::nullopt;
+            }
+            const auto withInputs = holder->withInputsOf(it.ref());
+            if (inputIndex >= withInputs.size()) {
+                return std::nullopt;
+            }
+            const auto value = constantSlotOf(program, holder, withInputs[inputIndex], depth + 1);
+            if (!value.has_value() || (found.has_value() && *found != *value)) {
+                return std::nullopt;
+            }
+            found = value;
+        }
+    }
+    return found;
+}
+
+inline slot_t getStaticRuntimeNodeSlot(
+    const camel::runtime::Program &program, const GCGraph *graph, gc_node_ref_t nodeRef) {
     GUARD(graph != nullptr, "Macro static-slot lookup requires a runtime graph.");
-    const auto *node = graph->node(nodeRef);
-    GUARD(node != nullptr, "Macro static-slot lookup requires a valid runtime node.");
-    GUARD(node->kind == GCNodeKind::Data, "Macro static-slot lookup requires a DATA node.");
-    GUARD(node->dataIndex < 0, "Macro static DATA node must use a negative static slot index.");
-    return graph->staticArea()->get<slot_t>(static_cast<size_t>(-node->dataIndex));
+    const auto value = constantSlotOf(program, graph, nodeRef);
+    GUARD(value.has_value(), "Macro static-slot lookup requires a constant input.");
+    return *value;
 }
 
 inline bool areStaticRuntimeDataInputs(
-    const GCGraph *graph, std::span<const gc_node_ref_t> inputs, size_t start = 0) {
+    const camel::runtime::Program &program, const GCGraph *graph,
+    std::span<const gc_node_ref_t> inputs, size_t start = 0) {
     for (size_t i = start; i < inputs.size(); ++i) {
-        const auto *inputNode = graph ? graph->node(inputs[i]) : nullptr;
-        if (inputNode == nullptr || inputNode->kind != GCNodeKind::Data ||
-            inputNode->dataIndex >= 0) {
+        if (!constantSlotOf(program, graph, inputs[i]).has_value()) {
             return false;
         }
     }
@@ -134,8 +270,9 @@ inline const TupleType *ensureMacroClosureType(const GCGraph *graph) {
 }
 
 inline void bindRuntimeGraphArgs(
-    Frame *frame, GCGraph *calleeGraph, GCGraph *callerGraph,
-    std::span<const gc_node_ref_t> withInputs, std::span<const gc_node_ref_t> normInputs) {
+    const camel::runtime::Program &program, Frame *frame, GCGraph *calleeGraph,
+    GCGraph *callerGraph, std::span<const gc_node_ref_t> withInputs,
+    std::span<const gc_node_ref_t> normInputs) {
     GUARD(frame != nullptr, "Macro runtime argument binding requires a frame.");
     GUARD(calleeGraph != nullptr, "Macro runtime argument binding requires a callee graph.");
     GUARD(callerGraph != nullptr, "Macro runtime argument binding requires a caller graph.");
@@ -146,12 +283,16 @@ inline void bindRuntimeGraphArgs(
     for (size_t i = 0; i < runtimeWithPorts.size(); ++i) {
         const auto *portRecord = calleeGraph->node(runtimeWithPorts[i]);
         GUARD(portRecord != nullptr, "Macro runtime with-port record is missing.");
-        frame->set(portRecord->dataIndex, getStaticRuntimeNodeSlot(callerGraph, withInputs[i]));
+        frame->set(
+            portRecord->dataIndex,
+            getStaticRuntimeNodeSlot(program, callerGraph, withInputs[i]));
     }
     for (size_t i = 0; i < runtimeNormPorts.size(); ++i) {
         const auto *portRecord = calleeGraph->node(runtimeNormPorts[i]);
         GUARD(portRecord != nullptr, "Macro runtime norm-port record is missing.");
-        frame->set(portRecord->dataIndex, getStaticRuntimeNodeSlot(callerGraph, normInputs[i]));
+        frame->set(
+            portRecord->dataIndex,
+            getStaticRuntimeNodeSlot(program, callerGraph, normInputs[i]));
     }
 }
 
@@ -378,7 +519,8 @@ calleeNameOf(const camel::runtime::Program &program, const GCGraph *graph, gc_no
             const auto *calleeNode = graph->node(withInputs.front());
             if (calleeNode && calleeNode->kind == GCNodeKind::Data && calleeNode->dataIndex < 0) {
                 return macroFunctionName(
-                    fromSlot<::Function *>(getStaticRuntimeNodeSlot(graph, withInputs.front())));
+                    fromSlot<::Function *>(
+                        getStaticRuntimeNodeSlot(program, graph, withInputs.front())));
             }
         }
     } break;
@@ -487,10 +629,9 @@ void MacroEvaluator::reportFailures() {
 void MacroEvaluator::noteNotStatic(
     GCGraph *ownerGraph, gc_node_ref_t nodeRef, std::string_view callee,
     std::span<const gc_node_ref_t> withInputs, std::span<const gc_node_ref_t> normInputs,
-    size_t withStart) const {
+    size_t withStart) {
     const auto isStatic = [&](gc_node_ref_t ref) {
-        const auto *input = ownerGraph->node(ref);
-        return input && input->kind == GCNodeKind::Data && input->dataIndex < 0;
+        return constantSlotOf(*program_, ownerGraph, ref).has_value();
     };
     std::string which;
     for (size_t i = withStart; i < withInputs.size() && which.empty(); ++i) {
@@ -519,9 +660,16 @@ void MacroEvaluator::noteNotStatic(
         callee,
         where,
         which);
-    if (firstReport(origin, text)) {
-        CAMEL_LOG_WARN_S("Macro", "{}", text);
+    notStatic_.emplace_back(origin, std::move(text));
+}
+
+void MacroEvaluator::reportNotStatic() {
+    for (const auto &[origin, text] : notStatic_) {
+        if (firstReport(origin, text)) {
+            CAMEL_LOG_WARN_S("Macro", "{}", text);
+        }
     }
+    notStatic_.clear();
 }
 
 bool MacroEvaluator::macroCallsFunctionParam(GCGraph *graph) const {
@@ -554,8 +702,8 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         return std::nullopt;
     }
     auto *calleeGraph = program_->calleeOf(*ownerGraph, nodeRef);
-    if (!areStaticRuntimeDataInputs(ownerGraph, ownerGraph->withInputsOf(nodeRef)) ||
-        !areStaticRuntimeDataInputs(ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
+    if (!areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->withInputsOf(nodeRef)) ||
+        !areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
         noteNotStatic(
             ownerGraph,
             nodeRef,
@@ -577,6 +725,7 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
             mm::autoSpace()),
         [&](Frame *frame, GCGraph *runtimeGraph) {
             bindRuntimeGraphArgs(
+                *program_,
                 frame,
                 runtimeGraph,
                 ownerGraph,
@@ -602,12 +751,12 @@ std::optional<MacroEvalResult> MacroEvaluator::tryExecuteIndirectCall(
         return std::nullopt;
     }
     auto *funcObj =
-        fromSlot<::Function *>(getStaticRuntimeNodeSlot(ownerGraph, withInputs.front()));
+        fromSlot<::Function *>(getStaticRuntimeNodeSlot(*program_, ownerGraph, withInputs.front()));
     if (!funcObj || !isMacroFunction(funcObj) || macroCallsFunctionParam(funcObj->graph())) {
         return std::nullopt;
     }
-    if (!areStaticRuntimeDataInputs(ownerGraph, withInputs, 1) ||
-        !areStaticRuntimeDataInputs(ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
+    if (!areStaticRuntimeDataInputs(*program_, ownerGraph, withInputs, 1) ||
+        !areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
         noteNotStatic(
             ownerGraph,
             nodeRef,
@@ -628,6 +777,7 @@ std::optional<MacroEvalResult> MacroEvaluator::tryExecuteIndirectCall(
                 withArgs.push_back(withInputs[i]);
             }
             bindRuntimeGraphArgs(
+                *program_,
                 frame,
                 runtimeGraph,
                 ownerGraph,
@@ -670,12 +820,14 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
     // again (applyMacroRewrite).
     gc_node_ref_t closureOperand = camel::runtime::kInvalidNodeRef;
     GCGraph *closureCode         = nullptr;
-    bool staticInputs = areStaticRuntimeDataInputs(ownerGraph, ownerGraph->withInputsOf(nodeRef));
-    if (staticInputs) {
+    bool staticInputs =
+        areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->withInputsOf(nodeRef));
+    if (staticInputs &&
+        !areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
+        // A norm input the constant reading cannot name may still be the code of a closure: the
+        // operator reads that code, so what the closure captured is no part of the call's value.
         for (gc_node_ref_t in : ownerGraph->normInputsOf(nodeRef)) {
-            const auto *inputNode = ownerGraph->node(in);
-            if (inputNode != nullptr && inputNode->kind == GCNodeKind::Data &&
-                inputNode->dataIndex < 0) {
+            if (constantSlotOf(*program_, ownerGraph, in).has_value()) {
                 continue;
             }
             GCGraph *code = closureCodeOf(*program_.get(), ownerGraph, in);
@@ -950,29 +1102,24 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 GUARD(calleeRecord != nullptr, "Runtime CALL callee record is missing.");
                 const gc_data_idx_t calleeSlot = calleeRecord->dataIndex;
                 ::Function *funcObj            = nullptr;
-                bool calleeIsMacro             = false;
                 if (calleeSlot < 0) {
                     funcObj = fromSlot<::Function *>(
-                        getStaticRuntimeNodeSlot(runtimeGraph, withInputs.front()));
+                        getStaticRuntimeNodeSlot(*program_, runtimeGraph, withInputs.front()));
                     if (!funcObj) {
                         throw MacroExecutionError("CALL static callee is null.");
                     }
-                    calleeIsMacro = isMacroFunction(funcObj);
                 } else {
                     funcObj = frame->get<::Function *>(calleeSlot);
-                    if (funcObj) {
-                        calleeIsMacro = isMacroFunction(funcObj);
-                    }
                 }
                 if (!funcObj) {
                     throw MacroExecutionError("CALL callee is null.");
                 }
-                if (!calleeIsMacro) {
-                    throw MacroExecutionError(
-                        "Macro cannot call non-macro function at compile time (use runtime "
-                        "instead).");
-                }
                 GUARD(funcObj->graph() != nullptr, "Macro CALL callee is missing runtime graph.");
+                // A macro body may call an ordinary function: the call runs in this evaluator like
+                // any other step, so the effect it has happens when the evaluation runs it. What is
+                // required to be a macro is the call the program itself writes (`true` at the entry
+                // points above); a callee inside a body is whatever the body names, and refusing a
+                // plain function there refused the body rather than the call.
                 slot_t result = executeFunction(
                     funcObj,
                     [&](Frame *calleeFrame, GCGraph *) {
@@ -982,7 +1129,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                             runtimeGraph,
                             runtimeNodeIndex);
                     },
-                    true);
+                    false);
                 frame->set(node->dataIndex, result);
             } break;
 

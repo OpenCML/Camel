@@ -861,40 +861,6 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             }
         }
 
-        for (size_t i = 0; i < graph->ctrlInputsOf(nodeIndex).size(); ++i) {
-            auto inputIndex   = graph->ctrlInputsOf(nodeIndex)[i];
-            const auto *input = lookupRecord(graph, inputIndex);
-            GUARD(input != nullptr, "Runtime ctrl-input record is missing.");
-            size_t outIdx = 0;
-            for (auto outIndex : graph->ctrlOutputsOf(inputIndex)) {
-                if (outIndex == nodeIndex) {
-                    break;
-                }
-                outIdx++;
-            }
-            if (!config_.rich) {
-                res += std::format(
-                    "{}{}{} -> {} [label=\"{}|{}\", type=\"{}\"];\n",
-                    baseIndent_,
-                    indent_,
-                    nodeIdent(input),
-                    nodeIdent(node),
-                    outIdx,
-                    i,
-                    "CTRL");
-            } else {
-                res += std::format(
-                    "{}{}{} -> {} [label=\"{}|{}\", type=\"CTRL\", style=dashed, "
-                    "arrowhead=empty];\n",
-                    baseIndent_,
-                    indent_,
-                    nodeIdent(input),
-                    nodeIdent(node),
-                    outIdx,
-                    i);
-            }
-        }
-
         // An order edge and a sync edge are not ports, so they are drawn from the graph's own
         // arrays rather than from an input run (docs/design/effects/edges.cn.md 1.5). They are
         // drawn apart from the port edges and from each other: an order edge only orders (dotted,

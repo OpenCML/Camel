@@ -6,9 +6,13 @@
 // takes the first of a list: `nodes` returns node-id order, which is the order the writer created the
 // nodes in, so renaming a value or swapping two independent declarations would silently change which
 // node a rewrite edits.
+//
+// A handle is good for as long as its block runs, so a rewrite picks and edits in one block, and the
+// count it refuses on is decided before that block opens: a count is a plain number and leaves a
+// `view` block, a node does not. Every refusal below is a refusal and never a no-op, for the reason
+// the doc of `break_rate` gives.
 import { flatten } from array
-import { Graph, Node, commit, erase, graphs_of, inline, inputs, is_constant, nodes, op, op_name, open, order, order_inputs, replace, shape_text, type_name, type_of } from graph
-import { is_function } from types
+import { Graph, Node, graphs, erase, inline, inputs, is_constant, nodes, op, op_name, order, order_inputs, replace, shape_text, type_name, type_of } from graph
 
 // What a node runs and what type it carries, or `-` where it has none. `op(n)` is the module's own
 // answer to "is this an operator node", so no rendered text is compared to decide it.
@@ -44,52 +48,33 @@ func is_print(n: Node) => bool {
 // Every node of every graph the entry function value reaches. A program is a root graph whose one
 // call goes to the entry function, so its graphs are reached by following calls, never by comparing
 // a graph name.
-func all_nodes::<F>(p: F) => Node[] when is_function::<F>() {
-    return flatten(graphs_of(p)->map<nodes>)
+func all_nodes(g: Graph) => Node[] {
+    return flatten(graphs(g)->map<nodes>)
 }
 
-/// The one node satisfying `keep`, or nothing when there is none or more than one: a rewrite picks by
-/// what a node is, and refuses an answer that is not unique.
-///
-/// A rewrite that gets `null` here must REFUSE, never hand the program back unchanged: a no-op prints
-/// the program's own output and the reading the row existed to make is simply gone -- `break_rate`
-/// answered that way once and the record showed three lines of the program in a row that was supposed
-/// to be a refusal. Every `case null` below returns `error(...)` for that reason.
-func only::<F, K>(p: F, keep: K) => Node? when is_function::<K>() {
-    let found = all_nodes(p)->filter<keep>
-    return if len(found) == 1 then found[0] else null
-}
-
-// Erases the nodes given and commits: the changed function is the answer.
-func erased::<F>(p: F, hits: Node[]) => F! sync {
-    let t = open(p)
-    hits->foreach<func (n: Node) => void {
-        erase(t, n)
-    }>
-    return commit(t)
-}
-
-// Puts `new` in the place of `old` and commits.
-func swapped::<F>(p: F, old: Node, new: Node) => F! sync {
-    let t = open(p)
-    replace(t, old, new)
-    return commit(t)
+// How many nodes the program has that `keep` names. A count is a plain number, so this is what a
+// block can hand on: the refusal a count decides is made outside, before the edit block opens.
+func count_of(g: Graph, keep: (n: Node) => bool) => int {
+    return len(all_nodes(g)->filter<keep>)
 }
 
 /// Lists every node the program is made of: the operator each one runs, and the type it carries.
 export func list::<F>(p: F) => F! sync {
-    all_nodes(p)->foreach<func (n: Node) {
-        println(looks(n))
-    }>
+    view d = p {
+        all_nodes(d)->foreach<func (n: Node) {
+            println(looks(n))
+        }>
+    }
     return p
 }
 
 /// Drops every printing call of the program: a rewrite that loses an effect.
 export func drop_print::<F>(p: F) => F! sync {
-    let prints = all_nodes(p)->filter<func (n: Node) => bool {
-        is_print(n)
-    }>
-    return if len(prints) == 0 then p else erased(p, prints)
+    return edit d = p {
+        all_nodes(d)->filter<is_print>->foreach<func (n: Node) => void {
+            erase(n)
+        }>
+    }
 }
 
 // The `float` constants of one graph.
@@ -111,16 +96,6 @@ func holds_the_pair(g: Graph) => bool {
     return len(floats_in(g)) == 1 && len(targets_in(g)) == 1
 }
 
-// The one graph of the list, or nothing when the count is not one.
-func one_graph(found: Graph[]) => Graph? {
-    return if len(found) == 1 then found[0] else null
-}
-
-// The one node of the list, or nothing when the count is not one.
-func one_node(found: Node[]) => Node? {
-    return if len(found) == 1 then found[0] else null
-}
-
 /// Passes the targets where the learning rate goes: a rewrite that breaks a type.
 ///
 /// The rate is the one constant of type `float` in the graph that also holds the one constant of type
@@ -137,16 +112,24 @@ func one_node(found: Node[]) => Node? {
 /// costs more than a refusal: a refusal names the count it wanted, and a rewrite that quietly declines
 /// to pick names nothing at all.
 export func break_rate::<F>(p: F) => F! sync {
-    let where = graphs_of(p)->filter<holds_the_pair>
-    return match one_graph(where) {
-        case null => error('InvalidArgument', 'break_rate: no single graph holds the rate and the targets')
-        case g => match one_node(floats_in(g)) {
-            case null => error('InvalidArgument', 'break_rate: the rate graph holds no single float rate')
-            case r => match one_node(targets_in(g)) {
-                case null => error('InvalidArgument', 'break_rate: the rate graph holds no single f32[4, 1] targets')
-                case w => swapped(p, r, w)
-            }
-        }
+    let counts = view d = p {
+        let found = graphs(d)->filter<holds_the_pair>
+        [len(found), if len(found) == 1 then len(floats_in(found[0])) else 0, if len(found) == 1 then len(targets_in(found[0])) else 0]
+    }
+    if counts[0] != 1 then {
+        return error('InvalidArgument', 'break_rate: no single graph holds the rate and the targets')
+    }
+    if counts[1] != 1 then {
+        return error('InvalidArgument', 'break_rate: the rate graph holds no single float rate')
+    }
+    if counts[2] != 1 then {
+        return error('InvalidArgument', 'break_rate: the rate graph holds no single f32[4, 1] targets')
+    }
+    return edit d = p {
+        let found = graphs(d)->filter<holds_the_pair>
+        let rates = floats_in(found[0])
+        let targets = targets_in(found[0])
+        replace(rates[0], targets[0])
     }
 }
 
@@ -237,23 +220,19 @@ func is_literal_print(n: Node) => bool {
     else if len(ins) != 1 then false else is_constant(ins[0]) && type_text(ins[0]) == 'string'
 }
 
-/// Splices `announce` in at `at` and commits. Whether the print is ordered is `at`'s to say.
-func spliced_at::<F>(p: F, at: Node) => F! sync {
-    let t = open(p)
-    inline(t, at, announce)
-    return commit(t)
-}
-
 /// 甲: a print added to `main` at a pure node, so the print is unordered against the three prints the
 /// entry function already has. `commit` is expected to refuse it (the conflict check,
 /// `RuntimeDiag::PassEffectOrder`).
 export func print_unordered::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_inputs(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'print_unordered: no single training-input constant to splice at')
-        case a => spliced_at(p, a)
+    let at = view d = p {
+        count_of(d, is_inputs)
+    }
+    if at != 1 then {
+        return error('InvalidArgument', 'print_unordered: no single training-input constant to splice at')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_inputs>
+        inline(nodes_at[0], announce)
     }
 }
 
@@ -262,12 +241,15 @@ export func print_unordered::<F>(p: F) => F! sync {
 /// expected to accept it. The statement it takes over is the entry function's print of the weights,
 /// which is why the edited program prints the announcement where that line was.
 export func print_ordered::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_weight_print(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'print_ordered: no single print of the model weights')
-        case a => spliced_at(p, a)
+    let at = view d = p {
+        count_of(d, is_weight_print)
+    }
+    if at != 1 then {
+        return error('InvalidArgument', 'print_ordered: no single print of the model weights')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_weight_print>
+        inline(nodes_at[0], announce)
     }
 }
 
@@ -278,23 +260,20 @@ export func print_ordered::<F>(p: F) => F! sync {
 /// its own three, then this one. `print_unordered` is this edit with the one edge left out, which is
 /// what makes the pair a reading of the check rather than of the print.
 export func print_appended::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_inputs(n)
-    })
-    let last = only(p, func (n: Node) => bool {
-        is_weight_print(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'print_appended: no single training-input constant to splice at')
-        case a => match last {
-            case null => error('InvalidArgument', 'print_appended: no single print of the model weights to order after')
-            case l => {
-                let t = open(p)
-                let added = inline(t, a, announce)
-                order(t, l, added)
-                commit(t)
-            }
-        }
+    let counts = view d = p {
+        [count_of(d, is_inputs), count_of(d, is_weight_print)]
+    }
+    if counts[0] != 1 then {
+        return error('InvalidArgument', 'print_appended: no single training-input constant to splice at')
+    }
+    if counts[1] != 1 then {
+        return error('InvalidArgument', 'print_appended: no single print of the model weights to order after')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_inputs>
+        let lasts = all_nodes(d)->filter<is_weight_print>
+        let added = inline(nodes_at[0], announce)
+        order(lasts[0], added)
     }
 }
 
@@ -302,69 +281,56 @@ export func print_appended::<F>(p: F) => F! sync {
 /// the print it is ordered against. `commit` is expected to accept it, and the new line is in front
 /// of the line it was ordered against.
 export func print_appended_reversed::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_inputs(n)
-    })
-    let last = only(p, func (n: Node) => bool {
-        is_weight_print(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'print_appended_reversed: no single training-input constant to splice at')
-        case a => match last {
-            case null => error('InvalidArgument', 'print_appended_reversed: no single print of the model weights to order before')
-            case l => {
-                let t = open(p)
-                let added = inline(t, a, announce)
-                order(t, added, l)
-                commit(t)
-            }
-        }
+    let counts = view d = p {
+        [count_of(d, is_inputs), count_of(d, is_weight_print)]
     }
-}
-
-/// The printing call that stands first in the block's chain: the one no other print is ordered
-/// before. A reverse edge against the *last* print puts the new line between two prints and leaves
-/// it unordered against the earlier ones, so the row that can be accepted is the one ordered against
-/// this node.
-func head_print(g: Graph) => Node? {
-    let prints = nodes(g)->filter<is_print>
-    let heads = prints->filter<func (n: Node) => bool {
-        len(order_inputs(n)->filter<is_print>) == 0
-    }>
-    return if len(heads) == 1 then heads[0] else null
-}
-
-/// The one graph of the program that prints at all: `main`, named by what it does and not by its
-/// spelling. `train.cml`'s other three graphs (`loss`, `step`, `run`) print nothing.
-func printing_graph::<F>(p: F) => Graph? when is_function::<F>() {
-    let gs = graphs_of(p)->filter<func (g: Graph) => bool {
-        len(nodes(g)->filter<is_print>) > 0
-    }>
-    return if len(gs) == 1 then gs[0] else null
+    if counts[0] != 1 then {
+        return error('InvalidArgument', 'print_appended_reversed: no single training-input constant to splice at')
+    }
+    if counts[1] != 1 then {
+        return error('InvalidArgument', 'print_appended_reversed: no single print of the model weights to order before')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_inputs>
+        let lasts = all_nodes(d)->filter<is_weight_print>
+        let added = inline(nodes_at[0], announce)
+        order(added, lasts[0])
+    }
 }
 
 /// 甲 prepend: the same splice, ordered *before* the first printing call of `main`. The reverse
 /// direction of `print_appended`, anchored where a reverse edge can be complete: the new line comes
 /// before all three of the program's own lines.
 export func print_prepended::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_inputs(n)
-    })
-    let head = match printing_graph(p) {
-        case null => null
-        case g => head_print(g)
-    }
-    return match at {
-        case null => error('InvalidArgument', 'print_prepended: no single training-input constant to splice at')
-        case a => match head {
-            case null => error('InvalidArgument', 'print_prepended: no single head print of the printing graph')
-            case h => {
-                let t = open(p)
-                let added = inline(t, a, announce)
-                order(t, added, h)
-                commit(t)
-            }
+    let counts = view d = p {
+        let printing = graphs(d)->filter<func (g: Graph) => bool {
+            len(nodes(g)->filter<is_print>) > 0
+        }>
+        let heads = if len(printing) == 1 then {
+            len(nodes(printing[0])->filter<func (n: Node) => bool {
+                is_print(n) && len(order_inputs(n)->filter<is_print>) == 0
+            }>)
+        } else {
+            0
         }
+        [count_of(d, is_inputs), len(printing), heads]
+    }
+    if counts[0] != 1 then {
+        return error('InvalidArgument', 'print_prepended: no single training-input constant to splice at')
+    }
+    if counts[1] != 1 || counts[2] != 1 then {
+        return error('InvalidArgument', 'print_prepended: no single head print of the printing graph')
+    }
+    return edit d = p {
+        let printing = graphs(d)->filter<func (g: Graph) => bool {
+            len(nodes(g)->filter<is_print>) > 0
+        }>
+        let heads = nodes(printing[0])->filter<func (n: Node) => bool {
+            is_print(n) && len(order_inputs(n)->filter<is_print>) == 0
+        }>
+        let nodes_at = all_nodes(d)->filter<is_inputs>
+        let added = inline(nodes_at[0], announce)
+        order(added, heads[0])
     }
 }
 
@@ -384,12 +350,15 @@ export func print_prepended::<F>(p: F) => F! sync {
 /// and it changed it by changing what a call statement is made of. What the move does not leave is a
 /// place for splicing *at* the gradient instead; see the note above `is_inputs`.
 export func step_print::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_update(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'step_print: no single model-update node in the program')
-        case a => spliced_at(p, a)
+    let at = view d = p {
+        count_of(d, is_update)
+    }
+    if at != 1 then {
+        return error('InvalidArgument', 'step_print: no single model-update node in the program')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_update>
+        inline(nodes_at[0], announce)
     }
 }
 
@@ -406,12 +375,15 @@ func is_sum(n: Node) => bool {
 /// alone: no call whose footprint the analysis cannot name. This is the reading that separates "the
 /// effect check declined this graph" from "the effect check does not run on this build".
 export func loss_print::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_sum(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'loss_print: no single sum node in the program')
-        case a => spliced_at(p, a)
+    let at = view d = p {
+        count_of(d, is_sum)
+    }
+    if at != 1 then {
+        return error('InvalidArgument', 'loss_print: no single sum node in the program')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_sum>
+        inline(nodes_at[0], announce)
     }
 }
 
@@ -419,11 +391,14 @@ export func loss_print::<F>(p: F) => F! sync {
 /// the write to stdout, and spliced at a statement of `step`'s own chain so it takes that place and is
 /// ordered there. Expected to be accepted. Run it on `train-step-sync.cml`.
 export func step_print_ordered::<F>(p: F) => F! sync {
-    let at = only(p, func (n: Node) => bool {
-        is_literal_print(n)
-    })
-    return match at {
-        case null => error('InvalidArgument', 'step_print_ordered: no single print of a string literal')
-        case a => spliced_at(p, a)
+    let at = view d = p {
+        count_of(d, is_literal_print)
+    }
+    if at != 1 then {
+        return error('InvalidArgument', 'step_print_ordered: no single print of a string literal')
+    }
+    return edit d = p {
+        let nodes_at = all_nodes(d)->filter<is_literal_print>
+        inline(nodes_at[0], announce)
     }
 }

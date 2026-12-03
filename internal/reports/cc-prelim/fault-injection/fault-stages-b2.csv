@@ -1,0 +1,7 @@
+阶段,注入次数,捕获,静默,缺口用例名,口径与依据
+前端,0,0,0,无现成注入用例,树里没有前端(parse/semantic)注入装置(静态清点)
+遍(rewrite),21,21,0,—(1 条捕获者是运行时而非提交:callee_arity.commit_accepts_the_call),"逐条读断言正文(21 条,verify_script/expect_output_contains/expect_stderr_contains 全为诊断断言);明细见 fault-pass-entries-b2.csv"
+提交(commit),16 条计划 / 13 装置,13,0,"narrowed_signature 两个 cell 都拒绝,但 commit_tier 属次要面而非 13 形状之一","H2 prelim 实测:40 档 injected=37 refused=31 found=6 missed=0 absent=3;60 档 injected=56 refused=48 found=8 missed=0 absent=4"
+调度(scheduling),2,2,0,—,loops.native_callback.fault 与 .fault.scheduler(RuntimeDiag::DivisionByZero + 行号)
+后端(backend),0,0,0,无现成注入用例,没有后端注入装置(后端只作为 cell 参数被换)
+语义注入(遍阶段子类),3,0,3,plus_to_minus chain_sees_writing arm_write_moved,提交层 0 捕获;差分层 40 档 6 / 60 档 8;arm_write_moved 为 absent_unseen

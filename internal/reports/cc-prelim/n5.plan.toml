@@ -1,0 +1,53 @@
+# N5, preliminary: a residual-graph chain, run from the command line and from inside a
+# program. Not a timing reading and not a performance judgement: every entry here asks only whether
+# each step of `std::macro -> std::opt -> std::run` did its own work on one small function, and
+# whether the two ways of naming that chain agree.
+tier = "fast"
+
+[[tests]]
+name = "cli.macro_step_alone"
+desc = "① the macro step alone does real work: `std::macro std::nop` expands `bump(41)` and runs its effect, and nothing else runs"
+case = "n5-cli.cml"
+backends = false
+sweep = false
+args = ["${case}", "std::macro", "std::nop"]
+expect_stdout_exact = "macro effect once\n"
+
+[[tests]]
+name = "cli.chain"
+desc = "① ④ ⑤ macro -> opt -> run: each of the two effects exactly once, and the value the program states"
+case = "n5-cli.cml"
+backends = false
+sweep = false
+args = ["${case}", "std::macro", "std::opt", "std::run"]
+expect_stdout_exact = "macro effect once\neffect once\n99\n"
+
+[[tests]]
+name = "cli.stats_after_macro"
+desc = "③ the macro step rewrote the graph it was handed: the call of `bump` is gone (direct_calls 2 -> 1), and a graph remains"
+case = "n5-cli.cml"
+backends = false
+sweep = false
+args = ["${case}", "std::macro", "std::stats", "std::nop"]
+expect_output_contains = ["GRAPH_STATS", "\"direct_calls\":1"]
+expect_output_not_contains = ["\"direct_calls\":2", "\"nodes\":0,"]
+
+[[tests]]
+name = "cli.stats_after_opt"
+desc = "③ the optimizer rewrote the residual graph again: no direct call is left (direct_calls 0) and the graph is not empty"
+case = "n5-cli.cml"
+backends = false
+sweep = false
+args = ["${case}", "std::macro", "std::opt", "std::stats", "std::nop"]
+expect_output_contains = ["GRAPH_STATS", "\"direct_calls\":0"]
+expect_output_not_contains = ["\"nodes\":0,"]
+
+[[tests]]
+name = "inproc.chain"
+desc = "② ② ③ ④ ⑤ ⑥ the same three steps taken as pass values inside the program: the residual graph is non-empty and committed, the optimizer changed it, both effects happen, the value is intact, all in one process"
+case = "n5-inproc.cml"
+backends = false
+sweep = false
+args = ["${case}", "std::fvm"]
+expect_stdout_matches = ["^residual nonempty: true$", "^opt changed it: true$", "^sizes: [0-9]+ -> [0-9]+$", "^macro effect once$", "^effect once$", "^value: 99$"]
+expect_output_not_contains = ["Segmentation fault", "dumped core"]

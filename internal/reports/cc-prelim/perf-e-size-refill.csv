@@ -1,0 +1,5 @@
+n,nvm,fvm,jit,note
+32,0.316,0.288,0.287,was incomparable-high-load
+64,0.452,0.419,0.413,was incomparable-high-load
+128,1.032,0.963,1.049,was incomparable-high-load
+256,4.293,4.266,4.125,jit was a single run before; all three re-read

@@ -1,0 +1,23 @@
+{
+  "csv": "alt-lang-table.csv",
+  "reading": "RQ1-M5: the whole opt column across the three Lang back ends, one median row per cell",
+  "what_is_measured": "For each programme row and back end, three configurations run in rotation -- plain (std::<backend>), opt (std::opt then the back end), opt nop (std::opt then std::nop) -- three rounds each, and this table carries the median, minimum and maximum of each configuration plus the optimiser's own cost (opt_nop_ms), the plain-against-opt percentage and a verdict. exec_ms is the sum of the depth-0 pass rows of --time-phases, not a time::timed span, so the optimiser's own runtime is inside the opt numbers whenever opt runs.",
+  "why_void": "in 27 of the 39 cells, opt - plain equals the optimiser's own run within noise, so the table is not a reading of what opt does to the program: the difference it shows is mostly the rewrite's compile-time cost. RQ1-M5 is void for that reason and the cells are to be re-read with the time::timed work-segment drivers once they are on the tip. The table is kept so that the reading it replaced stays traceable, and nothing in it is quotable as an opt speed-up.",
+  "rows": 39,
+  "row_shape": "13 programme rows x 3 back ends (fvm, jit, nvm); the prl column is in alt-prl-table.csv, the cpp column in alt-cpp-table.csv",
+  "columns": "rq1_item, row, backend, plain_median_ms, plain_min_ms, plain_max_ms, opt_median_ms, opt_min_ms, opt_max_ms, opt_vs_plain_pct, opt_nop_ms, verdict, load_round1",
+  "raw": "alt-lang.csv (247 data rows: one line per programme row x back end x round x configuration, carrying exec_ms, the process wall, the peak RSS and the load sample of that round)",
+  "instrument": "the phases instrument: --time-phases depth-0 pass rows. It is not the time::timed drivers; the difference matters in exactly the cells this table is about.",
+  "tree_sha": "c6edb3e9cfb709ee8cb8152269f82a334bac0b57",
+  "tree_sha_basis": "the runner's own meta of this batch (batch 3, in its run directory, not in this tree) records lane_branch c6edb3e9cf, commits 5c3d9bb288 and c6edb3e9cf, workspace_clean true, and lists alt-lang.csv and alt-lang-table.csv among the files it covers. This table and that raw file are the same batch.",
+  "workspace_clean": true,
+  "binary_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
+  "binary_basis": "the same install served batches 1-4 of the matrix: matrix-resized-prelim-b1.meta.json records this digest, and the runner's rq2 metas record it for the same install. The batch's own commits touch benchmarks and drivers only, so no rebuild separated the batches.",
+  "load_column": "load_round1 records cpu=<the workstation's CPU %>;queue=<its processor queue>;host=<the build host's load1>. Quiet windows are judged on cpu and queue only; see LOAD-COLUMN-CORRECTION.md, which also says what the earlier load column did and did not measure.",
+  "files": [
+    "alt-lang-table.csv (39 data rows: the medians, one per cell)",
+    "alt-lang.csv (247 data rows: the rounds behind them)"
+  ],
+  "note": "written after the fact: the table was delivered with no meta, so RQ1-M5 read as a file with no provenance. The fields here come from the batch's own record in the runner's run directory and from the file itself; nothing was re-run and no number changed.",
+  "cites": "RQ1-M5 (void; kept for traceability)"
+}

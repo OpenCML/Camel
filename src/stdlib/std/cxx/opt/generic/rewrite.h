@@ -9,6 +9,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm/root_handle.h"
+#include "camel/core/operator_table.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
@@ -17,9 +18,11 @@
 #include <algorithm>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -27,6 +30,94 @@
 namespace camel::passes::generic {
 
 using camel::runtime::gc_node_ref_t;
+
+/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
+/// the gates that only forward), the region it stands in and the numeric permissions it was
+/// granted. The permissions are part of the key: two otherwise identical operations granted
+/// different permissions (design principles 7.5) may compute different bits, and merging them
+/// would give one of them permissions it was not granted, or take some away. They are not merged
+/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
+/// key says whether two nodes that differ in it may become one and what the one keeps
+/// (attr::merge).
+using MergeKey = std::tuple<
+    std::string, camel::core::type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
+    std::vector<uint64_t>, uint8_t>;
+
+namespace merge_key_detail {
+
+/// The value a gate forwards: the node it reads, past the gates that only forward -- a gate
+/// forwards the value it reads and changes nothing else (`camel/runtime/draft.h`). Asked of the
+/// view, so a draft and a frozen graph answer through one walk.
+inline gc_node_ref_t ungated(const camel::graph::Graph &graph, gc_node_ref_t ref) {
+    const camel::graph::GraphView &view = graph.view();
+    for (size_t budget = 128; budget; --budget) {
+        if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Gate) {
+            return ref;
+        }
+        const auto inputs = view.inputs(ref, camel::graph::PortGroup::Normal);
+        if (inputs.size() != 1) {
+            return ref;
+        }
+        ref = inputs.front();
+    }
+    return ref;
+}
+
+inline camel::core::type::Type *dataTypeOf(const camel::graph::Graph &graph, gc_node_ref_t id) {
+    const auto &view = graph.view();
+    return view.contains(id) ? const_cast<camel::core::type::Type *>(view.typeOf(id)) : nullptr;
+}
+
+inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
+    const auto *node = graph.node(id);
+    return node != nullptr ? node->dataType() : nullptr;
+}
+
+inline std::string_view operUriOf(const camel::graph::Graph &graph, gc_node_ref_t id) {
+    const auto &view = graph.view();
+    if (!view.contains(id) || view.kindOf(id) != camel::graph::NodeKind::Oper) {
+        return {};
+    }
+    const camel::core::OperId oper = view.operatorOf(id);
+    return oper == camel::core::kNoOper ? std::string_view{}
+                                        : camel::core::OperatorTable::instance().uri(oper);
+}
+
+inline std::string_view operUriOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
+    const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(id);
+    return body != nullptr ? body->uri() : std::string_view{};
+}
+
+} // namespace merge_key_detail
+
+/// The merge key of node `id` in `graph`, built the same way whether `graph` is the draft the merge
+/// edits or the frozen graph a screen reads: one construction of the key, so that the passes and
+/// the screens that must admit their rewrites cannot drift apart (the fold screen admits a graph
+/// holding two expressions of one key, and `mergeIntoEarlier` merges exactly those).
+template <class Graph>
+MergeKey mergeKeyOf(
+    const Graph &graph, gc_node_ref_t id, std::vector<uint64_t> region,
+    const camel::core::sem::PermissionMask permissions) {
+    const auto norm = graph.normInputsOf(id);
+    const auto with = graph.withInputsOf(id);
+    std::vector<gc_node_ref_t> normKey;
+    std::vector<gc_node_ref_t> withKey;
+    normKey.reserve(norm.size());
+    withKey.reserve(with.size());
+    for (gc_node_ref_t in : norm) {
+        normKey.push_back(merge_key_detail::ungated(graph, in));
+    }
+    for (gc_node_ref_t in : with) {
+        withKey.push_back(merge_key_detail::ungated(graph, in));
+    }
+    return MergeKey{
+        std::string(merge_key_detail::operUriOf(graph, id)),
+        merge_key_detail::dataTypeOf(graph, id),
+        std::move(normKey),
+        std::move(withKey),
+        std::move(region),
+        static_cast<uint8_t>(permissions)};
+}
 
 /// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
 /// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
@@ -42,11 +133,7 @@ inline bool isComputedAfter(
     }
     std::vector<gc_node_ref_t> work;
     std::vector<bool> seen(draft.nodeSlotCount(), false);
-    for (auto group :
-         {draft.normInputsOf(node),
-          draft.withInputsOf(node),
-          draft.ctrlInputsOf(node),
-          draft.syncInputsOf(node)}) {
+    for (const auto &group : std::views::single(draft.dependenciesOf(node))) {
         work.insert(work.end(), group.begin(), group.end());
     }
     while (!work.empty() && maxWork > 0) {
@@ -59,11 +146,7 @@ inline bool isComputedAfter(
             continue;
         }
         seen[n] = true;
-        for (auto group :
-             {draft.normInputsOf(n),
-              draft.withInputsOf(n),
-              draft.ctrlInputsOf(n),
-              draft.syncInputsOf(n)}) {
+        for (const auto &group : std::views::single(draft.dependenciesOf(n))) {
             for (gc_node_ref_t input : group) {
                 --maxWork;
                 work.push_back(input);
@@ -93,19 +176,14 @@ inline bool handOverSyncWait(
         camel::runtime::isChainStatement(draft, user) ||
         (!draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
          camel::runtime::isBlockValue(draft, user));
-    const bool exitCanPrecede =
-        camel::runtime::isChainStatement(draft, pred) ||
-        (!draft.view().isBranchValue(pred) && draft.syncInputsOf(pred).empty());
-    if (!entryCanFollow || !exitCanPrecede || !draft.syncInputsOf(user).empty() ||
+    const bool exitCanPrecede = camel::runtime::isChainStatement(draft, pred) ||
+                                (!draft.view().isBranchValue(pred) && !draft.hasWaits(pred));
+    if (!entryCanFollow || !exitCanPrecede || draft.hasWaits(user) ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {
         return false;
     }
     const gc_node_ref_t only[1] = {pred};
     draft.setSyncInputs(user, only);
-    const auto ctrl = draft.ctrlInputsOf(user);
-    if (std::ranges::find(ctrl, pred) == ctrl.end()) {
-        draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, user, pred);
-    }
     return true;
 }
 
@@ -115,11 +193,6 @@ inline bool handOverSyncWait(
 /// library has no neutral-only mode, and does nothing without `neutralOnly`.
 size_t algebraDraft(
     camel::runtime::GraphTransaction &transaction, bool safeFp = false, bool neutralOnly = false);
-
-/// Bypass a non-anchor forwarding gate by putting its waits on mandatory consumers.
-/// Conditional value consumers and costly shared barriers stay gates; edgeBudget bounds growth.
-bool bypassValueGate(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, size_t &edgeBudget);
 
 /// URI of an OPER node, or an empty view for other nodes. For messages: passes recognise an
 /// operator by operIdOf.
@@ -313,10 +386,13 @@ class RewriteMemo {
 uint64_t graphContentHash(const camel::runtime::GCGraph &graph);
 
 /**
- * Whether the pass named may rewrite something in a graph, read from the frozen graph. They are
- * necessary conditions, not exact ones: false means the pass would find nothing, true means it
- * might. Opening a draft of a graph costs more than looking at it, and most graphs have nothing
- * for a given pass.
+ * Whether the pass named may rewrite something in a graph, read from the frozen graph. The contract
+ * is a superset, not an approximation: the screen answers true whenever any fact its pass reads is
+ * present, so false means the pass would find nothing, while true only means it might. A condition
+ * that is merely nearby -- one the pass does not read, or one read differently -- is a defect of
+ * the screen, and `check_screens` is the test that reports it. Opening a draft of a graph costs
+ * more than looking at it, and most graphs have nothing for a given pass; that is what the screens
+ * buy, and it is bought with a superset of the pass's facts rather than with a shorter list.
  */
 /// What makes two constants of a value type with no identity one value: the text of a string, the
 /// elements of an array of scalars. A program cannot tell two such objects apart, so the merge of
