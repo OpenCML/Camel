@@ -129,11 +129,25 @@
     "Rjit": {"runs": [81481397, 86759140, 99456010, 92511679, 84995334], "median": 84995334, "range": "81.481397 to 99.456010 ms", "spread": "22.0%"},
     "statement": "medians: C0 84.622 ms, C1 82.710 ms, Rjit 84.995 ms; C1 is 2.3% below C0 and Rjit 0.4% above, both inside their own ranges, and every pair of ranges overlaps (79.6-99.5 ms in all). Five runs per pipeline do not separate the three."
   },
+  "train_interleaved": {
+    "file": "fig8-train-interleaved.csv",
+    "why": "the five runs above were taken one pipeline after another, so a pipeline could be reading its own warm state. This round alternates the three inside one window, C0 C1 Rjit, five rounds, and records the host load with every run.",
+    "window": "2026-12-04T07:35:52+08:00 .. 2026-12-04T07:35:58+08:00, load 8.61 then 11.29",
+    "C0": {"runs": [92565342, 84259055, 88235996, 92012104, 87372343], "median": 88235996, "range": "84.259055 to 92.565342 ms", "spread": "9.4%"},
+    "C1": {"runs": [90932768, 92899511, 90080517, 86401305, 85457679], "median": 90080517, "range": "85.457679 to 92.899511 ms", "spread": "8.3%"},
+    "Rjit": {"runs": [89546605, 93278156, 89126210, 89042529, 86115528], "median": 89126210, "range": "86.115528 to 93.278156 ms", "spread": "8.0%"},
+    "criterion_written_before_the_run": "medians pairwise below half of each spread and the ranges overlapping -> not separable; a stable 5% C1 advantage with disjoint ranges would be a difference and would mean the sequential round read its own warm state",
+    "verdict": "not separable: C1-C0 is +1.845 ms, Rjit-C0 +0.890 ms, Rjit-C1 -0.955 ms, all below half of each spread (4.153 / 3.721 / 3.581 ms), and all three ranges overlap. C1 is 2.1% above C0 here, so the sequential round's C1 advantage does not come back.",
+    "absolute_level": "this window is slower overall than the sequential one (medians 88.236 / 90.081 / 89.126 ms against 84.622 / 82.710 / 84.995 ms), so the absolute values move with the host and only the relation between the pipelines is read",
+    "does_not_change_the_table": "the four rows of the table are unchanged; this round refines the conclusion about the `train` segment, not the cells"
+  },
   "conclusion": {
     "where_the_difference_lands": "nowhere in this table: on the fixed install the `train` segment of the three CPU pipelines is not separable, and `read`/`scalar`/`inference` differ by 20 to 43 us, which is jitter",
-    "the_one_sentence": "修后的装上，三档 CPU 流水线的 `train` 段落在同一片抖动里，分不开；修前那套读到的 C1 -10.4% / Rjit -11.5% 不复现",
-    "what_changed_between_the_installs": "all three dropped together (C0 103.939 to 81.382 ms; C1 93.084 to 97.531 ms on this window's one run and 82.710 ms over five; Rjit 91.940 to 84.618 ms), so the gap between them closed rather than one pipeline gaining",
-    "the_old_sentence_is_not_supported": "the earlier read ('the difference lands only in `train`, C1 10.4% and Rjit 11.5% faster') was one run per cell on an install without the transpose fix; five runs per cell on the fixed install put all three inside one spread. A figure that says 'jit/tiles makes training 10% faster' is not supported by either install's segment reading",
+    "the_one_sentence": "修后的装上，三档 CPU 流水线的 `train` 段落在同一片抖动里，分不开——连跑五次与同一窗口内交替五轮都这么读；修前那套单次样本里的 C1 -10.4% / Rjit -11.5% 在修后的装上没有再现",
+    "paper_sentence": "在定版装上，分段 `time::timed` 的三档（C0/C1/Rjit）在 `train` 段分不开——每档五次的中位数 84.6 / 82.7 / 85.0 ms（连跑）与 88.2 / 90.1 / 89.1 ms（交替），区间两两相交；`jit/tiles 让训练快 10%` 这个说法没有装支撑，不写。",
+    "train_ms_is_only_a_side_note": "the whole-process `train_ms` does not support the claim either: in the RQ2-1 page's own reading C1 91.31, C0 95.67 and Rjit 101.33 ms, where Rjit is the slowest. It is kept as a side note, not as a conclusion.",
+    "what_changed_between_the_installs": "all three moved between the two installs (C0 103.939 to 81.382 ms on one run and 84.622 ms over five; C1 93.084 to 97.531 ms on one run and 82.710 ms over five; Rjit 91.940 to 84.618 ms on one run and 84.995 ms over five). The two are not one experiment before and after: different installs, different sample counts, different host states, so no claim is made that the fix 'closed the gap'.",
+    "the_old_sentence_is_not_supported": "the earlier read ('the difference lands only in `train`, C1 10.4% and Rjit 11.5% faster') was one run per cell on an install without the transpose fix. Five runs per cell on the fixed install, sequential and interleaved, put all three inside one spread. A figure that says 'jit/tiles makes training 10% faster' is not supported by either install's segment reading",
     "consistency_check": "C3' runs exactly C1's `train` code (the variant changes only `eval`); this window it read 88.714 ms, inside the same spread as the three CPU pipelines"
   },
   "onnx_column": {
@@ -187,6 +201,7 @@
   "artifacts_on_the_host": {
     "logs": "/tmp/fig8b/{C0,C1,Rjit,C3p}/{read,scalar,train,eval}.log",
     "train_repetitions": "/tmp/fig8b/{C0,C1,Rjit}/train-rep{1..5}.log",
+    "train_interleaved": "/tmp/fig8b/inter/{1..15}-<pipeline>.log",
     "release_cross_check_logs": "/tmp/fig8b-rel/{C0,C1,Rjit,C3p}/*.log",
     "stop_point_logs": "/tmp/fig8b/stop-tiles/t.log and /tmp/fig8b/stop-jit-tiles/t.log",
     "before_fix_logs": "/tmp/fig8/{C0,C1,Rjit,C3p}/*.log, /tmp/fig8/C3p-rep/rep{1..5}.log, /tmp/fig8/C1-rep/rep{1..5}.log",
