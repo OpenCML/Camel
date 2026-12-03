@@ -1775,6 +1775,11 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                          "profile build (`npm run profile`), and this build is not one.\n";
         }
     }
+    // Every profile run of the pass, whatever it asked to be printed: the wait share is a reading of
+    // the run, not one of the diagnostic counters `gc_stats` turns on.
+    if constexpr (camel::profile::kProfile) {
+        reportJoinWait();
+    }
     return nullptr;
 }
 
@@ -1814,7 +1819,33 @@ void TaskflowExecSchedPass::reportThreads() {
         total.frameGive,
         total.frameListEmpty,
         total.frameListOver);
-    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
+    std::cerr << std::format(
+        "[taskflow] waits: gc_gate={} inline_runs={}\n", total.gcGateWaits, total.forkInlineRuns);
+}
+
+void TaskflowExecSchedPass::reportJoinWait() {
+    if constexpr (!camel::profile::kProfile) {
+        return;
+    }
+    // The wait for a handed-off activation, in the units and the shape the workstation's runner
+    // reads it in: nanoseconds over the threads (the numerator of the wait share), the worker count
+    // and the run's wall clock (its denominator), then the reporting thread's own share. The two
+    // lines are one reading, printed once per run; `joinWaitNs` is counted per thread at the wait
+    // itself, so the sum is thread time and the denominator is thread time too.
+    const camel::profile::counters::ThreadCounts total =
+        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
+    const std::uint64_t wallNs =
+        static_cast<std::uint64_t>(std::max<int64_t>(0, steadyNowNs() - threadReportStartNs_));
+    const std::uint64_t workers = static_cast<std::uint64_t>(executor_.num_workers());
+    std::cerr << std::format(
+        "[prl-join] join_wait_ns={} workers={} wall_ns={}\n",
+        total.joinWaitNs,
+        workers,
+        wallNs);
+    std::cerr << std::format(
+        "[prl-join-main] join_wait_ns={} wall_ns={}\n",
+        camel::profile::counters::thread().joinWaitNs,
+        wallNs);
 }
 
 slot_t TaskflowExecSchedPass::evalGraphTF(GCGraph *graph, Frame *frame) {

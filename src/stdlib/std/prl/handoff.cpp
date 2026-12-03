@@ -6,6 +6,7 @@
 // per-thread interpreters that run them (TaskflowBytecodeHandoff, handoff.h).
 
 #include "handoff.h"
+#include <chrono>
 #include <thread>
 
 #include "camel/core/global_config.h"
@@ -406,6 +407,11 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     // it taken and returns, so one activation has one runner and one frame has one thread.
     int expected = kQueued;
     if (handle->state.compare_exchange_strong(expected, kClaimed, std::memory_order_acq_rel)) {
+        if constexpr (camel::profile::kProfile) {
+            // A fork no worker took: this thread runs it, so the hand-off brought no parallelism
+            // here. Read beside `forkTaken`, which counts the ones that did go elsewhere.
+            ++camel::profile::counters::thread().forkInlineRuns;
+        }
         runForkBody(raw);
     }
     // Waiting for this activation is a blocking wait: the region this thread is in is left for the
@@ -415,6 +421,10 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     // the wait is what held the collector off until it gave up; it was also the only thing keeping
     // the arguments and the value alive, which is why both are roots now.
     TaskflowGcRegion *const region = tActiveHandoffRegion;
+    std::chrono::steady_clock::time_point waitStarted;
+    if constexpr (camel::profile::kProfile) {
+        waitStarted = std::chrono::steady_clock::now();
+    }
     if (region != nullptr) {
         region->leave();
     }
@@ -423,6 +433,15 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     }
     if (region != nullptr) {
         region->enter();
+    }
+    if constexpr (camel::profile::kProfile) {
+        // What the wait cost. Read beside `busyNs`, it is the part of a thread's life that neither
+        // ran work nor waited for the pool: the reading that says whether the wait is worth a
+        // blocking form (counters.h, joinWaitNs).
+        camel::profile::counters::thread().joinWaitNs += static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - waitStarted)
+                .count());
     }
     // The value is the caller's own slot, written there by the thread that ran the activation.
     slot_t value = NullSlot;
