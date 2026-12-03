@@ -1068,6 +1068,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         let stderr = ''
         let cpuReportText = ''
         let timedOut = false
+        // The pid this runner ended at the timeout, kept so the row can say which process it killed.
+        // Only the pid this runner started is killed: no name, no pattern (rule 11).
+        let killedPid = null
         let settled = false
         let timer = null
         let reapTimer = null
@@ -1087,6 +1090,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 signal: signal ?? null,
                 error: error || null,
                 timedOut,
+            killedPid,
                 wallMs: performance.now() - clockStart,
                 ready,
                 readyAfterMs: ready ? clockStart - started : null,
@@ -1146,6 +1150,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             if (settled || timer || !(timeoutMs > 0)) return
             timer = setTimeout(() => {
                 timedOut = true
+                killedPid = child.pid || null
                 killProcessTree(child)
                 // `close` waits for every holder of the child's output pipes, so a process the
                 // child left behind can keep it from ever coming. The bound is a promise to the
@@ -3764,6 +3769,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
+        killedPid: proc.killedPid || null,
         errorMessage: proc.error ? proc.error.message : null,
         wallMs: proc.wallMs,
         stdout: proc.stdout,
@@ -6297,6 +6303,20 @@ async function executePlans(plans, options, sharedVars, logDir) {
             entry.timing.status = outcome.status
             entry.timing.timed_out = result.timedOut === true
             entry.timing.rerun = { first_timed_out: first.timedOut === true, status: outcome.status }
+            // The summary is where a timeout is read back, so it says which process the runner ended
+            // for it: a timeout reported without the pid is what made a process that kept growing look
+            // like nobody had ended it. `none` where the pid was already gone before the tree was ended.
+            // The first attempt is where a timeout usually starts: its pid is the one the run ended, and
+            // the second attempt's pid is the answer only when the first one did not end in a timeout.
+            const timed = first.timedOut === true ? first : result.timedOut === true ? result : null
+            entry.timing.killed = timed ? timed.killedPid || null : null
+            if (timed) {
+                console.error(
+                    `${COLORS.red}[TIMEOUT]${COLORS.reset} ${entry.timing.plan_path || '?'} ${entry.test.name} ` +
+                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms`,
+                )
+            }
+
         }
         // One case, one verdict, one line: the summary counts the case once (`total` does not move
         // with an attempt), `rerun` counts the attempt, and the verdict it reached counts once --
