@@ -1,5 +1,5 @@
 import std
-import { Node, nodes, graph_of, name } from graph
+import { nodes } from graph
 
 // N5, program half: the same three steps taken as pass values inside the program, the way
 // test/cases/modules/pass_as_value/cse_call.cml does it, so the chain runs in this same process.
@@ -27,9 +27,9 @@ func main() => int spelling sync {
     let m = std::macro
     let o = std::opt
     let afterMacro = m(work) !! work
-    let macroNodes = len(nodes(graph_of(afterMacro)))
+    let macroNodes = view d = afterMacro { len(nodes(d)) }
     let afterOpt = o(afterMacro) !! afterMacro
-    let optNodes = len(nodes(graph_of(afterOpt)))
+    let optNodes = view d = afterOpt { len(nodes(d)) }
     println('residual nonempty: ' + string(optNodes > 0))
     println('opt changed it: ' + string(optNodes < macroNodes))
     println('sizes: ' + string(macroNodes) + ' -> ' + string(optNodes))
