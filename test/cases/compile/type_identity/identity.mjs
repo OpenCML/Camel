@@ -84,7 +84,7 @@ func main() => int sync {
 }
 
 const PRINT = `
-import { graphs_of, kind, name, nodes, type_of } from graph
+import { graphs, kind, name, nodes, type_of } from graph
 import { Graph, Node, NodeKind, TypeRef } from graph
 
 // The type a graph was written with, read off a parameter port.
@@ -106,8 +106,8 @@ func firstType(g: Graph) => TypeRef? {
     }
 }
 
-func graphNamed(label: string) => Graph {
-    let found = graphs_of(reach)->filter<func (g: Graph) => bool { name(g) == label }>
+func graphNamed(d: Graph, label: string) => Graph {
+    let found = graphs(d)->filter<func (g: Graph) => bool { name(g) == label }>
     return found[0]
 }
 `
@@ -129,21 +129,19 @@ func reach() => int {
     return 0
 }
 func main() sync {
-    println(match firstType(graphNamed('first')) {
-        case null => false
-        case p => match firstType(graphNamed('second')) {
+    view d = reach {
+        println(match firstType(graphNamed(d, 'first')) {
             case null => false
-            case q => p == q
-        }
-    })
+            case p => match firstType(graphNamed(d, 'second')) {
+                case null => false
+                case q => p == q
+            }
+        })
+    }
     return 0
 }
 `)
-    // The answer is the first line the program prints. `main` also hands back the value it
-    // returned, and the runtime prints that after the answer (`0`), so comparing the whole
-    // output with `'true'` answered "not one type" for every pair no matter what the graph said.
-    const answer = result.out.split('\n').map((line) => line.trim()).find((line) => line !== '')
-    return { ok: result.status === 0 && answer === 'true', ran: result.status === 0, out: result.out }
+    return { ok: result.status === 0 && result.out.trim() === 'true', ran: result.status === 0, out: result.out }
 }
 
 let failures = 0

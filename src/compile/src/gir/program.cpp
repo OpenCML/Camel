@@ -1177,6 +1177,9 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                 // reclaimed by counting the handles that point at them. Also before the bodies are
                 // let go.
                 checkRefContents();
+                // A block's handles do not leave it, are not held outside one, and an edit
+                // operator is written in an edit block.
+                checkHandleScopes();
                 reportDroppedEffectsOfBodies();
                 if (unit->entry) {
                     // The top-level declarations run only as far as the call of `main`

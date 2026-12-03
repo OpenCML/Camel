@@ -118,7 +118,7 @@ function countsOf(stdout) {
             counts.nodes = Number(size[5])
             continue
         }
-        const edited = /^E8P-(?:COMMITTED|ABANDONED) edited=(\d+)/.exec(line)
+        const edited = /^E8P-(?:COMMITTED|NOT-EDITED) edited=(\d+)/.exec(line)
         if (edited) {
             counts.edits = Number(edited[1])
             continue
@@ -202,7 +202,7 @@ for (const size of args.sizeList) {
 }
 
 const header =
-    'size,tier,status,reps,graphs,nodes,functions,calls,edits,a_median_ns,b_median_ns,cost_ns,wall_s,load_pct,costs_ns,a_raw,b_raw'
+    'size,tier,status,reps,graphs,nodes,functions,calls,edits,commit_ns,no_edit_ns,commit_cost_ns,wall_s,load_pct,costs_ns,a_raw,b_raw'
 const csv = [
     header,
     ...rows.map((r) =>

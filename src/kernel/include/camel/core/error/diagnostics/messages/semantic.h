@@ -506,8 +506,14 @@ enum class SemanticDiag : uint32_t {
     BlockBodyExitSkipsTheCommit = 0x000221,
     EditBlockTypeNotAFunction   = 0x000225,
     VarArgumentSameRoot         = 0x000222,
-    TopLevelVarMutable          = 0x000224,
-    ExpressionNestedTooDeep     = 0x000226,
+    /// A handle that leaves the `view` block it was read in, as the block's value or in a closure that is.
+    HandleLeavesBlock = 0x000230,
+    /// A value of a handle type in a function that is no block's body and names no handle in its signature.
+    HandleOutsideBlock = 0x000231,
+    /// An operator that changes a graph, written in a `view` block.
+    EditNeedsEditBlock      = 0x000232,
+    TopLevelVarMutable      = 0x000224,
+    ExpressionNestedTooDeep = 0x000226,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

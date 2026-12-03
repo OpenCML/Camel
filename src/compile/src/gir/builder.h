@@ -2893,6 +2893,22 @@ class Builder {
     // returns, and the values a closure captured -- and the report is a RefContentHoldsRef at the
     // place the box is made (builder_refs.cpp).
     void checkRefContents();
+    // What a block's handles may do (docs/design/graph-editing 3 and 4): the scope each body graph
+    // is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda written in
+    // one is in the same scope. `Helper` is a function whose signature mentions a handle type: it
+    // is a graph operator, run only where a block calls it. `Plain` is any other function.
+    enum class HandleScope : uint8_t { Plain, Helper, View, Edit };
+    std::vector<HandleScope> handleScopeStack_;
+    std::unordered_map<const DraftGraphBuilder *, HandleScope> handleScopes_;
+    // Reports a handle that leaves its block, a handle held outside every block, and an edit
+    // operator written in a view block. A handle is a graph-module type, so the walk over the
+    // bodies runs only when some body is written in a scope that names one.
+    void checkHandleScopes();
+    /// Whether `type` mentions a graph-module handle (`Graph`, `Node<T>`, `Region`, `TypeRef`, `Op`,
+    /// `Tag`, `Draft<F>`) anywhere inside it: in a part, a field, an element, a type argument, or
+    /// what a function takes or returns.
+    static bool mentionsGraphHandle(const camel::core::type::Type *type, int depth = 0);
+    static bool signatureMentionsGraphHandle(const camel::core::type::FunctionType *type);
     // The place a reference is reached at through the values `call` hands to a box of `content`:
     // a closure's captures are a fact about its graph and its type does not spell them, so the
     // walk follows the content into the value the call hands in -- a record's field, a tuple's

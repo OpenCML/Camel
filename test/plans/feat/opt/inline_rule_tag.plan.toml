@@ -24,7 +24,7 @@ tags = ["feat", "opt", "inline", "autodiff", "rule-tag", "cxx", "differential"]
 # The corpus puts the call in front of both inliners. `scale` is called from `main` **directly** --
 # the C++ inliner walks the graphs the entry reaches through calls, and a graph that only a `grad`
 # holds is not one of them -- and from `use`, whose gradient `main` takes. Without the criterion the
-# C++ inliner splices `scale` into `main` (22 nodes, no FUNC); with it, `main` keeps the call (21
+# C++ inliner splices `scale` into `main` (more nodes, no FUNC); with it, `main` keeps the call (14
 # nodes and a FUNC naming `scale`), which is also what `opt::inline` leaves. The two runs are
 # compared byte for byte (`std::jgir` then `std::nvm`), so "the two implementations agree" is a
 # reading of the same document, not a count of two graphs. The document is the plain one and not
@@ -38,7 +38,7 @@ tags = ["feat", "opt", "inline", "autodiff", "rule-tag", "cxx", "differential"]
 
 [[tests]]
 name = "inline_rule_tag.by_cpp"
-desc = "The C++ inliner (`std::cxx::inline`) on a program whose function declares `#vjp(rule)`: `main` keeps its call of `scale` (21 nodes, one FUNC) instead of the body being spliced in, `grad(use)` answers the rule's 5.0, and `declaration_tags` still names `vjp`."
+desc = "The C++ inliner (`std::cxx::inline`) on a program whose function declares `#vjp(rule)`: `main` keeps its call of `scale` (14 nodes, one FUNC; the tags are read in a `view` block, whose body is a graph of its own, so `main` holds the call of that block and not the nodes of its body) instead of the body being spliced in, `grad(use)` answers the rule's 5.0, and `declaration_tags` still names `vjp`."
 kind = "behavior"
 case = "../../../cases/opt/inline/rule_tag_kept.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nvm"]
@@ -61,8 +61,8 @@ const funcs = (main.nodes || []).filter((n) => n.kind === 'FUNC')
 if (funcs.length !== 1) {
     throw new Error('std::cxx::inline: main holds ' + funcs.length + ' FUNC node(s), not the one call of scale it wrote')
 }
-if (main.nodes.length !== 21) {
-    throw new Error('std::cxx::inline: main holds ' + main.nodes.length + ' nodes, not the 21 of the program with the call left as a call -- the decorated callee body was spliced in')
+if (main.nodes.length !== 14) {
+    throw new Error('std::cxx::inline: main holds ' + main.nodes.length + ' nodes, not the 14 of the program with the call left as a call -- the decorated callee body was spliced in')
 }
 const want = 'rule_tag_kept value=6.0 grad=5.0 tags=vjp'
 if (last !== want) {
@@ -91,7 +91,7 @@ if (doc.format !== 'camel.gir') {
 }
 const byName = {}
 for (const g of doc.graphs || []) byName[g.name] = g
-for (const [name, nodes, funcs] of [['main', 21, 1], ['use', 4, 1]]) {
+for (const [name, nodes, funcs] of [['main', 14, 1], ['use', 4, 1]]) {
     const g = byName[name]
     if (!g) throw new Error('opt::inline: there is no ' + name + ' graph in the document: ' + Object.keys(byName).join(','))
     const got = (g.nodes || []).filter((n) => n.kind === 'FUNC').length

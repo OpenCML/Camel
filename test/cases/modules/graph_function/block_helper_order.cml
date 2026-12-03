@@ -1,0 +1,41 @@
+// A helper that reads the draft through its parameter is an access to that draft, so a call of it in
+// an edit body keeps its written place before the commit: its result may be unused, may be an
+// argument of a `println`, and may be read from the node `exit` answers, and the block still ends
+// as the function it edited.
+import { Graph, Node, nodes, exit } from graph
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func count_of(g: Graph) => int {
+    return len(nodes(g))
+}
+
+func exit_of(g: Graph) => Node {
+    return exit(g)
+}
+
+func main() sync {
+    let unused = edit d = subject {
+        let a = count_of(d)
+    }
+    println(match unused {
+        case error e => `error: ${e.message}`
+        case f => 'unused result: ok'
+    })
+    let via_exit = edit d = subject {
+        let a = exit_of(d)
+    }
+    println(match via_exit {
+        case error e => `error: ${e.message}`
+        case f => 'exit through a helper: ok'
+    })
+    let printed = edit d = subject {
+        println(`nodes: ${count_of(d)}`)
+    }
+    println(match printed {
+        case error e => `error: ${e.message}`
+        case f => 'printed: ok'
+    })
+}

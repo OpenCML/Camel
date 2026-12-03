@@ -1,4 +1,4 @@
-import { Graph, Node, Region, RegionKind, nodes, region_of, region_kind, region_parent, graphs_of } from graph
+import { Graph, Node, Region, RegionKind, nodes, region_of, region_kind, region_parent, graphs } from graph
 
 // Every node is in a region; the body of a graph is region 0 and its kind is Root, whether or
 // not the graph has a region table.
@@ -28,8 +28,10 @@ func reportGraph(g: Graph) sync {
 }
 
 export func report::<F>(p: F) => F! sync {
-    graphs_of(p)->foreach<func (g: Graph) {
-        reportGraph(g)
-    }>
+    view d = p {
+        graphs(d)->foreach<func (g: Graph) {
+            reportGraph(g)
+        }>
+    }
     return p
 }

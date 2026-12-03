@@ -1322,6 +1322,14 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                                        !payload->equals(state->functionType);
         slot_t result;
         try {
+            if (state->function != nullptr && !state->session.hasEdits() && !declarationStated) {
+                // Nothing was edited and the block states no other type: the function the draft was
+                // opened on is the answer, so an edit that changes nothing leaves the function it
+                // was given.
+                state->done = true;
+                wrapper->dispose();
+                return makeOk(toSlot(state->function), resultType);
+            }
             const Program *committed = state->session.commit(true, declaration, declarationStated);
             const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
             if (declaration != nullptr && published != nullptr &&
@@ -1379,19 +1387,6 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &) {
             mm::autoSpace()));
 }
 
-slot_t abortKernel(ArgsView &, ArgsView &norm, Context &) {
-    auto *draft = norm.get<Handle *>(0);
-    if (draft->draft() == nullptr) {
-        return NullSlot; // no draft, nothing to drop: `abort` of a published graph changes nothing
-    }
-    auto *wrapper = static_cast<ForeignResourceObject *>(draft->draft());
-    if (!wrapper->disposed()) {
-        wrapper->resourceAs<TxnState>()->done = true;
-        wrapper->dispose();
-    }
-    return NullSlot;
-}
-
 /// The node a transaction added for `value` in `graph`. A string is copied into the permanent
 /// space first: the draft's static slots are raw references outside the object graph, and a
 /// transaction value that has become old may not be traced at every safepoint (its wrapper is
@@ -1441,7 +1436,6 @@ const std::vector<TxnOp> &txnOps() {
         {"erase", eraseKernel},
         {"merge_attributes", mergeAttributesKernel},
         {"commit", commitKernel},
-        {"abort", abortKernel},
         {"eval", evalKernel},
         {"order", orderKernel},
         {"inline", inlineKernel},

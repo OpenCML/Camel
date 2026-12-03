@@ -1225,6 +1225,18 @@ bool RuntimeGraphDraftSession::hasDraft(const GCGraph *graph) const {
     return graph != nullptr && drafts_.contains(const_cast<GCGraph *>(graph));
 }
 
+bool RuntimeGraphDraftSession::hasEdits() const {
+    if (!madeGraphs_.empty()) {
+        return true;
+    }
+    for (const auto &entry : drafts_) {
+        if (entry.second->transaction->graph().editCount() > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void RuntimeGraphDraftSession::noteDerivation(
     const GCGraph *made, const GCGraph *source, std::vector<gc_node_ref_t> nodeSources) {
     // What a copy copies is what the draft it was made with copied, and only a draft that kept its

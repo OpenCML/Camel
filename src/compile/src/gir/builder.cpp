@@ -1573,6 +1573,24 @@ void Builder::buildFuncBody(
     const BlockHeadModuleScope headScope(
         blockHeadModules_,
         GCT::Tree::of(gct)->blockHeadModuleOf(gct));
+    // The scope the body is written in, for what a block's handles may do (checkHandleScopes): a
+    // block's own body, a function whose signature names a handle type, or -- for a lambda -- the
+    // scope it is written in. A named function is built where a call asks for it, so it never takes
+    // the scope of that place.
+    HandleScope handleScope = HandleScope::Plain;
+    if (const int blockKind = GCT::Tree::of(gct)->blockKindOf(gct); blockKind != 0) {
+        handleScope = blockKind == 2 ? HandleScope::Edit : HandleScope::View;
+    } else if (signatureMentionsGraphHandle(funcType)) {
+        handleScope = HandleScope::Helper;
+    } else if (name.empty() && !handleScopeStack_.empty()) {
+        handleScope = handleScopeStack_.back();
+    }
+    handleScopeStack_.push_back(handleScope);
+    handleScopes_[graph.get()] = handleScope;
+    struct HandleScopePop {
+        std::vector<HandleScope> &stack;
+        ~HandleScopePop() { stack.pop_back(); }
+    } handleScopePop{handleScopeStack_};
     // The attributes its decorators grant join those in force where it is written (each key's
     // combine rule, camel/core/node_attrs.h), for everything written in it; so do the facts of
     // the tags written before it, which hold for the nodes of its body (`on nodes`).

@@ -1,4 +1,4 @@
-import { Node, Graph, name, nodes, effects, shape_text, permissions, graphs_of } from graph
+import { Node, Graph, name, nodes, effects, shape_text, permissions, graphs } from graph
 import { reshape } from tensor
 
 func quiet(x: int) => int {
@@ -22,25 +22,32 @@ func describe(g: Graph) => string spelling {
     return name(g)
 }
 
-func withName(text: string) => Graph[] spelling {
-    let all = concat(concat(graphs_of(quiet), graphs_of(loud)), concat(graphs_of(fragile), graphs_of(grid)))
-    return all->filter<func (g: Graph) => bool {
+// The four functions the readings are about, reached from one function: the graphs of one block are
+// the graphs that function reaches, so a single `view` lists them all.
+func everything() => int sync {
+    return quiet(1) + loud(1) + fragile([1]) + len(grid())
+}
+
+func withName(d: Graph, text: string) => Graph[] spelling {
+    return graphs(d)->filter<func (g: Graph) => bool {
         name(g) == text
     }>
 }
 
 func main() spelling sync {
-    let q = effects(withName('quiet')[0])
-    let l = effects(withName('loud')[0])
-    let f = effects(withName('fragile')[0])
-    println(q.external)
-    println(q.may_fault)
-    println(l.external)
-    println(f.may_fault)
-    println(nodes(withName('grid')[0])->map<func (n: Node) => string {
-        shape_text(n) ?? '-'
-    }>)
-    println(nodes(withName('quiet')[0])->map<func (n: Node) => int {
-        permissions(n)
-    }>)
+    view d = everything {
+        let q = effects(withName(d, 'quiet')[0])
+        let l = effects(withName(d, 'loud')[0])
+        let f = effects(withName(d, 'fragile')[0])
+        println(q.external)
+        println(q.may_fault)
+        println(l.external)
+        println(f.may_fault)
+        println(nodes(withName(d, 'grid')[0])->map<func (n: Node) => string {
+            shape_text(n) ?? '-'
+        }>)
+        println(nodes(withName(d, 'quiet')[0])->map<func (n: Node) => int {
+            permissions(n)
+        }>)
+    }
 }

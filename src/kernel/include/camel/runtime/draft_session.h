@@ -196,6 +196,9 @@ class RuntimeGraphDraftSession {
     const camel::core::context::context_ptr_t &context() const { return context_; }
 
     bool hasDraft(const GCGraph *graph) const;
+    /// Whether anything was changed through the session: an edit recorded on a draft, or a graph
+    /// made. A session that was only read leaves its program as it was.
+    bool hasEdits() const;
     GraphTransaction *tryDraft(const GCGraph *graph);
     const GraphTransaction *tryDraft(const GCGraph *graph) const;
 

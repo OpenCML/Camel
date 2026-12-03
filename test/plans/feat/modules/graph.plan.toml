@@ -20,16 +20,16 @@ timeout_ms = 10000
 
 [[tests]]
 name = "node_kinds_match_the_graph"
-desc = "Every graph of a program with a branch, closures and a fold lists the kinds the graph has, in the order `nodes` answers; the graph inventory and the kinds match the std::jgir dump of the same program. A literal written in a `with` position is built at the call, after the ordinary arguments (design principles 5.9), so it takes the last data node of its graph. The first list read `Port, Port, Oper, Join, Brch, Oper, Oper` -- the creation order, which put the `join` the branch ends at before the two operations that follow it. `nodes` answers the canonical order now (design principles 9.5), and the walk numbers a graph from what it returns. Three of the eight lists moved, each with the same kinds in a different order: `pick` is `Port, Port, Oper, Oper, Oper, Brch, Join` (the two operands of the join before it), `kinds` is `Port, Oper, Data, Oper` (the operator before the data it takes), and `main` is `Data, Data, Func, Oper, Oper, Data, Data, Oper, Oper, Oper, Oper, Gate` (the two data nodes `main` builds first: it declares no return value, so it no longer builds the `0` it used to return). The old values would ask for the creation order back. The four anonymous graphs are named after the id they were created with, and a name is not what this case is about, so the comparison renumbers them by first appearance (see the entry)."
+desc = "Every graph of a program with a branch, closures and a fold lists the kinds the graph has, in the order `nodes` answers; the graph inventory and the kinds match the std::jgir dump of the same program. A literal written in a `with` position is built at the call, after the ordinary arguments (design principles 5.9), so it takes the last data node of its graph. The first list read `Port, Port, Oper, Join, Brch, Oper, Oper` -- the creation order, which put the `join` the branch ends at before the two operations that follow it. `nodes` answers the canonical order now (design principles 9.5), and the walk numbers a graph from what it returns. Three of the eight lists moved, each with the same kinds in a different order: `pick` is `Port, Port, Oper, Oper, Oper, Brch` (a branch owns its arms, so no join node follows it), `kinds` is `Port, Oper, Data, Oper` (the operator before the data it takes), and `main` is `Data, Data, Func, Oper, Oper, Data, Data, Oper, Oper, Oper, Oper, Gate` (the two data nodes `main` builds first: it declares no return value, so it no longer builds the `0` it used to return). The old values would ask for the creation order back. The five anonymous graphs are named after the id they were created with, and a name is not what this case is about, so the comparison renumbers them by first appearance (see the entry). `main` reads its own graph in a `view` block, so the body of that block is a graph of its own, called from `main`: `main` is now `Data, Oper, Data, Call, Gate`, and the fifth anonymous graph holds the reads and the prints that `main` held before; a call of a helper that reads the draft is an access to it and keeps its written place, so that graph lists its nodes in the order those places give."
 kind = "behavior"
 case = "../../../cases/modules/graph_kinds.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-# The four anonymous graphs are named after the id they were created with, and that number is a
+# The five anonymous graphs are named after the id they were created with, and that number is a
 # counter: a change that builds more graphs before this program moves it without touching anything
 # this case is about (`agents/refactor.md`: a test does not measure a count that changes for reasons
 # unrelated to the reading). So the names are renumbered by the order they appear in and everything
-# else is compared as written -- the same four marks in the same order, and the same kind lists.
+# else is compared as written -- the same five marks in the same order, and the same kind lists.
 verify_script = """
 ({ input, assert }) => {
 const renumber = (text) => {
@@ -41,8 +41,8 @@ const renumber = (text) => {
 }
 const expected = [
   '10',
-  '[pick, total, kinds, main, __g_1__, __g_2__, __g_3__, __g_4__]',
-  '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Brch], [NodeKind::Port, NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Oper], [NodeKind::Data, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper]]',
+  '[pick, total, kinds, main, __g_1__, __g_2__, __g_3__, __g_4__, __g_5__]',
+  '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Brch], [NodeKind::Port, NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Oper], [NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Call, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Oper]]',
 ].join('\n') + '\n'
 const got = renumber(input.normalized.stdout)
 let at = 0
@@ -102,7 +102,7 @@ const line = head[2]
 const severity = head[4]
 const rest = head[5]
 assert(/[\\/]identity\.cml$/.test(file), 'the diagnostic names the pass module that refused, not ' + file)
-assert(line === '15', 'the diagnostic is where the pass makes the error (line 15), not line ' + line)
+assert(line === '17', 'the diagnostic is where the pass makes the error (line 17), not line ' + line)
 assert(severity === 'Error', 'the diagnostic is an error, not ' + severity)
 const closed = / \(name=(.+), code=(0x[0-9A-Fa-f]+)\)$/.exec(rest)
 assert(closed !== null, 'the diagnostic closes with its name and code: ' + JSON.stringify(rest))
@@ -241,16 +241,6 @@ expect_stdout_exact = "1\n0\n126\ntext\n"
 timeout_ms = 10000
 
 [[tests]]
-name = "txn_commit_twice_is_an_error_value"
-desc = "The second commit of a transaction gives the error TxnUsed."
-kind = "behavior"
-case = "../../../cases/modules/graph_pass/edits.cml"
-args = ["${case}", "probes::commit_twice", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "TxnUsed\n126\ntext\n"
-timeout_ms = 10000
-
-[[tests]]
 name = "txn_invalid_edit_is_refused_at_commit"
 tier = "slow"
 desc = "A string put where an int is passed: the commit names the graph, the node and the broken edge."
@@ -286,21 +276,6 @@ args = ["${case}", "probes::erase_read", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["graph.erase", "the value of the node is still read"]
 timeout_ms = 10000
-
-[[tests]]
-name = "txn_abort"
-tier = "slow"
-desc = "An aborted transaction changes nothing."
-kind = "behavior"
-case = "../../../cases/modules/graph_pass/edits.cml"
-args = ["${case}", "probes::abort_unused", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "126\ntext\n"
-timeout_ms = 10000
-
-# A pass written in Camel against the C++ pass that does the same: the neutral elements of the
-# integer operations (x + 0, 0 + x, x - 0, x * 1, 1 * x) are removed, and the program that comes
-# out is the same graph by graph (the dumps differ only in source origin ids).
 
 [[tests]]
 name = "neutral_elements_by_std_opt_algebra"

@@ -24,7 +24,7 @@
  * because each rule replaces the product by its factor.
  */
 
-import { Node, Graph, nodes, op, op_name, name, type_of, type_name, is_constant, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, type_of, type_name, is_constant, graphs } from graph
 import { rewrite } from rewrite
 
 /// The condition on the coefficient's value: the type is the parameter's own, so no dummy sample
@@ -60,12 +60,14 @@ export func apply::<F>(p: F) => F! {
 }
 
 func countOf::<F>(p: F, function: string, operator: string) => int spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == function
-    }>
-    return len(nodes(found[0])->filter<func (n: Node) => bool {
-        opText(n) == operator
-    }>)
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == operator
+        }>)
+    }
 }
 
 export func report::<F>(p: F) => F! spelling sync {

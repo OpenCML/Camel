@@ -6316,49 +6316,24 @@ The graph of a function, as a value. A function is a graph; this module reads it
 draft, edits it. The handles `Graph`, `Node`, `Op`, `TypeRef`, `Region` and `Tag` name things
 inside the graphs of one function and compare with `==` and `!=`. Reads are pure.
 
-A draft is a `Draft<F>`: `open(f)` answers the graph `f` is, in a copy the edits go to, and every
-handle read through it names a node of that copy. `F` is the type of the function its commit
-makes, so a draft goes where a `Graph` is stated -- the queries and the edit operators take it as
-one -- and a `Graph` does not go where a draft is stated: committing one is committing the type it
-was opened on. The root queries take the draft -- `nodes(d)`,
+Handles come from the head of a block and from nowhere else: `view d = f { ... }` reads the graph
+`f` is, `edit d = f { ... }` changes a copy of it and hands on the changed function, and a handle
+is good for as long as its block runs. The root queries take the block's `d` -- `nodes(d)`,
 `graphs(d)`, `params(d)`, `exit(d)` -- and an edit names the nodes it changes and nothing else:
 `replace(old, new)`, `erase(n)`. The draft is reached through the nodes, so a second argument
-naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 15.2, 15.3).
+naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 2, 4).
 
 A pass is a function from a function to a function of the same type, `(f: F) => F!`, so it
 applies to one function, `loss->opt::fold`, or to the program's entry on the pipeline,
-`camel prog.cml opt::fold std::nvm`. A pass written in Camel opens a draft on `f` (`open`),
-replaces and erases nodes, and commits (`commit`), which gives the changed function: the same
-type, the captured values it had, and every graph nothing changed shared. What a pass reads of
+`camel prog.cml opt::fold std::nvm`. A pass written in Camel is an `edit` block over `f` that
+replaces and erases nodes; the block's value is the changed function: the same type, the captured
+values it had, and every graph nothing changed shared. What a pass reads of
 the program around the function (declarations, tags, facts) is read through the function; no
 snapshot of the program is in this interface.
 
 A module that holds passes is compiled as a program of its own, whose entry is the pass: its
 module-level values are computed before the pass runs. It may import modules written in C++ and
 libraries written in Camel (for example `array`); the imports are declared and built with it.
-
-### The graphs of a function
-
-#### `graph_of`
-
-```camel
-graph_of: (f: F) => Graph when is_function::<F>()
-```
-
-The graph of a function value: its body.
-
-- Example: `graph_of(func (x: int) => int { x + 1 })`
-
-#### `graphs_of`
-
-```camel
-graphs_of: (f: F) => Graph[] when is_function::<F>()
-```
-
-The graph of a function value and every graph it calls, directly or not, in the order of
-their ids; each graph once.
-
-- Example: `len(graphs_of(func (x: int) => int { x + 1 }))`
 
 ### The draft and the root queries
 
@@ -6383,7 +6358,7 @@ A draft has no canonical order -- its places are the order its nodes were made i
 commit replaces them -- so a draft answers its own order, and `id` of one of its nodes is
 refused rather than answered with a number that says nothing.
 
-- Example: `nodes(graph_of(func (x: int) => int { x + 1 }))`
+- Example: `view d = (func (x: int) => int { x + 1 }) { len(nodes(d)) }`
 
 #### `nodes_before_edits`
 
@@ -6399,7 +6374,7 @@ the draft alone, and the opened program never had it. A node the opened graph ha
 removed is refused rather than skipped, because half of that order is not an order a pairing
 reads from. Read before the first edit, the answer is the whole order.
 
-- Example: `len(nodes_before_edits(open(func (x: int) => int { x + 1 })))`
+- Example: `edit d = (func (x: int) => int { x + 1 }) { let n = len(nodes_before_edits(d)) }`
 
 #### `graphs`
 
@@ -6411,7 +6386,7 @@ The graphs of the draft, `d` included: every graph the function of `d` calls, di
 each once, in the order of their ids. Each is the draft of that graph, so a node read through
 one of them is a node an edit changes.
 
-- Example: `len(graphs(graph_of(func (x: int) => int { x + 1 })))`
+- Example: `view d = (func (x: int) => int { x + 1 }) { len(graphs(d)) }`
 
 #### `params`
 
@@ -6423,7 +6398,7 @@ The parameter ports of the graph, in the order the declaration states them: the 
 takes its parameters as. A port is where an edit adds a parameter (`add_param`), and it is the
 node a caller's argument is read into.
 
-- Example: `len(params(graph_of(func (x: int) => int { x + 1 })))`
+- Example: `view d = (func (x: int) => int { x + 1 }) { len(params(d)) }`
 
 #### `exit`
 
@@ -6438,7 +6413,7 @@ build the value that takes its place, and `replace` this node by that value. A g
 nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
 fault there: there is no result to read.
 
-- Example: `exit(graph_of(func (x: int) => int { x + 1 }))`
+- Example: `view d = (func (x: int) => int { x + 1 }) { is_anchor(exit(d)) }`
 
 ### Reading nodes
 
@@ -6853,7 +6828,7 @@ function, in the order of their names; empty for a graph that is no declaration 
 for a declaration that writes none. The declaration's facts travel with the graph, so a pass
 reads them without the module that declares the function.
 
-- Example: `declaration_tags(graph_of(func (x: int) => int { x + 1 }))`
+- Example: `view d = (func (x: int) => int { x + 1 }) { len(declaration_tags(d)) }`
 
 #### `tag_name`
 
@@ -6889,7 +6864,7 @@ The rule the declaration of `g` writes for the transformation `name`: `jvp` is f
 Null when the declaration writes none, when it writes that tag twice, and when what the tag
 names is not a function. The name is the one the program writes, or its qualified spelling.
 
-- Example: `rule_of(graph_of(func (x: int) => int { x + 1 }), 'vjp')`
+- Example: `view d = (func (x: int) => int { x + 1 }) { rule_of(d, 'vjp') == null }`
 
 ### Reading spelling
 
@@ -6908,7 +6883,7 @@ The name of the graph. This is *spelling*: it is the identifier the source wrote
 needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
 that would pick a function by its name takes the function value instead.
 
-- Example: `name(graph_of(func (x: int) => int { x + 1 }))`
+- Example: `view d = (func (x: int) => int { x + 1 }) { name(d) }`
 
 #### `origin`
 
@@ -7027,7 +7002,7 @@ effects: (g: Graph) => Effects
 What running the graph once does besides computing its value: `external`, `writes_variables`,
 `may_fault`, `may_not_terminate`.
 
-- Example: `effects(graph_of(func (x: int) => int { x + 1 })).external`
+- Example: `view d = (func (x: int) => int { x + 1 }) { effects(d).external }`
 
 #### `shape_text`
 
@@ -7090,18 +7065,6 @@ nodes it changes, and every handle read through the draft names a node of the co
 to -- so a node is enough to say which draft, and `replace(old, new)` is the whole of it. A node
 of a published graph is refused by the fault each operation states: an edit changes a draft, and
 a program is immutable (design principles 3.3).
-
-#### `open`
-
-```camel
-open: (f: F) => Draft<F> when is_function::<F>()
-```
-
-Opens a function's graphs as a draft and gives the graph of the function itself: what an edit
-changes and what the root queries read. Nothing changes until `commit`, which gives the changed
-function; the draft is reached through the handles read from it, so it is passed to no edit.
-
-- Example: `let d = open(func (x: int) => int { x + 1 })`
 
 #### `replace`
 
@@ -7309,39 +7272,7 @@ Adds a value to the graph's static values and gives the node that holds it. The 
 number, a bool or a string; a string is copied into the permanent space because a value a draft
 creates may be live at a safepoint where its draft is not traced.
 
-- Example: `add_constant(graph_of(func (x: int) => int { x + 1 }), 7)`
-
-#### `commit`
-
-```camel
-commit: (d: Draft<F>) => G! when is_function::<F>()
-```
-
-Checks the edits and makes the changed function: the same type as the one that was opened, with
-the values it captured, sharing every graph nothing changed. The draft is over. This is also
-the call an `edit` block's lowering makes.
-
-One entry, and the declaration is always part of it: `G` is the type the position outside the
-block declares -- the block is a declaration position, and the type written there is the whole
-promise its value makes (design `graph-editing` 2: the expectation is the declaration the
-commit answers for). An `edit` block's lowering writes it as the second type argument
-(`commit::<F, G>`); a type the block does not write is the function that was opened, which is
-what `Draft<F>` holds. The commit answers two questions against `G`: the published graph's
-signature must be the one `G` declares, and every resource its body touches must be one `G`'s
-clause names (one report per resource the declaration leaves out).
-
-- Failure: error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already.
-- Example: `commit::<(x: int) => int, (x: int) => int>(open(func (x: int) => int { x + 1 }))`
-
-#### `abort`
-
-```camel
-abort: (d: Graph) => void
-```
-
-Drops the draft.
-
-- Example: `abort(open(func (x: int) => int { x + 1 }))`
+- Example: `edit d = (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
 
 ### Comparison
 
@@ -7590,13 +7521,12 @@ rewrites were made.
 
 ```camel
 import { int_add_zero } from rules
-import { graph_of, nodes } from graph
+import { nodes } from graph
 let f = func (x: int) => int { x + 0 }
     match f->run<[int_add_zero], rounds: 8, explain: true> {
         case error e => { }
-        case r => {
-            let ns = nodes(graph_of(r.result))
-            r->explain<ns[0], ns[0]>
+        case r => view d = r.result {
+            r->explain<nodes(d)[0], nodes(d)[0]>
         }
     }
 ```
@@ -7617,7 +7547,7 @@ graph and the nodes that matched, were produced and were erased. This is the ful
 
 ```camel
 import { int_add_zero } from rules
-import { graph_of, nodes } from graph
+import { nodes } from graph
 let f = func (x: int) => int { x + 0 }
     match f->run<[int_add_zero], rounds: 8, explain: true> {
         case error e => { }
@@ -7642,13 +7572,12 @@ at `v` is reported as such.
 
 ```camel
 import { int_add_zero } from rules
-import { graph_of, nodes } from graph
+import { nodes } from graph
 let f = func (x: int) => int { x + 0 }
     match f->run<[int_add_zero], rounds: 8, explain: true> {
         case error e => { }
-        case r => {
-            let ns = nodes(graph_of(r.result))
-            r->why_not<int_add_zero, ns[0]>
+        case r => view d = r.result {
+            r->why_not<int_add_zero, nodes(d)[0]>
         }
     }
 ```

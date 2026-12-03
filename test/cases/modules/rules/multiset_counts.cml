@@ -6,7 +6,7 @@
  * about what the standard library happens to hold today.
  */
 
-import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 import { Rule, Run, rewrite, run, saturate, extract } from rewrite
 import { nodes as sizeCost } from rules
 
@@ -26,12 +26,14 @@ func opText(n: Node) => string {
 }
 
 func countOf::<F>(p: F, function: string, operator: string) => int spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == function
-    }>
-    return len(nodes(found[0])->filter<func (n: Node) => bool {
-        opText(n) == operator
-    }>)
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == operator
+        }>)
+    }
 }
 
 /// The zero law's two shapes: the written sum and the one whose `0` sits under a second sum.

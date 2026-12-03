@@ -389,12 +389,9 @@ desc = "`effects` on a draft is refused rather than answered about the graph the
 kind = "behavior"
 case = "../../../cases/modules/graph_facts/draft_effects_refused.cml"
 args = ["${case}"]
-expect_exit = 1
-# The three answers the program prints are its own output and stay on standard output; the fault
-# that ends it is a diagnostic, so the reason the refusal gives is asserted on standard error, and
-# the exit code carries the refusal itself.
-expect_stdout_contains = ["published effects external", "true", "draft effects external"]
-expect_stderr_contains = ["the effects of a draft are not computed: a draft has no published graph to walk"]
+expect_exit = 0
+# The refusal ends the edit block, whose value is the error carrying the reason: the program prints it.
+expect_stdout_contains = ["published effects external", "true", "draft effects external", "refused:", "the effects of a draft are not computed: a draft has no published graph to walk"]
 
 # A pin, not a red->green: a fact recorded on a graph no commit changed was already found after a
 # further commit on the tree before the `Anchor` change, measured with a probe run of `test::facts`

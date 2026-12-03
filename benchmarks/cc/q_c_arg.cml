@@ -5,7 +5,7 @@
 import { run } from rewrite
 import { matmul } from tensor
 import { matmul_int8 } from rulesets.int8
-import { Node, graph_of, nodes, kind, is_constant } from graph
+import { Node, nodes, kind, is_constant } from graph
 
 func dump(label: string, ns: Node[], i: int) => void sync {
     if i < len(ns) then {
@@ -19,11 +19,15 @@ func main(w: float[2, 2]) sync {
     let x = [[1.0, 0.5], [0.25, 2.0]] as float[2, 2]
     #[change_precision]
     func model(x: float[2, 2]) => float[2, 2] { return matmul(x, w) }
-    dump('closure', nodes(graph_of(model)), 0)
+    view d = model {
+        dump('closure', nodes(d), 0)
+    }
     match model->run<[matmul_int8]> {
         case error e => println(`closure: error ${e.kind}: ${e.message}`)
         case r => println(`closure: rewrites=${r.rewrites} fired=${if r.rewrites > 0 then "yes" else "no"}`)
     }
-    dump('main', nodes(graph_of(main)), 0)
+    view m = main {
+        dump('main', nodes(m), 0)
+    }
     println(matmul(x, w))
 }

@@ -1,0 +1,9 @@
+import { Graph, Node, exit } from graph
+func subject() => int sync { return 6 }
+func exitNode(g: Graph) => Node spelling { return exit(g) }
+func main() spelling sync {
+    let made = edit d = subject {
+        let at = exitNode(d)
+    }
+    println('ok')
+}

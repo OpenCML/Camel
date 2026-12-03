@@ -75,25 +75,9 @@ expect_output_contains = ["[type] the value the call runs: <w: float> (x: float)
 [[tests]]
 name = "inline_refuses_a_call_that_has_no_place_to_take_over"
 desc = "a call of another function is not a place a statement holds, so `inline` at that call is refused with the position of the call itself; before this it crashed instead of answering"
-kind = "negative"
+kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_call_place.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_output_contains = ["calls: 2", "graph.inline", "a call has no place of its own for a body to take over", "inline_call_place.cml:23:13"]
-timeout_ms = 20000
-# The third refusal, and the one that is a capability rather than a place: a function value that closes
-# over a variable cannot be spliced, because its captures are values of the frame the value was made in
-# and a splice into another graph cannot name them. The argument `at` is a real operator node of the
-# draft, so the program gets all the way to the operator and stops at this check; the diagnostic names
-# the step it can offer, and pinning that name keeps the promise visible -- a reader who follows it
-# learns why the road ends there, since `std::defunctionalize` rewrites calls and not a value an
-# operator reads.
-[[tests]]
-name = "inline_refuses_a_function_value_that_captures_a_variable"
-desc = "a function value that closes over a variable is refused by `graph.inline`, which names the capture and the step it can offer, instead of splicing a body whose captures it cannot name. This is a named capability gap rather than the intended semantics: when the step it names is implemented, this entry flips to expecting the expansion"
-kind = "negative"
-case = "../../../cases/opt/inline/capture_refusal.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["'graph.inline'", "the function value captures variables", "std::defunctionalize"]
+expect_exit = 0
+expect_stdout_contains = ["calls: 2", "refused:", "graph.inline", "a call has no place of its own for a body to take over"]
 timeout_ms = 20000

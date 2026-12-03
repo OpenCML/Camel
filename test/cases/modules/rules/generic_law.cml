@@ -10,7 +10,7 @@
  * program the rule is applied to.
  */
 
-import { Graph, Node, NodeKind, kind, name, nodes, graphs_of } from graph
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
 import { Run, explain_all, rule_name, run, why_not } from rewrite
 import { is_float, is_integer } from types
 
@@ -18,16 +18,16 @@ rule add_zero::<T>(x: T) when is_integer::<T>() { x + 0 => x }
 rule add_minus_zero::<T>(x: T) when is_float::<T>() { x + -0.0 => x }
 
 /// The nodes of one function of the program, by the name of its graph.
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
 }
 
 /// The parameter of a function: the value its body is, after the law was applied to it.
-func portOf::<F>(p: F, function: string) => Node spelling {
-    let ports = nodesOf(p, function)->filter<func (n: Node) => bool {
+func portIn(d: Graph, function: string) => Node spelling {
+    let ports = nodesIn(d, function)->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Port
     }>
     return ports[0]
@@ -35,8 +35,8 @@ func portOf::<F>(p: F, function: string) => Node spelling {
 
 /// A value of a function that no law touched: what `why_not` answers about a type a law cannot be
 /// written for is asked at one of these.
-func valueOf::<F>(p: F, function: string) => Node spelling {
-    let values = nodesOf(p, function)->filter<func (n: Node) => bool {
+func valueIn(d: Graph, function: string) => Node spelling {
+    let values = nodesIn(d, function)->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Data
     }>
     return values[0]
@@ -77,7 +77,8 @@ export func why_i32::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<add_zero, portOf(r.result, 'i32_zero')> {
+            let answer = view d = r.result { r->why_not<add_zero, portIn(d, 'i32_zero')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
@@ -102,7 +103,8 @@ export func why_no_instance::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<add_minus_zero, valueOf(r.result, 'greet')> {
+            let answer = view d = r.result { r->why_not<add_minus_zero, valueIn(d, 'greet')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
@@ -125,7 +127,8 @@ export func why_float::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<add_zero, portOf(r.result, 'f64_minus_zero')> {
+            let answer = view d = r.result { r->why_not<add_zero, portIn(d, 'f64_minus_zero')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
