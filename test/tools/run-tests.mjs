@@ -78,8 +78,26 @@ const IS_WINDOWS = process.platform === 'win32'
 // reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
 // nothing more. When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are
 // `--jobs` and a lane runs as it always did.
-const HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
-const TOKEN_POOL = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR && fs.existsSync(HOST_TOKENS)
+// The pool's taker is the *installed* copy, not this checkout's (D-1204-58). The serve a run starts is
+// the host's serve for every lane at once, so the copy it starts has to be the one every lane is the same
+// version as: the installed copy `camel-run.sh install` put there. A serve started from a checkout is how
+// tonight's runs came to lease against a pool they could not be handed tokens from -- `[TOKEN] no token
+// within the wait` while the pool showed free tokens -- so this name never points at the checkout, and a
+// host with no install is told so (`noInstalledTaker`) instead of the checkout becoming the owner.
+const INSTALL_DIR = process.env.CAMEL_RUN_HOME || path.join(os.homedir(), 'camel-work', 'bin')
+const HOST_TOKENS = path.join(INSTALL_DIR, 'host-tokens.sh')
+const CHECKOUT_HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
+const POOL_ASKED = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR
+const TOKEN_POOL = POOL_ASKED && fs.existsSync(HOST_TOKENS)
+
+// A pool was configured and there is no installed taker to serve it: that is a build host to install on,
+// not a run to do. Said before anything starts, with the sentence the decision names, because the run
+// this replaces reported every case `notoken` and called it a reading.
+function noInstalledTaker() {
+    console.error(`${COLORS.red}[FAIL]${COLORS.reset} the token pool at ${process.env.CAMEL_TOKEN_DIR} has no installed taker at ${HOST_TOKENS}`)
+    console.error(`    A lane does not start a serve; the installed copy does. 请在构建机执行 \`camel-run.sh install\``)
+    console.error(`    (this checkout's copy at ${CHECKOUT_HOST_TOKENS} is not used for the pool: a serve of another version makes every other lane's lease fail while the pool has free tokens)`)
+}
 
 // The run's lease on the pool (`test/tools/lease.mjs`): set by `executePlans` when a pool is configured,
 // read by the case that starts a child (the priority it runs at, whether it got a token at all) and by
@@ -5730,6 +5748,12 @@ function leaveInFlight(id) {
  * waits for it; a test marked serial (`isSerial`) holds every slot while it runs.
  */
 async function executePlans(plans, options, sharedVars, logDir) {
+    // A pool was asked for and there is no installed taker to serve it: nothing here starts one (D-1204-58),
+    // so the run stops with that sentence instead of reporting every case `notoken`.
+    if (POOL_ASKED && !TOKEN_POOL) {
+        noInstalledTaker()
+        process.exit(2)
+    }
     const entries = []
     for (const plan of plans) {
         for (const test of plan.tests) {

@@ -2,19 +2,23 @@
 # Copyright (c) 2026 The Camel Authors. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-# One `serve` per host: the lock it takes, the stale one it takes over, and `install` replacing it.
+# One `serve` per host: the lock it takes, the stale one it takes over, `install` replacing it, and the
+# copy that is allowed to be the host's serve.
 #
 # Every reading here starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own lock,
-# pool and serve are never touched. Four readings:
+# pool and serve are never touched. Six readings:
 #
-#   1. a single start: the lock names its PID and version, `ready` arrives, and the lock is gone when
-#      the serve ends;
-#   2. a second start while the first runs: refused (exit 3), and the sentence names the first PID and
-#      its version;
+#   1. a single start: the lock names its PID, version and the script that took it, `ready` arrives, and
+#      the lock is gone when the serve ends;
+#   2. a second start while the first runs: refused (exit 3), and the sentence names the first PID, its
+#      version and its script;
 #   3. `install` with an old serve running: the old PID is gone, a new serve runs the installed copy,
 #      and the lock names the new one;
 #   4. a lock whose PID no longer exists (a reboot, a killed serve): the new start says so and takes
-#      the lock over instead of being locked out for ever.
+#      the lock over instead of being locked out for ever;
+#   5. the lock is released when the serve ends;
+#   6. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
+#      it refuses with the install sentence (exit 4) and starts nothing (D-1204-58).
 #
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
 # Exit: 0 when every reading holds, 1 otherwise.
@@ -80,10 +84,11 @@ h1=$(fresh_home)
 p1=$(start_serve "$h1")
 lock_pid=$(cat "$h1/tokens/serve.lock/pid" 2>/dev/null)
 lock_version=$(cat "$h1/tokens/serve.lock/version" 2>/dev/null)
-if [ "$lock_pid" = "$p1" ] && [ "$lock_version" = "$(version_of "$tool")" ] && grep -q ready "$h1/serve.log"; then
-    check ok 'a single serve takes the lock with its PID and version, and says ready'
+lock_script=$(cat "$h1/tokens/serve.lock/script" 2>/dev/null)
+if [ "$lock_pid" = "$p1" ] && [ "$lock_version" = "$(version_of "$tool")" ] && [ "$lock_script" = "$tool" ] && grep -q ready "$h1/serve.log"; then
+    check ok 'a single serve takes the lock with its PID, version and script, and says ready'
 else
-    check fail 'a single serve takes the lock with its PID and version, and says ready' "lock_pid=$lock_pid serve=$p1 lock_version=$lock_version log=$(tr '\n' ' ' <"$h1/serve.log")"
+    check fail 'a single serve takes the lock with its PID, version and script, and says ready' "lock_pid=$lock_pid serve=$p1 lock_version=$lock_version lock_script=$lock_script log=$(tr '\n' ' ' <"$h1/serve.log")"
 fi
 
 # 2. A second serve while the first runs is refused, naming the first.
@@ -91,10 +96,10 @@ set +e
 second=$(env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
 second_code=$?
 set -e
-if [ "$second_code" -eq 3 ] && printf '%s' "$second" | grep -q "already running: pid $p1" && printf '%s' "$second" | grep -q "version $(version_of "$tool")"; then
-    check ok 'a second serve is refused with the first one'"'"'s PID and version'
+if [ "$second_code" -eq 3 ] && printf '%s' "$second" | grep -q "already running: pid $p1" && printf '%s' "$second" | grep -q "version $(version_of "$tool")" && printf '%s' "$second" | grep -q "script $tool"; then
+    check ok 'a second serve is refused with the first one'"'"'s PID, version and script'
 else
-    check fail 'a second serve is refused with the first one'"'"'s PID and version' "exit=$second_code text=$(printf '%s' "$second" | tr '\n' ' ')"
+    check fail 'a second serve is refused with the first one'"'"'s PID, version and script' "exit=$second_code text=$(printf '%s' "$second" | tr '\n' ' ')"
 fi
 
 # 3. `install` stops the old serve and starts the new one.
@@ -103,10 +108,17 @@ old_pid=$p1
 install_out=$(env CAMEL_HOST_HOME="$h1" CAMEL_RUN_HOME="$h1/installed/.." bash "$tool" install "$target" 2>&1)
 new_pid=$(printf '%s\n' "$install_out" | tail -n 1)
 lock_pid_after=$(cat "$h1/tokens/serve.lock/pid" 2>/dev/null)
-if [ -x "$target" ] && ! kill -0 "$old_pid" 2>/dev/null && [ "$lock_pid_after" = "$new_pid" ] && [ "$(version_of "$target")" = "$(version_of "$tool")" ]; then
+if [ -x "$target" ] && ! kill -0 "$old_pid" 2>/dev/null && [ "$lock_pid_after" = "$new_pid" ] && [ "$(version_of "$target")" = "$(version_of "$tool")" ] && [ "$(cat "$h1/tokens/serve.lock/script" 2>/dev/null)" = "$target" ]; then
     check ok 'install stops the running serve, installs the copy, and starts the new one'
 else
     check fail 'install stops the running serve, installs the copy, and starts the new one' "old_alive=$(kill -0 "$old_pid" 2>/dev/null && echo yes || echo no) new=$new_pid lock=$lock_pid_after out=$(printf '%s' "$install_out" | tr '\n' ' ')"
+fi
+# The serve it replaced was a checkout's, and it says so: the lock's script is how a post-mortem tells
+# tonight's failure ("who started the serve every other lane could not lease from") from a normal install.
+if printf '%s' "$install_out" | grep -q "it was started by $tool, not by the installed copy $target"; then
+    check ok 'install names the copy that started the serve it replaced, and stops it by the lock PID'
+else
+    check fail 'install names the copy that started the serve it replaced, and stops it by the lock PID' "out=$(printf '%s' "$install_out" | tr '\n' ' ')"
 fi
 kill "$new_pid" 2>/dev/null
 kill "$(cat "$h1/tokens/serve.stdin.holder" 2>/dev/null)" 2>/dev/null
@@ -138,6 +150,26 @@ if [ ! -d "$h4/tokens/serve.lock" ]; then
     check ok 'the lock is released when the serve ends'
 else
     check fail 'the lock is released when the serve ends' "lock still at $h4/tokens/serve.lock"
+fi
+
+# 6. A copy that is not the installed one never becomes the host's serve (D-1204-58). The host's own home
+# is a home with no `CAMEL_HOST_HOME`, so `HOME` is pointed at a temporary one here: the refusal happens
+# before anything is prepared, and the reading is that nothing was -- no lock, no serve.
+h6=$(fresh_home)
+installed6="$h6/installed/bin/host-tokens.sh"
+set +e
+refused=$(env -u CAMEL_HOST_HOME HOME="$h6" CAMEL_TOKEN_DIR="$h6/pool" CAMEL_TOKENS=2 \
+    CAMEL_RUN_HOME="$h6/installed/bin" bash "$tool" serve </dev/null 2>&1)
+refused_code=$?
+set -e
+if [ "$refused_code" -eq 4 ] &&
+    printf '%s' "$refused" | grep -q '请在构建机执行 `camel-run.sh install`' &&
+    printf '%s' "$refused" | grep -q "this is $tool" &&
+    printf '%s' "$refused" | grep -q "belongs to the installed copy ($installed6)" &&
+    [ ! -d "$h6/tokens/serve.lock" ]; then
+    check ok 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing'
+else
+    check fail 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing' "exit=$refused_code lock=$([ -d "$h6/tokens/serve.lock" ] && echo yes || echo no) text=$(printf '%s' "$refused" | tr '\n' ' ')"
 fi
 
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
