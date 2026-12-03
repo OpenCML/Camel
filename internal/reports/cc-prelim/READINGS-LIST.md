@@ -24,7 +24,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
-| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments.csv` | — | clean | — | — | readings-1204/fig8-segments/fig8-segments.meta.json: names no tree |
+| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | DIRTY | workstation | 99bfc0c2cd9a | readings-1204/rq2-3-consistency.meta.json: dirty tree |
 | RQ2-4 | pending | — | — | — | — | — | — |
@@ -182,7 +182,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
 - **When citing:**
-  - **结论只落在 `train` 段**：C1 比 C0 少 **10.855 ms（10.4%）**、Rjit 少 **12.000 ms（11.5%）**；`read`/`scalar`/`inference` 三段差 2–16 µs，是抖动
+  - **写进论文的那句**：在定版装上，分段 `time::timed` 的三档（C0/C1/Rjit）在 `train` 段分不开
   - **只写量级**：至少是慢直调的 28 倍、另一端约 330 倍
   - `onnx::run` 是**算子**不是 pass（`src/stdlib/onnx/module.cpp:704`；模块唯一注册的 pass 是 `onnx::export_model`，`passes/export.cpp:56`），所以它是 `eval` 段变体、不是一条流水线
 
@@ -385,6 +385,5 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ## Problems
 
 - RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: dirty tree
-- RQ2-1: readings-1204/fig8-segments/fig8-segments.meta.json: names no tree
 - RQ2-3: readings-1204/rq2-3-consistency.meta.json: dirty tree
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
