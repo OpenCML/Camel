@@ -88,7 +88,11 @@ Refusal commitRound(
     draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
     const gc_node_ref_t exit = draft.exitNode();
     if (exit != kInvalidNodeRef) {
-        draft.appendControlEdge(exit, shown);
+        // The print waits for the `each`, and the exit waits for the print. The edge is an order
+        // one: the control kind this was written as is gone (docs/design/effects/edges.cn.md 1: a
+        // graph's edges are data, sync and order), and an order edge is what orders without making
+        // the predecessor used.
+        draft.appendOrderDependency(exit, shown);
     }
     Refusal result;
     try {
