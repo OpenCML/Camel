@@ -94,7 +94,7 @@ programs_max       41        两台逐轮相同
 
 - **b4 不在尖上**：b4 = `a2611d8d5c`（合并 `d9f438f210`），`git merge-base --is-ancestor a2611d8d5c 3c95c41494` **为假**；它当晚 04:34 才落地，**已决定回退（`D-1204-91`）**——回退提交落地后本页读数不受影响（本页读数取自 `3c95c41494`，与 b4 无关）。
 - **`af74abda3b` 解释不了这个差**：它（"Write nested array elements of a loop state in place"）确实在尖上，但**在 `8ea5191831` 与 `169b04d46d` 两个旧尖里也都在**（`--is-ancestor` 为真）——旧尖已含它，就不能由它解释旧尖 → 现尖的变化。
-- **变化落在 `169b04d46d..3c95c41494` 这 126 个提交里**。这段里动"图引用 / 版本存活"的两笔是 `2b49acec4f`（"A graph refers to what its live nodes name, and a profile build counts who holds the live versions"：`draft_session.cpp` 113 行、`program.cpp` +60 行、`macro/rewrite.cpp` 12 行）与 `c2618ddb66`（"macro: the rewrite leaves the graphs the replaced call named"，经合并 `191f122537` 进尖）。**这两笔是候选，未钉死**——钉死要逐笔构建与测量，本任务是"不重测"。
+- **变化落在 `169b04d46d..3c95c41494` 这 126 个提交里**。这段里动"图引用 / 版本存活"的两笔是 `2b49acec4f`（"A graph refers to what its live nodes name, and a profile build counts who holds the live versions"：`draft_session.cpp` 113 行、`program.cpp` +60 行、`macro/rewrite.cpp` 12 行）与 `c2618ddb66`（"macro: the rewrite leaves the graphs the replaced call named"，经合并 `191f122537` 进尖）。**这两笔是候选，未钉死**——**钉死需逐笔构建测量，未做**（本任务"不重测"）。
 
 就量级而言，"清扫次数与清扫时的版本数都变了"比"清扫变快"更能解释整轮 `852.299 ms → 262.659 ms`：旧尖整轮两次清扫（合计 `graph_sweep_ms≈15.6 ms`，清扫时 `versions_max=1204`），现尖一次（`0.119–0.184 ms`，清扫时 `versions_max=146`）。
 
