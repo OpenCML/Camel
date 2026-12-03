@@ -143,7 +143,7 @@ drivers ran 0 of 80 steps; `std::cpp` output must time the work segment with `ti
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Path:** Lang library: `with_grad` from `vjp`, `opt::cse` from `src/stdlib/opt.cml`, applied in the program each round.
 - **Program:** `benchmarks/cc/probes/v1_version_live.cml`, changed to `import { with_grad } from vjp` and `f->opt::cse->with_grad` in the loop.
-- **Command:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, default graph-space threshold and `--gc graph_mb=1`.
+- **Command:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Metric:** `graph_versions_max` (reachable at collection), `graph_programs_max`, `graph_collections`, pause median/max (`graph_sweep_ms` per collection). Also working set at 10^4, 3x10^4, 10^5 rounds (must be flat to support §4.2).
 - **Not:** the `autodiff` engine import (gave 44); `opt::cse` as a pipeline stage; process peak working set as a version count.
 - **Blocked by:** leaks. **Output:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.
@@ -178,6 +178,15 @@ drivers ran 0 of 80 steps; `std::cpp` output must time the work segment with `ti
 - **Metric:** front-end time / whole-process wall of the same run; min and max over the 16 programs.
 - **Not:** start-up (includes passes and exit) as the compiler share.
 - **Output:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
+
+### RQ1-R7 The runtime's own costs as a share of a run
+- **Claim:** RQ1 runtime cost: "Together, commit, version management, the first execution of new versions and the passes inside the program take mock{?} of a run."
+- **Program:** `benchmarks/cc/paper-data/training-residual-chain.cml`, pipeline `std::macro std::opt std::fvm`.
+- **Command:** profile build, `--time-phases` and `std::profile gc_stats=1` on the same run; the same pipeline on the Release build for the whole-run time only.
+- **Metric:** the sum of commit time, graph-space collection (version management), the first execution of each new version (plan and bytecode), and the passes the program itself calls (in this pipeline they run in the std::macro stage), divided by the whole-process time of the same run; median of protocol rounds with the 95% bootstrap CI. Each of the four parts is reported beside the sum. The Release whole-run median is reported beside the profile one, with a line saying whether they differ by more than the CI.
+- **Not:** a sum taken from different runs; timings on the build host.
+- **Output:** `<batch>/runtime-share.csv` + meta.
+
 
 ## 3. RQ2
 
@@ -323,3 +332,70 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Metric:** the lines each command prints (the `reading` line twice without `std::macro`, once with it, and only it under `std::nop`); the two scores; `direct_calls` before and after `std::macro` and after `std::opt`. No timing.
 - **Not:** a build whose tree is not the tip that holds the program.
 - **Output:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
+
+## 8. Values the paper cites that the entries above did not claim
+
+### RQ1-M0 Matrix cells
+- **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
+- **Files:** `rq1-matrix/matrix-resized-prelim-b1.csv`, `rq1-matrix/matrix-resized-prelim-b2.csv` (same batch as RQ1-M7)
+- **Note:** the opt columns follow RQ1-M5 (void until the time::timed drivers re-read); the prl columns follow RQ1-M4 (void).
+
+### RQ1-M11 Re-read of the +opt cells after the specialization fix
+- **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
+- **Files:** to come: one re-read on the tip that holds the opt specialization fix, same protocol as RQ1-M7
+- **Note:** separate from RQ1-M5 because these three rows changed with the fix, not with the timing boundary.
+
+### RQ1-M12 Figure 7(a): the B1 size sweep
+- **Claim:** data/gen/perf-b1-size.csv: B1 at sizes 50 to 1600 on nvm, fvm, jit and cpp.
+- **Files:** `perf-b1-size.csv`, `perf-b1-size-cpp.csv`
+- **Note:** whole-process wall clock including start-up and compile, as the figure states; the cpp column carries a constant clang compile of about 1.6 s (supplement s4:137). The sweep ran std::opt in front of every cell (`size-sweep.mjs --opt 1`) on a tree from before the opt specialization fix, so it is void until re-read on a tip with the fix.
+
+### RQ1-M13 Class D against PyTorch and NumPy
+- **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
+- **Files:** `perf-matrix.csv` (the D rows of the matrix batch); `perf-e-size.csv`, `perf-e-size-refill.csv` for the size sweep
+- **Note:** the matrix batch records no CPU mask for the PyTorch runs (16 threads, unpinned) and its tree is inferred from the runbook, not written in the file; void until the D rows are re-read with the mask written in the meta (threads no more than the physical cores in the mask).
+
+### RQ3-O3 The Lang optimizer against the C++ passes
+- **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
+- **Files:** `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`
+- **Note:** isomorphism by std::jgir canonical form.
+
+### RQ3-O4 Rewrite quality
+- **Claim:** the rewrite-quality figure: saturation with extraction against the native greedy passes.
+- **Files:** `rewrite-eqsat.csv`, `rewrite-native.csv`
+- **Note:** the native timings follow `rewrite-native-timing-recipe.cn.md`.
+
+### RQ3-L6 Differentiation: correctness and cost
+- **Claim:** tables/tab-libraries.tex:17 (largest errors against central finite differences and JAX) and sections/05-evaluation.tex:78 (a gradient against its forward runtime).
+- **Files:** `lib-compare/deriv.csv`, `lib-compare/redo/lib-compare-big-grad-rev.csv`
+- **Note:** the big-gradient rows are the JAX comparison; the summary CSVs beside them carry the low-load and quiet re-reads.
+
+### RQ3-L7 ONNX export coverage and error
+- **Claim:** tables/tab-libraries.tex:23,29 and tables/gen/libraries-rows.tex:6: programs received, models exported, models comparable, largest difference.
+- **Files:** `lib-compare/lib-compare-onnx-check.csv`
+- **Note:** the in-program onnx::run path is RQ3-L5, not this entry.
+
+### RQ3-L8 Library sizes
+- **Claim:** tables/gen/libraries-rows.tex: lines of Lang and of C++ per library.
+- **Files:** to come: `benchmarks/cc/paper-data/e3_loc.py` on the frozen tip
+- **Note:** a count, not a timing.
+
+### FAULT-1 Injected stage faults
+- **Claim:** tables/gen/stage-faults-injected.tex, sections/05-evaluation.tex:36 (72 refused) and supplement s4:118 (7 to 9 times).
+- **Files:** `fault-injection/fault-shapes-by-stage-b2.csv`, `fault-injection/fault-stages-b2.csv`
+- **Note:** read by the prelim driver; the final batch is a re-run of both tiers on the tip (driver `test/tools/faultshapes/inject.py`).
+
+### FAULT-2 Root causes of the differential tests
+- **Claim:** tables/gen/stage-faults-roots.tex and supplement s4:105,116 (500 programs, 13 groups, 11 reduced, 2 on one strategy only).
+- **Files:** archive `CC2027/eval/results/29ea0a011/` (`e9_summary.json`, `e9_reduced.json`, `e9_reduced/`)
+- **Note:** outside this directory; listed here so the paper's values have an entry.
+
+### TILES-1 Tiles against PyTorch CUDA
+- **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
+- **Files:** on the Tiles branch until it merges: `internal/reports/cc-prelim/tiles-c2-standard-b100-*.json` and `.meta.json`, `tiles-c2-*-cuda-timeline-20261203.cn.md`; scripts `benchmarks/e16gpu/c2_*.py`
+- **Note:** prelim on a shared workstation; the official run is in the freeze window.
+
+### RQ3-L9 N1 chain against the C++ engine
+- **Claim:** supplement s4:190: the N1 chain's result against the C++ engine, agreement 1.0e-6.
+- **Files:** to be confirmed: the commit-counts chain readings (`commit-counts/`)
+- **Note:** the source of the 1.0e-6 has to be named in the file before it is cited.
