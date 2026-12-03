@@ -704,15 +704,17 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // condition computed in the call's place) is read by the branch alone: the chain enters the
     // branch through it, so its own predecessor is where the branch stood in the chain, and the
     // gate goes with the branch.
+    // Only the selector enters the branch: the other inputs of the branch are the values its arms
+    // hand on, and the gates among them stand in an arm and are the arm's, not the branch's entry.
     std::vector<gc_node_ref_t> entryGates;
-    for (gc_node_ref_t input : draft.normInputsOf(brch)) {
-        const auto *inputHeader = draft.header(input);
-        if (inputHeader == nullptr || inputHeader->kind != GCNodeKind::Gate ||
-            draft.syncInputsOf(input).empty() || !draft.withUsersOf(input).empty() ||
-            draft.normUsersOf(input).size() != 1) {
-            continue;
+    if (const auto selectors = draft.normInputsOf(brch); !selectors.empty()) {
+        const gc_node_ref_t input = selectors.front();
+        const auto *inputHeader   = draft.header(input);
+        if (inputHeader != nullptr && inputHeader->kind == GCNodeKind::Gate &&
+            !draft.syncInputsOf(input).empty() && draft.withUsersOf(input).empty() &&
+            draft.normUsersOf(input).size() == 1) {
+            entryGates.push_back(input);
         }
-        entryGates.push_back(input);
     }
     std::vector<gc_node_ref_t> branchChainPreds(
         draft.syncInputsOf(brch).begin(),
