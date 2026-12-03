@@ -97,7 +97,16 @@ SOURCE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 MARKERS = {
     "branch": ["if ", "else ", "match ", "case "],
     "arm_write": ["if ", "else "],
-    "arm_read": ["if ", "else ", "let ", "var "],
+    "arm_read": ["if ", "else ", "let "],
+    # `var ` is not a marker of this program. After SSA a local `var` is a spelling over values, not
+    # an entity: `var t = 3` then `t += 1` is one name over a sequence of values, and the graph
+    # records the values, not "this one is a write of `t`". The printed text therefore names each
+    # value (`let cml1 = t + 1`) and keeps the read before the write reading the old value, which is
+    # the same program -- the round trip below is what proves it: the printed program compiles, runs,
+    # and answers what the original answers, byte for byte, on every back end. Requiring the text to
+    # spell `var ` again was the cell era's expectation (a variable was a cell, and the cell had to
+    # be written back); there is no cell now, and asking for the old spelling would fail a correct
+    # print.
     "unused_loop": ["loop ", "while "],
     # The other region kind, on the same rule: a `JOIN` whose value nothing reads is a statement
     # the source wrote. The marker is the statement form, not any `if`: an `else` never appears,
