@@ -64,7 +64,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M4 `std::prl` columns
 
-- **Status:** void — void: the published prl cells predate the fixes of this evening (a1 prl_opt 34.3 s -> 0.46 s and c4 prl_opt 33.1 s -> 0.50 s after the opt specialization fix; a1 prl_plain 8.5 s -> 0.48 s); do not cite them. Re-read with the matrix runner after the prl fork-fault hang (a regression, -t 4 only) is fixed
+- **Status:** void — void: the published prl cells were taken before the fixes of this evening, when prl had a slow mode of 10-30 s that came and went (old tip 7d52c20186, three alternating repeats: a1 prl_plain 0.95/17.0/17.1 s, a1 prl_opt 24.9/26.1/30.0 s, c4 prl_plain 1.1/2.1/10.3 s); on 9131c7e707 the slow mode is gone (a1 0.47-0.50 s, c4 0.44-0.46 s). Do not cite the old cells or a speed-up over them. Re-read with the matrix runner after the prl fork-fault hang (a regression, -t 4 only) is fixed
 - **Claim:** "On class C, `std::prl` reaches `\mock{?}`x". Table perf-matrix, columns `std::prl` -opt and +opt, all 16 rows (`\mock{?}`).
 - **Reproduce:** `camel <prog> [std::opt] std::prl -t 20`, mask `0x0FFF5555`, interleaved with the other strategies.
 - **Output named by the spec:** `<batch>/perf-prl.csv`.
