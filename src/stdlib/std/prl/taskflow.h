@@ -634,6 +634,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the GC gate's waits). A Release build prints the line that says these are not recorded
     // instead of a zero.
     void reportThreads();
+    // The wait for a handed-off activation, in the shape the workstation's runner reads it:
+    // `[prl-join] join_wait_ns=<n> workers=<n> wall_ns=<n>` and the reporting thread's own
+    // `[prl-join-main] join_wait_ns=<n> wall_ns=<n>`. Printed by every profile run of this pass,
+    // not only by the ones that ask for `gc_stats`: it is the reading, not a diagnostic counter.
+    void reportJoinWait();
     // How deep a recursion may still split into task graphs: a scope whose activation is below more
     // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
     // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode

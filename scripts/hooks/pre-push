@@ -305,6 +305,7 @@ check_integration_readings() {
         fi
         missing=''
         unreadable=''
+        refused=''
         # A merge whose `Lane-Reading` is a trailer is accepted; one without is refused. The two shapes
         # of "without" are reported apart, because the sentence a reader needs differs: a reading that
         # is in the message but folded onto a second line is not a trailer the parser reads (the
@@ -313,6 +314,22 @@ check_integration_readings() {
         for merge in $merges; do
             reading=$(git log -n 1 --format='%(trailers:key=Lane-Reading,valueonly)' "$merge" 2>/dev/null | tr -d '[:space:]')
             if [ -n "$reading" ]; then
+                # The line names a record the tool wrote; the record has to be there, say `new=0`,
+                # and have been taken on the newest promotion's tip or a descendant of it.
+                tree=$(git rev-parse --show-toplevel 2>/dev/null) || tree=''
+                common=$(git rev-parse --git-common-dir 2>/dev/null) || common=''
+                if [ -z "$tree" ] || [ -z "$common" ]; then
+                    refused="$refused $merge"
+                    printf 'pre-push:   %s the tree this push reads could not be found, so its Lane-Reading record cannot be read\n' "$merge" >&2
+                    continue
+                fi
+                reason=$(node "$tree/scripts/hooks/reading-record-check.mjs" "$tree" "$common" "$reading" 2>&1)
+                state=$?
+                if [ "$state" -ne 0 ]; then
+                    refused="$refused $merge"
+                    printf 'pre-push:   %s %s\n' "$merge" "$(git log -n 1 --format=%s "$merge")" >&2
+                    printf '%s\n' "$reason" | sed -e 's/^/pre-push:     /' >&2
+                fi
                 continue
             fi
             if git log -n 1 --format=%B "$merge" 2>/dev/null | grep -q '^Lane-Reading:'; then
@@ -321,6 +338,12 @@ check_integration_readings() {
                 missing="$missing $merge"
             fi
         done
+        if [ -n "$refused" ]; then
+            echo "pre-push: refusing to push $local_ref to $integration_ref: the Lane-Reading line of a merge does not stand:" >&2
+            echo 'pre-push: a lane reads its own tip with the tool, which writes the record the line names;' >&2
+            echo 'pre-push: the record must say new=0 and its base must be the newest promotion tip or a descendant of it.' >&2
+            exit 1
+        fi
         if [ -n "$missing" ] || [ -n "$unreadable" ]; then
             echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
             for merge in $missing; do
@@ -392,13 +415,10 @@ fi
 # records and pages written on top of a built merge need no build of their own. The paths the build
 # reads are the ones its stamp hashes (scripts/common.js: BUILD_INFO_ROOTS, BUILD_INFO_ROOT_FILES).
 #
-# The same walk asks for a reading. A built tip says nothing about the plans, and a lane's own
-# reading was taken on the lane's branch, so scripts/merge-batch.mjs runs the plans the batch
-# touched on the built tip and records `<git common dir>/camel-read/<sha>` (`new=0`) when none of
-# their reds is absent from the newest promotion's red table. The push is accepted at the first
-# commit with such a record, on the build's own terms: a change to a build input meets a record
-# first or the push is refused. A record that says `new=` anything but 0 refuses the push where it
-# is met. A range that changes no build input needs neither record.
+# The build is the only record this walk asks for. A merge is not read here: the reading belongs to the
+# lane that made the change, it travels in the `Lane-Reading` trailer of the merge that lands it, and a
+# merge seat that merged, built once and pushed is a merge that did its work. A range that changes no
+# build input needs no record at all.
 check_integration_built() {
     # `--git-common-dir` answers relative to the current directory when it is not absolute; the
     # absolute form is made here rather than asked of git, because `--path-format` needs git 2.31
@@ -435,49 +455,9 @@ check_integration_built() {
             exit 1
         }
         built_seen=''
-        read_seen=''
         for commit in $commits; do
             [ -z "$built_seen" ] && [ -f "$common/camel-built/$commit" ] && built_seen=1
-            if [ -z "$read_seen" ] && [ -f "$common/camel-read/$commit" ]; then
-                if ! grep -q '^new=0[[:space:]]*$' "$common/camel-read/$commit" 2>/dev/null; then
-                    echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit has reds the newest promotion does not list ($(grep '^new=' "$common/camel-read/$commit" 2>/dev/null | head -n 1))." >&2
-                    echo "pre-push: a batch with new reds is not pushed; the seat decides which lane brought them (scripts/merge-batch.mjs prints them)." >&2
-                    exit 1
-                fi
-                # A record written by `scripts/read-record.mjs` names the run it came from and the
-                # digest of the summary that run left, and the summary is copied beside the record.
-                # The name is checked against that copy: a record that says a run measured this tree
-                # must name the summary standing next to it, byte for byte. A record without a `run=`
-                # line -- the merge batch's own, and every record written before this -- is read as
-                # it was, which is why this narrows nothing about which records are accepted.
-                run_id=$(sed -n 's/^run=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
-                if [ -n "$run_id" ]; then
-                    summary_beside="$common/camel-read/$commit.summary.json"
-                    if [ ! -f "$summary_beside" ]; then
-                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says it is run $run_id, and no summary.json of that run stands beside it." >&2
-                        echo "pre-push: a record is the summary of a run that measured the tree; write it with scripts/read-record.mjs --summary <the run's summary.json>." >&2
-                        exit 1
-                    fi
-                    said=$(sed -n 's/^summary=//p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
-                    actual=$(node -e 'const c = require("crypto"), fs = require("fs"); process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$summary_beside") || {
-                        echo "pre-push: refusing to push $local_ref to $integration_ref: the summary beside the reading of $commit could not be read." >&2
-                        exit 1
-                    }
-                    if [ -z "$said" ] || [ "$said" != "$actual" ]; then
-                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit names run $run_id but not this summary (record says ${said:-nothing}, the file beside it is $actual)." >&2
-                        echo "pre-push: the record and the summary beside it are one run's; write both with scripts/read-record.mjs, which copies the summary it read." >&2
-                        exit 1
-                    fi
-                    path_run=$(sed -n 's|^summary_path=.*/fetched/\([^/]*\)/summary\.json$|\1|p' "$common/camel-read/$commit" 2>/dev/null | head -n 1)
-                    if [ -z "$path_run" ] || [ "$path_run" != "$run_id" ]; then
-                        echo "pre-push: refusing to push $local_ref to $integration_ref: the reading of $commit says run $run_id and its summary_path names ${path_run:-no run}." >&2
-                        echo "pre-push: the run id and the fetched path are one run's; write the record with scripts/read-record.mjs." >&2
-                        exit 1
-                    fi
-                fi
-                read_seen=1
-            fi
-            [ -z "$built_seen" ] || [ -z "$read_seen" ] || continue 2
+            [ -z "$built_seen" ] || continue 2
             reads=$(git diff --name-only "$commit^1" "$commit" 2>/dev/null | node --input-type=module -e '
 import { pathToFileURL } from "url"
 import fs from "fs"
@@ -490,17 +470,9 @@ console.log(hit ?? "")
                 exit 1
             }
             if [ -n "$reads" ]; then
-                if [ -z "$built_seen" ]; then
-                    echo "pre-push: refusing to push $local_ref to $integration_ref: $commit changes $reads, which the build reads, and no commit from there to the tip was built." >&2
-                    echo "pre-push:   $commit $(git log -n 1 --format=%s "$commit")" >&2
-                    echo "pre-push: build the tip with internal/tools/camel-remote.ps1 on a clean tree (it records the build), then push." >&2
-                fi
-                if [ -z "$read_seen" ]; then
-                    echo "pre-push: refusing to push $local_ref to $integration_ref: $commit changes $reads, which the build reads, and no commit from there to the tip has a reading with no new red." >&2
-                    echo "pre-push:   $commit $(git log -n 1 --format=%s "$commit")" >&2
-                    echo "pre-push: a lane's own reading does not stand for the merged tip. Run scripts/merge-batch.mjs, which runs the plans the batch touched on the built tip," >&2
-                    echo "pre-push: compares their reds with the newest promotion and records camel-read/<sha> when none is new; then push." >&2
-                fi
+                echo "pre-push: refusing to push $local_ref to $integration_ref: $commit changes $reads, which the build reads, and no commit from there to the tip was built." >&2
+                echo "pre-push:   $commit $(git log -n 1 --format=%s "$commit")" >&2
+                echo "pre-push: build the tip with internal/tools/camel-remote.ps1 on a clean tree (it records the build), then push." >&2
                 exit 1
             fi
         done

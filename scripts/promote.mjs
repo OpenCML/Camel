@@ -54,7 +54,9 @@
  *                           reading at all: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
- *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json
+ *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
+ *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
+ *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -151,7 +153,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
+        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by',
     ])
     const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -520,7 +522,45 @@ function toolsThatDiffer(orchestrator, repo, sha) {
     return differ
 }
 
+// The id an approval is named by, the same shape the runner takes: `D-`, the four-digit date, `-`, a
+// sequence number.
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+
+/**
+ * The layer a promotion reads is the whole fast layer, and that is not a default anybody may widen by
+ * accident: the slow and milestone cases are hours of a shared host, and a promotion that read them
+ * would take the host away from the lanes for work the owner did not ask for. `--layer` is a command
+ * line rather than a tier, so the tier is read out of the command it carries, and a command that names
+ * another tier -- `fast,slow`, `slow`, `all` -- is refused unless the owner's dispatch id comes with it.
+ * A command that names no tier at all is refused the same way: a plan run with no tier reads the plan
+ * file's own default, which is exactly the value nobody here can see.
+ */
+function tierNamedBy(command) {
+    const hit = /(?:^|\s)-{1,2}Tier\s+(\S+)/.exec(command)
+    return hit ? hit[1] : null
+}
+
+function refuseUnapprovedLayer(flags) {
+    const layer = flags.layer || DEFAULT_LAYER
+    const tier = tierNamedBy(layer)
+    const approved = flags['approved-by']
+    if (approved !== undefined && !APPROVED_BY_PATTERN.test(String(approved))) {
+        fail(2, `--approved-by needs a dispatch id such as D-1202-340, got '${approved}'`)
+    }
+    if (approved !== undefined && tier === 'fast') {
+        say(`promote: approval id ${approved} not used: the whole fast layer needs no approval`)
+        return
+    }
+    if (approved !== undefined) return
+    if (tier === 'fast') return
+    fail(
+        2,
+        `晋级只读整树快层：这一趟的 --layer 读的是 ${tier ?? '计划自己声明的层'}，需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`,
+    )
+}
+
 function doStart(flags) {
+    refuseUnapprovedLayer(flags)
     const repo = path.resolve(flags.repo || SCRIPT_REPO)
     const root = stateRootOf(flags, repo)
     const remote = flags.remote || 'origin'
