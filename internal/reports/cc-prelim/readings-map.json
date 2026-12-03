@@ -97,9 +97,12 @@
     "note": "facts per compiled version from the fact store dump: median 2, max 4 (strict 1.5 / 3); the runtime has no per-version count printed; no byte counter"
   },
   "RQ1-R4": {
-    "status": "pending",
-    "files": [],
-    "note": "first execution of a new version: exec:plan + fvm:bytecode per version"
+    "status": "prelim",
+    "files": [
+      "readings-rq1-r4.md"
+    ],
+    "meta": "readings-rq1-r4.md",
+    "note": "Release: first execution (build graph, compile, first run) 0.1039 ms, compile and first run 0.0212 ms, later calls 0.000641 ms (162x / 33x); a new process first round 0.186 ms (290x); a different definition from the first_execution span in R7"
   },
   "RQ1-R5": {
     "status": "pending",
@@ -205,7 +208,7 @@
     "files": [
       "readings-1204/rq3l4/n1-quant.csv"
     ],
-    "note": "three routes: --arg not_executable (a regression, being fixed; do not cite yet, last good output error 0.0238), f32 bound route rewrites=0 (under investigation), f64 runtime route measured (layer error 0.9981/0.9924 of s/2, output 2.09e-2 abs)",
+    "note": "the declared --arg route is not_measured: nn::save_params writes float32 and the int8 rule is declared on float (float64), so binding refuses at entry (EntryArgumentInvalid) and a float32 binding fires no rewrite; the float64 runtime route is measured: rewrites=2, layer error 0.9981/0.9924 of s/2, output 2.0916e-02 abs / 8.609e-03 rel",
     "meta": "readings-1204/rq3l4/n1-quant.meta.json"
   },
   "RQ3-L5": {

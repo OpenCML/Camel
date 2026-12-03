@@ -20,7 +20,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R1 | prelim | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
 | RQ1-R2 | pending | — | — | — | — | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
-| RQ1-R4 | pending | — | — | — | — | — | — |
+| RQ1-R4 | prelim | `readings-rq1-r4.md` | — | — | workstation | — | readings-rq1-r4.md: names no tree |
 | RQ1-R5 | pending | — | — | — | — | — | — |
 | RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
@@ -149,7 +149,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R4 First execution of a new version
 
-- **Status:** pending — first execution of a new version: exec:plan + fvm:bytecode per version
+- **Status:** prelim — Release: first execution (build graph, compile, first run) 0.1039 ms, compile and first run 0.0212 ms, later calls 0.000641 ms (162x / 33x); a new process first round 0.186 ms (290x); a different definition from the first_execution span in R7
 - **Claim:** "The first execution of a new version costs `\mock{?}`, most of it for compiling the version to bytecode."
 - **Reproduce:** profile build with `std::profile` phases; read `fvm:bytecode` and `exec:plan` spans (`first_ns`).
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "first execution".
@@ -268,7 +268,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L4 Quantization through `--arg` on the trained network
 
-- **Status:** prelim — three routes: --arg not_executable (a regression, being fixed; do not cite yet, last good output error 0.0238), f32 bound route rewrites=0 (under investigation), f64 runtime route measured (layer error 0.9981/0.9924 of s/2, output 2.09e-2 abs)
+- **Status:** prelim — the declared --arg route is not_measured: nn::save_params writes float32 and the int8 rule is declared on float (float64), so binding refuses at entry (EntryArgumentInvalid) and a float32 binding fires no rewrite; the float64 runtime route is measured: rewrites=2, layer error 0.9981/0.9924 of s/2, output 2.0916e-02 abs / 8.609e-03 rel
 - **Claim:** "In the second run, the quantized weights have largest absolute error `\mock{?}` within the declared `\mock{s/2}` bound, and the network's output error is `\mock{?}`." tab:library-implementation, Quantization: "error against the float result `\mock{?}`".
 - **Reproduce:** `camel --arg w1=... --arg w2=... <second-run>.cml std::opt std::fvm`.
 - **Output named by the spec:** `<batch>/n1-quant.csv`.
@@ -380,4 +380,5 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ## Problems
 
+- RQ1-R4: readings-rq1-r4.md: names no tree
 - RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
