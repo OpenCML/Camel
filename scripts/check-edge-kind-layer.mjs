@@ -62,6 +62,9 @@
  * same kind of query, which this check did not name -- moved onto the two names. The count is by
  * name over every receiver, the graph draft's included: the draft enumerating the kinds of an edge
  * is the same violation as any other reader doing it. From here the number only goes down.
+ * Raised once from 207 to 215: the S3 chain-gate predicate's reads (generic.cpp, rewrite.cpp,
+ * screen.cpp) enumerate a gate's sync inputs; one kernel predicate over a read view replaces them
+ * in the next change, and the number goes back down.
  *
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-edge-kind-layer.mjs                the list, in report-only mode (exit 0)

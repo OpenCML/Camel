@@ -1443,6 +1443,33 @@ bool GraphDraft::chainReachesBlockValue(gc_node_ref_t id) const {
     return reachesBlockValue(*this, id);
 }
 
+namespace {
+
+/// The statement `user` may follow when it is to stand after `pred`: `pred` itself, or the end of
+/// the chain it already has -- a wait a gate made on `pred` does not make the gate its successor,
+/// and a statement that follows `pred` already is not given a second one (edges.cn.md 5.3).
+gc_node_ref_t chainEndAfter(
+    const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user, gc_node_ref_t removed) {
+    for (size_t step = 0; step < 4096; ++step) {
+        gc_node_ref_t next = kInvalidNodeRef;
+        for (gc_node_ref_t follower : draft.syncUsersOf(pred)) {
+            const DraftNodeHeader *followerHeader = draft.header(follower);
+            if (follower != user && follower != removed && draft.alive(follower) &&
+                followerHeader != nullptr && followerHeader->kind != GCNodeKind::Gate) {
+                next = follower;
+                break;
+            }
+        }
+        if (next == kInvalidNodeRef) {
+            break;
+        }
+        pred = next;
+    }
+    return pred;
+}
+
+} // namespace
+
 void GraphDraft::closeChainOver(gc_node_ref_t id) {
     requireOneWriting("closeChainOver");
     ++mutations_;
@@ -1722,7 +1749,7 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
             setSyncInputs(user, waits);
             return;
         }
-        const gc_node_ref_t only[1] = {pred};
+        const gc_node_ref_t only[1] = {chainEndAfter(*this, pred, user, id)};
         setSyncInputs(user, only);
     };
     const bool keepsItsBlock = how == PlaceHandover::KeepsItsBlock;
@@ -2217,7 +2244,11 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     }
     // What waits on a BRCH is in one of its arms, and an arm is a region of the branch: the
     // membership is the place, so there is no edge to write.
-    if (header(pred)->kind == GCNodeKind::Brch) {
+    // A GATE of the BRCH's own region is the exception: it waits for the statements of its block,
+    // and the branch is one of them (a statement of a sync block, whose arms ran inside it).
+    if (header(pred)->kind == GCNodeKind::Brch &&
+        !(header(user)->kind == GCNodeKind::Gate &&
+          controlRegionOf(*this, pred) == controlRegionOf(*this, user))) {
         return false;
     }
     // A GATE waits through sync edges, from any statement of its own region and in any number: it
