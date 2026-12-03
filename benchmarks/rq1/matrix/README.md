@@ -204,6 +204,12 @@ C3 is the largest row by far: **`n=2000 epochs=100`, about 5.6 s per round on `s
 are about 56 s per cell** -- roughly a hundred times the older table's cell. A run that walks the whole
 matrix at the bench size needs that much time for C3 alone.
 
+That 5.6 s is the batch's figure, taken on a quieter machine. A single bench run of this row on the build
+host in the small hours of 4 December, with the host at about one and a half times that load, took
+**8.67 s on `std::nvm` plain** (and 4.0 s with `std::opt`, 1.3 s on `std::fvm`, 0.8 s on `std::jit`,
+0.5 s on `std::prl`); a reading that repeats the cell ten times therefore needs **about 87 s** for that
+one cell. A schedule should leave 90 s per cell rather than 56.
+
 No note goes inside `programs.tsv`: `matrix.sh` derives its default id list from every non-header line
 (`tail -n +2 | cut -f1`) and `run_cell.ps1` matches ids by the first field, so a comment line in the
 table would be executed as a program.
