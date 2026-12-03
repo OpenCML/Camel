@@ -184,12 +184,15 @@ h7=$(fresh_home)
 pool7="$h7/pool"
 mkdir -p "$pool7" "$h7/tree-a" "$h7/tree-b"
 lease_7() {
-    # `$1` is the tree to run in; the sequence asks for one token, grows to two, and leaves.
-    ( cd "$1" && printf 'hold\ngrow 2\nquit\n' |
+    # `$1` is the tree to run in, `$2` where its answers go. One `hold` then repeated `grow`s, because a
+    # grow never waits: while the other lease is queued for its first token this one is told "not now",
+    # and asking again is what a real lease does on its next tick.
+    ( cd "$1" && printf 'hold\ngrow 2\ngrow 2\ngrow 2\ngrow 2\nquit\n' |
         CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" CAMEL_TOKENS=4 \
             CAMEL_TOKENS_SERVE_SINGLE=0 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_FUNNEL_RESERVE=0 \
             CAMEL_LEASE_SILENCE_S=10 bash "$tool" serve >"$2" 2>&1 )
 }
+max_held() { sed -n 's/^held \([0-9]*\).*/\1/p' "$1" 2>/dev/null | sort -n | tail -1; }
 lease_7 "$h7/tree-a" "$h7/lease-a.log" &
 lease_a=$!
 lease_7 "$h7/tree-b" "$h7/lease-b.log" &
@@ -199,11 +202,13 @@ lane_a=$(cd "$h7/tree-a" && env CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" C
     sed -n 's/^pool: .* lane=\([^ ]*\).*/\1/p' | head -1)
 lane_b=$(cd "$h7/tree-b" && env CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" CAMEL_TOKENS=4 bash "$tool" show 2>/dev/null |
     sed -n 's/^pool: .* lane=\([^ ]*\).*/\1/p' | head -1)
-if grep -q '^held 2' "$h7/lease-a.log" && grep -q '^held 2' "$h7/lease-b.log" &&
+held_a=$(max_held "$h7/lease-a.log")
+held_b=$(max_held "$h7/lease-b.log")
+if [ "${held_a:-0}" -ge 2 ] && [ "${held_b:-0}" -ge 2 ] &&
     [ "$lane_a" = 'tree-a' ] && [ "$lane_b" = 'tree-b' ]; then
-    check ok 'two leases at once, in two differently named trees, both hold two tokens'
+    check ok "two leases at once, in two differently named trees, both hold two tokens ($held_a and $held_b)"
 else
-    check fail 'two leases at once, in two differently named trees, both hold two tokens' "a=$(tr '\n' ' ' <"$h7/lease-a.log") b=$(tr '\n' ' ' <"$h7/lease-b.log") lane_a=$lane_a lane_b=$lane_b"
+    check fail 'two leases at once, in two differently named trees, both hold two tokens' "held_a=${held_a:-none} held_b=${held_b:-none} lane_a=$lane_a lane_b=$lane_b a=$(tr '\n' ' ' <"$h7/lease-a.log") b=$(tr '\n' ' ' <"$h7/lease-b.log")"
 fi
 
 echo "host-tokens serve lock: $((checks - failed)) of $checks reading(s) hold"
