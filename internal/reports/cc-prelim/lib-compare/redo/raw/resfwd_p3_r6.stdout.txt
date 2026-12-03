@@ -1,0 +1,1 @@
+RES rounds=6 fval=1.446718750e+02
