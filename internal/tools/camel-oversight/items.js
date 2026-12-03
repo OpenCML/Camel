@@ -285,21 +285,6 @@ async function mergedByMessage(git, name, integration) {
     return null
 }
 
-// The commit that merged a branch this machine cannot see, from the message the merge seat writes:
-// `Merge <branch> into integration`, as the subject of a first-parent commit of the line. A decision
-// maker's `dm/` branches stay on its own machine, and a branch deleted after it landed leaves nothing
-// else behind. Null when no such commit is found.
-async function mergedByMessage(git, name, integration) {
-    if (!integration) return null
-    const subject = `Merge ${name} into integration`
-    const out = await git(['log', '--first-parent', '--fixed-strings', `--grep=${subject}`, '--format=%H%x09%s', integration.tip]).catch(() => '')
-    for (const line of out.split('\n')) {
-        const [sha, text] = line.split('\t')
-        if (sha && text === subject) return sha
-    }
-    return null
-}
-
 async function branchState(git, name, refs, targets, now) {
     const ref = refs.get(name)
     if (!ref) {
