@@ -55,7 +55,9 @@ name = "extent_of.open_rank_keeps_its_nodes"
 desc = "The other side of the same reading: with the extents open the three operators survive `std::opt` (`tensor:dim` twice, `tensor:shape` and `tensor:numel` once each) and answer when the graph runs. A fold that answered a default here would be a silently wrong shape, so the case pins the nodes rather than the numbers."
 kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_open_rank.cml"
-args = ["${case}", "std::opt", "std::gir", "std::nop"]
+# The stages without the inliner: `read` is called once with a value whose extents are known at the
+# call, and inlined into `main` it would be read at that type and fold; the point is the open type.
+args = ["${case}", "std::cxx::fold", "std::cxx::cse", "std::cxx::algebra", "std::cxx::dce", "std::gir", "std::nop"]
 expect_exit = 0
 expect_output_contains = ["tensor:dim", "tensor:shape", "tensor:numel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

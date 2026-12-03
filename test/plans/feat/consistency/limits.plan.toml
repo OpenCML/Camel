@@ -282,12 +282,12 @@ expect_stdout_starts_with = "start\n100\ndone\n"
 [[tests]]
 name = "limit.moved.value.after_std_opt.past_it.still_stops"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-desc = "Limit 100 after the whole std::opt, one level past the doubled boundary: step(101) stops."
+desc = "Limit 100 after the whole std::opt, one level past the boundary: step(102) stops. The boundary is 101 now, not 100: std::opt inlines `main` into the root, so the program has one frame less than before (the old table kept `main` as a graph the root called)."
 case = "../../../cases/consistency/limits/depth_value.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--max-recursion-depth", "100", "${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-envs = ["N=101"]
+envs = ["N=102"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_output_contains = ["Maximum recursion depth (100) exceeded"]
