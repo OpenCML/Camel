@@ -123,11 +123,11 @@ for (const name of ['lane/clean-a', 'lane/conflict', 'lane/breaks', 'lane/clean-
 }
 
 const lanes = [
-    { branch: 'lane/clean-a', reading: 'adds a.txt; plan x green' },
-    { branch: 'lane/conflict', reading: 'edits shared.txt' },
-    { branch: 'lane/breaks', reading: 'adds b.txt' },
-    { branch: 'lane/clean-b', reading: 'adds c.txt; plan y green' },
-    { branch: 'lane/ff', reading: 'adds d.txt' },
+    { branch: 'lane/clean-a', reading: 'camel-read/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+    { branch: 'lane/conflict', reading: 'camel-read/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+    { branch: 'lane/breaks', reading: 'camel-read/cccccccccccccccccccccccccccccccccccccccc' },
+    { branch: 'lane/clean-b', reading: 'camel-read/dddddddddddddddddddddddddddddddddddddddd' },
+    { branch: 'lane/ff', reading: 'camel-read/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' },
 ];
 const lanesFile = path.join(root, 'lanes.json');
 fs.writeFileSync(lanesFile, JSON.stringify(lanes));
@@ -190,7 +190,9 @@ if (first.result) {
     const readings = chain.map((sha) => git(seat, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', sha]).trim());
     check(
         'every merge carries the lane reading as a Lane-Reading trailer',
-        readings[0] === 'adds a.txt; plan x green' && readings[1] === 'adds c.txt; plan y green' && readings[2] === 'adds d.txt',
+        readings[0] === 'camel-read/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' &&
+            readings[1] === 'camel-read/dddddddddddddddddddddddddddddddddddddddd' &&
+            readings[2] === 'camel-read/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
         readings.join(' | '),
     );
     const body = git(seat, ['log', '-n', '1', '--format=%B', chain[0]]);
@@ -214,8 +216,8 @@ commit(seat, 'a commit nobody read');
 git(seat, ['checkout', '--quiet', '--detach', 'origin/integration']);
 const pinFile = path.join(root, 'pinned.lanes.json');
 fs.writeFileSync(pinFile, JSON.stringify([
-    { branch: 'lane/pinned', commit: pinRead, reading: 'adds p1.txt' },
-    { branch: 'lane/ff', commit: pinRead, reading: 'a pin that is not on this branch' },
+    { branch: 'lane/pinned', commit: pinRead, reading: 'camel-read/1111111111111111111111111111111111111111' },
+    { branch: 'lane/ff', commit: pinRead, reading: 'camel-read/2222222222222222222222222222222222222222' },
 ]));
 const pinned = spawnSync(process.execPath, [tool, '--seat', seat, '--lanes', pinFile, '--build', `node "${buildStub}"`, '--no-fetch'], { encoding: 'utf8' });
 const pinnedOut = `${pinned.stdout ?? ''}${pinned.stderr ?? ''}`;
@@ -253,7 +255,7 @@ check(
 );
 
 // --- a build that did not run is not a verdict on a lane ----------------------
-fs.writeFileSync(path.join(root, 'infra.lanes.json'), JSON.stringify([{ branch: 'lane/breaks', reading: 'adds b.txt' }]));
+fs.writeFileSync(path.join(root, 'infra.lanes.json'), JSON.stringify([{ branch: 'lane/breaks', reading: 'camel-read/cccccccccccccccccccccccccccccccccccccccc' }]));
 const infra = spawnSync(
     process.execPath,
     [tool, '--seat', seat, '--lanes', path.join(root, 'infra.lanes.json'), '--build', 'node -e "process.exit(5)"', '--base', 'origin/integration'],
@@ -352,7 +354,7 @@ function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
     fs.rmSync(buildLog, { force: true });
-    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=camel-read/ffffffffffffffffffffffffffffffffffffffff`]);
     const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], { encoding: 'utf8' });
     return {
         status: result.status ?? -1,
@@ -486,7 +488,8 @@ check(
     'the regeneration is one merge commit with a Lane-Reading trailer',
     git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
         git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files checked and regenerated on the merged tree' &&
-        git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() !== '',
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() ===
+            'camel-read/ffffffffffffffffffffffffffffffffffffffff',
     git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
 );
 
@@ -621,7 +624,7 @@ function guardScenario(tag, prepare) {
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
-    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=camel-read/ffffffffffffffffffffffffffffffffffffffff`]);
     return {
         seat: seatDir,
         run: () => {
