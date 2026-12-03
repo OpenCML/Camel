@@ -902,8 +902,13 @@ reap_gone() {
         echo "host-tokens: reaped $n ticket(s) whose holder is gone"
     fi
 }
+# The share is a ceiling, not a priority: below its share a funnel taker goes ahead of the queue,
+# and once it has had its share it queues like the rest -- the seat must never starve another class,
+# and a class that has had its share must never starve the seat. A free token is taken at once, so a
+# queue cannot hold a token nobody is using; the order still decides which waiter gets the next one
+# wherever the order is what keeps a class alive.
 acquire() {
-    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0
+    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0 order_first=0
     now_ms; t0=$NOW_MS
     HELD_SET=' '
     ACQ_N=0
@@ -1001,17 +1006,42 @@ acquire() {
         # the next token, it does not hold a token nobody is using. Read the other way round -- order
         # first -- a queued ticket parks every taker behind it while the pool shows open seats, which is
         # the shape a busy host shows when the queue is long and the seats are not.
-        grab "$want"
-        if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
-            break
+        # `share` is a ceiling, not a priority: a funnel taker below its share goes first and may take
+        # a free token ahead of the queue; one that has had its share queues like the rest, and a taker
+        # of another class leaves the free token alone while the seat is on the pool -- the seat is not
+        # starved by a queue, and nothing is starved by a token the seat has already had.
+        count_funnel_held
+        order_first=0
+        if [ "$CLASS_RANK" -ne 0 ]; then
+            if funnel_run_active || funnel_run_queued; then order_first=1; fi
+        elif [ "$FUNNEL_FULL" = 1 ]; then
+            order_first=1
         fi
-        if find_pred "$TK_KEY" "$MY_TICKET"; then
+        if [ "$parked" = 1 ]; then
             release_held
-            behind="$PRED"
-        elif yield_to_funnel; then
-            parked=1
-        else
             behind=''
+        elif [ "$order_first" = 1 ]; then
+            if find_pred "$TK_KEY" "$MY_TICKET"; then
+                release_held
+                behind="$PRED"
+            else
+                grab "$want"
+                if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
+                    break
+                fi
+                behind=''
+            fi
+        else
+            grab "$want"
+            if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
+                break
+            fi
+            if find_pred "$TK_KEY" "$MY_TICKET"; then
+                release_held
+                behind="$PRED"
+            else
+                behind=''
+            fi
         fi
         now_ms; tms=$((NOW_MS - t0))
         # Out of time is not out of tokens, and it is not a red reading either: the caller ran
