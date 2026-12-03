@@ -1,0 +1,43 @@
+{
+  "reading": "RQ1-M10 contrast: one variable at a time, per-graph node counts",
+  "why": "the M10 page compared std::macro std::opt std::run against std::run, which changes two things at once (D-1204-105). This reading changes one at a time and counts nodes per graph, not over the whole program.",
+  "pipelines": {
+    "A": "std::opt std::run  (no macro)",
+    "B": "std::macro std::opt std::run  (both)",
+    "C": "std::macro std::run  (macro only)",
+    "one_variable_pair": "B vs C differ only by std::opt; that is the pair that answers whether std::opt acts on the gradient graph"
+  },
+  "per_graph_method": {
+    "instrument": "std::stats prints the aggregate plus the graph_names list; std::jgir canonical=true prints every graph with its nodes. The two are paired by index, and the pairing is checked: the sum of the per-graph node counts equals the aggregate nodes of the same run.",
+    "why_not_the_others": "std::stats alone does not print nodes per graph (stats.cpp collects one aggregate over collectReachableGraphs); the --trace line \"graph=... nodes=...\" is emitted only while constructing runtime graphs, not for the pass output, so it cannot give the static per-graph counts",
+    "command": "camel <program> <passes> std::stats std::jgir canonical=true std::nop",
+    "identification": "the step graphs are identified by name: the forward graphs are the split_of_jvp_of_*_forward graphs and the backward graphs the split_of_jvp_of_*_backward ones; __root__ is reported separately and never used as a stand-in for either"
+  },
+  "program": "benchmarks/cc/paper-data/training-residual-chain.cml (counts); training-residual-chain-timed.cml (step time), the same programme as the M10 page",
+  "camel_version": "Camel v0.2.50 (Build 9900244a8caa_promotion/130_698_g550498a39c)",
+  "revision": "550498a39c9f8b0cbe583200fb0fc68bc1e92c05",
+  "config": "Release",
+  "dirty": false,
+  "build_note": "built on the workstation from 550498a39c with npm run build (Release), dirty=false; the build label on this machine reads _g550498a39c, not the _g4ee729ab82c6 quoted for the install on the build host, and that difference is stated rather than smoothed over",
+  "camel_sha256": "2179BED11500221AB9EA9DBF284FB6D12ED573545293C861073F15C2F3381E60",
+  "libcamel_sha256": "59C242E86A73B893AD5DA1ECAFA09212673BFAB282B98773E68C3BFCBB2F16EB",
+  "machine": "workstation: Intel Core i7-14700K, 20 physical cores / 28 logical; affinity mask 0x0FFF5555; High priority",
+  "window": "2026-12-04 06:39 .. 06:40 (workstation time), one window for both the counts and the step time",
+  "rounds": {
+    "counts": "1 run per pipeline (the counts are exact, not a statistic)",
+    "step_time": "5 runs per pipeline, median reported, every value kept in contrast-step-time.csv"
+  },
+  "load1": "recorded per step-time run: A 17 13 12 4 15 | B 14 21 28 16 9 | C 11 21 11 21 28",
+  "criterion_not": [
+    "a node count over the whole programme is not evidence about the gradient graph: A1-style totals (1278 -> 3208) are not used here, and __root__ is never reported as the forward or the backward graph",
+    "where a step graph does not exist before the run, the cell says 运行时才有 (only at run time) rather than borrowing another number or estimating",
+    "the step time is the programme own time::timed span, not the process wall clock; no phase decomposition of start-up is mixed into it",
+    "timings are not taken on the build host"
+  ],
+  "files": {
+    "graphs": "m10-contrast-graphs.csv (one row per graph per pipeline: pipeline,graph,kind,nodes)",
+    "summary": "m10-contrast-summary.csv (per pipeline: graphs, forward graphs/nodes, backward graphs/nodes, root nodes)",
+    "step_time": "contrast-step-time.csv (per run: pipeline, rep, load1, chain_ns, step_ns)"
+  },
+  "companion": "internal/reports/cc-prelim/readings-1204/m10/ (the earlier M10 page, commit c9bfaa6a5d): this reading is a separate page and does not change it"
+}

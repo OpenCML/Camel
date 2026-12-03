@@ -98,6 +98,9 @@ internal/tools/camel-remote.ps1 -Path <tree> -NoBuild -Build release \
 - run `20261204_045448_26600_4sal`, case `[PASS] all` 3.06 s, `[SUMMARY] total: 1, pass: 1, fail: 0`, `RUN_EXIT=0`
 - `[INFO] camel executable (release)`; `[provenance] tip 569e3f17ed78 | binary built 2026-12-04T04:11:36+08:00 | camel sha256 5346a7a5e7db`
 - `camel --version` as the driver read it: `Camel v0.2.50 (Build c67a9659d481_archive/bare_integration_20261128_7624_g438f5ab6a6)` — the `_g` suffix names the commit the binary was built from, `438f5ab6a6`
+- **install revision** `_g438f5ab6a6` (Release, build host, `[TREE] clean`); **tip at read time** `569e3f17ed78`
+  — the two are different on purpose: the binary was built from `438f5ab6a6`, the run read a tree whose tip was
+  `569e3f17ed78`. Quoting "built from" and "read on" as the same sha would be wrong.
 - host load 54.52 → 52.47 (1m), `[TREE] clean`; 12/12 processes exited 0
 - driver `benchmarks/cc/paper-data/rq1-r4-first-execution.py` + `.plan.toml`; programme
   `benchmarks/cc/paper-data/first-execution.cml`; raw output kept outside the tree at
