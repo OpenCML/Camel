@@ -1,38 +1,51 @@
 /**
- * The process has no more threads than the run asked for: one kernel pool, not two.
+ * Which pool spends the run's budget, and how many threads the process ends up with.
  *
- * A run names its budget with `-t`. Every kernel thread in the process belongs to the tensor
- * pool, so the process's thread count (the caller included) is at most the budget. A second pool
- * — the library GEMM's own, or a second worker set — puts the count above the budget, because a
- * pool that nothing sizes is as wide as the machine. The count is read from the operating system
- * (`thread_count`), not timed, so the case cannot pass by being slow or fail by being fast.
+ * A run names one budget with `-t`. The pool that does the multiplying takes it, and only one pool
+ * does that at a time: a product that is the whole work is one library call, so the library's own
+ * pool takes the budget (`plain_lib` is the run's number, `openblas_get_num_threads`); a batched
+ * product is split over the tensor pool, so each of its calls keeps one library thread
+ * (`batched_lib` is 1 while the batch runs) and that is what keeps `batches x budget` threads off
+ * `budget` cores. A canonical product splits over the tensor pool and reports 0 library threads.
  *
- * The count is of the threads the run owns. The operating system's own thread pool is not part of
- * it: those workers run work the system queues, and no setting of the run says how many of them
- * there are.
+ * Both pools exist, so the process's own thread count -- read from the operating system
+ * (`thread_count`), not timed -- is at most `2 x budget - 1`: the caller, the tensor pool's
+ * `budget - 1` workers, and the library's `budget - 1`. A pool that nothing sizes would be as wide as
+ * the machine and would show up here above that line. The count is of the threads the run owns; the
+ * operating system's own thread pool is not part of it, since no setting of the run says how many of
+ * those there are.
  *
- * The whole-work product is the library path (one call, `tensor::fuse`), and the batched product
- * makes the tensor pool create its workers, so both pools are live when the count is taken: if
- * the library had a pool too, this is the moment it shows.
+ * The whole-work product and the batched product both run before the count is taken, so a library
+ * pool that existed would be live at that moment.
  *
- * Exit 1 is more threads than the budget, 2 a `-t 1` run with more than the caller.
+ * Exit 1 is a process wider than the two pools' budgets allow, 2 a `-t 1` run with more than the
+ * caller, 3 a whole-work product whose library call did not take the budget, 4 a batched product
+ * whose calls took more than one library thread.
  */
 
-import { num_threads, sum, zeros } from tensor
+import { gemm_library, gemm_library_threads, num_threads, sum, zeros } from tensor
+import { starts_with } from str
 import { thread_count } from test_support
 
 func main() sync {
+    let library = gemm_library()->starts_with<'openblas@'>
     let a = zeros::<f32>([1024, 1024]) + 0.001
     let b = zeros::<f32>([1024, 1024]) + 0.001
     let plain = sum(a @ b)
-    
+    let plain_lib = gemm_library_threads()
+
     let batch_a = zeros::<f32>([4, 1024, 1024]) + 0.001
     let batch_b = zeros::<f32>([4, 1024, 1024]) + 0.001
     let batched = sum(batch_a @ batch_b)
-    
+    let batched_lib = gemm_library_threads()
+
     let threads = thread_count()
     let budget = num_threads()
-    'thread_pools threads={} budget={}'->format<threads, budget>->println
-    if threads > budget then 1
-    else if budget == 1 && threads != 1 then 2 else 0
+    'thread_pools threads={} budget={} plain_lib={} batched_lib={} library={}'->format<
+        threads, budget, plain_lib, batched_lib, gemm_library()
+    >->println
+    if threads > 2 * budget - 1 then 1
+    else if budget == 1 && threads != 1 then 2
+    else if plain_lib != (if library then budget else 0) then 3
+    else if batched_lib != (if library then 1 else 0) then 4 else 0
 }

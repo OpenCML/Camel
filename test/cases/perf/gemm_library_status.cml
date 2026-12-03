@@ -1,0 +1,26 @@
+/**
+ * What the run's matrix-multiplication path says about itself, printed once.
+ *
+ * The reading this case exists for is the line a meta carries: which implementation the GEMM path
+ * dispatches to, the version string that library reports, the digest of the file it was opened
+ * from, and the thread counts. It is one product of `n x n x n` with `tensor::fuse` in the pass
+ * list, so the product is the one the library takes; a build that opened no library prints the
+ * list of paths it looked for instead.
+ *
+ * Nothing here is timed and nothing here asserts a duration: the numbers are what the library
+ * says about itself, and the plan beside this file checks that the line parses.
+ *
+ *   camel --arg n=1024 test/cases/perf/gemm_library_status.cml tensor::fuse std::fvm
+ */
+
+import { gemm_library_status, gemm_library_threads, num_threads, sum, zeros } from tensor
+
+func main(n: int) sync {
+    let a = zeros::<f32>([n, n]) + 0.001
+    let b = zeros::<f32>([n, n]) + 0.001
+    let product = a @ b
+    'GEMM_STATUS n={} sum={}'->format<n, sum(product)>->println
+    'GEMM gemm={} budget_threads={} lib_threads={}'->format<
+        gemm_library_status(), num_threads(), gemm_library_threads()
+    >->println
+}

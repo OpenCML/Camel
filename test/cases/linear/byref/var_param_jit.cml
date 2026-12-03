@@ -1,12 +1,21 @@
 /**
  * What std::jit compiles when a function has a `var` parameter (after std::cxx::inline, which the JIT
  * needs for any function with a branch: it compiles self-recursive graphs only).
- *   down   passes its `var` parameter on: compiled. (With write-back at return it was excluded
- *          and overflowed the recursion limit.)
- *   read   reads the variable: not compiled. The JIT leaves every graph that contains a
- *          generic operator to the interpreter, and the write-back of the `var` parameter is
- *          one. Lowering those operators to JIT primitives is not implemented.
- *   plain  no variable: compiled.
+ *
+ * A function with `var` parameters returns a pack: its declared result (when it has one) and the
+ * final value of each `var` parameter, in the order they are written
+ * (FunctionType::loweredExitType, built by Builder::packVarResults in
+ * src/compile/src/gir/builder_ssa.cpp). Building that pack is an object, and frameless code cannot
+ * make one: it calls no C++ and its return value is a single slot_t (mir.h, the JitExitKind note),
+ * while the pack's bytecode is OpCode::CONSTRUCT -- a runtime construct the back end builds through
+ * a helper in framed code and refuses in frameless code (x64/x64_backend.cpp, the blocker scan and
+ * the framed switch), and the helper clones the object (jit/runtime/trampoline.cpp). So a graph of a
+ * function with `var` parameters, or one that calls such a function and keeps its pack, is framed
+ * code; the pack is not a defect to be optimised away here but the shape of the return.
+ *   down   passes its `var` parameter on: framed -- its base arm builds the pack `(0, acc)`.
+ *   read   reads the variable: framed -- for the same pack (the value read is the pack's member).
+ *   plain  no variable, so no pack and nothing else of the runtime: frameless, and it is the
+ *          graph this entry exists to keep frameless.
  * Output: 0, 7, 7.
  */
 

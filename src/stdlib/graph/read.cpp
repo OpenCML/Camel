@@ -183,21 +183,30 @@ class CanonicalSolve {
     std::unordered_map<const GCGraph *, Entry> byRoot_;
 };
 
-/// The numbering of the graph a handle names: the Program's own solve when the Program still has
-/// that graph as its root, and a solve rooted at the graph itself when it does not (a program a
-/// rewrite published is rooted at the function it rewrote, so this is the ordinary case only for a
-/// graph the solve did not reach).
-std::vector<uint32_t> canonicalNumbersOf(const Handle *handle) {
+/// The canonical number one node of the graph a handle names carries: the Program's own solve when
+/// the Program still has that graph as its root, and a solve rooted at the graph itself when it
+/// does not (a program a rewrite published is rooted at the function it rewrote, so this is the
+/// ordinary case only for a graph the solve did not reach).
+///
+/// The number is picked out of the solve the table already holds, not copied out of it: a pass asks
+/// for a number once per node per neighbour (`cse` compares every node's every input), so a reading
+/// that returned the whole graph's table would copy it n^2 times and turn the pass quadratic on a
+/// cost the answer never needed.
+uint32_t canonicalNumberOf(const Handle *handle) {
     const Program *program = handle->program();
     const GCGraph &graph   = graphOf(handle, "graph.id");
+    const uint32_t ref     = handle->index();
+    const auto pick        = [ref](const std::vector<uint32_t> &numbers) {
+        return ref < numbers.size() ? numbers[ref] : camel::runtime::kNoCanonicalNumber;
+    };
     if (const auto solve = CanonicalSolve::instance().of(program, program->root());
         solve != nullptr) {
         const std::vector<uint32_t> &numbers = solve->numbers(graph);
         if (!numbers.empty() || graph.nodeCount() == 0) {
-            return numbers;
+            return pick(numbers);
         }
     }
-    return camel::runtime::canonicalNodeNumbers(*program, graph);
+    return pick(camel::runtime::canonicalNodeNumbers(*program, graph));
 }
 
 slot_t nameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1502,9 +1511,7 @@ uint32_t nodeCanonicalNumber(const Handle *handle) {
             "are the order they were made in, which the commit replaces. Read `id` after the "
             "commit publishes the program, or read `creation_id` for the draft's own order");
     }
-    const std::vector<uint32_t> numbers = canonicalNumbersOf(handle);
-    const uint32_t ref                  = handle->index();
-    return ref < numbers.size() ? numbers[ref] : camel::runtime::kNoCanonicalNumber;
+    return canonicalNumberOf(handle);
 }
 
 std::vector<uint32_t> canonicalNodeRefs(const Handle *handle) {

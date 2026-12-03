@@ -1,0 +1,18 @@
+/**
+ * A function with a `var` parameter answers its result and then the final value of the parameter,
+ * which the caller rebinds. A gradient function would have to carry that variable for the caller to
+ * rebind, and the type that carries it is not written yet, so the lift refuses by name: the
+ * construct is "a `var` parameter" and the sentence names the function and the parameter.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func counted(x: float, var n: int) => float {
+    n += 1
+    return w * x * float(n)
+}
+
+func main() sync {
+    var n = 0
+    println(with_grad(counted)<2.0>(3.0, n))
+}

@@ -1,0 +1,56 @@
+id = "perf.gemm_library_status"
+order = 422
+tier = "milestone"
+tags = ["perf", "tensor", "gemm", "reading"]
+
+# The line a reading's meta carries for the matrix-multiplication path.
+#
+# The case prints one `GEMM` line with the implementation, the version string, the digest of the
+# file the loader opened and the thread counts (`test/cases/perf/gemm_library_status.cml`). This
+# plan checks that the line is there and that it parses: a `GEMM gemm=` line with `budget_threads=`
+# and `lib_threads=` beside it, and -- when a library was opened -- a `version=` and a `sha256=`
+# in the same word. A build that opened no library prints `gemm=builtin (openblas not opened:
+# tried ...)` instead, and that is a reading too: this plan asserts which of the two shapes the
+# line has, never that a library is installed, because whether one is installed is the machine's
+# property and not the tree's.
+#
+# There is no timing assertion: no part of this case's output is a duration.
+
+[[tests]]
+name = "line"
+desc = "One GEMM line: the implementation, and for an opened library its version, digest and thread counts; the paths it looked for when none was opened."
+kind = "behavior"
+case = "../../cases/perf/gemm_library_status.cml"
+args = ["${case}", "--arg", "n=1024", "tensor::fuse", "std::fvm"]
+expect_exit = 0
+timeout_ms = 120000
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split('\n')
+  const gemm = lines.filter((l) => l.startsWith('GEMM '))
+  assert(gemm.length === 1, `expected one GEMM line, got ${gemm.length}`)
+  const line = gemm[0]
+  const field = (key) => {
+    const at = line.indexOf(' ' + key + '=')
+    if (at < 0) return null
+    const rest = line.slice(at + key.length + 2)
+    const end = rest.indexOf(' ')
+    return end < 0 ? rest : rest.slice(0, end)
+  }
+  assert(line.includes(' gemm='), `no gemm field: ${line}`)
+  const budget = field('budget_threads')
+  assert(budget !== null && Number(budget) >= 1, `no budget_threads: ${line}`)
+  const libThreads = field('lib_threads')
+  assert(libThreads !== null && Number(libThreads) >= 0, `no lib_threads: ${line}`)
+  const gemmWord = line.split(' gemm=')[1].split(' ')[0]
+  if (gemmWord.startsWith('openblas@')) {
+    const threads = field('threads')
+    assert(threads !== null && Number(threads) >= 1, `an opened library without its thread count: ${line}`)
+    assert(/version=/.test(line), `an opened library without a version: ${line}`)
+    assert(/sha256=[0-9a-f]{64}/.test(line), `an opened library without a digest: ${line}`)
+  } else {
+    assert(gemmWord === 'builtin', `neither a library nor builtin: ${line}`)
+    assert(/tried \S/.test(line), `builtin without the paths it looked for: ${line}`)
+  }
+}
+"""

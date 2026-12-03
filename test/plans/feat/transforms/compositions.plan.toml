@@ -209,3 +209,20 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["hessian h_aa=2.0", "hessian h_bb=4.0", "hessian h_ab=3.0", "hessian h_ba=3.0", "hessian h_ab_minus_h_ba=0.0"]
 timeout_ms = 30000
+
+[[tests]]
+name = "compositions.grad_of_grad_quartic"
+desc = "grad(grad(f)) with f(x) = x^4 at x = 2: the first derivative 4x^3 = 32 and the second 12x^2 = 48, the number a central difference of the analytic first derivative gives (48.00000004 at h = 1e-4)."
+kind = "behavior"
+case = "../../../cases/transforms/compositions/grad_of_grad_quartic.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["32.0", "48.0"]
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "dev-editblocks (the inner `grad` expanded at macro time)"
+known_fail_reason = "The inner `grad(f)<x>()` is called inside the differentiated `df`, and `grad`'s weight is a `with` parameter of a function value, so the lift refuses: `jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter`. The closure rule in the cut is in place (a call through a closure the lift made is cut as a call of its code with the captures as parameters); this entry goes green when the macro expansion makes the inner `grad` a static graph of `df` instead of a call of a function value."
+known_fail_msg = "cannot differentiate through a call that hands a value with a tangent to a `with` parameter"
+known_fail_ends_when = { prints = "48.0" }
+timeout_ms = 30000

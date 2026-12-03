@@ -241,7 +241,7 @@ has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 ```
 
-**`tensor`** — import { ... } from tensor — 85 name(s)
+**`tensor`** — import { ... } from tensor — 86 name(s)
 
 ```text
 zeros: (shape: int[]) => T[...] when is_numeric::<T>()
@@ -327,6 +327,7 @@ gemm_backend: () => string
 gemm_threads: () => int
 gemm_library_threads: () => int
 gemm_library: () => string
+gemm_library_status: () => string
 fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
 sum_to: (t: T[...], at: int[]) => T[...] when is_float::<T>()
 sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()

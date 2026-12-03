@@ -278,10 +278,10 @@ bool buildTransposeMember(
     const std::vector<size_t> &capturesOf = state.calleeNeeds[{function, participates}];
     // Which of the law's two readings this signature takes: a fact about the graph, not about the
     // type (`lift.h#liftedParametersOf` says why the two shapes cannot be told apart from a type).
-    // `liftedFrom` is the record a forward transform writes on every graph it lifts, so it is the
+    // `lineage` is the record a forward transform writes on every graph it lifts, so it is the
     // one place this file asks that question; the ports, the participating places and the answer
     // all come from the single reading below.
-    const bool liftedSignature = function->liftedFrom() != rt::kInvalidGraphId;
+    const bool liftedSignature = function->lineage() != rt::kInvalidGraphId;
     FunctionType *signature    = transposeSignature(
         function->funcType(),
         participates,
@@ -1792,7 +1792,7 @@ bool buildTransposeMember(
                         answerCount                         = 0;
                         const LiftedParameters calleePlaces = transposedPlacesOf(
                             callee->funcType(),
-                            callee->liftedFrom() != rt::kInvalidGraphId);
+                            callee->lineage() != rt::kInvalidGraphId);
                         for (size_t i = 0; i < calleeParams; ++i) {
                             if (calleePlaces.answers(i)) {
                                 answerAt.push_back(i);
@@ -1903,7 +1903,7 @@ bool buildTransposeMember(
                         participates,
                         nullptr,
                         &state.calleeNeeds[{calleeToTranspose, participates}],
-                        calleeToTranspose->liftedFrom() != rt::kInvalidGraphId);
+                        calleeToTranspose->lineage() != rt::kInvalidGraphId);
                     Type *const calleeExit =
                         calleeSignature != nullptr ? calleeSignature->exitType() : nullptr;
                     if (calleeExit == nullptr) {
@@ -2879,7 +2879,15 @@ bool buildTransposeMember(
                     }
                     const std::vector<gc_node_ref_t> &parts = fillPayload->values;
                     const gc_node_ref_t whole               = cotangent[ref];
-                    Type *const wholeType                   = cotangentTypeOf(ref);
+                    // A tuple that holds a number beside a differentiable value has no cotangent
+                    // space as a whole and a gradient type of its own all the same: its members are
+                    // read back at that type's places.
+                    Type *wholeType = cotangentTypeOf(ref);
+                    if (wholeType == nullptr && function->node(ref) != nullptr &&
+                        function->node(ref)->dataType() != nullptr &&
+                        camel::core::hasPartialTangent(function->node(ref)->dataType())) {
+                        wholeType = camel::core::gradientTypeOf(function->node(ref)->dataType());
+                    }
                     // **The arity rule lands here**: one name answers the count,
                     // and a type the question does not apply to gets no answer rather than a number
                     // read out of its bytes. "No member count" is not "zero members" -- the branch
@@ -5256,6 +5264,16 @@ bool buildTransposeMember(
                         linearType != nullptr
                             ? transposeOperatorType(const_cast<FunctionType *>(linearType))
                             : nullptr;
+                    // The answer of a call through a value read a member at a time has its
+                    // cotangent in the members' slots: the join writes it as one value, the shape
+                    // the transposed function takes.
+                    if (cotangent[ref] == rt::kInvalidNodeRef) {
+                        if (const auto slots = memberCotangents.find(ref);
+                            slots != memberCotangents.end() &&
+                            !joinMemberRead(ref, slots->second)) {
+                            return false;
+                        }
+                    }
                     const gc_node_ref_t cotangentOfCall = cotangent[ref];
                     if (transposedType != nullptr && transposedType->exitType() != nullptr &&
                         cotangentOfCall != rt::kInvalidNodeRef) {
@@ -5573,7 +5591,7 @@ bool buildTransposeMember(
                     participates,
                     &answersOf,
                     &state.calleeNeeds[{callee, participates}],
-                    callee->liftedFrom() != rt::kInvalidGraphId);
+                    callee->lineage() != rt::kInvalidGraphId);
                 if (calleeType == nullptr || calleeType->normTypesCount() == 0) {
                     refuse(TransposeRefusalCause::CallNoTranspose);
                     os << " node=" << ref << " callee=" << callee->name() << " signature\n";
@@ -5619,7 +5637,7 @@ bool buildTransposeMember(
                 // argument list and the ports cannot be decided differently.
                 const LiftedParameters calleePlaces = transposedPlacesOf(
                     callee->funcType(),
-                    callee->liftedFrom() != rt::kInvalidGraphId);
+                    callee->lineage() != rt::kInvalidGraphId);
                 for (size_t i = 0; i < calleeParams; ++i) {
                     const bool answered =
                         participates.empty() ? calleePlaces.answers(i) : participates[i];
@@ -6150,7 +6168,7 @@ bool transposePairCall(
     std::vector<size_t> answersOf;
     // Which of the law's two readings the second half's signature takes: the graph's own fact,
     // asked once and read by both the signature above and the argument list below.
-    const bool memberLifted        = cut.backward->liftedFrom() != rt::kInvalidGraphId;
+    const bool memberLifted        = cut.backward->lineage() != rt::kInvalidGraphId;
     FunctionType *const memberType = transposeSignature(
         cut.backward->funcType(),
         {},

@@ -1,0 +1,14 @@
+// May a float32 weight file be bound to a `float` (float64) parameter by argument binding?
+//
+// `nn::save_params` writes float32, and the `int8` ruleset's rule is declared on `float` operands.
+// So the question this probe asks is the first one the route has to pass: bind `params/w1.npy` and
+// `params/w2.npy` to `float` parameters and see what the binder says. A refusal here is the answer
+// "the saved weights cannot reach the rule through argument binding at all".
+//
+//     camel probe_arg_binding_f32_to_float.cml --arg w1=<out>/params/w1.npy --arg w2=<out>/params/w2.npy std::fvm
+
+import { numel } from tensor
+
+func main(w1: float[16, 32], w2: float[32, 4]) sync {
+    println(`bound w1 elements=${numel(w1)} w2 elements=${numel(w2)}`)
+}

@@ -147,7 +147,7 @@ struct GCGraphBuildAccess {
     static size_t requiredBytes(
         std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
         std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-        std::span<const GraphId> liftedFromRefs, const GCGraphPayloadShape &payload,
+        std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payload,
         std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots);
 
     static GCGraph *constructInPlace(
@@ -157,7 +157,7 @@ struct GCGraphBuildAccess {
         camel::core::type::TupleType *closureType, GraphId outerGraph,
         std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
         std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-        std::span<const GraphId> liftedFromRefs, const GCGraphPayloadShape &payloadShape,
+        std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
         std::span<const slot_t> staticSlots);
 
@@ -167,7 +167,7 @@ struct GCGraphBuildAccess {
         camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
         GraphId outerGraph, std::span<const GraphId> dependencies,
         std::span<const GraphId> subGraphs, std::span<const GraphId> staticGraphRefs,
-        std::span<const GraphId> ruleGraphs, std::span<const GraphId> liftedFromRefs,
+        std::span<const GraphId> ruleGraphs, std::span<const GraphId> lineageRefs,
         const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
         std::span<const slot_t> staticSlots);

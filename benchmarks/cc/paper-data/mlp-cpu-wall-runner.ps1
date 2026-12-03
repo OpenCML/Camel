@@ -88,7 +88,7 @@ $ErrorActionPreference = 'Stop'
 if ($Program -eq '') { $Program = Join-Path $Tree 'benchmarks/cc/paper-data/mlp-e-size.cml' }
 if ($PytorchScript -eq '') { $PytorchScript = Join-Path $Tree 'benchmarks/cc/paper-data/mlp-e-size.pytorch.py' }
 $CsvColumns = @('side', 'config', 'n', 'backend', 'rep', 'wall_ns', 'cpu_ns', 'seg_ns', 'loss_last',
-    'checksum', 'load_before_pct', 'load_after_pct', 'at', 'rc', 'pinned', 'status')
+    'checksum', 'gemm', 'load_before_pct', 'load_after_pct', 'at', 'rc', 'pinned', 'status')
 
 function Get-CoreMask {
     param([string] $CoreList)
@@ -148,6 +148,12 @@ function Read-Bench {
     $sum = ''
     $checksum = [regex]::Match($Text, $Checksum)
     if ($checksum.Success) { $sum = $checksum.Groups['sum'].Value }
+    # The GEMM source the row's program printed: which library the run opened, its version and
+    # digest, and the thread counts (`GEMM gemm=... threads=... lib_threads=...`). Empty on a
+    # program that prints no such line, and on a run that opened no library it says so itself.
+    $gemm = ''
+    $gemmMatch = [regex]::Match($Text, 'GEMM gemm=(?<gemm>.*?) threads=\d+')
+    if ($gemmMatch.Success) { $gemm = $gemmMatch.Groups['gemm'].Value }
     foreach ($line in ($Text -split "`r?`n")) {
         if ($line -match $Pattern) {
             $found = $matches
@@ -156,6 +162,7 @@ function Read-Bench {
                 seg_ns = [long]$found['ns']
                 last = $(if ($found.ContainsKey('last')) { $found['last'] } else { '' })
                 sum = $sum
+                gemm = $gemm
             }
         }
     }
@@ -263,6 +270,7 @@ if ($Run) {
                     seg_ns = $(if ($b) { $b.seg_ns } else { '' })
                     loss_last = $(if ($b) { $b.last } else { '' })
                     checksum = $(if ($b) { $b.sum } else { '' })
+                    gemm = $(if ($b) { $b.gemm } else { '' })
                     load_before_pct = $before; load_after_pct = $after
                     at = (Get-Date).ToString('HH:mm:ss'); rc = $r.rc; pinned = $r.pinned
                     status = 'ok'

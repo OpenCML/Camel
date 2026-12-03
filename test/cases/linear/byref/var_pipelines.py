@@ -72,10 +72,17 @@ PIPELINES = [
 ENV_NAME, ENV_VALUE = "VAR_PIPELINES_K", 3
 ARMS_FUNCTIONS = 2   # per program of the third shape
 
-# `main` declares `int`, and a declared value is written once, after everything the program printed
-# (design principles 9.8: the driver's output effect follows `main`). The value is taken from
-# MAIN_RETURN, so the expected list says what `main` returns instead of repeating it.
+# `main` declares `int` (`func main() => int sync`), and a declared value is written once, after
+# everything the program printed (design principles 9.8: `main` is an ordinary function, and a
+# declared return type is the declaration asking for the value it returns to be written out by the
+# driver, as an output effect after the graph). A `main` that declares no return type writes
+# nothing (`parse::entryDeclaresReturnType`), so the type is written in the header below: the
+# generated source and the expected list are built from the same constants and cannot drift. The
+# value is taken from MAIN_RETURN, so the expected list says what `main` returns instead of
+# repeating it.
+MAIN_RETURN_TYPE = "int"
 MAIN_RETURN = 0
+MAIN_SOURCE_HEAD = "func main() => " + MAIN_RETURN_TYPE + " sync {\n"
 MAIN_SOURCE_TAIL = f"\n    return {MAIN_RETURN}\n}}\n"
 MAIN_WRITTEN = str(MAIN_RETURN)
 
@@ -243,7 +250,7 @@ def make_arms_program(rng: random.Random, k: int):
             body.append(f"    println('arms{j} +{dk}: {{}} {{}}'->format<x{v}, v{v}>)")
             r, c, printed = sim(ENV_VALUE + dk, x, start)
             expected += printed + [f"arms{j} +{dk}: {r} {c}"]
-    source = f"import {{ get_env }} from env\n\n" + "\n".join(functions) + "func main() sync {\n" + "\n".join(body) + MAIN_SOURCE_TAIL
+    source = f"import {{ get_env }} from env\n\n" + "\n".join(functions) + MAIN_SOURCE_HEAD + "\n".join(body) + MAIN_SOURCE_TAIL
     return source, expected + [MAIN_WRITTEN]
 
 
@@ -274,7 +281,7 @@ def make_program(rng: random.Random, k: int):
             body.append(f"    println('line{j} from {start}: {{}} {{}}'->format<x{v}, v{v}>)")
             r, c = sim(start)
             expected.append(f"line{j} from {start}: {r} {c}")
-    source = "\n".join(functions) + "func main() sync {\n" + "\n".join(body) + MAIN_SOURCE_TAIL
+    source = "\n".join(functions) + MAIN_SOURCE_HEAD + "\n".join(body) + MAIN_SOURCE_TAIL
     return source, expected + [MAIN_WRITTEN]
 
 

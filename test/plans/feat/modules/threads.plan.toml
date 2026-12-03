@@ -2,7 +2,7 @@ id = "modules.threads"
 order = 363
 tier = "fast"
 tags = ["feat", "modules", "tensor", "threads"]
-desc = "`-t` sets the tensor pool as it sets the scheduler -- under `--timeit` as in an ordinary run -- `CAMEL_NUM_THREADS` is gone, and the thread count changes no value: the pool reports the number the run was given, the default is the hardware concurrency, the GEMM spends the run's number on the tensor pool and splits a whole-work product's rows over it (each library call one thread, reported separately, so the process has no second pool and its threads stay within `-t`), and a reduction and a GEMM produce the same bits at one thread, at four and at eight"
+desc = "`-t` sets the tensor pool as it sets the scheduler -- under `--timeit` as in an ordinary run -- `CAMEL_NUM_THREADS` is gone, and the thread count changes no value: the pool reports the number the run was given, the default is the hardware concurrency, the GEMM spends the run's number on the pool that runs a product (a whole-work product is one library call whose own pool takes it, a batched product's calls keep one library thread each while the tensor pool splits the batch, and a canonical product splits its rows over the tensor pool), and a reduction and a GEMM produce the same bits at one thread, at four and at eight"
 
 # The value of record is the run's `-t` (EntryConfig::maxThreads); the tensor module installs it
 # into its kernel pool when it loads, and without `-t` every pool uses the machine's core count.
@@ -120,7 +120,7 @@ args = ["-t", "1", "--timeit", "std::fvm/1", "${case}", "std::fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const m = /^thread_pools threads=([0-9]+) budget=([0-9]+)$/m.exec(input.normalized.stdout)
+const m = /^thread_pools threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
 assert(m !== null, 'no thread-pool line: ' + input.normalized.stdout)
 assert(Number(m[2]) === 1, 'the pool of the timed run reports ' + m[2] + ', the run gave 1')
 assert(Number(m[1]) === 1, 'the timed run is serial with ' + m[1] + ' thread(s)')
@@ -168,153 +168,196 @@ expect_exit = 0
 compare_to = "values.cli_one"
 compare_fields = ["exit_code", "stdout_normalized"]
 
-# The library GEMM's own pool is one thread (gemm.cpp): the tensor pool spends the run's
-# budget, and a second pool beside it competed for the same cores on a loaded host (measured
-# the uncapped library losing to the canonical kernel from four threads up). So a whole-work
-# product splits its output rows over the tensor pool, one library thread per chunk: `plain` is
-# the run's number again (rows only, every output element's sum stays inside one call), while
-# `plain_lib` is the one thread each library call got. A batched product's calls take one thread
-# each while the pool spreads the batch. The program prints the counts each product actually had
-# (`gemm_threads`, `gemm_library_threads`) and exits non-zero when they are not those; a wall
-# clock takes no part in it.
+# The library's own pool and the tensor pool are alternatives, and `-t` is the count for whichever
+# spends it (gemm.cpp). A product that is the whole work is one library call: `plain` (the pool's
+# chunks) is 1 and `plain_lib` (the library's own count, `openblas_get_num_threads`) is the run's
+# number. A batched product is not one call: the tensor pool splits the batch, the calls run beside
+# each other, and each call keeps one library thread -- `batched` 1, `batched_lib` 1 -- because
+# `batches x budget` threads on `budget` cores is the second pool the budget cannot afford. The
+# canonical kernel splits its output tiles over the tensor pool and reports 0 library threads.
 #
-# The contract that came back: before `plain` had to equal `-t`, because the library took the
-# whole budget for a whole-work product; with the library capped to one thread `plain` was 1 at
-# every `-t` (that was the price of one pool); with the rows split over the pool `plain` is the
-# run's number again, and the library's one thread is reported separately (`plain_lib`), not folded
-# into it. A build without a CBLAS forwards the library path to the canonical kernel, which splits
-# over the pool and reports 0 library threads; the script holds each number to what that build can
-# honestly report, decided by `gemm_library()`.
+# The program prints the counts each product actually had and exits non-zero when they are not
+# those; a wall clock takes no part in it. A run that opened no library forwards the library path to
+# the canonical kernel, and the script holds each number to what that run can honestly report,
+# decided by `gemm_library()` (an `openblas@` prefix means the run opened one).
 #
-# What makes these cases red: a pool that reports a number other than `-t`, a whole-work product
-# that reports fewer chunks than the run gave it, a library call wider than one, a batch region
-# that leaves the library more than one thread, and a process with more threads than `-t`
-# (`pools.*`, which counts them at the operating system).
+# What makes these cases red: a pool that does not report `-t`; a whole-work product that reports
+# more than one chunk, or whose library call did not get the run's number; a batched product whose
+# call took more than one library thread or that reported more than one chunk; and a canonical
+# fallback that claims a library count.
 
 [[tests]]
 name = "gemm_budget.cli_one"
 tier = "slow"
-desc = "At `-t 1` the whole-work product runs one library call on one thread and the batch of four takes one thread per call: `gemm_threads` reports 1, `gemm_library_threads` 1, for both."
+desc = "At `-t 1` the whole-work product is one library call on one thread and each call of the batch of four takes one thread: `gemm_threads` reports one chunk and `gemm_library_threads` 1, for both. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "1", "--arg", "expected=1", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(\S+)$/.exec(input.normalized.stdout.trim())
+const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
+const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === Number(m[6]), 'the whole-work product reports ' + m[2] + ', the run gave ' + m[6])
-assert(Number(m[3]) === (m[7] === 'cblas' ? 1 : 0), 'the whole-work product reports ' + m[3] + ' library threads with library=' + m[7])
-assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' threads per call')
-assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports ' + m[5] + ' library threads with library=' + m[7])
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
+assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
+assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
+assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
 }
 """
 
 [[tests]]
 name = "gemm_budget.cli_four"
 tier = "slow"
-desc = "At `-t 4` the whole-work product splits over four pool chunks, each a one-thread library call: `gemm_threads` reports 4 and `gemm_library_threads` 1, while the batch's calls take one thread each."
+desc = "At `-t 4` the whole-work product is one library call whose pool takes the four threads: `gemm_threads` reports one chunk and `gemm_library_threads` 4, while the batch's calls take one thread each. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(\S+)$/.exec(input.normalized.stdout.trim())
+const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
+const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === Number(m[6]), 'the whole-work product reports ' + m[2] + ', the run gave ' + m[6])
-assert(Number(m[3]) === (m[7] === 'cblas' ? 1 : 0), 'the whole-work product reports ' + m[3] + ' library threads with library=' + m[7])
-assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' threads per call')
-assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports ' + m[5] + ' library threads with library=' + m[7])
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
+assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
+assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
+assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
 }
 """
 
 [[tests]]
 name = "gemm_budget.cli_eight"
 tier = "slow"
-desc = "At `-t 8` the whole-work product splits over eight pool chunks, each a one-thread library call, while the batch's calls take one each: the pool's number is what ran, not a cap."
+desc = "At `-t 8` the whole-work product is one library call on the eight threads the run gave it, while the batch's calls take one each: the run's number is what ran, not a cap. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "8", "--arg", "expected=8", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(\S+)$/.exec(input.normalized.stdout.trim())
+const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
+const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === Number(m[6]), 'the whole-work product reports ' + m[2] + ', the run gave ' + m[6])
-assert(Number(m[3]) === (m[7] === 'cblas' ? 1 : 0), 'the whole-work product reports ' + m[3] + ' library threads with library=' + m[7])
-assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' threads per call')
-assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports ' + m[5] + ' library threads with library=' + m[7])
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
+assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
+assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
+assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
 }
 """
 
 [[tests]]
 name = "gemm_budget.cli_sixteen"
 tier = "slow"
-desc = "At `-t 16` the whole-work product splits over sixteen pool chunks, each a one-thread library call, and every batch chunk is one thread: one budget, one pool, and the library's width reported separately."
+desc = "At `-t 16` the whole-work product is one library call on the sixteen threads the run gave it, and every call of the batch keeps one: one budget, spent by the library once, and the batch's split over the pool. (one library call for the whole product, or one chunk per worker when the library is absent)"
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "16", "--arg", "expected=16", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(\S+)$/.exec(input.normalized.stdout.trim())
+const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
 assert(m !== null, 'no gemm_threads line: ' + input.normalized.stdout)
+const library = m[7].startsWith('openblas@')
 assert(Number(m[1]) === Number(m[6]), 'the pool reports ' + m[1] + ', the run gave ' + m[6])
-assert(Number(m[2]) === Number(m[6]), 'the whole-work product reports ' + m[2] + ', the run gave ' + m[6])
-assert(Number(m[3]) === (m[7] === 'cblas' ? 1 : 0), 'the whole-work product reports ' + m[3] + ' library threads with library=' + m[7])
-assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' threads per call')
-assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports ' + m[5] + ' library threads with library=' + m[7])
+assert(Number(m[2]) === (library ? 1 : Number(m[1])), 'the whole-work product reports ' + m[2] + ' chunk(s), the pool ' + m[1] + ' with library=' + m[7])
+assert(Number(m[3]) === (library ? Number(m[6]) : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[7])
+assert(Number(m[4]) === 1, 'the batched product reports ' + m[4] + ' chunk(s)')
+assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5] + ' library thread(s) with library=' + m[7])
 }
 """
 
 # The process's own thread count, read from the operating system (`process.thread_count`), after a
-# whole-work library product and a batched product have created every pool the run will have. At
-# `-t 1` the run is the caller alone; at 4, 8 and 16 the tensor pool's workers are the only others.
-# Before the library's constructor had already created 31 threads at `-t 1`, so all four cases
-# were red by a wide margin.
+# whole-work library product and a batched product have created every pool the run will have. The
+# pool that multiplies takes the budget and only one does at a time -- the library's for a whole-work
+# product, the tensor pool's for a batch -- so the process is at most `2 x -t - 1`: the caller, the
+# pool's `-t - 1` workers, and the library's `-t - 1`. The cases also hold down which pool that was,
+# through the two counts the products report (`plain_lib` the run's number, `batched_lib` one), so a
+# batched product that gave each of its calls the budget again would be red here, not only wide.
+# Before the library's constructor had already created 31 threads at `-t 1`, so all four cases were
+# red by a wide margin.
 
 [[tests]]
 name = "pools.cli_one"
-desc = "`-t 1` creates exactly one worker: the process has one thread, the caller, after the library and the batch have run."
+desc = "`-t 1` keeps the process to one thread -- the caller -- after the whole-work product and the batch have run: with a library open both pools are one thread, so there is no worker to see."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "1", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "thread_pools threads=1 budget=1\n"
+verify_script = """
+({ input, assert }) => {
+const m = /^thread_pools threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
+assert(m !== null, 'no thread-pool line: ' + input.normalized.stdout)
+const threads = Number(m[1]), budget = Number(m[2]), library = m[5].startsWith('openblas@')
+assert(budget === 1, 'the pool reports ' + budget + ', the run gave 1')
+assert(threads >= 1 && threads <= 2 * budget - 1, 'the process has ' + threads + ' thread(s); two pools of ' + budget + ' allow ' + (2 * budget - 1))
+assert(Number(m[3]) === (library ? budget : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[5])
+assert(Number(m[4]) === (library ? 1 : 0), 'the batched product reports ' + m[4] + ' library thread(s) with library=' + m[5])
+}
+"""
 
 [[tests]]
 name = "pools.cli_four"
 tier = "slow"
-desc = "`-t 4` has four threads: the caller and three pool workers, and no library pool."
+desc = "`-t 4` keeps the process within `2 x 4 - 1 = 7` threads: the caller, three tensor-pool workers and three library workers, with the whole-work product`s library call taking all four and the batch`s calls one each."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "4", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "thread_pools threads=4 budget=4\n"
+verify_script = """
+({ input, assert }) => {
+const m = /^thread_pools threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
+assert(m !== null, 'no thread-pool line: ' + input.normalized.stdout)
+const threads = Number(m[1]), budget = Number(m[2]), library = m[5].startsWith('openblas@')
+assert(budget === 4, 'the pool reports ' + budget + ', the run gave 4')
+assert(threads >= 1 && threads <= 2 * budget - 1, 'the process has ' + threads + ' thread(s); two pools of ' + budget + ' allow ' + (2 * budget - 1))
+assert(Number(m[3]) === (library ? budget : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[5])
+assert(Number(m[4]) === (library ? 1 : 0), 'the batched product reports ' + m[4] + ' library thread(s) with library=' + m[5])
+}
+"""
 
 [[tests]]
 name = "pools.cli_eight"
 tier = "slow"
-desc = "`-t 8` has eight threads: the caller and seven pool workers, and no library pool."
+desc = "`-t 8` keeps the process within `2 x 8 - 1 = 15` threads: the caller, seven tensor-pool workers and seven library workers, with the whole-work product`s library call taking all eight."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "8", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "thread_pools threads=8 budget=8\n"
+verify_script = """
+({ input, assert }) => {
+const m = /^thread_pools threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
+assert(m !== null, 'no thread-pool line: ' + input.normalized.stdout)
+const threads = Number(m[1]), budget = Number(m[2]), library = m[5].startsWith('openblas@')
+assert(budget === 8, 'the pool reports ' + budget + ', the run gave 8')
+assert(threads >= 1 && threads <= 2 * budget - 1, 'the process has ' + threads + ' thread(s); two pools of ' + budget + ' allow ' + (2 * budget - 1))
+assert(Number(m[3]) === (library ? budget : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[5])
+assert(Number(m[4]) === (library ? 1 : 0), 'the batched product reports ' + m[4] + ' library thread(s) with library=' + m[5])
+}
+"""
 
 [[tests]]
 name = "pools.cli_sixteen"
 tier = "slow"
-desc = "`-t 16` has sixteen threads: the caller and fifteen pool workers. A library pool would put the count above the budget, which is the failure this case pins."
+desc = "`-t 16` keeps the process within `2 x 16 - 1 = 31` threads: the caller, fifteen tensor-pool workers and fifteen library workers. Only one pool multiplies at a time, and the two counts the products report say which."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "16", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "thread_pools threads=16 budget=16\n"
+verify_script = """
+({ input, assert }) => {
+const m = /^thread_pools threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
+assert(m !== null, 'no thread-pool line: ' + input.normalized.stdout)
+const threads = Number(m[1]), budget = Number(m[2]), library = m[5].startsWith('openblas@')
+assert(budget === 16, 'the pool reports ' + budget + ', the run gave 16')
+assert(threads >= 1 && threads <= 2 * budget - 1, 'the process has ' + threads + ' thread(s); two pools of ' + budget + ' allow ' + (2 * budget - 1))
+assert(Number(m[3]) === (library ? budget : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[5])
+assert(Number(m[4]) === (library ? 1 : 0), 'the batched product reports ' + m[4] + ' library thread(s) with library=' + m[5])
+}
+"""
 
 # A width that is neither 1 nor a power of two, and a budget below this host's CPU count: a set of
 # threads that nothing sizes is as wide as the machine and shows up here as a count above the
@@ -322,12 +365,22 @@ expect_stdout_exact = "thread_pools threads=16 budget=16\n"
 [[tests]]
 name = "pools.cli_three"
 tier = "slow"
-desc = "`-t 3` has three threads: the caller and two pool workers, so the count follows the budget and not the machine's width."
+desc = "`-t 3` keeps the process within `2 x 3 - 1 = 5` threads: the caller and two workers per pool, so the count follows the budget and not the machine's width."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "3", "${case}", "tensor::fuse", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "thread_pools threads=3 budget=3\n"
+verify_script = """
+({ input, assert }) => {
+const m = /^thread_pools threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
+assert(m !== null, 'no thread-pool line: ' + input.normalized.stdout)
+const threads = Number(m[1]), budget = Number(m[2]), library = m[5].startsWith('openblas@')
+assert(budget === 3, 'the pool reports ' + budget + ', the run gave 3')
+assert(threads >= 1 && threads <= 2 * budget - 1, 'the process has ' + threads + ' thread(s); two pools of ' + budget + ' allow ' + (2 * budget - 1))
+assert(Number(m[3]) === (library ? budget : 0), 'the whole-work library call reports ' + m[3] + ' thread(s) with library=' + m[5])
+assert(Number(m[4]) === (library ? 1 : 0), 'the batched product reports ' + m[4] + ' library thread(s) with library=' + m[5])
+}
+"""
 
 # `-T` is `inspect`'s token stream and `-t` is the run's thread budget: two options of two
 # commands, so asking for tokens must print tokens and never a thread count, with or without a

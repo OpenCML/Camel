@@ -334,7 +334,7 @@ struct TransposeGraph {
 /// member takes and the answer it gives are all that one answer.
 ///
 /// `liftedSignature` is which of the law's two readings applies, and it is a fact about the *graph*
-/// the signature belongs to (`GCGraph::liftedFrom`): the two shapes are one type, so no type says
+/// the signature belongs to (`GCGraph::lineage`): the two shapes are one type, so no type says
 /// it. False -- what a caller holding only a type passes -- reads the list the ordinary way.
 /// `answersOf`, when given, is
 /// filled with the position of the parameter each member of the answer tuple is the cotangent of,
