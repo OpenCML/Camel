@@ -1,4 +1,6 @@
 {
+  "claim": "改写本身不在前两列里。改写遍在 `main` 之前就跑完了，程序里的 `time::timed` 框不住它（rewrite-eqsat.cn.md:16；CC2027/eval/DESIGN.md 不在本仓库）",
+  "programs": "D:\\Temp\\cc-eval\\optimizer\\p1_fib.cml、p2_expr.cml、p3_call.cml、p2h.cml、p3h.cml、v1_direct.cml、v2_helper.cml、v3_loop.cml、v4_match.cml",
   "tool": "camel",
   "binary_sha256": "42a03c24b333675c626dbae8a5876dd1a9d9727031361e32a8337e92caa964d5",
   "install_tag": "promotion/123",

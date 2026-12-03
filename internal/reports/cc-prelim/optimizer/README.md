@@ -66,7 +66,8 @@
 | `p3_call.cml` | cpp | 13.94 [13.3..17.0] | 73.81 [63.7..86.2] | 0.06 | 90.18 |
 | `p3_call.cml` | lang | 16.43 [15.0..17.6] | **154.71** [149.4..166.3] | 0.06 | 276.02 |
 
-- **遍的阶段**：Lang 侧 **2.1–2.4×** C++ 侧（154–177 vs 61–74 ms）。差额几乎全在 Lang 侧每遍都要重新装规则库：`--time-phases` 的子树里 `gct [rules]` ≈ 29.5 ms、`library [rules]` 9–11 ms ×2、`parse/gct [graph|math|tensor|rewrite]` 各 0.3–7 ms。
+- **遍的阶段**：Lang 侧 **2.1–2.7×** C++ 侧（按 CSV 逐程序中位比值：`p1 2.685`、`p2 2.498`、`p3 2.096`；154–177 vs 61–74 ms）。
+- **差额在哪（更正，前一版把两侧说反了）**：`library` 行每次运行的求和 —— **C++ 侧 19.2–21.0 ms**（`gct [rules]` 22 ms + `library [rules]` ≈10 ms ×2，全在那一个 `std::opt` 里）；**Lang 侧 183.9–185.3 ms**（`library [opt]` ≈18.5 ms × 每跑约 10 次，五个遍各重装一次 `opt` 模块），另加 `gct [opt]` 每次运行合计 54.7–56.8 ms。⇒ **Lang 侧的规则/模块重装约是 C++ 侧的 9 倍，量比它自己的遍阶段还大**；原始逐阶段行见 `L4-rules-reload-raw.csv`（1432 行，每程序每侧 3 次）。
 - **装载/编译**：两侧相同量级（13–19 ms），Lang 略高 2–5 ms。
 - **提交**：`teardown` 两侧都 ≈0.05–0.14 ms —— 这一版里"提交"只是一次收尾，不是大头。
 
@@ -110,3 +111,26 @@
 `n3_before.dot`、`n3_after_inline.dot`、`n3_before.jgir.json`、`n3_after_inline.jgir.json`、
 程序 `p1_fib.cml` `p2_expr.cml` `p3_call.cml` `p2h.cml` `p3h.cml` `v1_direct.cml` `v2_helper.cml` `v3_loop.cml` `v4_match.cml`、
 脚本 `run.ps1`（阶段+首轮饱和+进程级运行时间）、`run2.ps1`（执行时间=调度遍墙钟）、`sat2.ps1`（交替饱和到不动点）、`pergraph.ps1`、`n3.ps1`、`aggregate.ps1`、`isomorphic.mjs`。
+## 补充（`D-1202-673` ④⑦）
+
+### ④ 逐函数同构：C++ 侧遍 vs Camel 侧同一个遍（`n3-cli-vs-lang-isomorphism.csv`）
+
+> **口径偏离，先说明**：仓库里**没有** `CC2027/eval/DESIGN.md`（`git grep -ln CC2027` 只落在 `benchmarks/cc/paper-data/*` 与 `internal/*`），最接近的逐字主张是 `benchmarks/cc/paper-data/reread-plan.cn.md:12` 的 **"E3 isomorphism 的函数级份额（plain 行）就是 87.7 / 95.2 / 99.8"**。我按这条记录的**函数级同构份额**口径量：同一个遍的**两个实现**（命令行跑的 C++ 侧 `std::cxx::*` 与 Camel 侧 `opt::*`）。
+> 论文要的"命令行走 vs 程序里调同一个遍"这两条路，**在程序里调用是可用的**（`import { inline } from std::cxx; let h = g->inline` 能编译，返回 `F!`），但**把结果取出来打印的语法我这一轮没试通**：`let h = g->inline!!` 之后下一行 `let` 被拒（`error[SyntaxDiag::UnexpectedToken]: Unexpected 'let'; expected an expression.`），前缀式 `!!(g->inline)` 也被拒（`Unexpected '!!'; expected an expression.`）。这条**没交付**，原因记在 `meta-n3b.json#in_program_probe`。
+
+程序 `n3_many.cml`（**14 个函数**：`f01..f12` + `h01`、`h02`，`main` 不算），逐函数取 GIR DOT 的簇文本、sha256、以及 `gir-dot.mjs#compareGirDotIsomorphic`：
+
+| 遍（C++ 侧 vs Camel 侧） | 同构 / 总数 |
+|---|---|
+| `std::cxx::fold` vs `opt::fold` | **14/14** |
+| `std::cxx::cse` vs `opt::cse` | **14/14** |
+| `std::cxx::dce` vs `opt::dce` | **14/14** |
+
+- 逐函数行（函数名 / 两路 sha / 是否同构 / 差异摘要）在 CSV 里；两路 sha **逐函数相同**，因为这两个实现对该程序给出的 DOT **逐字节相同**（`std::cxx::fold` 与 `opt::fold` 全文长度都是 24952、`-eq` 为 True）。
+- **反例对照**（方法会区分）：`std::cxx::fold` vs `std::cxx::cse` 的同一程序 → `ok:false, "node count mismatch: actual=133, expected=129"`。
+
+### ⑦ L4 两处补
+
+1. **比值统一**：以 `phases.csv` 逐程序中位比值为准 —— `p1 2.685`、`p2 2.498`、`p3 2.096`，即 **2.1–2.7×**；README 正文已改成与 CSV 一致（前一版的 2.1–2.4× 作废）。
+2. **规则重装的原始行已归档**：`L4-rules-reload-raw.csv` —— 1432 行，列 `claim,program,side,run,phase,detail,depth,wall_ms`，每程序每侧 3 次运行的全部阶段行。据此更正：**重装发生在两侧但量差 9 倍**（见上），前一版说"Lang 侧 `gct [rules]`/`library [rules]`"是**把两侧说反了**。
+3. 每份 `meta` 第一行是论文主张原句 + 被测程序路径：`meta-n3b.json`（`claim`、`programs`）、`meta.json`（早先那批）。
