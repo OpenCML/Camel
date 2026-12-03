@@ -142,15 +142,29 @@
           "older_install_result": "refused too: the ExportUnsupported line verbatim, exit 0, no .onnx file",
           "so": "the refusal is older than the 14 commits between 0cb8ef5745 and 550498a39c; it starts somewhere between the install that did export (D:\\Temp\\rq12-install-9e62d629, _g9e62d629ed, 3890-byte model) and _g0cb8ef5745",
           "mechanism_read": [
-            "src/stdlib/onnx/exporter.cpp:4648 -- applyOper refuses any operator whose core::sem::Effect is not Pure",
-            "src/stdlib/tiles/src/module.cpp:1049 -- tiles:download_block is declared {.pure = false}"
+            "src/stdlib/onnx/exporter.cpp:4647 -- `if (core::OperatorTable::instance().effectOf(uri) != core::sem::Effect::Pure)`: applyOper refuses any operator whose effect is not Pure; the refusal's own sentence is at 4648",
+            "src/stdlib/tiles/src/module.cpp:1048 -- tiles:download_block is declared {.pure = false}"
           ],
           "mechanism_note": "the exporter's verdict did not change and is not wrong; what changed is the graph that reaches it -- after tiles::compile the forward graph carries a download_block. The fix belongs in that graph, not in the exporter's impure check.",
           "not_this_reading": "a separate read-only run by the lane that holds the two installs; it measured nothing this page reports and is recorded here as where the defect starts"
         }
       }
     ],
-    "extremes": "over the 92 measured cells the largest differences are all on C3: max abs 9.5367431640625e-07 (logits.npy), max rel 8.286606316687539e-05 (same row). Every other cell of C1, C2 and auto is bitwise equal to C0."
+    "extremes": {
+      "measured_values": {
+        "max_abs": "9.5367431640625e-07",
+        "max_rel": "8.286606316687539e-05",
+        "cell": "C3/arrays/logits.npy",
+        "what": "the largest difference over the cells that are compared as data (the two arrays and the ONNX logits); 9.5367431640625e-07 is 2^-20, two float32 ulps at the largest |logit| (6.244156)"
+      },
+      "printed_values": {
+        "max_abs": "4.0000000012696546e-05",
+        "max_rel": "2.1254073213853566e-07",
+        "cell": "C3/eval/logits_sum",
+        "what": "the largest difference between two printed values. It is not an arithmetic difference: C3 prints -192.716 where C0 prints -192.71596, i.e. fewer digits, so this cell measures the print's precision. Do not quote it as the table's max_abs."
+      },
+      "everything_else": "every other cell of C1, C2 and auto is bitwise equal to C0"
+    }
   },
   "was_this_the_program_change": "the same driver and the same program, run on this workstation against the older local install _g9e62d629ed (Camel v0.2.50 Build 7ab4332dafaa_promotion/130_147_g9e62d629ed), reproduced 93/93 agree=yes -- including C3. So the five C3 cells did not move because the program moved from `vjp` to `autodiff`; they moved with the build under them (F_c2) on the host's tiles path.",
   "transcription_kept": {
