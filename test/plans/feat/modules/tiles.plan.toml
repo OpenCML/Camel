@@ -294,6 +294,38 @@ verify_script = """
 timeout_ms = 30000
 
 [[tests]]
+name = "resident_opaque_capture_pair"
+desc = "Two distinct device results remain resident until the private callback is passed to the host timer."
+kind = "behavior"
+case = "../../../cases/modules/tiles/resident_opaque_capture_pair.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jgir", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(String.fromCharCode(10)).map(line => line.trimEnd())
+    assert(lines.pop() === '24.0', 'expected twice the sum of the two gathered values')
+    const { graphs } = JSON.parse(lines.slice(lines.indexOf('{')).join(String.fromCharCode(10)))
+    const main = graphs.find(graph => graph.name === 'main')
+    const gather = graphs.find(graph => graph.name === 'gather')
+    const inputs = (target, kind) => main.edges
+        .filter(edge => edge.target === target.id && edge.kind === kind)
+        .sort((a, b) => a.targetIndex - b.targetIndex)
+        .map(edge => main.nodes.find(node => node.id === edge.source))
+    const timer = main.nodes.find(node => node.label === 'time:timed')
+    const [callback] = inputs(timer, 'normal')
+    assert(callback.kind === 'BIND', 'the timer must receive a bound callback')
+    const captures = inputs(callback, 'context')
+    assert(captures.length === 2 && captures.every(node => node.label === 'tiles:download_block'),
+        'both callback captures must be downloaded at the host reader')
+    const sources = captures.map(download => inputs(download, 'normal')[0])
+    assert(sources[0].id !== sources[1].id && sources.every(node => node.callee === gather.id),
+        'each capture must read its own gather call')
+    assert(gather.nodes.find(node => node.id === gather.exit).label === 'tiles:exec_block',
+        'the shared producer must return a device value')
+}
+"""
+
+[[tests]]
 name = "adam_tree"
 kind = "behavior"
 tool = "python"
