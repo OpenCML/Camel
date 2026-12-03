@@ -1966,6 +1966,25 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
             !sameSyncBlock(*this, user, place.exit)) {
             continue;
         }
+        // A GATE waits on any number of nodes (docs/design/effects/edges.cn.md 5.3), so a gate
+        // that waited on the node whose place is taken keeps the other statements it waited for and
+        // takes the place in that node's stead. Writing the place alone took every other wait with
+        // it, and a statement whose only place was that wait stood on nothing: an effect written
+        // after an inlined call lost the region's gate that way, and the commit refused the graph
+        // ("with neither a read of its value nor a place in its chain", execute/pass.cpp). The
+        // reading is the one `handChainPlaceTo` and `closeChainOver` take for a gate.
+        if (const DraftNodeHeader *userHeader = header(user);
+            userHeader != nullptr && userHeader->kind == GCNodeKind::Gate) {
+            std::vector<gc_node_ref_t> waits;
+            for (gc_node_ref_t wait : syncInputsOf(user)) {
+                if (wait != oldExit && wait != place.exit && wait != user) {
+                    waits.push_back(wait);
+                }
+            }
+            waits.push_back(place.exit);
+            setSyncInputs(user, waits);
+            continue;
+        }
         const gc_node_ref_t only[1] = {place.exit};
         setSyncInputs(user, only);
     }
