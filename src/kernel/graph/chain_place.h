@@ -13,6 +13,8 @@
 
 #include "graph/graph_view.h"
 
+#include <algorithm>
+#include <initializer_list>
 #include <unordered_set>
 #include <vector>
 
@@ -31,11 +33,16 @@ inline RegionId statementRegionOf(const GraphView &view, NodeRef node) {
 }
 
 /// Whether `node` or anything reading it (through a normal or a context port) is the value of the
-/// block `node` is a statement of: the graph's exit for the body, the result of a region otherwise.
-inline bool reachesBlockValue(const GraphView &view, NodeRef node) {
+/// block `node` is a statement of: the graph's exit for the body (and any other node the caller
+/// names as a value of the body, which a draft keeps as its output and return nodes), the result
+/// of a region otherwise.
+inline bool reachesBlockValue(
+    const GraphView &view, NodeRef node, std::initializer_list<NodeRef> bodyValues = {}) {
     const auto isOwnBlockValue = [&](NodeRef current) {
         const RegionId actual = statementRegionOf(view, current);
-        if (actual == 0 && view.exit() == current) {
+        if (actual == 0 &&
+            (view.exit() == current ||
+             std::find(bodyValues.begin(), bodyValues.end(), current) != bodyValues.end())) {
             return true;
         }
         for (RegionId r = 1; r < view.regionCount(); ++r) {

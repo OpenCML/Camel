@@ -3,6 +3,7 @@
 
 // Translate the supported pure tensor subgraphs without running user operators on the host.
 
+#include "graph/graph_view.h"
 #include "camel/core/context/context.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
@@ -590,6 +591,10 @@ class Compiler {
         const auto *node = g->node(id);
         try {
             checkAttributeFates(*g, id);
+            // What the node waits for (its sync and order predecessors) is visited too: an unused
+            // println in a sync body must not disappear.
+            for (auto dep : g->view().predecessors(id, camel::graph::EdgeKind::Wait))
+                eval(f, dep);
             Value out;
             const auto ins = g->normInputsOf(id);
             switch (node->kind) {

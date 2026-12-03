@@ -1399,7 +1399,12 @@ ChainPlaceEnds prepareChainPlace(
     std::span<const gc_node_ref_t> users);
 
 bool reachesBlockValue(const GraphDraft &draft, gc_node_ref_t id) {
-    return camel::graph::reachesBlockValue(draft.view(), id);
+    // A draft keeps the node its value comes from (`exit`), the one it returns and the one it
+    // outputs apart: all three are values of the body.
+    return camel::graph::reachesBlockValue(
+        draft.view(),
+        id,
+        {draft.outputNode(), draft.returnNode()});
 }
 
 } // namespace
@@ -1879,7 +1884,19 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
     }
     std::vector<gc_node_ref_t> kept;
     for (gc_node_ref_t pred : preds) {
-        if (alive(pred) && nodeRegion(pred) == nodeRegion(place.entry)) {
+        // The block is read through `sameSyncBlock`, which looks through the `Inline` region a
+        // splice gave the code it moved: a predecessor that came from an inlined body is a
+        // statement of this block all the same.
+        const bool sameRaw = nodeRegion(pred) == nodeRegion(place.entry);
+        bool free          = true;
+        for (gc_node_ref_t follower : syncUsersOf(pred)) {
+            const DraftNodeHeader *followerHeader = header(follower);
+            free = free && (follower == oldId || follower == place.entry || followerHeader == nullptr ||
+                            followerHeader->kind == GCNodeKind::Gate);
+        }
+        if (alive(pred) &&
+            (sameRaw || (free && header(pred)->kind == GCNodeKind::Gate &&
+                         sameSyncBlock(*this, pred, place.entry)))) {
             kept.push_back(pred);
         }
     }
