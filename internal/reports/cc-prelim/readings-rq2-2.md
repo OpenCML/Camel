@@ -18,9 +18,10 @@
 
 比值是**同一次运行内配对**算出来的（分子分母来自同一个进程的同一轮），不是把两个中位数相除。
 
-**仓内没有这七行的副本**：这张表与 `0.1119 ms` 这个单点只在该 run 的仓外 stdout / CSV 里
-（`D:\Temp\rq2-2-batch\onnx-run-vs-direct.csv`、`meta.json`）；树内只有程序
-`benchmarks/rq2/c3_onnx_vs_direct.cml` 与计划文件——定版前不把原始 stdout 入库，页里引的就是这一组区间与中位。
+**这七行现在也在树里**：`readings-1204/rq2-2-onnx-vs-direct.csv` 是仓外那份 CSV 的逐字转录（源文件 sha256
+记在 `readings-1204/rq2-2-onnx-vs-direct.meta.json`），`0.1119 ms` 这个单点因此可核对；**原始 `stdout.txt`
+仍不入库**（定版前不动），它和四份仓外源文件一起留在 `D:\Temp\rq2-2-batch\`。树内另有程序
+`benchmarks/rq2/c3_onnx_vs_direct.cml` 与计划文件，所以这条读数在仓库内可复现。
 
 ## 两条口径（写死，防止被混用）
 
