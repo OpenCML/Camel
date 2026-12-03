@@ -4,6 +4,8 @@
   "written_by": "coordinator, after the fact",
   "install_revision": null,
   "install_revision_status": "not recorded at run time and not recoverable: rq1-m12.log, rq1-m12-b1.csv and rq1-m12-smoke.csv carry no version line, no build line and no tree sha",
+  "tree_recorded": false,
+  "tree_note": "the run recorded no tree sha and none can be inferred back: the three artefacts carry no version line, no build line and no tree sha. The install is recorded best effort only -- the Release built at 9e62d629ed, the only install on the build host that night, the same one the 22:37 batch and the m45 window name -- which makes it the likely build and not a proved one. Reading this row as evidence about a particular build needs a re-take on a clean install.",
   "camel_exe_sha256": null,
   "camel_exe_sha256_status": "not recorded; the same three artefacts name no binary",
   "why_it_matters": "this is the only row of the night that carries numbers but cannot show which build produced them; treat the row as readable for the shape of the sweep and not as evidence about a particular build",

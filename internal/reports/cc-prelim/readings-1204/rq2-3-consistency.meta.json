@@ -1,4 +1,5 @@
 {
+  "provenance_note": "usable, but its provenance is a dirty tree, and this meta says so instead of cleaning it up for the list: the only difference from tree 550498a39c was the run's own untracked driver script, benchmarks/cc/paper-data/rq2-3-consistency.py; no tracked file was modified. The copy of the driver that ran is kept, sha256 00c1a3cb1728afdf201874b6cff3c5051bc3f7dc978b98906bcd785a04b3b04d, and it is byte for byte the file now committed under that path, so these numbers were produced by this tree plus a file the tree now contains. A clean re-read is this meta's own command, run on a checkout with the driver committed and the same install; no such re-read exists yet, and nothing here should be read as if the tree had been clean.",
   "_about": "RQ2-3: every printed output of each configuration against C0, compared value for value, under the names the paper uses (C0, C1, C2, Rjit). Re-taken at the tree the F_c2 install was built from. The five disagreements and the one cell that could not be measured are reported as they are; nothing is filled in.",
   "reading": "RQ2-3",
   "claim": "s4: \"floating-point outputs agree within \\mock{tolerance}.\"",
