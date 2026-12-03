@@ -12,7 +12,7 @@ $stamp = Get-Date -Format yyyyMMdd-HHmmss
 & $python benchmarks/rq2/hotspot/measure.py --camel $camel --profile-camel $camel --source-commit (git rev-parse HEAD) --expect-fingerprint $build.fingerprint.hash --pairs 11 --device 0 --quiet-window-confirmed --out "tmp/test/hotspot-quiet-$stamp"
 ```
 
-The destination contains `report.csv`, `report.meta.json`, and the complete `report.json` with the measured pairs and separate audits. Metadata records the clean revision, executable, runtime and Tiles hashes, source and inputs, and the CUDA audit. The CPU path has no GPU traffic. The CUDA audit checks that the two input arrays and the host result account for at least their logical payload. An incomplete payload leaves the run `ineligible`.
+The destination contains `report.csv`, `report.meta.json`, and the complete `report.json` with the measured pairs and separate audits. Metadata records the Git commit and its tree object SHA, executable, runtime and Tiles hashes, source and inputs, and the CUDA audit. Run from the frozen checkout used by the build, with the benchmark source unchanged. The CPU path has no GPU traffic. An incomplete logical CUDA payload, incomplete or changed GPU driver provenance, or missing GPU memory samples in either CUDA memory audit leaves the acquisition `ineligible` and preserves the readings.
 
 ## Preliminary acquisition
 

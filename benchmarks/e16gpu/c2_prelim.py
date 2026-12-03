@@ -19,6 +19,7 @@ import threading
 import psutil
 
 import c2_cuda
+from common.envinfo import frozen_source_tree, gpu_driver_blockers, has_gpu_memory_sample
 
 
 class CounterValue(ct.Structure):
@@ -167,6 +168,14 @@ def load():
                                     '--format=csv,noheader,nounits']))
 
 
+def driver_rows(snapshot):
+    gpu = snapshot.get('gpu', {})
+    if gpu.get('returncode') != 0:
+        return []
+    return [dict(uuid=row[1], driver_version=row[3])
+            for row in csv.reader(gpu['output'].splitlines(), skipinitialspace=True) if len(row) >= 4]
+
+
 def readings(raw):
     for window, definition in raw['windows'].items():
         result = json.loads(Path(definition['report']).read_text(encoding='utf8'))
@@ -267,6 +276,12 @@ def main():
                      'device_memory': 'sampled process-tree peak dedicated bytes across WDDM adapters; null if unavailable',
                      'traffic': 'separate profile runs with matched measurement windows; bytes and total CUDA host waits',
                  })
+    source_paths = (c2_cuda.ROOT / 'benchmarks' / 'common', Path(__file__).resolve().parent, c2_cuda.SHOWCASE)
+    if args.quiet_window_confirmed:
+        try:
+            about['source_tree_sha'] = frozen_source_tree(args.source_commit, *source_paths)
+        except ValueError as error:
+            parser.error(str(error))
     memory = None
     try:
         if os.name != 'nt':
@@ -298,15 +313,25 @@ def main():
     try:
         raw = c2_cuda.main(argv, observe_process=lambda child, command: ProcessSample(
             child, command, memory, .05, about['runs']))
+        about['end'] = load()
         rows = list(readings(raw))
         with csv_path.open('x', newline='', encoding='utf8') as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
         about['rows'] = len(rows)
-        about['formal_blockers'] = raw['formal_blockers']
+        about['formal_blockers'] = blockers = list(raw['formal_blockers'])
         if args.quiet_window_confirmed:
-            about['status'] = raw['status']
+            blockers.extend(gpu_driver_blockers(driver_rows(about['start']), driver_rows(about['end'])))
+            missing = [f"{row['window']}/{row['backend']} pair {row['pair']}" for row in rows
+                       if not row['discarded'] and not has_gpu_memory_sample(row)]
+            if missing:
+                blockers.append('GPU memory samples missing for retained CUDA readings: ' + ', '.join(missing))
+            try:
+                frozen_source_tree(args.source_commit, *source_paths)
+            except ValueError as error:
+                blockers.append(str(error))
+            about['status'] = 'ineligible' if blockers else raw['status']
         about['windows'] = {
             kind: dict(timed_steps=entry['timed_steps'], untimed_warmup_steps=entry['untimed_warmup_steps'],
                        traffic=entry['traffic'], startup_ms=entry['startup_ms'], per_step_ms=entry['per_step_ms'])
@@ -314,9 +339,11 @@ def main():
         }
         result = dict(status=about['status'], source_commit=args.source_commit,
                       quiet_window_confirmed=args.quiet_window_confirmed,
-                      formal_blockers=raw['formal_blockers'], samples=rows, correctness=correctness(raw),
+                      formal_blockers=blockers, samples=rows, correctness=correctness(raw),
                       windows={kind: {k: v for k, v in entry.items() if k != 'report'}
                                for kind, entry in raw['windows'].items()})
+        if args.quiet_window_confirmed:
+            result['source_tree_sha'] = about['source_tree_sha']
         with result_path.open('x', encoding='utf8', newline='\n') as stream:
             json.dump(result, stream, indent=2, allow_nan=False)
             stream.write('\n')
@@ -327,7 +354,8 @@ def main():
         about['error'] = str(error)
         raise
     finally:
-        about['end'] = load()
+        if 'end' not in about:
+            about['end'] = load()
         if memory is not None:
             memory.close()
         meta_path.write_text(json.dumps(about, indent=2) + '\n', encoding='utf8')

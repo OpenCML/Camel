@@ -42,7 +42,7 @@ $deadline = (Get-Date).AddMinutes(5).ToString('yyyy-MM-ddTHH:mm:ss')
 & $python benchmarks/e16gpu/c2_prelim.py --data D:/Projects/Camel/tmp/test/c2-a7-preliminary-20261203 --camel $camel --profile-camel $camel --torch-python $python --source-commit (git rev-parse HEAD) --expect-fingerprint $build.fingerprint.hash --workload-profile standard --batch 100 --steps 16 --warmup 4 --trials 10 --device 0 --quiet-window-confirmed --stop-before $deadline --output-prefix "tmp/test/c2-quiet-$stamp" --evidence-dir "tmp/test/c2-quiet-$stamp-raw"
 ```
 
-The new `.meta.json` records the installation fingerprints and artifact hashes, the CSV and report hashes, and any formal blockers. Quiet confirmation alone does not establish traffic equivalence. A byte or synchronization mismatch leaves the acquisition `ineligible` and preserves the measurements and audit reasons.
+The new `.meta.json` records the Git commit and its tree object SHA, installation fingerprints and artifact hashes, the CSV and report hashes, and any formal blockers. Run from the frozen checkout used by the build, with the benchmark and showcase source unchanged. A byte or synchronization mismatch, incomplete or changed GPU driver provenance, or a missing GPU memory sample on a retained reading leaves the acquisition `ineligible` and preserves the measurements and audit reasons.
 
 ## Transfers and device evidence
 

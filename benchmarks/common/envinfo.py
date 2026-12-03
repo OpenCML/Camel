@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -131,6 +132,56 @@ def _git(*args: str) -> Optional[str]:
         return out.stdout.strip() if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def source_tree_sha(commit: str) -> str:
+    """Resolve the Git tree recorded in a measured build's source commit."""
+    tree = _git("rev-parse", "--verify", "--end-of-options", f"{commit}^{{tree}}")
+    if not tree:
+        raise ValueError(f"cannot resolve the Git source tree for {commit}")
+    return tree
+
+
+def frozen_source_tree(commit: str, *paths: Path) -> str:
+    """Verify the launch checkout and the worktree paths used by the benchmark."""
+    tree = source_tree_sha(commit)
+    if source_tree_sha("HEAD") != tree:
+        raise ValueError(f"benchmark checkout does not match the Git tree for {commit}")
+    try:
+        relative = [path.resolve().relative_to(REPO_ROOT).as_posix() for path in paths]
+    except ValueError as error:
+        raise ValueError("quiet benchmark source must be inside the frozen checkout") from error
+    if not _git("ls-files", "--error-unmatch", "--", *relative):
+        raise ValueError("quiet benchmark source must be tracked in the frozen checkout")
+    changes = _git("status", "--porcelain=v1", "--untracked-files=normal", "--", *relative)
+    if changes is None:
+        raise ValueError("cannot verify benchmark source in the frozen checkout")
+    if changes:
+        raise ValueError(f"benchmark source differs from the frozen checkout:\n{changes}")
+    return tree
+
+
+def gpu_driver_blockers(before, after):
+    def drivers(rows):
+        if not isinstance(rows, list):
+            return set()
+        return {(row["uuid"], row["driver_version"]) for row in rows
+                if row.get("uuid", "").startswith("GPU-") and
+                re.fullmatch(r"\d+(?:\.\d+)+", row.get("driver_version", ""))}
+
+    first, last = drivers(before), drivers(after)
+    blockers = []
+    if not first:
+        blockers.append("GPU driver provenance missing before acquisition")
+    if not last:
+        blockers.append("GPU driver provenance missing after acquisition")
+    if first and last and first != last:
+        blockers.append("GPU identity or driver changed during acquisition")
+    return blockers
+
+
+def has_gpu_memory_sample(metrics):
+    return metrics.get("gpu_samples", 0) > 0 and metrics.get("gpu_dedicated_peak_bytes") is not None
 
 
 def _version(*packages: str) -> Optional[str]:

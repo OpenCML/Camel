@@ -25,6 +25,9 @@ import numpy as np
 
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from common.envinfo import frozen_source_tree, gpu_driver_blockers, has_gpu_memory_sample
+
 SHAPE = (512, 512)
 STEPS = 2
 BOOTSTRAP_DRAWS = 10_000
@@ -209,12 +212,12 @@ def snapshot():
     if hasattr(os, "getloadavg"):
         data["load_average"] = os.getloadavg()
     if os.name == "nt" and (powershell := shutil.which("powershell.exe")):
-        load = run_command([powershell, "-NoProfile", "-NonInteractive", "-Command",
-                            "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average"],
-                           timeout=10)
         try:
+            load = run_command([powershell, "-NoProfile", "-NonInteractive", "-Command",
+                                "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average"],
+                               timeout=10)
             data["cpu_load_percent"] = float(load.stdout.strip()) if not load.returncode else None
-        except ValueError:
+        except (OSError, subprocess.TimeoutExpired, ValueError):
             data["cpu_load_percent"] = None
     smi = shutil.which("nvidia-smi")
     if not smi:
@@ -225,7 +228,11 @@ def snapshot():
                               "memory.total,memory.used,temperature.gpu,power.draw,pstate"),
         ("compute_apps", "query-compute-apps", "gpu_uuid,pid,process_name,used_memory"),
     ):
-        result = run_command([smi, f"--{query}={keys}", "--format=csv,noheader,nounits"], timeout=10)
+        try:
+            result = run_command([smi, f"--{query}={keys}", "--format=csv,noheader,nounits"], timeout=10)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            data[name] = {"unavailable": str(error)}
+            continue
         rows = list(csv.reader(result.stdout.splitlines(), skipinitialspace=True))
         data[name] = ([dict(zip(keys.split(","), row)) for row in rows if row]
                       if result.returncode == 0 else {"unavailable": result.stdout + result.stderr})
@@ -305,10 +312,14 @@ def check_quiet_installation(install, args):
         raise ValueError("installation source fingerprint differs from expect-fingerprint")
 
 
-def write_quiet_reading(out, report, source_commit, profiling):
+def write_quiet_reading(out, report, profiling, blockers):
     work = report["separate_profile_audit"]["device_work"]
     payload = SHAPE[0] * SHAPE[1] * np.dtype("<f4").itemsize
-    blockers = []
+    blockers.extend(gpu_driver_blockers(report["machine_before"].get("gpus"), report["machine_after"].get("gpus")))
+    for tag in ("fresh_first-cuda", "warm-cuda"):
+        metrics = report["separate_memory_audit"]["trials"].get(tag, {}).get("process_samples", {})
+        if not has_gpu_memory_sample(metrics):
+            blockers.append(f"GPU memory samples missing for {tag} audit")
     for direction, expected in (("to_device_bytes", 2 * payload), ("to_host_bytes", payload)):
         if work.get(direction, 0) < expected:
             blockers.append(f"fresh CUDA audit has incomplete {direction}: need at least {expected} bytes")
@@ -336,10 +347,11 @@ def write_quiet_reading(out, report, source_commit, profiling):
     result_path = out / "report.json"
     write_json(result_path, report)
     meta = {key: report[key] for key in ("status", "quiet_window_confirmed", "formal_blockers", "shape",
+                                        "source_commit", "source_tree_sha",
                                         "steps", "clock", "startup_clock", "cold_definition", "warm_definition",
                                         "machine_before", "machine_after", "data", "source", "instrumented_source",
                                         "runtime_environment")}
-    meta.update(source_commit=source_commit, rows=len(rows), command=sys.argv,
+    meta.update(rows=len(rows), command=sys.argv,
                 sampler=file_fact(Path(__file__).resolve()),
                 measured_installation={key: report[key] for key in ("camel", "build_info", "build_stamp",
                                                                    "runtime_libraries")},
@@ -351,11 +363,14 @@ def write_quiet_reading(out, report, source_commit, profiling):
 
 def measure(args):
     measured = installation(args.camel)
-    profiling = None
+    profiling, provenance = None, {}
     if args.quiet_window_confirmed:
         profiling = installation(args.profile_camel)
         for artifacts in (measured, profiling):
             check_quiet_installation(artifacts, args)
+        source_paths = (HERE.parents[1] / "common", HERE.parents[1] / "e16gpu", HERE, args.source)
+        provenance = {"source_commit": args.source_commit,
+                      "source_tree_sha": frozen_source_tree(args.source_commit, *source_paths)}
     # Refuse pre-existing folders so a stale output or profile cannot pass a trial.
     args.out.mkdir(parents=True)
     program = args.out / "hotspot_window.cml"
@@ -370,6 +385,7 @@ def measure(args):
         "warm_definition": "one identical untimed window per process, then measured on original input",
         "pool_scope": "process lifetime, including any untimed warmup",
         "statistics": {"method": "paired percentile bootstrap", "draws": BOOTSTRAP_DRAWS, "seed": SEED},
+        **provenance,
         **measured,
         "source": file_fact(args.source), "instrumented_source": file_fact(program),
         "runtime_environment": {name: os.environ.get(name) for name in
@@ -400,7 +416,8 @@ def measure(args):
                 pair[backend]["max_error_vs_first_cpu"] = compare(first_cpu, output)
             report[f"{phase}_pairs"].append(pair)
 
-    report["machine_after"] = snapshot()
+    if not args.quiet_window_confirmed:
+        report["machine_after"] = snapshot()
     for phase in ("cold", "warm"):
         retained = [pair for pair in report[f"{phase}_pairs"] if not pair["discarded"]]
         report[f"{phase}_summary"] = summary(retained)
@@ -421,7 +438,13 @@ def measure(args):
     if args.quiet_window_confirmed:
         if installation(args.camel) != measured or installation(args.profile_camel) != profiling:
             raise ValueError("measured or profile installation changed during acquisition")
-        write_quiet_reading(args.out, report, args.source_commit, profiling)
+        report["machine_after"] = snapshot()
+        blockers = []
+        try:
+            frozen_source_tree(args.source_commit, *source_paths)
+        except ValueError as error:
+            blockers.append(str(error))
+        write_quiet_reading(args.out, report, profiling, blockers)
     else:
         write_json(args.out / "report.json", report)
 
