@@ -1,0 +1,95 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The training residual chain, timed inside the program: four spans, four field names. It is the
+// timed variant of `benchmarks/cc/paper-data/training-residual-chain.cml` -- the same programme,
+// the same data, the same loop -- the way `train-timed.cml` is the timed variant of its probe: the
+// reading is a `time::timed` span, never a difference of two `now()` readings
+// (`docs/design-principles.cn.md` 3.4; this directory's README says why).
+//
+// The four spans answer four questions, and the prints are outside every span:
+//
+//   - `TRAIN-CHAIN ns=`  -- building `loss->opt::cse->with_grad !! with_grad(loss)`: the chain the
+//     run starts with. Under `std::run` the chain is built at run time and the span has its cost;
+//     under `std::macro` the pass builds it before the run, so the span is the constant that is
+//     left and reads as nothing. That contrast is the point of running both, not a defect of either.
+//   - `TRAIN-STEP ns= count=`  -- every call of the built step in the loop, summed, with the loop's
+//     own count beside it: one step on average is the sum over the count, computed by the reader
+//     and not inside any span.
+//   - `TRAIN-STEP-STEADY ns=`  -- exactly one call of the built step, timed alone after the
+//     warm-up: twenty steps run first, then this call, then the rest of the loop. It is the number
+//     a steady state costs, and it carries no count because there is one of it. This is the reading
+//     a step-time table wants; `TRAIN-STEP` is what it can be checked against, because a steady
+//     step is one of those calls.
+//   - `TRAIN-MAIN ns=`  -- the whole `train` call: the chain and the loop.
+//
+// Nothing is subtracted from the spans: each is the whole of the work it names, and a driver that
+// wants repetitions runs the programme again. The copy of `TRAIN` is printed unchanged, so the run
+// can still be compared with the untimed programme byte for byte: the steady step is one of the
+// loop's own calls and not an extra one, and the loop runs the same steps in the same order.
+//
+//   camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::run
+//   camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::macro std::run
+//   camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::macro std::opt std::run
+import opt
+import { with_grad } from vjp
+import { sgd, softmax_cross_entropy } from nn
+import { load_npy, relu, sum } from tensor
+import { timed } from time
+
+type Net = { w1: f32[...], b1: f32[...], w2: f32[...], b2: f32[...] }
+
+with <m: Net>
+func mlp(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func loss(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(mlp<m>(x), int(y))
+}
+
+/// The step is built once, before the loop; the loop only calls it. The answer carries the spans
+/// beside the training result: the chain's, the loop's own accumulated step time with its count,
+/// one steady step timed alone, and the whole `train` call's.
+func train(init: Net, x: f32[...], y: f32[...]) => (Net, float, int, int, int, int, int) {
+    let (step, chain_ns) = timed(func (u: int) { return loss->opt::cse->with_grad !! with_grad(loss) }, 0)
+    // The warm-up: twenty steps of the loop, timed like every other step, so the sum stays the
+    // loop's own and the programme's `TRAIN` line is the untimed programme's line.
+    let (warm, warm_loss, warm_i, warm_ns, warm_count) = loop p = init, l = 1.0, i = 0, sn = 0,
+        sc = 0 while l > 0.05 && i < 20 do {
+        let (r, step_ns) = timed(func (u: int) { return step<p>(x, y) }, 0)
+        let (l1, g) = r
+        (sgd(p, g, 0.05), l1, i + 1, sn + step_ns, sc + 1)
+    }
+    // The one steady step: twenty steps have run, so this call is what a step costs once the run
+    // is warm. It is one of the loop's calls -- the loop's own count below starts after it -- so
+    // the programme still runs the same fifty steps as the untimed one.
+    let (steady_r, steady_ns) = timed(func (u: int) { return step<warm>(x, y) }, 0)
+    let (steady_loss, steady_g) = steady_r
+    // The rest of the loop, to the same stopping rule, carrying the warm-up's sums on.
+    let (trained, l, steps, step_ns, step_count) = loop p = sgd(warm, steady_g, 0.05),
+        l = steady_loss, i = warm_i + 1, sn = warm_ns + steady_ns, sc = warm_count + 1
+        while l > 0.05 && i < 50 do {
+        let (r, ns) = timed(func (u: int) { return step<p>(x, y) }, 0)
+        let (l1, g) = r
+        (sgd(p, g, 0.05), l1, i + 1, sn + ns, sc + 1)
+    }
+    (trained, l, steps, step_ns, step_count, chain_ns, steady_ns)
+}
+
+func main() sync {
+    let dir = 'benchmarks/artifacts/rq2'
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let init = { w1: load_npy::<f32>(dir + '/w1.npy'), b1: load_npy::<f32>(dir + '/b1.npy'),
+                 w2: load_npy::<f32>(dir + '/w2.npy'), b2: load_npy::<f32>(dir + '/b2.npy') }
+    let (trained, main_ns) = timed(func (u: int) { return train(init, x, y) }, 0)
+    let (p, l, steps, step_ns, step_count, chain_ns, steady_ns) = trained
+    'TRAIN steps={} last_loss={} w1_sum={} w2_sum={}'->format<steps, l, sum(p.w1), sum(p.w2)>->println
+    'TRAIN-CHAIN ns={}'->format<chain_ns>->println
+    'TRAIN-STEP ns={} count={}'->format<step_ns, step_count>->println
+    'TRAIN-STEP-STEADY ns={}'->format<steady_ns>->println
+    'TRAIN-MAIN ns={}'->format<main_ns>->println
+}

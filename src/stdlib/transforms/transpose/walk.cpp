@@ -3288,16 +3288,15 @@ bool buildTransposeMember(
                     }
                 }
                 // Where this rule's cotangent could go. A value whose type has no tangent space
-                // cannot receive one, and an output with none has no cotangent to hand out -- so a
-                // conversion whose only operand is an integer (`:op/ltod`, `float(n)`) stops here.
-                // A rule for such an operator could only be a derivative invented for a value that
-                // has none, so the cotangent is dropped and the value that stopped it is named, the
-                // way an unread parameter answers zero instead of a refusal.
+                // cannot receive one, and an output with none has no cotangent to hand out. A step
+                // like that is not passed over here with the zero of its own type: the family is
+                // asked for a rule first (below), and a step that answers with a value holding no
+                // cotangent *and* has no rule is refused by name. Handing back the zero instead
+                // answers a derivative the program asked for and did not get -- a device value
+                // holds the same numbers as the host value it was made from, so the cotangent at
+                // such a step is one that exists somewhere, and a zero is a wrong number rather
+                // than a missing one (design principles 9.9).
                 {
-                    if (!hasTangentSpace(ref)) {
-                        noteZero(ref, ref);
-                        break;
-                    }
                     bool anyReceiver = false;
                     for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
                         if (!isConstant(operand) && hasTangentSpace(operand)) {
@@ -3344,8 +3343,17 @@ bool buildTransposeMember(
                 const auto candidates =
                     camel::core::transposeRulesOf(std::string(uri), operandCount);
                 if (candidates.empty()) {
+                    // A step whose own value holds no cotangent is refused here rather than passed
+                    // over: the family was asked first, so a rule this walk could use has already
+                    // been taken, and what is left is a value no law answers and no space can hold.
+                    // Answering its zero would hand the program a number where it asked for a
+                    // derivative (design principles 9.9), which is the reading this site exists to
+                    // make impossible -- so the word says which of the two facts stopped it, and
+                    // the sentence names the operator and the place.
+                    const bool holdsCotangent = hasTangentSpace(ref);
                     const auto rule = camel::core::transposeRuleOf(std::string(uri), operandCount);
-                    const char *reason = !rule.has_value() ? "unbound"
+                    const char *reason = !holdsCotangent     ? "no-tangent-space"
+                                         : !rule.has_value() ? "unbound"
                                          : rule->status == camel::core::RuleLookup::NoSuchFamily
                                              ? "no-such-family"
                                              : "no-rule";

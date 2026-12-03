@@ -852,3 +852,51 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 - 2026-12-03 08:15（决策者 `D-1202-485`）**"已落"只认验收读数**：登记"已落/已修/已生效"时，必须有**可复跑的验收原文**，描述不算。来由：`D-1202-425` 的回执写过"负载 ≥32 排队、由令牌池强制"已落，实际 `internal/tools/host-tokens.sh` 里**没有一处读 loadavg**（池子只看空位），直到 `D-1202-484` 查负载才发现。**做法**：把判据的实跑输出（含反例：该拒时确实拒了、该绿时确实绿了、计数/状态前后一致）与 `sha256`/探针一起贴进交回；**"我改了"不是读数**。
 - 派生一条：**判据要看"机器有空余"，不看"我们占了多少"**——负载判据取 1 分钟负载、把别人的占用算进去是对的（`D-1202-485`）。
 - 2026-12-03 17:05（决策者 `D-1202-648` ②）**手工探针起后台 run 必须自带收尾**：手工/一次性副本起的后台 run（`pools-red` 的 `camel -t 8 busy.cml std::prl` 跑了 8.4 小时、`host-tokens.sh.new run 1 -- sleep 90/120` 四条各占一份券三小时、`ht-scale4.sh run 1 -- sleep 900` 一条）在父进程被 SIGKILL 后全部留下来占 CPU 与券。**规矩**：手工探针起后台 run 用 `trap 'kill …' EXIT` 或在同一条命令里收尾；仓库里的测试不受此限（`scripts/lease-timing.sh:40-41` 已有 `trap` 且 `stop_holder` 先 `pkill -P`）。**来由**：`D-1202-648` 清场时核出五个孤儿、全都不来自仓库测试（`busy.cml`、`host-tokens.sh.new` 在仓库里都不存在）。
+
+- 2026-12-03 22:20（决策者 `D-1202-794`）**合并提速三根杠杆，与铁律 24 冲突处以此为准、到铁律改写为止**：① **两批流水**——批 N 读快层时批 N+1 用 `merge-batch --stack-on <批N的尖>` 在它上面合/编/读；N 落了 N+1 紧跟着推，N 没落 N+1 按退出码 6 重来。② **develop 跟每一批走**——合并位整树快层改 `--build-config release`，记录写 `scope=whole`、`new=0`；晋级用 `promote --from-batch` 复用这份读数发布，**不再单独读 25 分钟**；profile 专有计数用例改由每天一次的 profile 读兜着。③ **车道交回不再各自跑 `-AsMerge` 整读**（`batch-merge-one-fast-read` 取消车道自读），只要求"编过 + 跑自己改动直接相关的用例"。**冲突点**：铁律 24 现文本是"交回前在干净检出上跑 `-AsMerge`…没有枝面读数的不收不排车"，③ 与之正面冲突 ⇒ **先按决策者今晚的指令执行，铁律 24 的文本待他改**（已当轮报他）。**判别风险**：枝面读数取消后，"这辆车改了什么、被哪一层覆盖"只能靠批的 `scope=whole` 保证；某辆车的改动若落在 `--changed` 选择面之外，**由合并位报我、我判，不由车道自己补读**。
+- 派生一条：`promote --from-batch` 只认**当尖 first-parent 线**上的 `scope=whole + new=0` 记录（晋级位今晚实测：别处 seat 分支上的 whole 读数用不上）⇒ 合并位这批的读数必须落成能出现在尖线上的记录，否则晋级仍要自读。
+
+- 2026-12-03 22:35（决策者 `D-1202-795`/`796`）**推送与晋级不再要求 `new=0`**：新红按"失败用例 × 改动文件 → 归属车道"写进读数记录后**整批照推**，归属车道向前修；**只有编译失败或读数整体崩坏才停一批**；**不二分、不撤合并、不摘车**（摘车只留源码冲突）；晋级同口径，**修不好的红带证据登记后照常发布，定版可以带红**。落地要改三处（`scripts/hooks/reading-record-check.mjs`、`scripts/hooks/pre-push`、**`scripts/own-reading.mjs`**——它在 `new>0` 时拒写记录，不改它就没有"可命名的记录"可推）加晋级侧同一检查。登记的是"这次读到的红"、不是"允许它红"：修好后自然转绿，**不许用 `--accept-missing` 掩盖**。
+- 2026-12-03 22:35（决策者 `D-1202-794` 的补充与车道实测）**支线的补验读数按需跑、不预读**：取消车道自读 `-AsMerge` 之后，"这辆车改了什么、被哪一层覆盖"只由合并位批的 `scope=whole` 保证；某辆车改动若落在选择面之外，**由合并位报协调者判、不由车道自己补读**。`promote --from-batch` 只认**当尖 first-parent 线**上的 `scope=whole + new=0` 记录（晋级位实测：别的 seat 分支上的 whole 读数用不上）。
+- 2026-12-03 22:35（决策者 `D-1202-798`）**定版前不加新语义**：给 `Device<T>` 定切空间会让梯度函数带上 `driver` 效应、牵动 `with_grad`/`vjp`/`split` 契约与区域划分，属语言层设计 ⇒ **今晚只落"没有切空间又没有规则的值按名拒绝"**（`src/stdlib/transforms/transpose/walk.cpp` 把 `!hasTangentSpace` 分支挪到查规则之后），**`Device<T>` 切空间与 upload/download 规则一行不写**，定版后由决策者与负责人定。论文那条链靠 `776`（`std::macro` 在 `tiles::compile` 之前建好梯度、不经过这里），所以不做也不影响论文。
+- 2026-12-03 22:35（协调者，来自今晚三起事故）**三件工具面事实记牢**：① 宿主脚本改动只在**没有构建在飞**时做，`mv` 前必须核 `tr -dc "\r" | wc -c` 为 0 且 `bash -n` 过（CRLF 的 `host-tokens.sh` 曾让整批读与另两条构建同时死掉）；② 换令牌池版本后 **`camel-run.sha` 与已装 `host-tokens.sh` 必须成对**，否则每条计划 `RUN_EXIT=3 install did not keep up`；③ **树里副本与已装版本不一致时**池子会"有空票而票据在等"，解法是让合并位按尖 `install` 一次。
+
+- 2026-12-03 22:45（协调者，一次误判的教训）**判断"某条车道有没有在干活"不能只看它绑定的那棵树**：今晚我看 `D:\Projects\Camel-wt\plan-selection` 里 `scripts/hooks/reading-record-check.mjs` 的 mtime 停在 15:28、`git log` 也停在两小时前，就判 `lane-misc` 未开工、把钩子活换给了 `lane-witness`——实际它是在**另一个工作树** `D:\Projects\Camel-wt\reading-attribution` 上做的，还把共享树里留下的改动 `git checkout --` 回去了（因为共享树有别人未提交的改动）。**做法**：① `git worktree list` 看这条车道名下所有树；② `ps` 看它有没有在跑的构建/测试；③ 才看 mtime。三条一致再判"未开工"，否则按"在做"处理（铁律 28 的换手要在安全点上，误判的换手会让两人改同一处）。
+- 派生一条：**共享树里别人的未提交改动不许动**——`lane-misc` 这次做对了（把工具测试的临时改动撤回去、另开工作树干活），代价是我误判；以后派"改钩子/工具"这类活，**先问一句它在哪棵树做**，或直接指定工作树。
+
+- 2026-12-03 22:50（车道交回的两条经验，值一夜）**① 共享 `origin/*` ref 会被别的车位 fetch 移动 ⇒ `reset --soft` 前先把 sha 钉进变量/文件**（`lane-block-hash` 压枝时踩到过）。**② 池槽 `.husky/_` 可能没装**，于是 `core.hooksPath` 指向一个不存在的目录、**钩子被静默跳过**——看起来“提交过了”，实际一行钩子没跑；`lane-block-hash` 那一枝此前所有提交都没过 `precommit-staged.js`，格式化钩子是后来**补跑**的。**做法**：车道压枝或改写历史前先 `git config --get core.hooksPath` 并核那个目录存在；`git log` 里出现“格式化没跑过”的提交，按“补跑一笔、不是本车引入”记账（与铁律 31 的“生成物在合并时统一重生成”区分开）。
+- 派生一条：**“看起来绿”与“钩子真的跑了”是两件事**——今晚查身份泄漏时也撞到同类：临时库测试以为自己隔离了（只给 `cwd`），钩子里 `GIT_DIR` 指向真库 ⇒ 写进真库 `.git/config`。**凡“隔离”的断言，都要用 `--show-origin`/`--git-common-dir` 这类输出证明落点，不看命令成功**。
+
+- 2026-12-03 23:05（决策者 `D-1202-803` 纠正，铁律 22 的落地）**“静窗”看的是工作站自己的负载，不是宿主的**：我一度把“宿主机 `load 43–58` ⇒ 静窗不存在”当成计时的窗口条件，**说错了对象**——宿主只判 pass/fail，**一条计时都不取**，那台机器上另一家租户的负载**不进我们的读数**。因此：**24 格 `-Reps 3`、`msort` 三档、`RQ1-R2` 的 `versions_max`/`wall_s` 一律在工作站量**；今晚到早上的工作站空档只抢**初步数**（带 `prelim-not-quiet`、页里写逐轮 `load` 与“与正式数不可比”，负责人 12-02 定的口径）；**正式数在定版 12:00 之后 12:00–14:00 于冻结尖上跑**——那时代码车道本来就停，是工作站最自然的静窗，一条命令一张表。派工时写“在哪台机器跑”，别只写“静窗”。
+
+- 2026-12-03 23:10（决策者 `D-1202-806`）**晋级只认 Release，合并读改成 Release 就是为了 `promote --from-batch` 直接复用——不许为“干净读数”改回 profile 重读**。只在 profile 构建里才有输出的用例（`runtime.cost_probes` 的 `[commit-check-count]`、`gpu.profile`/`gpu.reading` 的 `PROFILE camel`）**是用例缺陷**：它必须**自己声明“需要 profile 构建”（在 Release 里跳过）**，否则在晋级构建里红就是真红。归属按“失败用例 × 改动文件”填**真车道**，不写 `release-config` 这类占位名。
+- 2026-12-03 23:10（协调者，今晚第二起“树撞车”）**派工必须写明工作树**：`read-install` 是 `lane-backend-speed` 的树，我让 `lane-stdlib-reds` 用它做读数、又把换底派给了前者，一次 `rebase (start)` 把后者的未提交改动冲掉（已从宿主副本救回五个文件、两条车道换到各自的树）。**同一棵树不许两条车道**；派工第一句写 `cwd`，第二句写“这棵树只归你”。
+- 2026-12-03 23:10（工具面）**改了工具要当场用它跑一遍**：`own-reading.mjs` 的 `repoAt + 1` 在不传 `--repo` 时等于 `0`、把 `summary.json` 跳过，于是把 `--attributes` 的值当 summary 去 `JSON.parse`。五条测试都过是因为**没有一条测“不给 `--repo`”**——改钩子那类工具时，**“最常用的调用形状”必须有一条测试**。
+
+## 23:3x 记录：811–818 与今晚三条教训
+
+- **`811`（推 integration 的钩子放宽）**：开关文件 `scripts/hooks/relaxed`，一行一个检查名（`process-traces`、`lane-reading-trailer`、`work-panel`），钩子读到自己的名字就只警告；**缺文件或空文件照旧拒**，截稿后删文件即恢复，**不写时间判断**；`process-traces` 命中另追加 `scripts/hooks/relaxed-traces.list` 留截稿后清理；“commits could not be read”仍拒。保留不动：不强推、冲突标记、integration 合并形状、编译记录、`develop` 只由晋级推、规矩页带 `Owner-Rule-Change`。
+- **`813`（`base=` 在产出处修）**：`own-reading`/`merge-batch` 的 `mode=named` 写入时自动填 `base=` = 所读尖的第一父（`--stack-on` 的落基正是它），`--base` 覆盖，根提交不写该行并说明原因；**钩子不改**。
+- **`814`（晋级认记录）**：`findBatchReading` 认 `camel-read/<sha>.lane`、`cases=whole`、`new>0` 而每条有 `attribute=`、摘要缺则用记录里的 `total/pass/fail`；`promotion-record.mjs` 的 `new_reds>0` 判据与推 integration 同一条（只拒有红没归属）。**落地后每批落地即发 `develop`，不再整层重读。**
+- **`816`/`818`（票池）**：`serve` 起时单例锁（已有一个在跑就拒起并报 PID 与版本），`install` 换版本先停旧再起新；今晚实际病灶是“旧 serve 死时留下的状态 + `c33b1d06ff` 的发放逻辑”，表现是**有票不发**（`free=21`、26 张票等、`run-quiet -- true` >120 s）。时间盒：10 分钟无损诊断 → 同版本重起 → 绕票池（手工并发 ≤6、合并位与晋级优先）+ 回退到能发票的那一版。
+
+### 今晚三条教训（并入既有清单）
+
+1. **整树/`-AsMerge` 记录必须带非空 `base=`**：钩子对**每一个** `Lane-Reading:` token 都查，空 `base` 逐笔拒；`new=0` 只解除 `attribute` 那条，不解除 `base`。补法不是手填（伪造“读过哪个基”），而是**在尖的检出上重录**。
+2. **`811` 的放宽有前提**：`lane-reading-trailer` 只在“本次推送里至少有一笔 merge 的记录能站住（`standing>0`）”时才放宽；**整批都没 trailer 时不生效**，不能拿它当绕过。批永远走 `merge-batch.mjs`。
+3. **“有票不发”先看成对状态**：两个 `serve` 并存时旧的那个会继续管票；`show` 的 `free` 不必等于“可发”，**看等待队列的 owner 与状态目录里的占位**，别只看 `free`。诊断期间**不杀唯一活着的 serve**。
+
+## 00:0x 记录：819–829 与今晚第二组教训
+
+- **`819`（读数三件的经手与 ETA）**：`RQ2-5` 仍 `void`（`cap-probe` 接）；`RQ2-6` 脚本当时不存在，由 `lane-backend-speed` 写出 `benchmarks/cc/paper-data/chain-vs-whole-opt.mjs`（`chain` 只认 `std::run` 档的 `TRAIN-CHAIN`、`macro_eval_ms` 单列不相加、`whole_opt` = 两次 run 之差再减空图装载）；`RQ1-M10` 的 `training-residual-chain-timed.cml` 同车道写出（预热 20 步、单步 `time::timed`、三 pipeline 的 `TRAIN` 行逐字节相同）；`808` 的 `cse/fold/dce/order` 是**整程序 `std::opt` 分遍计数、非逐图**，写进脚本表头、`meta.counters_scope` 与 README。
+- **`820`/`828`（版本上限那问的答案，以及一次撤回）**：`versions_max=60633` 的判词先判 A（泄漏），半小时后**撤回**——`--gc graph_mb=1` 在当前构建**不改图空间预算**（collection 行仍 `budget_mb=64.0`、`graph_limit_mb=256`），真正改上限的是 **`--spaces graph_mb=X`**；用后者分级（2500 轮）：`X=8/16` 撞上限退出，`X=32/40/48/64` 回收只 1 次、`versions_max=146`、`programs_max=41`，而**默认 256 MB** 下同程序 9,735/1,384/6 次回收 ⇒ 计数器对空间上限极敏感，它反映“被空间逼着回收的频率”，**B（阈值）不能排除、A 未证实**。要真正定 A/B 需“每次回收前/后版本数”，得在 **profile 构建**里给 `gc_stats=2` 补计数（定版后做）。`828` 定的决定性一跑：`--spaces graph_mb=64`、10^4 轮一次。
+- **`822`/`823`（晋级的 `--from-batch` 与“树外副本”这条死路）**：`promote --from-batch` 在 `61771b8623` 上**找到了批 5 记录**（`reused the merge batch's whole-layer reading …; no layer run`）随后崩在 `[phase] records` / `[error] batchReading is not defined`——`scripts/promote.mjs:1397` 用局部量 `batchReading`，该用 `config.batchReading`（按铁律 18 的一行级例外派 `lane-misc` 修，随批 6）。**“把修好的 `promote.mjs` 当树外副本跑”被工具自己拒**：`the orchestrating tree … is not at the measured commit … for the files that decide the verdict; these differ: scripts/promote.mjs`——判定必须由被测提交自己那份工具做，副本等于绕过判据。今晚唯一正路仍是 `start --publish` 整层读。
+- **`825`/`826`/`827`/`829`（论文侧四件）**：`no-publish` 那棵树（`4cc885a84e`）**已不存在**（178 棵工作树无一停在它、`camel-built` 无记录、枝尖已前进到 `e07d46b8e8`）⇒ “已编过”的树会被回收，**报读数前先核 `camel-built` 记录与 `worktree list`**。论文产物包三件：故障注入当尖两档（shapes 1–12、不计时、构建机）、`RQ3-O2` 逐遍 `--time-phases` 一条命令脚本、`n3` 两半**可移植**驱动（`sh` + node，不许 PowerShell 专有写法）。`READINGS-LIST` 6 条“有出处缺项”由 `lane-backend-speed` 补四份 meta（树 sha 从表/runlog/`merge_base` 交叉核，不猜）。`829` 作废并重读两条：`RQ1-M12`（旧那份在 `2e9c7ee4f1`、早于 opt 特化修复，且每格前置 `std::opt`，B1 自递归正撞那个缺陷）、`RQ1-M13`（旧矩阵 PyTorch 没绑核、meta 无掩码、树是推断的）——重读时 Camel 与 PyTorch **同一掩码**（`0x0FFF5555` 或更小）、线程数不超掩码内物理核数、掩码原文与 `OMP/MKL` 线程数进 meta。
+
+### 今晚第二组教训
+
+1. **开关名要用原文核**：`--gc graph_mb` 与 `--spaces graph_mb` 是两个不同空间，前者在当前构建不改图上限。任何“调小预算再比”的结论，**先读 collection 行里的 `budget_mb`/`graph_limit_mb`**，确认开关真的生效，否则整条判词作废（今晚 A→撤回就是这么来的）。
+2. **报“某位在跑/不在跑”前先找对目录**：晋级作业在 `D:\Temp\camel-gate-state\promotion\<id>\`（`job.json` 的 `phase` 与 `worker.log` 的末尾是权威），`D:\Temp\promote-*` 是别的东西；我按错目录判“晋级没在跑”，把一条已跑了 30 分钟的整层读说成没动。
+3. **树会被回收**：`git worktree list` + `.git/camel-built/<sha>` 两处都查不到，就说明“已编过的那棵”没了；**不要**凭“决策者说已编过”就去等一个不存在的树，直接报“需要重建/或换枝尖”。
+4. **构建自检可以停**：车道的 `-Build` 自检只是“我的解不会把树编坏”，而 `-AsMerge` 会在自己的合并树里重编一遍来证明；票位紧张时停掉自检、把票让给真正出读数的 `-AsMerge`（今晚 `lane-parked-rebase` 在 `[317/826]` 停下即此判断）。
+5. **本机 kill 不等于宿主 kill**：`lane-ssa-residue` 23:13 的 run 在本机被 kill 后，宿主上 `bash /tmp/camel-remote-…/run.sh` 还活着并占着 checkout 锁，新的 run 只能每 60 s 打一行 `still waiting`；锁里的 `host= pid= run=` 三件就是清场的凭据（谁记录的 PID 谁结束，整棵）。

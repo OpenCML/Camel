@@ -1,0 +1,23 @@
+/**
+ * A transposition that reaches a value on the device is refused by name.
+ *
+ * `move` is linear: it writes the value to the device and reads it back, so the step in the middle
+ * answers a device handle. The transpose family holds no rule for that step, and a device handle
+ * holds the same numbers as the host value it was made from -- the cotangent at it is a derivative
+ * the program asked for, not the zero of a type that has none. The walk names the step, its node
+ * and the port it produced, and refuses.
+ */
+
+import { sum } from tensor
+import { transpose } from transforms
+import { download, upload } from tiles
+
+func move(x: f32[...]) => f32[...] {
+    return download(upload(x))
+}
+
+func main() {
+    let back = transpose(move)
+    let cotangents = back([1.0, 2.0] as f32[])
+    println("dx {:.3f}", sum(cotangents.0))
+}

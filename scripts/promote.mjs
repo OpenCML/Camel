@@ -1394,7 +1394,7 @@ async function runWorker(flags) {
         // every new red names the lane that owns it (`attribute=` in the record) is a reading a merge
         // may land on, and the promotion publishes with those reds recorded. What still refuses is a
         // red nobody has answered for.
-        const attributedCases = new Set((batchReading?.attributes ?? []).map((one) => String(one).trim()))
+        const attributedCases = new Set((config.batchReading?.attributes ?? []).map((one) => String(one).trim()))
         const unanswered = newReds.filter((key) => !attributedCases.has(String(key).replace('\t', '/')))
         const willPublish = config.publish && unanswered.length === 0
         if (newReds.length > 0) {
