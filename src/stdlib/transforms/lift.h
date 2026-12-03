@@ -158,14 +158,15 @@ struct LiftedParameters {
     }
 };
 
-/// The places of `type`'s parameter list, read by the law above. `asLift` is the caller's fact about
-/// the **graph** the signature belongs to: a forward transform wrote it (`GCGraph::liftedFrom`), so
-/// its parameter list is `Lift<G>`'s and the first half is the values. No type says that on its own,
-/// and the two readings overlap on one shape -- a cut's backward half for a two-parameter function is
+/// The places of `type`'s parameter list, read by the law above. `asLift` is the caller's fact
+/// about the **graph** the signature belongs to: a forward transform wrote it (`GCGraph::lineage`),
+/// so its parameter list is `Lift<G>`'s and the first half is the values. No type says that on its
+/// own, and the two readings overlap on one shape -- a cut's backward half for a two-parameter
+/// function is
 /// `(f32, f32) => f32` and a two-parameter function's *lifted* parameter list is `(f32, f32)` as
-/// well -- so a reader that guessed from the type would read an ordinary backward half as a lift and
-/// answer one cotangent where the caller hands in one cotangent per parameter. A caller without that
-/// fact passes false, and the ordinary reading is the answer.
+/// well -- so a reader that guessed from the type would read an ordinary backward half as a lift
+/// and answer one cotangent where the caller hands in one cotangent per parameter. A caller without
+/// that fact passes false, and the ordinary reading is the answer.
 LiftedParameters liftedParametersOf(
     const camel::core::type::FunctionType *type, bool asLift);
 

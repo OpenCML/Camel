@@ -1,0 +1,32 @@
+/**
+ * A function whose answer mixes a number that has a tangent space with one that has none, the value
+ * of a loop that carries a counter beside its sums: the caller reads one member and differentiates
+ * it. The call is lifted whole (its answer is the pair of the tuple), the loop's value is read member
+ * by member at the exit of the callee, and the backward half joins the cotangent of the member read
+ * back into the tuple the callee's linear half takes. Each state adds the weight squared, so after
+ * three rounds the total is 3 w^2 and its derivative 6 w.
+ */
+import { with_grad } from vjp
+
+func rounds(w: float, n: int) => (float, int, float) {
+    return loop acc = 0.0, j = 0 as int, total = 0.0 while j < n do {
+        (acc + w, j + 1, total + w * w)
+    }
+}
+
+with <w: float>
+func total_of(n: int) => float {
+    let (a, r, total) = rounds(w, n)
+    return total
+}
+
+with <w: float>
+func counted(n: int) => float {
+    let (a, r, total) = rounds(w, n)
+    return a * float(r)
+}
+
+func main() sync {
+    println(with_grad(total_of)<2.0>(3))
+    println(with_grad(counted)<2.0>(3))
+}

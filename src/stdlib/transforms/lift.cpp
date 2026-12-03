@@ -53,7 +53,7 @@ LiftedParameters liftedParametersOf(
         return read;
     }
     // **Is this list a lift?** Two facts together, and neither is enough alone. The caller's
-    // `asLift` is the graph fact -- a forward transform wrote this signature (`liftedFrom`), so its
+    // `asLift` is the graph fact -- a forward transform wrote this signature (`lineage`), so its
     // parameter list is `Lift<G>`'s -- and the law's own test is the shape fact: the second half is
     // the first half's tangents, position for position, with `()` where a parameter has no tangent
     // space. The shape test alone is not a reading: a cut's backward half for a two-parameter

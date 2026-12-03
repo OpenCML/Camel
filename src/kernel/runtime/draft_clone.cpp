@@ -278,8 +278,8 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     for (GraphId graph : sourceGraph->ruleGraphs()) {
         owner.addRuleGraphRef(graph);
     }
-    for (GraphId graph : sourceGraph->refsWithRole(kGraphRefLiftedFrom)) {
-        owner.addLiftedFromRef(graph);
+    for (GraphId graph : sourceGraph->refsWithRole(kGraphRefLineage)) {
+        owner.addLineageRef(graph);
     }
     CAMEL_LOG_INFO_S("DraftClone", "Clone copied cross-graph registries.");
 
@@ -417,6 +417,9 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         };
         CAMEL_LOG_INFO_S("DraftClone", "Clone addNode for sourceRef={}.", sourceRef);
         const gc_node_ref_t clonedId = owner.addNode(init);
+        if (const uint16_t tangents = sourceGraph->callTangentArgsOf(sourceRef); tangents != 0) {
+            owner.setFuncTangentArgs(clonedId, tangents);
+        }
         CAMEL_LOG_INFO_S(
             "DraftClone",
             "Clone created node sourceRef={} -> clonedId={}.",
@@ -480,8 +483,8 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
     for (GraphId graph : sourceDraft.ruleGraphs()) {
         owner.addRuleGraphRef(graph);
     }
-    for (GraphId graph : sourceDraft.liftedFromRefs()) {
-        owner.addLiftedFromRef(graph);
+    for (GraphId graph : sourceDraft.lineageRefs()) {
+        owner.addLineageRef(graph);
     }
 
     DraftGraphCloneResult result;
@@ -571,6 +574,9 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
             .payload      = payload,
         };
         const gc_node_ref_t clonedId = owner.addNode(init);
+        if (sourceNode->tangentArgs != 0) {
+            owner.setFuncTangentArgs(clonedId, sourceNode->tangentArgs);
+        }
         ASSERT(
             clonedId == static_cast<gc_node_ref_t>(baseId + ordinal),
             "Draft graph clone node allocation order diverged from the planned id mapping.");

@@ -246,7 +246,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     //
     // Two readings decide it, and both are readable *here* -- this kernel holds the operand's
     // graph, and that graph's source is a graph of the same program:
-    //   * `GCGraph::liftedFrom` says the operand is itself a lift (`graph.h`; the same reading
+    //   * `GCGraph::lineage` says the operand is itself a lift (`graph.h`; the same reading
     //     `liftTransposeKernel` below already takes of its operand), and
     //   * the operand graph's signature **is** the signature this call was resolved to answer
     //     (`ArgsView::resultType`), so the value already has the type the node promises.
@@ -260,7 +260,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     {
         FunctionType *answered           = tt::as_ptr<FunctionType>(norm.resultType());
         auto *operand                    = function->graph();
-        if (answered != nullptr && operand->liftedFrom() != camel::runtime::kInvalidGraphId &&
+        if (answered != nullptr && operand->lineage() != camel::runtime::kInvalidGraphId &&
             operand->funcType() != nullptr && operand->funcType()->equals(answered)) {
             printJvpCallReading(readings(), operand->funcType(), answered);
             return toSlot<::Function *>(function);
@@ -312,7 +312,7 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "transforms: the lift of a transpose needs the lifted function value");
     }
-    const camel::runtime::GraphId from = lifted->graph()->liftedFrom();
+    const camel::runtime::GraphId from = lifted->graph()->lineage();
     const camel::runtime::GCGraph *code =
         camel::runtime::isValid(from) ? lifted->program()->graph(from) : nullptr;
     if (code == nullptr) {
