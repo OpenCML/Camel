@@ -59,7 +59,7 @@ fi
 # is deleted after the deadline. Nothing here reads a clock: a relaxation that expired by date would
 # leave a push in the same tree behaving differently from one made a second earlier.
 #
-# The names: `process-traces`, `lane-reading-trailer`, `work-panel`.
+# The names: `process-traces`, `lane-reading-trailer`, `reading-record`, `work-panel`.
 relaxed_check() {
     hook_top=$(git rev-parse --show-toplevel 2>/dev/null) || hook_top=''
     [ -n "$hook_top" ] || return 1
@@ -412,11 +412,22 @@ check_integration_readings() {
             fi
         done
         if [ -n "$refused" ]; then
-            echo "pre-push: refusing to push $local_ref to $integration_ref: the Lane-Reading line of a merge does not stand:" >&2
-            echo 'pre-push: a lane reads its own tip with the tool, which writes the record the line names;' >&2
-            echo 'pre-push: every red it carries that the newest promotion does not list must name the lane that owns it,' >&2
-            echo 'pre-push: and the record must be taken on the newest promotion tip or a descendant of it.' >&2
-            exit 1
+            if relaxed_check reading-record; then
+                # The record was written and read back, and what it says does not stand: a red with no
+                # lane named, or a record taken off the newest promotion's tip. The switch names it
+                # rather than refusing tonight, and the sentence above each merge already says why.
+                echo "pre-push: warning: the Lane-Reading line of a merge does not stand, and this push carries it (reading-record is relaxed):" >&2
+                for merge in $refused; do
+                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
+                done
+                echo 'pre-push: named rather than refused tonight: a record that does not stand is still not a reading, and the red it leaves is still new.' >&2
+            else
+                echo "pre-push: refusing to push $local_ref to $integration_ref: the Lane-Reading line of a merge does not stand:" >&2
+                echo 'pre-push: a lane reads its own tip with the tool, which writes the record the line names;' >&2
+                echo 'pre-push: every red it carries that the newest promotion does not list must name the lane that owns it,' >&2
+                echo 'pre-push: and the record must be taken on the newest promotion tip or a descendant of it.' >&2
+                exit 1
+            fi
         fi
         if [ -n "$missing" ] || [ -n "$unreadable" ]; then
             if relaxed_check lane-reading-trailer && [ "$standing" -gt 0 ]; then

@@ -181,7 +181,110 @@ POOL_SIZE="${CAMEL_TOKENS:-24}"
 LANE="${CAMEL_LANE:-$(basename "$PWD")}"
 WHO="${CAMEL_TOKEN_WHO:-$$}"
 
+# --- the serve lock -------------------------------------------------------------------------------
+#
+# One `serve` daemon per host, and the lock is how the next one knows: replacing the installed script
+# while an old serve kept its PID and its old code is how a run measured with one version and was
+# accounted by another. The lock lives beside the pool and its directory is what is atomic (`mkdir`):
+# a file with a PID in it is not, because two starts can both find it missing.
+#
+#   $CAMEL_HOST_HOME/tokens/serve.lock/{pid,version,started,cwd}
+#
+# `CAMEL_HOST_HOME` is what makes the lock testable: a test points it at a temporary directory and
+# starts real serves there without touching the host's own lock or pool.
+HOST_HOME="${CAMEL_HOST_HOME:-${HOME:-/tmp}/.cache/camel-host}"
+SERVE_LOCK="$HOST_HOME/tokens/serve.lock"
+SERVE_LOCK_HELD=0
+# The singleton is a property of a daemon, and this pool is also used by a per-run lease: a host that
+# runs several runs at once can turn the lock off with `CAMEL_TOKENS_SERVE_SINGLE=0` rather than
+# change this script.
+SERVE_SINGLE="${CAMEL_TOKENS_SERVE_SINGLE:-1}"
+
 die() { echo "host-tokens: $*" >&2; exit 2; }
+
+# A name for the code in `$1`: the first twelve hex digits of its sha256, so the lock says which
+# build of this script a serve is running even after the file behind it was replaced.
+tokens_version() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" 2>/dev/null | cut -c1-12
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" 2>/dev/null | cut -c1-12
+    else
+        cksum "$1" 2>/dev/null | cut -d' ' -f1
+    fi
+}
+
+# The lock's own fields, one per line on stdout, in the order the refusal prints them. Fails when the
+# directory is half-written (it exists, `pid` does not yet): that start is still in progress.
+serve_lock_fields() {
+    local f
+    for f in pid version started cwd; do
+        [ -f "$SERVE_LOCK/$f" ] || return 1
+        tr -d '\n' <"$SERVE_LOCK/$f"
+        echo
+    done
+}
+
+serve_lock_pid() { cat "$SERVE_LOCK/pid" 2>/dev/null; }
+
+# A "serve" that is running but that no lock describes: reported and refused, never killed -- this
+# script cannot know what it is or whose it is. Only the refusal reads process names; killing never.
+serve_strays() {
+    pgrep -f 'host-tokens\.sh serve' 2>/dev/null | while IFS= read -r one; do
+        [ "$one" = "$$" ] && continue
+        printf '%s\t%s\n' "$one" "$(tr '\0' ' ' <"/proc/$one/cmdline" 2>/dev/null)"
+    done
+}
+
+serve_refuse() {
+    echo "host-tokens: a serve is already running: pid $1, version $2, started $3, cwd $4" >&2
+    echo "host-tokens: the lock is $SERVE_LOCK (stop that serve, or run \`host-tokens.sh install\` to replace it)" >&2
+    exit 3
+}
+
+serve_lock_acquire() {
+    [ "$SERVE_SINGLE" = 1 ] || return 0
+    mkdir -p "$(dirname "$SERVE_LOCK")" 2>/dev/null || die "the serve lock directory $SERVE_LOCK cannot be made"
+    local tries=0
+    while [ "$tries" -lt 100 ]; do
+        if mkdir "$SERVE_LOCK" 2>/dev/null; then
+            printf '%s\n' "$$" >"$SERVE_LOCK/pid"
+            printf '%s\n' "$(tokens_version "$0")" >"$SERVE_LOCK/version"
+            printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$SERVE_LOCK/started"
+            printf '%s\n' "$(pwd)" >"$SERVE_LOCK/cwd"
+            SERVE_LOCK_HELD=1
+            return 0
+        fi
+        # Somebody holds it: still running is a refusal, and a PID the kernel no longer has is a
+        # stale lock (a reboot, a killed serve) that this start takes over instead of being locked
+        # out for ever.
+        local pid version started cwd
+        if fields=$(serve_lock_fields); then
+            pid=$(printf '%s\n' "$fields" | sed -n '1p')
+            version=$(printf '%s\n' "$fields" | sed -n '2p')
+            started=$(printf '%s\n' "$fields" | sed -n '3p')
+            cwd=$(printf '%s\n' "$fields" | sed -n '4p')
+            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                serve_refuse "$pid" "${version:-unknown}" "${started:-unknown}" "${cwd:-unknown}"
+            fi
+            echo "host-tokens: the serve lock names pid ${pid:-?} (version ${version:-?}), which is gone; taking the stale lock over" >&2
+            rm -rf "$SERVE_LOCK" 2>/dev/null
+        else
+            # A directory with no `pid` yet: a start that has not finished writing. Give it time.
+            sleep 0.1
+        fi
+        tries=$((tries + 1))
+    done
+    die "the serve lock $SERVE_LOCK could not be taken after 10 s"
+}
+
+serve_lock_release() {
+    [ "$SERVE_LOCK_HELD" = 1 ] || return 0
+    # Only its own: a lock taken over by a newer serve is that serve's to remove.
+    [ "$(serve_lock_pid)" = "$$" ] || return 0
+    rm -rf "$SERVE_LOCK" 2>/dev/null
+    SERVE_LOCK_HELD=0
+}
 
 # Milliseconds since the epoch, in a variable and not on stdout: a `$(date +%s%N)` costs a fork and
 # an exec, and this is measured on every take. Measured on the loaded host: 110 ms a take with two
@@ -633,7 +736,6 @@ ticket_alive() {
     exec 7<&-
     return 0
 }
-
 # find_pred KEY SELF: the live ticket that sorts directly before KEY, into PRED (return 0), or none
 # (return 1), which means the caller is the head of the queue. SELF is the caller's own ticket, which
 # is never its own predecessor. Dead tickets met on the way are removed. Reads only the ticket files
@@ -1292,9 +1394,13 @@ serve_drop() {
 LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
 serve() {
     local line verb rest rc
+    # One serve per host: taken before anything is prepared, released on the way out by any path --
+    # `quit`, the silence timeout, a signal, a crash that still runs the trap.
+    serve_lock_acquire
     # Its tickets are its own to clear: a helper that is killed leaves the tickets it was waiting on,
     # and the next 	ake must not queue behind them.
-    trap 'reap_gone' EXIT
+    trap 'serve_lock_release; reap_gone' EXIT
+    trap 'exit 0' INT TERM
     prepare
     BUSY_SET=' '
     SERVING=1
@@ -1344,7 +1450,93 @@ serve() {
     done
 }
 
-# --- evidence for the self-test -------------------------------------------------------------------
+# --- install: replace the installed copy and the serve running it ----------------------------------
+#
+# The host has one pool script and runs load the installed copy (`${CAMEL_RUN_HOME:-$HOME/camel-work}
+# /bin/host-tokens.sh`). Replacing that file while an old `serve` keeps running is how a run measured
+# with one version and was accounted by another, so `install` stops the old serve first, and only then
+# starts the new one.
+#
+# The old serve is found the way it was started: through the lock's PID, never by process name. A
+# serve that is running with no lock is not this script's to kill -- it reports the PID and refuses.
+installed_path() {
+    printf '%s\n' "${1:-${CAMEL_RUN_HOME:-${HOME:-/tmp}/camel-work}/bin/host-tokens.sh}"
+}
+
+# Start a serve that stays up: its stdin is a pipe this function keeps open (a serve with no caller
+# and no lock is a daemon, and one that reads its stdin from /dev/null exits at once).
+start_serve() {
+    local script="$1" log="$2" fifo="$HOST_HOME/tokens/serve.stdin" pid holder
+    mkdir -p "$(dirname "$fifo")" || return 1
+    rm -f "$fifo"
+    mkfifo "$fifo" 2>/dev/null || return 1
+    ( exec bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
+    pid=$!
+    # Its stdio goes to /dev/null: a caller capturing this function's output waits for every writer of
+    # the pipe, and a holder that inherits stdout never closes it.
+    ( exec sleep 100000000 >"$fifo" ) >/dev/null 2>&1 &
+    holder=$!
+    # The holder is the pipe: it dies with this script, and the serve with it (silence timeout), which
+    # is why its PID is written beside the serve's rather than left for someone to find.
+    printf '%s\n' "$holder" >"$HOST_HOME/tokens/serve.stdin.holder"
+    echo "$pid"
+}
+
+install_tokens() {
+    local target="${1:-$(installed_path)}"
+    mkdir -p "$(dirname "$target")" || die "the install directory of $target cannot be made"
+    local pid version started cwd new
+    if [ -d "$SERVE_LOCK" ]; then
+        if fields=$(serve_lock_fields); then
+            pid=$(printf '%s\n' "$fields" | sed -n '1p')
+            version=$(printf '%s\n' "$fields" | sed -n '2p')
+            started=$(printf '%s\n' "$fields" | sed -n '3p')
+            cwd=$(printf '%s\n' "$fields" | sed -n '4p')
+            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                echo "host-tokens: stopping the serve running version ${version:-unknown} (pid $pid, started ${started:-unknown}, cwd ${cwd:-unknown})" >&2
+                kill "$pid" 2>/dev/null
+                local waited=0
+                while [ "$waited" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
+                    sleep 0.1
+                    waited=$((waited + 1))
+                done
+                if kill -0 "$pid" 2>/dev/null; then
+                    echo "host-tokens: pid $pid did not stop after 10 s; sending KILL" >&2
+                    kill -9 "$pid" 2>/dev/null
+                    sleep 0.2
+                fi
+            else
+                echo "host-tokens: the lock names pid ${pid:-?} (version ${version:-?}), which is gone; removing the stale lock" >&2
+            fi
+            rm -rf "$SERVE_LOCK" 2>/dev/null
+        fi
+    else
+        # No lock: a serve that is running now was started by something else, or by a version that kept
+        # no lock. Neither is this script's to stop, and guessing is how the wrong process gets killed.
+        local stray
+        stray=$(serve_strays)
+        if [ -n "$stray" ]; then
+            echo "host-tokens: refusing to install: a serve is running with no lock in $SERVE_LOCK" >&2
+            printf '%s\n' "$stray" | while IFS="$(printf '\t')" read -r one cmd; do
+                echo "host-tokens:   pid $one version $(tokens_version "$target") cwd $(pwd) command $cmd" >&2
+            done
+            echo "host-tokens: stop it yourself, or start it once with this script so the lock describes it" >&2
+            exit 3
+        fi
+    fi
+    cp "$0" "$target" || die "the script could not be copied to $target"
+    chmod +x "$target" 2>/dev/null
+    echo "host-tokens: installed $target (version $(tokens_version "$target"))" >&2
+    new=$(start_serve "$target" "$HOST_HOME/tokens/serve.log")
+    [ -n "$new" ] || die "the new serve did not start"
+    local tries=0
+    while [ "$tries" -lt 100 ] && [ ! -f "$SERVE_LOCK/pid" ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    echo "host-tokens: started the serve of version $(tokens_version "$target") (pid $new)" >&2
+    printf '%s\n' "$new"
+}
 #
 # The self-test judges order and concurrency from what the workers write, never from a clock: a busy,
 # shared host stretches every wait, so "it took under N ms" says how loaded the machine was. A worker
@@ -2455,6 +2647,7 @@ case "$cmd" in
         exit "$code"
         ;;
     serve)    serve ;;
+    install)  install_tokens "$@" ;;
     run-quiet)
         [ "${1:-}" = '--' ] && shift
         [ "$#" -ge 1 ] || die 'run-quiet needs a command after --'
@@ -2473,5 +2666,5 @@ case "$cmd" in
         exec "$@"
         ;;
     self-test) self_test ;;
-    *) die "unknown command '$cmd' (take, take-up-to, run, run-quiet, serve, show, self-test)" ;;
+    *) die "unknown command '$cmd' (take, take-up-to, run, run-quiet, serve, install, show, self-test)" ;;
 esac

@@ -1,10 +1,14 @@
 /**
  * A macro function whose body uses `attempt`. Without std::macro in the pipeline it is an
  * ordinary function (design principles 8). With std::macro, a call whose arguments are all
- * constants is evaluated ahead of time; the macro evaluator cannot evaluate this one (it cannot
- * call a non-macro function at compile time), so the evaluation fails, and a failed evaluation
- * is a run-time fault of std::macro (8). A call of `attempt(f)` is a call of a value, not of a
- * name the evaluator knows, and the boundary it holds is the evaluator's limit here.
+ * constants is evaluated ahead of time, and the body's call of `attempt` is an ordinary function
+ * called from a macro body: the evaluator runs it like any other step (design principles 8), so a
+ * failed division answers the `!! -1` arm as it does when the function runs.
+ *
+ * What stops the evaluation here is one step further in: `attempt` marks its call with the
+ * operator `:mark/isolate`, and that operator is not part of the executor set the evaluator runs
+ * with, so the evaluation fails and the fault is std::macro's (8) -- the boundary this case pins.
+ * What the mark stands for is a call of a value, which the evaluator does not hold.
  */
 
 #macro

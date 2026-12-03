@@ -1,0 +1,26 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// A call of a macro whose argument is a named function is a call with constant arguments: a
+// function value is a constant when what it captures is. `with_grad(loss)` is therefore evaluated
+// by `std::macro` -- the gradient function is built before the run, and the call is gone from the
+// graph -- while the program prints what it prints without the pass: 27 and -3.0.
+import { with_grad } from vjp
+
+with <w: float>
+func loss(x: float) => float {
+    return (w * x - 4.0) * (w * x - 4.0)
+}
+
+#macro
+func cube(x: int) => int {
+    return x * x * x
+}
+
+func main() sync {
+    let c = cube(3)
+    let g = with_grad(loss)
+    let (v, d) = g<1.5>(2.0)
+    println(c)
+    println(v + d)
+}

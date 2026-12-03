@@ -1,0 +1,36 @@
+{
+  "reading": "RQ2-8: the facts of the RQ2 programs, stated as text",
+  "what_is_measured": "Nothing is timed and nothing is run: this file states what the four-section training program is, where its data comes from, what shapes it has, and how it was run. The facts are read off the program, the generator and the metas of the readings taken on it.",
+  "program": "benchmarks/rq2/four_stage.cml -- one section per run, chosen by CAMEL_RQ2_STAGE (read, scalar, train, eval); the same program is the four-section stand-in grown from benchmarks/mlp/model.cml",
+  "port_upstream": "stand-in, not a port (item half remaining)",
+  "port_upstream_basis": "the program's own header says it is not a port of a public program yet, and that the port is the remaining half of the item; no repository and no commit is written here, because there is none to name",
+  "dataset": {
+    "name": "none (synthetic, generated in the tree; no external data set is used)",
+    "generator": "benchmarks/rq2/make_data.py",
+    "seed": 20261130,
+    "draw": "numpy.random.default_rng(seed), drawn in one fixed order",
+    "dtype": "float32",
+    "files": ["x.npy", "y.npy", "w1.npy", "b1.npy", "w2.npy", "b2.npy"],
+    "manifest": "benchmarks/artifacts/rq2/manifest.json records seed, dtype, samples, features, classes, hidden, the file names and the array shapes; it is written by the same generator and is not tracked, so the shapes are read from it rather than restated here"
+  },
+  "sizes": {
+    "samples": 256,
+    "features": 16,
+    "classes": 4,
+    "hidden": 32,
+    "train_steps": 200,
+    "train_steps_note": "the program reads CAMEL_RQ2_STEPS and falls back to 200; the readings taken on it ran 200"
+  },
+  "test_size": "not_measured: the program trains and evaluates over the same 256 samples; it holds no split out for a test pass, and the design's test size is not implemented in it",
+  "hotspot": "not_measured: the spec names hotspot.cml; the tree has no such program (only benchmarks/compile/hotspots.py, unrelated)",
+  "exit_codes": "every C0/C1 cell of the rescale reading carries exit=0 (rq2-rescale-hoisted.meta.json, in its record of this item)",
+  "threads": "the readings on this program ran -t 1 and -t 20; the mask names 20 cores (8 P with hyper-threading and 12 E), and the rescale reading pins affinity 0x0FFF5555 at High priority with two reps per cell",
+  "tree_sha": "495b8e66647fc6d155ab9c2c6155e4eca6e1b1ff",
+  "tree_sha_basis": "the branch tip these facts were read from; the program and the generator are unchanged on that branch (neither is in its diff), so the same facts hold at the commit it branched from",
+  "binary": "none: these are text facts read from the sources; no binary was run to produce them",
+  "files": [
+    "rq2-programs.meta.json (this file; the item's output is the facts themselves, so no table sits beside it)"
+  ],
+  "note": "written from the tree, not from a run: every field is either quoted from the program or the generator, or taken from a meta of a reading already made on this program. Two of the item's facts cannot be answered and say so: the port provenance (there is no port yet) and the HotSpot numbers (the program the spec names is not in the tree).",
+  "cites": "RQ2-8"
+}

@@ -80,7 +80,7 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
 
 // ---- the cap ---------------------------------------------------------------------------------
 {
-    check('the cap is 45 minutes', TEST_CAP_MINUTES === 45 && testCapMs({}) === 45 * 60_000)
+    check('the cap is 30 minutes', TEST_CAP_MINUTES === 30 && testCapMs({}) === 30 * 60_000)
     check('the cap reads nothing before the first case starts', capReached(null, 1e9, 1000) === false)
     check('the cap fires at the limit and not before', capReached(0, 999, 1000) === false && capReached(0, 1000, 1000) === true)
 
@@ -99,8 +99,8 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     check('a run capped before any case completed exits 0, never 2', none.status === 0, none.output)
     check('it lists every case as not run', none.output.includes('not run (2 case(s))') && none.output.includes('/cap.first') && none.output.includes('/cap.second'), none.output)
 
-    const lines = capRosterLines({ capReached: true, capped: 2, capLimitMs: 45 * 60_000, cappedRows: [{ plan: 'p', name: 'p/a' }, { plan: 'q', name: 'q/b' }] })
-    check('the roster heading names 45 min and counts per plan', lines[0] === '[CAP] 45 min: not run (2 case(s))' && lines.includes('  p: 1 not run'), lines.join('|'))
+    const lines = capRosterLines({ capReached: true, capped: 2, capLimitMs: 30 * 60_000, cappedRows: [{ plan: 'p', name: 'p/a' }, { plan: 'q', name: 'q/b' }] })
+    check('the roster heading names 30 min and counts per plan', lines[0] === '[CAP] 30 min: not run (2 case(s))' && lines.includes('  p: 1 not run'), lines.join('|'))
     check('a run the cap did not touch prints no roster', capRosterLines({ capReached: false, capped: 0, capLimitMs: 1000, cappedRows: [] }).length === 0)
 }
 
