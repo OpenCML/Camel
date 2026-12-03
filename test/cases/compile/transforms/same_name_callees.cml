@@ -1,0 +1,24 @@
+/**
+ * Two functions of one name: the unary power calls the binary one, and the binary one calls itself
+ * past a multiplication (a recursion whose call is not a tail). A callee is the graph its id names,
+ * so the cut of the binary power is reused for its own recursive call and is not mistaken for the
+ * unary one. power(x) = x * x^3, so at 2 the value is 16 and the derivative 4 x^3 = 32.
+ */
+import { with_grad } from vjp
+
+func power(x: float, n: int) => float {
+    return if n == 0 then 1.0 else x * power(x, n - 1)
+}
+
+func power(x: float) => float {
+    return x * power(x, 3)
+}
+
+with <w: float>
+func quartic(n: int) => float {
+    return power(w) + 0.0 * float(n)
+}
+
+func main() sync {
+    println(with_grad(quartic)<2.0>(3))
+}

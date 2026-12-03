@@ -254,13 +254,14 @@ verify_script = """
 ({ input, assert }) => {
 const ops = input.normalized.stdout.split('\n').filter((l) => l.startsWith('OPERATOR ')).map((l) => JSON.parse(l.slice(9)))
 const byUri = new Map(ops.map((o) => [o.uri, o]))
+// The variable's own operators are the assignments: `:var/new`, `:var/get` and `:var/take` were
+// the cell's, and the value model has no cell (design principles 3.5, the ruling of 2026-11-15;
+// `var` is a name that rebinds, so a read is the value the nearest write made and there is no
+// operator to read one). `:op/assn_owned` went the same way with the cell it wrote into; an
+// append on a loop state is `:struct/append_arr_owned`, which this case's program does not have.
 const expect = {
-  ':var/new': 'allocates variable',
-  ':var/get': 'read variable norm 0 whole; result may_alias 0',
-  ':var/take': 'rmw variable norm 0 whole; result may_alias 0',
   ':op/assn_l': 'write variable norm 0 whole; result same 0',
   ':op/assn_add_l': 'rmw variable norm 0 whole; result same 0',
-  ':op/assn_owned': 'write variable norm 0 whole; result same 0',
   ':io/println': 'write ambient console; external',
   ':io/eprintln': 'write ambient console; external',
   'io:input': 'rmw ambient console; write ambient console; external',

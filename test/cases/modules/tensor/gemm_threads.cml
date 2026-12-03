@@ -1,32 +1,38 @@
 /**
- * The thread counts a matrix multiplication actually used: the pool that split it, and the
- * library threads each of its calls got.
+ * The thread counts a matrix multiplication actually used: the pool that split it, and the library
+ * threads a call got.
  *
- * `-t` names one number of threads for the run (or the hardware concurrency without it), and the
- * tensor pool spends it. The library's own pool is one thread: a whole-work product splits
- * its output rows over the tensor pool, one library call per chunk, so `plain` is the run's
- * number; a product inside a batch region takes one library thread per call because the batch
- * loop already spreads the budget over the pool. `gemm_library_threads()` reports 1 while a
- * library call is what ran, and 0 on a build without a CBLAS, where the library path forwards to
- * the canonical kernel.
+ * `-t` names one number of threads for the run (or the hardware concurrency without it). A product
+ * that is the whole work is one library call and the library's own pool takes that number, so
+ * `plain` (the pool's chunks) is 1 and `plain_lib` is the run's number. A batched product is not one
+ * call: the tensor pool splits the batch, the calls run beside each other, and the library therefore
+ * keeps one thread each (`batched_lib` is 1) -- `batches x budget` threads on `budget` cores would
+ * be the second pool the budget that `-t` names cannot afford.
  *
- * The batched product is four 1024x1024 matrices: each call is at the 2^30 shape threshold, so a
- * CBLAS build would run the library four times over — once per chunk — if each call also took the
- * whole budget. Without a library both products run the canonical kernel, which splits over the
- * same pool and runs serially inside a region.
+ * `gemm_library_threads()` reports the count the library answered with (`openblas_get_num_threads`),
+ * and 0 when the canonical kernel ran: the canonical kernel splits its output tiles over the tensor
+ * pool instead. Without a library it is the canonical kernel in both cases, and `gemm_library()`
+ * names the kernel the library path forwarded to.
  *
- * Exit 1 is a pool that does not report the run's number, 2 a whole-work product whose library
- * calls did not all get one thread, 3 a batched product whose calls took more than one thread.
+ * The batched product is four 1024x1024 matrices: each call is at the 2^30 shape threshold, so each
+ * one is a real library call and the count it reports is the one it had while it ran.
+ *
+ * Exit 1 is a pool that does not report the run's number, 2 a whole-work product that did not report
+ * one chunk, 3 a whole-work product whose library call did not get the run's number, 4 a batched
+ * product that reported more than one chunk, 5 a batched product whose calls took more than one
+ * library thread.
  */
 
 import { cpu_count } from process
+import { starts_with } from str
 import { gemm_library, gemm_library_threads, gemm_threads, num_threads, sum, zeros } from tensor
 
 func main(expected: int) sync {
     let want = if expected > 0 then expected else cpu_count()
-    // The library path exists only with a CBLAS: without one, `sgemmLibrary` is `sgemm`.
-    let library = gemm_library() == 'cblas'
-    let library_want = if library then 1 else 0
+    // The library path exists only when the run opened one: without it, `sgemmLibrary` is `sgemm`
+    // and reports itself as the canonical kernel.
+    let library = gemm_library()->starts_with<'openblas@'>
+    let library_want = if library then want else 0
     
     // One product that is the whole work: its rows split over the pool, one library thread each.
     let a = zeros::<f32>([1024, 1024]) + 0.001
@@ -44,8 +50,8 @@ func main(expected: int) sync {
     
     'gemm_threads pool={} plain={} plain_lib={} batched={} batched_lib={} expected={} library={}'->format<num_threads(), plain_threads, plain_library_threads, batch_threads, batch_library_threads, want, gemm_library()>->println
     if num_threads() != want then 1
-    else if plain_threads != want then 2
+    else if plain_threads != 1 then 2
     else if plain_library_threads != library_want then 3
     else if batch_threads != 1 then 4
-    else if batch_library_threads != library_want then 5 else 0
+    else if batch_library_threads != (if library then 1 else 0) then 5 else 0
 }

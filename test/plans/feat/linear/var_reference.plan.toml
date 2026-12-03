@@ -1137,7 +1137,7 @@ timeout_ms = 20000
 [[tests]]
 name = "order_graph.before_after"
 tier = "slow"
-desc = "`A(i); modify(i); B(i)` in a sync body: the call statements are chained, and the read of i used by B is ordered after modify."
+desc = "`A(i); modify(i); B(i)` in a sync body: the call statements are chained, and the call that reads the value `modify` wrote (`B`) is ordered after `modify`."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1155,10 +1155,11 @@ const edge = (from, to, type) => text.includes(`${from} -> ${to} [`) &&
     new RegExp(from + ' -> ' + to + ' \\[label="[^"]*", type="' + type + '"').test(text)
 const a = node('before', 'FUNC'), m = node('modify', 'FUNC'), b = node('after', 'FUNC')
 assert(edge(a, m, 'ORDER') || edge(a, m, 'SYNC') || edge(a, m, 'CTRL'), 'missing statement ordering A -> modify')
-const reads = [...text.matchAll(/(N[0-9A-F]+) \[label=":var\/get", type="OPER"/g)].map(x => x[1])
-const readOfB = reads.find(r => edge(r, b, 'NORM'))
-assert(readOfB, 'B does not read the variable through :var/get')
-assert(edge(m, readOfB, 'ORDER') || edge(m, readOfB, 'CTRL'), 'missing ordering modify -> read used by B')
+// The read of `i` that `B` takes is not an operator node: the value model has no cell (design
+// principles 3.5, the ruling of 2026-11-15), so a read is the value the nearest write made and it
+// travels on the call's own port (`N19 -> N1C` in the graph this case prints). What the body
+// orders is therefore the write and the call that reads the value it wrote.
+assert(edge(m, b, 'ORDER') || edge(m, b, 'SYNC') || edge(m, b, 'CTRL'), 'missing ordering modify -> the call that reads the value modify wrote (B)')
 }
 """
 timeout_ms = 10000
@@ -2466,14 +2467,32 @@ timeout_ms = 20000
 name = "var_param_jit"
 tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-desc = "std::cxx::inline std::jit compiles a function that passes its var parameter on (200000-deep tail recursion) as frameless code, and a function that reads the variable as framed code: :var/get is a generic operator, called through a helper."
+desc = "std::cxx::inline std::jit compiles a function with no `var` parameter (200000-deep tail recursion) as frameless code, and a function with one as framed code: such a function returns a pack of its result and its var parameters' final values, and building that pack is an object -- a construct frameless code cannot make."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_jit.cml"
 args = ["--gc-check", "poison", "--gc", "kind=mark-sweep", "-vv", "${case}", "std::cxx::inline", "std::jit"]
 # Which kind of code a graph becomes depends on the collector: the test names the default one.
 sweep = false
 expect_exit = 0
-expect_output_contains = ["compiled & cached graph 'down' as frameless code", "compiled & cached graph 'plain' as frameless code", "compiled & cached graph 'read' as framed code"]
+# `down` is framed, and that is the fact this entry pins. It was frameless while `var` was lowered
+# through cells, whose write-back needed no object; a `var` parameter is now a value in and a value
+# out, so a graph of a function with one returns a *pack*: the declared result and each var
+# parameter's final value, derived once by FunctionType::loweredExitType and built by
+# Builder::packVarResults (src/compile/src/gir/builder_ssa.cpp, fillStaticValues under the origin
+# gir.var.result). The pack's bytecode is OpCode::CONSTRUCT: the blocker scan refuses it
+# (src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp:462) and framed code emits it through a helper
+# (same file, the framed switch at :1694) that clones the object
+# (src/stdlib/std/fvm/jit/runtime/trampoline.cpp:556). Frameless code is "a graph that needs nothing
+# of the runtime", it calls no C++ and its return value is one slot_t
+# (src/stdlib/std/fvm/jit/mir/mir.h:187-189, and the JitExitKind note at :200-205), so a graph that
+# has to build a pack cannot be frameless code: the old expectation was asking for an allocation
+# frameless code is not allowed to make. `read` builds the same pack (and reads the variable), so it
+# is framed; `plain` has no `var` parameter, hence no pack, and is frameless. Not materialising the
+# pack at the exit -- EXIT keeping one slot per value, call sites writing the destination slots --
+# is a change to the SSA exit shape, recorded as backlog under the SSA work item, not made here; the
+# direction that work takes is a JIT-side scalar replacement of an exit pack whose
+# consumers only project its members, so the SSA exit shape stays as it is.
+expect_output_contains = ["compiled & cached graph 'down' as framed code", "compiled & cached graph 'plain' as frameless code", "compiled & cached graph 'read' as framed code"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -3257,9 +3276,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param_reference.an_escaping_var_keeps_its_cell"
+name = "var_param_reference.an_escaping_var_has_no_cell"
 tier = "slow"
-desc = "A `var` handed to a function as a `var` argument escapes: it is a resource shared with the callee, so it keeps its cell and its reads stay cell reads -- the graph has :var/get and :var/new nodes. A `var` that only its own graph reads and writes becomes SSA instead: its reads take the value of the write that made them and no :var/get is left (test/cases/opt/generic/specialization_survives_the_round.cml, where the graph has none)."
+desc = "A `var` handed to a function as a `var` argument leaves the graph that owns it -- the callee writes its own name and the caller rebinds its own -- and it is still a value under the ruling of 2026-11-15 (`var` is a name that rebinds, and the language has no cell; design principles 3.5): the graph has no :var/get and no :var/new node, and the version the callee writes travels on the call's ports, handed back to the caller as the call's result. The same holds for a `var` only its own graph reads and writes (test/cases/opt/generic/specialization_survives_the_round.cml)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -3269,9 +3288,9 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 const reads = (out.match(/:var\/get/g) || []).length
-assert(reads > 0, `a var handed out as a var argument keeps its cell and its reads, found ${reads} :var/get nodes`)
+assert(reads === 0, `an escaping var is a value and not a cell: the graph has no :var/get node, found ${reads}`)
 const cells = (out.match(/:var\/new/g) || []).length
-assert(cells > 0, `an escaping var keeps its cell, found ${cells} :var/new nodes`)
+assert(cells === 0, `an escaping var is a value and not a cell: the graph has no :var/new node, found ${cells}`)
 }
 """
 timeout_ms = 8000

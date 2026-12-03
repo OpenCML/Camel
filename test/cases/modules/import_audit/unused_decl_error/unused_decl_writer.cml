@@ -1,0 +1,11 @@
+/**
+ * A declaration-level error (a name declared twice) in a module nothing calls.
+ */
+
+export func twice(n: int) => int {
+    return n
+}
+
+export func twice(n: int) => int {
+    return n + 1
+}

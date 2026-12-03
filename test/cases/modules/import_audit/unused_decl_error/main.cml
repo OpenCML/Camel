@@ -1,0 +1,14 @@
+/**
+ * A module imported for its declarations, with a declaration-level error in it and no call to it.
+ *
+ * Nothing here names what the module exports; the import is the whole use of it. A declaration
+ * error is a fact about the module, decided before any function body is built, so it is reported
+ * whether or not this program reaches the module -- the same rule as the body error case beside
+ * this one, asked of the step that declares instead of the step that builds.
+ */
+
+import unused_decl_writer
+
+func main() sync {
+    println('the import is all this program does')
+}

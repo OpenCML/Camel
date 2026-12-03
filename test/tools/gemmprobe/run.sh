@@ -2,7 +2,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 #
-# Build and run the canonical-GEMM probe on the build host. Never on the workstation.
+# Timing readings are taken on the workstation; the build host only judges pass or fail (rule 22).
 #
 #   sh test/tools/gemmprobe/run.sh
 #   sh test/tools/gemmprobe/run.sh --threads 1,8,16 --reps 7
@@ -23,8 +23,8 @@ out=${OUT:-/tmp/gemm_probe/gemm_probe}
 
 mkdir -p "$(dirname "$out")"
 "$cxx" -O3 -DNDEBUG -std=gnu++23 -march=native -mavx2 -mfma -ffp-contract=off \
-    -I "$root/modules/tensor/kernels" -I "$root/modules/tensor" -I "$root/include" \
-    "$here/gemm_probe.cpp" "$root/modules/tensor/kernels/parallel.cpp" \
+    -I "$root/src/stdlib/tensor/kernels" -I "$root/src/stdlib/tensor" -I "$root/src/kernel/include" \
+    "$here/gemm_probe.cpp" "$root/src/stdlib/tensor/kernels/parallel.cpp" \
     -o "$out" -lpthread
 
 exec taskset -c "${CPU:-3}" "$out" "$@"

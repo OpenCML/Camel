@@ -18,10 +18,17 @@
 //
 // and the two outputs are classified:
 //
-//   different       both ran and the numbers in the output differ by more than 1e-6 relative: a
-//                   silent wrong answer on one side. Listed first.
+//   different       both ran and the numbers in the output differ by more than the tolerance below:
+//                   a silent wrong answer on one side. Listed first.
 //   different-text  both ran and the numbers agree but the words around them differ.
-//   same            both ran and print the same, numbers within 1e-6 relative.
+//   same            both ran and print the same, numbers within the tolerance.
+//
+// The tolerance is by the element type the case computes in. A case that names `f32` is read in
+// single precision: two ways of reaching one gradient differ by rounding, so two numbers agree when
+// they are within 16 f32 epsilons (2^-23) of the largest number either run printed -- the scale a
+// sum of absolute differences is made of -- or of themselves, whichever is larger. Every other case
+// is read in double precision: 1e-6 relative, with an absolute floor of 1e-9 for a value that is
+// zero on one side.
 //   library-refuses the engine ran, the library stopped; the cause is the library's own message.
 //   engine-refuses  the library ran, the engine stopped.
 //   both-refuse     both stopped, as the case's plan expects of the engine (the cases that guard
@@ -56,6 +63,8 @@ const PLAN_ROOT = path.join(ROOT, 'test', 'plans')
 const HOME_PLAN_DIR = path.join(PLAN_ROOT, 'feat', 'modules')
 const REL_TOLERANCE = 1e-6
 const ABS_FLOOR = 1e-9
+const F32_EPSILON = 2 ** -23
+const F32_ULPS = 16
 const TIMEOUT_MS = 120000
 
 const args = process.argv.slice(2)
@@ -138,7 +147,7 @@ function normalise(text) {
 
 // Two outputs are the same when their text outside the numbers is equal and every number is within
 // the tolerance (relative, with a small absolute floor for values that are zero on one side).
-function compare(engineOut, libraryOut) {
+function compare(engineOut, libraryOut, f32 = false) {
     const a = normalise(engineOut)
     const b = normalise(libraryOut)
     if (a === b) return { same: true }
@@ -149,11 +158,15 @@ function compare(engineOut, libraryOut) {
     const textSame = skeletonA === skeletonB
     const diffs = []
     if (na.length === nb.length) {
+        // The scale of the case: the largest number either run printed.
+        let caseScale = 0
+        for (const text of [...na, ...nb]) caseScale = Math.max(caseScale, Math.abs(Number(text)))
         for (let i = 0; i < na.length; i++) {
             const x = Number(na[i])
             const y = Number(nb[i])
             const scale = Math.max(Math.abs(x), Math.abs(y))
-            if (!(Math.abs(x - y) <= Math.max(REL_TOLERANCE * scale, ABS_FLOOR))) diffs.push(`${na[i]} vs ${nb[i]}`)
+            const allowed = f32 ? F32_ULPS * F32_EPSILON * Math.max(scale, caseScale) : Math.max(REL_TOLERANCE * scale, ABS_FLOOR)
+            if (!(Math.abs(x - y) <= allowed)) diffs.push(`${na[i]} vs ${nb[i]}`)
         }
     }
     if (textSame && na.length === nb.length) {
@@ -215,7 +228,7 @@ async function measure(file, entry) {
 
 const MACRO_DEFECT = /Pass 'std::macro' failed with an internal error/
 
-function classify(engine, library, want) {
+function classify(engine, library, want, f32 = false) {
     // The case is run as its plan runs it, so the engine's side is what the plan expects. A case whose
     // engine side is not the exit its own plan wants cannot be compared here (it needs files, arguments
     // or a host this run does not give it), and is said so rather than read as a refusal.
@@ -223,14 +236,14 @@ function classify(engine, library, want) {
     const engineOk = engine.exit === 0
     const libraryOk = library.exit === 0
     if (engineOk && libraryOk) {
-        const c = compare(engine.stdout, library.stdout)
+        const c = compare(engine.stdout, library.stdout, f32)
         return c.same ? { cls: 'same', cause: '', detail: '' } : { cls: c.kind, cause: '', detail: c.detail }
     }
     if (engineOk && library.withoutMacro) {
         // The refusal is the pass's; what the library answers without it is the reading.
         const bare = library.withoutMacro
         if (bare.exit !== 0) return { cls: 'library-refuses', cause: causeOf(library), detail: `without std::macro: refuses: ${causeOf(bare)}` }
-        const c = compare(engine.stdout, bare.stdout)
+        const c = compare(engine.stdout, bare.stdout, f32)
         if (c.same) return { cls: 'library-refuses', cause: causeOf(library), detail: 'without std::macro: same' }
         return { cls: c.kind, cause: causeOf(library), detail: `without std::macro: ${c.detail}` }
     }
@@ -264,7 +277,6 @@ const targets = all.filter((file) => {
 // silent wrong answer to be read first.
 const KNOWN_DIFFERENCES = new Map([
     ['test/cases/trans/macro/grad_wrapper_graph.cml', 'the case counts the nodes of the graph, not a derivative'],
-    ['test/cases/modules/nn/bn_train_grad_sanity.cml', 'the case prints the sum of absolute differences between the gradient and the dedicated gradient operator: the engine calls that operator (0.0), the library transposes its own forward rule and agrees to f32 rounding (1e-6)'],
     ['test/cases/feat/mm/gc/gc_training_peak.cml', 'the case measures the allocator peak of the run: the loss is the same, the memory is what each leg holds'],
 ])
 
@@ -276,7 +288,7 @@ async function worker() {
         const file = targets[index]
         const entry = expectations.get(file)
         const { engine, library, pass } = await measure(file, entry)
-        const verdict = classify(engine, library, entry ? entry.test.expectExit : 0)
+        const verdict = classify(engine, library, entry ? entry.test.expectExit : 0, /\bf32\b/.test(fs.readFileSync(file, 'utf8')))
         if (show) {
             for (const [side, r] of [['engine', engine], ['library', library]])
                 console.log(`--- ${rel(file)} ${side} exit=${r.exit}

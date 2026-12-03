@@ -525,11 +525,12 @@
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 - `sampling-by-name.cn.md` — 文件名里没有日期
 
-## 其余页：140 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：141 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
 
+- 2026-12-03 `2026-12-03-process-trace-audit.md` — Process-trace audit of `gh/integration` (193e81d38), public scope
 - 2026-12-01 `2026-12-01-ref-ledger.md` — 老 ref 的清理台账：123 条，判成三组，删掉 109 条、留 14 条
 - 2026-11-30 `2026-11-30-tonight-readings-index.md` — 今晚读数索引：未合 `lane/*` 一条一行
 - 2026-11-29 `2026-11-29-plan-citation-drift.md` — `file:line` in plan assertions: 324 citations, none statically wrong, nine stale when run

@@ -1077,7 +1077,13 @@ as a function of the three arrays, because a mask of choices is what a branch un
 condition asks for and there is no operator for it: `tensor`'s `where` takes floats, and this
 takes an array of any element type.
 
+An arm of one element -- an arm of a branch that does not depend on the row, which a batched
+branch passes as the batch of one row (`[0.0]`) beside a mask of the batch's length -- stands for
+that element at every position (`one_row`). The mask is the length of the answer; an arm is not
+read past it.
+
 - Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
+- Example: `select([true, false, true], [2.0, 3.0, 4.0], [0.0])` gives `[2.0, 0.0, 4.0]`
 
 #### `reduce`
 
@@ -3346,11 +3352,25 @@ pool that split the product; this is what each of its library calls got.
 gemm_library: () => string
 ```
 
-The name of the matrix-multiplication kernel the library path calls: `cblas` in a build with a
-CBLAS, otherwise the canonical kernel's name, which is what the path forwards to.
+The matrix-multiplication kernel the library path calls: `openblas@<path>` when the run opened
+OpenBLAS, otherwise the canonical kernel's name, which is what the path forwards to. The path is
+the file the loader mapped, relative to the executable's directory when it is below it.
 
 - Pure.
 - Example: `gemm_library()`
+
+#### `gemm_library_status`
+
+```camel
+gemm_library_status: () => string
+```
+
+The whole account of the library GEMM's source, as a reading writes its `gemm=` field:
+`openblas@<path> version=<v> sha256=<h>`, or `builtin (openblas not opened: tried "<name>"
+(<error>), ...)` with every candidate name and the loader's error for each.
+
+- Pure.
+- Example: `gemm_library_status()`
 
 #### `fuse`
 
