@@ -34,15 +34,15 @@ function run(source) {
 }
 
 const PRINT = `
-import { graphs_of, name, nodes, type_of, type_name } from graph
+import { graphs, name, nodes, type_of, type_name } from graph
 import { Graph, Node, TypeRef } from graph
 
 func firstType(g: Graph) => TypeRef? {
     return type_of(nodes(g)[0])
 }
 
-func graphNamed(label: string) => Graph {
-    let found = graphs_of(reach)->filter<func (g: Graph) => bool { name(g) == label }>
+func graphNamed(d: Graph, label: string) => Graph {
+    let found = graphs(d)->filter<func (g: Graph) => bool { name(g) == label }>
     return found[0]
 }
 `
@@ -62,12 +62,13 @@ func reach() => int {
     return 0
 }
 func main() => int sync {
-    let first = firstType(graphNamed('probe'))
+  view d = reach {
+    let first = firstType(graphNamed(d, 'probe'))
     println(match first {
         case null => '<none>'
         case t => type_name(t)
     })
-${again === undefined ? '' : `    let second = firstType(graphNamed('again'))
+${again === undefined ? '' : `    let second = firstType(graphNamed(d, 'again'))
     println(match first {
         case null => false
         case a => match second {
@@ -75,6 +76,7 @@ ${again === undefined ? '' : `    let second = firstType(graphNamed('again'))
             case b => a == b
         }
     })`}
+  }
     return 0
 }
 `

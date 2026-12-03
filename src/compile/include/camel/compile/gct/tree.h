@@ -104,6 +104,11 @@ class Tree {
     /// module is a name layer of that body only: it is not an import of the module it is written
     /// in, and no scope outside the body gains a name from it.
     std::shared_ptr<camel::core::module::Module> blockHeadModuleOf(const Node *func) const;
+    /// The kind of block the body of function node `func` is: 1 for a `view`, 2 for an `edit`,
+    /// 0 when `func` is no block's body. The front end keeps it for the checks of what a block's
+    /// handles may do (a handle does not leave the block; an edit operator wants an edit block).
+    void setBlockKind(const Node *func, int kind);
+    int blockKindOf(const Node *func) const;
     /// Says that `value` is the value a headed block hands out (`LINK(0)[attempt(closure)]`, or the
     /// view's call): the block is where the type the position outside gives it is declared
     /// (`docs/design/graph-editing/README.cn.md` sections 2, 15.1), so a position that knows its
@@ -451,6 +456,8 @@ class Tree {
     // The module each headed block's body reads (setBlockHeadModule): a name layer of that body.
     std::unordered_map<const Node *, std::shared_ptr<camel::core::module::Module>>
         blockHeadModules_;
+    // The kind of each block body (setBlockKind).
+    std::unordered_map<const Node *, int> blockKinds_;
     // The values that are a headed block's own value (setBlockValue): the node a position states
     // its type on, instead of converting the value to it.
     std::unordered_set<const Node *> blockValues_;

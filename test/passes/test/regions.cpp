@@ -80,9 +80,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
                     continue;
                 }
                 for (const std::span<const gc_node_ref_t> group :
-                     {graph->normInputsOf(ref),
-                      graph->withInputsOf(ref),
-                      graph->ctrlInputsOf(ref)}) {
+                     {graph->normInputsOf(ref), graph->withInputsOf(ref)}) {
                     for (gc_node_ref_t input : group) {
                         const GCNode *node = graph->node(input);
                         if (node == nullptr || node->kind != GCNodeKind::Port ||
@@ -164,9 +162,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
             // The owner has to read it, or there is nothing to take away.
             bool ownerReads = false;
             for (const std::span<const gc_node_ref_t> group :
-                 {graph->normInputsOf(body->owner),
-                  graph->withInputsOf(body->owner),
-                  graph->ctrlInputsOf(body->owner)}) {
+                 {graph->normInputsOf(body->owner), graph->withInputsOf(body->owner)}) {
                 for (gc_node_ref_t input : group) {
                     ownerReads = ownerReads || input == body->result;
                 }
@@ -586,7 +582,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     const GCUseIndex uses(*largest);
     const auto readFromARegion = [&](gc_node_ref_t id) {
         for (const std::span<const gc_node_ref_t> group :
-             {uses.norm(id), uses.with(id), uses.ctrl(id)}) {
+             {uses.norm(id), uses.with(id)}) {
             for (gc_node_ref_t user : group) {
                 if (largest->nodeRegion(user) != 0) {
                     return true;
@@ -598,7 +594,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount() && live.size() < 6; ++id) {
         const GCNode *existing = largest->node(id);
         if (!draft.alive(id) || existing == nullptr || existing->kind == GCNodeKind::Port ||
-            largest->nodeRegion(id) != 0 || !largest->ctrlInputsOf(id).empty() ||
+            largest->nodeRegion(id) != 0 ||
             readFromARegion(id)) {
             continue;
         }
@@ -672,7 +668,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     (void)subject.appendOrderDependency(waiting, unowned);
     (void)subject.rehomeOrderEdges();
     bool kept = false;
-    for (gc_node_ref_t pred : subject.orderInputsOf(waiting)) {
+    for (gc_node_ref_t pred : subject.orderedAfterOf(waiting)) {
         kept = kept || pred == unowned;
     }
     os << " rehome_kept=" << (kept ? 1 : 0);

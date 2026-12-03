@@ -49,21 +49,16 @@ digraph GraphIR {
         N0C -> N0E [label="0|0", type="WITH"];
         N0D -> N0E [label="0|0", type="NORM"];
         N0E -> N0F [label="0|0", type="NORM"];
-        N0E -> N0F [label="0|0", type="CTRL"];
         N0E -> N0F [label="SYNC", type="SYNC"];
         N0F -> N11 [label="0|0", type="NORM"];
         N10 -> N11 [label="0|1", type="NORM"];
-        N0F -> N11 [label="0|0", type="CTRL"];
         N0F -> N11 [label="SYNC", type="SYNC"];
         N11 -> N13 [label="0|0", type="WITH"];
         N12 -> N13 [label="0|0", type="NORM"];
-        N11 -> N13 [label="0|0", type="CTRL"];
         N11 -> N13 [label="SYNC", type="SYNC"];
         N13 -> N14 [label="0|0", type="NORM"];
-        N13 -> N14 [label="0|0", type="CTRL"];
         N13 -> N14 [label="SYNC", type="SYNC"];
         N14 -> N15 [label="0|0", type="NORM"];
-        N14 -> N15 [label="0|0", type="CTRL"];
         N14 -> N15 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];

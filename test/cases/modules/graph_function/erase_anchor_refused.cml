@@ -2,7 +2,7 @@
 // it: a replacement re-points the read (`replace_exit.cml`), and `erase` asks whether the node is one
 // the graph keeps. The two are different questions, and this reading pins the second one.
 
-import { Node, Graph, nodes, exit, open, erase } from graph
+import { Node, Graph, nodes, exit, erase } from graph
 
 func subject() => int sync {
     return 6
@@ -13,6 +13,11 @@ func exitOf(g: Graph) => Node spelling {
 }
 
 func main() spelling sync {
-    let d = open(subject)
-    erase(exitOf(d))
+    let made = edit d = subject {
+        erase(exitOf(d))
+    }
+    println(match made {
+        case error e => `refused: ${e.message}`
+        case f => 'applied'
+    })
 }

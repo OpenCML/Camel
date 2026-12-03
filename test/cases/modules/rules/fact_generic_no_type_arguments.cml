@@ -5,7 +5,7 @@
  * `literal_of(n)` fixes none of the fact's type arguments and the call is reported where it is
  * written, with the type arguments to write.
  */
-import { Node, Graph, nodes, name, graphs_of } from graph
+import { Node, Graph, nodes, name, graphs } from graph
 import { max } from math
 
 fact literal_of::<T>(v: T): int match v {
@@ -14,8 +14,8 @@ fact literal_of::<T>(v: T): int match v {
 }
 join max
 
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
@@ -23,7 +23,7 @@ func nodesOf::<F>(p: F, function: string) => Node[] spelling {
 
 /// The type argument is left out: the declaration is the report.
 func literals(p: () => int, function: string) => int spelling {
-    return loop total = 0 for n in nodesOf(p, function) do total + literal_of(n)
+    return view d = p { loop total = 0 for n in nodesIn(d, function) do total + literal_of(n) }
 }
 
 func main() sync {

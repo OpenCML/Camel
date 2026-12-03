@@ -100,6 +100,7 @@ compile_graph_ptr_t Builder::buildDecoratedGraph(
         context_,
         decoratedGraph,
         annoNodes.back(),
+        unitIndexOf(decoratedGraph),
         "gir.func.decorated.graph",
         {},
         {},

@@ -620,7 +620,7 @@ NodePattern compilePattern(
     case GCNodeKind::Oper: {
         const camel::runtime::KernelArguments arguments =
             camel::runtime::kernelArgumentsOf(graph, ref);
-        if (!arguments.with.empty() || !graph.ctrlInputsOf(ref).empty()) {
+        if (!arguments.with.empty()) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
                 "fact.pattern",

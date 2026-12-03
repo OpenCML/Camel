@@ -9,14 +9,16 @@
 // The printed count is also the check that the walk ran: a pass whose result nobody reads could
 // have its read dropped, and a line per run is the evidence that it did not.
 import { sum } from array
-import { Graph, graphs_of, nodes } from graph
+import { Graph, graphs, nodes } from graph
 import { is_function } from types
 
 /// Reads the canonical order of every graph the entry function value reaches.
 export func walk::<F>(p: F) => F! when is_function::<F>() sync {
-    let counts = graphs_of(p)->map<func (g: Graph) => int {
-        len(nodes(g))
-    }>
+    let counts = view d = p {
+        graphs(d)->map<func (g: Graph) => int {
+            len(nodes(g))
+        }>
+    }
     println(sum(counts))
     return p
 }

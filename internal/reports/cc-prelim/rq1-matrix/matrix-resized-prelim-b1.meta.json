@@ -43,6 +43,8 @@
   "merge_base": "4975e8920c1b4a3942ac7b9cdd1ab99870219b5f",
   "workspace_clean": true,
   "binary_sha256": "e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84",
+  "tree_sha": "af0891a010886c8ba019bd7479892f50537179dd",
+  "tree_sha_basis": "the lane_branch field here is that commit: the lane/rq1-matrix-runner tip the reading ran on (tip + drivers + the cpp time::timed translation), workspace_clean true. The merge_base beside it (4975e8920c1b4a3942ac7b9cdd1ab99870219b5f) is the integration commit the lane was rebased on, not the tree read.",
   "tree_note": "lane branch = tip + drivers + cpp timing translation; not a tip-install reading",
   "host_load_1m": [
     65.13,
@@ -66,11 +68,12 @@
   "started_at": "2026-12-03T18:12:00+08:00",
   "batch_written_at": "2026-12-03T19:17:25.380349+08:00",
   "files": [
-    "driver-cells-plain.csv (one line per row x back end x round)",
-    "matrix-resized-prelim-b1.csv (the cells)"
+    "matrix-resized-prelim-b1.csv (40 data rows: 37 usable cells + the 3 under-measured a2 rows)",
+    "driver-cells-plain.csv (the raw run, one line per row x back end x round; kept in the lane's run directory, not in this tree)"
   ],
   "cells_read": 37,
   "cells_status_note": "a1/prl read 4 rounds; a2 three cells under-measured (old driver); the other 36 cells read 10 rounds",
   "opt_column": "invalidated_by_716: every opt cell of this matrix is void and will be re-read after 716 lands; do not use any opt-vs-plain comparison",
+  "note": "tree_sha is added after the fact: the reading itself recorded the tree only in prose (lane_branch, merge_base, tree_note), which names the same commit but in no field a reader or the reading list can key on. No number in the CSV changed.",
   "batch_finished_at": "2026-12-03T19:17:28.9860520+08:00"
 }

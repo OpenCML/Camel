@@ -182,8 +182,7 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
             if (isEffectNode(graph, draft.ref(id))) {
                 return true;
             }
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5).
@@ -476,7 +475,6 @@ void Builder::layRegionWriteEdges() {
                         for (std::span<const runtime::gc_node_ref_t> inputs :
                              {draft.normInputsOf(at),
                               draft.withInputsOf(at),
-                              draft.ctrlInputsOf(at),
                               draft.syncInputsOf(at)}) {
                             for (runtime::gc_node_ref_t input : inputs) {
                                 if (seen.insert(input).second) {
@@ -778,20 +776,21 @@ void Builder::layRegionWriteEdges() {
                 // The value first, then the writes. A write the value already reaches is upstream
                 // of the exit, so it runs whenever the exit does: adding it back would only draw a
                 // second edge to what is already behind the value.
-                std::vector<runtime::gc_node_ref_t> norm;
-                norm.push_back(given);
+                std::vector<runtime::gc_node_ref_t> carried;
                 for (runtime::gc_node_ref_t write : writes) {
-                    if (!draft.alive(write) || std::ranges::find(norm, write) != norm.end()) {
+                    if (!draft.alive(write) || write == given ||
+                        std::ranges::find(carried, write) != carried.end()) {
                         continue;
                     }
                     if (reachesBack(given, write)) {
                         continue;
                     }
-                    norm.push_back(write);
+                    carried.push_back(write);
                 }
-                if (norm.size() < 2) {
+                if (carried.empty()) {
                     return runtime::kInvalidNodeRef; // nothing for the GATE to carry
                 }
+                const runtime::gc_node_ref_t valueInput = given;
                 if (region == 0) {
                     // The body has no region result (`setRegionResult` takes only ids above 0): its
                     // exit is the graph's own field, and every field naming the value the body
@@ -802,7 +801,10 @@ void Builder::layRegionWriteEdges() {
                     // and the draft is the place that wrote them.
                     const runtime::gc_node_ref_t gate = draft.addGateNode(type);
                     draft.setNodeRegion(gate, 0);
-                    draft.setNormInputs(gate, norm);
+                    draft.setNormInputs(
+                        gate,
+                        std::span<const runtime::gc_node_ref_t>(&valueInput, 1));
+                    draft.setSyncInputs(gate, carried);
                     const runtime::GCReturnKind kind = draft.returnKind();
                     if (draft.exitNode() == result) {
                         draft.setExitNode(gate);
@@ -844,7 +846,10 @@ void Builder::layRegionWriteEdges() {
                 }
                 const runtime::gc_node_ref_t gate = draft.addGateNode(type);
                 draft.setNodeRegion(gate, region);
-                draft.setNormInputs(gate, norm);
+                draft.setNormInputs(gate, std::span<const runtime::gc_node_ref_t>(&valueInput, 1));
+                // The writes the region owes are the gate's sync predecessors: they are used as
+                // long as the gate is, and nothing joins one write to another.
+                std::vector<runtime::gc_node_ref_t> gateSync = carried;
                 if (readerReadsGiven) {
                     for (runtime::gc_node_ref_t &input : readerNorm) {
                         if (input == given) {
@@ -858,6 +863,7 @@ void Builder::layRegionWriteEdges() {
                     }
                     draft.setNormInputs(reader, readerNorm);
                     draft.setWithInputs(reader, readerWith);
+                    draft.setSyncInputs(gate, gateSync);
                 } else {
                     // Nothing reads what the region hands out, so there is no data input to
                     // re-point and the GATE takes the merge's place in the block's chain instead:
@@ -876,9 +882,12 @@ void Builder::layRegionWriteEdges() {
                     if (draft.nodeRegion(join) != region) {
                         return runtime::kInvalidNodeRef;
                     }
-                    if (!joinSync.empty()) {
-                        draft.setSyncInputs(gate, joinSync);
+                    for (runtime::gc_node_ref_t before : joinSync) {
+                        if (std::ranges::find(gateSync, before) == gateSync.end()) {
+                            gateSync.push_back(before);
+                        }
                     }
+                    draft.setSyncInputs(gate, gateSync);
                     const std::span<const runtime::gc_node_ref_t> one{&gate, 1};
                     draft.setSyncInputs(join, one);
                 }
@@ -987,7 +996,7 @@ void Builder::reportResourceViolation(
     // builder from the chain of another would copy state that is not meant to be copied.
     DiagnosticBuilder builder = diags_->of(SemanticDiag::UsesPromiseViolated);
     if (const auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-        const auto origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+        const auto origin = graphOriginOf(graph);
         if (origin != camel::source::kInvalidOriginId) {
             builder.atOrigin(origin);
         }
@@ -1027,7 +1036,7 @@ void Builder::reportSpellingNotDeclared(const compile_graph_ptr_t &graph) {
     DiagnosticBuilder builder = diags_->of(SemanticDiag::SpellingNotDeclared);
     const auto sourceContext  = context_ ? context_->sourceContext() : nullptr;
     if (sourceContext != nullptr) {
-        const auto origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+        const auto origin = graphOriginOf(graph);
         if (origin != camel::source::kInvalidOriginId) {
             builder.atOrigin(origin);
         }
@@ -1064,9 +1073,8 @@ void Builder::reportResourceConflict(
     DiagnosticBuilder builder = diags_->of(SemanticDiag::ResourceInferenceConflict);
     const auto sourceContext  = context_ ? context_->sourceContext() : nullptr;
     const auto originOf       = [&](DraftGraphBuilder *graph) {
-        return sourceContext != nullptr && graph != nullptr
-                   ? sourceContext->debugMap().graphOrigin(graph->graphId())
-                   : camel::source::kInvalidOriginId;
+        return sourceContext != nullptr && graph != nullptr ? graphOriginOf(graph)
+                                                            : camel::source::kInvalidOriginId;
     };
     const auto origin = originOf(anchor);
     if (origin != camel::source::kInvalidOriginId) {
@@ -1106,8 +1114,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         while (!work.empty()) {
             const draft_node_ref_t id = work.back();
             work.pop_back();
-            for (auto inputs :
-                 {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 for (draft_node_ref_t input : inputs) {
                     if (needed.insert(input).second) {
                         work.push_back(input);
@@ -1236,8 +1243,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (nodeKindOf(draft.ref(cell)) == runtime::GCNodeKind::Port) {
             return false;
         }
-        for (auto users :
-             {draft.normUsersOf(cell), draft.withUsersOf(cell), draft.ctrlUsersOf(cell)}) {
+        for (auto users : {draft.normUsersOf(cell), draft.withUsersOf(cell)}) {
             for (draft_node_ref_t user : users) {
                 if (!draft.alive(user)) {
                     continue;
@@ -1293,7 +1299,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         }
         camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
         if (origin == camel::source::kInvalidOriginId && sourceContext) {
-            origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+            origin = graphOriginOf(graph);
         }
         diags_->of(SemanticDiag::UnusedAssignedValue).atOrigin(origin).commit();
     }
@@ -1346,7 +1352,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         }
         camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
         if (origin == camel::source::kInvalidOriginId && sourceContext) {
-            origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+            origin = graphOriginOf(graph);
         }
         diags_->of(SemanticDiag::FailNotExecuted)
             .atOrigin(origin)
@@ -1419,7 +1425,7 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         // position is the one an editor jumps to from the effect.
         camel::source::origin_id_t where = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
         if (where == camel::source::kInvalidOriginId && sourceContext) {
-            where = sourceContext->debugMap().graphOrigin(graph->graphId());
+            where = graphOriginOf(graph);
         }
         if (generic) {
             const auto arguments = draft.normInputsOf(id);
@@ -1680,7 +1686,7 @@ void Builder::reportEffectfulConditions() {
             }
             camel::source::origin_id_t origin = nodeDraftOf(effect)->nodeOrigin(nodeIdOf(effect));
             if (origin == camel::source::kInvalidOriginId && sourceContext) {
-                origin = sourceContext->debugMap().graphOrigin(inside->graphId());
+                origin = graphOriginOf(inside);
             }
             report(
                 describeEffect(inside, effect, inside != conditionGraph),
@@ -1714,7 +1720,7 @@ void Builder::reportEffectInRuleInstance(
     auto sourceContext                = context_ ? context_->sourceContext() : nullptr;
     camel::source::origin_id_t origin = nodeDraftOf(effect)->nodeOrigin(nodeIdOf(effect));
     if (origin == camel::source::kInvalidOriginId && sourceContext) {
-        origin = sourceContext->debugMap().graphOrigin(inside->graphId());
+        origin = graphOriginOf(inside);
     }
     templateConditionsReported_.insert(entry.when.get());
     camel::core::error::Diagnostics *sink = userSink();
@@ -1770,7 +1776,7 @@ void Builder::reportUnusedFallibleValues() {
         [&](const compile_graph_ptr_t &graph, node_handle_t node, Type *type, const char *remark) {
             camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
             if (origin == camel::source::kInvalidOriginId && sourceContext) {
-                origin = sourceContext->debugMap().graphOrigin(graph->graphId());
+                origin = graphOriginOf(graph);
             }
             diags_->of(SemanticDiag::UnusedFallibleValue)
                 .atOrigin(origin)
@@ -1799,8 +1805,7 @@ void Builder::reportUnusedFallibleValues() {
     if (context_ && module_ && context_->mainModule() == module_) {
         if (auto mains = graphsAt("main");
             mains.has_value() && !mains.value()->empty() &&
-            inferredExitGraphs_.contains(
-                camel::runtime::toValue(mains.value()->front()->graphId()))) {
+            inferredExitGraphs_.contains(unitGraphKeyOf(mains.value()->front()))) {
             undeclaredMain = mains.value()->front().get();
         }
     }
@@ -1840,8 +1845,8 @@ void Builder::reportUnusedFallibleValues() {
                 continue; // not the result of an evaluation
             }
             // "Ordered" here means a statement of a `sync` block: the edge that says so is a
-            // sync edge, and the old control edge still carries it where one is left.
-            const bool ordered = !draft.ctrlUsersOf(id).empty() || !draft.syncUsersOf(id).empty();
+            // sync edge.
+            const bool ordered = !draft.syncUsersOf(id).empty();
             // The arms of a merge that joins nothing that actually give a value: the written arm
             // of an `if` without `else` and the `null` the empty arm hands over are two WITH
             // inputs, so the number of inputs says nothing -- the `null` placeholder is a void
@@ -1950,15 +1955,25 @@ void Builder::rejectDiscardedValue(BodyKey body) {
     }
 }
 
-Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) {
-    return graph != nullptr ? BodyKey{false, camel::runtime::toValue(graph->graphId())} : BodyKey{};
+Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) const {
+    if (graph == nullptr) {
+        return BodyKey{};
+    }
+    // The unit is part of the body's name for the reason `UnitGraphKey` is: a compile per unit
+    // names each unit's graphs from that unit's own counter, so a body's id alone does not say
+    // whose it is.
+    const auto owner = rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
+    return BodyKey{
+        false,
+        owner != rootSubGraphOwners_.end() ? owner->second : unit_,
+        camel::runtime::toValue(graph->graphId())};
 }
 
 Builder::BodyKey Builder::currentBodyKey() const {
     // The arm that is being built is the body; a body of no arm is the graph of the function it
     // is written in.
     const ArmBuild *arm = activeArm();
-    return arm != nullptr ? BodyKey{true, arm->bodyId} : bodyKeyOf(currGraph_.get());
+    return arm != nullptr ? BodyKey{true, nullptr, arm->bodyId} : bodyKeyOf(currGraph_.get());
 }
 
 void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t node) {
@@ -2690,7 +2705,7 @@ void Builder::checkDeclaredReturn(
     if (origin != 0) {
         diag.atOrigin(origin);
     } else if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-        diag.atOrigin(sourceContext->debugMap().graphOrigin(graph->graphId()));
+        diag.atOrigin(graphOriginOf(graph));
     }
     if (convertible) {
         const std::string text = sourceTextOf(value);

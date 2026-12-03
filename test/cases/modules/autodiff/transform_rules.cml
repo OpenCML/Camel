@@ -15,7 +15,7 @@
  */
 
 import { add_tangent, div_tangent, mul_cotangent, mul_tangent, neg_tangent, sub_tangent } from laws
-import { declaration_tags, graph_of, rule_of, tag_graphs, tag_name } from graph
+import { declaration_tags, rule_of, tag_graphs, tag_name } from graph
 import { Graph, Tag } from graph
 import { jvp, transpose, vjp } from prelude
 
@@ -60,6 +60,22 @@ func written(of: Graph?) => bool {
     }
 }
 
+// Whether the rule `which` of `f` is the graph of `target`: the two graphs are read in blocks of
+// their own, and compared there.
+func ruleIs::<F, G>(f: F, which: string, target: G) => bool spelling {
+    return view g = f {
+        view t = target {
+            isRule(rule_of(g, which), t)
+        }
+    }
+}
+
+func ruleWritten::<F>(f: F, which: string) => bool spelling {
+    return view g = f {
+        written(rule_of(g, which))
+    }
+}
+
 // Whether the tangent agrees with the central difference of the primitive at `x` along `dx`.
 func agrees(tangent: float, difference: float) => bool {
     let gap = tangent - difference
@@ -67,17 +83,23 @@ func agrees(tangent: float, difference: float) => bool {
     return size < 0.001
 }
 
-func main() sync {
-    let g = graph_of(scale)
-    let tags = declaration_tags(g)
-    let read = isRule(rule_of(g, 'jvp'), graph_of(scale_jvp)) && isRule(rule_of(g, 'transpose'), graph_of(scale_t)) && isRule(rule_of(g, 'vjp'), graph_of(scale_t))
-    println('transform_rules read={} tags={} one={}'->format<read, len(tags), isRule(rule_of(graph_of(cube), 'jvp'), graph_of(cube_jvp)) && !written(rule_of(graph_of(cube), 'vjp'))>)
-    println(tags->map<func (t: Tag) => string {
-        tag_name(t)
-    }>)
+func main() spelling sync {
+    let read = ruleIs(scale, 'jvp', scale_jvp) && ruleIs(scale, 'transpose', scale_t) && ruleIs(scale, 'vjp', scale_t)
+    let tag_count = view g = scale { len(declaration_tags(g)) }
+    println('transform_rules read={} tags={} one={}'->format<read, tag_count, ruleIs(cube, 'jvp', cube_jvp) && !ruleWritten(cube, 'vjp')>)
+    println(view g = scale {
+        declaration_tags(g)->map<func (t: Tag) => string {
+            tag_name(t)
+        }>
+    })
     // The first tag's argument is the function written for it, and the name a program writes
     // (`jvp`) and the qualified spelling both find the same rule.
-    println('transform_rules graph={} qualified={}'->format<tag_graphs(tags[0])[0] == graph_of(scale_jvp), isRule(rule_of(g, 'prelude::jvp'), graph_of(scale_jvp))>)
+    let first_is_jvp = view g = scale {
+        view t = scale_jvp {
+            tag_graphs(declaration_tags(g)[0])[0] == t
+        }
+    }
+    println('transform_rules graph={} qualified={}'->format<first_is_jvp, ruleIs(scale, 'prelude::jvp', scale_jvp)>)
     
     // The tangent of each scalar primitive is its derivative.
     let e = 1.0

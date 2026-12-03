@@ -12,7 +12,7 @@
  * the callee of the program it was taken from reads "gr 1 0" beside "val 6 6": the graph query
  * says the rewrite reached the callee and the run says it did not.
  */
-import { Graph, Node, constant, graphs_of, inputs, name, nodes, op, op_name } from graph
+import { Graph, Node, constant, graphs, inputs, name, nodes, op, op_name } from graph
 import { Rule, rewrite } from rewrite
 import { ends_with } from str
 
@@ -58,14 +58,29 @@ func isTarget(g: Graph) => bool spelling {
 }
 
 /// The graph of `target` that `p` reaches.
-func targetIn::<F>(p: F) => Graph {
-    let found = graphs_of(p)->filter<isTarget>
+func targetIn(d: Graph) => Graph {
+    let found = graphs(d)->filter<isTarget>
     return found[0]
+}
+
+/// The `+ 1` nodes of the target graph a function value reaches, read in a block.
+func onesOfTarget::<F>(p: F) => int spelling {
+    return view d = p { addOnes(targetIn(d)) }
+}
+
+/// The `+ 1` nodes of the graph of the function value itself.
+func onesOf::<F>(p: F) => int {
+    return view d = p { addOnes(d) }
+}
+
+/// The name of the graph of the function value.
+func nameOf::<F>(p: F) => string spelling {
+    return view d = p { name(d) }
 }
 
 func main() spelling sync {
     let rules: Rule[] = [drop_one]
     let q = user->rewrite<rules> !! user
-    println('gr', addOnes(targetIn(user)), addOnes(targetIn(q)))
+    println('gr', onesOfTarget(user), onesOfTarget(q))
     println('val', user(5), q(5))
 }

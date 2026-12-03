@@ -3,7 +3,7 @@
 // pipeline shows three operations and a reading that has shows one.
 import std
 import opt
-import { Node, nodes, op, op_name, graph_of, name } from graph
+import { Node, nodes, op, op_name, name } from graph
 
 func subject(x: int) => int {
     let a = x * 3
@@ -20,9 +20,11 @@ func opText(n: Node) => string spelling {
 }
 
 func describe(f: (x: int) => int) => string spelling {
-    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+    return view d = f {
+        name(d) + '\n' + nodes(d)->map<func (n: Node) => string {
         return opText(n)
     }>->join<'\n'>
+    }
 }
 // The pipeline as a function the program names (design principles 9.1, 9.3): the answer is the
 // rewritten function, so what is printed is the graph after the stages ran.

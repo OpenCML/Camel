@@ -81,3 +81,5 @@ internal/tools/camel-gate.local.json
 
 # A run that resolves a relative path from a stale cwd drops its scratch output here.
 tmp_artifacts/
+# The list a relaxed process-traces check appends to (scripts/hooks/relaxed); deleted with the switch.
+scripts/hooks/relaxed-traces.list

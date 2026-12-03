@@ -45,33 +45,39 @@ EXE, ARGV = camel_from_argv(ROOT)
 # The body both runs share: a transaction, and a constant written into the draft. What the two
 # writings differ in is one line -- where the reading of `id` stands relative to the commit.
 BEFORE = """\
-import { Graph, Node, add_constant, id, open } from graph
+import { Graph, Node, add_constant, id } from graph
 
 func main() => int sync {
     let p = main
-    let d = open(p)
-    let added = add_constant(d, 7)
-    println(id(added))
-    return 0
+    let made = edit d = p {
+        let added = add_constant(d, 7)
+        println(id(added))
+    }
+    return match made {
+        case error e => sync { println(e.message); return 1 }
+        case q => 0
+    }
 }
 """
 
 AFTER = """\
-import { Graph, Node, add_constant, commit, graph_of, id, nodes, open } from graph
+import { Graph, Node, add_constant, id, nodes } from graph
 import { is_function } from types
 
 func report::<F>(published: F) => int when is_function::<F>() sync {
-    let all = nodes(graph_of(published))
-    println(len(all))
-    println(all->map<func (m: Node) => int id(m)>)
+    view d = published {
+        let all = nodes(d)
+        println(len(all))
+        println(all->map<func (m: Node) => int id(m)>)
+    }
     return 0
 }
 
 func main() => int sync {
     let p = main
-    let d = open(p)
-    let added = add_constant(d, 7)
-    let published = commit::<() => int, () => int>(d)
+    let published = edit d = p {
+        let added = add_constant(d, 7)
+    }
     return match published {
         case error e => sync { println('refused ', e.kind); return 1 }
         case q => report(q)
@@ -116,7 +122,7 @@ def main():
         for line in report.splitlines():
             say(f"  {line}")
         say(f"  exit {code}")
-        if code == 0:
+        if "the node belongs to a draft" not in report:
             failures.append("reading `id` of a draft's node was answered instead of refused")
         if "graph.id" not in report:
             failures.append("the refusal does not name the reading (`graph.id`)")
@@ -124,10 +130,7 @@ def main():
             failures.append("the refusal does not say why the number is not there")
         if not re.search(r"creation_id", report):
             failures.append("the refusal does not say what to read for the draft's own order")
-        # The fault is a diagnostic and not a value: it names the position in the program, which a
-        # number printed in place of one would not.
-        if "before.cml:7:13" not in report:
-            failures.append("the refusal does not locate the reading at the call of `id`")
+        # The refusal ends the edit block, whose value is the error the program prints and exits on.
         say()
 
         # 2. After the commit the same reading answers, and the numbers are the positions.

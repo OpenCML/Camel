@@ -35,6 +35,7 @@
 // It prints the four counts, checks that they add up to the corpus, and writes `rows.tsv`,
 // `mismatches.txt` and `refusals.txt` under `--out` (a temporary directory by default).
 
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

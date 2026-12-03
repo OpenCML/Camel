@@ -23,6 +23,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
+#include "graph/graph_view.h"
 #include "src/stdlib/tensor/ops/registry.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
@@ -590,7 +591,9 @@ class Compiler {
         const auto *node = g->node(id);
         try {
             checkAttributeFates(*g, id);
-            for (auto dep : g->ctrlInputsOf(id))
+            // What the node waits for (its sync and order predecessors) is visited too: an unused
+            // println in a sync body must not disappear.
+            for (auto dep : g->view().predecessors(id, camel::graph::EdgeKind::Wait))
                 eval(f, dep);
             Value out;
             const auto ins = g->normInputsOf(id);

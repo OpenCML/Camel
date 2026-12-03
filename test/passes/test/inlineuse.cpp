@@ -135,12 +135,9 @@ InlineUseDropTestPass::apply(const camel::runtime::Program *program, std::ostrea
                 if (header == nullptr || header->kind != GCNodeKind::Gate) {
                     continue;
                 }
-                bool onlyThisPrint = true;
-                for (gc_node_ref_t wait : draft.syncInputsOf(user)) {
-                    if (wait != print && draft.alive(wait)) {
-                        onlyThisPrint = false;
-                    }
-                }
+                const bool onlyThisPrint = !draft.waitsForAny(
+                    user,
+                    [&](gc_node_ref_t wait) { return wait != print && draft.alive(wait); });
                 if (onlyThisPrint) {
                     emptied.push_back(user);
                 }

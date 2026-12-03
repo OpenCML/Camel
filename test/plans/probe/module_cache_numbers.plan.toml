@@ -1,0 +1,114 @@
+id = "probe.module_cache_numbers"
+order = 994
+tier = "fast"
+tags = ["probe", "module-cache", "numbering"]
+
+# A graph id comes from one counter per context, so the ids a unit's graphs get depend on how much of
+# the program was built before it. This reads three things a compile per unit needs: how much of the
+# program is a unit's at all (`owned`, `nested` and `segments`), the base each unit's block starts at,
+# and a digest of its ids taken relative to that base. The two cases build the same two independent
+# units in the two orders, so the digests are comparable case by case: a unit's digest that moves
+# between them says the unit's own numbering depends on the order, and one that stays says only the
+# base moved -- which is the whole difference a load has to relocate.
+
+[[tests]]
+name = "order_ab.numbers"
+desc = "the numbers two independent units get when the program imports them a then b"
+kind = "behavior"
+case = "../../cases/probe/module-cache-order/main_ab.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitNumbers"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitNumbers'))
+if (!line) {
+    fail('the build printed no unit numbers line')
+}
+const parts = line.slice(line.indexOf('UnitNumbers') + 'UnitNumbers'.length).trim().split(';')
+const head = /^graphs (\d+) owned (\d+) nested (\d+) segments (\d+)$/.exec(parts[0].trim())
+if (!head) {
+    fail('the unit numbers line does not start with its counts: ' + parts[0])
+}
+const numbers = {
+    graphs: Number(head[1]),
+    owned: Number(head[2]),
+    nested: Number(head[3]),
+    segments: Number(head[4]),
+    units: {}
+}
+for (const part of parts.slice(1)) {
+    const fields = /^(\S+) graphs (\d+) base (\d+) span (\d+) contiguous ([01]) rel ([0-9a-f]{16})$/.exec(part.trim())
+    if (!fields) {
+        fail('a unit of the unit numbers line does not have the shape this test reads: ' + part)
+    }
+    numbers.units[fields[1]] = {
+        graphs: Number(fields[2]),
+        base: Number(fields[3]),
+        span: Number(fields[4]),
+        contiguous: Number(fields[5]),
+        rel: fields[6]
+    }
+}
+assert(numbers.graphs > 0, 'the program holds no graph: every count below would be zero, and zero proves nothing')
+assert(numbers.segments >= 2, 'the program is ' + numbers.segments + ' segment(s): a numbering reading needs more than one unit')
+assert(numbers.owned + numbers.nested === numbers.graphs, 'owned ' + numbers.owned + ' plus nested ' + numbers.nested + ' is not the ' + numbers.graphs + ' graph(s) of the program')
+const names = Object.keys(numbers.units)
+assert(names.length === numbers.segments, 'the counts name ' + numbers.segments + ' segment(s) and the line gives ' + names.length + ' unit(s) of them')
+for (const name of names) {
+    assert(numbers.units[name].graphs > 0, name + ' is a segment of the program and owns no graph')
+}
+assert(false, 'READING ' + JSON.stringify(numbers))
+'''
+
+[[tests]]
+name = "order_ba.numbers"
+desc = "the numbers the same two units get when the program imports them b then a"
+kind = "behavior"
+case = "../../cases/probe/module-cache-order/main_ba.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitNumbers"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitNumbers'))
+if (!line) {
+    fail('the build printed no unit numbers line')
+}
+const parts = line.slice(line.indexOf('UnitNumbers') + 'UnitNumbers'.length).trim().split(';')
+const head = /^graphs (\d+) owned (\d+) nested (\d+) segments (\d+)$/.exec(parts[0].trim())
+if (!head) {
+    fail('the unit numbers line does not start with its counts: ' + parts[0])
+}
+const numbers = {
+    graphs: Number(head[1]),
+    owned: Number(head[2]),
+    nested: Number(head[3]),
+    segments: Number(head[4]),
+    units: {}
+}
+for (const part of parts.slice(1)) {
+    const fields = /^(\S+) graphs (\d+) base (\d+) span (\d+) contiguous ([01]) rel ([0-9a-f]{16})$/.exec(part.trim())
+    if (!fields) {
+        fail('a unit of the unit numbers line does not have the shape this test reads: ' + part)
+    }
+    numbers.units[fields[1]] = {
+        graphs: Number(fields[2]),
+        base: Number(fields[3]),
+        span: Number(fields[4]),
+        contiguous: Number(fields[5]),
+        rel: fields[6]
+    }
+}
+assert(numbers.graphs > 0, 'the program holds no graph: every count below would be zero, and zero proves nothing')
+assert(numbers.segments >= 2, 'the program is ' + numbers.segments + ' segment(s): a numbering reading needs more than one unit')
+assert(numbers.owned + numbers.nested === numbers.graphs, 'owned ' + numbers.owned + ' plus nested ' + numbers.nested + ' is not the ' + numbers.graphs + ' graph(s) of the program')
+const names = Object.keys(numbers.units)
+assert(names.length === numbers.segments, 'the counts name ' + numbers.segments + ' segment(s) and the line gives ' + names.length + ' unit(s) of them')
+for (const name of names) {
+    assert(numbers.units[name].graphs > 0, name + ' is a segment of the program and owns no graph')
+}
+assert(false, 'READING ' + JSON.stringify(numbers))
+'''

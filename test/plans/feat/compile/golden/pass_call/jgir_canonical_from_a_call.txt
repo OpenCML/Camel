@@ -113,11 +113,6 @@
               "source": "n3"
             },
             {
-              "kind": "control",
-              "slot": 0,
-              "source": "n3"
-            },
-            {
               "kind": "sync",
               "slot": 0,
               "source": "n3"
@@ -205,11 +200,6 @@
               "source": "n8"
             },
             {
-              "kind": "control",
-              "slot": 0,
-              "source": "n4"
-            },
-            {
               "kind": "sync",
               "slot": 0,
               "source": "n4"
@@ -226,11 +216,6 @@
           "inputs": [
             {
               "kind": "normal",
-              "slot": 0,
-              "source": "n9"
-            },
-            {
-              "kind": "control",
               "slot": 0,
               "source": "n9"
             },

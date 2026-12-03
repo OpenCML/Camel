@@ -4,13 +4,15 @@
  * principles 9.5). The same program with `spelling` on both clauses is `declared.cml` beside it.
  */
 
-import { Graph, graph_of, name } from graph
+import { Graph, name } from graph
 
 func entry_name(g: Graph) => string {
     return name(g)
 }
 
 func main() {
-    let text = entry_name(graph_of(main))
-    len(text)
+    view d = main {
+        let text = entry_name(d)
+        len(text)
+    }
 }

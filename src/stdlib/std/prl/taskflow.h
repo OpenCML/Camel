@@ -354,11 +354,23 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<std::vector<camel::execute::RuntimeBranchArmRegion>> branchArms;
     };
 
+    /// The executor's worker count: what the run may use, capped by the cores it may run on.
+    ///
+    /// Two rules, both about a run that cannot use more threads than it has cores:
+    ///
+    /// - A request above the permitted cores starts workers that have nothing to run but still
+    ///   take their turns on the cores that are left (`-t 40` under a mask of twenty started 41
+    ///   threads before this). The pool is capped at `hardwareThreadCount()`, which is the mask's
+    ///   count, not the machine's.
+    /// - A count of one means the run is single-threaded: one worker and the thread that drives it,
+    ///   which is what Taskflow requires (`Executor::corun` from a thread that is not one of its
+    ///   workers needs at least one). That worker is cheap now that an idle steal sleeps after a
+    ///   burst of four (`cmake/TaskflowWorkerStack.cmake`); before the spin was cut, it spent the
+    ///   run's wall time stealing from the core the serial part was on.
     static size_t workerCount(const ctx::context_ptr_t &ctx, size_t requested) {
-        if (requested != 0) {
-            return std::max<size_t>(1, requested);
-        }
-        return ctx ? ctx->threadLimit() : ctx::hardwareThreadCount();
+        const size_t permitted = std::max<size_t>(1, ctx::hardwareThreadCount());
+        const size_t wanted    = requested != 0 ? requested : (ctx ? ctx->threadLimit() : permitted);
+        return std::min(std::max<size_t>(1, wanted), permitted);
     }
     /// Runs `flow` to completion on the pass's executor, from any thread.
     void runOnExecutor(tf::Taskflow &flow);
@@ -608,9 +620,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // for the two halves of a divide-and-conquer recursion: they are siblings whose values do
     // not feed each other and each receives a piece of a value (a `slice` of the argument), and
     // the language says such halves run concurrently, so a graph whose scope holds two such self
-    // calls is worth a split even when its body is otherwise light. A recursion that passes
-    // scalars divides nothing and keeps the old judgement. Granularity above that split is the
-    // depth ceiling's business.
+    // calls is worth a split even when its body is otherwise light. A recursion that passes scalars
+    // hands no piece of a value to either half and states no static size for an activation: its work
+    // shrinks with the argument, but only the run knows the argument, so no plan can read it. Its
+    // granularity is therefore decided while the run happens -- a call is taken while a worker is
+    // idle and the recursion is above the split's depth ceiling, and below that ceiling it runs in
+    // order (handoff.cpp, `takeCallForFork`) -- never as one task per call.
     //
     // Decided once per graph when its plan is built; nothing is measured at run time.
     // CAMEL_TF_FANOUT_ALL=1 switches the rule off (every scope that is not totally ordered

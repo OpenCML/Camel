@@ -4,7 +4,7 @@
 // answer where the function's value goes, so the printed numbers are the folded values: 42 and 3 for
 // two different `n`, not one number a type check could have predicted.
 
-import { Graph, Node, graph_of, nodes, inputs, exit, open, replace, eval, commit, op, op_name } from graph
+import { Graph, Node, nodes, inputs, exit, replace, eval, op, op_name } from graph
 
 // Two operations of constant operands: one multiplies, one adds. Which of them is folded is decided
 // at run time, by looking at the draft.
@@ -36,13 +36,14 @@ func arith(g: Graph) => Node[] spelling {
 // Folds the `which`-th arithmetic node and makes the function give that value, then runs the result:
 // the number printed is what the folded node computes.
 func foldAndRun(which: int) => int spelling sync {
-    let d = open(subject)
-    let picks = arith(d)
-    let n = picks[which]
-    println(`[eval] which=${which} op=${opText(n)} operands=${len(inputs(n))}`)
-    let folded = eval(n) ?? n
-    replace(exitOf(d), folded)
-    let edited = commit::<() => int, () => int>(d) !! subject
+    let made = edit d = subject {
+        let picks = arith(d)
+        let n = picks[which]
+        println(`[eval] which=${which} op=${opText(n)} operands=${len(inputs(n))}`)
+        let folded = eval(n) ?? n
+        replace(exitOf(d), folded)
+    }
+    let edited = made !! subject
     println(`[run] the edited function: ${edited()}`)
     return 0
 }

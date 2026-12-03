@@ -636,7 +636,9 @@ const char *conversionNameOf(const Type *type) {
 } // namespace
 
 std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
-    if (const auto oper = tree_->operRefOf(gct); oper.has_value()) {
+    // The tree the node belongs to, not the one this module builds: the body of a generic function
+    // of another module is built from its own tree.
+    if (const auto oper = GCT::Tree::of(gct)->operRefOf(gct); oper.has_value()) {
         // A DREF the compiler made for an operator it knows by id: the group is the built-in
         // module's, which registered it; no name of the program takes part.
         ENTER("DREF");
@@ -645,18 +647,29 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         const oper_group_ptr_t group = internalOperatorGroup(*oper);
         node_handle_t drefNode{currGraph_->addDrefNode(
             std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{group})};
-        if (tree_->isBlockCommit(gct)) {
+        if (GCT::Tree::of(gct)->isBlockCommit(gct)) {
             // The construction, not the name: this call is the commit an edit block's lowering
             // makes, and the call's resolution gives it the two type arguments it means (the
             // function the draft was opened on, and the type the block states).
             blockCommitTargets_.insert(drefNode);
         }
-        if (const auto *typeArgs = tree_->typeArgsOf(gct);
+        if (const auto *typeArgs = GCT::Tree::of(gct)->typeArgsOf(gct);
             typeArgs != nullptr && !typeArgs->empty()) {
             // The compiler stated the type arguments of the call this DREF is the callee of
             // (`commit::<F, G>` a block's lowering writes): they are handed to the resolver the way
             // a program's written `f::<T>` is, and nothing else about this path knows a name.
-            explicitOperatorTypes_[drefNode] = *typeArgs;
+            // A type the compiler wrote from the position outside a generic body may name the
+            // function's own type variables (the block's declaration `F`): the instance being built
+            // binds them, and the resolver is given the types they stand for.
+            std::vector<Type *> bound;
+            bound.reserve(typeArgs->size());
+            for (Type *written : *typeArgs) {
+                bound.push_back(
+                    camel::core::type::containsTypeVar(written)
+                        ? camel::core::type::substituteTypeVars(written, typeBindings_)
+                        : written);
+            }
+            explicitOperatorTypes_[drefNode] = std::move(bound);
         }
         registerNodeOrigin(context_, drefNode, gct, "gir.dref");
         if (recorder_) {

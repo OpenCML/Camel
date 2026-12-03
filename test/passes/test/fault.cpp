@@ -81,10 +81,25 @@ LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostrea
             auto &draft = transaction.edit();
             // A node of the first arm that waits on the BRCH, which in turn waits on it: the branch
             // reads the results of its arms, so nothing in an arm may wait on the branch.
-            const auto stray = anchorNode(transaction);
+            // The first arm hands the branch its result, so the result is a node the program
+            // reaches; it is made to wait on the BRCH through a sync edge, which a GATE takes from
+            // any statement of its region.
+            const auto results = draft.view().armResultsOf(brch);
+            if (results.empty()) {
+                return;
+            }
+            const camel::runtime::gc_node_ref_t first = results[0];
+            const auto stray = draft.addGateNode(camel::core::type::Type::Float32());
+            draft.setNormInputs(stray, std::span<const camel::runtime::gc_node_ref_t>(&first, 1));
             draft.setNodeRegion(stray, draft.armRegionOf(brch, 0));
-            draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, stray, brch);
-            draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, join, stray);
+            draft.appendInput(camel::runtime::DraftEdgeKind::Sync, stray, brch);
+            draft.setRegionResult(draft.armRegionOf(brch, 0), stray);
+            std::vector<camel::runtime::gc_node_ref_t> inputs(
+                draft.normInputsOf(brch).begin(),
+                draft.normInputsOf(brch).end());
+            inputs[1] = stray;
+            draft.setNormInputs(brch, inputs);
+            (void)join;
         });
 }
 
@@ -101,7 +116,7 @@ ShareBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostre
             const auto tails = draft.view().armResultsOf(join);
             if (tails.size() >= 2 && tails[0] != tails[1]) {
                 const auto first = tails[0], second = tails[1];
-                draft.appendInput(camel::runtime::DraftEdgeKind::Ctrl, second, first);
+                draft.appendInput(camel::runtime::DraftEdgeKind::Sync, second, first);
             }
         });
 }
@@ -153,9 +168,6 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             for (camel::runtime::gc_node_ref_t pred : draft.withInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Data, id, pred, camel::runtime::PortRole::Context);
             }
-            for (camel::runtime::gc_node_ref_t pred : draft.ctrlInputsOf(id)) {
-                draft.unlinkInput(DraftEdgeKind::Ctrl, id, pred);
-            }
             for (camel::runtime::gc_node_ref_t pred : draft.syncInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Sync, id, pred);
             }
@@ -166,9 +178,6 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             }
             for (camel::runtime::gc_node_ref_t user : draft.withUsersOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Data, user, id, camel::runtime::PortRole::Context);
-            }
-            for (camel::runtime::gc_node_ref_t user : draft.ctrlUsersOf(id)) {
-                draft.unlinkInput(DraftEdgeKind::Ctrl, user, id);
             }
             for (camel::runtime::gc_node_ref_t user : draft.syncUsersOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Sync, user, id);

@@ -62,6 +62,7 @@
  * outer run owns the verdict. An unset or unrecognised value is the outer run, because the failure
  * mode of the wrong default here is a gate that is silently off.
  */
+import './git-env.mjs';
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'

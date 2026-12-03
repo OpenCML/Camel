@@ -1329,7 +1329,7 @@ kind = "negative"
 case = "../../../cases/compile/native/graph_constant_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction","code=0x0300000F","graph_constant_arity.cml:11:28","argument types: <> (Node, int)","<graph:constant>: (n: Node) => T?"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction","code=0x0300000F","graph_constant_arity.cml:12:32","argument types: <> (Node, int)","<graph:constant>: (n: Node) => T?"]
 
 [[tests]]
 name = "native.graph_constant_wrong_type"
@@ -1360,21 +1360,21 @@ expect_stdout_exact = "main\ntrue\ntrue\n() => string\n"
 
 [[tests]]
 name = "native.graph_wrong_arity"
-desc = "A call of `graph:graph_of` with no argument is refused at the call, and the candidate in the message is the declaration's, `(f: F) => Graph`."
+desc = "A call of `graph:graphs` with no argument is refused at the call, and the candidate in the message is the declaration's, `(d: Graph) => Graph[]`."
 kind = "negative"
 case = "../../../cases/compile/native/graph_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction","code=0x0300000F","graph_arity.cml:9:21","argument types: <> ()","<graph:graph_of>: (f: F) => Graph"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction","code=0x0300000F","graph_arity.cml:9:19","argument types: <> ()","<graph:graphs>: (d: Graph) => Graph[]"]
 
 [[tests]]
 name = "native.graph_wrong_type"
-desc = "An integer where the declaration of `graph:graph_of` says a function: no candidate applies, because the declaration's `when` condition is false for it, and the message prints the candidate with the declaration's own parameter name (`f`)."
+desc = "An integer where the declaration of `graph:probe_handle` says a function: no candidate applies, because the declaration's `when` condition is false for it, and the message prints the candidate with the declaration's own parameter name (`f`)."
 kind = "negative"
 case = "../../../cases/compile/native/graph_type.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::WhenConditionUnmet","code=0x030001AC","graph_type.cml:10:21","every candidate's 'when' condition is false","(f: F) => Graph"]
+expect_output_contains = ["SemanticDiag::WhenConditionUnmet","code=0x030001AC","graph_type.cml:10:25","every candidate's 'when' condition is false","(f: F) => F!"]
 
 # ---- The declaration itself is checked: its URI and its result type ----
 

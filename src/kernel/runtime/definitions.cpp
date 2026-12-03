@@ -557,25 +557,21 @@ ExpandResult expandDefinition(
         arguments.push_back(draft.materializeStaticValue(value, type));
     }
 
-    // The call of the definition, in the node's place: its value, its control edges, its
+    // The call of the definition, in the node's place: its value, its place in the chain, its
     // source position.
     const camel::core::sem::PermissionMask permissions = draft.nodePermissions(node);
     const uint32_t attrs      = draft.nodeAttrs(node);
     const uint64_t origin     = draft.nodeOrigin(node);
-    const std::vector<gc_node_ref_t> ctrl(
-        draft.ctrlInputsOf(node).begin(),
-        draft.ctrlInputsOf(node).end());
     session.adoptProgram(*definition->program);
     const gc_node_ref_t call = draft.addFuncNode(definition->graph->id(), resultType);
     draft.setNormInputs(call, arguments);
-    draft.setCtrlInputs(call, ctrl);
     draft.setNodeOrigin(call, origin);
     // The call stands where the node stood, so it is a statement of the same block: the statements
     // written after it follow it, and it follows what the node followed
     // (docs/design/effects/edges.cn.md 4).
     draft.takeStatementPlace(node, call);
     draft.replaceAllValueUses(node, call);
-    draft.replaceAllCtrlUses(node, call);
+    draft.replaceCompletionRefs(node, call);
     draft.eraseNode(node);
     if (!options.inlineBody) {
         result.value = call;

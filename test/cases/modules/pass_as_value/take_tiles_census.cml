@@ -1,6 +1,6 @@
 import tiles
 import { relu, sum } from tensor
-import { graph_of, name } from graph
+import { name } from graph
 
 // The subject the pass is applied to: the program `cases/modules/tiles/census.cml` runs on the
 // command line, written as a function the pass can be given. Every operator in it is in the device's
@@ -24,5 +24,5 @@ func subject(x: f32[]) => f32 {
 func main() spelling sync {
     let p = tiles::census
     let g = p(subject) !! subject
-    println(name(graph_of(g)))
+    println(view d = g { name(d) })
 }

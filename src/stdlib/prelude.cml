@@ -1341,6 +1341,15 @@ export func map::<T, U>(xs: T[]) => U[]
 #op(':mark/filter_arr')
 with <f: (item: T) => bool>
 export func filter::<T>(xs: T[]) => T[]
+/// Two arrays chosen between by a mask, element by element: the result has `c`'s length and, at
+/// each position, `a`'s element where `c` holds and `b`'s where it does not. It is written here,
+/// as a function of the three arrays, because a mask of choices is what a branch under a batched
+/// condition asks for and there is no operator for it: `tensor`'s `where` takes floats, and this
+/// takes an array of any element type.
+/// @example select([true, false], [2.0, 3.0], [1.0, 1.0])    // [2.0, 1.0]
+export func select::<T>(c: bool[], a: T[], b: T[]) => T[] {
+    return zip(c, a, b)->map<func (p: (bool, T, T)) => T { if p.0 then p.1 else p.2 }>
+}
 
 /// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
 /// @example [1, 2, 3]->reduce<func (acc: int, x: int) => int { acc + x }, 0>    // 6

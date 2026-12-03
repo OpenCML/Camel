@@ -321,6 +321,13 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
             } else if (refusal.lookup == "no-rule") {
                 found = "the family is built, and its index holds no rule under that operator's "
                         "name at the operand count it has";
+            } else if (refusal.lookup == "no-tangent-space") {
+                // The family was asked first and holds no rule, and the step's own value cannot
+                // hold a cotangent -- a discrete value, or a handle such as a device value. The
+                // walk no longer answers the zero of such a value: the derivative there is one the
+                // program asked for, so the step is refused and both facts are named.
+                found = "the value it answers has no cotangent space, and the family holds no rule "
+                        "for the step";
             } else if (refusal.lookup == "unbound") {
                 // The key itself was missing, and the site's word does not say which way: a family
                 // that was never built spells no head at all, and an operator whose name the index

@@ -208,8 +208,8 @@ class EdgesDeliveryCheckTestPass : public RuntimeGraphRewritePass {
 };
 
 // The users of a node, read on both sides of the freeze. A draft keeps one list per edge kind as a
-// pass writes the edge; a frozen graph keeps one table built from its input runs, with the two
-// side arrays beside them because neither a sync nor an order edge is a port. A pass asking what
+// pass writes the edge; a frozen graph keeps one table built from its input runs, whose sync
+// and order groups hold the two edge kinds that are not ports. A pass asking what
 // reads, waits on or is ordered by a node (camel/runtime/effect_liveness.h; `isUnanchoredPure`
 // reads all six kinds) must get the same answer from either side, so this pass builds one node
 // read in all five kinds, commits, and prints the five sets of that node and how many nodes of the

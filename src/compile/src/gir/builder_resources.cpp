@@ -1459,11 +1459,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             }
             push(draft.normInputsOf(here));
             push(draft.withInputsOf(here));
-            push(draft.ctrlInputsOf(here));
             push(draft.syncInputsOf(here));
             push(draft.orderInputsOf(here));
         }
         return false;
+    };
+    // A call that reaches a handle through what it is given is an access to it even when its type
+    // writes no clause, so it takes an order edge though the node is freely arrangeable by its kind.
+    std::unordered_set<node_handle_t> handleCalls;
+    const auto takesAnOrder = [&](node_handle_t node) {
+        return handleCalls.contains(node) || nodeTakesAnOrder(node);
     };
     const auto record = [&](uint32_t blockRegion,
                             draft_node_ref_t stands,
@@ -1547,13 +1552,13 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     std::ranges::find(sourcePreds, nodeIdOf(target)) != sourcePreds.end()) {
                     continue;
                 }
-                if (nodeTakesAnOrder(target) && nodeTakesAnOrder(source) &&
+                if (takesAnOrder(target) && takesAnOrder(source) &&
                     linkCheek(target, source)) {
                     linkNodes(LinkType::Order, target, source);
                 }
                 continue;
             }
-            if (!nodeTakesAnOrder(source) || !linkCheek(source, target)) {
+            if (!takesAnOrder(source) || !linkCheek(source, target)) {
                 continue;
             }
             // An edge the data path already carries says nothing, and one against it would be
@@ -1589,11 +1594,47 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         // `isEffectNode` answered no and the read was free to run after the `commit` that ends the
         // draft. an edge sits on effects, on nodes that may fault, or on nodes that
         // access a resource a write reaches; `nodeTakesAnOrder` is the one answer to the last two.
+        // A call of a function whose signature names a handle among the resources it reaches by
+        // parameter (it reads or writes the draft its argument names) is the same: the call is an
+        // access to that handle, and keeps its written order with the other accesses to it. Its
+        // signature is the summary of its body, so the access the body makes through the parameter
+        // is the access the call makes through the argument.
+        bool callTakesHandleByType = false;
+        const bool callReachesAHandle = [&] {
+            if (nodeKindOf(node) != runtime::GCNodeKind::Func) {
+                return false;
+            }
+            // A handle handed in, directly or inside a container (a list of nodes, a list of
+            // graphs), is what the callee may edit or read: the call is ordered with every access
+            // before it, since what it does through the container is not in its footprint.
+            for (const draft_node_ref_t input : draft.normInputsOf(id)) {
+                if (mentionsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(input))))) {
+                    callTakesHandleByType = true;
+                }
+            }
+            if (callTakesHandleByType) {
+                return true;
+            }
+            std::vector<std::string> keys;
+            const auto reach = footprintOf(graph, id, &keys);
+            if (!reach.has_value()) {
+                return false;
+            }
+            return std::ranges::any_of(
+                       keys,
+                       [](const std::string &key) { return key.starts_with("H"); }) ||
+                   std::ranges::find(reach->anyOf, sem::ResourceClass::Handle) !=
+                       reach->anyOf.end();
+        }();
         const bool declaresAccesses =
-            nodeKindOf(node) == runtime::GCNodeKind::Oper &&
-            operIdOf(node) != camel::core::kNoOper &&
-            camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node));
-        if ((!isEffectNode(graph, node) && !declaresAccesses) || !nodeTakesAnOrder(node)) {
+            callReachesAHandle ||
+            (nodeKindOf(node) == runtime::GCNodeKind::Oper &&
+             operIdOf(node) != camel::core::kNoOper &&
+             camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node)));
+        if (callReachesAHandle) {
+            handleCalls.insert(node);
+        }
+        if ((!isEffectNode(graph, node) && !declaresAccesses) || !takesAnOrder(node)) {
             continue;
         }
         std::vector<std::string> valueKeys;
@@ -1630,6 +1671,9 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     }),
                 named.keys.end());
         } else {
+            named.unnamed = true;
+        }
+        if (callTakesHandleByType) {
             named.unnamed = true;
         }
         if (!named.unnamed && named.keys.empty()) {
@@ -1692,6 +1736,13 @@ void Builder::checkInferredResources() {
         if (body != nullptr) {
             writtenInPlace.insert(body);
         }
+    }
+    // The value an `attempt(f)` makes around a closure written in place is a closure written in
+    // place too: it has no clause of its own, and what it reaches is the closure it wraps
+    // (footprintOf), so it is asked through the body that holds it like any other in-place closure.
+    for (const auto &[wrapper, wrapped] : faultIsolationBodies_) {
+        (void)wrapped;
+        writtenInPlace.insert(wrapper);
     }
     for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
         const auto measured = inferredResources_.find(graph.get());

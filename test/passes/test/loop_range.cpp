@@ -81,11 +81,11 @@ BreakLoopRangeTestPass::apply(const camel::runtime::Program *program, std::ostre
             // moved it; putting the wait back after the loop's piece is the order that came out
             // of it before that fix, and it is the order this pass asks the tables about.
             const gc_node_ref_t loopRef = plan->topo[li];
-            const auto orderPreds       = graph->orderPredsOf(loopRef);
+            const auto orderPreds       = graph->orderInputsOf(loopRef);
             if (orderPreds.empty()) {
                 continue;
             }
-            const gc_node_ref_t wait = orderPreds.front().pred;
+            const gc_node_ref_t wait = orderPreds.front();
             if (wait >= plan->topoIndexByRef.size() ||
                 plan->topoIndexByRef[wait] == ExecPlan::kNotInPlan) {
                 continue;

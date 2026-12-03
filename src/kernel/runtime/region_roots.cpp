@@ -32,6 +32,7 @@ bool isDeciding(RegionKind kind) {
     case RegionKind::LoopBody:
         return true;
     case RegionKind::Root:
+    case RegionKind::Inline:
         break;
     }
     return false;

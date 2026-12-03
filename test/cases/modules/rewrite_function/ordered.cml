@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Positional applicability is observable independently of arithmetic equality.
-import { Node, graph_of, nodes, is_anchor } from graph
+import { Node, nodes, is_anchor } from graph
 import { max } from math
 import { Rule, Run, rewrite, run, saturate, extract, why_not } from rewrite
 
@@ -38,9 +38,14 @@ func sum(x: int, y: int) => int {
     return x + y
 }
 func graph_height::<F>(f: F) => int {
-    return nodes(graph_of(f))->map<func (n: Node) => int {
-        height(n)
-    }>->reduce<max, 0>
+    return view d = f {
+        nodes(d)->map<func (n: Node) => int {
+            height(n)
+        }>->reduce<max, 0>
+    }
+}
+func node_count::<F>(f: F) => int {
+    return view d = f { len(nodes(d)) }
 }
 func height_cost(n: Node, inputs: float[]) => float {
     return 1.0 + inputs->reduce<max, 0.0>
@@ -91,7 +96,7 @@ func main() sync {
     })
     println(match sum->saturate<[commute], rounds: 1, ordered: true> {
         case error e => e.message
-        case f => format<len(nodes(graph_of(f))) > len(nodes(graph_of(sum)))>('explicit commute {}')
+        case f => format<node_count(f) > node_count(sum)>('explicit commute {}')
     })
     println(match sum->rewrite<[commute], ordered: true> {
         case error e => e.kind

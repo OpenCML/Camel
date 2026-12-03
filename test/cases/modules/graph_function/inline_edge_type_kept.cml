@@ -1,5 +1,5 @@
 // The same edit with an argument of the same type: the commit still answers `ok`.
-import { Node, Graph, nodes, open, commit, exit, inputs, replace, add_constant, type_of, type_name } from graph
+import { Node, Graph, nodes, exit, inputs, replace, add_constant, type_of, type_name } from graph
 
 func subject() => int sync {
     println('start')
@@ -12,12 +12,13 @@ func exitNode(g: Graph) => Node spelling {
 }
 
 func main() spelling sync {
-    let d = open(subject)
-    let mul = inputs(exitNode(d))[0]
-    let a = inputs(mul)[0]
-    let seven = add_constant(d, 7)
-    replace(a, seven)
-    println(match commit::<() => int, () => int>(d) {
+    let made = edit d = subject {
+        let mul = inputs(exitNode(d))[0]
+        let a = inputs(mul)[0]
+        let seven = add_constant(d, 7)
+        replace(a, seven)
+    }
+    println(match made {
         case error e => `commit refused: ${e.kind}`
         case v => 'commit ok'
     })

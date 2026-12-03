@@ -45,6 +45,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "graph/graph_view.h"
 
 #include <cstdint>
 #include <iosfwd>
@@ -245,17 +246,10 @@ std::vector<RequiredOrdering> requiredOrderings(const Program &program, const GC
 // (`Builder::captureInto`), and numbering those by their `with` index names a slot no clause ever
 // wrote. `Builder::numberBodyPorts` numbers them by their capture position, so this does too.
 
-/// Which of a graph's three port groups a port belongs to.
-enum class PortGroup : uint8_t {
-    None = 0,
-    Norm,
-    With,
-    Capture,
-};
-
-/// A port, in the group whose numbering names it.
+/// A port, in the group whose numbering names it (`graph::PortGroup`: the graph's one name for
+/// the three groups a port belongs to).
 struct PortPlacement {
-    PortGroup group = PortGroup::None;
+    camel::graph::PortGroup group = camel::graph::PortGroup::Normal;
     /// The index the group's own numbering gives this port: the norm port's position, the declared
     /// `with` port's position, or the capture's position in the graph's capture table.
     size_t index = 0;
@@ -268,9 +262,9 @@ struct PortPlacement {
 /// built graph is, and which must not underflow a count either).
 size_t declaredWithPorts(const GCGraph &graph);
 
-/// Which group `ref` is a port of, and where it stands there. A node of no group is
-/// `PortGroup::None` -- no built graph has one, and a reader that meets one has no number to give.
-PortPlacement portPlacement(const GCGraph &graph, gc_node_ref_t ref);
+/// Which group `ref` is a port of, and where it stands there. A node of no group answers nothing --
+/// no built graph has one, and a reader that meets one has no number to give.
+std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t ref);
 
 // ---- Effect containment, the first commit check of the effect analysis --------------------------
 //

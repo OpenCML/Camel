@@ -66,9 +66,9 @@ struct GCGraphPayloadShape {
     // The equivalences between the nodes (GCGraph::writings); only then the graph is not in the
     // executable state.
     gc_cnt_t writingCount = 0;
-    // The order edges of the graph (GCGraph::orderPredsOf); 0 when it has none.
+    // The order edges of the graph (GCGraph::orderInputsOf); 0 when it has none.
     gc_cnt_t orderEdgeCount = 0;
-    // The sync edges of the graph (GCGraph::syncPredsOf); 0 when it has none.
+    // The sync edges of the graph (GCGraph::syncInputsOf); 0 when it has none.
     gc_cnt_t syncEdgeCount = 0;
     // The branches of the graph. A run keeps which arm each took in the frame, so the frame has one
     // slot per branch after the slots of the values (GCGraph::branchChoiceSlots); the graph's
@@ -101,12 +101,9 @@ struct GCGraphPayloadArena {
     gc_node_ref_t *normPorts   = nullptr;
     gc_node_ref_t *withPorts   = nullptr;
     gc_node_ref_t *closure     = nullptr;
-    // The order edges, sorted by (user, pred), already offset-free (NodeIds of this graph).
-    GCGraphOrderEdge *orderEdges = nullptr;
-    gc_cnt_t orderEdgeCount      = 0;
-    // The sync edges, sorted by (user, pred), already offset-free (NodeIds of this graph).
-    GCGraphSyncEdge *syncEdges = nullptr;
-    gc_cnt_t syncEdgeCount     = 0;
+    // How many order and sync edges the input table holds (stored sorted by pred within a node).
+    gc_cnt_t orderEdgeCount = 0;
+    gc_cnt_t syncEdgeCount  = 0;
 
     gc_cnt_t nodeCount        = 0;
     gc_cnt_t edgeCount        = 0;

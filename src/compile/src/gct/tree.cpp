@@ -107,6 +107,13 @@ std::shared_ptr<camel::core::module::Module> Tree::blockHeadModuleOf(const Node 
     return it == blockHeadModules_.end() ? nullptr : it->second;
 }
 
+void Tree::setBlockKind(const Node *func, int kind) { blockKinds_[func] = kind; }
+
+int Tree::blockKindOf(const Node *func) const {
+    const auto it = blockKinds_.find(func);
+    return it == blockKinds_.end() ? 0 : it->second;
+}
+
 void Tree::setBlockValue(const Node *value) {
     if (value == nullptr) {
         return;
@@ -795,6 +802,9 @@ node_ptr_t Tree::clone(const Node *node) {
         // the same kind, so its body resolves names in the same module.
         if (auto module = Tree::of(node)->blockHeadModuleOf(node); module != nullptr) {
             blockHeadModules_[copy] = std::move(module);
+        }
+        if (const int kind = Tree::of(node)->blockKindOf(node); kind != 0) {
+            blockKinds_[copy] = kind;
         }
         if (const auto *types = Tree::of(node)->typeArgsOf(node); types != nullptr) {
             drefTypeArgs_[copy] = *types;

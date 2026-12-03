@@ -11,23 +11,22 @@
 // changed nodes other graphs read hands commit more to check. The report says which of the two each
 // number is.
 //
-// Both timings include `open`: the pass-phase window (the only window the recorder has) starts
-// before the pass, so `open + edits + commit` is one number and there is no scope inside the pass
-// that could separate them (include/camel/utils/phase_timer.h places scopes around whole phases
-// only). `touch` and `poke` pay the same `open`, so the difference of the two rows is the edit plus
-// what the commit path does with it.
+// Both timings include the opening of the block: the pass-phase window (the only window the recorder
+// has) starts before the pass, so `open + edits + commit` is one number and there is no scope inside
+// the pass that could separate them (include/camel/utils/phase_timer.h places scopes around whole
+// phases only). `touch` and `poke` pay the same opening, so the difference of the two rows is the
+// edit plus what the commit path does with it.
 //
 // The probe prints nothing: a line per run would be charged inside the window it measures. Whether
 // the edit landed is read from the document instead -- `<program> commit_one::poke std::jgir
 // canonical=true` has exactly one more node than the untouched program's document, and the capture
 // script prints that pair beside the time.
-import { add_constant, commit, graph_of, open } from graph
+import { add_constant } from graph
 import { is_function } from types
 
 /// Opens a transaction, adds one constant node, and commits.
 export func poke::<F>(p: F) => F! when is_function::<F>() sync {
-    let t = open(p)
-    let g = graph_of(p)
-    let _ = add_constant(t, g, 7)
-    return commit(t)
+    return edit d = p {
+        let _ = add_constant(d, 7)
+    }
 }

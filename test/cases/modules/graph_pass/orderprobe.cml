@@ -4,7 +4,7 @@
 // The probes `order` and `exit` are read by. A probe is a pass written in Camel: it reads the
 // graph `main` of the program it is given and, for `order`, hands back the program the commit made.
 
-import { Node, Graph, NodeKind, name, nodes, graphs, graphs_of, graph_of, inputs, kind, op, op_name, value_users, type_of, type_name, is_anchor, exit, order_inputs, open, order, params, commit } from graph
+import { Node, Graph, NodeKind, name, nodes, graphs, inputs, kind, op, op_name, value_users, type_of, type_name, is_anchor, exit, order_inputs, order, params } from graph
 
 func opText(n: Node) => string {
     return match op(n) {
@@ -87,9 +87,11 @@ func exitText(n: Node) => string {
 /// What `exit` answers on a pure body: the addition the function returns -- the one that reads
 /// another addition, which is the node an independent search for that shape finds.
 export func exit_shape::<F>(p: F) => F! spelling sync {
-    let g = mainGraph(graph_of(p))
-    println(exitText(exit(g)))
-    println(exit(g) == outerAddOf(g))
+    view d = p {
+        let g = mainGraph(d)
+        println(exitText(exit(g)))
+        println(exit(g) == outerAddOf(g))
+    }
     return p
 }
 
@@ -97,13 +99,15 @@ export func exit_shape::<F>(p: F) => F! spelling sync {
 /// the order the declaration states them -- and they are nodes like any other, so `nodes` lists
 /// them and `add_param` adds one beside them.
 export func params_of::<F>(p: F) => F! spelling sync {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
-        name(g) == 'inc'
-    }>
-    let g = found[0]
-    let ports = params(g)
-    println(`ports: ${len(ports)} ${typeText(ports[0])}`)
-    println(`in nodes: ${len(nodes(g)->filter<func (n: Node) => bool n == ports[0]>)}`)
+    view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == 'inc'
+        }>
+        let g = found[0]
+        let ports = params(g)
+        println(`ports: ${len(ports)} ${typeText(ports[0])}`)
+        println(`in nodes: ${len(nodes(g)->filter<func (n: Node) => bool n == ports[0]>)}`)
+    }
     return p
 }
 
@@ -112,11 +116,13 @@ export func params_of::<F>(p: F) => F! spelling sync {
 /// not the node to read: the front end already writes an order edge from the first one to it, so
 /// the count there is one before the edit and the operator would have nothing to add.)
 export func order_read::<F>(p: F) => F! spelling sync {
-    let g = mainGraph(graph_of(p))
-    let gate = gateOf(g)
-    let pres = order_inputs(gate)
-    println(len(pres))
-    println(firstIsPrint(pres))
+    view d = p {
+        let g = mainGraph(d)
+        let gate = gateOf(g)
+        let pres = order_inputs(gate)
+        println(len(pres))
+        println(firstIsPrint(pres))
+    }
     return p
 }
 
@@ -124,23 +130,23 @@ export func order_read::<F>(p: F) => F! spelling sync {
 /// block's value, so the edge is one the encoder keeps (a node that arranges itself freely drops
 /// it), and the value the program prints is the same.
 export func order_add::<F>(p: F) => F! spelling sync {
-    let d = open(p)
-    let g = mainGraph(d)
-    let print = printOf(g)
-    let gate = gateOf(g)
-    order(print, gate)
-    return commit::<F, F>(d)
+    return edit d = p {
+        let g = mainGraph(d)
+        let print = printOf(g)
+        let gate = gateOf(g)
+        order(print, gate)
+    }
 }
 
 /// Orders an addition that reads another addition *before* the one it reads: the graph would have
 /// to run `c` before `a` while `c` is computed from `a`, so the operator refuses, and it refuses
 /// before the commit has anything to say about the graph.
 export func order_cycle::<F>(p: F) => F! spelling sync {
-    let d = open(p)
-    let g = mainGraph(d)
-    let outer = outerAddOf(g)
-    let ins = inputs(outer)
-    let adds = ins->filter<isAdd>
-    order(outer, adds[0])
-    return commit::<F, F>(d)
+    return edit d = p {
+        let g = mainGraph(d)
+        let outer = outerAddOf(g)
+        let ins = inputs(outer)
+        let adds = ins->filter<isAdd>
+        order(outer, adds[0])
+    }
 }

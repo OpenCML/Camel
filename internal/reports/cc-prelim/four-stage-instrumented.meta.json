@@ -19,6 +19,16 @@
   },
   "binary": "D:\\Temp\\ab-window\\bins\\tip-b0d4ceb884\\bin\\camel.exe, build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release",
   "tree": "the branch's base 70f79e4a3fca plus one commit that adds the spans only (benchmarks/rq2/four_stage.cml, 24 inserted 8 removed)",
+  "tree_sha": "70f79e4a3fca12e8651df5ac2d4563b123d123ed",
+  "tree_sha_basis": "the tree field above names this commit as the branch's base; the span commit on top of it was never recorded by sha. The same patch exists in the history as fe9e8f941f (parent 6035acf0f5, benchmarks/rq2/four_stage.cml 24 inserted 8 removed, the same counts), but that is a rebase of the patch, not the commit the reading ran on, so it is not written here as the tree.",
+  "binary_sha256": "fa53e767db3e73c676aa5e39ad8c09e85dcef035f05d9a18302a71c536ccf165",
+  "binary_basis": "computed from the binary the binary field above names (tip-b0d4ceb884, build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release, mtime 2026-12-03 00:11:43); that file is still on disk, so the digest was taken from it rather than from a record.",
+  "what_is_measured": "a time::timed span around each of the four sections of benchmarks/rq2/four_stage.cml -- read, scalar, train, eval -- one section per process (CAMEL_RQ2_STAGE selects it), on two configurations (C0 std::fvm, C1 std::jit), three runs per cell, median reported. The interval is the section's own work, not the process wall clock.",
+  "files": [
+    "four-stage-instrumented.csv (10 data rows: 2 configurations x 4 sections, plus the C2 eval row and the C3 row that records agreement with no time)",
+    "four-stage-raw.csv (the raw 24 rows: config, pass, section, rep, ns, exit; kept in the reading's run directory, not in this tree)"
+  ],
+  "note": "tree_sha and binary_sha256 are added after the fact: this meta recorded the tree in prose and the binary by path, which is what left the reading list unable to show a tree. No number changed.",
   "machine": "KOGLER-WORKSTATION, Intel Core i7-14700K, 20 physical / 28 logical, 63.7 GB, Windows 11 Pro",
   "pinning": {
     "affinity_mask": "0x0FFF5555 (one logical per physical core, 20 cores)",

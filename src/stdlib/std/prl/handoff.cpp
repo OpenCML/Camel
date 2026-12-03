@@ -235,6 +235,23 @@ void destroyForkHandles(std::vector<void *> &handles) {
     }
 }
 
+/// How deep the split of a recursion may go, in call levels: two levels below the depth at which
+/// the tree has a leaf per worker, so that the leaves are tasks of a few levels' worth and not a
+/// call each. One worker never gets here (the caller takes no call at all), two split the top level
+/// only, twenty split six levels -- about two leaves per worker, the same reading the scope split of
+/// the scheduler uses. Deeper than this a call is run by its caller, in order: a task below it
+/// would cost a region and a submission the activation it wraps cannot pay back.
+size_t forkDepthCeiling(size_t workers) {
+    if (workers <= 2) {
+        return 1;
+    }
+    size_t levels = 0;
+    for (size_t lanes = workers; lanes > 1; lanes >>= 1) {
+        ++levels;
+    }
+    return levels + 2;
+}
+
 void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
     if constexpr (camel::profile::kProfile) {
         noteForkCall(call);
@@ -262,10 +279,12 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         }
         return nullptr;
     }
-    // Only near the top of the split: a fork costs a task and a region, so it is taken while the
-    // tree is still coarse (about two leaves per worker) and not below it. What stays here is run
-    // by the caller as bytecode, which is the lazy half of the split.
-    if (call.openCalls > 2 * static_cast<uint64_t>(workers)) {
+    // Only near the top of the split: a fork costs a task and a region, so it is taken while the tree
+    // is still coarse -- above `forkDepthCeiling(workers)` levels the activation below a call is no
+    // longer worth a task of its own, and the recursion below that level runs in order on the caller
+    // that keeps it. What stays here is run by the caller as bytecode, which is the lazy half of the
+    // split.
+    if (call.openCalls > forkDepthCeiling(workers)) {
         forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
         return nullptr;
     }
@@ -379,9 +398,17 @@ void TaskflowBytecodeHandoff::runForkBody(void *raw) {
         // puts it back on exit, so the installation lives for this execution alone: a worker thread
         // carries nothing for the calls that come after it.
         const bool parentWaiting = handle->awaited.load(std::memory_order_acquire) != 0;
+        // A task forked at the ceiling is the last one worth making: below it the recursion runs in
+        // order, so this activation's calls are not offered again -- and this subtree pays for the
+        // asking once, when the scope is installed here, not once per call under it. The ceiling is
+        // read as "at or above": the offer that was taken is the one at the ceiling itself (the
+        // offer side refuses `call.openCalls > ceiling`), so its children are already past it.
+        const bool atCeiling =
+            handle->openCalls >= forkDepthCeiling(forkWorkers_.load(std::memory_order_relaxed));
         const FastVmForkScope nestedForks(
-            parentWaiting ? FastVmForkHook{}
-                          : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
+            parentWaiting || !forksUseful() || atCeiling
+                ? FastVmForkHook{}
+                : FastVmForkHook{&hostedCallTake, &hostedCallForkJoin, this});
         // The activation's safepoints leave and re-enter this thread's region through the gate, as
         // a hosted call's do. Without the scope the interpreter's call boundary falls back to the
         // allocator (fvm/hosted.cpp, fastVmSafepointSlowPath) and collects there: that collection
@@ -887,6 +914,31 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     }
     for (const auto &[graph, pc] : handoff->entries()) {
         planFor(graph)->bytecodeEntry = pc;
+    }
+    // Whether an offer can lead anywhere: a worker that is not the caller, and a call in the image
+    // whose callee is one of the image's own graphs -- the shape a fork is about. Both are facts of
+    // the run, read once here: with one worker the answer is no whatever the image holds, and an
+    // image of graphs that call nothing outside themselves has nothing to offer. Where it is no, the
+    // fragments run on the bytecode std::fvm runs, with no hook installed (handoff.h, `call`).
+    {
+        bool reachesAnother = false;
+        for (const auto &[graph, pc] : handoff->entries()) {
+            const camel::graph::GraphView &view = graph->view();
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
+                    continue;
+                }
+                if (handoff->entries().find(programs_.of(graph).calleeOf(*graph, ref)) !=
+                    handoff->entries().end()) {
+                    reachesAnother = true;
+                    break;
+                }
+            }
+            if (reachesAnother) {
+                break;
+            }
+        }
+        handoff->setForksUseful(executor_.num_workers() > 1 && reachesAnother);
     }
     handoff_ = std::move(handoff);
 }

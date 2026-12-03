@@ -393,7 +393,10 @@ function headOfLeft(left) {
     }
     // A binary token between two operands: `x - c`. The operands are screened for brackets first,
     // so a call already returned above and `xs[i] - c` is not read as a call.
-    const binary = text.match(/^([^()[\]]+?)\s*([-+*/^])\s*([^()[\]]+)$/)
+    // The two-character orderings are tried first, so `x >= y` is `>=` at two operands and not
+    // `>` with a stray `=` beside it. A comparison is a token like any other: its rule is filed
+    // under the operator's spelling, which is what `kWrittenOperations` says of `:op/gt_d`.
+    const binary = text.match(/^([^()[\]]+?)\s*(<=|>=|==|[-+*/^<>])\s*([^()[\]]+)$/)
     if (binary) {
         return { head: binary[2], arity: 2 }
     }

@@ -1,0 +1,71 @@
+id = "opt.extract_after_saturate"
+order = 380
+tier = "slow"
+tags = ["opt", "rewrite", "extract", "regress"]
+# `rewrite::extract` after `std::cxx::saturate` keeps every node of a block's sync chain once and in
+# order: saturation merges only pure nodes inside one region, so what the extraction rebuilds from the
+# classes it chose has the chain it started with. Two whole programs that once failed in the extraction
+# with `sync chain forks` (`spectral_norm` and `svm`) are run three ways -- as written, through the
+# greedy optimizer, and saturated then extracted -- and the three runs print the same.
+
+[[tests]]
+name = "extract_after_saturate.spectral_norm.plain"
+desc = "The reference: `spectral_norm` as written."
+kind = "behavior"
+case = "../../../../benchmarks/classic/spectral_norm/main.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "extract_after_saturate.spectral_norm.greedy"
+desc = "The greedy optimizer's run prints what the program as written prints."
+kind = "differential"
+case = "../../../../benchmarks/classic/spectral_norm/main.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+compare_to = "extract_after_saturate.spectral_norm.plain"
+compare_fields = ["exit_code", "stdout_normalized"]
+timeout_ms = 120000
+
+[[tests]]
+name = "extract_after_saturate.spectral_norm.saturated"
+desc = "Saturation then extraction completes, the graph passes the edge invariants, and the run prints what the program as written prints."
+kind = "differential"
+case = "../../../../benchmarks/classic/spectral_norm/main.cml"
+args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "std::nvm"]
+compare_to = "extract_after_saturate.spectral_norm.plain"
+compare_fields = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
+timeout_ms = 120000
+
+[[tests]]
+name = "extract_after_saturate.svm.plain"
+desc = "The reference: the support-vector-machine program as written."
+kind = "behavior"
+case = "../../../cases/modules/nn/svm.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "extract_after_saturate.svm.greedy"
+desc = "The greedy optimizer's run prints what the program as written prints."
+kind = "differential"
+case = "../../../cases/modules/nn/svm.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+compare_to = "extract_after_saturate.svm.plain"
+compare_fields = ["exit_code", "stdout_normalized"]
+timeout_ms = 120000
+
+[[tests]]
+name = "extract_after_saturate.svm.saturated"
+desc = "Saturation then extraction completes on the training step too, and the run prints what the program as written prints."
+kind = "differential"
+case = "../../../cases/modules/nn/svm.cml"
+args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "std::nvm"]
+compare_to = "extract_after_saturate.svm.plain"
+compare_fields = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
+timeout_ms = 120000

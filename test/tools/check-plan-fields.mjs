@@ -161,6 +161,7 @@
  *   node test/tools/check-plan-fields.mjs --update-baseline
  *   node test/tools/check-plan-fields.mjs --root <checkout>
  */
+import './git-env.mjs';
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'

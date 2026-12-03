@@ -1050,41 +1050,17 @@ bool passesWhatItReadsOn(
     }
 }
 
-/// The data predecessors of `at` whose values it reads **as values**: all of them, except for a
-/// region's exit `GATE`, whose first normal input is the value it forwards and whose normal inputs
-/// after it are the reads it takes of the region's writes (`Builder::layRegionWriteEdges`, design
-/// principles 3.1).
-/// The gate *waits* on those writes -- that wait is the whole
-/// of what makes them live, and it is what `liveNodesOf` reads -- and hands nothing of theirs on,
-/// so it neither carries their value (`carried`) nor holds a reference to it (`usesAt`).
-///
-/// Read as uses, they held a reference the gate never takes, and the plan's answer disagreed with
-/// the run: `ref.reduce_takes_its_initial` laid the accumulator's give-back at the exit gate as
-/// well as at the read and took the second hold that pays for it, and std::fvm and std::jit --
-/// which apply no rows at a gate's position, because a gate compiles to nothing -- never gave it
-/// back
-/// (`released=0 live=1 disposed=1`). The same misreading turned the operator's own `void` value in
-/// `ref.foreach_gives_back` from "nothing reads it" into a use at the exit, which moved its
-/// give-back off the operator's position. A gate's trailing input is a wait, not a use.
+/// The data predecessors of `at` whose values it reads **as values**: all of them. A region's exit
+/// `GATE` takes the writes the region owes through sync edges (`Builder::layRegionWriteEdges`,
+/// design principles 3.1), so its data input is the value it forwards and nothing else: the gate
+/// waits on the writes, which is what makes them live, and hands nothing of theirs on, so no
+/// write is a use of the value it makes.
 std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at) {
-    // The reads a gate takes and hands nothing of on: its normal inputs after the first. The first
-    // is the value, so it stays; and the list is deduplicated where it is laid, so one node cannot
-    // be both.
-    std::vector<gc_node_ref_t> waits;
-    if (const GCNode *node = graph.node(at); node != nullptr && node->kind == GCNodeKind::Gate) {
-        const std::span<const gc_node_ref_t> norms = graph.normInputsOf(at);
-        for (size_t i = 1; i < norms.size(); ++i) {
-            waits.push_back(norms[i]);
-        }
-    }
     std::vector<gc_node_ref_t> read;
     for (const camel::execute::ExecutionPredecessor &predecessor :
          camel::execute::executionPredecessorsOf(graph, at)) {
         if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data ||
             predecessor.node >= graph.nodeCount()) {
-            continue;
-        }
-        if (std::find(waits.begin(), waits.end(), predecessor.node) != waits.end()) {
             continue;
         }
         read.push_back(predecessor.node);

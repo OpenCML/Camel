@@ -236,6 +236,47 @@ class Builder {
     ModuleUnit *unit_ = nullptr;
     // The module whose top level put each node on the root graph, by node id: a warning about
     // an unused value at the top level of a module is about its own nodes only.
+    /// The name of a graph inside its own unit: the unit that built it, and the id it holds there.
+    ///
+    /// A graph id comes from one counter per context (`context.graphIds()`), so two units' numbers
+    /// cannot collide today. A compile per unit gives each unit its own counter (handoff section 6,
+    /// step 2), and then the unit has to be part of the name or two units' 13 is one 13. Everything
+    /// in one builder that keys on a graph id is keyed this way instead; the id a loaded program
+    /// gives the graph is `base + local`, computed when the segments are linked, never here.
+    struct UnitGraphKey {
+        const ModuleUnit *unit = nullptr;
+        uint32_t local         = 0;
+        bool operator==(const UnitGraphKey &other) const {
+            return unit == other.unit && local == other.local;
+        }
+    };
+    struct UnitGraphKeyHash {
+        std::size_t operator()(const UnitGraphKey &key) const {
+            const std::size_t a = std::hash<const void *>{}(key.unit);
+            const std::size_t b = std::hash<uint32_t>{}(key.local);
+            return a ^ (b + static_cast<std::size_t>(0x9e3779b9U) + (a << 6) + (a >> 2));
+        }
+    };
+    /// The key of a graph: the unit that owns it (every graph has one: `rootSubGraphOwners_`) and
+    /// the id it was built with.
+    UnitGraphKey unitGraphKeyOf(const compile_graph_ptr_t &graph) const;
+    /// A graph index no unit has, for a graph the walk did not build under one.
+    static constexpr std::uint32_t kNoUnitIndex = 0xFFFFFFFFu;
+    /// The index of `unit` in this program's unit order (`unitOrder_`): the name a table that
+    /// outlives one unit's build uses (`DebugMap::unitGraphOrigin`), stable within the program and
+    /// never written into a unit's output -- a cached unit carries its own ids, not the place it
+    /// was loaded at.
+    std::uint32_t unitIndexOf(const ModuleUnit *unit) const;
+    std::uint32_t unitIndexOf(const DraftGraphBuilder *graph) const;
+    std::uint32_t unitIndexOf(const compile_graph_ptr_t &graph) const {
+        return unitIndexOf(graph.get());
+    }
+    /// Where `graph` is written, asked in the compile's own terms: `(unit index, the unit's own
+    /// id)`.
+    camel::source::origin_id_t graphOriginOf(const DraftGraphBuilder *graph) const;
+    camel::source::origin_id_t graphOriginOf(const compile_graph_ptr_t &graph) const {
+        return graphOriginOf(graph.get());
+    }
     std::vector<const ModuleUnit *> rootNodeOwners_;
     // The modules in the order they were declared.
     std::vector<ModuleUnit *> unitOrder_;
@@ -593,9 +634,10 @@ class Builder {
     // body declared `: void` follows (design principles 11.3). The set is emptied when a module's
     // body begins, for the reason `droppedBodies_` is.
     std::unordered_set<const GCT::Node *> droppedByPosition_;
-    /// Their graphs, by `GraphId`: a graph is dropped after it is built and its address is reused,
-    /// its id is not (camel/runtime/graph_id.h).
-    std::unordered_set<uint32_t> droppedGraphs_;
+    /// Their graphs, by `UnitGraphKey`: a graph is dropped after it is built and its address is
+    /// reused, its id is not (camel/runtime/graph_id.h) -- and the unit is part of the name,
+    /// because a compile per unit names each unit's graphs from that unit's own counter.
+    std::unordered_set<UnitGraphKey, UnitGraphKeyHash> droppedGraphs_;
     // The graphs of decorated blocks: written as blocks, they are not functions a program
     // declares, and get no ignored-write check of their own.
     std::unordered_set<const DraftGraphBuilder *> blockGraphs_;
@@ -2105,6 +2147,13 @@ class Builder {
     /// guard questions were answered from the cache, and how many distinct (function, type
     /// arguments) pairs those questions were about.
     void logPredicateCounts();
+    /// The reading a compile per unit starts from: for each unit, how many graphs of the program it
+    /// owns, the base its ids start at, whether that block is contiguous, and a digest of the ids
+    /// taken relative to that base. A graph id comes from one counter per context
+    /// (`context.graphIds().allocate()`), so the ids a unit's graphs receive depend on how much of
+    /// the program was built before it: the digest says whether the unit's own numbering is the
+    /// same whatever the order, and the base says how far the block moved.
+    void reportUnitNumbers();
     /// Switches the builder to the module a condition is written in for as long as it lives:
     /// the search for a predicate is the declaration's, wherever the selection happens.
     class ConditionContext;
@@ -2844,6 +2893,22 @@ class Builder {
     // returns, and the values a closure captured -- and the report is a RefContentHoldsRef at the
     // place the box is made (builder_refs.cpp).
     void checkRefContents();
+    // What a block's handles may do (docs/design/graph-editing 3 and 4): the scope each body graph
+    // is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda written in
+    // one is in the same scope. `Helper` is a function whose signature mentions a handle type: it
+    // is a graph operator, run only where a block calls it. `Plain` is any other function.
+    enum class HandleScope : uint8_t { Plain, Helper, View, Edit };
+    std::vector<HandleScope> handleScopeStack_;
+    std::unordered_map<const DraftGraphBuilder *, HandleScope> handleScopes_;
+    // Reports a handle that leaves its block, a handle held outside every block, and an edit
+    // operator written in a view block. A handle is a graph-module type, so the walk over the
+    // bodies runs only when some body is written in a scope that names one.
+    void checkHandleScopes();
+    /// Whether `type` mentions a graph-module handle (`Graph`, `Node<T>`, `Region`, `TypeRef`, `Op`,
+    /// `Tag`, `Draft<F>`) anywhere inside it: in a part, a field, an element, a type argument, or
+    /// what a function takes or returns.
+    static bool mentionsGraphHandle(const camel::core::type::Type *type, int depth = 0);
+    static bool signatureMentionsGraphHandle(const camel::core::type::FunctionType *type);
     // The place a reference is reached at through the values `call` hands to a box of `content`:
     // a closure's captures are a fact about its graph and its type does not spell them, so the
     // walk follows the content into the value the call hands in -- a record's field, a tuple's
@@ -3405,7 +3470,6 @@ class Builder {
     /// expected type either and does take the value, so a missing type is not this position.
     bool branchTakesNoValue(const GCT::node_ptr_t &gct) const;
     /// The nodes of each arm that read nothing the arm computes wait for the BRCH.
-    void linkArmEntries(const std::vector<arm_ptr_t> &arms, node_handle_t brchNode);
     /// A statement whose parts are regions (a branch, a loop) takes its one place in the block's
     /// chain: it enters at `chainEntry` and the chain continues from `chainExit`.
     void chainStatement(node_handle_t chainEntry, node_handle_t chainExit);
@@ -3844,13 +3908,17 @@ class Builder {
     /// value the loop itself takes as one nobody took. An arm is named by `ArmBuild::bodyId` and a
     /// function body by its `GraphId`, which the program never reuses.
     struct BodyKey {
-        bool arm       = false;
-        std::size_t id = 0;
-        bool operator==(const BodyKey &other) const { return arm == other.arm && id == other.id; }
+        bool arm               = false;
+        const ModuleUnit *unit = nullptr; // the graph's unit; an arm's own bodyId needs none
+        std::size_t id         = 0;
+        bool operator==(const BodyKey &other) const {
+            return arm == other.arm && unit == other.unit && id == other.id;
+        }
     };
     struct BodyKeyHash {
         std::size_t operator()(const BodyKey &key) const {
-            return std::hash<std::size_t>{}(key.id * 2 + (key.arm ? 1 : 0));
+            const std::size_t u = key.arm ? 0 : std::hash<const void *>{}(key.unit);
+            return std::hash<std::size_t>{}(key.id * 2 + (key.arm ? 1 : 0)) ^ (u << 1);
         }
     };
     std::unordered_map<BodyKey, std::pair<GCT::node_ptr_t, node_handle_t>, BodyKeyHash>
@@ -3876,13 +3944,13 @@ class Builder {
     /// The key of a body being built: the arm that is being built, else the graph of the function.
     BodyKey currentBodyKey() const;
     /// The key of a `DraftGraphBuilder`'s body.
-    static BodyKey bodyKeyOf(const DraftGraphBuilder *graph);
+    BodyKey bodyKeyOf(const DraftGraphBuilder *graph) const;
     /// The graph of each function written in place (a lambda), by its construction node.
     std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
-    /// Function graphs whose return type is not declared but taken from their body, by `GraphId`:
-    /// the graph is built and dropped long before this question is asked, so its address says
-    /// nothing.
-    std::unordered_set<uint32_t> inferredExitGraphs_;
+    /// Function graphs whose return type is not declared but taken from their body, by
+    /// `UnitGraphKey`: the graph is built and dropped long before this question is asked, so its
+    /// address says nothing, and its id alone does not say which unit's graph it is.
+    std::unordered_set<UnitGraphKey, UnitGraphKeyHash> inferredExitGraphs_;
 
     /// Binds `node` to a fresh name no program can write, so that arms can capture it.
     std::string bindTemporary(node_handle_t node);

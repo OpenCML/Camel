@@ -1540,7 +1540,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_line = 9
-expect_diagnostic_column = 19
+expect_diagnostic_column = 23
 expect_output_contains = ["No matching function found for argument types", "shaped: (n: Node) => Node"]
 expect_output_not_contains = ["a true", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1555,7 +1555,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_line = 9
-expect_diagnostic_column = 16
+expect_diagnostic_column = 20
 expect_output_contains = ["The generic function 'gen' cannot be called with argument types (Node?, int)"]
 expect_output_not_contains = ["b true", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1570,7 +1570,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_line = 10
-expect_diagnostic_column = 19
+expect_diagnostic_column = 23
 expect_output_contains = ["No matching function found for argument types", "shaped: (n: Node) => Node"]
 expect_output_not_contains = ["a true", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

@@ -10,7 +10,7 @@
  * `generic-rule-instantiation-set-and-predicate`, §3).
  */
 
-import { Graph, Node, NodeKind, kind, name, nodes, graphs_of } from graph
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
 import { Run, run, why_not } from rewrite
 import { is_integer } from types
 
@@ -20,16 +20,16 @@ import { is_integer } from types
 rule cancel_wide_addend::<T>(x: T) when is_integer::<T>() { x + 3000000000 - 3000000000 => x }
 
 /// The nodes of one function of the program, by the name of its graph.
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
 }
 
 /// The parameter of a function: the value the question is asked at.
-func portOf::<F>(p: F, function: string) => Node spelling {
-    let ports = nodesOf(p, function)->filter<func (n: Node) => bool {
+func portIn(d: Graph, function: string) => Node spelling {
+    let ports = nodesIn(d, function)->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Port
     }>
     return ports[0]
@@ -43,7 +43,8 @@ export func why_wide::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<cancel_wide_addend, portOf(r.result, 'i64_wide')> {
+            let answer = view d = r.result { r->why_not<cancel_wide_addend, portIn(d, 'i64_wide')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result
@@ -65,7 +66,8 @@ export func why_narrow::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<cancel_wide_addend, portOf(r.result, 'i32_zero')> {
+            let answer = view d = r.result { r->why_not<cancel_wide_addend, portIn(d, 'i32_zero')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result

@@ -23,6 +23,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+// The scratch repositories below are made with `cwd` and the caller's environment, so a `GIT_DIR`
+// inherited from a hook would point every `git config user.*` at the real checkout's config instead
+// of the fixture. This import scrubs it before the first child (test/tools/git-env.mjs).
+import '../test/tools/git-env.mjs';
 
 const checker = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-process-traces.mjs');
 
@@ -80,6 +84,20 @@ const cases = [
     // A date that is a segment of a page name: the name is how a later comment cites the page, so
     // the day outlives the page.
     ['test', 'plans/feat/opt/page.plan.toml', '[[test]]\nname = "p"\ndesc = "Difference test for the page `2026-11-15-can-a-commit-depend-on-unrelated-writes`."\n'],
+    // The paper's own identifiers, each in the tree it was found in once those trees were read: a
+    // research-question label in a benchmark driver's comment, a venue with the year of the
+    // submission in a page about the tables, the archive the manuscript lives in, the consortium's
+    // path, and one machine's layout written as a default in a driver.
+    ['benchmarks', 'rq1/tools/rq1_readings.mjs', '// The RQ1 table is written from these rows.\n'],
+    ['benchmarks', 'cc/paper-data/paper-data.mjs', '// Submitted to CC2027: the tables have to match the archive.\n'],
+    ['docs', 'design/graph-model/README.cn.md', 'The draft lives in Camel-Archive/paper, outside this tree.\n'],
+    ['docsgen', 'rule-match-throughput/README.cn.md', 'The measurements below are the ones Kogler7/ produced.\n'],
+    // A pointer from a public file into the handover directories: the reader cannot open it.
+    ['examples', 'kernel/first.cml', '// The script that produced this is described in internal/lanes/merge-seat.md.\n'],
+    ['benchmarks', 'rq2/run.py', '# The output goes to D:\\Temp\\camel-local-rewrite, on the machine it was written on.\n'],
+    // A page's line is prose in full: a page has no comment syntax, so a dated sentence in it is
+    // read the way a comment is.
+    ['docs', 'language/03_program_model.md', 'This was measured on the pool at D:\\Projects\\Camel-wt in November.\n'],
 ];
 
 const clean = [
@@ -101,6 +119,18 @@ const clean = [
     // deleted, which is why these two pass and the cases above do not.
     ['test', 'plans/feat/compile/rewritten.plan.toml', '[[test]]\nname = "k"\n# This case passes against the rule: it cannot pass with a mark, an owner and a reason.\n'],
     ['internal/tools', 'camel-cleanup.measured.sh', '# 48 compile jobs on a 32-core host (load 88).\n# Measured on a loaded host (1 m load 20.8-21.0): 47750 ms of CPU.\n'],
+    // The other side of the identifiers above. "RQ" only labels the paper when a digit follows it;
+    // a venue name without the year of our submission is the venue; a paper cited for its content
+    // carries no year of ours; a weight matrix and an exponent are written `W1` and `E2` and are
+    // arithmetic. The project's own tooling is a path a reader can open, and `tiles/internal` is a
+    // directory of the tiles library, so neither is a way out of the tree.
+    ['benchmarks', 'local-rewrite/jit_invoke.py', '# The four sections are the ones the ablation runs.\n'],
+    ['docs', 'design/graph-store/README.cn.md', 'The row is written by internal/tools/camel-remote.ps1, which is in this tree.\n'],
+    ['src', 'stdlib/tiles/src/sync.cpp', '// The generated layout headers are in the tiles/internal directory.\n'],
+    // The directory the tools read their items from is the tooling's own layout, like `internal/tools`.
+    ['scripts', 'promote.mjs', '// The work item says when it is open; the items live under `internal/work`.\n'],
+    ['docs', 'technical/gemm.md', 'The counter layout is the one the Philox paper gives; the tiles are held by the pool.\n'],
+    ['src', 'kernel/core/matmul.cpp', '// x@W1 [256,784] then E2 folds into the bias table.\n'],
 ];
 
 function tree(files) {
@@ -174,12 +204,15 @@ test('a run that read nothing is red, and says so', () => {
     fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('the trees read are the four that carry traces', () => {
+test('the trees read are the program and the trees its record lives in', () => {
     const source = fs.readFileSync(checker, 'utf8');
-    const line = source.match(/^const dirs = \[(.+)\];$/m);
-    assert.ok(line, 'the checker should name its directories on one line');
-    for (const dir of ['src', 'scripts', 'internal/tools', 'test']) {
-        assert.ok(line[1].includes(`'${dir}'`), `${dir} should be read`);
+    const block = source.match(/^const dirs = \[([\s\S]*?)\];$/m);
+    assert.ok(block, 'the checker should name its directories in one array');
+    for (const dir of [
+        'src', 'scripts', 'internal/tools', 'test',
+        'benchmarks', 'docs', 'docsgen', 'showcase', 'examples', 'cmake', 'agents',
+    ]) {
+        assert.ok(block[1].includes(`'${dir}'`), `${dir} should be read`);
     }
 });
 
@@ -296,6 +329,26 @@ test('a clean commit message passes', () => {
     fixture.clean();
 });
 
+test('a range judges the lines it added and not the traces the tree already held', () => {
+    // The trees were widened to the ones the record lives in, and those trees already carry traces
+    // by their nature: a page written before this check existed names its dates, and the benchmark
+    // drivers name what they measured. Judging the tree would refuse every one of them, so the
+    // verdict is about the lines the range added -- a commit that writes new clean lines passes
+    // over a tree that is not clean, and the same commit adding one traced line does not.
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', {
+        'docs/design/graph-model/README.cn.md': 'A page that already carries a date: measured 2026-11-04.\n',
+    });
+    const second = fixture.commit('Say what the value is.', { 'docs/design/graph-model/README.cn.md': 'The value is the operand\'s own.\n' });
+    const cleanRange = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(cleanRange.status, 0, `an added clean line must pass over a tree that is not clean: ${cleanRange.stdout}`);
+    const third = fixture.commit('Record the reading.', { 'docs/design/graph-model/README.cn.md': 'Measured 2026-11-05: the value is 3.\n' });
+    const dirtyRange = run(fixture.root, ['--range', `${second}..${third}`]);
+    assert.equal(dirtyRange.status, 1, `an added dated line must be refused: ${dirtyRange.stdout}`);
+    assert.ok(dirtyRange.stdout.includes('README.cn.md'), `the refusal should name the page: ${dirtyRange.stdout}`);
+    fixture.clean();
+});
+
 test('a comment with a date is still refused, and no message is reported for it', () => {
     const fixture = repo([]);
     const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
@@ -341,5 +394,33 @@ test('a message naming the page a reading is recorded on and the tree it was mea
     );
     const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
     assert.equal(status, 0, `a message may name its evidence: ${stdout}`);
+    fixture.clean();
+});
+
+test('a trailer line that names the tree the lane was read on passes, and the same path in a body line does not', () => {
+    // The `Lane-Reading:` and `Owner-Rule-Change:` lines a merge lands with name the tree the lane
+    // was read on, drive letter and pool included: naming it is what those lines are for, and it is
+    // the reason the machine-path spellings are dropped on them. The same path one line further down
+    // is a body sentence recording one machine where the reason belongs, and it is refused -- the
+    // condition is the trailer, not the message.
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const withTrailers = fixture.commit(
+        'Merge the case that reads its own tip.\n\nLane-Reading: host profile build (`camel-remote.ps1 -Path D:\\Temp\\prl-shape`, RelWithDebInfo).\nOwner-Rule-Change: the pool at D:\\Projects\\Camel-wt is the one that counts.',
+        { 'src/two.h': '// two\n' },
+    );
+    const ok = run(fixture.root, ['--range', `${first}..${withTrailers}`]);
+    assert.equal(ok.status, 0, `the trailers may name the tree: ${ok.stdout}`);
+    const prosePath = fixture.commit(
+        'Say what was measured.\n\nThe run was made on D:\\Temp\\prl-shape, which is what the number is.',
+        { 'src/three.h': '// three\n' },
+    );
+    const refused = run(fixture.root, ['--range', `${withTrailers}..${prosePath}`]);
+    assert.equal(refused.status, 1, `a body line naming one machine's tree must be refused: ${refused.stdout}`);
+    assert.match(refused.stdout, /The run was made on/, `the refusal should quote the body line: ${refused.stdout}`);
+    const comment = fixture.commit('Say how the tree is laid out.', { 'src/four.h': '// The pool is D:\\Temp\\prl-shape here.\n' });
+    const commentRefused = run(fixture.root, ['--range', `${prosePath}..${comment}`]);
+    assert.equal(commentRefused.status, 1, `a comment naming one machine's tree must be refused: ${commentRefused.stdout}`);
+    assert.ok(commentRefused.stdout.includes('four.h'), `the refusal should name the file: ${commentRefused.stdout}`);
     fixture.clean();
 });

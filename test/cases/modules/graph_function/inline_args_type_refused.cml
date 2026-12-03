@@ -2,7 +2,7 @@
 // commit does not ask someone else's argument types (measured: a `string` reached a `float`
 // parameter, printed it, and the commit answered `ok`), so this is the one place that asks.
 
-import { Node, Graph, nodes, open, inline, commit, exit, sync_inputs } from graph
+import { Node, Graph, nodes, inline, exit, sync_inputs } from graph
 
 func subject() => float sync {
     println('start')
@@ -18,8 +18,12 @@ func exitNode(g: Graph) => Node spelling {
 }
 
 func main() spelling sync {
-    let d = open(subject)
-    let at = sync_inputs(exitNode(d))[0]
-    let made = inline(at, scale, 'text')
-    println('not reached')
+    let made = edit d = subject {
+        let at = sync_inputs(exitNode(d))[0]
+        let placed = inline(at, scale, 'text')
+    }
+    println(match made {
+        case error e => `refused: ${e.message}`
+        case f => 'not reached'
+    })
 }

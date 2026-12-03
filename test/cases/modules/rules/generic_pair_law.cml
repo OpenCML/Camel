@@ -19,7 +19,7 @@
  * and `stdlib/rules.cml` is rewritten with it; this case must be rewritten in the same move.
  */
 
-import { Graph, Node, NodeKind, kind, name, nodes, graphs_of } from graph
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
 import { Run, check, explain_all, rule_name, run, why_not, check_text } from rewrite
 import { is_integer } from types
 
@@ -28,8 +28,8 @@ import { is_integer } from types
 rule pair_sum_self::<T, U>(a: T, b: U) when is_integer::<T>() && is_integer::<U>() { (a + b) - b => a }
 
 /// The nodes of one function of the program, by the name of its graph.
-func nodesOf::<F>(p: F, function: string) => Node[] spelling {
-    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
         name(g) == function
     }>
     return nodes(found[0])
@@ -37,8 +37,8 @@ func nodesOf::<F>(p: F, function: string) => Node[] spelling {
 
 /// A value of a function that no law touched: what `why_not` answers about a type a law cannot be
 /// written for is asked at one of these.
-func valueOf::<F>(p: F, function: string) => Node spelling {
-    let values = nodesOf(p, function)->filter<func (n: Node) => bool {
+func valueIn(d: Graph, function: string) => Node spelling {
+    let values = nodesIn(d, function)->filter<func (n: Node) => bool {
         kind(n) == NodeKind::Data
     }>
     return values[0]
@@ -81,7 +81,8 @@ export func why_no_instance::<F>(p: F) => F! spelling sync {
             return e
         }
         case r => sync {
-            return match r->why_not<pair_sum_self, valueOf(r.result, 'greet')> {
+            let answer = view d = r.result { r->why_not<pair_sum_self, valueIn(d, 'greet')> }
+            return match answer {
                 case error e => sync {
                     println(e)
                     return r.result

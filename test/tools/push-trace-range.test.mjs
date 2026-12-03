@@ -20,6 +20,7 @@
  * parent, and the value the remote reported for the pushed ref counts as published even when the
  * local remote-tracking ref is older.
  */
+import './git-env.mjs';
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'

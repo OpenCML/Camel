@@ -681,6 +681,13 @@ name = "screens.gemm_library"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
+[[tests]]
+name = "generic.recursion_branch_after_print"
+tier = "slow"
+case = "../../../cases/opt/generic/screen_recursion_branch.cml"
+args = ["${case}", "std::opt check_screens=true", "${run_nvm}"]
+expect_stdout_exact = "start\ncount 1\n"
+
 # The fold merges two nodes with the same pure operator over the same inputs (`MergeSeen` in
 # generic.cpp's `foldDraft`), which is the CSE's own fact. A fold screen that reads only constants
 # skips such a graph and the run fails with
