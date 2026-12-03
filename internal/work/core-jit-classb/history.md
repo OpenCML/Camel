@@ -23,3 +23,7 @@
 
 - 2026-12-03 05:50（协调者） **决策者 `D-1202-412` 把这条枝交我们接手**：`dm/core-jit-classb`（7 笔 jit 改进：无机器码时 `jit:exec` 调原图、带帧代码就地调无帧被调者、整转浮与开方成机器指令）——**换底当尖、逐笔判去留、解冲突、按 jit 后端路径表读快层+慢层、排车**；作者已不在，冲突按当尖语义解，被尖上改动取代的那笔丢掉并写明。只在远端（`origin/dm/core-jit-classb`，tip `3abf79865b`、12-02 13:34 UTC，对尖 491 落后/7 领先）。派 `task-682` → `lane-parked-rebase`；**只在本地做副本 `lane/core-jit-classb-rebase`，远端 `dm/` 枝不动**。7 笔里的性能声明构建机不量（铁律 22）。
 - 归属修正（`D-1202-414`）：`dm/core-macro-transforms-2` 归 `core-editblocks` 事项，不进本条。
+
+- 2026-12-03 18:45（协调者） **`11d9d819a5` 换底后读数落定：`new=0`**，`[SUMMARY] total: 8083, pass: 4888, fail: 0, skip: 3195`，树 `9dab2468c1` `dirty=0`、`base=origin/integration`，`Lane-Reading: camel-read/11d9d819a5…`；`OpCode::FILL → CONSTRUCT` 改名那笔（`628fe63ffa`）已被这次 826 对象整树重建排除；`1e9c53417e` 作废。
+- 合并位合并时被**守卫棘轮**挡：`check-operator-uri-literals` 384 → 389（+5，`NEW FINDING`），退回 `lane-editview-a` 修。5 处是这条枝自己的 jit 提交写的（`":op/ltod"`、`":op/idx_arr"`、`":op/set_index"`、`":op/set_index_in_place"`，在 `x64_backend.cpp:267/821/822/823` 与 `trampoline.cpp:727`），改法：放进 `camel/core/operator_table.h` 的 `camel::core::uri` 命名空间（旁有 6 个同款常量），查表调用与判据一字未动、未抬基线未签字绕过。换底后尖 `23b1bde89e66`，`check-operator-uri-literals` 回到 384。
+- 待办：`camel-for-ai.mjs --check` 的 `stdlib-signatures` 要在**构建后重生成**（工作站没有该树的 install），不为这一条单独起构建。
