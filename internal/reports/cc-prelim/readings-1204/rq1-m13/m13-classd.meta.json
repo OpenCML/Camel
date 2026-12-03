@@ -1,74 +1,115 @@
 {
-  "reading": "RQ1-M13",
-  "tree_sha": "9e62d629edce7de00bf42f24d55a80955921abed",
-  "binary": "D:\\Temp\\rq12-release-9e62d629\\bin\\camel.exe",
-  "binary_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
-  "libcamel_sha256": "28FE5EED27BBCF32ED947E2E635213DC7F7AF6E4FC117EB4C93DBEC54A6C0A56",
-  "config": "Release",
-  "note_non_tip": "not the integration tip: the class D programmes do not run through the prl control edge that 5ff04f01c7 changes",
-  "machine": "i7-14700K, 20 cores / 28 logical",
-  "mask": "0x0FFF5555",
-  "mask_how": "the caller sets its own processor affinity before spawning, so the child inherits it: (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]0x0FFF5555",
-  "threads": 20,
-  "threads_why": "set bits in 0x0FFF5555: 8 P-cores one thread each plus 12 E-cores = 20 physical cores; OMP_NUM_THREADS and MKL_NUM_THREADS set to that",
-  "python": "py -3.11, torch 2.4.1+cpu (eager, threads=20 recorded by the script), numpy 2.4.3",
-  "numpy_threads_note": "image-pipeline.numpy.py records threads=1 and does not apply it: the NumPy side is single-threaded by construction; the mask still confines it",
-  "reps": 5,
-  "camel_runs": "camel <program> std::fvm [--arg <arg>], affinity inherited",
-  "python_runs": "py -3.11 <script> [--n <n>], affinity inherited",
-  "time_taken_from": "the programme prints train_ns (MLP) or pipeline_ns (image pipeline); start-up, compilation and tensor construction are outside the span",
-  "summary": {
-    "D1-large-MLP / camel": {
-      "n": 5,
-      "median_ms": 41752.891,
-      "min_ms": 41075.918,
-      "max_ms": 60142.98,
-      "spread_pct": 45.7
+  "reading": "RQ1-M13 (class D: MLP against PyTorch), re-read on F_c2 with the run-time OpenBLAS in the build",
+  "what_is_measured": "The three class-D programmes on the camel side, five repetitions each: D1 large MLP (n=2048), D3 small MLP (n=64), D2 image pipeline (steps=64). The span is the programme's own (`train_ns` for the MLPs, `pipeline_ns` for the pipeline); start-up, compilation and tensor construction are outside it.",
+  "why_refetched": "D-1204-101: the run-time OpenBLAS opening (openblas_library.cpp, LoadLibraryW/dlopen, no compile-time CAMEL_TENSOR_USE_CBLAS) reached the tip, so a reading taken before it might have come from a build that could not use BLAS. This page re-reads the three rows on a clean install of F_c2 that has that code.",
+  "supersedes": "the earlier m13-classd.csv / m13-classd.meta.json in this directory (workstation, i7-14700K, 20 threads, affinity 0x0FFF5555), committed at a8dbd4cbf6; they stay readable in git history and are not carried into this page",
+  "written_at": "2026-12-04T06:55+08:00",
+  "written_by": "lane-block-hash, from the run it made; the numbers are the run's own lines, nothing re-typed from a summary",
+  "install": {
+    "path": "/home/zjwei/camel-work/edges-s3s7/out/install-Release-5504",
+    "version": "Camel v0.2.50 (Build 4ee729ab82c6_archive/bare_integration_20261128_7751_g550498a39c)",
+    "version_g": "_g550498a39c",
+    "revision": "550498a39c9f8b0cbe583200fb0fc68bc1e92c05",
+    "config": "Release",
+    "dirty": false,
+    "dirtyCount": 0,
+    "builtAt": "2026-12-03T22:04:02.881Z",
+    "footprint": "4ee729ab82c6_archive/bare_integration_20261128_7751_g550498a39c",
+    "bin_camel_sha256": "99bfc0c2cd9aedf433145ffdae2f280dedd751fa8e9af5ab82d387818a11c785",
+    "source_tree": "/home/zjwei/camel-work/edges-s3s7 (branch lane/cc-freeze-fc2, HEAD 550498a39c, git status --porcelain -uall = 0)",
+    "install_supplied_by": "lane-kinds-oper (D-1204-97), rebuilt as F_c2 after origin/integration moved to 550498a39c",
+    "programs_run_from": "the same tree: benchmarks/cc/paper-data/mlp-e-size.cml and image-pipeline.cml at 550498a39c -- the copy in the vmap-arms worktree is older and predates the GEMM line"
+  },
+  "machine": {
+    "host": "build/timing host 88zjwei",
+    "cpu": "AMD EPYC 7343 16-Core Processor, 2 sockets x 16 cores = 32 cores, 1 thread per core (no SMT)",
+    "memory_gb": 503,
+    "os": "Ubuntu 22.04.4 LTS, Linux 6.8.0-138-generic x86_64",
+    "why_not_the_workstation": "D-1204-97: the Windows side has no usable install any more (the old out/latest, _g0fdf7459b9_dirty, is out of service); lane-kinds-oper's instruction was to take the numbers on the host"
+  },
+  "threads": {
+    "budget": 32,
+    "how": "default: no -t was passed, so the run takes the hardware concurrency (32); no affinity mask and no process priority were set for this reading",
+    "caveat": "the earlier M13 reading pinned 20 threads with affinity 0x0FFF5555 and High priority; this reading does not, so the two are not comparable cell by cell"
+  },
+  "blas": {
+    "opened": true,
+    "path": "/lib/x86_64-linux-gnu/libopenblas.so.0",
+    "real_file": "/usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.20.so",
+    "version": "0.3.20",
+    "sha256": "1dedc9fee9ca46eb73e1abc9d989093acbb5bf1bb474fe673af7f0591fa4b2d9",
+    "package": "libopenblas0-pthread 0.3.20+ds-1 (Ubuntu 22.04), resolved by the loader through its bare name (the install ships none in lib/)",
+    "status_line_from_the_run": "GEMM gemm=openblas@/lib/x86_64-linux-gnu/libopenblas.so.0 version=0.3.20 sha256=1dedc9fee9ca46eb73e1abc9d989093acbb5bf1bb474fe673af7f0591fa4b2d9 threads=32 budget_threads=32 lib_threads=0",
+    "used_by_the_three_rows": false,
+    "used_basis": "all fifteen runs printed lib_threads=0 in that line; `gemm_library_threads()` is 0 exactly when the canonical kernel ran (src/stdlib/tensor/kernels/gemm.cpp notes 0 on the canonical path and at least 1 on the library path)",
+    "why_not_used": {
+      "gate_1_attribute": "`tensor:matmul` runs the canonical algorithm unless the node's `tensor.kernel` attribute says \"library\", which `tensor::fuse` writes (src/stdlib/tensor/ops/linalg_ops.cpp, matmulKernel + usesLibraryGemm; gemm.h). These rows run as `camel <program> std::fvm`, with no `tensor::fuse` in the pipeline, so no node carries the attribute.",
+      "gate_2_threshold": "even with the attribute, `sgemmLibrary` falls back to the canonical kernel when M*N*K is below kLibraryMinProducts = 2^30 = 1 073 741 824 multiply-adds per call (src/stdlib/tensor/kernels/gemm.cpp). The hidden-layer product is 32 x 2048 x 2048 = 134 217 728 (1.34e8) at n=2048 and 32 x 64 x 64 = 131 072 at n=64, both far below; at batch 32 the threshold needs n >= 5793.",
+      "measured_control_for_gate_2": "the same MLP with `tensor::fuse` in the pipeline still prints lib_threads=0 at n=2048 (104.86 s): 1.34e8 < 2^30, so the attribute alone does not reach the library at this size"
     },
-    "D1-large-MLP / pytorch-or-numpy": {
-      "n": 5,
-      "median_ms": 36888.869,
-      "min_ms": 31247.27,
-      "max_ms": 44981.553,
-      "spread_pct": 37.2
-    },
-    "D3-small-MLP / camel": {
-      "n": 5,
-      "median_ms": 458.787,
-      "min_ms": 429.002,
-      "max_ms": 586.924,
-      "spread_pct": 34.4
-    },
-    "D3-small-MLP / pytorch-or-numpy": {
-      "n": 5,
-      "median_ms": 7953.899,
-      "min_ms": 4271.706,
-      "max_ms": 11449.91,
-      "spread_pct": 90.2
-    },
-    "D2-image-pipeline / camel": {
-      "n": 5,
-      "median_ms": 25.354,
-      "min_ms": 22.844,
-      "max_ms": 29.58,
-      "spread_pct": 26.6
-    },
-    "D2-image-pipeline / pytorch-or-numpy": {
-      "n": 5,
-      "median_ms": 287.897,
-      "min_ms": 269.717,
-      "max_ms": 548.245,
-      "spread_pct": 96.7
+    "positive_control": {
+      "claim": "the library is reachable and is used once the product meets the threshold and the node is fused",
+      "runs": [
+        { "program": "test/cases/modules/tensor/gemm_threads.cml, 1024^3 = exactly 2^30, `std::fvm`", "line": "gemm_threads pool=32 plain=32 plain_lib=0 batched=1 batched_lib=0 expected=32 library=openblas@/lib/x86_64-linux-gnu/libopenblas.so.0 version=0.3.20 sha256=1dedc9fee9ca... threads=32", "lib_threads": 0 },
+        { "program": "test/cases/modules/tensor/gemm_threads.cml, 1024^3, `tensor::fuse std::fvm`", "line": "gemm_threads pool=32 plain=1 plain_lib=32 batched=1 batched_lib=1 expected=32 library=openblas@...", "lib_threads": 32 },
+        { "program": "a one-product probe, 2048^3 = 8.59e9, `tensor::fuse std::fvm`", "line": "PROBE sum=8589935000.0 gemm=openblas@/lib/x86_64-linux-gnu/libopenblas.so.0 version=0.3.20 sha256=1dedc9fee9ca... threads=32 lib_threads=32 budget_threads=32", "lib_threads": 32, "wall_s": 0.407 }
+      ],
+      "reading": "fused and above the threshold -> lib_threads = 32 (the library's own pool, the run's budget); unfused or below the threshold -> 0 (canonical)"
     }
   },
-  "load1_sequence": [
-    36.0,
-    3.0,
-    22.0,
-    4.0,
-    17.0
-  ],
-  "window": "2026-12-04 00:50:21 - 01:04 +08:00",
-  "first_pass_note": "the first pass ran the PyTorch rows with '--n 2048' passed as one argument, which argparse rejected; those rows are replaced here by the corrected pass, and the camel and NumPy rows are the same measurements as in the first pass",
-  "not_measured": {}
+  "summary": {
+    "D1-large-MLP / camel": { "n": 5, "median_ns": 106529745568, "median_s": 106.53, "min_ns": 103778063261, "max_ns": 118324487612, "spread_pct": 13.7 },
+    "D3-small-MLP / camel": { "n": 5, "median_ns": 690549662, "median_s": 0.6905, "min_ns": 678583583, "max_ns": 758509624, "spread_pct": 11.6 },
+    "D2-image-pipeline / camel": { "n": 5, "median_ns": 102652474, "median_s": 0.1027, "min_ns": 80162424, "max_ns": 106091608, "spread_pct": 25.3 }
+  },
+  "not_measured": {
+    "pytorch_side": "not run: the host's python3 is 3.10.12 and has neither torch nor numpy (`ModuleNotFoundError`), and no package may be installed on the shared host; the Windows workstation has torch 2.4.1+cpu but no usable camel install any more. Both sides on one machine was therefore not possible tonight.",
+    "ratio": "not given (the Lead's ruling (b)): a ratio across machines would not be a ratio of the two implementations"
+  },
+  "cross_machine_note": "D1's 106.53 s here is not a slowdown against the earlier 41.75 s: that median came from the workstation (i7-14700K, 20 threads, affinity mask, High priority) and this one from the host (EPYC 7343, 32 threads, no mask). Different machine, different budget, different pinning.",
+  "window": {
+    "date": "2026-12-04",
+    "started": "2026-12-04T06:15+08:00",
+    "finished": "2026-12-04T06:20+08:00",
+    "wall_s": 292,
+    "load1_per_rep": [
+      { "row": "D1-large-MLP", "rep": 1, "before": 19.88, "after": 52.2 },
+      { "row": "D3-small-MLP", "rep": 1, "before": 52.2, "after": 52.2 },
+      { "row": "D2-image-pipeline", "rep": 1, "before": 52.2, "after": 52.2 },
+      { "row": "D1-large-MLP", "rep": 2, "before": 52.2, "after": 28.71 },
+      { "row": "D3-small-MLP", "rep": 2, "before": 28.71, "after": 26.97 },
+      { "row": "D2-image-pipeline", "rep": 2, "before": 26.97, "after": 26.97 },
+      { "row": "D1-large-MLP", "rep": 3, "before": 26.97, "after": 16.03 },
+      { "row": "D3-small-MLP", "rep": 3, "before": 16.03, "after": 16.03 },
+      { "row": "D2-image-pipeline", "rep": 3, "before": 16.03, "after": 16.03 },
+      { "row": "D1-large-MLP", "rep": 4, "before": 16.03, "after": 16.89 },
+      { "row": "D3-small-MLP", "rep": 4, "before": 16.89, "after": 16.89 },
+      { "row": "D2-image-pipeline", "rep": 4, "before": 16.89, "after": 16.89 },
+      { "row": "D1-large-MLP", "rep": 5, "before": 16.89, "after": 37.21 },
+      { "row": "D3-small-MLP", "rep": 5, "before": 37.21, "after": 37.21 },
+      { "row": "D2-image-pipeline", "rep": 5, "before": 37.21, "after": 37.21 }
+    ],
+    "note": "the host is shared with twelve lanes' work; load1 is the host's own 1-minute average before and after each run, not a claim of a quiet machine"
+  },
+  "protocol": {
+    "command": "CAMEL_HOME=<install> camel <program> std::fvm --arg <arg>",
+    "reps": 5,
+    "span": "printed by the programme: `BENCH ... train_ns=<n>` for the MLPs, `BENCH batch=8 steps=64 pipeline_ns=<n>` for the pipeline",
+    "runner": "a bash loop recording /proc/loadavg before and after each run and the process wall clock",
+    "differs_from_the_earlier_reading": "no affinity mask, no High priority, threads 32 instead of 20 -- a re-read on a different machine cannot repeat those settings and this page does not pretend it did"
+  },
+  "files": {
+    "csv": "internal/reports/cc-prelim/readings-1204/rq1-m13/m13-classd.csv",
+    "page": "internal/reports/cc-prelim/readings-1204/rq1-m13/m13-classd.cn.md",
+    "raw": [
+      { "path": "host:/tmp/m13-fc2/results.tsv", "sha256": "39d156d9799375ff2db3418d51cda9b9d15fbedae3493805b0067a7089441280" },
+      { "path": "host:/tmp/m13-fc2/*.out", "count": 15, "note": "one file per row and repetition, each carrying the BENCH line and (for the MLPs) the GEMM line" },
+      { "path": "host:/tmp/m13-fc2-run.sh", "sha256": "591f2bb58ac23a1f07fccd529c959a3cb0962c0d63456dfcfa1539be58c9253f" },
+      { "path": "host:/tmp/big-gemm.cml", "sha256": "069a7b526a8b2873b8fb6b4112285dd0b81f11b4cfd967e3aa0f978f7f1df90c" }
+    ]
+  },
+  "conclusion": "M13 的三行不经过 BLAS 路径；编译期/运行期 BLAS 的差别挪不动它们的数——它们按设计走 canonical 内核（`lib_threads=0`：属性门槛 `tensor::fuse` 与阈值 `kLibraryMinProducts = 2^30` 两条都够不到）。'旧读数可能是在没有 BLAS 的构建上取的'这条对这三行不成立。",
+  "threshold_note": "`kLibraryMinProducts = 2^30` 是现阈值，正在按单 GEMM 的 canonical↔openblas 交叉点重测（`docsgen/gemm-threshold-page`）；若阈值下调，这三行之后可能会走 BLAS，届时本页要重读。",
+  "branch": "docsgen/m13-openblas-page",
+  "page_base": "a5207ab34a70 (origin/integration when the page was written)"
 }

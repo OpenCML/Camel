@@ -1,31 +1,16 @@
 side,row,program,args,rep,status,time_ns,time_ms,extra
-camel,D1-large-MLP,mlp-e-size.cml,n=2048,1,ok,48573298000,48573.298,
-camel,D1-large-MLP,mlp-e-size.cml,n=2048,2,ok,41075918000,41075.918,
-camel,D1-large-MLP,mlp-e-size.cml,n=2048,3,ok,41752891000,41752.891,
-camel,D1-large-MLP,mlp-e-size.cml,n=2048,4,ok,41327452000,41327.452,
-camel,D1-large-MLP,mlp-e-size.cml,n=2048,5,ok,60142980000,60142.980,
-camel,D3-small-MLP,mlp-e-size.cml,n=64,1,ok,461971000,461.971,
-camel,D3-small-MLP,mlp-e-size.cml,n=64,2,ok,586924000,586.924,
-camel,D3-small-MLP,mlp-e-size.cml,n=64,3,ok,429002000,429.002,
-camel,D3-small-MLP,mlp-e-size.cml,n=64,4,ok,458787000,458.787,
-camel,D3-small-MLP,mlp-e-size.cml,n=64,5,ok,448363000,448.363,
-camel,D2-image-pipeline,image-pipeline.cml,steps=64,1,ok,25354000,25.354,
-camel,D2-image-pipeline,image-pipeline.cml,steps=64,2,ok,29580000,29.580,
-camel,D2-image-pipeline,image-pipeline.cml,steps=64,3,ok,24624000,24.624,
-camel,D2-image-pipeline,image-pipeline.cml,steps=64,4,ok,22844000,22.844,
-camel,D2-image-pipeline,image-pipeline.cml,steps=64,5,ok,28085000,28.085,
-pytorch-or-numpy,D1-large-MLP,mlp-e-size.pytorch.py,--n 2048,1,ok,44265414000,44265.414,threads=20
-pytorch-or-numpy,D1-large-MLP,mlp-e-size.pytorch.py,--n 2048,2,ok,44981553000,44981.553,threads=20
-pytorch-or-numpy,D1-large-MLP,mlp-e-size.pytorch.py,--n 2048,3,ok,36888869000,36888.869,threads=20
-pytorch-or-numpy,D1-large-MLP,mlp-e-size.pytorch.py,--n 2048,4,ok,32536575000,32536.575,threads=20
-pytorch-or-numpy,D1-large-MLP,mlp-e-size.pytorch.py,--n 2048,5,ok,31247270000,31247.270,threads=20
-pytorch-or-numpy,D3-small-MLP,mlp-e-size.pytorch.py,--n 64,1,ok,11449910000,11449.910,threads=20
-pytorch-or-numpy,D3-small-MLP,mlp-e-size.pytorch.py,--n 64,2,ok,8627516000,8627.516,threads=20
-pytorch-or-numpy,D3-small-MLP,mlp-e-size.pytorch.py,--n 64,3,ok,4331289000,4331.289,threads=20
-pytorch-or-numpy,D3-small-MLP,mlp-e-size.pytorch.py,--n 64,4,ok,4271706000,4271.706,threads=20
-pytorch-or-numpy,D3-small-MLP,mlp-e-size.pytorch.py,--n 64,5,ok,7953899000,7953.899,threads=20
-pytorch-or-numpy,D2-image-pipeline,image-pipeline.numpy.py,,1,ok,280894000,280.894,threads=1
-pytorch-or-numpy,D2-image-pipeline,image-pipeline.numpy.py,,2,ok,390495000,390.495,threads=1
-pytorch-or-numpy,D2-image-pipeline,image-pipeline.numpy.py,,3,ok,287897000,287.897,threads=1
-pytorch-or-numpy,D2-image-pipeline,image-pipeline.numpy.py,,4,ok,548245000,548.245,threads=1
-pytorch-or-numpy,D2-image-pipeline,image-pipeline.numpy.py,,5,ok,269717000,269.717,threads=1
+camel,D1-large-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=2048,1,ok,118324487612,118324.488,wall_s=118.712;load1_before=19.88;load1_after=52.20;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D1-large-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=2048,2,ok,106529745568,106529.746,wall_s=106.907;load1_before=52.20;load1_after=28.71;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D1-large-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=2048,3,ok,104468736037,104468.736,wall_s=104.846;load1_before=26.97;load1_after=16.03;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D1-large-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=2048,4,ok,103778063261,103778.063,wall_s=104.128;load1_before=16.03;load1_after=16.89;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D1-large-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=2048,5,ok,107966378477,107966.378,wall_s=108.328;load1_before=16.89;load1_after=37.21;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D3-small-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=64,1,ok,696256002,696.256,wall_s=0.993;load1_before=52.20;load1_after=52.20;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D3-small-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=64,2,ok,758509624,758.51,wall_s=1.076;load1_before=28.71;load1_after=26.97;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D3-small-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=64,3,ok,688001806,688.002,wall_s=0.987;load1_before=16.03;load1_after=16.03;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D3-small-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=64,4,ok,690549662,690.55,wall_s=0.988;load1_before=16.89;load1_after=16.89;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D3-small-MLP,benchmarks/cc/paper-data/mlp-e-size.cml,n=64,5,ok,678583583,678.584,wall_s=0.982;load1_before=37.21;load1_after=37.21;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D2-image-pipeline,benchmarks/cc/paper-data/image-pipeline.cml,steps=64,1,ok,95664107,95.664,wall_s=0.163;load1_before=52.20;load1_after=52.20;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D2-image-pipeline,benchmarks/cc/paper-data/image-pipeline.cml,steps=64,2,ok,80162424,80.162,wall_s=0.142;load1_before=26.97;load1_after=26.97;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D2-image-pipeline,benchmarks/cc/paper-data/image-pipeline.cml,steps=64,3,ok,104512688,104.513,wall_s=0.153;load1_before=16.03;load1_after=16.03;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D2-image-pipeline,benchmarks/cc/paper-data/image-pipeline.cml,steps=64,4,ok,102652474,102.652,wall_s=0.153;load1_before=16.89;load1_after=16.89;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
+camel,D2-image-pipeline,benchmarks/cc/paper-data/image-pipeline.cml,steps=64,5,ok,106091608,106.092,wall_s=0.154;load1_before=37.21;load1_after=37.21;budget_threads=32;lib_threads=0;gemm=openblas@0.3.20
