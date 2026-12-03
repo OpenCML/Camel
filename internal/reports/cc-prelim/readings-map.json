@@ -26,14 +26,18 @@
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
   },
   "RQ1-M4": {
-    "status": "pending",
-    "files": [],
-    "note": "window 2 measured 36 prl cells (perf-prl.csv) but the CSV is not on the tree yet, only its logs (readings-1204/m45/)"
+    "status": "prelim",
+    "files": [
+      "readings-1204/m45/perf-prl.csv"
+    ],
+    "note": "prl column, 36 cells in window 2, after the prl fixes of the evening"
   },
   "RQ1-M5": {
-    "status": "pending",
-    "files": [],
-    "note": "window 2 measured 18 jit+opt cells (perf-jit-opt.csv) but the CSV is not on the tree yet, only its logs (readings-1204/m45/)"
+    "status": "prelim",
+    "files": [
+      "readings-1204/m45/perf-jit-opt.csv"
+    ],
+    "note": "jit and +opt columns, 18 cells in window 2, with the time::timed drivers"
   },
   "RQ1-M6": {
     "status": "prelim",
@@ -58,7 +62,7 @@
       "readings-1204/rq1m8/rq1-m8-structure.csv"
     ],
     "note": "graph-derived parallelism bound: c1 1.6667, c2 2.5385, c4 2.0",
-    "meta": "readings-1204/rq1m8/runs-raw.json"
+    "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
   },
   "RQ1-M9": {
     "status": "prelim",
@@ -243,9 +247,10 @@
   "RQ1-M12": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq1-m12-b1.csv"
+      "readings-1204/m12/rq1-m12-b1.csv"
     ],
-    "note": "B1 size sweep re-read on a tree with the opt specialization fix: 119 ok, 1 timeout (nvm at 1600, 60 s cost gate)"
+    "note": "B1 size sweep re-read on a tree with the opt specialization fix: 119 ok, 1 timeout (nvm at 1600, 60 s cost gate)",
+    "meta": "readings-1204/m12/rq1-m12-b1.meta.json"
   },
   "RQ1-M13": {
     "status": "prelim",

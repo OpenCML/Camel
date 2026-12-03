@@ -7,14 +7,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 | ID | Status | Files | Tree | Clean | Machine | Binary | Problems |
 |---|---|---|---|---|---|---|---|
-| RQ1-M1 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | — | — | workstation | — | readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree; readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree |
-| RQ1-M2 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | — | — | workstation | — | readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree |
-| RQ1-M3 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | — | — | workstation | — | readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree |
-| RQ1-M4 | pending | — | — | — | — | — | — |
-| RQ1-M5 | pending | — | — | — | — | — | — |
+| RQ1-M1 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | af0891a010 | — | workstation | — | — |
+| RQ1-M2 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
+| RQ1-M3 | prelim | `readings-1204/peers-batch-final4/perf-peers.csv` | af0891a010 | — | workstation | — | — |
+| RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | — | — | — | — | no meta for readings-1204/m45/perf-prl.csv |
+| RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | — | — | — | — | no meta for readings-1204/m45/perf-jit-opt.csv |
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
-| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | — | — | workstation | — | readings-1204/rq1m7/perf-matrix.meta.json: names no tree; readings-1204/rq1m7/perf-matrix.meta.json: names no tree |
-| RQ1-M8 | prelim | `readings-1204/rq1m8/rq1-m8-structure.csv` | — | — | — | — | readings-1204/rq1m8/runs-raw.json: names no tree |
+| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M8 | prelim | `readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | pending | — | — | — | — | — | — |
 | RQ1-R1 | void | `runtime-cost.csv` | 28d89986de | clean | workstation | — | — |
@@ -42,7 +42,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | pending | — | — | — | — | — | — |
-| RQ1-M12 | prelim | `readings-1204/rq1-m12-b1.csv` | — | — | — | — | no meta for readings-1204/rq1-m12-b1.csv |
+| RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | — | — | — | — | readings-1204/m12/rq1-m12-b1.meta.json: names no tree |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv` | 9e62d629ed | — | — | 6E38F00D7D3A | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
@@ -79,14 +79,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M4 `std::prl` columns
 
-- **Status:** pending — window 2 measured 36 prl cells (perf-prl.csv) but the CSV is not on the tree yet, only its logs (readings-1204/m45/)
+- **Status:** prelim — prl column, 36 cells in window 2, after the prl fixes of the evening
 - **Claim:** "On class C, `std::prl` reaches `\mock{?}`x". Table perf-matrix, columns `std::prl` -opt and +opt, all 16 rows (`\mock{?}`).
 - **Reproduce:** `camel <prog> [std::opt] std::prl -t 20`, mask `0x0FFF5555`, interleaved with the other strategies.
 - **Output named by the spec:** `<batch>/perf-prl.csv`.
 
 ### RQ1-M5 `std::jit` with `std::opt`, and the `std::opt` ratio on `std::jit`
 
-- **Status:** pending — window 2 measured 18 jit+opt cells (perf-jit-opt.csv) but the CSV is not on the tree yet, only its logs (readings-1204/m45/)
+- **Status:** prelim — jit and +opt columns, 18 cells in window 2, with the time::timed drivers
 - **Claim:** Table perf-matrix, B1 `std::jit` +opt (`\mock{?}`). "On `std::jit` the ratio is `\mock{?}`x." (ratio = time without `std::opt` / time with it, classes A to C).
 - **Reproduce:** `camel <prog> std::jit` and `camel <prog> std::opt std::jit`, interleaved.
 - **Output named by the spec:** `<batch>/perf-jit-opt.csv`.
@@ -380,9 +380,6 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ## Problems
 
-- RQ1-M1: readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree; readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree
-- RQ1-M2: readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree
-- RQ1-M3: readings-1204/peers-batch-final4/perf-peers.meta.json: names no tree
-- RQ1-M7: readings-1204/rq1m7/perf-matrix.meta.json: names no tree; readings-1204/rq1m7/perf-matrix.meta.json: names no tree
-- RQ1-M8: readings-1204/rq1m8/runs-raw.json: names no tree
-- RQ1-M12: no meta for readings-1204/rq1-m12-b1.csv
+- RQ1-M4: no meta for readings-1204/m45/perf-prl.csv
+- RQ1-M5: no meta for readings-1204/m45/perf-jit-opt.csv
+- RQ1-M12: readings-1204/m12/rq1-m12-b1.meta.json: names no tree
