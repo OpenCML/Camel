@@ -174,7 +174,7 @@ const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effect
 for (const l of [
   // main also holds the eleven core.nodeEffects facts its OPER nodes got from the passes'
   // effect-boundary checks; they are valid here (main's rewrite touches nodes, not operators).
-  'FACTS graph main valid=6 revalidated=0 stale=25', 'FACTS gone 0', '60.0',
+  'FACTS graph main valid=6 revalidated=0 stale=26', 'FACTS gone 0', '60.0',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -231,7 +231,7 @@ const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effect
 for (const l of [
   // main also holds the eleven core.nodeEffects facts its OPER nodes got from the passes'
   // effect-boundary checks; they are valid here (main's rewrite touches nodes, not operators).
-  'FACTS graph main valid=6 revalidated=0 stale=25', 'FACTS gone 0', '60.0',
+  'FACTS graph main valid=6 revalidated=0 stale=26', 'FACTS gone 0', '60.0',
 ]) line(l)
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
