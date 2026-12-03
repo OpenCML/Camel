@@ -538,10 +538,13 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             draft.setNodeName(bound.id, camel::core::internSymbol(ident));
         }
     }
-    if (atUnitTop() && !ident.empty() &&
+    if (currGraph_ == rootGraph_ && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
-        // A value of the top level of the module: what the functions that use it capture. The
-        // program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),
+        // A value of the top level of the module: what the functions that use it capture. It is a
+        // node of the program root, not of the top level of the unit that declares it
+        // (`buildTopLevelValue` builds it there): a function of any unit captures it by walking up
+        // its own enclosing graphs, and only the root encloses every unit's functions.
+        // The program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),
         // which is the ownership fact the plan reads instead of working the hold out from the
         // tail-call chain (`exec_plan.cpp`, `keptByProgram`): the value outlives every read of it
         // in this graph, so a give-back at its last use here would release a box the binding's slot
