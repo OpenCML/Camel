@@ -11,3 +11,7 @@ c0	markov-chain	../../parallel/cases/markov_chain.cml	states=16 steps=50	states=
 c1	monte-carlo	c1_monte_carlo.cml	streams=4 m=1000	streams=8 m=800000
 c2	mandelbrot-rows	c2_mandelbrot_rows.cml	size=500	size=1000
 c4	pfib	c4_pfib.cml	n=20 cutoff=10	n=43 cutoff=25
+c3	kfold	../../parallel/cases/kfold.cml	n=200 epochs=5	n=2000 epochs=20
+d1	mlp-2048	../../cc/paper-data/mlp-e-size.cml	n=64	n=2048
+d2	image-pipeline	../../cc/paper-data/image-pipeline.cml	-	-
+d3	mlp-64	../../cc/paper-data/mlp-e-size.cml	n=64	n=64
