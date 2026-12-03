@@ -1,0 +1,148 @@
+{
+  "reading": "figure 8, per-segment spans",
+  "question": "Where in the training program does each pipeline differ: read, scalar, train, inference, or nowhere?",
+  "criterion_not": "跨流水线比较只比分段跨度、不比整进程墙钟——整进程墙钟含编译/加载/首次分配，分段跨度是 `time::timed` 圈住的段。",
+  "reading_tree": {
+    "branch": "docsgen/rq2-1-fig8-segments",
+    "based_on": "a5207ab34a70909ad1e01d172790140779641121",
+    "path": "internal/reports/cc-prelim/readings-1204/fig8-segments/"
+  },
+  "program": {
+    "path_on_host": "/tmp/rq2-c2.cml",
+    "sha256": "fbaa3ce62577b6f41a48424ac2a57a074388d59a8e7438989d8fa69b90e7af51",
+    "bytes": 12858,
+    "origin": "the RQ2-1 four-stage program (`benchmarks/rq2/four_stage.cml` as the ablation tree carries it, blob 210cd0ff34a9e8ccd23649db968966006644764c) with the one `#gpu` line written above `func logits`",
+    "sections": ["read", "scalar", "train", "eval"],
+    "timed_spans": {
+      "read": "read_ns: the six load_npy calls of the read section",
+      "scalar": "scalar_ns: the standardization, without its load and its write",
+      "train": "train_ns: the first loss, the training loop and the last loss",
+      "inference": "inference_ns: the forward pass and the loss over the trained parameters"
+    },
+    "untimed": "the eight loads and the writes are outside every span but `read`, which is the reading of the files itself",
+    "train_ms": "the program also prints train_ms, the same time::timed interval in milliseconds; it is a cross-check of train_ns, not a second reading"
+  },
+  "program_c3prime": {
+    "path_in_tree": "benchmarks/rq2/c3p_onnx_eval.cml",
+    "sha256_in_tree": "34f2d7138ce6fc1dee5bc461084507544d837089335d52cec21f971b65067859",
+    "sha256_as_run": "992e1e79f52b39208295152ff3b5d91ebfa442f6b5e76bc319148217171236c3",
+    "line_endings": "the tree stores the file with LF (`sha256_in_tree`, 11994 bytes); the run of record used the CRLF copy the page's table came from (`sha256_as_run`, 14313 bytes), which is the same text with a longer header. The tree's file was then run on the host twice (once as 64bff0bc, once as 34f2d713 after its header was cut down to the project's comment rules) and both printed the same loss and the same logits, so the differences are line endings and header prose, not a different program.",
+    "path_on_host": "/tmp/rq2-c3p.cml (the run of record), /tmp/rq2-c3p-lf.cml and /tmp/rq2-c3p-final.cml (the in-tree file, run to verify it)",
+    "diff_from_program": "59 insertions, 57 deletions, and most of that is the file's own header in place of the base program's: the import line gains `model, run` and `section_eval` is replaced, while the `read`, `scalar`, `train` and `main` functions are the base program's text unchanged",
+    "what_it_changes": "`section_eval` builds `model(forward, xs)`, times that build, runs the session twice and takes the second (warm) run as the `inference` span; the first run's span and the build's span are printed on a line of their own. The loss beside the logits is the direct call's, so the numeric cells stay comparable.",
+    "why_a_program_variant": "`onnx::run` is an operator, not a pipeline pass: `src/stdlib/onnx/module.cpp:704` registers `{\"run\", &runKernel}` in the operator table, and the module registers one pass only (`onnx::export_model`, `src/stdlib/onnx/passes/export.cpp:56`). A pipeline word `onnx::run` is refused: `error[RuntimeDiag::InvalidPassParameter]: Invalid pass specification 'onnx::run': 'onnx::run' is not one non-generic function.` So the ONNX column is an eval-section variant of the same program, run on C1's pipeline.",
+    "no_tiles": "the C3' pipeline is `std::macro jit::compile std::fvm`: no `tiles::compile`, so no block is put on the device and the export path is not entered. This is the substitute the reading round settled on after the C3 export refusal was judged a correct refusal rather than a defect."
+  },
+  "installs": {
+    "profile": {
+      "path": "/home/zjwei/camel-work/edges-s3s7/out/install-Profile-5504",
+      "version": "Camel v0.2.50 (Build f886ae41e65f_archive/bare_integration_20261128_7751_g550498a39c)",
+      "config": "RelWithDebInfo",
+      "dirty": false,
+      "builtAt": "2026-12-03T22:06:29.599Z",
+      "bin_camel_sha256": "cc3e22f1fd960be80c49f96fd2c786ad6de6d7688162755861f1e4f7ecb0d8c4",
+      "libcamel_so_sha256": "cfe01d43dcda6805a424de103d4ae2e370271816b4670bf36fcfec66a801b36f",
+      "role": "every span in the table is taken on this install"
+    },
+    "release": {
+      "path": "/home/zjwei/camel-work/edges-s3s7/out/install-Release-5504",
+      "version": "Camel v0.2.50 (Build 4ee729ab82c6_archive/bare_integration_20261128_7751_g550498a39c)",
+      "config": "Release",
+      "dirty": false,
+      "builtAt": "2026-12-03T22:04:02.881Z",
+      "bin_camel_sha256": "99bfc0c2cd9aedf433145ffdae2f280dedd751fa8e9af5ab82d387818a11c785",
+      "libcamel_so_sha256": "288a0ef31ea0e28d28a004718707898d95d5a39a3e755e64f53481fc505e663b",
+      "role": "numeric cross-check only: loss_first, loss_last and the logits agree digit for digit with the profile install, so the program each span was taken from is the same program the other pages read"
+    }
+  },
+  "host": {
+    "hostname": "tangshan88",
+    "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+    "cpu": "AMD EPYC 7343, 32 cores",
+    "gpu": "8 x RTX 3090, driver 13000, nvrtc 12.3",
+    "why": "the same machine and the same shared device the other readings of this round used"
+  },
+  "environment": {
+    "CAMEL_HOME": "the install named in `installs`",
+    "CAMEL_RQ2_DATA": "/tmp/rq2data (the seven `.npy` and `manifest.json` the read section loads; the checkout's `benchmarks/artifacts/rq2` is not in the tree)",
+    "CAMEL_RQ2_OUT": "/tmp/fig8/<pipeline>",
+    "CAMEL_RQ2_STEPS": "200 (set)",
+    "CAMEL_RQ2_CALLS": "1 (set)",
+    "CAMEL_RQ2_LR": "0.05 (set:false, the program's default)",
+    "CAMEL_RQ2_STAGE": "read, scalar, train, eval (one per process)",
+    "CAMEL_RQ2_EXPORT": "unset (no row here exports)",
+    "devices": "no --devices flag; the pipelines that do not call tiles::compile run entirely on the cpu frames"
+  },
+  "commands": {
+    "C0": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c2.cml std::macro std::profile json=/tmp/fig8/C0.json std::fvm",
+    "C1": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c2.cml std::macro jit::compile std::profile json=/tmp/fig8/C1.json std::fvm",
+    "Rjit": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c2.cml std::macro std::profile json=/tmp/fig8/Rjit.json std::jit",
+    "C3prime": "CAMEL_RQ2_STAGE=<section> $P/bin/camel /tmp/rq2-c3p.cml std::macro jit::compile std::profile json=/tmp/fig8/C3p.json std::fvm",
+    "note": "`<section>` is read, scalar, train, eval in that order in one directory, because `train` and `eval` load the `x_std.npy` the `scalar` run writes"
+  },
+  "readings_ns": {
+    "C0": {"read": 114258, "scalar": 75745, "train": 103938587, "inference": 263504},
+    "C1": {"read": 112334, "scalar": 62820, "train": 93083532, "inference": 247323},
+    "Rjit": {"read": 121613, "scalar": 70806, "train": 91940426, "inference": 274255},
+    "C3prime": {"read": 124809, "scalar": 58853, "train": 97016686, "inference": 13741150, "onnx_build": 55024074, "onnx_first": 48272717, "onnx_warm": 13741150}
+  },
+  "conclusion": {
+    "where_the_pipelines_differ": "in the train segment only: 103.939 ms for C0, 93.084 ms for C1 (-10.855 ms, -10.4%) and 91.940 ms for Rjit (-12.000 ms, -11.5%)",
+    "where_they_do_not": "read (112-125 us), scalar (59-76 us) and inference (247-274 us) stay in one band; their differences are microseconds and are not a difference between pipelines",
+    "repeatability": "the C3' variant's train segment runs the same code as C1 and reads 97.017 ms, 4.2% above C1's 93.084 ms, which is the run-to-run spread of one reading; the 10.4% and 11.5% above C0 are wider than that spread, the microsecond rows are not"
+  },
+  "onnx_column": {
+    "inference_ns": 13741150,
+    "direct_inference_ns": 247323,
+    "build_ns": 55024074,
+    "first_run_ns": 48272717,
+    "statement": "the ONNX column's inference span is the warm `run` on the same features and the same trained parameters: 13.741 ms in the run of record, against the direct call's 0.247 ms; the build that opens the session (55.024 ms) and the first run (48.273 ms) are reported separately and are not part of that span",
+    "span_is_not_stable": {
+      "warm_run_ns_over_7_runs": [13741150, 37280115, 42837719, 78981279, 22714654, 14386959, 9567909],
+      "warm_run_range": "9.568 ms to 78.981 ms, median 22.715 ms",
+      "direct_call_ns_over_6_runs": [247323, 242424, 333097, 317647, 241211, 239117],
+      "direct_call_range": "239.117 us to 333.097 us, median 244.868 us",
+      "why": "the ONNX session's warm call swings by a factor of eight across processes on the same install, while the direct call stays inside 1.4x; the ONNX run therefore supports an order-of-magnitude statement only",
+      "statement": "the ONNX run costs tens of milliseconds per call against a quarter of a millisecond direct: every one of the seven runs is at least 28x the slowest direct call, and the ratio reaches about 330x at the other end. No single factor is a reading, and the table's 13.741 ms is one run of that spread rather than the ONNX column's stable value.",
+      "build_and_first_run_stability": "the build stays at 55.0-62.7 ms and the first run at 48.5-68.6 ms across the same seven runs: those two are stable, the warm run is not"
+    },
+    "numeric_agreement": "loss 0.29990962848831626, logits_sum -192.71596, logits_mean -0.18819918: identical to the direct call's in every run, so the span is the same computation on another engine"
+  },
+  "stop_points": {
+    "C2": {
+      "pipeline": "std::macro tiles::compile std::fvm",
+      "section": "train",
+      "exit": 1,
+      "diagnostic": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter."
+    },
+    "C3": {
+      "pipeline": "std::macro jit::compile tiles::compile std::fvm",
+      "section": "train",
+      "exit": 1,
+      "diagnostic": "error[RuntimeDiag::RuntimeError]: An error has occurred: nn.sgd: sgd: gradient shape differs from its parameter."
+    },
+    "expected_on_a_tree_with_the_transpose_fix": "on an install that carries the fix to the transpose member that records a refusal, the same two pipelines stop on the named diagnostic `transpose has no transpose for this function` instead of this shape check: the silence becomes a named refusal, the exit code and the missing cells stay",
+    "why_it_matters_here": "C2 and C3 have no train segment to report, so they have no row in the table; the two rows they would have contributed are the reason the table has a C3' row instead"
+  },
+  "release_cross_check": {
+    "C0": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918},
+    "C1": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918},
+    "Rjit": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918},
+    "C3prime": {"loss_first": 1.2039867487005156, "loss_last": 0.29990962848831626, "logits_sum": -192.71596, "logits_mean": -0.18819918, "onnx_build_ns": 57488312, "onnx_first_ns": 68572068, "onnx_warm_ns": 42430793},
+    "note": "the Release install reproduces every numeric cell of the profile install; its spans are not the readings in the table and are not compared with them"
+  },
+  "limits": {
+    "single_run": "every cell of the table is one run of its section; there is no repetition and no interval, so the table supports a difference of the size the train segment shows and nothing smaller",
+    "one_column_was_repeated": "the ONNX column's warm run was repeated after the table was taken, because its span looked too good in the first run; the repetition is what turned 13.741 ms into a range (see `onnx_column.span_is_not_stable`). The direct call's inference was repeated in the same window and stayed inside 239-333 us.",
+    "windows": "the four pipelines ran in one window, one after another, on the same machine, in the same directory layout; the profiles' `std::profile json=` files are kept beside the logs",
+    "train_is_the_dominated_segment": "the train segment is two orders of magnitude wider than the other three, so the whole-process wall clock is dominated by it and is not what this table compares"
+  },
+  "artifacts_on_the_host": {
+    "logs": "/tmp/fig8/{C0,C1,Rjit,C3p}/{read,scalar,train,eval}.log",
+    "profiles": "/tmp/fig8/{C0,C1,Rjit,C3p}.json",
+    "release_cross_check_logs": "/tmp/fig8/rel-{C0,C1,Rjit}/{scalar,train,eval}.log and /tmp/fig8/rel/C3p_*.log",
+    "repetitions": "/tmp/fig8/C3p-rep/rep{1..5}.log and /tmp/fig8/C1-rep/rep{1..5}.log, plus /tmp/fig8/C3p-lf/eval.log for the in-tree file",
+    "programs": "/tmp/rq2-c2.cml (the base program), /tmp/rq2-c3p.cml (the CRLF copy that is the run of record), /tmp/rq2-c3p-lf.cml (the in-tree file)"
+  },
+  "taken_at": "2026-12-04T06:30:29+08:00 .. 2026-12-04T06:33:08+08:00; the ONNX repetition and the in-tree verification ran 06:37 .. 06:41"
+}
