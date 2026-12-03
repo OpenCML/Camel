@@ -3886,13 +3886,47 @@ timeout_ms = 15000
 
 [[tests]]
 name = "vmap_over_a_branch"
-desc = "A branch inside the function `vmap` batches is taken, and its condition is computed from the row (`x > 0.0`), so the two arms are chosen between element by element rather than once for the whole body. Both arms are batches -- `x * 2.0` and `x` each depend on the row, so neither is the one-row batch a constant would lift as -- and the reading names the two rules the answer is made of: `vmap_rule_gt` batches the comparison into a batch of `bool`, one per row, and `vmap_rule_select` is the choice of the two arms under that mask. `[1.0, 2.0, 3.0]` answers `[2.0, 4.0, 6.0]`, the same value the row-by-row loop gives."
+desc = "A branch inside the function `vmap` batches is taken, and its condition is computed from the row (`x > 0.0`), so the two arms are chosen between element by element rather than once for the whole body. Both arms are batches -- `x * 2.0` and `x` each depend on the row, so neither is the one-row batch a constant would lift as -- and the reading names the rule the answer is made of: `vmap_rule_gt` batches the comparison into a batch of `bool`, one per row, the arms being regions the walk writes and the branch closing on the value that selects one. `[1.0, 2.0, 3.0]` answers `[2.0, 4.0, 6.0]`, the same value the row-by-row loop gives."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_over_a_branch.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["[2.0, 4.0, 6.0]", "vmap_rule_gt", "vmap_rule_select"]
+expect_output_contains = ["[2.0, 4.0, 6.0]", "vmap_rule_gt"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_n2_batch_vs_loop"
+desc = "N2: `vmap(f)` over seven samples whose branches differ against `array`'s per-sample loop of the same function. The two answers must agree elementwise -- the row reads both arrays and the max difference the program prints, so a batched answer that chose one arm for the whole batch is refused by the numbers rather than by the text."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_n2_batch_vs_loop.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const out = input.normalized.output
+const array = (label) => {
+  const line = out.split('\n').map((one) => one.trim()).find((one) => one.startsWith(label + ' '))
+  assert(line !== undefined, `the program did not print the ${label} answer: ${out}`)
+  return line.slice(label.length).replace(/\[|\]/g, '').split(',').map((s) => Number(s.trim()))
+}
+const batched = array('batched')
+const looped = array('looped')
+assert(batched.length === 7, `seven samples, the batched answer has ${batched.length}`)
+assert(looped.length === batched.length, `the two answers differ in length: ${batched.length} and ${looped.length}`)
+let worst = 0
+for (let i = 0; i < batched.length; i++) {
+  worst = Math.max(worst, Math.abs(batched[i] - looped[i]))
+}
+assert(worst === 0, `the batched answer differs from the per-sample loop by ${worst}`)
+const printed = out.match(/maxdiff\s*(\S+)/)
+assert(printed !== null, `the program did not print the difference it measured: ${out}`)
+assert(Number(printed[1]) === 0, `the program measured a difference of ${printed[1]}`)
+}
+"""
 timeout_ms = 30000

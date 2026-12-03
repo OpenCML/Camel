@@ -9,10 +9,11 @@
  * body and one branch per `Brch` before the walk begins, the arms are written into their own regions,
  * and the branch is closed on the value that selects the arm.
  *
- * The reading names the two rules the answer is made of: `vmap_rule_gt` batches the comparison into a
- * batch of `bool`, one per row, and `vmap_rule_select` is the choice of the two arms under that mask
- * (`select(c, a, b)` in `prelude.cml`). `[1.0, 2.0, 3.0]` answers `[2.0, 4.0, 6.0]` -- the same value
- * the row-by-row loop gives.
+ * The reading names the rule the answer is made of: `vmap_rule_gt` batches the comparison into a
+ * batch of `bool`, one per row. The choice between the arms is not a rule of its own -- the arms are
+ * regions and the branch is closed on the value that selects one, so the choice is the branch node
+ * the walk writes rather than a `select` the ruleset would have to name. `[1.0, 2.0, 3.0]` answers
+ * `[2.0, 4.0, 6.0]` -- the same value the row-by-row loop gives.
  */
 import rulesets.vmap
 import { vmap } from transforms
