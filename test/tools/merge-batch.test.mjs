@@ -361,6 +361,7 @@ function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
         status: result.status ?? -1,
         out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
         built: fs.existsSync(buildLog),
+        seatDir,
     };
 }
 function laneOn(work, name, from, files, note) {
@@ -409,6 +410,53 @@ check(
     'a file a later lane of the batch deletes on purpose passes, and the report names that lane',
     addedDeleted.status === 0 && addedDeleted.out.includes('gone.txt, added by lane/adds, is deleted on purpose by lane/removes'),
     addedDeleted.out,
+);
+
+// --- formatting: the batch formats its own paths, before the build and in the landing commit ---
+// The formatter here is a stand-in with the same interface (`--files-from <NUL list>`): it rewrites every
+// `*.fmt` path it is handed, and logs the list outside the tree so the run can be checked. A tree that
+// carries no formatter is left alone by the tool, so this scenario is the only one that has one.
+const fmtLog = path.join(root, 'format.log');
+const fmtScript =
+    `import fs from 'node:fs';\n` +
+    `const i = process.argv.indexOf('--files-from');\n` +
+    `const names = fs.readFileSync(process.argv[i + 1], 'utf8').split('\\0').filter(Boolean).sort();\n` +
+    `fs.appendFileSync(${JSON.stringify(fmtLog)}, names.join(',') + '\\n');\n` +
+    `for (const file of names) if (file.endsWith('.fmt')) fs.writeFileSync(file, 'formatted\\n');\n`;
+fs.rmSync(fmtLog, { force: true });
+const fmtOne = addedScenario(
+    'format',
+    (work) => {
+        laneOn(work, 'lane/a', 'integration', { 'a.fmt': 'unformatted\n' }, 'lane/a adds an unformatted file');
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/a'];
+    },
+    { 'base.txt': 'base\n', 'scripts/format.js': fmtScript },
+);
+const fmtCalls = fs.existsSync(fmtLog) ? fs.readFileSync(fmtLog, 'utf8').split('\n').filter(Boolean) : [];
+check(
+    'the batch hands the formatter its own paths, not the whole tree',
+    fmtOne.status === 0 && fmtCalls.length === 1 && fmtCalls[0].includes('a.fmt') && !fmtCalls[0].includes('base.txt'),
+    `status ${fmtOne.status}\ncalls: ${JSON.stringify(fmtCalls)}\n${fmtOne.out}`,
+);
+check(
+    'the landing commit carries the formatted file, so the pushed tree is the formatted one',
+    fmtOne.status === 0 && fs.readFileSync(path.join(fmtOne.seatDir, 'a.fmt'), 'utf8') === 'formatted\n',
+    fmtOne.out,
+);
+const fmtClean = addedScenario(
+    'format-clean',
+    (work) => {
+        laneOn(work, 'lane/a', 'integration', { 'b.txt': 'already fine\n' }, 'lane/a adds a plain file');
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/a'];
+    },
+    { 'base.txt': 'base\n', 'scripts/format.js': fmtScript },
+);
+check(
+    'a batch the formatter does not change lands on the merge itself, with no extra commit',
+    fmtClean.status === 0 && !/formatted/.test(git(fmtClean.seatDir, ['log', '-1', '--format=%s'])),
+    git(fmtClean.seatDir, ['log', '-1', '--format=%s']),
 );
 
 // --- generated files: the integration side on conflict, regenerated once at the end ---

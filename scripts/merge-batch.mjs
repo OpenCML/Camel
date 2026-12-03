@@ -832,6 +832,52 @@ function gateTreeToPush(tip) {
 }
 
 /**
+ * The formatting step: the paths this batch changed, handed to the same formatter the pre-commit hook
+ * runs. A hook can be moved out of the way (`core.hooksPath` decides where git looks), so the batch is
+ * the layer that always sees the change; formatting here means an arrival is formatted whether or not
+ * the lane's own hook ran. Only the batch's paths are offered -- the formatter is not asked to sweep the
+ * tree -- and nothing is read or built: this step never runs a plan.
+ *
+ * The list goes to the formatter through a NUL-separated file, not on the command line: a batch of a
+ * migration lane changes thousands of paths, and such a command line is refused on Windows before any
+ * script runs. Returns the paths the formatter rewrote, which the caller commits with the rest.
+ */
+function formatBatch(baseSha) {
+    // A tree that carries no formatter -- a fixture, a minimal checkout -- has nothing to run, and the
+    // batch's paths are left as they are rather than this tool inventing a formatter.
+    if (!fs.existsSync(path.join(seat, 'scripts', 'format.js'))) return []
+    const changed = git(['diff', '--name-only', '--diff-filter=ACMR', baseSha, '--'])
+        .out.split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    if (changed.length === 0) return []
+    const listFile = path.resolve(seat, `.git/merge-format-${process.pid}-paths`)
+    process.stdout.write(`merge-batch: format (${changed.length} path(s) this batch changed)\n`)
+    const started = Date.now()
+    try {
+        fs.writeFileSync(listFile, changed.map((one) => `${one}\0`).join(''))
+        const done = spawnSync(process.execPath, [path.join('scripts', 'format.js'), '--files-from', listFile], {
+            cwd: seat,
+            encoding: 'utf8',
+            maxBuffer: 256 * 1024 * 1024,
+        })
+        if (done.status !== 0) {
+            const why = `${done.stdout ?? ''}${done.stderr ?? ''}`.trim().split('\n').slice(-4).join('\n')
+            fail(2, `merge-batch: format of this batch's paths failed (exit ${done.status ?? -1}): ${why}`)
+        }
+    } finally {
+        fs.rmSync(listFile, { force: true })
+    }
+    const after = git(['diff', '--name-only', '--diff-filter=ACMR', baseSha, '--'])
+        .out.split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    const rewritten = after.filter((one) => changed.includes(one))
+    process.stdout.write(`merge-batch: format took ${secondsSince(started)} s (${rewritten.length} path(s) rewritten)\n`)
+    return rewritten
+}
+
+/**
  * The generated-file step: run on the merged tree for every batch, because these files are made from
  * the whole tree and a batch that touched none of them can still make one stale. For each entry the
  * `check` runs first: a current file is not rewritten, so the usual batch pays one check per file.
@@ -847,15 +893,17 @@ function gateTreeToPush(tip) {
  * this batch's tree (a batch of pages and internal records changes none of the sources those entries
  * are generated from); empty means they run. Returns the new tip, or the old one when nothing changed.
  */
-function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '') {
+function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', formatted = []) {
     // The list the step runs is the one the merged tree carries: a batch can bring a change to this
     // file (a generator moving to the host, say), and the step must act on the tree it is acting on.
     const entries = readGeneratedList(tip)
-    if (entries.length === 0) {
-        if (generated.length > 0) fail(2, 'scripts/generated-files.json is not in the merged tree although the seat has one; nothing was read or pushed')
-        return tip
+    if (entries.length === 0 && generated.length > 0) {
+        fail(2, 'scripts/generated-files.json is not in the merged tree although the seat has one; nothing was read or pushed')
     }
     git(['checkout', '--quiet', '--detach', tip])
+    // `formatted` arrives from the caller: formatting ran before the build, and the files it rewrote are
+    // committed with the generated ones so the batch pushes one tree.
+    const addPaths = [...entries.map((one) => one.file), ...formatted]
     const local = entries.filter((one) => !one.host)
     const hosted = entries.filter((one) => one.host)
     checkLocalEntries(local)
@@ -864,13 +912,15 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '') {
     } else if (hosted.length > 0) {
         regenerateOnHost(hosted, baseSha, tip)
     }
-    git(['add', '-A', '--', ...entries.map((one) => one.file)])
+    if (addPaths.length > 0) git(['add', '-A', '--', ...addPaths])
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
-        const title = 'generated files checked and regenerated on the merged tree'
-        const body = `${title}\n\n${entries
-            .map((one) => `- ${one.file}: ${one.check}${one.host ? ' (on the host build)' : ''}`)
-            .join('\n')}\n`
+        const title = entries.length > 0 ? 'generated files checked and regenerated on the merged tree' : 'source files formatted on the merged tree'
+        const listed = [
+            ...entries.map((one) => `- ${one.file}: ${one.check}${one.host ? ' (on the host build)' : ''}`),
+            ...formatted.map((one) => `- ${one}: formatted`),
+        ].join('\n')
+        const body = `${title}\n\n${listed}\n`
         const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
         try {
             fs.writeFileSync(file, body)
@@ -1252,6 +1302,11 @@ function main() {
     let buildSeconds = 0
     let builds = 0
     let baseBuilds = false // the integration tip is known to build once this is true
+    // Formatting is part of making the tree the batch measures: a source file the batch left unformatted
+    // is one the build reads in a shape nobody committed to, and a formatting commit written after the
+    // build would arrive after the build that certified the tree. It runs here, before the build, on this
+    // batch's own paths only.
+    const formatted = merged.length > 0 && !pagesOnly ? formatBatch(baseSha) : []
     if (merged.length > 0 && !pagesOnly) {
         for (;;) {
             git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
@@ -1310,7 +1365,7 @@ function main() {
         // The host half of this step decides for itself whether to build, and it decides on
         // `git diff --name-only <base> <tip> -- <BUILD_INPUTS>`: the batch's own change, not the
         // build this line already ran, because a merge read on its own tree is not built at all.
-        tip = regenerateGenerated(baseSha, tip, [], pagesOnly ? PAGES_ONLY_HOST_SKIP : '')
+        tip = regenerateGenerated(baseSha, tip, [], pagesOnly ? PAGES_ONLY_HOST_SKIP : '', formatted)
         if (tip !== built) {
             // The commit changes only generated files, which the build does not read, so the record
             // of the build of `built` speaks for it.
