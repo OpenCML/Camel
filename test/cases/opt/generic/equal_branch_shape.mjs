@@ -149,12 +149,10 @@ const printedBy = (value) => prints.find((n) => (inputs(n.id, 'normal')[0] || {}
 
 if (input.test_name.split('.').pop() === 'fold') {
     assert(!productOf(equal.join), 'the equal-armed product was not folded away')
-    // The order the fold writes is the SYNC edge. The control edge was retired (`87efca5bc7` "Goldens:
-    // the control edge is gone from the recorded graph dumps" and `6399694cd2` "Loops: effects stay
-    // ordered and gates keep their waits after the control edge's retirement"), and a dump that keeps
-    // asking for one asks for an edge the graph no longer has. The pair is still one: a control edge
-    // that appears beside the SYNC order again is the retirement undone, so its return is the failure
-    // this file now reports. The kinds are read from the JSON the pass prints, not from a record.
+    // The order the fold writes is the SYNC edge; no control edge is expected beside it. One effect
+    // is ordered after the folded value, and the kinds are read from the JSON the pass prints, not
+    // from a record. A control edge appearing beside the SYNC order is the two-edge shape coming
+    // back, so its return is the failure this file reports.
     const ordered = users(equal.join.id, 'sync')
     assert(
         ordered.length === 1,

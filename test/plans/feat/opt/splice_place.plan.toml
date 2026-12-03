@@ -214,7 +214,7 @@ verify_script = """
 [[tests]]
 name = "nn_grad_check.spliced_body_chain_is_one_chain"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-desc = "`std::cxx::inline` splices `check` six times: each copy's `:io/println` has exactly one SYNC predecessor and one SYNC successor, and the order is the SYNC edge alone, the control edge having been retired."
+desc = "`std::cxx::inline` splices `check` six times: each copy's `:io/println` has exactly one SYNC predecessor and one SYNC successor, and the order is the SYNC edge alone; no control edge is expected beside it."
 args = ["${case}", "std::cxx::inline", "std::gir", "std::nop"]
 expect_exit = "script"
 verify_script = """
@@ -260,12 +260,10 @@ verify_script = """
         assert(succs.length === 1, `${id}: ${succs.length} SYNC successors, expected one`)
         for (const pair of [preds[0], succs[0]]) {
             const same = (pair === preds[0] ? out.get(pair[1]) : into.get(pair[2]))
-            // The order is the SYNC edge alone: the control edge was retired (`87efca5bc7` "Goldens:
-            // the control edge is gone from the recorded graph dumps", `6399694cd2` "Loops: effects
-            // stay ordered and gates keep their waits after the control edge's retirement"). The pairs
-            // are still asked -- one SYNC predecessor, one SYNC successor, naming the neighbour and not
-            // the node itself -- and what the retirement removed is now the failure: a control edge
-            // beside the SYNC order means the two-edge shape came back.
+            // The order is the SYNC edge alone; no control edge is expected beside it. The pairs
+            // are still asked -- one SYNC predecessor, one SYNC successor, naming the neighbour and
+            // not the node itself -- and a control edge beside the SYNC order is the two-edge shape
+            // coming back, so its return is what this check reports.
             assert(
                 !same.some((e) => e[1] === pair[1] && e[2] === pair[2] && e[4] === 'CTRL'),
                 `${pair[1]} -> ${pair[2]} carries the control edge beside its SYNC edge again`,
