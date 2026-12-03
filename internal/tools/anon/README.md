@@ -105,10 +105,43 @@ own documents (not shipped with the package) from strings and data in the source
 message the program prints, reported and not rewritten). The paper's check fails on any
 non-ASCII byte, so this list is what a reader has to weigh, file by file.
 
+**The registry.** `<tree>.anon-registry.csv` is the three lists above in one table, one row
+per thing this run left in place on purpose: `kind,path,line,column,subject,handled,reason,owner`.
+The kinds are `third_party_link` (54 rows, kept, `owner` none), `own_link` (38 rows, the
+repository name this run rewrote, kept), `nonascii_document` (236 rows, the project's own,
+not translated, the owner's decision) and `nonascii_text` (524 rows, a message or data, the
+owner's decision). 852 rows; `check.mjs` counts them and says which of its hits the table
+answers.
+
 **The build.** The generated `CMakeLists.txt` gains prefix maps after `project()`, so the
 compiler writes `.` in place of the source directory in `__FILE__` and `build` in place
 of the build directory in the debug information; MSVC does the same with `/pathmap:`.
 The binary is never rewritten afterwards.
+
+## Packing the tree
+
+One command makes the tree, from a commit and nothing else:
+
+```
+node internal/tools/anon/anon.mjs <commit> --out <parent directory> [--force]
+```
+
+It writes `<parent>/<commit>/<commit>cc/` and the sidecars beside it, and the same commit
+makes the same bytes twice (every file's sha256 is in the manifest; run it twice and diff
+the sidecars).
+
+**The version string is the packager's, not this tool's.** `--version` prints
+`Build <footprint>`, and `scripts/common.js` builds the footprint from the first 12 hex
+digits of the source key plus `_gitVersion` when `git describe` answers. So:
+
+- build the export as it stands: a tree that carries no repository answers no
+  `git describe`, and the string is `Build <12 hex>` -- a name for the source content, not
+  for the machine that built it;
+- or pin it: configure with `-DBUILD_FOOTPRINT=<value>` (the top of `CMakeLists.txt` keeps
+  a `BUILD_FOOTPRINT` that is already `DEFINED`).
+
+This tool does not rewrite the version string, and neither should a later pass: the string
+is how a reading names the binary that produced it.
 
 ## Compliance, every time
 

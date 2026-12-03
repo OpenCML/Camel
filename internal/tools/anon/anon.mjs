@@ -558,6 +558,17 @@ const DOC_EXT = new Set(['.md', '.txt', '.rst'])
 function nonAsciiFiles(out) {
     const documents = []
     const others = []
+    // The first line and column of the first byte above ASCII, so the registry can be checked
+    // against the file rather than believed.
+    const firstAt = (rel, buf) => {
+        const lines = buf.toString('utf8').split('\n')
+        for (let i = 0; i < lines.length; i += 1) {
+            for (let j = 0; j < lines[i].length; j += 1) {
+                if (lines[i].charCodeAt(j) > 127) return { line: i + 1, column: j + 1 }
+            }
+        }
+        return { line: 1, column: 1 }
+    }
     for (const file of walk(out).sort()) {
         const st = fs.statSync(file)
         if (st.size > 4 * 1024 * 1024) continue
@@ -566,8 +577,10 @@ function nonAsciiFiles(out) {
         for (const b of buf) if (b > 127) { ascii = false; break }
         if (ascii) continue
         const rel = path.relative(out, file).split(path.sep).join('/')
-        if (DOC_EXT.has(path.extname(file).toLowerCase())) documents.push(rel)
-        else others.push(rel)
+        const at = firstAt(rel, buf)
+        const row = { path: rel, line: at.line, column: at.column }
+        if (DOC_EXT.has(path.extname(file).toLowerCase())) documents.push(row)
+        else others.push(row)
     }
     return { documents, others }
 }
@@ -589,6 +602,7 @@ const LINK_EXT = new Set(['.md', '.txt', '.json', '.toml', '.lang', '.cml', '.py
 
 function thirdPartyLinks(out) {
     const hits = []
+    const own = []
     for (const file of walk(out).sort()) {
         if (!LINK_EXT.has(path.extname(file).toLowerCase())) continue
         const st = fs.statSync(file)
@@ -598,12 +612,15 @@ function thirdPartyLinks(out) {
         const rel = path.relative(out, file).split(path.sep).join('/')
         text.split('\n').forEach((line, i) => {
             for (const m of line.matchAll(/https?:\/\/[^\s)"'<>`]*github\.com\/[^\s)"'<>`]*/g)) {
-                if (OUR_URL.test(m[0])) continue
+                if (OUR_URL.test(m[0])) {
+                    own.push({ file: rel, line: i + 1, column: m.index + 1, url: m[0] })
+                    continue
+                }
                 hits.push({ file: rel, line: i + 1, column: m.index + 1, url: m[0], why: 'third-party repository the paper cites; kept so the reading can be checked' })
             }
         })
     }
-    return hits
+    return { hits, own }
 }
 
 /**
@@ -716,8 +733,13 @@ function main() {
     // The links the paper cites stay in, and the package's own check greps every `github.com/`
     // link, so each one is written down beside the tree with its position and why it is there.
     // `check.mjs` reads this list and says which of its hits this list already answers.
+    const links = thirdPartyLinks(out)
     const knownHits = `${out}.anon-known-hits.json`
-    fs.writeFileSync(knownHits, JSON.stringify({ note: 'third-party repositories the paper cites; kept on purpose', hits: thirdPartyLinks(out) }, null, 2))
+    fs.writeFileSync(knownHits, JSON.stringify({
+        note: 'third-party repositories the paper cites; kept on purpose. `own_links` point at the rewritten repository name and are ours',
+        hits: links.hits,
+        own_links: links.own,
+    }, null, 2))
 
     // The bytes that are not ASCII, split by whether the file is a document of the project's own
     // (internal, not part of the package) or a string inside a source file (a message, reported).
@@ -729,6 +751,33 @@ function main() {
         other_text: nonascii.others,
     }, null, 2))
 
+    // One table for the whole tree: every thing this run left in place on purpose, where it is,
+    // whether it was dealt with, why, and whose decision it is. The three lists above are the
+    // evidence; this file is the list a reviewer reads end to end.
+    const csvCell = (v) => {
+        const s = String(v)
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const registry = [['kind', 'path', 'line', 'column', 'subject', 'handled', 'reason', 'owner']]
+    for (const h of links.hits) {
+        registry.push(['third_party_link', h.file, h.line, h.column, h.url, 'kept',
+            'the paper cites it, and the check lists it so a reader can tell a citation from a leak', 'none'])
+    }
+    for (const h of links.own) {
+        registry.push(['own_link', h.file, h.line, h.column, h.url, 'yes',
+            'points at the repository name this run rewrote; kept so the text still says where the artifact lives', 'the generator'])
+    }
+    for (const d of nonascii.documents) {
+        registry.push(['nonascii_document', d.path, d.line, d.column, '', 'no',
+            'the project\u2019s own document; not shipped with the package, so not translated', 'the owner'])
+    }
+    for (const d of nonascii.others) {
+        registry.push(['nonascii_text', d.path, d.line, d.column, '', 'no',
+            'a string the program prints or a data file; rewriting it changes what the program does', 'the owner'])
+    }
+    const registryFile = `${out}.anon-registry.csv`
+    fs.writeFileSync(registryFile, registry.map((row) => row.map(csvCell).join(',')).join('\n') + '\n')
+
     console.log(`tree        = ${out}`)
     console.log(`commit      = ${commit} (no .git, no history)`)
     console.log(`dropped     = ${dropped.join(', ') || '(nothing)'}`)
@@ -737,8 +786,15 @@ function main() {
     console.log(`build       = ${hardened ? 'source and build paths mapped out of the binary' : 'CMakeLists.txt not found, nothing to harden'}`)
     console.log(`commit ids  = ${commitHits} occurrence(s) replaced with the null id`)
     console.log(`manifest    = ${file}`)
-    console.log(`links       = ${JSON.parse(fs.readFileSync(knownHits, 'utf8')).hits.length} third-party link(s) listed in ${knownHits}`)
+    console.log(`links       = ${links.hits.length} third-party link(s) listed in ${knownHits}; ${links.own.length} link(s) to the rewritten repository name`)
     console.log(`nonascii    = ${nonascii.documents.length + nonascii.others.length} file(s): ${nonascii.documents.length} internal document(s), ${nonascii.others.length} other text; ${nonasciiFile}`)
+    console.log(`registry    = ${registry.length - 1} row(s) in ${registryFile}`)
+    // The one thing this tool cannot do, said where the tree is made rather than found later.
+    console.log('packaging   = `--version` prints `Build <footprint>`; the footprint is `scripts/common.js`')
+    console.log('              `key.slice(0,12) + "_" + gitVersion`, so build the export as it stands: a tree')
+    console.log('              without a repository answers no `git describe` and prints `Build <12 hex>`. For a')
+    console.log('              fixed string configure with `-DBUILD_FOOTPRINT=<value>` (CMakeLists.txt keeps a')
+    console.log('              BUILD_FOOTPRINT that is DEFINED). This tool does not replace the version string.')
     console.log('replacements:')
     for (const [what, n] of [...counts].sort()) console.log(`  ${what}: ${n}`)
     // What the run did to Chinese is a list, not a count: a comment it rewrote is a decision read
