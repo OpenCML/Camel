@@ -1,0 +1,286 @@
+/**
+ * The four-section training program with its inference section taken through ONNX Runtime.
+ *
+ * This is `benchmarks/rq2/four_stage.cml` -- read data, scalar features, train, evaluate, one
+ * section at a time chosen by `CAMEL_RQ2_STAGE` -- with one function changed: `section_eval`
+ * builds an ONNX model of the trained forward pass, times that build, and runs the session twice,
+ * so the `inference` span it prints is the ONNX run instead of the direct call. The read, scalar
+ * and train sections, and every printed key they own, are the same code.
+ *
+ * Why a separate program rather than a pipeline pass: `onnx::run` is an operator, and the module
+ * registers no pass that would take a direct call and route it through the runtime, so a pipeline
+ * word cannot ask for it -- the program asks for it.
+ *
+ * Every printed value is the base program's own key with the base program's own name, taken with
+ * `time::timed` in whole nanoseconds, so a row of this file's output is comparable with a row of
+ * the base program's output:
+ *
+ *   inference  the warm `run` of the session; the build and the first run print keys of their own
+ *
+ * `CAMEL_RQ2_DATA` is where every section finds its inputs and `CAMEL_RQ2_OUT` is where a section
+ * writes what the next one reads (defaults: `benchmarks/artifacts/rq2` and `.`).
+ */
+
+import { with_grad } from vjp
+import { get_env } from env
+import { export_model, model, run } from onnx
+import { save_params, sgd, softmax_cross_entropy } from nn
+import { load_npy, mean, numel, relu, save_npy, sqrt, sum } from tensor
+import { timed } from time
+
+type Net = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...]
+}
+
+func data_dir() => string {
+    return get_env('CAMEL_RQ2_DATA') ?? 'benchmarks/artifacts/rq2'
+}
+
+func out_dir() => string {
+    return get_env('CAMEL_RQ2_OUT') ?? '.'
+}
+
+func steps() => int {
+    return int(get_env('CAMEL_RQ2_STEPS') ?? '200')
+}
+
+func calls() => int {
+    return int(get_env('CAMEL_RQ2_CALLS') ?? '1')
+}
+
+// ---- the model ---------------------------------------------------------------------------
+
+/// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
+/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
+/// difference between the C0 and C2 sources (design section 6.3).
+#gpu
+with <m: Net>
+func logits(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func cross_entropy(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(logits<m>(x), int(y))
+}
+
+func net_from(dir: string, w1: string, b1: string, w2: string, b2: string) => Net sync {
+    return {
+        w1: load_npy::<f32>(dir + '/' + w1),
+        b1: load_npy::<f32>(dir + '/' + b1),
+        w2: load_npy::<f32>(dir + '/' + w2),
+        b2: load_npy::<f32>(dir + '/' + b2)
+    }
+}
+
+// ---- 1. read data ------------------------------------------------------------------------
+
+/// The dataset and the starting parameters, read from files: the section has no in-memory input
+/// of its own, so a run of it is a run of the effectful half of the program. The part is the six
+/// reads; the sums printed beside them are the program's answer, not a timed part.
+func section_read(dir: string) => int sync {
+    let work = func (u: int) => (f32[...], f32[...], Net) {
+        return (
+            load_npy::<f32>(dir + '/x.npy'),
+            load_npy::<f32>(dir + '/y.npy'),
+            net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+        )
+    }
+    let (vals, ns) = timed(work, 0)
+    let x = vals.0
+    let y = vals.1
+    let m = vals.2
+    'CAMEL_RQ2 read samples={} features={} labels={} w1={} w2={}'->format<numel(y), numel(x) / numel(y), numel(y), numel(m.w1), numel(m.w2)>->println
+    'CAMEL_RQ2 read x_sum={} y_sum={}'->format<sum(x), sum(y)>->println
+    'CAMEL_RQ2 read read_ns={}'->format<ns>->println
+    return 0
+}
+
+// ---- 2. scalar features ------------------------------------------------------------------
+
+/// The dataset as scalars: the mean and the standard deviation of each feature, then the
+/// standardized features (the two scalars are the whole feature engineering of the program).
+/// The standardized matrix is written where `train` and `eval` read it; the load and the write are
+/// outside the part.
+func section_scalar(dir: string, out: string) => int sync {
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let work = func (u: int) => (f32[...], f32[...], f32[...]) {
+        let mu = mean<0>(x)
+        let centred = x - mu
+        let sd = sqrt(mean<0>(centred * centred))
+        let xs = centred / sd
+        return (mu, sd, xs)
+    }
+    let (vals, ns) = timed(work, 0)
+    let mu = vals.0
+    let sd = vals.1
+    let xs = vals.2
+    save_npy(xs, out + '/x_std.npy')
+    'CAMEL_RQ2 scalar features={} mean_of_means={} mean_of_stds={}'->format<numel(mu), mean(mu), mean(sd)>->println
+    'CAMEL_RQ2 scalar sum_of_means={} sum_of_stds={}'->format<sum(mu), sum(sd)>->println
+    'CAMEL_RQ2 scalar scalar_ns={}'->format<ns>->println
+    return 0
+}
+
+// ---- 3. train ----------------------------------------------------------------------------
+
+/// The differentiated loss, built once. `with_grad` is a macro: a call that writes the transform
+/// inside itself builds its graph again on every call, so the transform is a value here and the
+/// step only calls it (the reading spec's writing: take the gradient outside the loop).
+let dloss = with_grad(cross_entropy)
+
+func step(m: Net, x: f32[...], y: f32[...], lr: float) => (float, Net) {
+    let vg = dloss<m>(x, y)
+    return (vg.0, sgd(m, vg.1, lr))
+}
+
+/// The stateful loop: round `i` starts from the parameters round `i - 1` produced.
+func train_loop(m: Net, x: f32[...], y: f32[...], lr: float, i: int, total: int) => Net {
+    return if i >= total then m else sync {
+        let r = step(m, x, y, lr)
+        return train_loop(r.1, x, y, lr, i + 1, total)
+    }
+}
+
+/// The training section: the first round's loss, the last round's loss, and the trained
+/// parameters written where `eval` reads them. The part is the two losses and the loop; the loads
+/// and the write are outside it.
+func section_train(dir: string, out: string) => int sync {
+    let xs = load_npy::<f32>(out + '/x_std.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let m = net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let lr = float(get_env('CAMEL_RQ2_LR') ?? '0.05')
+    let total = steps()
+    // `time::timed` reads the clock around one call, so the work it times is one function: the
+    // parameters, the data and the count are closed over here, and the call itself is the interval
+    // the reading is about. The differentiated loss is built once above, outside this function.
+    let interval = func (ignored: int) => (float, Net, float) {
+        let first = cross_entropy<m>(xs, y)
+        let trained = train_loop(m, xs, y, lr, 0, total)
+        return (first, trained, cross_entropy<trained>(xs, y))
+    }
+    let (vals, loop_ns) = timed(interval, 0)
+    let first = vals.0
+    let trained = vals.1
+    let last = vals.2
+    save_params(trained, out + '/params')
+    'CAMEL_RQ2 train steps={} lr={} loss_first={} loss_last={}'->format<total, lr, first, last>->println
+    'CAMEL_RQ2 train train_ns={} train_ms={} (time::timed interval of the two losses and the loop)'->format<loop_ns, float(loop_ns) / 1000000.0>->println
+    return 0
+}
+
+// ---- 4. evaluate / infer -----------------------------------------------------------------
+
+/// The evaluation section, C3': the same trained forward pass, but the inference goes through
+/// the ONNX Runtime -- `model` translates it and `run` executes it -- with the direct call kept
+/// beside it for the loss. The build that opens the session is reported on its own line; the
+/// part is the second (`warm`) `run`, so this column's `inference` is the same kind of span the
+/// direct pipelines print, taken on another engine. The first run's span is reported too,
+/// because it pays the session's own first-call cost and would otherwise hide in `inference`.
+func section_eval(dir: string, out: string, export_path: string) => int sync {
+    let xs = load_npy::<f32>(out + '/x_std.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let m = net_from(out + '/params', 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let forward = func (x: f32[...]) => f32[...] {
+        return logits<m>(x)
+    }
+    let build = func (v: f32[...]) {
+        return model(forward, v)
+    }
+    let (built, build_ns) = timed(build, xs)
+    return match built {
+        case error e => sync {
+            println(e)
+            return 1
+        }
+        case mdl => sync {
+            let runner = func (v: f32[...]) => f32[...]! {
+                return v->run<model: mdl>
+            }
+            let (first, first_ns) = timed(runner, xs)
+            return match first {
+                case error e2 => sync {
+                    println(e2)
+                    return 1
+                }
+                case _ => sync {
+                    let (warm, warm_ns) = timed(runner, xs)
+                    return match warm {
+                        case error e3 => sync {
+                            println(e3)
+                            return 1
+                        }
+                        case z => sync {
+                            save_npy(z, out + '/logits.npy')
+                            'CAMEL_RQ2 eval samples={} classes={} loss={}'->format<numel(y), numel(z) / numel(y), cross_entropy<m>(xs, y)>->println
+                            'CAMEL_RQ2 eval logits_sum={} logits_mean={}'->format<sum(z), mean(z)>->println
+                            'CAMEL_RQ2 eval inference_ns={}'->format<warm_ns>->println
+                            'CAMEL_RQ2 eval onnx_build_ns={} onnx_first_ns={} onnx_warm_ns={}'->format<build_ns, first_ns, warm_ns>->println
+                            return 0
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func export_infer(f: (x: f32[...]) => f32[...], x: f32[...], path: string) => int sync {
+    let r = export_model<out: path>(f, x)
+    return match r {
+        case error e => sync {
+            println(e)
+            return 1
+        }
+        case _ => sync {
+            'CAMEL_RQ2 eval exported={}'->format<path>->println
+            return 0
+        }
+    }
+}
+
+// ---- the whole program -------------------------------------------------------------------
+
+/// The four sections in order: the one process in which the parts are taken together.
+func all(dir: string, out: string) => int sync {
+    let r1 = section_read(dir)
+    let r2 = section_scalar(dir, out)
+    let r3 = section_train(dir, out)
+    let r4 = section_eval(dir, out, '')
+    return r1 + r2 + r3 + r4
+}
+
+/// One call of the whole program, with the body's own span: `time::timed` around `all`, so the
+/// total is the same kind of span the parts are and not a wall read beside them.
+func timed_all(dir: string, out: string, i: int) => int sync {
+    let body = func (u: int) => int {
+        return all(dir, out)
+    }
+    let (code, ns) = timed(body, 0)
+    'CAMEL_RQ2 all call={} total_ns={}'->format<i, ns>->println
+    return code
+}
+
+func repeat_calls(dir: string, out: string, i: int, total: int) => int sync {
+    return if i >= total then 0 else sync {
+        let code = timed_all(dir, out, i)
+        return code + repeat_calls(dir, out, i + 1, total)
+    }
+}
+
+func main() sync {
+    let dir = data_dir()
+    let out = out_dir()
+    let stage = get_env('CAMEL_RQ2_STAGE') ?? 'all'
+    let exportPath = get_env('CAMEL_RQ2_EXPORT') ?? ''
+    return if stage == 'read' then section_read(dir)
+    else if stage == 'scalar' then section_scalar(dir, out)
+    else if stage == 'train' then section_train(dir, out)
+    else if stage == 'eval' then section_eval(dir, out, exportPath)
+    else if calls() <= 1 then timed_all(dir, out, 0)
+    else repeat_calls(dir, out, 0, calls())
+}

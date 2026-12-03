@@ -18,7 +18,9 @@
 | C0 | `std::macro std::fvm` | 114.3 µs | 75.7 µs | **103.939 ms** | 263.5 µs |
 | C1 | `std::macro jit::compile std::fvm` | 112.3 µs | 62.8 µs | **93.084 ms** | 247.3 µs |
 | Rjit | `std::macro std::jit` | 121.6 µs | 70.8 µs | **91.940 ms** | 274.3 µs |
-| C3′ | `std::macro jit::compile std::fvm`（推理走 ONNX Runtime） | 124.8 µs | 58.9 µs | **97.017 ms** | **13 741 µs** |
+| C3′ | `std::macro jit::compile std::fvm`（推理走 ONNX Runtime） | 124.8 µs | 58.9 µs | **97.017 ms** | **13 741 µs**† |
+
+† C3′ 的 `inference` 是七次重复里的一次（9.568–78.981 ms），见下节；其余三格各是一次读数。
 
 `train_ms`：103.939 / 93.084 / 91.940 / 97.017。它与 `train` 是同一个 `time::timed` 区间的毫秒写法，
 只是对照，不是第二份读数。
@@ -58,15 +60,28 @@ error[RuntimeDiag::InvalidPassParameter]: Invalid pass specification 'onnx::run'
 （`std::macro jit::compile std::fvm`），**不打 `tiles::compile`**。取第二次（warm）`run` 作 `inference`
 段，`build` 与第一次 `run` 单独印在另一行。
 
-| C3′ 的四个数 | ns |
+| C3′ 的三个数（本次） | ns |
 |---|---|
 | 打开会话的 `build` | 55 024 074 |
 | 第一次 `run` | 48 272 717 |
 | 第二次 `run`（= 表里的 `inference`） | 13 741 150 |
 
-同一份特征、同一份训练好的参数上，直调前向是 0.247 ms，经 ONNX Runtime 是 13.741 ms（约 55.6 倍）；
-而两条路的损失和 logits 逐位相同，所以这一格比的是同一次计算在另一台引擎上。`build` 的 55 ms 不进
-`inference`：它是开一次会话，不是一次推理。
+两条路的损失和 logits 逐位相同，所以这一格比的是同一次计算在另一台引擎上；`build` 的 55 ms 不进
+`inference`，它是开一次会话，不是一次推理。
+
+**这一格的重复性没有其余三档好，先把它量出来再读**：同样的 `eval` 段在这套装上重复七次，warm `run` 读
+9.568 ms、13.741 ms、14.387 ms、22.715 ms、37.280 ms、42.838 ms、78.981 ms——**跨进程摆动约八倍**；
+同一窗口里直调前向重复六次是 239.117 / 241.211 / 242.424 / 247.323 / 317.647 / 333.097 µs（1.4 倍）。
+`build`（55.0–62.7 ms）与第一次 `run`（48.5–68.6 ms）是稳的，摆的只是 warm run。
+
+所以这一档只能读到量级：**每次 `run` 至少是最慢直调（333 µs）的 28 倍，另一端到约 330 倍**；表里那个
+13.741 ms 是这七次里的一次，不是这一档的稳定值。图 8 用它说的话是"经 ONNX Runtime 的一次推理是几十毫秒
+量级，直调是四分之一毫秒量级"，不写一个精确倍数。
+
+变体程序在树内：**`benchmarks/rq2/c3p_onnx_eval.cml`**——相对基准程序 +59/−57，其中大部分是它自己的头部
+注释换了基准程序那份，函数体只有 import 行与 `section_eval` 变，`read`/`scalar`/`train`/`main` 仍是基准
+程序的原文。用法与基准程序同一条命令、只把文件名换过去；树内文件的 sha256 与宿主上跑的那份（行尾不同、
+头部注释更长）的 sha256 都在 meta 里，文件名换过去之后在宿主上跑过，损失与 logits 与此页一致。基准程序不动。
 
 这一档正是 C3 导出被拒之后选定的替代：它先导出、不经 `tiles::compile`，因此不会碰到
 `ExportUnsupported: impure operator 'tiles:download_block'`。旧装在同样位置导出成功，是因为那时 tiles
@@ -101,14 +116,18 @@ CAMEL_RQ2_STAGE=<read|scalar|train|eval> \
 ```
 
 `<section>` 按 `read`、`scalar`、`train`、`eval` 的顺序跑在同一个目录里，因为 `train` 与 `eval` 要读
-`scalar` 那次写下的 `x_std.npy`；`CAMEL_RQ2_LR` 没有设，取程序默认的 0.05。C3′ 把程序换成
-`/tmp/rq2-c3p.cml`，其余不变。四档的日志与 `std::profile json=` 文件留在宿主
+`scalar` 那次写下的 `x_std.npy`；`CAMEL_RQ2_LR` 没有设，取程序默认的 0.05。C3′ 把程序换成树里的
+`benchmarks/rq2/c3p_onnx_eval.cml`，其余不变。四档的日志与 `std::profile json=` 文件留在宿主
 `/tmp/fig8/` 下，程序的两个 sha256 在 meta 里。
+
+三个数之外还要知道的：`std::profile json=` 只写进 profile 文件，不改变任何跨度；`CAMEL_RQ2_EXPORT`
+全程没有设——这张表里没有一行导出。
 
 ## 限制
 
 - 每格一次读数，没有重复、没有区间：表支持的差别是 `train` 段那么大的差别，更小的（微秒那几格）不支
-  持结论。
+  持结论。唯一的例外是 ONNX 那一格，它在表取完之后被重复了，重复把它从 13.741 ms 变成了 9.6–79.0 ms
+  的一段（见上）。
 - 四档在同一个窗口里先后跑在同一个宿主、同一套装上；`train` 段的抖动以上面那 4.2% 为界。
 - Release 装只用来核数值：四行的损失与 logits 与 profile 装逐位一致；它的跨度不是本页的表里的数，也不
   与表里的数相比。

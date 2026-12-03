@@ -23,10 +23,12 @@
     "train_ms": "the program also prints train_ms, the same time::timed interval in milliseconds; it is a cross-check of train_ns, not a second reading"
   },
   "program_c3prime": {
-    "path_on_host": "/tmp/rq2-c3p.cml",
-    "sha256": "992e1e79f52b39208295152ff3b5d91ebfa442f6b5e76bc319148217171236c3",
-    "bytes": 14313,
-    "diff_from_program": "44 insertions, 17 deletions: the import line gains `model, run`, and `section_eval` is replaced; read, scalar, train and `main` are byte-identical",
+    "path_in_tree": "benchmarks/rq2/c3p_onnx_eval.cml",
+    "sha256_in_tree": "34f2d7138ce6fc1dee5bc461084507544d837089335d52cec21f971b65067859",
+    "sha256_as_run": "992e1e79f52b39208295152ff3b5d91ebfa442f6b5e76bc319148217171236c3",
+    "line_endings": "the tree stores the file with LF (`sha256_in_tree`, 11994 bytes); the run of record used the CRLF copy the page's table came from (`sha256_as_run`, 14313 bytes), which is the same text with a longer header. The tree's file was then run on the host twice (once as 64bff0bc, once as 34f2d713 after its header was cut down to the project's comment rules) and both printed the same loss and the same logits, so the differences are line endings and header prose, not a different program.",
+    "path_on_host": "/tmp/rq2-c3p.cml (the run of record), /tmp/rq2-c3p-lf.cml and /tmp/rq2-c3p-final.cml (the in-tree file, run to verify it)",
+    "diff_from_program": "59 insertions, 57 deletions, and most of that is the file's own header in place of the base program's: the import line gains `model, run` and `section_eval` is replaced, while the `read`, `scalar`, `train` and `main` functions are the base program's text unchanged",
     "what_it_changes": "`section_eval` builds `model(forward, xs)`, times that build, runs the session twice and takes the second (warm) run as the `inference` span; the first run's span and the build's span are printed on a line of their own. The loss beside the logits is the direct call's, so the numeric cells stay comparable.",
     "why_a_program_variant": "`onnx::run` is an operator, not a pipeline pass: `src/stdlib/onnx/module.cpp:704` registers `{\"run\", &runKernel}` in the operator table, and the module registers one pass only (`onnx::export_model`, `src/stdlib/onnx/passes/export.cpp:56`). A pipeline word `onnx::run` is refused: `error[RuntimeDiag::InvalidPassParameter]: Invalid pass specification 'onnx::run': 'onnx::run' is not one non-generic function.` So the ONNX column is an eval-section variant of the same program, run on C1's pipeline.",
     "no_tiles": "the C3' pipeline is `std::macro jit::compile std::fvm`: no `tiles::compile`, so no block is put on the device and the export path is not entered. This is the substitute the reading round settled on after the C3 export refusal was judged a correct refusal rather than a defect."
@@ -92,11 +94,19 @@
   "onnx_column": {
     "inference_ns": 13741150,
     "direct_inference_ns": 247323,
-    "ratio": 55.6,
     "build_ns": 55024074,
     "first_run_ns": 48272717,
-    "statement": "the ONNX column's inference span is the warm `run`, 13.741 ms, against the direct call's 0.247 ms on the same features and the same trained parameters; the build that opens the session (55.024 ms) and the first run (48.273 ms) are reported separately and are not part of that span",
-    "numeric_agreement": "loss 0.29990962848831626, logits_sum -192.71596, logits_mean -0.18819918: identical to the direct call's, so the span is the same computation on another engine"
+    "statement": "the ONNX column's inference span is the warm `run` on the same features and the same trained parameters: 13.741 ms in the run of record, against the direct call's 0.247 ms; the build that opens the session (55.024 ms) and the first run (48.273 ms) are reported separately and are not part of that span",
+    "span_is_not_stable": {
+      "warm_run_ns_over_7_runs": [13741150, 37280115, 42837719, 78981279, 22714654, 14386959, 9567909],
+      "warm_run_range": "9.568 ms to 78.981 ms, median 22.715 ms",
+      "direct_call_ns_over_6_runs": [247323, 242424, 333097, 317647, 241211, 239117],
+      "direct_call_range": "239.117 us to 333.097 us, median 244.868 us",
+      "why": "the ONNX session's warm call swings by a factor of eight across processes on the same install, while the direct call stays inside 1.4x; the ONNX run therefore supports an order-of-magnitude statement only",
+      "statement": "the ONNX run costs tens of milliseconds per call against a quarter of a millisecond direct: every one of the seven runs is at least 28x the slowest direct call, and the ratio reaches about 330x at the other end. No single factor is a reading, and the table's 13.741 ms is one run of that spread rather than the ONNX column's stable value.",
+      "build_and_first_run_stability": "the build stays at 55.0-62.7 ms and the first run at 48.5-68.6 ms across the same seven runs: those two are stable, the warm run is not"
+    },
+    "numeric_agreement": "loss 0.29990962848831626, logits_sum -192.71596, logits_mean -0.18819918: identical to the direct call's in every run, so the span is the same computation on another engine"
   },
   "stop_points": {
     "C2": {
@@ -122,7 +132,8 @@
     "note": "the Release install reproduces every numeric cell of the profile install; its spans are not the readings in the table and are not compared with them"
   },
   "limits": {
-    "single_run": "every cell is one run of its section; there is no repetition and no interval, so the table supports a difference of the size the train segment shows and nothing smaller",
+    "single_run": "every cell of the table is one run of its section; there is no repetition and no interval, so the table supports a difference of the size the train segment shows and nothing smaller",
+    "one_column_was_repeated": "the ONNX column's warm run was repeated after the table was taken, because its span looked too good in the first run; the repetition is what turned 13.741 ms into a range (see `onnx_column.span_is_not_stable`). The direct call's inference was repeated in the same window and stayed inside 239-333 us.",
     "windows": "the four pipelines ran in one window, one after another, on the same machine, in the same directory layout; the profiles' `std::profile json=` files are kept beside the logs",
     "train_is_the_dominated_segment": "the train segment is two orders of magnitude wider than the other three, so the whole-process wall clock is dominated by it and is not what this table compares"
   },
@@ -130,7 +141,8 @@
     "logs": "/tmp/fig8/{C0,C1,Rjit,C3p}/{read,scalar,train,eval}.log",
     "profiles": "/tmp/fig8/{C0,C1,Rjit,C3p}.json",
     "release_cross_check_logs": "/tmp/fig8/rel-{C0,C1,Rjit}/{scalar,train,eval}.log and /tmp/fig8/rel/C3p_*.log",
-    "programs": "/tmp/rq2-c2.cml, /tmp/rq2-c3p.cml"
+    "repetitions": "/tmp/fig8/C3p-rep/rep{1..5}.log and /tmp/fig8/C1-rep/rep{1..5}.log, plus /tmp/fig8/C3p-lf/eval.log for the in-tree file",
+    "programs": "/tmp/rq2-c2.cml (the base program), /tmp/rq2-c3p.cml (the CRLF copy that is the run of record), /tmp/rq2-c3p-lf.cml (the in-tree file)"
   },
-  "taken_at": "2026-12-04T06:30:29+08:00 .. 2026-12-04T06:33:08+08:00"
+  "taken_at": "2026-12-04T06:30:29+08:00 .. 2026-12-04T06:33:08+08:00; the ONNX repetition and the in-tree verification ran 06:37 .. 06:41"
 }
