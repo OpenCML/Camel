@@ -276,11 +276,12 @@ struct BranchPlan {
     /// nested in the arm), and the fields that are such a nested branch: its enum is the field.
     std::vector<std::vector<Type *>> fieldTypes;
     std::unordered_set<gc_node_ref_t> branchFields;
-    /// No arm keeps a field: the enum would be the index of the arm that ran and nothing else, which
-    /// the condition already is, so `residualType` is that condition (a `bool`) and the variants
-    /// are not made.
+    /// No arm keeps a field: the enum would be the index of the arm that ran and nothing else,
+    /// which the condition already is, so `residualType` is that condition (a `bool`) and the
+    /// variants are not made.
     bool fieldless = false;
-    /// The fields that are the **linear half** of a call a pair-answering callee made inside the arm
+    /// The fields that are the **linear half** of a call a pair-answering callee made inside the
+    /// arm
     /// (`lin`, the second component of what its forward half answered): the field is the call, and
     /// the value that crosses is its `lin`, of the type the callee's cut gives it.
     std::unordered_map<gc_node_ref_t, Type *> linearFields;
@@ -352,8 +353,8 @@ struct Half {
     /// what keeps this half an ordinary function type and the residual count out of every
     /// signature.
     std::vector<gc_node_ref_t> closurePorts;
-    /// The calls whose `lin` this half reads from the variant of the arm it is building, not from the
-    /// function's residual tuple: the call is seeded with that `lin`.
+    /// The calls whose `lin` this half reads from the variant of the arm it is building, not from
+    /// the function's residual tuple: the call is seeded with that `lin`.
     std::unordered_set<gc_node_ref_t> linearFields;
     /// What crosses the cut, when this half is the backward one: a source node the forward half
     /// computes and this half reads is *not* rebuilt here -- it enters by the closure port of its
@@ -1404,17 +1405,21 @@ struct Half {
                 if (copied != nullptr && copied->code() == TypeCode::Tuple &&
                     read->place < static_cast<const TupleType *>(copied)->size() &&
                     static_cast<const TupleType *>(copied)->typeAt(read->place) != readType &&
-                    !static_cast<const TupleType *>(copied)->typeAt(read->place)->equals(
-                        const_cast<Type *>(readType))) {
+                    !static_cast<const TupleType *>(copied)
+                         ->typeAt(read->place)
+                         ->equals(const_cast<Type *>(readType))) {
                     return refuseAt(
                         refusal,
                         source->view(),
                         ref,
                         "a read of a call whose answer holds a lifted function beside its pair",
                         "the function's closure captures values that carry directions, so it is "
-                        "built from residuals and from directions together, and the cut has no half "
+                        "built from residuals and from directions together, and the cut has no "
+                        "half "
                         "that holds it: the forward half would answer `" +
-                            static_cast<const TupleType *>(copied)->typeAt(read->place)->toString() +
+                            static_cast<const TupleType *>(copied)
+                                ->typeAt(read->place)
+                                ->toString() +
                             "` where the source reads `" + readType->toString() + "`");
                 }
             }

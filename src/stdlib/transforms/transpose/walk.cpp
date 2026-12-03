@@ -1606,10 +1606,10 @@ bool buildTransposeMember(
                         const gc_node_ref_t carrier   = function->withInputsOf(ref).front();
                         const gc_node_ref_t forwarded = forwardInArm(carrier);
                         const auto *carrierNode       = function->node(carrier);
-                        const auto *linearType        = carrierNode != nullptr
-                                                            ? tt::as_ptr<FunctionType>(const_cast<Type *>(
+                        const auto *linearType = carrierNode != nullptr
+                                                     ? tt::as_ptr<FunctionType>(const_cast<Type *>(
                                                            carrierNode->dataType()))
-                                                            : nullptr;
+                                                     : nullptr;
                         FunctionType *transposedType =
                             linearType != nullptr
                                 ? transposeOperatorType(const_cast<FunctionType *>(linearType))
@@ -1661,8 +1661,9 @@ bool buildTransposeMember(
                                 deliver(callArguments[k], transposedCall, ref);
                                 break;
                             }
-                            const gc_node_ref_t part =
-                                draft.addMemberReadNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
+                            const gc_node_ref_t part = draft.addMemberReadNode(
+                                answerTuple->typeAt(k),
+                                static_cast<uint32_t>(k));
                             draft.setNormInputs(
                                 part,
                                 std::span<const gc_node_ref_t>(&transposedCall, 1));
@@ -2160,7 +2161,10 @@ bool buildTransposeMember(
                             return {};
                         }
                         const gc_node_ref_t summed = sumOfCotangents(
-                            walkCtx, stopTypes[i], portCotangents[answered[i]], part);
+                            walkCtx,
+                            stopTypes[i],
+                            portCotangents[answered[i]],
+                            part);
                         if (summed == rt::kInvalidNodeRef) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -2812,12 +2816,13 @@ bool buildTransposeMember(
                 Type *slotSpace                          = nullptr;
                 if (holderNode != nullptr && holderFill && member < holderFill->values.size()) {
                     slotSpace = cotangentTypeOf(holderFill->values[member]);
-                } else if (const Type *const holderType =
-                               holderNode != nullptr ? holderNode->dataType() : nullptr;
-                           holderType != nullptr &&
-                           (holderType->code() == camel::core::type::TypeCode::Tuple ||
-                            holderType->code() == camel::core::type::TypeCode::Struct) &&
-                           member < camel::core::type::tree::arity(holderType).value()) {
+                } else if (
+                    const Type *const holderType =
+                        holderNode != nullptr ? holderNode->dataType() : nullptr;
+                    holderType != nullptr &&
+                    (holderType->code() == camel::core::type::TypeCode::Tuple ||
+                     holderType->code() == camel::core::type::TypeCode::Struct) &&
+                    member < camel::core::type::tree::arity(holderType).value()) {
                     slotSpace =
                         cotangentSpaceOf(camel::core::type::tree::childType(holderType, member));
                 }
@@ -3166,8 +3171,8 @@ bool buildTransposeMember(
                 if (ref != valueBehindGates(*function, function->exitNodeRef())) {
                     // The tangent ports that have a cotangent space are the places the arms answer:
                     // one is a single cotangent, several are a tuple of them (the same rule as a
-                    // branch that is the answer). A port with no space (an integer's slot) is a stop
-                    // the chain ends at and answers nothing.
+                    // branch that is the answer). A port with no space (an integer's slot) is a
+                    // stop the chain ends at and answers nothing.
                     std::vector<size_t> answeredStops;
                     std::vector<Type *> answeredTypes;
                     if (carriesClosure) {
@@ -3206,7 +3211,8 @@ bool buildTransposeMember(
                     pendingHome.clear();
                     if (answeredStops.size() > 1) {
                         for (size_t k = 0; k < answeredStops.size(); ++k) {
-                            const gc_node_ref_t member = draft.addMemberReadNode(answeredTypes[k], k);
+                            const gc_node_ref_t member =
+                                draft.addMemberReadNode(answeredTypes[k], k);
                             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&placed, 1));
                             addCotangent(stopPorts[answeredStops[k]], member);
                         }
@@ -3452,9 +3458,9 @@ bool buildTransposeMember(
                 if (!fits) {
                     for (const gc_node_ref_t input : inputs) {
                         const camel::runtime::GCNode *inputNode = function->node(input);
-                        Type *const type                        = inputNode != nullptr
-                                                                      ? const_cast<Type *>(inputNode->dataType())
-                                                                      : nullptr;
+                        Type *const type = inputNode != nullptr
+                                               ? const_cast<Type *>(inputNode->dataType())
+                                               : nullptr;
                         if (camel::core::type::statedExtentsOf(type).has_value()) {
                             extentsOf = type;
                             break;
@@ -3836,8 +3842,8 @@ bool buildTransposeMember(
                         os << " node=" << ref << '\n';
                         return false;
                     }
-                    intervalForm = function->loopIterableFormOf(ref) ==
-                                   camel::core::LoopIterableForm::Interval;
+                    intervalForm           = function->loopIterableFormOf(ref) ==
+                                             camel::core::LoopIterableForm::Interval;
                     const auto intConstant = [&](int64_t value) {
                         return intConstantNode(walkCtx, value);
                     };
@@ -4449,9 +4455,10 @@ bool buildTransposeMember(
                             if (stateComponent[i] == kNoComponent) {
                                 continue;
                             }
-                            seeds.push_back(ArmSeed{
-                                i < results.size() ? results[i] : rt::kInvalidNodeRef,
-                                ctPorts[stateComponent[i]]});
+                            seeds.push_back(
+                                ArmSeed{
+                                    i < results.size() ? results[i] : rt::kInvalidNodeRef,
+                                    ctPorts[stateComponent[i]]});
                         }
                     }
                 }
@@ -5999,7 +6006,7 @@ bool buildTransposeMember(
                     if (camel::core::hasPartialTangent(portType)) {
                         // A model with a discrete member that nothing read: its cotangent is the
                         // model's own gradient type, each member at its own zero.
-                        Type *const answerType = answerTypeOf(portType, nullptr);
+                        Type *const answerType   = answerTypeOf(portType, nullptr);
                         const gc_node_ref_t zero = zeroOfType(portType, answerType);
                         if (zero != rt::kInvalidNodeRef) {
                             parts.push_back(zero);

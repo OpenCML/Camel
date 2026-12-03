@@ -31,9 +31,9 @@ namespace {
 using camel::core::context::Context;
 using camel::core::error::RuntimeDiag;
 using camel::core::error::throwRuntimeFault;
-using camel::core::type::FuncTypeResolver;
 using camel::core::type::FunctionType;
 using camel::core::type::FunctionTypeFactory;
+using camel::core::type::FuncTypeResolver;
 using camel::core::type::StructType;
 using camel::core::type::Type;
 using camel::core::type::type_vec_t;
@@ -82,7 +82,7 @@ class ReinterpResolver final : public FuncTypeResolver {
         if (host == nullptr) {
             return std::nullopt;
         }
-        auto *function = tt::as_ptr<FunctionType>(norm[0]);
+        auto *function    = tt::as_ptr<FunctionType>(norm[0]);
         const auto lifted = host->lifted(function);
         if (!lifted.has_value() || *lifted == nullptr) {
             return std::nullopt;
@@ -99,8 +99,9 @@ class ReinterpResolver final : public FuncTypeResolver {
         type::static_args_t normStatics) const override {
         (void)normStatics;
         if (with.size() != 1) {
-            return std::string("`reinterp` takes one rule set in angle brackets: "
-                               "`reinterp<jvp>(f)`, with `jvp` the `rules` value of a ruleset module");
+            return std::string(
+                "`reinterp` takes one rule set in angle brackets: "
+                "`reinterp<jvp>(f)`, with `jvp` the `rules` value of a ruleset module");
         }
         const ReinterpHost *host = hostOf(with[0]);
         if (host == nullptr) {
@@ -143,14 +144,15 @@ void registerReinterpHost(ReinterpHost host) {
     if (!host.typeFunction.empty()) {
         camel::core::type::TypeCallType::registerTypeFunction(
             host.typeFunction,
-            [lifted = host.lifted, explain = host.explain](
-                std::span<Type *const> arguments, std::string &error) -> Type * {
+            [lifted = host.lifted,
+             explain =
+                 host.explain](std::span<Type *const> arguments, std::string &error) -> Type * {
                 if (arguments.size() != 1 || arguments.front() == nullptr ||
                     arguments.front()->code() != TypeCode::Function) {
                     error = "it takes one function type";
                     return nullptr;
                 }
-                auto *function = tt::as_ptr<FunctionType>(arguments.front());
+                auto *function    = tt::as_ptr<FunctionType>(arguments.front());
                 const auto answer = lifted(function);
                 if (!answer.has_value() || *answer == nullptr) {
                     const auto why = explain(function);

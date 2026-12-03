@@ -1,8 +1,8 @@
 title = "node-kinds 落地后的折叠缺口：构造上的成员读取与 fold 的筛选"
 owner = "coordinator"
-stage = "收口（无缺陷）"
-since = "2026-12-03T03:20+08:00"
+stage = "在办（缺陷确认在尖上，12-03 04:40 重开）"
+since = "2026-12-03T04:40+08:00"
 branches = []
-criteria = [ "三个用例在当尖上全绿：feat/linear/loops + feat/opt/screens 260/260，feat/modules/onnx 124/124", "改前的唯一红是 autodiff 对 int[] loop 状态的诊断，不是 split 那句，也不是 check_screens 的内部错误", "结论写成换底到当尖整段才消，不写成补一笔即消", ]
+criteria = [ "三例的库腿在干净当尖（d3422733de）上全部 library-refuses ⇒ 缺陷在尖上，不是 dm/core-transforms 引入；判据回到：成员读构造的折叠、fold 的筛选与记忆", "loop 那条：loops/discrete_loop_state 的库腿拒因在尖上不是 'this loop is on the chain the exit reads …'（全册 0 命中），要另找逐例原文", "onnx 两条：modules/onnx/export_loop_values 与 export_train_step_adam_dump 的库腿报 'std::opt check_screens=true failed … which its screen or memo had skipped'（尖上计数 2，逐例归属待证）", "修完：三例库腿不再是 library-refuses，autodiff-parity 的 library-refuses 计数从 80 降到 77（或逐例给新归属），且不新增 different", ]
 links = [ "历史：internal/work/node-kinds-folds/history.md", ]
-notes = "车道 lane/node-kinds-folds 保持 0 改动，测量树已删；事项不再派车道。"
+notes = "12-03 04:40 判定：三例在干净当尖 d3422733de 上全部 library-refuses，缺陷在尖上，事项重开并派修复车道；dm/core-transforms 那侧不背这条。`-Check autodiff-parity` 没有逐例透传（args=@()），逐例拒因要改 internal/tools 才能看到——已记 backlog，不在本事项修。"

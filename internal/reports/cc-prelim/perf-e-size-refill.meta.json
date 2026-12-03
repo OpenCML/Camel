@@ -1,0 +1,43 @@
+{
+  "csv": "perf-e-size-refill.csv",
+  "kind": "prelim",
+  "marker": "prelim-not-quiet",
+  "what_it_is": "the MLP size table's cells the 2026-12-03 01:36 slot refused as incomparable-high-load (n=32, 64, 128 on all three back ends), plus the n=256 row, re-read three times per cell. Programme and commands are the ones perf-e-size.meta.json records for that column.",
+  "relation_to_perf-e-size.csv": "this file does not edit perf-e-size.csv. The refused labels and the 256 row stay as they were there, and this one carries the re-read cells beside them, so the flow side sees both the refused state and its replacement instead of finding it silently overwritten.",
+  "units": "seconds, the programme's own train_ns (one time::timed span around all 8000 steps), median of three runs",
+  "commands": [
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=<32|64|128|256> std::nvm",
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=<32|64|128|256> std::fvm",
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=<32|64|128|256> std::jit"
+  ],
+  "threads": "no -t is written, so each run is the programme's own default; the MLP training here is one thread, and the mask holds 20 physical cores (one logical each), so the reading is not oversubscribed",
+  "binary": "D:\\Temp\\ab-window\\bins\\tip-b0d4ceb884\\bin\\camel.exe, build d5eca3ef7162_promotion/124_44_gb0d4ceb884, Release",
+  "tree": "70f79e4a3fca (the branch's base; the reading ran in D:\\Projects\\Camel-wt\\cc-faults)",
+  "machine": "KOGLER-WORKSTATION, Intel Core i7-14700K, 20 physical / 28 logical, Windows 11 Pro",
+  "pinning": {
+    "affinity_mask": "0x0FFF5555 (one logical processor per physical core: the eight P-cores' even logicals 0x5555 plus the twelve E-cores 0x0FFF0000, 20 physical cores). This is the mask internal/reports/2026-12-03-parallel-readings-masks.cn.md calls for; the earlier 0xFFFF batch and the 0xFFFFF batch are void there because their thread counts exceeded their physical cores.",
+    "priority": "High",
+    "power_plan": "high performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)"
+  },
+  "window": "2026-12-03 10:5x - 11:0x, workstation, one camel at a time, 36 runs, 0 failures",
+  "load_samples": "before 16.6/8.4/15.9 %, after 23.3/13.3/19.3 % (three one-second \\Processor(_Total)\\% Processor Time samples each)",
+  "foreign_camel": "0 camel.exe at the start and during the window",
+  "first_attempt_superseded": "the cells were first read in this same slot on mask 0xFFFF (cores 0-15: the eight P-cores with both logicals, 8 physical cores). The numbers were 0.323/0.289/0.284, 0.454/0.414/0.419, 1.483/1.470/1.478 and 4.698/5.128/4.877, and they are not used: n=128 moved by about 30 % and n=256 by about 10 % when the mask changed to one logical per core, which is exactly the interference the masks report is about. The CSV holds the 0x0FFF5555 run only.",
+  "raw_repetitions": {
+    "32:nvm": ["0.316", "0.315", "0.318"],
+    "32:fvm": ["0.289", "0.280", "0.288"],
+    "32:jit": ["0.287", "0.280", "0.289"],
+    "64:nvm": ["0.452", "0.459", "0.445"],
+    "64:fvm": ["0.419", "0.415", "0.431"],
+    "64:jit": ["0.407", "0.415", "0.413"],
+    "128:nvm": ["1.032", "1.035", "1.001"],
+    "128:fvm": ["0.963", "0.952", "0.971"],
+    "128:jit": ["0.991", "1.054", "1.049"],
+    "256:nvm": ["4.293", "4.636", "4.077"],
+    "256:fvm": ["4.121", "4.266", "4.583"],
+    "256:jit": ["3.743", "4.125", "4.498"]
+  },
+  "delta_against_the_older_slot": "n=256 reads 4.293/4.266/4.125 s here against 3.15/3.08/2.97 s in perf-e-size.csv. That slot ran on 0xffff with -t 16 (16 threads on 8 physical cores), which the masks report calls void for oversubscription, and on another binary (b0d4ceb884's build of tree 7d1d31cd8c) with load up to 79 %. The two are not the same ruler and neither replaces the other: re-read one binary across both.",
+  "cells_not_re_read": "n=512 and n=1024 keep their older readings; this batch was asked for the refused cells and the n=256 row, and a second binary in the rest of the column would make it harder to read rather than easier",
+  "driver": "D:\\Temp\\cc-prelim-2026-12-03\\run-e-size-refill.ps1 (a loop over the three commands above; per-run values in D:\\Temp\\cc-prelim-2026-12-03\\e-size-refill-raw.csv, which holds the 0x0FFF5555 run)"
+}

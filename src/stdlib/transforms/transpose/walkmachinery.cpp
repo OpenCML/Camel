@@ -1157,15 +1157,19 @@ bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount) {
         return false;
     }
     for (const auto &match : laws) {
-        if (match.status != camel::core::RuleLookup::Found || !match.rule.parameterTypes.has_value()) {
+        if (match.status != camel::core::RuleLookup::Found ||
+            !match.rule.parameterTypes.has_value()) {
             return false;
         }
-        // The names the left side binds: its head first (`index_into,xs,i`), then the operands and any
-        // `<>` value (`append,value,xs`). A law's parameter the left side does not bind is a port the walk
-        // fills, and the walk fills one kind -- the extents.
+        // The names the left side binds: its head first (`index_into,xs,i`), then the operands and
+        // any
+        // `<>` value (`append,value,xs`). A law's parameter the left side does not bind is a port
+        // the walk fills, and the walk fills one kind -- the extents.
         const std::string &written = match.rule.variables;
         const size_t listed =
-            written.empty() ? 0 : static_cast<size_t>(std::count(written.begin(), written.end(), ',')) + 1;
+            written.empty()
+                ? 0
+                : static_cast<size_t>(std::count(written.begin(), written.end(), ',')) + 1;
         const size_t boundCount = match.rule.head.empty() || listed == 0 ? listed : listed - 1;
         if (match.rule.parameterTypes->size() != boundCount + 1) {
             return false;
@@ -1183,7 +1187,7 @@ std::optional<size_t> unstatedParameterForExtentsLaw(
     bool open = false;
     for (const gc_node_ref_t operand : operands) {
         const camel::runtime::GCNode *const node = ctx.function->node(operand);
-        const Type *const type                    = node != nullptr ? node->dataType() : nullptr;
+        const Type *const type                   = node != nullptr ? node->dataType() : nullptr;
         if (camel::core::type::statedExtentsOf(type).has_value()) {
             return std::nullopt;
         }
@@ -1192,8 +1196,8 @@ std::optional<size_t> unstatedParameterForExtentsLaw(
     if (!open) {
         return std::nullopt;
     }
-    // The walk-back is asked of the function's own node count: the step may be one of a loop body's, met
-    // before the walk's bookkeeping holds the count.
+    // The walk-back is asked of the function's own node count: the step may be one of a loop
+    // body's, met before the walk's bookkeeping holds the count.
     const camel::graph::FrozenGraphAdapter face(*ctx.function);
     const size_t paramCount = face.funcType() != nullptr ? face.funcType()->normTypesCount() : 0;
     for (const gc_node_ref_t operand : operands) {

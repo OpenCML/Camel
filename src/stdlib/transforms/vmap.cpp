@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "vmap.h"
-#include "reinterp_walk.h"
 #include "camel/runtime/graph.h"
+#include "reinterp_walk.h"
 
 #include "graph/graph_view.h"
 
@@ -282,7 +282,8 @@ namespace {
 /// The signature a lifted function has: every ordinary parameter, every `with` parameter and the
 /// result take the batch (`RowsOf`, and the tuple of batches for a tuple).
 FunctionType *vmapMemberSignature(FunctionType *function) {
-    if (function == nullptr || (function->withTypesCount() == 0 && function->normTypesCount() == 0)) {
+    if (function == nullptr ||
+        (function->withTypesCount() == 0 && function->normTypesCount() == 0)) {
         return nullptr;
     }
     camel::core::type::param_vec_t params;
@@ -315,66 +316,64 @@ FunctionType *vmapMemberSignature(FunctionType *function) {
 /// broadcasts it over the batch it meets; `at` in `rulesets/vmap.cml` reads one row as that row at
 /// every index). An array constant lifts the same way -- the array is the row, and the batch is
 /// that one row -- which is what a body that multiplies by a written matrix needs.
-        gc_node_ref_t liftConstantBatch(
+gc_node_ref_t liftConstantBatch(
     WalkDraft &draft, Type *constantType, Type *liftedType, slot_t value, std::string &why) {
-            if (liftedType == nullptr || liftedType->code() != TypeCode::Array) {
-                why = "the lifted type of a constant is not an array";
-                return rt::kInvalidNodeRef;
-            }
-            auto *one = Array::create(
-                mm::autoSpace(),
-                tt::as_ptr<ArrayType>(liftedType),
-                static_cast<size_t>(1));
-            if (one == nullptr) {
-                why = "no array for the lifted constant";
-                return rt::kInvalidNodeRef;
-            }
-            if (constantType->code() == TypeCode::Array) {
-                // The row is the constant's own elements, so the batch is those bytes under one
-                // leading extent of length one, and the shape is read from the value rather than
-                // from the type: the type states no extent the value does not.
-                const auto *source = fromSlot<Array *>(value);
-                if (source == nullptr || source->isSlots()) {
-                    why = "a constant array whose elements are not stored as bytes";
-                    return rt::kInvalidNodeRef;
-                }
-                std::vector<int64_t> extents;
-                extents.reserve(source->rank() + 1);
-                extents.push_back(1);
-                extents.insert(extents.end(), source->shape(), source->shape() + source->rank());
-                auto *batch = Array::create(
-                    mm::autoSpace(),
-                    tt::as_ptr<ArrayType>(liftedType),
-                    std::span<const int64_t>(extents));
-                if (batch == nullptr || batch->byteSize() != source->byteSize()) {
-                    why = "no array for the lifted constant";
-                    return rt::kInvalidNodeRef;
-                }
-                std::memcpy(batch->rawData(), source->rawData(), source->byteSize());
-                return draft.staticValue(toSlot<Array *>(batch), liftedType, true);
-            }
-            switch (constantType->code()) {
-            case TypeCode::Float64:
-                one->dataAs<double>()[0] = fromSlot<double>(value);
-                break;
-            case TypeCode::Float32:
-                one->dataAs<float>()[0] = fromSlot<float>(value);
-                break;
-            case TypeCode::Int64:
-                one->dataAs<int64_t>()[0] = fromSlot<int64_t>(value);
-                break;
-            case TypeCode::Int32:
-                one->dataAs<int32_t>()[0] = fromSlot<int32_t>(value);
-                break;
-            case TypeCode::Bool:
-                one->dataAs<bool>()[0] = fromSlot<bool>(value);
-                break;
-            default:
-                why = "a constant of a type this transform has no batch for";
-                return rt::kInvalidNodeRef;
-            }
-            return draft.staticValue(toSlot<Array *>(one), liftedType, true);
+    if (liftedType == nullptr || liftedType->code() != TypeCode::Array) {
+        why = "the lifted type of a constant is not an array";
+        return rt::kInvalidNodeRef;
+    }
+    auto *one =
+        Array::create(mm::autoSpace(), tt::as_ptr<ArrayType>(liftedType), static_cast<size_t>(1));
+    if (one == nullptr) {
+        why = "no array for the lifted constant";
+        return rt::kInvalidNodeRef;
+    }
+    if (constantType->code() == TypeCode::Array) {
+        // The row is the constant's own elements, so the batch is those bytes under one
+        // leading extent of length one, and the shape is read from the value rather than
+        // from the type: the type states no extent the value does not.
+        const auto *source = fromSlot<Array *>(value);
+        if (source == nullptr || source->isSlots()) {
+            why = "a constant array whose elements are not stored as bytes";
+            return rt::kInvalidNodeRef;
         }
+        std::vector<int64_t> extents;
+        extents.reserve(source->rank() + 1);
+        extents.push_back(1);
+        extents.insert(extents.end(), source->shape(), source->shape() + source->rank());
+        auto *batch = Array::create(
+            mm::autoSpace(),
+            tt::as_ptr<ArrayType>(liftedType),
+            std::span<const int64_t>(extents));
+        if (batch == nullptr || batch->byteSize() != source->byteSize()) {
+            why = "no array for the lifted constant";
+            return rt::kInvalidNodeRef;
+        }
+        std::memcpy(batch->rawData(), source->rawData(), source->byteSize());
+        return draft.staticValue(toSlot<Array *>(batch), liftedType, true);
+    }
+    switch (constantType->code()) {
+    case TypeCode::Float64:
+        one->dataAs<double>()[0] = fromSlot<double>(value);
+        break;
+    case TypeCode::Float32:
+        one->dataAs<float>()[0] = fromSlot<float>(value);
+        break;
+    case TypeCode::Int64:
+        one->dataAs<int64_t>()[0] = fromSlot<int64_t>(value);
+        break;
+    case TypeCode::Int32:
+        one->dataAs<int32_t>()[0] = fromSlot<int32_t>(value);
+        break;
+    case TypeCode::Bool:
+        one->dataAs<bool>()[0] = fromSlot<bool>(value);
+        break;
+    default:
+        why = "a constant of a type this transform has no batch for";
+        return rt::kInvalidNodeRef;
+    }
+    return draft.staticValue(toSlot<Array *>(one), liftedType, true);
+}
 
 /// What `rulesets.vmap` answers to the walk.
 class VmapHost final : public WalkHost {
@@ -395,7 +394,8 @@ class VmapHost final : public WalkHost {
         std::string &why) override {
         (void)node;
         // A value that holds no data -- the rules value of a rule set is the empty value of a
-        // nominal type -- has no rows to batch: it lifts as itself, and reads the same at every row.
+        // nominal type -- has no rows to batch: it lifts as itself, and reads the same at every
+        // row.
         if (type != nullptr && type->code() == TypeCode::Struct &&
             camel::core::aggregateSize(type) == 0) {
             out = Lift{walk.draft().staticValue(value, type, true)};
@@ -499,8 +499,8 @@ class VmapHost final : public WalkHost {
         }
         st_.os << "REINTERP vmap function=" << walk.source().name()
                << " graph=" << rt::toValue(member) << " type=" << signature->toString()
-               << " nodes=" << walk.source().nodeCount() << " kinds=" << copied << '/' << seen << " "
-               << askedFoundMissing(st_.stop) << " rules=" << (rules.empty() ? "-" : rules)
+               << " nodes=" << walk.source().nodeCount() << " kinds=" << copied << '/' << seen
+               << " " << askedFoundMissing(st_.stop) << " rules=" << (rules.empty() ? "-" : rules)
                << " elements=" << (elements.empty() ? "-" : elements) << '\n';
     }
 
@@ -510,8 +510,8 @@ class VmapHost final : public WalkHost {
         if (stop.construct == "the exit" && stop.why == "the lifted value has no type") {
             st_.os << "REINTERP vmap function=" << name
                    << " skip=" << refusalCauseName(RefusalCause::ExitType) << '\n';
-            noteRefusal(RefusalReading("vmap", name, RefusalCause::ExitType)
-                            .atConstruct("the exit"));
+            noteRefusal(
+                RefusalReading("vmap", name, RefusalCause::ExitType).atConstruct("the exit"));
             return;
         }
         if (stop.construct == "the exit") {
@@ -543,111 +543,101 @@ class VmapHost final : public WalkHost {
         const auto &context         = st_.context;
         auto &usedElements          = this->usedElements;
 
-            // The instance is made at the element type the primitive works on, because that is the
-            // type the rule is generic in -- read from an operand, not from the node, whose type is
-            // what the primitive answers.
-            Type *operandType = firstOperandTypeOf(function->view(), ref);
-            Type *elementType = ruleElementTypeOf(
-                operandType != nullptr ? operandType
-                                       : const_cast<Type *>(function->view().typeOf(ref)));
-            // What the instance was made at, in the reading: a rule is generic in its operands'
-            // element, so this is the one fact a wrong reading of the element would show.
-            const std::string element = elementType != nullptr ? elementType->toString() : "-";
-            bool seenElement          = false;
-            for (const std::string &known : usedElements) {
-                seenElement = seenElement || known == element;
-            }
-            if (!seenElement) {
-                usedElements.push_back(element);
-            }
-            const uint64_t ruleId = ruleIdOf(*context, match.rule.name);
-            if (ruleId == 0) {
-                refused.origin =
-                    static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-                refused.uri = uri;
-                refused.why = "the rule is named in the index but not registered";
-                return rt::kInvalidNodeRef;
-            }
-            const size_t at = camel::compile::gir::genericRuleInstance(
-                *context,
-                ruleId,
-                std::vector<Type *>{elementType},
-                {});
-            const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-            if (entry == nullptr || at >= entry->instances.size() || !entry->instances[at].made) {
-                refused.origin =
-                    static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-                refused.uri = uri;
-                refused.why = entry != nullptr && at < entry->instances.size() &&
-                                             !entry->instances[at].why.empty()
-                                         ? entry->instances[at].why
-                                         : "no instance of the rule at this type";
-                return rt::kInvalidNodeRef;
-            }
-            std::string calleeWhy;
-            const auto *callee =
-                calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
-            if (callee == nullptr || entry->instances[at].program == nullptr) {
-                refused.origin =
-                    static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-                refused.uri = uri;
-                refused.why = calleeWhy;
-                return rt::kInvalidNodeRef;
-            }
-            const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-            auto *functionValue     = ::Function::create(
-                entry->instances[at].program,
-                callee->id(),
-                closureType,
-                mm::autoSpace());
-            if (functionValue == nullptr) {
-                refused.origin =
-                    static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-                refused.uri = uri;
-                refused.why = "the rule's function is not a graph a value can name";
-                return rt::kInvalidNodeRef;
-            }
-            const gc_node_ref_t named = draft.staticValue(
-                toSlot<::Function *>(functionValue),
-                const_cast<FunctionType *>(callee->funcType()),
-                false);
-            // The arguments are the node's ports in port order: the normal ones, then the context
-            // (`with`) ones -- `dataPortsOf` is that one list and `portRoleOf` says where the role
-            // changes (camel/runtime/draft.h), and an operator that writes `withAfterNorm` declares
-            // its parameters in the same order (`OpDef::params`: `reshape` is `t` then `shape`,
-            // `unsqueeze` is `t` then `axis`). A `with` argument is a rule's argument too, just not
-            // one read by name: the target shape of a `reshape` and the axis of an `unsqueeze` are
-            // values the batched body has to be given, and a rule's right side is a function whose
-            // ports follow the same order as the primitive's. They are lifted like any operand -- a
-            // constant becomes the batch of one row -- so the callee receives a batch for every
-            // port, exactly as it does for the normal ones.
-            std::vector<gc_node_ref_t> arguments;
-            for (gc_node_ref_t input : function->normInputsOf(ref)) {
-                if (input >= function->nodeCount() || !walk.hasLift(input)) {
-                    refused.origin =
-                        static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-                    refused.uri = uri;
-                    refused.why = "an operand was not lifted";
-                    return rt::kInvalidNodeRef;
-                }
-                arguments.push_back(walk.lifted(input).chain);
-            }
-            for (gc_node_ref_t input : function->withInputsOf(ref)) {
-                if (input >= function->nodeCount() || !walk.hasLift(input)) {
-                    refused.origin =
-                        static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-                    refused.uri = uri;
-                    refused.why = "a `with` argument was not lifted";
-                    return rt::kInvalidNodeRef;
-                }
-                arguments.push_back(walk.lifted(input).chain);
-            }
-            Type *resultType         = liftedTypeOf(function->node(ref)->dataType());
-            return draft.call(
-                resultType,
-                arguments,
-                std::span<const gc_node_ref_t>(&named, 1));
+        // The instance is made at the element type the primitive works on, because that is the
+        // type the rule is generic in -- read from an operand, not from the node, whose type is
+        // what the primitive answers.
+        Type *operandType = firstOperandTypeOf(function->view(), ref);
+        Type *elementType = ruleElementTypeOf(
+            operandType != nullptr ? operandType
+                                   : const_cast<Type *>(function->view().typeOf(ref)));
+        // What the instance was made at, in the reading: a rule is generic in its operands'
+        // element, so this is the one fact a wrong reading of the element would show.
+        const std::string element = elementType != nullptr ? elementType->toString() : "-";
+        bool seenElement          = false;
+        for (const std::string &known : usedElements) {
+            seenElement = seenElement || known == element;
         }
+        if (!seenElement) {
+            usedElements.push_back(element);
+        }
+        const uint64_t ruleId = ruleIdOf(*context, match.rule.name);
+        if (ruleId == 0) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = "the rule is named in the index but not registered";
+            return rt::kInvalidNodeRef;
+        }
+        const size_t at = camel::compile::gir::genericRuleInstance(
+            *context,
+            ruleId,
+            std::vector<Type *>{elementType},
+            {});
+        const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
+        if (entry == nullptr || at >= entry->instances.size() || !entry->instances[at].made) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = entry != nullptr && at < entry->instances.size() &&
+                                     !entry->instances[at].why.empty()
+                                 ? entry->instances[at].why
+                                 : "no instance of the rule at this type";
+            return rt::kInvalidNodeRef;
+        }
+        std::string calleeWhy;
+        const auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
+        if (callee == nullptr || entry->instances[at].program == nullptr) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = calleeWhy;
+            return rt::kInvalidNodeRef;
+        }
+        const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
+        auto *functionValue     = ::Function::create(
+            entry->instances[at].program,
+            callee->id(),
+            closureType,
+            mm::autoSpace());
+        if (functionValue == nullptr) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = uri;
+            refused.why    = "the rule's function is not a graph a value can name";
+            return rt::kInvalidNodeRef;
+        }
+        const gc_node_ref_t named = draft.staticValue(
+            toSlot<::Function *>(functionValue),
+            const_cast<FunctionType *>(callee->funcType()),
+            false);
+        // The arguments are the node's ports in port order: the normal ones, then the context
+        // (`with`) ones -- `dataPortsOf` is that one list and `portRoleOf` says where the role
+        // changes (camel/runtime/draft.h), and an operator that writes `withAfterNorm` declares
+        // its parameters in the same order (`OpDef::params`: `reshape` is `t` then `shape`,
+        // `unsqueeze` is `t` then `axis`). A `with` argument is a rule's argument too, just not
+        // one read by name: the target shape of a `reshape` and the axis of an `unsqueeze` are
+        // values the batched body has to be given, and a rule's right side is a function whose
+        // ports follow the same order as the primitive's. They are lifted like any operand -- a
+        // constant becomes the batch of one row -- so the callee receives a batch for every
+        // port, exactly as it does for the normal ones.
+        std::vector<gc_node_ref_t> arguments;
+        for (gc_node_ref_t input : function->normInputsOf(ref)) {
+            if (input >= function->nodeCount() || !walk.hasLift(input)) {
+                refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+                refused.uri    = uri;
+                refused.why    = "an operand was not lifted";
+                return rt::kInvalidNodeRef;
+            }
+            arguments.push_back(walk.lifted(input).chain);
+        }
+        for (gc_node_ref_t input : function->withInputsOf(ref)) {
+            if (input >= function->nodeCount() || !walk.hasLift(input)) {
+                refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+                refused.uri    = uri;
+                refused.why    = "a `with` argument was not lifted";
+                return rt::kInvalidNodeRef;
+            }
+            arguments.push_back(walk.lifted(input).chain);
+        }
+        Type *resultType = liftedTypeOf(function->node(ref)->dataType());
+        return draft.call(resultType, arguments, std::span<const gc_node_ref_t>(&named, 1));
+    }
 
     WalkState &st_;
 };

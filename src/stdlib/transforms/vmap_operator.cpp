@@ -189,20 +189,21 @@ std::unordered_map<std::string, operator_t> vmapOperatorKernels() {
 
 void registerVmapOperatorMetadata() {
     // The batching rule set, as a host of `reinterp`: `reinterp<vmap>(f)` is `vmap(f)`.
-    registerReinterpHost(ReinterpHost{
-        .family = "rulesets.vmap",
-        .typeFunction = "Vmap",
-        .lifted = [](FunctionType *function) -> std::optional<FunctionType *> {
-            FunctionType *const op = vmapOperatorSignature(function);
-            if (op == nullptr || op->exitType() == nullptr) {
-                return std::nullopt;
-            }
-            return tt::as_ptr<FunctionType>(op->exitType());
-        },
-        .explain = [](FunctionType *function) -> std::optional<std::string> {
-            return VmapResolver{}.explainRejection({}, type_vec_t{function}, {});
-        },
-        .build = &vmapKernel});
+    registerReinterpHost(
+        ReinterpHost{
+            .family       = "rulesets.vmap",
+            .typeFunction = "Vmap",
+            .lifted       = [](FunctionType *function) -> std::optional<FunctionType *> {
+                FunctionType *const op = vmapOperatorSignature(function);
+                if (op == nullptr || op->exitType() == nullptr) {
+                    return std::nullopt;
+                }
+                return tt::as_ptr<FunctionType>(op->exitType());
+            },
+            .explain = [](FunctionType *function) -> std::optional<std::string> {
+                return VmapResolver{}.explainRejection({}, type_vec_t{function}, {});
+            },
+            .build = &vmapKernel});
     // It builds the batched graph out of the graph of the function value it is handed, and out of the
     // value's closure: what the function captured is handed to the build as the constants the
     // batched body reads. The batch element must not take the capture's place: dropping the

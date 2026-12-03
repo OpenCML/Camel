@@ -326,7 +326,7 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // the lift carries lists them and then their directions.
     const size_t captures = code->view().ports(camel::graph::PortGroup::Capture).size();
     const camel::core::type::TupleType *carriedType = lifted->tupleType();
-    ::Tuple *carried                                 = lifted->tuple();
+    ::Tuple *carried                                = lifted->tuple();
     if (carried == nullptr ? captures != 0 : carried->size() < captures) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -347,8 +347,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
-    auto *transposed = camel::core::rtdata::fromSlot<::Function *>(
-        transposeFunctionValue(original, ctx));
+    auto *transposed =
+        camel::core::rtdata::fromSlot<::Function *>(transposeFunctionValue(original, ctx));
     const bool directions = carried != nullptr && carried->size() > captures;
     const JvpGraph built  = buildJvpGraph(
         ctx.shared_from_this(),
@@ -359,11 +359,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (built.graph == nullptr) {
         raiseRefusedBuild(built);
     }
-    auto *result = ::Function::create(
-        built.program,
-        built.graph->id(),
-        lifted->tupleType(),
-        mm::autoSpace());
+    auto *result =
+        ::Function::create(built.program, built.graph->id(), lifted->tupleType(), mm::autoSpace());
     for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
         result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
     }
@@ -409,20 +406,21 @@ std::unordered_map<std::string, operator_t> operatorKernels() {
 
 void registerOperatorMetadata() {
     // The forward-mode rule set, as a host of `reinterp`: `reinterp<jvp>(f)` is `jvp(f)`.
-    registerReinterpHost(ReinterpHost{
-        .family = "rulesets.jvp",
-        .typeFunction = "Jvp",
-        .lifted = [](FunctionType *function) -> std::optional<FunctionType *> {
-            FunctionType *const op = jvpOperatorSignature(function);
-            if (op == nullptr || op->exitType() == nullptr) {
-                return std::nullopt;
-            }
-            return tt::as_ptr<FunctionType>(op->exitType());
-        },
-        .explain = [](FunctionType *function) -> std::optional<std::string> {
-            return JvpResolver{}.explainRejection({}, type_vec_t{function}, {});
-        },
-        .build = &jvpKernel});
+    registerReinterpHost(
+        ReinterpHost{
+            .family       = "rulesets.jvp",
+            .typeFunction = "Jvp",
+            .lifted       = [](FunctionType *function) -> std::optional<FunctionType *> {
+                FunctionType *const op = jvpOperatorSignature(function);
+                if (op == nullptr || op->exitType() == nullptr) {
+                    return std::nullopt;
+                }
+                return tt::as_ptr<FunctionType>(op->exitType());
+            },
+            .explain = [](FunctionType *function) -> std::optional<std::string> {
+                return JvpResolver{}.explainRejection({}, type_vec_t{function}, {});
+            },
+            .build = &jvpKernel});
     // `jvp` builds a graph and touches no resource while it does: `jvpKernel` reads the graph of
     // the function value it is handed and answers another function value, and the reading it
     // prints goes to the diagnostic side, not to the program's output (jvp_operator.cpp,

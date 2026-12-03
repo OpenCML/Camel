@@ -2228,8 +2228,8 @@ gc_node_ref_t addTangentSum(
 /// Whether the reverse loop goes on: one more round while the index is not negative. The
 /// condition is a region of the reverse pass's own graph, like every loop a program has. The
 /// states are the loop's own (the round index first), so a caller that carries the same shape
-/// states the same condition through `buildReverseCondRegion` (reverse_loop.h of the transforms module, used by
-/// the transpose of a loop as well).
+/// states the same condition through `buildReverseCondRegion` (reverse_loop.h of the transforms
+/// module, used by the transpose of a loop as well).
 void buildReverseCond(const ReverseLoop &loop, rt::GraphTransaction &transaction, uint32_t region) {
     camel::transforms::buildReverseCondRegion(transaction, region, reverseStateTypes(loop));
 }

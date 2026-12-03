@@ -810,28 +810,31 @@ std::optional<GraphId> reverseStubOf(
                !graph.view().ports(camel::graph::PortGroup::Capture).empty();
     };
     if (readsItsScope(callee)) {
-        return refuseWith(std::format(
-            "`{}` takes `with` values or reads values of the scope it is written in, and the "
-            "rule "
-            "`#vjp` names is given the ordinary parameters only",
-            callee.name()));
+        return refuseWith(
+            std::format(
+                "`{}` takes `with` values or reads values of the scope it is written in, and the "
+                "rule "
+                "`#vjp` names is given the ordinary parameters only",
+                callee.name()));
     }
     const camel::runtime::GCGraph *ruleGraph = state.program->graph(*rule);
     if (ruleGraph == nullptr || readsItsScope(*ruleGraph)) {
-        return refuseWith(std::format(
-            "the rule of `{}` takes `with` values or reads values of the scope it is written "
-            "in; "
-            "a rule is a function of the program and is called with the parameters and a "
-            "cotangent "
-            "only",
-            callee.name()));
+        return refuseWith(
+            std::format(
+                "the rule of `{}` takes `with` values or reads values of the scope it is written "
+                "in; "
+                "a rule is a function of the program and is called with the parameters and a "
+                "cotangent "
+                "only",
+                callee.name()));
     }
     FunctionType *signature  = liftSignature(calleeType);
     const LiftedShape answer = liftedShapeOf(calleeType->exitType());
     if (signature == nullptr || !answer.pair || answer.type == nullptr) {
-        return refuseWith(std::format(
-            "`{}` answers a value the reverse rule has no cotangent for",
-            callee.name()));
+        return refuseWith(
+            std::format(
+                "`{}` answers a value the reverse rule has no cotangent for",
+                callee.name()));
     }
     // The rule is given the parameters and the cotangent of the result, and answers the gradient of
     // each parameter that has a tangent space, in the order they stand: the gradient itself for
@@ -854,12 +857,13 @@ std::optional<GraphId> reverseStubOf(
     if (ruleType->normTypesCount() != calleeType->normTypesCount() + 1 || gradients.empty() ||
         (gradients.size() > 1 &&
          (ruleAnswers == nullptr || ruleAnswers->size() != gradients.size()))) {
-        return refuseWith(std::format(
-            "the rule of `{}` does not take the {} parameter(s) and a cotangent, or does not "
-            "answer "
-            "one gradient for each parameter that has a tangent space",
-            callee.name(),
-            calleeType->normTypesCount()));
+        return refuseWith(
+            std::format(
+                "the rule of `{}` does not take the {} parameter(s) and a cotangent, or does not "
+                "answer "
+                "one gradient for each parameter that has a tangent space",
+                callee.name(),
+                calleeType->normTypesCount()));
     }
     for (size_t i = 0; i < gradients.size(); ++i) {
         Type *given  = gradients.size() == 1 ? ruleType->exitType()
@@ -871,12 +875,13 @@ std::optional<GraphId> reverseStubOf(
             wanted = static_cast<ArrayType *>(wanted)->elemType();
         }
         if (given == nullptr || wanted == nullptr || !given->equals(wanted)) {
-            return refuseWith(std::format(
-                "the rule of `{}` answers a gradient of type `{}` where the value's is `{}`: a "
-                "gradient has the type of the value it belongs to",
-                callee.name(),
-                given != nullptr ? given->toString() : "?",
-                wanted != nullptr ? wanted->toString() : "?"));
+            return refuseWith(
+                std::format(
+                    "the rule of `{}` answers a gradient of type `{}` where the value's is `{}`: a "
+                    "gradient has the type of the value it belongs to",
+                    callee.name(),
+                    given != nullptr ? given->toString() : "?",
+                    wanted != nullptr ? wanted->toString() : "?"));
         }
     }
     // The stub takes what the lifted callee would: the values, then their directions.
@@ -901,10 +906,11 @@ std::optional<GraphId> reverseStubOf(
     };
     const std::array<gc_node_ref_t, 2> said{
         text("VjpHasNoForward"),
-        text(std::format(
-            "`{}` declares only a reverse rule (`#vjp`), which has no forward: its derivative "
-            "can be taken in reverse mode, and a forward-mode use of it has no answer",
-            callee.name()))};
+        text(
+            std::format(
+                "`{}` declares only a reverse rule (`#vjp`), which has no forward: its derivative "
+                "can be taken in reverse mode, and a forward-mode use of it has no answer",
+                callee.name()))};
     const gc_node_ref_t fault = draft.addOperNode(Type::Never(), nullptr, ":op/fail");
     draft.setNormInputs(fault, said);
     draft.setExitNode(fault);
@@ -931,7 +937,7 @@ bool liftDeclaredReverse(
         refused.refusedConstruct = "a function declared with `#vjp(rule)`";
         refused.refusedWhy       = std::format(
             "`{}` is differentiated by its rule, and the graph it is called through is not known "
-                  "here",
+            "here",
             function.name());
         return fail(refusal, std::move(refused));
     }
@@ -1250,10 +1256,11 @@ struct JvpLift {
         // array that holds 1").
         const slot_t templateSlot =
             type != nullptr && type->code() == camel::core::type::TypeCode::Array
-                ? camel::core::rtdata::toSlot(::Array::create(
-                      mm::autoSpace(),
-                      static_cast<ArrayType *>(type),
-                      members.size()))
+                ? camel::core::rtdata::toSlot(
+                      ::Array::create(
+                          mm::autoSpace(),
+                          static_cast<ArrayType *>(type),
+                          members.size()))
             : type != nullptr && type->code() == camel::core::type::TypeCode::Struct
                 ? camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                       ::Struct::create(camel::core::aggregateSize(type), mm::autoSpace()))
@@ -1742,7 +1749,7 @@ struct JvpLift {
             refusal.refusedConstruct = "a call of a function declared with a derivative rule";
             refusal.refusedWhy       = std::format(
                 "`{}` states its own derivative with a rule tag this transform does not "
-                      "read, and the derivative of its body is a different function",
+                "read, and the derivative of its body is a different function",
                 callee->name());
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
@@ -1805,7 +1812,7 @@ struct JvpLift {
                 refusal.refusedConstruct = "a function declared with `#vjp(rule)`, as a value";
                 refusal.refusedWhy       = std::format(
                     "`{}` is carried as a value, and a function that declares only a reverse "
-                          "rule has no forward transform to carry",
+                    "rule has no forward transform to carry",
                     callee->name());
                 os << "REINTERP jvp function=" << name
                    << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
@@ -2310,8 +2317,8 @@ std::optional<bool> JvpLift::liftFill(
             return std::nullopt;
         }
     }
-    const bool typeIsTuple = node->dataType() != nullptr &&
-                             node->dataType()->code() == camel::core::type::TypeCode::Tuple;
+    const bool typeIsTuple     = node->dataType() != nullptr &&
+                                 node->dataType()->code() == camel::core::type::TypeCode::Tuple;
     const size_t arity         = typeIsTuple ? static_cast<TupleType *>(node->dataType())->size()
                                  : structToTuple ? camel::core::aggregateSize(node->dataType())
                                                  : members.size();
@@ -3034,8 +3041,8 @@ std::optional<bool> JvpLift::liftFunc(
                     refusal.refusedWhy       = std::format(
                         "the call passes {} and the walk stopped before it was lifted",
                         oper != nullptr
-                                  ? std::format("the result of the operator {}", oper->uri())
-                                  : std::format(
+                            ? std::format("the result of the operator {}", oper->uri())
+                            : std::format(
                                   "a node of kind {}",
                                   argument != nullptr ? static_cast<int>(argument->kind) : -1));
                 }
@@ -3255,12 +3262,12 @@ std::optional<bool> JvpLift::liftCall(
          nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Bind)) {
         refusal.refusedOrigin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
         refusal.refusedConstruct = "a call of a function made in the body from a value that moves";
-        refusal.refusedWhy =
-            std::string("the function captures a value derived from the differentiated parameter, "
-                        "and a "
-                        "captured value takes no direction, so the derivative through it would be "
-                        "lost; "
-                        "pass the value to the function as an argument");
+        refusal.refusedWhy       = std::string(
+            "the function captures a value derived from the differentiated parameter, "
+            "and a "
+            "captured value takes no direction, so the derivative through it would be "
+            "lost; "
+            "pass the value to the function as an argument");
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
@@ -3313,8 +3320,8 @@ std::optional<bool> JvpLift::liftCall(
             refusal.refusedConstruct = "a call whose answer holds a value that moves";
             refusal.refusedWhy       = std::format(
                 "the call answers a value of type {} that holds a differentiable value "
-                      "inside a type with no tangent space of its own, so the direction would "
-                      "be dropped without a word",
+                "inside a type with no tangent space of its own, so the direction would "
+                "be dropped without a word",
                 calleeType->exitType()->toString());
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
@@ -3700,8 +3707,8 @@ std::optional<bool> JvpLift::liftOper(
             refusal.refusedConstruct = "an operator whose answer holds a value that moves";
             refusal.refusedWhy       = std::format(
                 "`{}` answers a value of type {} that holds a differentiable value inside "
-                      "a type with no tangent space of its own, so the direction would be "
-                      "dropped without a word",
+                "a type with no tangent space of its own, so the direction would be "
+                "dropped without a word",
                 std::string(body->uri()),
                 node->dataType()->toString());
             os << "REINTERP jvp function=" << name
@@ -3793,9 +3800,9 @@ std::optional<bool> JvpLift::liftOper(
     // zero is a fact about the operands' types and not a law of the operator.
     if (tangents.empty() && camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
         const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
-        tangentOf[ref]                   = constantZero != rt::kInvalidNodeRef
-                                               ? constantZero
-                                               : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+        tangentOf[ref] = constantZero != rt::kInvalidNodeRef
+                             ? constantZero
+                             : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
         if (tangentOf[ref] != rt::kInvalidNodeRef) {
             return std::nullopt;
         }
@@ -3912,9 +3919,9 @@ std::optional<bool> JvpLift::liftOper(
         }
         if (nothingMoves) {
             const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
-            tangentOf[ref]                   = constantZero != rt::kInvalidNodeRef
-                                                   ? constantZero
-                                                   : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+            tangentOf[ref] = constantZero != rt::kInvalidNodeRef
+                                 ? constantZero
+                                 : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
         }
     }
     if (tangentOf[ref] == rt::kInvalidNodeRef) {
@@ -4571,8 +4578,8 @@ bool JvpLift::run() {
                             unmade.empty() ? "" : ", ",
                             describe(input),
                             face != nullptr && face->dataType() != nullptr
-                                  ? face->dataType()->toString()
-                                  : std::string("?"),
+                                ? face->dataType()->toString()
+                                : std::string("?"),
                             noTangent ? " (made, with no tangent)" : " (not made)");
                     }
                 }
@@ -4591,8 +4598,8 @@ bool JvpLift::run() {
                                            "differentiated parameter";
                 refusal.refusedWhy       = std::format(
                     "{} reads or writes the variable{}. Gradients do not flow through "
-                          "variables: use the value itself, or read the variable before it is "
-                          "assigned",
+                    "variables: use the value itself, or read the variable before it is "
+                    "assigned",
                     describe(stoppedAt),
                     variableRead);
             }
@@ -4659,11 +4666,11 @@ bool JvpLift::run() {
                                                : nullptr;
                     branchGiveUp         = std::format(
                         "arm {} of the branch yields a value the lift did not copy ({}), so "
-                                "the "
-                                "walk stopped before the arm was built",
+                        "the "
+                        "walk stopped before the arm was built",
                         k,
                         oper != nullptr ? std::format("the operator {}", oper->uri())
-                                                : std::format(
+                                        : std::format(
                                               "a node of kind {}",
                                               rn != nullptr ? static_cast<int>(rn->kind) : -1));
                 } else {
@@ -4706,10 +4713,10 @@ bool JvpLift::run() {
             // this one. The construct is the branch; the reason is the arm the walk could not
             // build.
             refusal.refusedConstruct = "a branch the forward lift could not rebuild";
-            refusal.refusedWhy       = branchGiveUp.empty()
-                                           ? std::string("the walk stopped before the arms of "
-                                                         "the branch were built")
-                                           : branchGiveUp;
+            refusal.refusedWhy = branchGiveUp.empty() ? std::string(
+                                                            "the walk stopped before the arms of "
+                                                            "the branch were built")
+                                                      : branchGiveUp;
         }
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Branch)
            << '\n';
@@ -5031,7 +5038,7 @@ bool JvpLift::run() {
     TupleType *exitPair              = pairOf(valueTypeOf(oldValue));
     const LiftedShape exitShape      = liftedShapeOf(valueTypeOf(oldValue));
     const bool exitIsLiftedValue     = exitShape.type != nullptr && !exitShape.pair;
-    const bool alreadyLifted         = chain != nullptr && exitPair != nullptr &&
+    const bool alreadyLifted = chain != nullptr && exitPair != nullptr &&
                                chain->dataType == exitPair && pairIsTheCopy.contains(oldValue);
     if (chainTangent == rt::kInvalidNodeRef && !alreadyLifted && !exitIsLiftedValue) {
         // A **discrete** answer -- a comparison's `bool`, a count's `int` -- is the one shape
@@ -5240,7 +5247,7 @@ bool liftGraph(
             refusal.refusedConstruct = "a tree recursion";
             refusal.refusedWhy       = std::format(
                 "`{}` calls itself {} times in one call, so its derivative is a tree of as many "
-                      "calls and has no loop form to walk: a tree recursion is not differentiated",
+                "calls and has no loop form to walk: a tree recursion is not differentiated",
                 std::string(function.name())
                     .substr(0, std::string(function.name()).find("__first_with_as_param")),
                 selfCalls);
