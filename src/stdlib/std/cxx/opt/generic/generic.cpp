@@ -646,7 +646,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     gc_node_ref_t armBlockNode = kInvalidNodeRef;
     if (armRegion != 0) {
         for (gc_node_ref_t n = 0; n < draft.nodeSlotCount(); ++n) {
-            if (draft.alive(n) && draft.nodeRegion(n) == armRegion) {
+            if (draft.alive(n) && inArmRegion(n)) {
                 armBlockNode = n;
                 break;
             }
@@ -812,6 +812,20 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
         }
         return spliceHeir(nullptr) != kInvalidNodeRef;
     };
+    // An arm whose only statement is its value (a call that nothing before or after it in the arm
+    // chains) has no chain to join: a statement standing alone holds no place yet
+    // (`occupiesChainPlace`), so the joined chain above found none. Where the branch stood after a
+    // statement, that statement has to keep a follower, so the lone statement is the chain's head
+    // and its tail both and is entered from where the branch stood like any other head. Where the
+    // branch stood after nothing there is no place to write, and the arm is taken as it was.
+    if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
+        inArmRegion(armTail) && draft.header(armTail)->kind != GCNodeKind::Gate &&
+        camel::runtime::isChainStatement(draft, armTail) && draft.syncInputsOf(armTail).empty() &&
+        draft.syncUsersOf(armTail).empty() &&
+        std::ranges::any_of(branchChainPreds, placeablePred)) {
+        armChainHead = armTail;
+        armChainTail = armTail;
+    }
     if (armChainHead != kInvalidNodeRef) {
         bool armCarriesOrder = false;
         for (gc_node_ref_t n : armNodes) {
@@ -1578,18 +1592,9 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
 }
 // ---------------------------------------------------------------- merging identical expressions
 
-/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
-/// the gates that only forward), the region it stands in and the numeric permissions it was
-/// granted. The permissions are part of the key: two otherwise identical operations granted
-/// different permissions (design principles 7.5) may compute different bits, and merging them
-/// would give one of them permissions it was not granted, or take some away. They are not merged
-/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
-/// key says whether two nodes that differ in it may become one and what the one keeps
-/// (attr::merge).
-using MergeKey = std::tuple<
-    std::string, type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
-    std::vector<uint64_t>, uint8_t>;
-/// The nodes of one key, each a candidate a later node may be merged into.
+/// The identity of two expressions is `MergeKey` (rewrite.h), built by `mergeKeyOf` there, so that
+/// the fold screen can admit the graphs this merge writes without a second copy of what it
+/// compares. The nodes of one key, each a candidate a later node may be merged into.
 using MergeSeen = std::map<MergeKey, std::vector<gc_node_ref_t>>;
 
 /// Two identical expressions over an object that is changed in place are not one value: a write may
@@ -1626,25 +1631,7 @@ bool mergeIntoEarlier(
     const std::vector<std::vector<uint64_t>> &regions, MergeSeen &seen,
     std::deque<gc_node_ref_t> &work, size_t &merged) {
     auto &draft     = transaction.edit();
-    const auto norm = draft.normInputsOf(id);
-    const auto with = draft.withInputsOf(id);
-    std::vector<gc_node_ref_t> normKey;
-    std::vector<gc_node_ref_t> withKey;
-    normKey.reserve(norm.size());
-    withKey.reserve(with.size());
-    for (gc_node_ref_t in : norm) {
-        normKey.push_back(camel::runtime::ungated(draft, in));
-    }
-    for (gc_node_ref_t in : with) {
-        withKey.push_back(camel::runtime::ungated(draft, in));
-    }
-    MergeKey key{
-        std::string(operUriOf(transaction, id)),
-        draft.header(id)->dataType,
-        std::move(normKey),
-        std::move(withKey),
-        regions[id],
-        camel::core::tag::permissionsOf(draft, id)};
+    MergeKey key = mergeKeyOf(draft, id, regions[id], camel::core::tag::permissionsOf(draft, id));
     std::vector<gc_node_ref_t> &candidates = seen[std::move(key)];
     if (isReplaceable(transaction, id)) {
         for (gc_node_ref_t kept : candidates) {

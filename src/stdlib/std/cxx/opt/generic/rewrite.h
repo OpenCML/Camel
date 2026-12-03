@@ -17,9 +17,11 @@
 #include <algorithm>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -27,6 +29,95 @@
 namespace camel::passes::generic {
 
 using camel::runtime::gc_node_ref_t;
+
+/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
+/// the gates that only forward), the region it stands in and the numeric permissions it was
+/// granted. The permissions are part of the key: two otherwise identical operations granted
+/// different permissions (design principles 7.5) may compute different bits, and merging them
+/// would give one of them permissions it was not granted, or take some away. They are not merged
+/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
+/// key says whether two nodes that differ in it may become one and what the one keeps
+/// (attr::merge).
+using MergeKey = std::tuple<
+    std::string, camel::core::type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
+    std::vector<uint64_t>, uint8_t>;
+
+namespace merge_key_detail {
+
+/// The value a gate forwards, on a draft: the node it reads, past the gates that only forward.
+inline gc_node_ref_t ungated(const camel::runtime::GraphDraft &draft, gc_node_ref_t ref) {
+    return camel::runtime::ungated(draft, ref);
+}
+
+/// The same on a frozen graph, which the screens read: a gate forwards the value it reads and
+/// changes nothing else (`camel/runtime/draft.h`), which is a walk over the graph as it stands.
+inline gc_node_ref_t ungated(const camel::runtime::GCGraph &graph, gc_node_ref_t ref) {
+    for (size_t budget = 128; budget; --budget) {
+        const camel::runtime::GCNode *node = graph.node(ref);
+        const auto inputs                  = graph.normInputsOf(ref);
+        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Gate ||
+            inputs.size() != 1) {
+            return ref;
+        }
+        ref = inputs.front();
+    }
+    return ref;
+}
+
+inline camel::core::type::Type *
+dataTypeOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
+    const auto *header = draft.header(id);
+    return header != nullptr ? header->dataType : nullptr;
+}
+
+inline camel::core::type::Type *dataTypeOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
+    const auto *node = graph.node(id);
+    return node != nullptr ? node->dataType() : nullptr;
+}
+
+inline std::string_view operUriOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t id) {
+    const auto *header = draft.header(id);
+    if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper) {
+        return {};
+    }
+    return reinterpret_cast<const camel::runtime::GCOperBody *>(draft.payloadOf(id).data())->uri();
+}
+
+inline std::string_view operUriOf(const camel::runtime::GCGraph &graph, gc_node_ref_t id) {
+    const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(id);
+    return body != nullptr ? body->uri() : std::string_view{};
+}
+
+} // namespace merge_key_detail
+
+/// The merge key of node `id` in `graph`, built the same way whether `graph` is the draft the merge
+/// edits or the frozen graph a screen reads: one construction of the key, so that the passes and
+/// the screens that must admit their rewrites cannot drift apart (the fold screen admits a graph
+/// holding two expressions of one key, and `mergeIntoEarlier` merges exactly those).
+template <class Graph>
+MergeKey mergeKeyOf(
+    const Graph &graph, gc_node_ref_t id, std::vector<uint64_t> region,
+    const camel::core::sem::PermissionMask permissions) {
+    const auto norm = graph.normInputsOf(id);
+    const auto with = graph.withInputsOf(id);
+    std::vector<gc_node_ref_t> normKey;
+    std::vector<gc_node_ref_t> withKey;
+    normKey.reserve(norm.size());
+    withKey.reserve(with.size());
+    for (gc_node_ref_t in : norm) {
+        normKey.push_back(merge_key_detail::ungated(graph, in));
+    }
+    for (gc_node_ref_t in : with) {
+        withKey.push_back(merge_key_detail::ungated(graph, in));
+    }
+    return MergeKey{
+        std::string(merge_key_detail::operUriOf(graph, id)),
+        merge_key_detail::dataTypeOf(graph, id),
+        std::move(normKey),
+        std::move(withKey),
+        std::move(region),
+        static_cast<uint8_t>(permissions)};
+}
 
 /// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
 /// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
@@ -274,6 +365,13 @@ bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_nod
 
 /// Removes chain GATEs left with no value user, no sync successor, and no block result.
 size_t eraseOrphanedChainGates(camel::runtime::GraphTransaction &transaction);
+
+/// Whether `eraseOrphanedChainGates` would take GATE `ref` out of the frozen graph `graph`: it waits
+/// for statements, nothing is written after it, and neither it nor anything that reads it is the
+/// value of a block. The same question `GraphDraft::eraseOrphanedChainGates` asks of a draft
+/// (`reachesBlockValue`), asked of the graph a screen reads, so that a screen which must admit what
+/// the pass writes (`check_screens`) asks the pass's own question.
+bool isOrphanedChainGate(const camel::runtime::GCGraph &graph, gc_node_ref_t ref);
 
 /**
  * The graphs the passes of one run found nothing to rewrite in. What a pass of this file does to

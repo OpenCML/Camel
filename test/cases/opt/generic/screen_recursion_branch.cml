@@ -1,0 +1,15 @@
+// A recursion through a branch inlined after a print, with no library: the fold stage rewrites the
+// graph only where its screen admits it (check_screens), and the print before the call keeps its
+// place.
+
+func cd(i: int, acc: int) => int sync {
+    return if i <= 0 then acc else st(i, acc)
+}
+func st(i: int, acc: int) => int sync {
+    return if i % 2 == 0 then cd(i - 1, acc + 2) else cd(i - 1, acc + 1)
+}
+func main() sync {
+    println('start')
+    println('count {}'->format<cd(1, 0)>)
+    return 0
+}

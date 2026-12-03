@@ -680,3 +680,10 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 name = "screens.gemm_library"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
+
+[[tests]]
+name = "generic.recursion_branch_after_print"
+tier = "slow"
+case = "../../../cases/opt/generic/screen_recursion_branch.cml"
+args = ["${case}", "std::opt check_screens=true", "${run_nvm}"]
+expect_stdout_exact = "start\ncount 1\n"
