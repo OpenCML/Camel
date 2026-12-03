@@ -5030,12 +5030,9 @@ void Builder::markLoopStateInPlaceOne(
         return;
     }
     // The loop starts from a private array: the result of an earlier update in this graph that
-    // nothing else reads or holds a name of is already the loop's own, and a constant of the graph
-    // is copied once, below, because writing to it in place would edit the program's own literal.
-    // Every other first value (a port, a name, a call, a projection of a struct) is handed to the
-    // loop as it stands: the round that first writes it asks the array whether a write through it
-    // could be seen elsewhere and copies it then, so the copy costs one per round that needs it
-    // instead of one per loop entry.
+    // nothing else reads or holds a name of is already the loop's own, and every other first value
+    // (a literal, a name, a call, a projection of a struct) is copied once, below, because it may
+    // be an array something else also reads. One copy per loop entry buys every round.
     const auto &table           = camel::core::OperatorTable::instance();
     const auto isUpdateOperator = [&](node_handle_t node) {
         if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
@@ -5367,18 +5364,11 @@ void Builder::markLoopStateInPlaceOne(
             }
         }
     }
-    // The loop starts from a private copy of its first value when that value is a constant of the
-    // graph: the same array object on every evaluation of the loop's site, so writing to it in
-    // place would edit the program's own literal. Every other first value needs no copy here. The
-    // rounds write it with the forms the table gives a loop its state with, and each of those forms
-    // asks the array whether it is the only holder of its block before it writes in place
-    // (`Array::writableInPlace`, the one answer every in-place update operator takes): a value
-    // another name can see a write through is copied by the round that first writes it, and a value
-    // no one else can see is written where it stands -- which is what the copy would have bought,
-    // one entry ahead and once per entry. The result of an earlier update that nothing else holds
-    // is already the loop's own and is not copied either.
-    const bool initialIsConstant = constantOfNode(initial[index]) != nullptr;
-    if (!ownedInitial && initialIsConstant) {
+    // The loop starts from a private copy of its first value. A literal is a constant of the graph:
+    // the same array object on every evaluation of the loop's site, so writing to it in place
+    // would edit the program's own literal. One copy per loop entry buys every round. The result of
+    // an earlier update that nothing else holds is already the loop's own and is not copied.
+    if (!ownedInitial) {
         const oper_group_ptr_t copyGroup =
             context_->importModule("")->nativeOperatorGroup(camel::core::oper::CopyArray);
         if (copyGroup == nullptr) {
