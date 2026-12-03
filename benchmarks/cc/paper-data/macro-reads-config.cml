@@ -1,0 +1,27 @@
+// A macro reads a configuration file before the run and builds from it the code that scores the
+// rows the program meets at run time. `weights(...)` has a constant argument, so `std::macro`
+// evaluates it: the file is read once, in the macro pass, and the weights become a constant of
+// the graph that `std::opt` then specializes `score` with. Without `std::macro` the macro function
+// is an ordinary function, and the file is read at every call.
+//
+//   camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::opt std::run
+import { read_text } from fs
+import { lines, split, starts_with, trim } from str
+
+#macro
+func weights(path: string) => float[] sync {
+    println('reading ' + path)
+    let rows = [l for l in lines(read_text(path) !! '') if len(trim(l)) > 0 && !(l->starts_with<'#'>)]
+    return [float((r->split<' '>)[1]) for r in rows]
+}
+
+func score(row: float[]) => float {
+    let w = weights('benchmarks/cc/paper-data/macro-reads-config.txt')
+    let (_, acc) = loop i = 0, acc = 0.0 while i < len(row) do (i + 1, acc + w[i] * row[i])
+    return acc
+}
+
+func main() sync {
+    println(score([120.0, 3.0, 0.15]))
+    println(score([80.0, 5.0, 0.0]))
+}
