@@ -5205,6 +5205,18 @@ exit `$code
                         } catch {
                             Write-Host "[camel-remote] the build of $($commit.Substring(0, 9)) could not be recorded for the push hook: $($_.Exception.Message)"
                         }
+                    } elseif ($commonDir -ne '' -and $commit -match '^[0-9a-f]{40}$' -and $dirtyTracked.Count -eq 0) {
+                        # The other reason a green build leaves no record, and the one that cost a merge
+                        # gate two refusals: an untracked file (a `attrs*.tsv` pulled off a run) is not
+                        # carried by the build, so `$buildsCommitAlone` is false and nothing is written
+                        # for `camel-built/<sha>`. The push hook then refuses "no commit from there to
+                        # the tip was built", which reads as if no build ran. Saying it here, where the
+                        # decision is made and the file list is in hand, is the one line that turns
+                        # that refusal into a repair; nothing about what is written or when changes.
+                        $hintUntracked = @($untracked | Where-Object { $_ -ne $fetchLocalRel })
+                        if ($hintUntracked.Count -gt 0) {
+                            Write-Host ("[camel-remote] {0} untracked file(s) in the tree ({1}), so this build recorded no camel-built/{2}: integration's hook will refuse 'no commit from there to the tip was built' -- move them aside, build, move them back (their content does not change)" -f $hintUntracked.Count, (($hintUntracked | Select-Object -First 3) -join ', '), $commit.Substring(0, 9))
+                        }
                     }
                 } else {
                     Set-BuildPhase 'fail' "[camel-remote] build failed on the host (exit $buildExit)"
