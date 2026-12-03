@@ -1,4 +1,4 @@
 pipeline,passes,backend,loss_first,loss_last,train_ms,run_ms,device,kernels,compiles,transfers,exit
-C0,"std::macro std::fvm",std::fvm,1.2039867487005156,0.29990962848831626,59.5486,66.98,cpu,0,0,0,0
-C1,"std::macro jit::compile std::fvm",std::fvm,1.2039867487005156,0.29990962848831626,63.7108,76.28,cpu,0,0,0,0
-Rjit,"std::macro std::jit",std::jit,1.2039867487005156,0.29990962848831626,57.2656,65.79,cpu,0,0,0,0
+C0,"std::macro std::fvm",std::fvm,1.2039867487005156,0.29990962848831626,95.655669,99.40,cpu,0,0,0,0
+C1,"std::macro jit::compile std::fvm",std::fvm,1.2039867487005156,0.29990962848831626,91.312955,95.32,cpu,0,0,0,0
+Rjit,"std::macro std::jit",std::jit,1.2039867487005156,0.29990962848831626,101.327771,105.15,cpu,0,0,0,0
