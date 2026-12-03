@@ -6,23 +6,37 @@
 The row is the four sections of `four_stage.cml` -- read, scalar features, train, eval -- under the
 cumulative configurations of design section 6.3, with the cumulative mark of each on the source:
 
-    C0  std::macro std::fvm                              the four-section program as it is
-    C1  std::macro jit::compile 'std::jit hot_threshold=0'   `#jit` above `section_scalar`
-    C2  std::macro tiles::compile std::fvm                   `#gpu` above `logits` (the variant
-                                                             `four_stage_check.py` writes)
-    C3  the eval section exported to ONNX and run by ONNX Runtime
+    C0      std::macro std::fvm                        the four-section program as it is
+    C1      std::macro jit::compile std::fvm           `#jit` above `section_scalar`: the pass
+                                                       rewrites the marked call and the base VM runs
+                                                       it, so C1 differs from C0 in the rewrite alone
+    C1-jit  std::macro jit::compile 'std::jit hot_threshold=0'
+                                                       the same rewrite with the JIT back end behind
+                                                       it: the arm whose prepared version is read back
+                                                       and whose `jit:exec` runs machine code. This is
+                                                       not the paper's C1 -- the back end would become
+                                                       part of the difference -- and it is kept beside
+                                                       it so the reading that the operator was reached
+                                                       is not lost
+    C2      std::macro tiles::compile std::fvm         `#gpu` above `logits` (the variant
+                                                       `four_stage_check.py` writes)
+    C3      the eval section exported to ONNX and run by ONNX Runtime
 
 C0 and C1 are the pair this file is about: they alternate inside one process -- C0, C1, C0, C1, ...
 for `--rounds` rounds -- because the two bars are compared to each other and to nothing else, and a
 bar read in one window is not comparable with a bar read in another. Each round gets its own output
-directory, so a round cannot read what another round left.
+directory, so a round cannot read what another round left. The `C1-jit` arm is read in the same round
+and against the same C0 bar: it is the control that shows the rewrite was reached, not a third bar
+of its own.
 
-What is read besides the walls (the readings that say the C1 arm ran the thing its name says):
+What is read besides the walls (the readings that say the rewrite was reached):
 
     j       `std::jgir` after `jit::compile`: is there a `jit:exec` in the graph
-    reuse   `-vv` at `invoke`: lines of "reused its prepared version" (the count `invokeReuseCount`
-            keeps), so a C1 round that compiled but never read a prepared version is not a reading
-    refused any `JitExecHasNoKernel` on the arm: the operator refusing to run is not the operator
+    reuse   `-vv` at `invoke` on the `C1-jit` arm: lines of "reused its prepared version" (the count
+            `invokeReuseCount` keeps), so a round that compiled but never read a prepared version is
+            not a reading. The count is a fact of the JIT back end, which is why the arm that carries
+            the back end is the one asked for it; the paper's C1 runs the base VM and has no such count
+    refused any `JitExecHasNoKernel` on that arm: the operator refusing to run is not the operator
             being slow
 
 `/proc/loadavg` is sampled at the start, before and after every section, and at the end, and the
@@ -73,7 +87,15 @@ SCALAR_HEAD = "func section_scalar(dir: string, out: string) => int sync {"
 
 ARMS: Dict[str, dict] = {
     "C0": {"passes": ["std::macro", "std::fvm"], "jit": False},
-    "C1": {"passes": ["std::macro", "jit::compile", "std::jit hot_threshold=0"], "jit": True},
+    # The paper's C1: the `#jit` call is rewritten and the base VM runs what is left, so the only
+    # difference from C0 is the rewrite.
+    "C1": {"passes": ["std::macro", "jit::compile", "std::fvm"], "jit": True},
+    # The control beside it: the same rewrite with the JIT back end, whose prepared version and
+    # machine-code path are what the reading of "was the operator reached" is taken from.
+    "C1-jit": {
+        "passes": ["std::macro", "jit::compile", "std::jit hot_threshold=0"],
+        "jit": True,
+    },
 }
 
 # Walls of the runs, by the log file they wrote. `run` here is the one `four_stage_check.run_c3`
@@ -317,9 +339,9 @@ def graph_reading(
 
     vv_out = out / f"round{round_no}_vv"
     vv_out.mkdir(parents=True, exist_ok=True)
-    vv_log = logs / f"round{round_no}_C1_vv.log"
+    vv_log = logs / f"round{round_no}_C1-vv.log"
     code, stdout, stderr = run(
-        prefix + [str(camel), "-vv", str(program), *ARMS["C1"]["passes"]],
+        prefix + [str(camel), "-vv", str(program), *ARMS["C1-jit"]["passes"]],
         camel_env(camel, data, vv_out, "scalar", extra),
         vv_log,
     )
@@ -360,8 +382,11 @@ def main() -> int:
         "C0": variant_source(False, out / "src_C0"),
         "C1": jit_variant_source(out / "src_C1"),
     }
+    # The `C1-jit` arm runs the same rewritten source; only the back end after the rewrite differs.
+    programs["C1-jit"] = programs["C1"]
     print(f"C1_SETUP rounds={rounds} steps={args.steps if args.steps is not None else 'program default'}")
     print(f"C1_SETUP program_C1={programs['C1'].name} jit_mark=section_scalar passes_C1={' '.join(ARMS['C1']['passes'])}")
+    print(f"C1_SETUP passes_C1-jit={' '.join(ARMS['C1-jit']['passes'])}")
 
     core = args.core if args.core is not None else chosen_core()
     prefix, described = binding(core)
@@ -383,7 +408,7 @@ def main() -> int:
     for round_no in range(1, rounds + 1):
         sample(f"round{round_no}/start")
         arms: Dict[str, Dict[str, dict]] = {}
-        for name in ("C0", "C1"):
+        for name in ("C0", "C1", "C1-jit"):
             sample(f"round{round_no}/{name}/start")
             arm_out = out / f"round{round_no}" / name
             arms[name] = arm_stages(
@@ -418,6 +443,25 @@ def main() -> int:
         )
         if params_status != "same" or logits_status != "same":
             problems.append(f"round {round_no}: the arms disagree ({params_status}, {logits_status})")
+
+        # The control arm has to hand back the same numbers as C0 too: a back end that answered
+        # differently would make its walls a reading of another program.
+        ctrl_params, ctrl_params_worst = compare_dirs(
+            out / f"round{round_no}" / "C0" / "params",
+            out / f"round{round_no}" / "C1-jit" / "params",
+            ["w1.npy", "b1.npy", "w2.npy", "b2.npy"],
+        )
+        ctrl_logits, ctrl_logits_worst = compare_dirs(
+            out / f"round{round_no}" / "C0", out / f"round{round_no}" / "C1-jit", ["logits.npy"]
+        )
+        print(
+            f"C1_ROUND {round_no} control params_vs_C0={ctrl_params} max_abs_diff={ctrl_params_worst:.3e} "
+            f"logits_vs_C0={ctrl_logits} max_abs_diff={ctrl_logits_worst:.3e}"
+        )
+        if ctrl_params != "same" or ctrl_logits != "same":
+            problems.append(
+                f"round {round_no}: the C1-jit arm disagrees with C0 ({ctrl_params}, {ctrl_logits})"
+            )
 
         jit_exec, reuse, refused = graph_reading(camel, programs["C1"], data, out, logs, prefix, extra, round_no)
         print(f"C1_INVOKE {round_no} reuse={reuse} refused={refused} jit_exec={jit_exec}")

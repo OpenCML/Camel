@@ -1,0 +1,24 @@
+{
+  "what": "RQ1-M8 parallel upper bound: per-program nodes, longest path and the ratio, with the three-run identity check",
+  "written_at": "2026-12-04T02:55+08:00",
+  "written_by": "coordinator, after the fact",
+  "note_why_late": "the run itself wrote no meta; this page records what the artefacts and the batch install say, and marks what cannot be recovered",
+  "install_revision": "9e62d629ed (reconstructed: the same install the rest of the 22:37 batch used; the run recorded no version line of its own)",
+  "camel_exe_sha256": "6E38F00D7D3A5E7ECA11A1002811407FB3E1D4A5A2BEDAAC77FADCFCB08D0524",
+  "version_string": "Camel v0.2.50 (Build 36bfe66572dd_promotion/130_147_g9e62d629ed)",
+  "machine": {
+    "host": "KOGLER-WORKSTATION",
+    "os": "Microsoft Windows 11 Insider Preview 10.0.26340",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "logical_cores": 28,
+    "memory_gb": 63.7
+  },
+  "files": [
+    "bounds-raw.json (c1_monte_carlo stream_hits, c2_mandelbrot_rows row_sum, c4_pfib pfib; each with same3=true)",
+    "structure-raw.csv",
+    "runs-raw.json",
+    "after-export.json"
+  ],
+  "instrument": "std::stats for nodes/path, three runs compared as a string; no timing",
+  "cannot_recover": "no per-run start/end time and no load record exist for this reading"
+}
