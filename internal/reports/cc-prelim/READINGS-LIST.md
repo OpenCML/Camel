@@ -37,6 +37,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
 | RQ3-L4 | prelim | `lib-compare/redo/lib-compare-quantization-arg-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L5 | pending | — | — | — | — | — | — |
+| SUP-1 | pending | — | — | — | — | — | — |
 
 ## Entries
 
@@ -249,6 +250,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** Answer RQ3: "N1 checks the measured optimization and execution chain, while the full `\lang{}` library chain has outcome `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n4-chain.csv`.
+
+### SUP-1 A macro that reads a configuration file
+
+- **Status:** pending — correctness run on the build host from 46886d4471 plus the program: reading twice / once / once-and-nothing-else, scores 5.7 and 10.8 all ways, direct_calls 12 -> 11 -> 0; the record run is on a clean tip that holds the program (after fsh-dev e0f7b2591e lands)
+- **Claim:** supplement: a `#macro` reads a configuration file before the run and builds the code that handles run-time input from it; with `std::macro` the file is read exactly once, in the macro pass, and the output equals the run without it.
+- **Reproduce:** `camel <prog> std::run`; `camel <prog> std::macro std::nop`; `camel <prog> std::macro std::run`; `camel <prog> std::macro std::opt std::run`; each with `std::stats std::nop` in place of the run for the graph counts.
+- **Output named by the spec:** `<batch>/macro-reads-config.txt` (the captured lines) + meta.
 
 ## Problems
 
