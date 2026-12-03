@@ -96,6 +96,19 @@ using type::TupleType;
 using type::Type;
 using type::TypeCode;
 
+/// The operators `tiles::compile` writes when it lowers a `#gpu` body: the transfer into a device
+/// block, a block's own execution, the transfer back out, and the retention of one. A derivative
+/// never has a rule for any of them -- they are the lowering's nodes and not the program's -- so a
+/// refusal that meets one is naming a missing pass rather than a missing rule. The design asks for
+/// exactly that ordering: a scope's transforms are expanded by `std::macro` before `tiles::compile`
+/// runs, and `tiles::compile` is that expansion's consumer, not its author
+/// (`docs/design/gpu/plan.cn.md` 2.6).
+bool isDeviceBlockOfTilesCompile(std::string_view uri) {
+    return uri == "tiles:upload_block" || uri == "tiles:download_block" ||
+           uri == "tiles:exec_block" || uri == "tiles:retain_block" || uri == "tiles:upload" ||
+           uri == "tiles:download";
+}
+
 /// The type of a graph the transform built (the forward graph, a tape loop's body, the pullback,
 /// the gradient itself). Its parameters carry the names of the source signature it was lifted
 /// from where there is one -- a `with` parameter is bound by its name at a call site
@@ -4380,6 +4393,23 @@ void Backward::visitOper(gc_node_ref_t node) {
     const camel::core::VjpRule rule =
         ruleOf ? DerivativeRegistry::instance().findRule(*ruleOf) : nullptr;
     if (rule == nullptr) {
+        // A device block is the lowering's node: no rule will ever answer for one, and the reader
+        // needs the pass that was missing instead of the rule that was not registered. The design
+        // says the transform is expanded by `std::macro` before `tiles::compile` lowers the body
+        // (`docs/design/gpu/plan.cn.md` 2.6), so a differentiated value that reaches one of these
+        // blocks came from a transform the pipeline had not expanded yet.
+        if (isDeviceBlockOfTilesCompile(uri)) {
+            failAt(
+                forward().nodeOrigin(node),
+                std::format(
+                    "no derivative rule for operator '{}' of type '{}'{}: it is a device block "
+                    "`tiles::compile` wrote when it lowered the callee's body, so the derivative is "
+                    "the body's and not the block's -- the pass 'std::macro' runs before "
+                    "'tiles::compile', expanding the transform that differentiates the body",
+                    uri,
+                    typeOf(forwardTransaction_, node)->toString(),
+                    whereIs(forward().nodeOrigin(node))));
+        }
         if (!valueWith.empty()) {
             failValueWith(
                 forward().nodeOrigin(node),
