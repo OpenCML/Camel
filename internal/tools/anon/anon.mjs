@@ -266,14 +266,46 @@ function foldAscii(text) {
 const CODE_EXT = new Set(['.cpp', '.h', '.hpp', '.c', '.py', '.mjs', '.js', '.ts', '.ps1', '.sh', '.lang', '.cml', '.cmake', '.in', '.toml', '.yml', '.yaml'])
 
 /**
- * Where a comment starts, read the way the compiler reads it: a marker inside a string literal is
- * not a comment. A diagnostic message that is Chinese in the sources lives in a string, and
- * rewriting it would change what the program prints -- the first attempt here did exactly that,
- * and the tree's own catalogue check caught it (`semantic.cpp` no longer matched `registry.tsv`).
+ * Where the comment on each line starts, read the way the compiler reads it.
+ *
+ * Two mistakes taught this. A line was called a comment because it contained `;` -- and a
+ * diagnostic message that is Chinese in the sources lives in a string, where `;` is a character
+ * of the message; the tree's own catalogue check refused the build (`semantic.cpp` no longer
+ * matched `registry.tsv`). Then a line was called a comment because it began with `*` -- and in
+ * C++ that is a dereference, so `*owner << list;` became `*reader << list;` while the parameter
+ * above it kept its name, and the compiler refused that too.
+ *
+ * So: a string literal is not a comment, a dereference is not a comment, and `/*` opens a block
+ * comment that stays open across lines until `*\/` closes it.
  */
-function commentStartOf(line, ext) {
-    const full = line.match(/^(\s*)(\/\/|#|--|\/\*|\*|<!--|%|;)/)
-    if (full) return full[1].length
+const HASH_COMMENT = new Set(['.py', '.ps1', '.sh', '.toml', '.cmake', '.in', '.yml', '.yaml'])
+const DASH_COMMENT = new Set(['.toml', '.lang', '.cml', '.yml', '.yaml'])
+
+function commentStarts(text, ext) {
+    const starts = []
+    let inBlock = false
+    for (const line of text.split('\n')) {
+        if (inBlock) {
+            starts.push(0)
+            if (line.includes('*/')) inBlock = false
+            continue
+        }
+        const at = commentStartOnLine(line, ext)
+        if (at >= 0) {
+            const rest = line.slice(at)
+            if (rest.startsWith('/*') && !rest.slice(2).includes('*/')) inBlock = true
+        }
+        starts.push(at)
+    }
+    return starts
+}
+
+function commentStartOnLine(line, ext) {
+    const trimmed = line.trimStart()
+    const indent = line.length - trimmed.length
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('<!--') || trimmed.startsWith('%')) return indent
+    if (trimmed.startsWith('#') && HASH_COMMENT.has(ext)) return indent
+    if (trimmed.startsWith('--') && DASH_COMMENT.has(ext)) return indent
     let quote = null
     for (let i = 0; i < line.length; i += 1) {
         const c = line[i]
@@ -285,8 +317,8 @@ function commentStartOf(line, ext) {
         if (c === '"' || c === "'" || c === '`') { quote = c; continue }
         const next = line[i + 1]
         if (c === '/' && (next === '/' || next === '*')) return i
-        if (c === '#' && ['.py', '.ps1', '.sh', '.toml', '.cmake', '.in', '.yml', '.yaml'].includes(ext)) return i
-        if (c === '-' && next === '-' && ['.toml', '.lang', '.cml', '.yml', '.yaml'].includes(ext)) return i
+        if (c === '#' && HASH_COMMENT.has(ext)) return i
+        if (c === '-' && next === '-' && DASH_COMMENT.has(ext)) return i
     }
     return -1
 }
@@ -305,12 +337,14 @@ const COMMENT_WORDS = [
 
 function rewriteCommentWords(text, ext) {
     let n = 0
-    const out = text.split('\n').map((line) => {
+    const lines = text.split('\n')
+    const starts = commentStarts(text, ext)
+    const out = lines.map((line, i) => {
         if (!/owner/i.test(line)) return line
-        const at = commentStartOf(line, ext)
+        const at = starts[i]
         if (at < 0) return line
         let tail = line.slice(at)
-        for (const [re, to] of COMMENT_WORDS) tail = tail.replace(re, (match) => { n += 1; return to })
+        for (const [re, to] of COMMENT_WORDS) tail = tail.replace(re, () => { n += 1; return to })
         return line.slice(0, at) + tail
     })
     return { text: out.join('\n'), n }
@@ -324,11 +358,12 @@ function rewriteCommentWords(text, ext) {
  */
 function stripChineseComments(text, ext) {
     const lines = text.split('\n')
+    const starts = commentStarts(text, ext)
     let stripped = 0
     let outside = 0
-    const out = lines.map((line) => {
+    const out = lines.map((line, i) => {
         if (!/[\u4e00-\u9fff]/.test(line)) return line
-        const at = commentStartOf(line, ext)
+        const at = starts[i]
         if (at < 0) { outside += 1; return line }
         const head = line.slice(0, at)
         const tail = line.slice(at)
@@ -512,6 +547,31 @@ function renameExtensions(out) {
     return n
 }
 
+/**
+ * What is still not ASCII, and what it is. The paper's own check fails on any non-ASCII byte; the
+ * text of the project's documents is Chinese on purpose and the owner decides about those file by
+ * file, so this run counts them apart: a document is not shipped with the package, and a string
+ * in a source file is a message the program prints and is reported, never rewritten.
+ */
+const DOC_EXT = new Set(['.md', '.txt', '.rst'])
+
+function nonAsciiFiles(out) {
+    const documents = []
+    const others = []
+    for (const file of walk(out).sort()) {
+        const st = fs.statSync(file)
+        if (st.size > 4 * 1024 * 1024) continue
+        const buf = fs.readFileSync(file)
+        let ascii = true
+        for (const b of buf) if (b > 127) { ascii = false; break }
+        if (ascii) continue
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (DOC_EXT.has(path.extname(file).toLowerCase())) documents.push(rel)
+        else others.push(rel)
+    }
+    return { documents, others }
+}
+
 function manifest(out) {
     const rows = []
     for (const file of walk(out).sort()) {
@@ -659,6 +719,16 @@ function main() {
     const knownHits = `${out}.anon-known-hits.json`
     fs.writeFileSync(knownHits, JSON.stringify({ note: 'third-party repositories the paper cites; kept on purpose', hits: thirdPartyLinks(out) }, null, 2))
 
+    // The bytes that are not ASCII, split by whether the file is a document of the project's own
+    // (internal, not part of the package) or a string inside a source file (a message, reported).
+    const nonascii = nonAsciiFiles(out)
+    const nonasciiFile = `${out}.anon-nonascii.json`
+    fs.writeFileSync(nonasciiFile, JSON.stringify({
+        note: 'internal documents are the project\u2019s own and do not ship with the package; the rest are strings in sources or data, reported and not rewritten',
+        internal_documents: nonascii.documents,
+        other_text: nonascii.others,
+    }, null, 2))
+
     console.log(`tree        = ${out}`)
     console.log(`commit      = ${commit} (no .git, no history)`)
     console.log(`dropped     = ${dropped.join(', ') || '(nothing)'}`)
@@ -668,6 +738,7 @@ function main() {
     console.log(`commit ids  = ${commitHits} occurrence(s) replaced with the null id`)
     console.log(`manifest    = ${file}`)
     console.log(`links       = ${JSON.parse(fs.readFileSync(knownHits, 'utf8')).hits.length} third-party link(s) listed in ${knownHits}`)
+    console.log(`nonascii    = ${nonascii.documents.length + nonascii.others.length} file(s): ${nonascii.documents.length} internal document(s), ${nonascii.others.length} other text; ${nonasciiFile}`)
     console.log('replacements:')
     for (const [what, n] of [...counts].sort()) console.log(`  ${what}: ${n}`)
     // What the run did to Chinese is a list, not a count: a comment it rewrote is a decision read

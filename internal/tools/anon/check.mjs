@@ -223,6 +223,15 @@ console.log('== 4. Chinese documents ==')
 const chinese = walk(tree).filter(isChineseDocument).map((f) => path.relative(tree, f).split(path.sep).join('/')).sort()
 if (chinese.length === 0) console.log('  none')
 else for (const f of chinese) console.log(`  ${f}`)
+// The paper's check fails on any non-ASCII byte. The project's own documents are Chinese on
+// purpose and are not shipped with the package, so the generator writes what is left of the bytes
+// outside ASCII and what class each file is; a source string in that list is still a red, because
+// it is a message the program prints.
+const naFile = `${tree}.anon-nonascii.json`
+if (fs.existsSync(naFile)) {
+    const na = JSON.parse(fs.readFileSync(naFile, 'utf8'))
+    console.log(`  non-ASCII accounting (${path.basename(naFile)}): ${na.internal_documents.length} internal document(s) -- the project's own, not shipped with the package; ${na.other_text.length} other text file(s) -- messages and data, reported and not rewritten`)
+}
 
 if (args.binary) {
     console.log('== 5. what the tree\'s binary prints ==')
