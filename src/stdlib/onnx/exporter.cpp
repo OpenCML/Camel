@@ -2788,8 +2788,21 @@ bool stateIsTheCollection(
     if (norm.size() != 1 || with.size() != 1) {
         return false;
     }
-    return norm.front() == loop.bodyStateParam(j) &&
-           with.front() == components[loop.stateCount() + c];
+    // A value read through a gate that only waits is the value (the gate is where the append waits
+    // for the statements before it in the round).
+    const auto throughGates = [&](gc_node_ref_t ref) {
+        for (size_t budget = 64; budget > 0; --budget) {
+            const auto *face = g.node(ref);
+            const auto inputs = g.normInputsOf(ref);
+            if (face == nullptr || face->kind != GCNodeKind::Gate || inputs.size() != 1) {
+                break;
+            }
+            ref = inputs.front();
+        }
+        return ref;
+    };
+    return throughGates(norm.front()) == loop.bodyStateParam(j) &&
+           throughGates(with.front()) == throughGates(components[loop.stateCount() + c]);
 }
 
 /// The values a round of a loop gives the body's result: the state itself when the loop carries
