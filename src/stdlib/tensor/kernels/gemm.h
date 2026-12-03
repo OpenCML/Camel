@@ -61,7 +61,15 @@ void dgemm(
     int64_t lda, const double *B, int64_t ldb, double beta, double *C, int64_t ldc);
 
 std::string_view gemmBackendName();
+
+/// The kernel a `tensor.kernel = "library"` product calls: `openblas@<path>` when the run opened
+/// OpenBLAS (`openblas_library.h`), the builtin kernel's name when it did not (`sgemmLibrary`
+/// still answers, on the canonical kernel, so a program never has to ask before a product).
 std::string_view libraryGemmName();
+
+/// The whole account a reading writes: `openblas@<path> version=<v> sha256=<h>` or
+/// `builtin (openblas not opened: <every candidate, with the loader's error>)`.
+std::string_view gemmLibraryStatus();
 
 /// Sets the library GEMM's own pool to one thread: the run's budget belongs to the tensor pool,
 /// and a second pool beside it competes for the same cores (the measured curve is in `gemm.cpp`

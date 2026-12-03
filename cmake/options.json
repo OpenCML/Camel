@@ -14,12 +14,6 @@
             "type": "bool"
         },
         {
-            "name": "CAMEL_TENSOR_BLAS",
-            "description": "Use a system CBLAS (find_package(BLAS)) for a matmul whose node the 7.3 rule lets run on the library GEMM (tensor.kernel=\"library\", written by tensor::fuse); safe mode and every withheld node stay on the canonical builtin kernels. On by default: without a findable CBLAS the builtin GEMM is the library path and the build is unchanged",
-            "default": "ON",
-            "type": "bool"
-        },
-        {
             "name": "CAMEL_ENABLE_PYTHON_BINDINGS",
             "description": "Build the CPython extension camel._camel (src/bindings/python), independent of CAMEL_ENABLE_PYTHON which embeds Python in Camel",
             "default": "ON",

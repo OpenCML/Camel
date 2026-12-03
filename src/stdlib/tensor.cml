@@ -410,11 +410,19 @@ export func gemm_threads() => int
 /// @example gemm_library_threads()
 export func gemm_library_threads() => int
 
-/// The name of the matrix-multiplication kernel the library path calls: `cblas` in a build with a
-/// CBLAS, otherwise the canonical kernel's name, which is what the path forwards to.
+/// The matrix-multiplication kernel the library path calls: `openblas@<path>` when the run opened
+/// OpenBLAS, otherwise the canonical kernel's name, which is what the path forwards to. The path is
+/// the file the loader mapped, relative to the executable's directory when it is below it.
 /// @pure
 /// @example gemm_library()
 export func gemm_library() => string
+
+/// The whole account of the library GEMM's source, as a reading writes its `gemm=` field:
+/// `openblas@<path> version=<v> sha256=<h>`, or `builtin (openblas not opened: tried "<name>"
+/// (<error>), ...)` with every candidate name and the loader's error for each.
+/// @pure
+/// @example gemm_library_status()
+export func gemm_library_status() => string
 
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program

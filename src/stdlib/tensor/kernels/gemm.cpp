@@ -8,9 +8,10 @@
  * portable unit, an AVX2+FMA unit, and an AVX-512F unit (x86-64 builds). The
  * widest unit the CPU and OS support is selected at first use, so default
  * builds stay portable while still using wide vectors where available. Every
- * operator uses it (matmul's canonical algorithm, design principles 7.1). With
- * CAMEL_TENSOR_USE_CBLAS, sgemmLibrary forwards to cblas_sgemm; the
- * tensor:matmul kernel takes it when the node's `tensor.kernel` attribute says
+ * operator uses it (matmul's canonical algorithm, design principles 7.1).
+ * `sgemmLibrary` calls an OpenBLAS the process opened at run time
+ * (openblas_library.h) when there is one; the tensor:matmul kernel takes that
+ * path when the node's `tensor.kernel` attribute says
  * "library", which tensor::fuse writes for a matmul the 7.3 rule permits (the
  * operator stays `matmul`, design principles 9.6). The library path keeps the
  * canonical kernel below a measured size (libraryPays), so a batched attention
@@ -34,6 +35,7 @@
 #include "cpu.h"
 #include "elementwise.h"
 #include "minmax.h"
+#include "openblas_library.h"
 #include "parallel.h"
 
 #include <algorithm>
@@ -43,9 +45,6 @@
 #include <stdexcept>
 #include <vector>
 
-#if defined(CAMEL_TENSOR_USE_CBLAS)
-#include <cblas.h>
-#endif
 
 namespace camel::tensor::kernels {
 
@@ -163,27 +162,11 @@ int64_t batchOffset(const Shape &batchShape, const Shape &extents, int64_t b) {
 
 } // namespace
 
-#if defined(CAMEL_TENSOR_HAS_OPENBLAS)
-extern "C" void openblas_set_num_threads(int);
-#endif
-#if defined(CAMEL_TENSOR_HAS_MKL)
-extern "C" void mkl_set_num_threads(int);
-#endif
-
 namespace {
 
-/// Sets the library's own pool. Clamped to at least one; a build without a library has no pool to
-/// size and the canonical kernel uses the tensor pool instead.
-void applyLibraryThreads(int threads) {
-    threads = std::max(threads, 1);
-#if defined(CAMEL_TENSOR_HAS_OPENBLAS)
-    openblas_set_num_threads(threads);
-#elif defined(CAMEL_TENSOR_HAS_MKL)
-    mkl_set_num_threads(threads);
-#else
-    (void)threads;
-#endif
-}
+/// Sets the library's own pool. Clamped to at least one; a run that opened no library has no pool
+/// to size, and the canonical kernel uses the tensor pool instead (openblas_library.h).
+void applyLibraryThreads(int threads) { blas::setLibraryThreads(std::max(threads, 1)); }
 
 /// The thread count the GEMM path had for its most recent call (gemm.h, `gemmThreadsUsed`).
 std::atomic<int> gGemmThreadsUsed{1};
@@ -296,28 +279,30 @@ bool libraryPays(int64_t M, int64_t N, int64_t K) {
 void sgemmLibraryCall(
     bool transA, bool transB, int64_t M, int64_t N, int64_t K, float alpha, const float *A,
     int64_t lda, const float *B, int64_t ldb, float beta, float *C, int64_t ldc) {
-#if defined(CAMEL_TENSOR_USE_CBLAS)
-    noteGemmLibraryThreads(1);
-    cblas_sgemm(
-        CblasRowMajor,
-        transA ? CblasTrans : CblasNoTrans,
-        transB ? CblasTrans : CblasNoTrans,
-        static_cast<int>(M),
-        static_cast<int>(N),
-        static_cast<int>(K),
-        alpha,
-        A,
-        static_cast<int>(lda),
-        B,
-        static_cast<int>(ldb),
-        beta,
-        C,
-        static_cast<int>(ldc));
-#else
-    // No library: the path is the canonical kernel, which reports itself as 0 library threads.
+    const blas::Library &opened = blas::library();
+    if (opened.opened && opened.sgemm != nullptr) {
+        noteGemmLibraryThreads(1);
+        opened.sgemm(
+            blas::kRowMajor,
+            transA ? blas::kTranspose : blas::kNoTranspose,
+            transB ? blas::kTranspose : blas::kNoTranspose,
+            static_cast<int>(M),
+            static_cast<int>(N),
+            static_cast<int>(K),
+            alpha,
+            A,
+            static_cast<int>(lda),
+            B,
+            static_cast<int>(ldb),
+            beta,
+            C,
+            static_cast<int>(ldc));
+        return;
+    }
+    // No library, or one that opened without a cblas_sgemm: the canonical kernel, which reports
+    // itself as 0 library threads (`openblas_library.h#statusLine` says which and why).
     noteGemmLibraryThreads(0);
     builtinBackend().fn(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
-#endif
 }
 
 } // namespace
@@ -325,10 +310,10 @@ void sgemmLibraryCall(
 void sgemmLibrary(
     bool transA, bool transB, int64_t M, int64_t N, int64_t K, float alpha, const float *A,
     int64_t lda, const float *B, int64_t ldb, float beta, float *C, int64_t ldc) {
-#if defined(CAMEL_TENSOR_USE_CBLAS)
-    if (!libraryPays(M, N, K)) {
-        // The canonical kernel, through `sgemm` so that `gemm_threads()` reports the pool it
-        // actually split over, rather than leaving the library's one thread beside a split.
+    const blas::Library &opened = blas::library();
+    if (!opened.opened || opened.sgemm == nullptr || !libraryPays(M, N, K)) {
+        // No library open, or a product below the library's threshold: the canonical kernel,
+        // through `sgemm` so that `gemm_threads()` reports the pool it actually split over.
         sgemm(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
         return;
     }
@@ -365,20 +350,20 @@ void sgemmLibrary(
     }
     noteGemmThreads(1);
     sgemmLibraryCall(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
-#else
-    sgemm(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
-#endif
 }
 
 std::string_view gemmBackendName() { return builtinBackend().name; }
 
 std::string_view libraryGemmName() {
-#if defined(CAMEL_TENSOR_USE_CBLAS)
-    return "cblas";
-#else
+    // `openblas@<path>` when the run opened one, the builtin kernel's name when it did not.
+    // `gemmLibraryStatus()` is the same line with the version and the digest.
+    if (blas::library().opened) {
+        return blas::statusLine();
+    }
     return builtinBackend().name;
-#endif
 }
+
+std::string_view gemmLibraryStatus() { return blas::statusLine(); }
 
 void setGemmThreads(int threads) {
     // The run's budget is the tensor pool's: `-t`, whatever it is. The library's own pool does not

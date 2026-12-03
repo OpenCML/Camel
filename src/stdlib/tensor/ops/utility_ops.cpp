@@ -285,6 +285,14 @@ slot_t libraryKernel(ArgsView &, ArgsView &, context::Context &) {
         ::String::from(std::string(k::libraryGemmName()), mm::autoSpace()));
 }
 
+/// The whole account of the library GEMM's source: the file, its version and digest, or the
+/// candidates tried and why each failed (gemm.h, `gemmLibraryStatus`). A reading writes it as its
+/// `gemm=` field, so "which library did these numbers come from" is answerable from the reading.
+slot_t gemmLibraryStatusKernel(ArgsView &, ArgsView &, context::Context &) {
+    return camel::core::rtdata::toSlot(
+        ::String::from(std::string(k::gemmLibraryStatus()), mm::autoSpace()));
+}
+
 } // namespace
 
 std::span<const std::string_view> npyLoadOperatorNames() {
@@ -417,6 +425,15 @@ std::vector<OpDef> utilityOps() {
             .resultDoc = "string",
             .infer  = [](const InferContext &) -> std::optional<Type *> { return Type::String(); },
             .kernel = &libraryKernel,
+            .traits = {}});
+    defs.push_back(
+        OpDef{
+            .name      = "gemm_library_status",
+            .exports   = {"gemm_library_status"},
+            .params    = {},
+            .resultDoc = "string",
+            .infer  = [](const InferContext &) -> std::optional<Type *> { return Type::String(); },
+            .kernel = &gemmLibraryStatusKernel,
             .traits = {}});
     return defs;
 }

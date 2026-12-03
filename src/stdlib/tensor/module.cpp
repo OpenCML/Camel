@@ -90,7 +90,8 @@ class TensorExecutor : public Executor {
 /// not in a type (`stdlib/rulesets/jvp.cml#jvp_divide`, `stdlib/rulesets/transpose.cml#div_stated_t`).
 constexpr std::string_view kDeclaredOperators[] = {
     "broadcast_like",  "dim",          "pick_at",
-    "gemm_backend",    "gemm_library", "gemm_library_threads",
+    "gemm_backend",    "gemm_library", "gemm_library_status",
+    "gemm_library_threads",
     "gemm_threads",    "num_threads",  "matmul_stated",
     "max_axis_stated", "mean_stated",  "min_axis_stated",
     "mul_stated",      "numel",        "save_npy",

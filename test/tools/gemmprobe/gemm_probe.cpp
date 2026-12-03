@@ -532,7 +532,14 @@ int main(int argc, char **argv) {
         {512, 256, 256},
         {512, 512, 256},
         {512, 256, 512},
-        // The backward products of those same linears: matmul_grad_lhs takes B transposed,
+        // The MLP of the paper's perf-e-size table: batch 32 rows and hidden width n, so its two
+        // w2 products issue 32xnxn forward and nx32xn for the gradient. They sit beside the
+        // transformer shapes because what is read here is the split: with M=32 there is one row
+        // tile, and the column bands are all the workers ever get.
+        {32, 1024, 1024},
+        {1024, 32, 1024},
+        {32, 2048, 2048},
+        {2048, 32, 2048},        // The backward products of those same linears: matmul_grad_lhs takes B transposed,
         // matmul_grad_rhs takes A transposed, so the packers see the strided orientations.
         {512, 256, 768, true, false},
         {256, 768, 512, false, true},
