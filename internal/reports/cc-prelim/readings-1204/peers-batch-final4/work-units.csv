@@ -1,0 +1,9 @@
+row,size,cpython,node,clang,camel,units,note
+a1,n=33,"one fib(33) call","one fib(33) call","one fib(33) call","one fib(33) call",call,"the in-tree peer and the Camel row are the same call; startup is outside the timed value"
+a2,max_depth=11,"one binary-trees run at 11","-","one binary-trees run at 11","one binary-trees run at 11",run,"stretch tree, one line per even depth from 4 up, long-lived tree; both sides print the same checks"
+a3,n=10,"one all-solutions count on a 10x10 board","one all-solutions count on a 10x10 board","one all-solutions count on a 10x10 board","one all-solutions count on a 10x10 board",search,"the AWFY search stops at the first placement; the copy that is run counts them all (724), which is what the Camel row does"
+a4,n=7,"one permute(7) call","one permute(7) call","one permute(7) call","one permute(7) call",call,"the call counts itself (69281) on both sides"
+b1,size=400,"one 400x400 mandelbrot grid","one 400x400 mandelbrot grid","one 400x400 mandelbrot grid","one 400x400 mandelbrot grid",grid,"size^2 points, at most 50 steps each, row flags packed eight to a byte, xor of the bytes"
+b2,steps=1800,"one run of 1800 steps","-","one run of 1800 steps","one run of 1800 steps",steps,"energy before, 1800 advance(0.01) calls, energy after; the Camel column is not measured for this row (its unit is one step)"
+b3,n=160,"one run: 10 rounds of (Av, Atv) twice","one run: 10 rounds of (Av, Atv) twice","one run: 10 rounds of (Av, Atv) twice","one run: 10 rounds of (Av, Atv) twice",matvec,"40 matrix-vector multiplications over n, then the norm"
+b4,size=2500 rounds=5,"five sieves of 2500 flags","five sieves of 2500 flags","five sieves of 2500 flags","five sieves of 2500 flags",sieve,"a fresh flag array per round, the counts added"

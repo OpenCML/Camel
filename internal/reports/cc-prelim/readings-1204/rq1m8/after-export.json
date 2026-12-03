@@ -1,0 +1,17 @@
+[
+  {
+    "program": "c1_monte_carlo.cml",
+    "json": "{\"graphs\":20,\"nodes\":232,\"edges\":248,\"opers\":77,\"direct_calls\":18,\"indirect_calls\":5,\"closures\":3,\"branches\":12,\"loops\":2,\"eaches\":0,\"bytes\":9040,\"specializations\":0,\"cycle_dropped_sessions\":0,\"graph_names\":[\"__root__\",\"main\",\"hit\",\"stream_hits\",\"random::key\",\"__g_268__\",\"prelude::map<int>\",\"random::uniform<float>\",\"random::fold\",\"prelude::__iter__\",\"prelude::to_array\",\"random::uniform_at<float>\",\"random::derive\",\"prelude::range_from\",\"prelude::range_upto\",\"random::pack\",\"__g_266__\",\"__g_267__\",\"prelude::from_round\",\"prelude::upto_round\"],\"macro\":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false]}",
+    "same3": true
+  },
+  {
+    "program": "c2_mandelbrot_rows.cml",
+    "json": "{\"graphs\":7,\"nodes\":158,\"edges\":172,\"opers\":57,\"direct_calls\":4,\"indirect_calls\":1,\"closures\":1,\"branches\":6,\"loops\":3,\"eaches\":0,\"bytes\":6144,\"specializations\":0,\"cycle_dropped_sessions\":0,\"graph_names\":[\"__root__\",\"main\",\"escapes\",\"row_sum\",\"__g_244__\",\"prelude::map<int>\",\"prelude::to_array\"],\"macro\":[false,false,false,false,false,false,false]}",
+    "same3": true
+  },
+  {
+    "program": "c4_pfib.cml",
+    "json": "{\"graphs\":4,\"nodes\":32,\"edges\":38,\"opers\":9,\"direct_calls\":6,\"indirect_calls\":1,\"closures\":0,\"branches\":2,\"loops\":0,\"eaches\":0,\"bytes\":1264,\"specializations\":0,\"cycle_dropped_sessions\":0,\"graph_names\":[\"__root__\",\"main\",\"serial_fib\",\"pfib\"],\"macro\":[false,false,false,false]}",
+    "same3": true
+  }
+]

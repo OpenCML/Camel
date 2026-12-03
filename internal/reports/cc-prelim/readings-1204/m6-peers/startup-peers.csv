@@ -1,0 +1,121 @@
+program,column,round,startup_ms,wall_ms,body_ms,status,file,args,command
+a3,python,1,34.2257,36.0447,1.8190,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,2,27.6574,28.6271,0.9697,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,3,27.3817,28.4113,1.0296,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,4,30.3239,31.6211,1.2972,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,5,29.7681,30.9041,1.1360,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,6,28.2622,29.2839,1.0217,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,7,28.9419,30.1369,1.1950,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,8,29.2362,30.4156,1.1794,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,9,30.4401,31.5879,1.1478,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,python,10,30.5766,31.7742,1.1976,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\queens.py,Queens 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Queens 1 1
+a3,node,1,74.5408,77.2213,2.6805,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,2,74.6896,77.3597,2.6701,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,3,78.2215,80.9106,2.6891,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,4,85.3136,87.8578,2.5442,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,5,77.7608,80.3323,2.5715,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,6,82.8634,85.5610,2.6976,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,7,77.8620,80.3837,2.5217,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,8,78.9750,81.4457,2.4707,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,9,73.6692,76.1265,2.4573,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,node,10,75.4127,77.8053,2.3926,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\queens.js,Queens 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Queens 1 1
+a3,cpp,1,18.2942,18.3445,0.0503,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,2,9.3836,9.4528,0.0692,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,3,9.3059,9.3463,0.0404,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,4,9.4308,9.4721,0.0413,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,5,8.7846,8.8238,0.0392,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,6,9.4966,9.5352,0.0386,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,7,8.8986,8.9397,0.0411,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,8,9.0620,9.1031,0.0411,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,9,9.1801,9.2390,0.0589,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a3,cpp,10,9.0369,9.0787,0.0418,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Queens 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Queens 1 1
+a4,python,1,35.2204,36.7869,1.5665,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,2,30.1615,31.9589,1.7974,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,3,29.7069,31.3128,1.6059,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,4,31.9419,34.8280,2.8861,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,5,32.1046,33.6939,1.5893,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,6,31.3010,32.9266,1.6256,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,7,31.3281,32.8444,1.5163,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,8,30.8431,32.6321,1.7890,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,9,31.7402,33.5154,1.7752,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,python,10,29.8666,31.7442,1.8776,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\permute.py,Permute 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Permute 1 1
+a4,node,1,94.9485,97.3319,2.3834,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,2,72.7604,75.1768,2.4164,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,3,69.9106,72.2384,2.3278,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,4,72.4993,74.9355,2.4362,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,5,75.0786,77.4552,2.3766,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,6,79.9599,82.3372,2.3773,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,7,71.5353,74.0242,2.4889,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,8,73.7795,76.1694,2.3899,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,9,76.4481,78.9056,2.4575,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,node,10,78.4769,81.0406,2.5637,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\permute.js,Permute 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Permute 1 1
+a4,cpp,1,9.6147,9.6737,0.0590,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,2,8.2141,8.2669,0.0528,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,3,8.8842,8.9325,0.0483,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,4,8.6223,8.6731,0.0508,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,5,8.5256,8.5787,0.0531,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,6,8.7120,8.7661,0.0541,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,7,10.6306,10.6838,0.0532,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,8,10.2255,10.2804,0.0549,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,9,9.4734,9.6193,0.1459,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+a4,cpp,10,8.7730,8.8203,0.0473,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Permute 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Permute 1 1
+b1,python,1,33.3931,34.4120,1.0189,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,2,29.4484,30.2466,0.7982,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,3,29.6980,30.3054,0.6074,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,4,28.6885,29.2898,0.6013,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,5,28.2428,28.8812,0.6384,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,6,48.4593,49.0898,0.6305,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,7,27.3768,27.8471,0.4703,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,8,27.9068,28.3944,0.4876,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,9,29.1234,29.7865,0.6631,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,python,10,27.9220,28.5053,0.5833,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\mandelbrot.py,Mandelbrot 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Mandelbrot 1 1
+b1,node,1,74.9067,77.0908,2.1841,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,2,71.9619,74.0427,2.0808,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,3,73.5774,75.7579,2.1805,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,4,69.1467,71.3310,2.1843,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,5,71.4818,73.5597,2.0779,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,6,70.4491,72.4878,2.0387,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,7,67.1094,69.1842,2.0748,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,8,71.6058,73.6709,2.0651,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,9,66.7885,68.8448,2.0563,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,node,10,71.4709,73.4850,2.0141,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\mandelbrot.js,Mandelbrot 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Mandelbrot 1 1
+b1,cpp,1,9.8785,9.9013,0.0228,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,2,8.7095,8.7330,0.0235,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,3,7.7428,7.7654,0.0226,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,4,8.2314,8.2545,0.0231,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,5,8.0848,8.1070,0.0222,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,6,8.1971,8.2197,0.0226,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,7,8.0132,8.0351,0.0219,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,8,8.5867,8.6086,0.0219,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,9,8.2783,8.3003,0.0220,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b1,cpp,10,8.1331,8.1558,0.0227,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Mandelbrot 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Mandelbrot 1 1
+b4,python,1,31.2539,32.4243,1.1704,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,2,31.2189,32.1048,0.8859,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,3,27.5586,28.4835,0.9249,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,4,28.7869,29.7613,0.9744,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,5,28.7242,29.6932,0.9690,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,6,28.7646,29.9119,1.1473,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,7,29.7414,30.9832,1.2418,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,8,50.7346,51.7195,0.9849,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,9,29.3668,30.6153,1.2485,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,python,10,30.3927,31.5009,1.1082,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\Python\sieve.py,Sieve 1 1,python D:\Temp\startup-peers-jQxQ3y\benchmarks\Python\harness.py Sieve 1 1
+b4,node,1,74.8103,77.3922,2.5819,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,2,73.9869,76.3760,2.3891,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,3,79.4624,81.7792,2.3168,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,4,71.3373,73.9512,2.6139,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,5,72.6301,74.9475,2.3174,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,6,68.7358,70.9908,2.2550,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,7,70.9048,73.3173,2.4125,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,8,68.1682,70.4316,2.2634,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,9,69.8743,72.2940,2.4197,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,node,10,70.1943,72.7326,2.5383,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\JavaScript\sieve.js,Sieve 1 1,node D:\Temp\startup-peers-jQxQ3y\benchmarks\JavaScript\harness.js Sieve 1 1
+b4,cpp,1,10.3435,10.3828,0.0393,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,2,9.3110,9.3489,0.0379,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,3,9.7825,9.8201,0.0376,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,4,9.5277,9.5629,0.0352,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,5,9.9619,9.9971,0.0352,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,6,9.3133,9.3481,0.0348,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,7,9.0072,9.0425,0.0353,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,8,9.7242,9.7610,0.0368,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,9,9.3245,9.3560,0.0315,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1
+b4,cpp,10,8.8943,8.9269,0.0326,ok,D:\Temp\crosslang-refs\are-we-fast-yet\benchmarks\C++\src\harness.cpp,Sieve 1 1,D:\Temp\startup-peers-jQxQ3y\benchmarks\C++\harness.exe Sieve 1 1

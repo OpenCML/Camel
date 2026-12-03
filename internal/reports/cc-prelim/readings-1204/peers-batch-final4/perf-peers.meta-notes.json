@@ -1,0 +1,194 @@
+{
+  "notes_for": "perf-peers.meta.json (final-4 batch)",
+  "batch_dir": "D:\\Temp\\peers-batch-final4",
+  "status": "measured",
+  "protocol": "reps 5, warmup 1 (discarded), round-robin across languages, ratios paired by round",
+  "clock": "cpython perf_counter_ns, node hrtime.bigint, clang std::chrono::steady_clock; the compile is outside every timed value",
+  "work_units": {
+    "a1": {
+      "size": "n=33",
+      "units": "call",
+      "cpython": "one fib(33) call",
+      "node": "one fib(33) call",
+      "clang": "one fib(33) call",
+      "camel": "one fib(33) call",
+      "note": "the in-tree peer and the Camel row are the same call; startup is outside the timed value"
+    },
+    "a2": {
+      "size": "max_depth=11",
+      "units": "run",
+      "cpython": "one binary-trees run at 11",
+      "node": "-",
+      "clang": "one binary-trees run at 11",
+      "camel": "one binary-trees run at 11",
+      "note": "stretch tree, one line per even depth from 4 up, long-lived tree; both sides print the same checks"
+    },
+    "a3": {
+      "size": "n=10",
+      "units": "search",
+      "cpython": "one all-solutions count on a 10x10 board",
+      "node": "one all-solutions count on a 10x10 board",
+      "clang": "one all-solutions count on a 10x10 board",
+      "camel": "one all-solutions count on a 10x10 board",
+      "note": "the AWFY search stops at the first placement; the copy that is run counts them all (724), which is what the Camel row does"
+    },
+    "a4": {
+      "size": "n=7",
+      "units": "call",
+      "cpython": "one permute(7) call",
+      "node": "one permute(7) call",
+      "clang": "one permute(7) call",
+      "camel": "one permute(7) call",
+      "note": "the call counts itself (69281) on both sides"
+    },
+    "b1": {
+      "size": "size=400",
+      "units": "grid",
+      "cpython": "one 400x400 mandelbrot grid",
+      "node": "one 400x400 mandelbrot grid",
+      "clang": "one 400x400 mandelbrot grid",
+      "camel": "one 400x400 mandelbrot grid",
+      "note": "size^2 points, at most 50 steps each, row flags packed eight to a byte, xor of the bytes"
+    },
+    "b2": {
+      "size": "steps=1800",
+      "units": "steps",
+      "cpython": "one run of 1800 steps",
+      "node": "-",
+      "clang": "one run of 1800 steps",
+      "camel": "one run of 1800 steps",
+      "note": "energy before, 1800 advance(0.01) calls, energy after; the Camel column is not measured for this row (its unit is one step)"
+    },
+    "b3": {
+      "size": "n=160",
+      "units": "matvec",
+      "cpython": "one run: 10 rounds of (Av, Atv) twice",
+      "node": "one run: 10 rounds of (Av, Atv) twice",
+      "clang": "one run: 10 rounds of (Av, Atv) twice",
+      "camel": "one run: 10 rounds of (Av, Atv) twice",
+      "note": "40 matrix-vector multiplications over n, then the norm"
+    },
+    "b4": {
+      "size": "size=2500 rounds=5",
+      "units": "sieve",
+      "cpython": "five sieves of 2500 flags",
+      "node": "five sieves of 2500 flags",
+      "clang": "five sieves of 2500 flags",
+      "camel": "five sieves of 2500 flags",
+      "note": "a fresh flag array per round, the counts added"
+    }
+  },
+  "work_units_note": "one row of work per cell, the same on both sides; the timed body is exactly that row, so a ratio compares the same work done in two languages",
+  "camel_column": "derived, not re-measured",
+  "camel_column_source": "internal/reports/cc-prelim/rq1-matrix/matrix-resized-prelim-b1.csv",
+  "camel_column_source_sha": "9d13f77cc69e40ed430c02a4fede811a86228332b231f6d5e89c4bbdc45b584b",
+  "camel_column_filter": "backend == nvm",
+  "camel_column_conversion": "steady_ns_median / 1e6 -> steady_nvm_ms",
+  "camel_column_excludes_b2": "the b2 row is left out: its unit is a step (steps=1800), so a per-unit conversion is not the row whole run; the Camel column is derived per unit (ns/1e6) and this row unit is a step, so it is not the row whole run; needs its own reading",
+  "camel_side_settings": "std::nvm, mask 0x0FFF5555, -t 20 (the preliminary reading the column is taken from)",
+  "collections": [
+    {
+      "name": "awfy",
+      "url": "https://github.com/smarr/are-we-fast-yet",
+      "commit": "23a67e76d396e0e28e877dbe3cff766f61b1b523",
+      "used": "a3, a4, b1, b4",
+      "note": "peers are copies of this revision; only the size constants changed, except the a3 search, which counts every placement (see a3_note)"
+    },
+    {
+      "name": "clbg-mirror",
+      "url": "https://github.com/greensoftwarelab/Energy-Languages",
+      "commit": "1356528173d6bb07fb2512037c0ed8e2279ce440",
+      "used": "a2, b2, b3",
+      "note": "the pinned benchmarksgame repository could not be fetched (the raw endpoint answers with an anti-bot page, no GitHub mirror under that name, the published program page is 404), so this mirror is used; the program texts are byte-identical to what is run, with the two single-threaded edits named below"
+    },
+    {
+      "name": "clbg-page-extract",
+      "url": "https://salsa.debian.org/benchmarksgame-team/benchmarksgame",
+      "commit": "40296663ed350d5fe4a6ab5e367bab61cb77c219",
+      "used": "b3 clang only (public/program/spectralnorm-clang-1.html)",
+      "note": "the official C program, extracted from the pinned page by another lane and shared as a file; byte-identical to that extraction (sha256 d0bdfae273b2dab8...), it takes its size from argv so no size constant was changed, and its published expected output was reproduced: 5500 -> 1.274224153, and 160 -> 1.274223093, the same value the javascript peer gives at 160"
+    }
+  ],
+  "a3_note": "the AWFY Queens search stops at the first placement; the Camel row counts them all. The peer copies therefore search and count every placement (the same search, without the early return), which is an algorithmic change and is kept as its own patch (peer-diffs/a3-all-solutions.diff); the count for a 10x10 board is 724 on both sides",
+  "size_changes": {
+    "queens (a3)": "board 8 -> 10 (rows/columns/diagonals arrays and the bound), plus the counting search described in a3_note",
+    "permute (a4)": "6 -> 7: [0]*6 -> [0]*7, permute(6) -> permute(7); the check constant 8660 -> 69281, read off the scaled program",
+    "sieve (b4)": "5000 -> 2500; the check constant 669 -> 367, read off the scaled program",
+    "mandelbrot (b1)": "the peer takes its size as the loop argument, so no source change: inner_benchmark_loop(400); a check branch 400 -> 137 was added, read off the scaled program",
+    "clbg rows": "no size constant at all: the programs read their size from argv, and the runner passes the row size (11 / 1800 / 160)"
+  },
+  "single_threaded_peers": {
+    "a2 python": "mirror Python/binary-trees/binarytrees.py: the multiprocessing Pool is replaced by the built-in map, so the timed body runs in one process; output identical to the reference (and to the C++ peer). diff: peer-diffs/clbg-python-binarytrees-single-threaded.diff",
+    "b3 python": "mirror Python/spectral-norm/spectralnorm.python3-5.py: pool.map replaced by list(map(...)), main() takes n so the runner passes 160; prints 1.274223093, the same as the javascript and C peers. diff: peer-diffs/clbg-python-spectralnorm-single-threaded.diff",
+    "a2 clang": "the mirror ships only an Apache Portable Runtime version (apr_pools.h, absent here), so a plain standard-library program was written for this row (clbg/C++/binarytrees.cpp): same workload, same output as the reference and as the python peer; it is a new file, so it is not a diff, and its sha256 is in peer-file-hashes.json"
+  },
+  "not_measured": {
+    "b2.camel_nvm_ms_and_ratios": "the Camel column is derived per unit (ns/1e6) and this row unit is a step, so it is not the row whole run; needs its own reading"
+  },
+  "not_measured_closure": "no peer cell is left without a reading in this batch; the only gap is the Camel column of b2, and filling it needs a per-step reading rather than a conversion",
+  "diff_files": "peer-diffs/ (19 files: one diff per AWFY copy, the a3 counting patch, the two single-threaded python patches, the unchanged C page extract, and driver.diff) plus ALL-PEER-DIFFS.diff",
+  "peer_file_sha256": "peer-file-hashes.json (31 peer files)",
+  "load_samples": [
+    "02:19:57 cpu=14.2 q=1",
+    "02:20:00 cpu=15.2 q=0",
+    "02:20:03 cpu=17.5 q=0",
+    "02:20:06 cpu=19 q=0",
+    "02:20:09 cpu=16 q=1",
+    "02:20:12 cpu=13.9 q=1",
+    "02:20:15 cpu=23.8 q=2",
+    "02:20:18 cpu=17.7 q=0",
+    "02:20:21 cpu=21.7 q=0",
+    "02:20:24 cpu=21.4 q=0",
+    "02:20:27 cpu=17.8 q=0",
+    "02:20:30 cpu=20 q=0"
+  ],
+  "load_note": "the runner records os.loadavg(), which is always 0 on Windows, so this sampled column is the reading instead",
+  "a1_runs": [
+    {
+      "batch": "peers-batch",
+      "cpython_ms": 279.6189,
+      "node_ms": 19.7192,
+      "clang_ms": 5.1957,
+      "status": "contaminated (cap-probe M13)"
+    },
+    {
+      "batch": "peers-batch2",
+      "cpython_ms": 288.8382,
+      "node_ms": 20.6978,
+      "clang_ms": 5.8394,
+      "status": "loader fix only"
+    },
+    {
+      "batch": "peers-batch-final",
+      "cpython_ms": 303.7398,
+      "node_ms": 21.5131,
+      "clang_ms": 5.6749,
+      "status": "contaminated (cap-probe M13)"
+    },
+    {
+      "batch": "peers-batch-final2",
+      "cpython_ms": 297.9556,
+      "node_ms": 21.6088,
+      "clang_ms": 5.3156,
+      "status": "clean, formal for A1"
+    },
+    {
+      "batch": "peers-batch-final3",
+      "cpython_ms": 307.6225,
+      "node_ms": 20.9379,
+      "clang_ms": 5.3106,
+      "status": "clean"
+    },
+    {
+      "batch": "peers-batch-final4",
+      "cpython_ms": 273.4827,
+      "node_ms": 19.1996,
+      "clang_ms": 5.1185,
+      "status": "clean, this batch"
+    }
+  ],
+  "a1_spread": "the runs span 279.62-307.62 ms on the CPython leg, about 10%; the clean batches are the formal reading and the rest is kept as the magnitude of that noise",
+  "run_precondition": "no camel process (three baseline samples at 02:19:49-02:19:53, cpu 12-20%); 1 Hz sample during the run: cpu 13.9-23.8%, queue 0-2; ended 02:20:31, wall 37.1 s, exit 0, 110 of 110 steps measured. An earlier attempt (02:17:57-02:18:35 and 02:18:48-02:19:25) overlapped another lane and is discarded; this batch replaces it",
+  "a3_change_impact": "the a3 cells are the counting search: 19.77 ms cpython, 1.79 ms node, 1.28 ms clang, against 0.61 / 0.033 / 0.0069 ms when the peer stopped at the first placement; the old numbers are superseded",
+  "superseded_batches": "peers-batch-final3 (a3 first-solution numbers, a2/b3 python not wired) and the two overlapping peers-batch-final4 attempts; only this batch is the reading"
+}
