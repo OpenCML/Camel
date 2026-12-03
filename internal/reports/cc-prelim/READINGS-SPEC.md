@@ -158,7 +158,7 @@ drivers ran 0 of 80 steps; `std::cpp` output must time the work segment with `ti
 ### RQ1-R5 In-program passes in the training program
 - **Claim:** "In the training program, evaluating `loss->opt::cse->with_grad` takes `\mock{?}` of one training step and `\mock{?}` of the program's run."
 - **Path:** Lang library (`opt::cse` Lang, `with_grad` from `vjp`), evaluated inside the program.
-- **Program:** the training program (`benchmarks/rq2/four_stage.cml`, brought in line with Fig. sup-training: `import { with_grad } from vjp`, `let step = loss->opt::cse->with_grad !! with_grad(loss)`).
+- **Program:** `benchmarks/cc/paper-data/training-residual-chain-timed.cml`: the training program of Fig. sup-training (`import { with_grad } from vjp`, `let step = loss->opt::cse->with_grad !! with_grad(loss)`) with `time::timed` around the chain, one steady step and the `main` body, committed so the reading is reproducible. Run with `std::run`: without `std::macro` the chain is evaluated inside the run, which is what this claim measures; with `std::macro` the run pays nothing for it (the chain is built before the run), reported beside it as the second line.
 - **Metric:** `time::timed` around the chain evaluation; / one steady training step (`time::timed`); / `main` body interval. Both exclude source-to-graph compilation.
 - **Not:** `benchmarks/cc/paper-data/train-timed.cml` (toy loss, `opt::cse` as a pipeline stage); the `autodiff` engine.
 - **Blocked by:** leaks. **Output:** `<batch>/runtime-cost.csv` rows "chain/step", "chain/main".
