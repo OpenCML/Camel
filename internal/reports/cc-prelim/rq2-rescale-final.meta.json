@@ -2,7 +2,7 @@
   "csv": "rq2-rescale-final.csv",
   "kind": "prelim",
   "marker": "prelim-not-quiet",
-  "items": "RQ2-1: C0 and C1 on three sizes; C2 on the small size for read, scalar and eval, refused on train; C3 not measured",
+  "items": "RQ2-1: C0 and C1 on three sizes; RQ2-2: the training figure is time::timed's interval; RQ2-3: the derivative is vjp::with_grad; RQ2-4: three sizes from make_data.py's explicit options; RQ2-5: C2 on the small size -- read, scalar and eval measured, train refused; RQ2-6: C3 as a whole-program wall clock only, not on the same scale as the per-stage figures",
   "program": "benchmarks/rq2/four_stage.cml (four-stage program; the mlp ablation harness was not used)",
   "timing": "time::timed around one call of the loop wrapped as a function; train_ns is that interval",
   "derivative": "vjp::with_grad",
@@ -36,7 +36,15 @@
     "C2 on the evaluation section is slower than C0 (642-658 ms against 158-167 ms of the whole process), which is the small-graph case the earlier reading also saw"
   ],
   "not_measured": {
-    "C3 (ORT)": "not measured: a whole-program wall clock only, its four sections cannot be separated, so it is not on the same scale as C0/C1/C2",
-    "C2 train": "refused by the tree: jvp has no forward transform for a gpu-required function"
-  }
+    "C2 train": "refused by the tree: jvp has no forward transform for a gpu-required function (the text is in findings)"
+  },
+  "c3_whole_program_ms": [
+    825.05,
+    821.16
+  ],
+  "c3_note": "C3 is the whole program at once with the four stages together and the forward pass exported to ONNX, two runs; its wall clock includes the four sections and cannot be split into them, so it is not comparable with the per-stage numbers",
+  "c3_load_samples": "before,c3,small,28.24,24.11,26.03 | after,c3,small,22.6,23.44,25.88 (rq2-load-final2.csv; the C3 runs were taken after the C2 sweep, in the same window)",
+  "marker_note": "every wall figure here is a prelim-not-quiet number: the 1m load samples range from 18 to 68 %; the training figures are the timed intervals the spec asks for, and they are the rows to read",
+  "invalidated_by_pipeline": "the program built the transform inside the loop (four_stage.cml:116 before a10c135273); its figures measure that writing, not the library path",
+  "invalidated_at": "2026-12-03"
 }

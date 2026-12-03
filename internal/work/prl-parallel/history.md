@@ -642,3 +642,21 @@ db7d934528   10-21   0.666         66.6
   - 分母 8.5–9.25 s 稳定、分子 1.67–2.18 s 波动；**后两轮明显更快**（热机成分），**多个核只跑到 10–50%**（28 线程 / 20 物理核 = 每核 1.4 线程）。
 - **跑器缺陷**（决策者 `D-1202-482` 点名）：`RESULT A-default: n=6 median=4.896x` **把预热轮算进了中位**。改法：只取正式轮、打印 `n=5 (warmup excluded)` 与被排除的预热值。**改的是统计，不是判定口径。**
 - **下一步**：`task-697`（`lane-stdlib-reds`）用枝上 `joinWaitNs`（`03018ce781`，`if constexpr (kProfile)`）出每轮**等待占比** `Σ joinWaitNs / (wallNs × workers)`：**≥5%** ⇒ 只做 `done.wait(0)` + `mm::BlockingWaitScope`（去掉手动 `region->leave()/enter()`）；**<5%** ⇒ 走并行效率/亲和性（不改语义）。改完同窗重测，报每轮与中位。
+
+## 19:05 `700`/`701` 剖析定案：46× 是「每次递归都重做一次特化可行性」，与线程数、GC、任务图、图形状全都无关
+
+- **口径**：时间用 Release（`db2ed04b2d`），计数用 RelWithDebInfo profile 构建；`prelim-not-quiet`，宿主 load 44–66（1m），`nproc=32`、`workers=32`。**profile 在 n=33 会给出 71 s / 3.5 GB 的测量假象**，那不是产品数。
+- **a1 plain**：`[prl-join] join_wait_ns=164816478 workers=32 wall_ns=2832035691`（join 等待 **5.8%**）；`[taskflow] run: task_graphs=0`；`graph 'fib' is serial: runs as bytecode`、`graph 'main' is serial`。Release n=33：`jit 0.11 s`、`prl 0.96 s`；`prl bytecode=false 0.20 s`（n=26）。RSS 28 MB。⇒ 慢在**字节码解释器逐节点跑、无并行度**（32 线程只有 1 个在忙）。
+- **a1 opt**：Release n=30 `prl 0.28 s → prl+opt 13.00 s`（**46×**），RSS **28 → 743 MB**（**26×**）；`task_graphs=0` 两侧都是 0；`diag` 显示 opt 后多出 `fib$spec1/141/133` 三张图且全 "runs as bytecode"。
+- **决定性对照**（`-vv`，n=10）：含 `spec` 的日志行 plain **0** / opt **54 997**；样例 `Specialize FUNC node 6 callee='fib' bindings=0.` + `constructInPlace begin: name='main$spec0'`。⇒ `std::opt` 的产物被当成**类型特化根**，执行期**每次递归调用**都走一次 `inlineCallableInDraft → specializeDirectFuncInDraft`（`draft_inline.cpp:1458`、`txn.cpp:894/1119`）并做一遍 `collectDirectFuncSpecializations`（`:581`），结论永远为空、`bindings.empty()` 在 `:1479` 才返回 ⇒ **这一趟纯亏**。
+- **排除项**：`onCallCycle` 不在空绑定这条路上（只在 `bindings` 非空且位于分支臂内时调用，`:699-702`）；GC 0 次；`task_graphs=0`；图形状 18 节点不变、分支/循环/闭包 0 变化（`lane-enter-shape` 的 `GRAPH_STATS`：plain `{nodes:18,edges:20,opers:5,direct_calls:3,indirect_calls:1}` / opt `{nodes:18,edges:19,opers:6,direct_calls:4,indirect_calls:0}`）。**死图**（opt 后 `main` 无人引用）**被规划、不执行、不花时间**（输出只有一份 `832040`）。
+- **两刀**（`D-1202-703` 的修法，一件一交一合）：① 入口处**便宜前置判据**——callee 声明既无 `with` 形参、无闭包槽、无函数类型形参 ⇒ 直接 `return false`，**不碰 `transaction.edit()`**；落前先跑 3 行探针验「空尝试占 99%+」（`inline_entries`/`specialize_entries`/`with_bindings`/`empty`）。② `std::opt` 提交时**不该把结果标成特化根**（或在 plain/opt 之间保持同一 derivation 语义）。
+- **判据**（`D-1202-703`）：① 任何程序 `prl ≤ fvm × 1.1`（a1 `fib(33)` ≤ ≈460 ms）；② 掩码 `0x0FFF5555` 下比 `fvm` **≥ 5×**（目标 30–60 ms）；③ 10 轮范围在中位 **±15%** 内；另 `std::opt` 后**不比 plain 慢**。
+- **枝**：`lane/prl-specialize-cache @ db2ed04b2d`（探针已撤出树，补丁存 `D:\Temp\prl-lane\opt-variant-probes.patch`）。
+
+## 19:20 opt-variant 崩溃：不是 rewriteNode，是「换值没换声明」那一对（记账，未落）
+
+- 现象：`std::opt` 在 `grad_cse.cml` 上中止（`0xC0000409` / `exit -1073740791`），stderr 首行 `[variant] the reference trace cannot use the type of a Variant: … code 1610612746 … not an enum's`，值 `tag=0 fields=0`。
+- 定位（gdb）：mark 期根追踪 `markObject → Variant::updateRefs → abort`，`tracer=FramePool.activeFrames`、`ownerKind=Tuple`、`slot=3`，layout `(void, f32[2], f32[2], <w: f32[2]> (x: f32[2]) => f32 pure, int×6, string, int, int, string)` ⇒ `main` 静态区槽 3 **声明成 `loss` 闭包类型、装的是 `:enum/make` 的 Unit 变体**。
+- 缺口：提交处那一对——`draftStaticDataType()`（`draft_session.cpp:441-458`）在 draft 的 `staticSlotTypes_` 未被改时返回 fallback 图的旧 tuple 类型，`cloneStaticSlot`（`:563-579`）按旧声明克隆 ⇒ **值换了、声明没换**。探针 5/6/8 全静默 ⇒ **不在 `rewriteNode`**（`variant.cpp` 一个字节未动）。
+- 状态：**记录，今晚不落**（要碰提交路径，冻前风险）；探针是临时文件（`gen.cpp`/`draft.cpp`/`draft_session.cpp`/`defunctionalize.cpp`），**任何提交前必须删净**。

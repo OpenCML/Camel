@@ -73,13 +73,13 @@ bool hasPlacementFact(const camel::graph::GraphView &view);
 /// Whether any graph of `program` carries the placement fact.
 bool hasPlacementFact(const runtime::Program &program);
 
-/// Whether `node` holds a function the compiler can see: a DATA node whose static slot is a
-/// `Function` value. This is the operand an expansion pass can act on — a `grad` call whose
-/// function is such a constant is a call the pipeline could have expanded before this pass, while
-/// a function value only the run produces cannot be expanded by any pass. The slot is read as the
-/// view hands it out -- `constantOf`, the value a DATA node's static index points at -- and the
-/// function is decoded through the node's own type, so no payload byte is read here.
-bool holdsStaticFunction(const camel::graph::GraphView &view, camel::graph::NodeRef node);
+/// Whether `node` holds a function the compiler can see: a constant whose type is a function names
+/// the graph it is of, and that is the operand an expansion pass can act on — a `grad` call whose
+/// function is such a constant is a call the pipeline could have expanded before this pass, while a
+/// function value only the run produces cannot be expanded by any pass. The answer is the kernel's
+/// own reader (`GCGraph::staticFunctionGraphOf`): a constant of another type names no graph, so an
+/// argument written at a call site (`with_grad(loss)<1.5>`) is not mistaken for a function.
+bool holdsStaticFunction(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
 /// The graph a call node reaches, whether it names it (`Func`) or holds it as a value (`Call`).
 /// Null when the node is not a call, or when the callee is a value only the run knows: that call

@@ -1,0 +1,12 @@
+// A `#jit` function is compiled when the run starts, not when it is first called: `square` is
+// never called here (the branch is not taken), and the code generator has emitted it all the same,
+// so the compile time is start-up and never part of a timed call.
+#jit
+func square(x: int) => int {
+    x * x
+}
+
+func main() sync {
+    let n = 3
+    println(if n > 100 then square(n) else n)
+}

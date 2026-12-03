@@ -393,6 +393,22 @@ class MirBuilder {
         m.imm64 = addr;
         push(m);
     }
+    void emitVXmmSqrt(VRegId dst, VRegId src) {
+        Mir m;
+        m.op    = MirOp::VXmmSqrt;
+        m.r0    = dst;
+        m.r1    = src;
+        m.imm32 = static_cast<uint32_t>(src);
+        push(m);
+    }
+    void emitVCvtI2D(VRegId dst, VRegId src) {
+        Mir m;
+        m.op    = MirOp::VCvtI2D;
+        m.r0    = dst;
+        m.r1    = src;
+        m.imm32 = static_cast<uint32_t>(src);
+        push(m);
+    }
     void emitVXmmAdd(VRegId dst, VRegId left, VRegId right) {
         Mir m;
         m.op    = MirOp::VXmmAdd;
@@ -726,11 +742,16 @@ class MirBuilder {
         m.imm64 = static_cast<uint64_t>(kind);
         push(m);
     }
-    void emitSafepointPoll(uint32_t pc, uint64_t flagAddr) {
+    /// Leaves to the driver when the collector waits (the flag at `flagAddr` is set). `kind` is
+    /// what the driver does at `pc`: the tail call of a TAIL (the default), or, for a round of a
+    /// loop, the safepoint and nothing else (JitExitKind::Poll).
+    void emitSafepointPoll(
+        uint32_t pc, uint64_t flagAddr, JitExitKind kind = JitExitKind::Tail) {
         Mir m;
         m.op    = MirOp::SafepointPoll;
         m.imm32 = pc;
         m.imm64 = flagAddr;
+        m.disp  = static_cast<int>(kind);
         push(m);
     }
 
