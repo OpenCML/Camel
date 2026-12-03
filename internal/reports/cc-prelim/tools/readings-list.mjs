@@ -111,7 +111,11 @@ for (const e of entries) {
         const p = provenance(meta.text)
         provs.push(p)
         if (m.status === 'final' || m.status === 'prelim') {
-            if (!p.tree) problems.push(`${meta.name}: names no tree`)
+            // A meta that states the tree was never recorded (`"tree_recorded": false`) is honest about
+            // the gap; the entry shows it, and it is not counted as a meta that forgot to name its tree.
+            const statedAbsent = /"tree_recorded"\s*:\s*false/.test(meta.text)
+            if (!p.tree && !statedAbsent) problems.push(`${meta.name}: names no tree`)
+            if (!p.tree && statedAbsent) p.tree = 'not recorded'
             if (p.clean === 'DIRTY') problems.push(`${meta.name}: dirty tree`)
             // Whole words only: "programs" or "transforms" must not read as a time in milliseconds. An
             // entry whose words only sound like time ("7 to 9 times" is a count) says `"timing": false`.
