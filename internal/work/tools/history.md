@@ -779,3 +779,9 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 
 - 2026-12-03 07:40（协调者） **`--approved-by` 的铁规矩（`D-1202-467`，决策者定）**：**全量与压力测试必须经负责人本人同意**；`--approved-by` **只能填负责人原话批准的那条号**，**任何车道不得拿决策者或协调者的派工号充当批准**。今晚的教训：晋级 128 第二跑把 `stress/` 六个计划结构带进 `--tier fast,slow`，用 `D-1202-464` 充了 `--approved-by`，已按记录 PID 整棵停掉（`125840`/`93228`/`73732`/`97640`），改用 `-ExcludeKind perf,stress` 重跑。**晋级工具默认就该排除 stress**——选进来是缺陷，交 `lane-misc` 一笔小改（默认排除、显式点名才要求 `--approved-by`，`approvalNeeds` 语义不动）。
 - 2026-12-03 07:40（协调者） **四车并批仍然卡在"表"上**：`merge-batch` 判 22 new 全因工具只看 `promotion-127` 与 `02-daily` 两张旧表；钩子要 `camel-read/<sha>` 且 `new=0`。晋级 128（整层 fast,slow，排除 perf/stress）落地后那张表就是最新基线，重跑 `merge-batch --push` 即应判 `new=0`。**`D-1202-437` 的同层基线表**（按本次读数覆盖的计划清单对齐尖侧基线、范围不一致显式标"缺口"）仍并行，谁先到用谁。
+
+## 07:55 文档提交的钩子又多一条禁区：commit message 里不能写工作项编号
+
+- 推 docs 时被 `check-process-traces` 拒（`process traces in commit messages: 1`），点名的正是我写的 `C-1203-1` / `C-1203-2` 编号一行：钩子的口径是"**日子、谁裁的、角色、宿主、重构步号、工作项编号、派工号都不属于 commit message**"（消息说"改了什么、为什么"，文档页名与测量树可以）。
+- 处理：`commit --amend` 重写消息（未推、本地），把编号改成叙述（"a `Cell<T>` still stands for a `var` parameter…"），合并消息带 `Lane-Reading: docs-only`，推成功 `dade83cc1c..a8bdf037d1`。
+- **记给后人**：文档与代码一致——`internal/` 下要引用编号，就写在**文档正文**里，别写在提交标题/正文的"哪条派工/哪张卡"那种句式上。
