@@ -61,20 +61,22 @@ func main() => int spelling sync {
     let cseNodes = view d = (afterCse) { len(nodes(d)) }
     'N4 step=cse impl=Lang-opt::cse nodes_before={} nodes_after={}'->format<lossNodes, cseNodes>->println
 
-    // Step 2: the Lang library's `with_grad` over the graph step 1 committed.
-    let step = with_grad(afterCse) !! with_grad(loss)
+    // Step 2: the Lang library's `with_grad` over the graph step 1 committed. It answers the
+    // gradient function itself and never a `F!`, so no `!!` stands here: `!!` unwraps a fault, and
+    // a function value has none.
+    let step = with_grad(afterCse)
     let stepNodes = view d = (step) { len(nodes(d)) }
     let (value, g) = step<init>(x, y)
     'N4 step=vjp impl=vjp-library nodes={} loss={} gw1_sum={} gb1_sum={} gw2_sum={} gb2_sum={}'->format<stepNodes, value, sum(g.w1), sum(g.b1), sum(g.w2), sum(g.b2)>->println
     'N4 grad w1_0_0={} w1_3_7={} b1_5={} w2_1_2={} b2_0={}'->format<g.w1[0][0], g.w1[3][7], g.b1[5], g.w2[1][2], g.b2[0]>->println
 
     // Step 3: the native exporter builds a model of the same forward, at one sample's shape.
-    let x0 = x[0]
+    let x0 = x[0] as f32[16]
     let forward = func (v: f32[16]) => f32[4] { mlp<init>(v) as f32[4] }
     let direct = mlp<init>(x0) as f32[4]
     return match model(forward, x0) {
         case error e => {
-            'N4 step=onnx impl=onnx-model refused error={}'->format<e>->println
+            print(`N4 step=onnx impl=onnx-model refused error=${e}`)
             return 1
         }
         case m => {
@@ -82,7 +84,7 @@ func main() => int spelling sync {
             // Step 4: the same model run inside this program.
             return match x0->run<model: m> {
                 case error e => {
-                    'N4 step=run impl=in-program-onnx-run refused error={}'->format<e>->println
+                    print(`N4 step=run impl=in-program-onnx-run refused error=${e}`)
                     return 1
                 }
                 case y2 => {
