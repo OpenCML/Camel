@@ -1,20 +1,20 @@
-// The RQ3-L3 reading: the N1 chain's commit events and their outcomes -- one `[commit-check-count]`
-// line that a profile build prints per commit -- over a few rounds, with the host's one-minute load
-// sampled once per round.
-//
-// Run by `benchmarks/cc/paper-data/rq3-l3.plan.toml` through the gate (`tool = "python"`), on the
-// host, after the build the gate just made. It writes two files inside the tree and prints one
-// summary block:
-//
-//   readings/rq3-l3/n1-commits.csv     one row per commit event (round, event, tier, the four counts)
-//   readings/rq3-l3/meta.json          tree sha, binary sha256, machine, the command verbatim,
-//                                      per-round load1, the claim, and the verdict text
-//
-// The command is the one the spec names (the commit-count entry of `READINGS-SPEC.md`): the training
-// program of Fig. sup-training through `jit::compile tiles::compile std::fvm`, with
-// `std::profile commit_check_counts=true` asking the profile build for the counts. A count is not a
-// time: nothing here is a duration, and a run that aborts is reported with its exit code and the
-// lines it printed before the abort, never replaced by a substitute program.
+# The RQ3-L3 reading: the N1 chain's commit events and their outcomes -- one `[commit-check-count]`
+# line that a profile build prints per commit -- over a few rounds, with the host's one-minute load
+# sampled once per round.
+# 
+# Run by `benchmarks/cc/paper-data/rq3-l3.plan.toml` through the gate (`tool = "python"`), on the
+# host, after the build the gate just made. It writes two files inside the tree and prints one
+# summary block:
+# 
+#   out/readings-rq3-l3/n1-commits.csv     one row per commit event (round, event, tier, the four counts)
+#   out/readings-rq3-l3/meta.json          tree sha, binary sha256, machine, the command verbatim,
+#                                      per-round load1, the claim, and the verdict text
+# 
+# The command is the one the spec names (the commit-count entry of `READINGS-SPEC.md`): the training
+# program of Fig. sup-training through `jit::compile tiles::compile std::fvm`, with
+# `std::profile commit_check_counts=true` asking the profile build for the counts. A count is not a
+# time: nothing here is a duration, and a run that aborts is reported with its exit code and the
+# lines it printed before the abort, never replaced by a substitute program.
 
 import hashlib
 import json
@@ -77,7 +77,7 @@ def git(root, *args):
 
 def main():
     rounds = 3
-    out_dir = 'readings/rq3-l3'
+    out_dir = 'out/readings-rq3-l3'
     argv = sys.argv[1:]
     for i, a in enumerate(argv):
         if a == '--rounds':

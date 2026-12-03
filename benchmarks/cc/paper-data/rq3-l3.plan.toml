@@ -2,12 +2,12 @@
 #
 #   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
 #       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8 \
-#       -FetchFile readings/rq3-l3/n1-commits.csv -FromThisRun
+#       -FetchFile out/readings-rq3-l3/n1-commits.csv -FromThisRun
 #
 # Entry 1 is the reading itself (the commit-count entry of `READINGS-SPEC.md`): the training program
 # of Fig. sup-training through the full pipeline, with `std::profile commit_check_counts=true`
 # asking the profile build for one `[commit-check-count]` line per commit. It writes
-# `readings/rq3-l3/n1-commits.csv` and `readings/rq3-l3/meta.json`.
+# `out/readings-rq3-l3/n1-commits.csv` and `out/readings-rq3-l3/meta.json`.
 #
 # The two probe entries are the program the facts-per-version entry names ("the R2 probe, same
 # run"): they carry the `[camel] spaces:` line that question is read against. That entry itself has
@@ -18,7 +18,7 @@ tier = "all"
 
 [[tests]]
 name = "rq3_l3.n1_commit_count"
-desc = "The training program of Fig. sup-training through `jit::compile tiles::compile std::fvm`, three rounds at the default graph-space budget, with `std::profile commit_check_counts=true`: one `[commit-check-count]` line per commit, the host's one-minute load sampled per round, written as `readings/rq3-l3/n1-commits.csv` and `meta.json`. A count reading, insensitive to host load."
+desc = "The training program of Fig. sup-training through `jit::compile tiles::compile std::fvm`, three rounds at the default graph-space budget, with `std::profile commit_check_counts=true`: one `[commit-check-count]` line per commit, the host's one-minute load sampled per round, written as `out/readings-rq3-l3/n1-commits.csv` and `meta.json`. A count reading, insensitive to host load."
 kind = "behavior"
 tool = "python"
 case = "rq3-l3-driver.py"
@@ -31,7 +31,7 @@ name = "rq1_r3.r2_probe_default_budget"
 desc = "The R2 probe at the default graph-space budget (`camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, the command of the version-lifetime entry), run so the `[camel] spaces:` line the facts-per-version question is read against is in the same reading."
 kind = "behavior"
 tool = "camel"
-case = "../../probes/v1_version_live.cml"
+case = "../probes/v1_version_live.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false", "std::fvm"]
 expect_exit = 0
 timeout_ms = 1800000
@@ -41,7 +41,7 @@ name = "rq1_r3.r2_probe_graph_mb_64"
 desc = "The R2 probe at the small fixed budget `--spaces graph_mb=64`, the second half of that entry's command; same reading of the spaces line."
 kind = "behavior"
 tool = "camel"
-case = "../../probes/v1_version_live.cml"
+case = "../probes/v1_version_live.cml"
 args = ["--spaces", "graph_mb=64", "${case}", "std::profile gc_stats=1 report=false", "std::fvm"]
 expect_exit = 0
 timeout_ms = 1800000
