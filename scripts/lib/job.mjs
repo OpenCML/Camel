@@ -122,13 +122,31 @@ const RUN_LIMITED = path.join(path.dirname(fileURLToPath(import.meta.url)), 'run
  * Returns `{code, timedOut}`; `code` is null when there is none.
  */
 export function runLimitedSync(commandLine, { timeoutMs, cwd, shell = false, stdio = 'inherit' }) {
+    return runWatchedSync(commandLine, { timeoutMs, cwd, shell, stdio })
+}
+
+/**
+ * The same, watched for progress: `stallMs` ends the tree when the step number of a `[k/n]` line has not
+ * changed for that long, and sets no limit on the total. A build on a shared host is slow at a narrow
+ * width without being stuck, so its limit is progress: `timedOut` says the tree was ended, `stalled`
+ * says it was ended for not moving, and `lastProgress` says where it last moved.
+ */
+export function runWatchedSync(commandLine, { timeoutMs = 0, stallMs = 0, cwd, shell = false, stdio = 'inherit' }) {
     const resultFile = path.join(os.tmpdir(), `run-limited-${process.pid}-${Date.now()}.json`)
-    const args = [RUN_LIMITED, '--timeout-ms', String(timeoutMs), '--result', resultFile]
+    const args = [RUN_LIMITED]
+    if (stallMs > 0) args.push('--stall-ms', String(stallMs))
+    else args.push('--timeout-ms', String(timeoutMs))
+    args.push('--result', resultFile)
     if (shell) args.push('--shell')
     if (cwd) args.push('--cwd', cwd)
     args.push('--', commandLine)
-    // The outer limit is only the backstop for the runner itself.
-    const outer = spawnSync(process.execPath, args, { stdio, windowsHide: true, timeout: timeoutMs + 60000 })
+    // The outer limit is only the backstop for the runner itself, so it cannot come before the limit the
+    // runner was given; a run watched for progress has no total for it to be a backstop for.
+    const outer = spawnSync(process.execPath, args, {
+        stdio,
+        windowsHide: true,
+        timeout: stallMs > 0 ? undefined : timeoutMs + 60000,
+    })
     let result = null
     try {
         result = JSON.parse(fs.readFileSync(resultFile, 'utf8'))
@@ -136,8 +154,16 @@ export function runLimitedSync(commandLine, { timeoutMs, cwd, shell = false, std
         /* the runner died before it wrote its result */
     }
     fs.rmSync(resultFile, { force: true })
-    if (!result) return { code: null, timedOut: outer.error?.code === 'ETIMEDOUT' || outer.signal !== null }
-    return { code: result.code, timedOut: result.timedOut === true }
+    if (!result) {
+        return { code: null, timedOut: outer.error?.code === 'ETIMEDOUT' || outer.signal !== null, stalled: false, lastProgress: null }
+    }
+    return {
+        code: result.code,
+        timedOut: result.timedOut === true,
+        stalled: result.stalled === true,
+        seconds: result.seconds,
+        lastProgress: result.lastProgress ?? null,
+    }
 }
 
 // ---------------------------------------------------------------- job directory

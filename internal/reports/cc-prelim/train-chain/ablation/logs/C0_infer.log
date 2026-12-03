@@ -1,0 +1,18 @@
+# cmd: D:\Projects\Camel\out\latest\bin\camel.exe D:\Projects\Camel\benchmarks\mlp\model.cml std::macro std::fvm
+# env: {"CAMEL_BENCH_INPUT": "D:\\Projects\\Camel\\benchmarks\\artifacts\\mlp\\input.npy", "CAMEL_BENCH_OUTPUT": "D:\\Temp\\cc-eval\\train-chain\\ablation\\outputs\\C0\\forward.npy", "CAMEL_BENCH_REPS": "10", "CAMEL_BENCH_THREADS": "28", "CAMEL_BENCH_WARMUP": "1", "CAMEL_BENCH_WEIGHTS": "D:\\Projects\\Camel\\benchmarks\\artifacts\\mlp\\weights", "CAMEL_HOME": "D:\\Projects\\Camel\\out\\latest", "CAMEL_PACKAGES": "D:\\Projects\\Camel\\benchmarks\\common"}
+# exit: 0
+# ---- stdout ----
+CAMEL_BENCH compile_ms=1.0046958923339844
+CAMEL_BENCH warmup_ms=1.0633468627929688
+CAMEL_BENCH latency_ms=0.4410743713378906
+CAMEL_BENCH latency_ms=0.4367828369140625
+CAMEL_BENCH latency_ms=0.43702125549316406
+CAMEL_BENCH latency_ms=0.396728515625
+CAMEL_BENCH latency_ms=0.39386749267578125
+CAMEL_BENCH latency_ms=0.3631114959716797
+CAMEL_BENCH latency_ms=0.3705024719238281
+CAMEL_BENCH latency_ms=0.3998279571533203
+CAMEL_BENCH latency_ms=0.4036426544189453
+CAMEL_BENCH latency_ms=0.39076805114746094
+
+# ---- stderr ----

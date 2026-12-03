@@ -1,0 +1,15 @@
+[commit-check-count] tier=tiered committed_graphs=172 before_graphs=172 encoded=12 asked=12
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=172 encoded=36 asked=36
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=8 asked=8
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=34 asked=34
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=9 asked=9
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=0 asked=0
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=35 asked=35
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=0 asked=0
+[commit-check-count] tier=tiered committed_graphs=173 before_graphs=173 encoded=9 asked=9
+error[RuntimeDiag::TranslationRefused]: Translation pass 'onnx::export_model' refused the graph: impure operator ':io/println' cannot be exported (the program is translated as a whole: its parameters are the model's inputs, its result the outputs; a program that does more than compute exports one of its functions with onnx.export_model instead).
+   --> D:\Projects\Camel\benchmarks\cc\paper-data\train-timed.cml:82:84
+    |
+ 82 |     'TRAIN-CHAIN-PER-MAIN ratio={:.6f}'->format<float(chain_ns) / float(main_ns)>->println
+    |                                                                                    ^^^^^^^
+help: A translation pass only translates the graph the preceding passes left. Run the passes named in the message before it, or remove the construct it cannot express.

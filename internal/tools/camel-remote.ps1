@@ -3136,7 +3136,7 @@ echo "HOST_JOBS=$CAMEL_JOBS"
     $vscodeDeps = if ($planArgs -or $Changed) {
         "if [ -d `"`$R/editors/vscode`" ] && [ ! -d `"`$R/editors/vscode/node_modules/vscode-textmate`" ]; then" + "`n" +
         "    echo '[camel-remote] installing editors/vscode dev dependencies (npm ci) so the grammar snapshot runs'" + "`n" +
-        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`$R/internal/tools/host-tokens.sh`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
+        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
         "fi"
     } else { ':' }
 
@@ -3214,11 +3214,11 @@ echo '__CAMEL_REMOTE_AST_FILE_END__'
             $generatedRegenerate = [string]$generatedEntry.regenerate
             $generatedBlock = @'
 echo '[camel-remote] --- generated REL: CHECK ---'
-if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
     echo '[camel-remote] generated REL is current'
 else
     echo '[camel-remote] generated REL is stale: REGEN'
-    if timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- REGEN < /dev/null && timeout 2400 bash "$R/internal/tools/host-tokens.sh" run-quiet -- CHECK < /dev/null; then
+    if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- REGEN < /dev/null && timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
         echo '[camel-remote] generated REL regenerated and current'
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
@@ -3778,6 +3778,19 @@ phase_mark() {
 }
 phase_mark script-start
 R=`$HOME/camel-work/$name
+# The host has one pool script, and a run loads the installed copy of it -- `bin/host-tokens.sh`, put there
+# by `camel-run.sh install` -- not the copy in whichever tree it was told to run. A lane tree carries the
+# bytes its branch changed, and a pool served by two versions of its own taker breaks its own queue: the
+# tickets one version writes are not the tickets the other reads, so free seats sit unused while a ticket
+# waits. The tree's copy is the fallback, for a host where nothing has been installed yet.
+TOKENS_SH="`${CAMEL_RUN_HOME:-`$HOME/camel-work/bin}/host-tokens.sh"
+if [ -f "`$TOKENS_SH" ]; then
+        if [ -f "`$R/internal/tools/host-tokens.sh" ] && ! cmp -s "`$R/internal/tools/host-tokens.sh" "`$TOKENS_SH"; then
+        echo "[camel-remote] this tree's host-tokens.sh differs from the installed one; the run uses the installed copy `$TOKENS_SH, because the pool is one per host"
+    fi
+else
+        TOKENS_SH="`$R/internal/tools/host-tokens.sh"
+fi
 # One lock per checkout, taken before anything touches the tree and released only at the end: two
 # runs against the same checkout must not overlap at all, because the second one's build replaces
 # out/latest underneath the first one's tests (2026-11-03: that, not the load, is what made a
@@ -4198,8 +4211,8 @@ echo '__CAMEL_REMOTE_SYNCED__'
 (
     while :; do
         sleep 10
-        if [ -f "`$R/internal/tools/host-tokens.sh" ]; then
-            pool_line=`$(CAMEL_LANE='$name' bash "`$R/internal/tools/host-tokens.sh" show 2>/dev/null |
+        if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
+            pool_line=`$(CAMEL_LANE='$name' bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" show 2>/dev/null |
                 awk -v lane='$name' '
                     /^free=/ { seen = 1; for (i = 1; i <= NF; i++) { if (`$i ~ /^free=/) free = substr(`$i, 6); if (`$i ~ /^held=/) held = substr(`$i, 6) } }
                     /held by pid/ { flat = `$0; gsub(/ +/, " ", flat); if (index(flat, " " lane " ") > 0) mine++ }
@@ -4423,10 +4436,10 @@ if [ '$NoBuild' != 'True' ]; then
     # The build is bounded on progress, not on its total. On a host other work has filled, the pool
     # hands a build the width that is free, and every unit rebuilt at a width of one or two is slow,
     # not hung: a bound on the total stopped such a build halfway and left the run with no reading
-    # at all. What says a build is stuck is that it stopped finishing steps -- the generator writes
-    # a line for each one -- so the bound is the time since the last line. The outer bound only
-    # keeps a build from outliving the working day. The build runs in a session of its own so that
-    # stopping it stops every compiler under it.
+    # at all. What says a build is stuck is that the generator's step number has stopped changing --
+    # it writes one line per finished step, `[k/n]` -- so the bound is the time since the last step
+    # that finished, and a build that keeps finishing steps runs to its end whatever it takes. The
+    # build runs in a session of its own so that stopping it stops every compiler under it.
     # Where the build's time goes, so a slow build arrives with its cause: ccache writes this run's
     # own statistics log (concurrent runs share the cache, so the cache's global counters cannot say
     # what one run did), and the generator's log gains one line per step this build ran.
@@ -4448,9 +4461,9 @@ if [ '$NoBuild' != 'True' ]; then
     # machine with no token pool keeps the width this script has always used.
     build_ask="`${CAMEL_TOKENS:-24}"
     build_width="`$build_ask"
-    if [ -f "`$R/internal/tools/host-tokens.sh" ]; then
+    if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
         build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \
-            bash "`$R/internal/tools/host-tokens.sh" take-up-to "`$build_ask" -- true 2>/dev/null \
+            bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" take-up-to "`$build_ask" -- true 2>/dev/null \
             | sed -n 's/^HOST_BUILD_JOBS=//p' | tail -1)
         case "`$build_got" in
             ''|*[!0-9]*) echo "[camel-remote] the token pool named no width; the build runs at `$build_width" ;;
@@ -4458,21 +4471,61 @@ if [ '$NoBuild' != 'True' ]; then
         esac
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
+    build_started_s=`$(date +%s)
+    # The build's clock, in nanoseconds, so the total this run reports carries the build's own span
+    # and not the wrapper's. Set here, before the build starts: the total is read after it ends.
     build_started_ns=`$(date +%s%N)
-    build_idle_limit=1200
-    build_total_limit=10800
+    # A build is ended when it stops working, and for no other reason: on a host other work has filled,
+    # every unit rebuilt at a width of one or two is slow, not hung, so a bound on the total ends a build
+    # that is still working. Working is two facts, and either one keeps the build alive: the generator
+    # writes a line per finished step (`[k/n]`), and the tree's compilers spend CPU. The step line alone
+    # is not enough -- the whole width can be inside one long compile line, printing nothing for twenty
+    # minutes while every core is busy -- so the bound is that neither has moved for twenty minutes. A
+    # build that keeps working runs to its end however long that takes.
+    build_stall_limit=1200
     build_progress=`$(mktemp)
+    # The CPU seconds of every process in the build's session, read the same way the kill names it: the
+    # build runs under `setsid`, so its session is its own and no other run's CPU is counted in.
+    build_group_cpu() {
+        ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
+    }
 # `6>&-` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
-    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`$R/internal/tools/host-tokens.sh" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
+    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
+    build_last_step=''
+    build_last_cpu=''
+    build_last_step_at=`$(date +%s)
+    build_last_step_elapsed=0
     while kill -0 "`$build_pid" 2>/dev/null; do
         sleep 15
-        build_idle=`$(( `$(date +%s) - `$(stat -c %Y "`$build_progress") ))
-        build_total=`$(( (`$(date +%s%N) - build_started_ns) / 1000000000 ))
-        if [ "`$build_idle" -ge "`$build_idle_limit" ] || [ "`$build_total" -ge "`$build_total_limit" ]; then
-            build_stopped="no step finished for `${build_idle} s, `${build_total} s in all"
+        build_now=`$(date +%s)
+        build_total=`$(( build_now - build_started_s ))
+        # The step number is read from the build's own log, not from the log's mtime: a compiler warning
+        # or a token line moves the mtime without a step finishing, and reading that as progress is how
+        # a stuck build stays alive.
+        build_step=`$(tail -c 400000 "`$build_progress" 2>/dev/null | grep -oE '\[[0-9]+/[0-9]+\]' | tail -1)
+        build_cpu=`$(build_group_cpu)
+        build_cpu_grew=''
+        if [ -n "`$build_cpu" ]; then
+            if [ -z "`$build_last_cpu" ]; then
+                build_cpu_grew='yes'
+            elif awk "BEGIN {exit !(`$build_cpu > `$build_last_cpu)}"; then
+                build_cpu_grew='yes'
+            fi
+            build_last_cpu="`$build_cpu"
+        fi
+        if { [ -n "`$build_step" ] && [ "`$build_step" != "`$build_last_step" ]; } || [ -n "`$build_cpu_grew" ]; then
+            # A finished step or a busy compiler: either way the build is working, and the twenty
+            # minutes start again from here.
+            [ -n "`$build_step" ] && build_last_step="`$build_step"
+            build_last_step_at=`$build_now
+            build_last_step_elapsed="`$build_total"
+        fi
+        build_idle=`$(( build_now - build_last_step_at ))
+        if [ "`$build_idle" -ge "`$build_stall_limit" ]; then
+            build_stopped='yes'
             kill -TERM -- "-`$build_pid" 2>/dev/null
             sleep 5
             kill -KILL -- "-`$build_pid" 2>/dev/null
@@ -4482,7 +4535,14 @@ if [ '$NoBuild' != 'True' ]; then
     wait "`$build_pid"
     code=`$?
     if [ -n "`$build_stopped" ]; then
-        echo "[camel-remote] build stopped: `$build_stopped"
+        # Two facts, and the second is the one that separates "slow" from "stuck": the total is how long
+        # the build ran, the step is where it stopped moving.
+        echo "[camel-remote] build timed out after `${build_total} s, no plan run"
+        if [ -n "`$build_last_step" ]; then
+            echo "[camel-remote] last progress `${build_last_step} at `${build_last_step_elapsed} s"
+        else
+            echo "[camel-remote] last progress: none (no step finished and the tree's CPU did not grow)"
+        fi
         code=124
     fi
     # A build that did not exit zero, OR that printed a compiler error and still exited zero, fails the
@@ -4493,7 +4553,7 @@ if [ '$NoBuild' != 'True' ]; then
     if [ -f "`$build_progress" ]; then
         build_errors=`$(grep -nE '(^|: )(error|fatal error): |^\[FAIL\]|^Error: ' "`$build_progress" | head -5)
     fi
-    build_ms=`$(( (`$(date +%s%N) - build_started_ns) / 1000000 ))
+    build_ms=`$(( (`$(date +%s%N) - `${build_started_ns:-`$(date +%s%N)}) / 1000000 ))
     # The plan runner folds this into its [SPLIT] line; it is the build's own clock, not this
     # script's (which also carries the npm wrapper).
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")

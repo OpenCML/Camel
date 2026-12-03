@@ -10,6 +10,7 @@
 // "could not read the tree" and "the tree has nothing" are different facts.
 
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
@@ -359,6 +360,42 @@ async function buildHostOf(host, probe) {
     return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs) }
 }
 
+/// The token pool as the host's installed `host-tokens.sh` reports it: how many tickets a waiting run
+/// could be given right now, and how long the oldest one has waited. One of the free tokens is kept
+/// for the merge seat, so "open" is free minus that one -- the same arithmetic the tool's own alarm
+/// uses; counting every free token told the coordinator the pool was refusing work
+/// when the only unused token was the seat's.
+async function tokenPoolOf(host) {
+    const out = await run(
+        'ssh',
+        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'bash ~/camel-work/bin/host-tokens.sh show 2>/dev/null | tail -n 60'],
+        { timeout: 20_000 },
+    )
+    const free = /\bfree=(\d+)/.exec(out)
+    if (!free) return { unreadable: 'the pool printed no free count' }
+    const waits = [...out.matchAll(/waited=(\d+)s/g)].map((one) => Number(one[1]))
+    return {
+        open: Math.max(0, Number(free[1]) - 1),
+        free: Number(free[1]),
+        oldestWaitSeconds: waits.length ? Math.max(...waits) : 0,
+    }
+}
+
+/// Whether the tip's `host-tokens.sh` is the one the host installs. A tree whose copy differs from the
+/// installed one is what made the pool report every token free while every build waited:
+/// the digests are the criterion, and installing from the tip is what reconciles them.
+async function toolVersionOf(host, git, repo) {
+    const installed = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'sha256sum ~/camel-work/bin/host-tokens.sh 2>/dev/null'], { timeout: 20_000 })
+    const match = /^([0-9a-f]{64})/m.exec(installed)
+    if (!match) return { unreadable: 'the host printed no digest for the installed host-tokens.sh' }
+    const blob = (await git(['rev-parse', 'origin/integration:internal/tools/host-tokens.sh'])).trim()
+    // Bytes, not a decoded string: hashing a re-encoded string would agree with the host for the wrong
+    // reason (or disagree for one).
+    const bytes = await run('git', ['-C', repo, 'cat-file', 'blob', blob], { encoding: 'buffer' })
+    const tree = createHash('sha256').update(bytes).digest('hex')
+    return { file: 'internal/tools/host-tokens.sh', installed: match[1], tree }
+}
+
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
 /// every other number is read from the references it refreshes.
 export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', itemsModule = null, refsRefreshed = null }) {
@@ -392,6 +429,94 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 head: await git(['rev-parse', '--short=9', 'origin/integration']),
                 ageMinutes: Math.round((Date.now() / 1000 - Number(await git(['log', '-1', '--format=%ct', 'origin/integration']))) / 60),
                 developBehind: Number(await git(['rev-list', '--count', 'origin/develop..origin/integration'])),
+            }
+        }),
+        // The newest commit on integration that changed the owner's rules, and whether it says which
+        // order changed them: those two files are his constraints, and the line is where he says so.
+        ownerRuleChange: await remote(async () => {
+            const paths = ['internal/collab/owner-rules.md', 'test/tools/owner-rules.test.mjs']
+            const log = await git(['log', '-1', '--format=%H%x1f%ct%x1f%B', 'origin/integration', '--', ...paths])
+            if (!log) return { none: true }
+            const parts = log.split('\x1f')
+            if (parts.length < 3) return { unreadable: 'the log of the owner-rule files came back in a shape this reader does not know' }
+            const sha = parts[0].trim()
+            const at = Number(parts[1])
+            const body = parts.slice(2).join('\x1f')
+            return {
+                sha,
+                ageMinutes: Number.isFinite(at) ? Math.round((Date.now() / 1000 - at) / 60) : null,
+                marked: /^Owner-Rule-Change:[ \t]*\S/m.test(body),
+                subject: body.split('\n')[0],
+            }
+        }),
+        // The reds the newest promotion added to the table, and how long they have stood. A red the
+        // promotion found is either fixed or the merge that brought it is reverted; until one of the
+        // two happens it holds the line, so the age is the clock the rule watches. Read from the
+        // pushed line, like everything else here: a workspace on another branch cannot answer for it.
+        newReds: await remote(async () => {
+            const dir = 'internal/reports'
+            // The tables reach integration with the record that names them, so a reader that looked
+            // before fetching would call a table that is there absent. The remote is asked first, and a
+            // fetch that fails is reported as a failed fetch, not as a table that is missing.
+            try {
+                await git(['fetch', 'origin', '--quiet'])
+            } catch (error) {
+                const why = String(error && error.message ? error.message : error).split('\n')[0]
+                return { unreadable: `git fetch origin failed, so nothing was read (${why})` }
+            }
+            const read = (await git(['rev-parse', '--short=10', 'origin/integration'])).trim()
+            const listing = (await git(['ls-tree', '--name-only', 'origin/integration', `${dir}/`])).split('\n').filter(Boolean)
+            // A promotion is one number with both its files: the record, and the red table the record
+            // names. A number whose other half is missing cannot be compared with, and is reported as
+            // the half that is missing rather than as "unreadable".
+            const paired = []
+            const half = []
+            for (const name of listing) {
+                const m = /-promotion-(\d+)\.record\.json$/.exec(name)
+                if (!m) continue
+                const table = name.replace(/\.record\.json$/, '-reds.tsv')
+                if (listing.includes(table)) paired.push({ n: Number(m[1]), record: name, table })
+                else half.push({ n: Number(m[1]), said: `${table} is missing though ${name} is there` })
+            }
+            paired.sort((a, b) => b.n - a.n)
+            const said = half.map((one) => one.said)
+            if (paired.length < 2) {
+                const more = said.length ? `; ${said.slice(0, 3).join('; ')}` : ''
+                return { read, unreadable: `integration at ${read} holds fewer than two promotions with both a record and a red table${more}` }
+            }
+            const [newest, previous] = paired
+            // A promotion above the newest complete pair is the one the reminder is about, and half of
+            // it is missing: the whole reading is named as that half, rather than silently judging an
+            // older pair as the newest.
+            const above = half.filter((one) => one.n > newest.n).map((one) => one.said)
+            if (above.length) {
+                return { read, unreadable: `integration at ${read} has ${above.join('; ')}` }
+            }
+            // Each entry of the listing is the file's whole path already, so the table is named by it:
+            // prefixing the reports directory again named the directory twice, which git shows as
+            // nothing, so every table then read as empty.
+            const tableOf = async (one) => {
+                const text = await git(['show', `origin/integration:${one.table}`])
+                return new Set(
+                    text
+                        .split(/\r?\n/)
+                        .filter((line) => line.trim() && !line.startsWith('#'))
+                        .map((line) => line.split('\t').slice(0, 2).join('\t')),
+                )
+            }
+            const now = await tableOf(newest)
+            const before = await tableOf(previous)
+            const added = [...now].filter((key) => !before.has(key)).map((key) => key.split('\t'))
+            const at = Number(await git(['log', '-1', '--format=%ct', 'origin/integration', '--', newest.record]))
+            return {
+                promotion: newest.n,
+                read,
+                tables: [newest.table, previous.table],
+                reds: added,
+                sinceMinutes: at ? Math.round((Date.now() / 1000 - at) / 60) : null,
+                // The merges landed since that record: the range a bisect splits, when no bisect
+                // result names the one commit yet.
+                mergesSince: Number(await git(['rev-list', '--count', '--merges', `--since=${at}`, 'origin/integration'])),
             }
         }),
         // The newest whole-tree reading (every layer, the slow one included), by the commit that
@@ -438,5 +563,10 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         items: itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true },
         panel: await attempt(() => buildPanelOf(repo, stateDir)),
         host: buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true },
+        // The pool and the tool digest: two readings whose mismatch made the pool look idle
+        // while every build waited. Both come from the host and neither decides anything -- the
+        // plugin only tells the coordinator what it sees.
+        tokenPool: buildHost ? await attempt(() => tokenPoolOf(buildHost)) : { unconfigured: true },
+        toolVersion: buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true },
     }
 }

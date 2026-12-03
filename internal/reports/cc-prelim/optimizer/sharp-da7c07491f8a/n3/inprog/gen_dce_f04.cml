@@ -1,0 +1,22 @@
+import { gir } from std
+import { dce } from opt
+
+func f01(x: int) => int { return x + 0 }
+func f02(x: int) => int { return x * 1 }
+func f03(x: int) => int { return (x + 1) + 2 }
+func f04(x: int) => int { let a = x * 2; let b = x * 2; return a + b }
+func f05(x: int) => int { let unused = x * 7; return x + 3 }
+func f06(x: int) => int { return x * 3 + x * 4 }
+func f07(x: int) => int { return h01(x) + 1 }
+func f08(x: int) => int { return h02(x) - x }
+func f09(x: int) => int { let a = x + 1; let b = a * a; return b + a }
+func f10(x: int) => int { let u1 = x - x; let u2 = x + 0; return u2 }
+func f11(x: int) => int { return if x > 0 then x * 2 else x * 3 }
+func f12(x: int) => int { let a = x * x; let b = a + a; return b + a }
+func h01(x: int) => int { return x * x }
+func h02(x: int) => int { return x * x * x }
+
+func main() sync {
+    let g = f04->dce->gir !! f04
+    println(g(3))
+}

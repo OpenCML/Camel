@@ -1,0 +1,29 @@
+digraph G {
+        subgraph F0A {
+            label="f08";
+            subgraph F0B {
+                label="h02";
+                F0B [label="ARGS", type="ARGS"];
+                O0B [label="EXIT", type="EXIT"];
+                N1E [label="x", type="PORT", param_name="x", param_kind="normal", param_index="0", value_type="int", origin=346, span="13:9-13:15", srcfile="D:\\Temp\\cc-eval\\optimizer\\n3_many.cml"];
+                N1F [label=":op/mul_l", type="OPER", origin=9206, span="13:35-13:36", srcfile="D:\\Temp\\cc-eval\\optimizer\\n3_many.cml", value_type="int"];
+                N20 [label=":op/mul_l", type="OPER", origin=9207, span="13:39-13:40", srcfile="D:\\Temp\\cc-eval\\optimizer\\n3_many.cml", value_type="int"];
+                F0B -> N1E [label="0", type="NORM_PORT"];
+                N20 -> O0B [label="0", type="EXIT"];
+                N1E -> N1F [label="0|0", type="NORM"];
+                N1E -> N1F [label="0|1", type="NORM"];
+                N1F -> N20 [label="0|0", type="NORM"];
+                N1E -> N20 [label="1|1", type="NORM"];
+            }
+            F0A [label="ARGS", type="ARGS"];
+            O0A [label="EXIT", type="EXIT"];
+            N21 [label="x", type="PORT", param_name="x", param_kind="normal", param_index="0", value_type="int", origin=169, span="7:9-7:15", srcfile="D:\\Temp\\cc-eval\\optimizer\\n3_many.cml"];
+            N22 [label="h02", type="FUNC", origin=9208, span="7:33-7:39", srcfile="D:\\Temp\\cc-eval\\optimizer\\n3_many.cml", value_type="int"];
+            N23 [label=":op/sub_l", type="OPER", origin=9209, span="7:40-7:41", srcfile="D:\\Temp\\cc-eval\\optimizer\\n3_many.cml", value_type="int"];
+            F0A -> N21 [label="0", type="NORM_PORT"];
+            N23 -> O0A [label="0", type="EXIT"];
+            N21 -> N22 [label="0|0", type="NORM"];
+            N22 -> N23 [label="0|0", type="NORM"];
+            N21 -> N23 [label="1|1", type="NORM"];
+        }
+}

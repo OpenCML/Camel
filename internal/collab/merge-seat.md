@@ -529,7 +529,7 @@ capacity 同二进制连跑 3 次：18/18 → 17/18(tf) → 16/18(fvm+tf)
 ```
 **在哪跑**：**工作站上跑，不上构建机**（负责人定过：构建机不跑高负载慢测试；合并闸门只跑快层）。所以这份读数**不由 `merge-batch` 产出**，也不需要进闸门 —— 它是车道交回义务。
 
-**兜底不变**：每日全量闸门里的 gc-stress 那一层照常，它只兜"漏网的"，不能替代车道的连跑读数。
+**兜底不变**：压力层与全量层只在负责人批准的派工号下跑（每日全量闸门已取消，`D-1202-587`），它只兜"漏网的"，不能替代车道的连跑读数。
 
 **一条附带的定位纪律**：这类崩溃先上 **ASAN 或 gdb 拿到写越界那一行再改代码**；`-StackTrace` 构建在这条路径上可能压根不出回溯（`cap-probe` 实测 stderr 只有 malloc 那句），凭猜改会和这个 bug 缠一夜。
 
@@ -581,3 +581,13 @@ capacity 同二进制连跑 3 次：18/18 → 17/18(tf) → 16/18(fvm+tf)
 ## `camel-remote.ps1` has no copy on the build host
 
 Each run sends the patch, the tar and the shell script that drives the host in one transfer, and the host takes `host-tokens.sh` from that transferred tree. So the host keeps no separate copy of the tooling: a seat whose checkout carries the new `camel-remote.ps1` runs the new rules from its next run on, and no install step is needed. This differs from `camel-run.sh` and `host-tokens.sh`, which do exist on the host and must be installed after a car that changes them lands.
+
+## 乐观合并回来之后的合并位纪律（2026-12-03，`D-1202-587` ③ / `D-1202-588`）
+
+**合并位不再跑测试读数**（`407bea66a8` 起"合后在尖上读数"那套撤销）。读数责任在车道：交回前换底到最近一次晋级之后的尖，在**自己的尖**上读 `--changed`（快层 + 相关慢层），与最新晋级红表逐名比、无新红，读数一行随交回（`Lane-Reading:`）。合并位只做四件：成批合入、**整批一次增量编译**、守卫棘轮与静态检查、推送。
+
+- **开跑前校验 `HEAD == base`**：座位树的 `HEAD` 必须正是本次的基尖。`HEAD` 不等于基（例如上一次中断留下了已提交未推的合并）⇒ **拒绝并报"座位树不在基上，先复位"**，不要把它当成"车已在尖上"而跳过。
+- **判"已在尖上"用祖先关系**：`git merge-base --is-ancestor <车 sha> <base>`，**不要用 `git diff --cached --quiet`**（空 diff 也可能是"未暂存的合并"造成的假象，2026-12-03 的假跳过就是这么来的）。
+- **合并位的树只由合并位一人用**：别的工作树、车道树一律不碰；座位树里的东西别人不读不写。
+- **宿主工具只经 `camel-run.sh install` 装**，且**只从尖装**（来源树 `HEAD == origin/integration`）；**不碰在跑的树**——正在跑读数的车道树不动、不换底、不改文件。
+- **`--changed` 是合并读数的选择器**：整树 `fast,slow` 与 `-Tier all` 都要负责人批准的派工号（`D-1202-586`）。

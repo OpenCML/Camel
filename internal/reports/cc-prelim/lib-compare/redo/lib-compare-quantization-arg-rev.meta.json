@@ -1,0 +1,180 @@
+{
+  "1. 论文主张原句": "CC2027/eval/DESIGN.md 第 208 行（RQ3 节）：「量化精度符合规格（原 C4）；导出 ONNX 结果一致，含带控制流的程序（原 E6）。」流程句在同文件第 50 行：「**训练后特化**：把训练好的 `w` 绑进 `predict<w>`，然后做常量折叠、量化，交给 ONNX Runtime；」，规则集写作在第 386 行",
+  "2. 读数身份": "树 sha=da7c07491f8a30da8849c8f2122fb70388202faa 工作区干净=yes camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a libcamel.dll sha256=aa5f529e0d61ee21b361528a73213f2dd9b8e79df0a0a07c2e1e1e149daf491f（Release 构建，builtAt 2026/12/3 10:04:39，安装 D:\\Projects\\Camel-wt\\read-install\\out\\release-install）被测程序：D:\\Temp\\cc-eval\\lib-compare\\redo\\quant_train.cml；D:\\Temp\\cc-eval\\lib-compare\\redo\\quant_arg.cml",
+  "3. 口径": "第二趟：Lang 训练（`vjp` 的 `with_grad` + `nn` 的 `sgd`，300 步）→ 训练权重写成 `.npy` → `camel --arg w1=… --arg b1=… --arg w2=… --arg b2=… quant_arg.cml std::opt std::fvm`（`--arg` = 偏应用：值在第一趟 pass 之前成为入口图常量，`std::opt` 先特化折叠，再由程序内的 `rewrite` 的 `run<[matmul_int8]>` 重写）。第一趟（字面量特化）的 csv 是 `lib-compare-quantization-redo.csv`",
+  "csv": "lib-compare-quantization-arg-rev.csv",
+  "rows": [
+    {
+      "row": "weight",
+      "matrix": "W1",
+      "elements": "128",
+      "s": "3.341188976e-03",
+      "half_step": "1.670594488e-03",
+      "max_abs_error": "1.666548583e-03",
+      "ratio_to_half_step": "0.997578",
+      "w_max_abs": "4.243310000e-01",
+      "note": "rule formula on the trained weights (definition level, as in the first route)"
+    },
+    {
+      "row": "weight",
+      "matrix": "W2",
+      "elements": "64",
+      "s": "3.421867717e-03",
+      "half_step": "1.710933858e-03",
+      "max_abs_error": "1.691102362e-03",
+      "ratio_to_half_step": "0.988409",
+      "w_max_abs": "4.345772000e-01",
+      "note": "rule formula on the trained weights (definition level, as in the first route)"
+    },
+    {
+      "row": "output",
+      "matrix": "held-out 16x4",
+      "elements": "64",
+      "s": "",
+      "half_step": "",
+      "max_abs_error": "0.000000000e+00",
+      "ratio_to_half_step": "",
+      "w_max_abs": "8.257301725e-01",
+      "note": "quantised vs reference; 0 because the rule did not fire (rewrites=0)"
+    },
+    {
+      "row": "output-relative",
+      "matrix": "held-out 16x4",
+      "elements": "64",
+      "s": "",
+      "half_step": "",
+      "max_abs_error": "0.000000000e+00",
+      "ratio_to_half_step": "",
+      "w_max_abs": "0.000000000e+00",
+      "note": "quantised vs reference, relative to max|y| and elementwise"
+    },
+    {
+      "row": "route",
+      "matrix": "--arg binding",
+      "elements": "",
+      "s": "",
+      "half_step": "",
+      "max_abs_error": "",
+      "ratio_to_half_step": "",
+      "w_max_abs": "",
+      "note": "bound float64 .npy by --arg, std::opt in front, then run<[matmul_int8]>: rewrites=0, quantised output bit-identical to the reference"
+    },
+    {
+      "row": "wall-save-params",
+      "matrix": "nn::save_params .npy",
+      "elements": "",
+      "s": "",
+      "half_step": "",
+      "max_abs_error": "",
+      "ratio_to_half_step": "",
+      "w_max_abs": "",
+      "note": "f32 .npy from save_params cannot bind a float (f64) parameter: RuntimeDiag::EntryArgumentInvalid ... conversion to float[8, 16] failed: the array has element type f32"
+    },
+    {
+      "row": "wall-is-constant",
+      "matrix": "with-parameter weight",
+      "elements": "",
+      "s": "",
+      "half_step": "",
+      "max_abs_error": "",
+      "ratio_to_half_step": "",
+      "w_max_abs": "",
+      "note": "weight as a with-parameter (literal-bound or --arg-bound, with and without std::opt) leaves is_constant(w) false, so the rule matches nothing: rewrites=0 in four runs"
+    }
+  ],
+  "program_sizes": {
+    "quant_predict.cml": {
+      "graphs": 146,
+      "nodes": 519,
+      "edges": 391,
+      "closures": 26,
+      "branches": 9,
+      "covers": "第一趟：字面量特化 + 规则重写"
+    },
+    "quant_train.cml": {
+      "graphs": 151,
+      "nodes": 590,
+      "edges": 480,
+      "closures": 28,
+      "branches": 10,
+      "covers": "训练程序"
+    },
+    "quant_arg.cml": {
+      "graphs": 146,
+      "nodes": 519,
+      "edges": 391,
+      "closures": 26,
+      "branches": 9,
+      "covers": "第二趟：--arg 绑定 + 规则重写"
+    }
+  },
+  "shapes": {
+    "quant": "x f32[16,8] → h = relu(x @ w1 + b1)（w1 f32[8,16]）→ y = h @ w2 + b2（w2 f32[16,4]）；留出输入 f64[16,8] → 输出 f64[16,4]"
+  },
+  "outcome": "**走不通**：`--arg` 绑定本身成功（float64 的 .npy 能绑、入口图里成为常量），但规则 `matmul_int8` 的 `when is_constant(w)` 看的是**被重写函数体里那个节点**；权重经 `with <m: Mlp>` 参数送进去时，matmul 的权重操作数是参数读取节点，不是常量节点 ⇒ `rewrites=0`，量化后的输出与参考**逐位相同**",
+  "wall_steps": [
+    {
+      "step": "1. 训练并保存权重",
+      "what": "训练照旧（300 步，损失 0.19900893 → 0.026208127）；`nn::save_params` 为 f32 张量写 f32 的 .npy",
+      "result": "成功（写 w1/b1/w2/b2 四个 .npy）"
+    },
+    {
+      "step": "2. 用 save_params 的 .npy 直接绑定",
+      "what": "`--arg w1=…/w1.npy` 绑到 `main(w1: float[8,16], …)`",
+      "result": "**失败**：f32 .npy from save_params cannot bind a float (f64) parameter: RuntimeDiag::EntryArgumentInvalid ... conversion to float[8, 16] failed: the array has element type f32",
+      "raw": "RuntimeDiag::EntryArgumentInvalid: Cannot bind the argument 'w1' of 'main': conversion to 'float[8, 16]' failed: the array has element type f32."
+    },
+    {
+      "step": "3. 把权重写成 float64 的 .npy 再绑",
+      "what": "规则声明是 `float[...]`（f64），所以权重按 f64 落盘（数值是训练出的 f32 值加宽）",
+      "result": "成功：绑定通过，程序跑通并打印 REF / QUANT / REWRITES"
+    },
+    {
+      "step": "4. 让规则看到常量权重",
+      "what": "`with <m: Mlp>` 把权重送进被重写函数，前面加 `std::opt` 特化折叠",
+      "result": "**失败**：weight as a with-parameter (literal-bound or --arg-bound, with and without std::opt) leaves is_constant(w) false, so the rule matches nothing: rewrites=0 in four runs"
+    }
+  ],
+  "evidence": {
+    "route_line": "bound float64 .npy by --arg, std::opt in front, then run<[matmul_int8]>: rewrites=0, quantised output bit-identical to the reference",
+    "probe_literal_bound_with_param": "probe_with_const.cml：权重在 main 里是字面量、经 `with` 参数进函数 ⇒ `WITH_PARAM rewrites=0`，ref 与 quant 逐位相同（[[2.85, 5.15], [6.525, 10.475…]]）",
+    "probe_arg_bound_with_param": "probe_arg_const.cml：权重经 `--arg` 绑到 main 的参数再经 `with` 参数进函数 ⇒ 带与不带 `std::opt` 都是 `ARG rewrites=0`",
+    "rule_source": "src/stdlib/rulesets/int8.cml:70-72 `export rule matmul_int8(x: float[...], w: float[...]) when is_constant(w)`；`is_constant` 在 `src/stdlib/graph.cml:309`「Whether the node is a constant of the graph」",
+    "first_route_for_contrast": "同一棵树上权重写在函数体里的字面量 ⇒ `run<[matmul_int8]>` 的 `rewrites=2`（第一趟 csv）—— 差别只在权重是\"函数体里的字面量\"还是\"参数读出的节点\""
+  },
+  "first_route_numbers": "第一趟（字面量特化）：权重误差占 s/2 0.997578 / 0.988409；输出 max_abs=2.914610386e-03、相对 max|y| 3.529737053e-03。第二趟**不做量化**，所以不给\"误差很小\"这类数——那是第一趟的数，不能拿来充（`rewrites=0` 时 quant 与 ref 逐位相同，差 0 只说明没量化）",
+  "load": {
+    "load_1m": "55.55",
+    "host_load_1_5_15": "55.55 52.41 48.91",
+    "warning_text": "[load] WARNING: 1m load 49.91 > 8 -- readings taken now are not comparable to quiet-host readings",
+    "verdict": "同负载可比、非安静宿主读数",
+    "cpu_time_percent_now": "82.2%"
+  },
+  "machine": {
+    "host": "KOGLER-WORKSTAT",
+    "platform": "win32 10.0.26340",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "physical_cores": 20,
+    "logical_cpus": 28,
+    "memory_gb": 63.7,
+    "load_1m_5m_15m": "win32 无 loadavg（phase_timer.cpp:275 的 peakRssKb 只在 Linux 读 /proc），宿主的 1 分钟负载由负责人用工具读：见 load 段"
+  },
+  "files": [
+    "quant_train.cml",
+    "quant_arg.cml",
+    "quant_save.cml",
+    "gen_quant_arg.py",
+    "quant_arg_stage.py",
+    "mknpy.py",
+    "probe_with_const.cml",
+    "probe_arg_const.cml",
+    "weights-arg/",
+    "weights-arg64/"
+  ],
+  "commands": [
+    "camel quant_train.cml std::fvm",
+    "camel --arg w1=weights-arg64/w1.npy --arg b1=… --arg w2=… --arg b2=… quant_arg.cml std::opt std::fvm",
+    "camel --arg w1=weights-arg/w1.npy … quant_arg.cml std::fvm   // 这一步是墙：f32 .npy 绑不进 float 参数"
+  ],
+  "reading_class": "route-report（不是读数：第二趟走不通，报的是哪一步 + 原始错误）"
+}

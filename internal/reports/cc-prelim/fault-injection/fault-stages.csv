@@ -1,0 +1,7 @@
+阶段,注入次数,捕获,静默,缺口用例名,注入装置与依据
+前端,0,0,0,无现成注入用例,树里没有前端(parse/semantic)注入装置(静态清点 test/passes/test/*.cpp 与 test/plans/**/*.toml 的全部 test:: 遍)
+遍(rewrite),23,23,0,-,drop_call_argument×3 leak_branch_arm×1 share_branch_arm×1 recallee_arity×2 recallee_type×1 break_exit×1 break_join×2 break_ports×2 dangle_port×1 broken_maker×1 fails_with_value×1 nested_break×1 break_loop_range×2 bounds_flip×1 exhaust_perm_space×1 throw_bad_alloc×1 node_body_without_payload×1;计数口径=计划条目数(每条一次注入运行);每条都断言拒绝/内部错误
+提交(commit),16,13,0,-,commit_checks.cpp 的 test::commit_* 装置(16 条计划条目:13 条非法 draft 断言拒绝 + 3 条对照/次要面);实测计数取 H2 prelim(40 档 injected=37 refused=31 found=6 missed=0 absent=3;60 档 injected=56 refused=48 found=8 missed=0 absent=4)
+调度(scheduling),2,2,0,-,test::native_callback(loops.native_callback.fault 与 .fault.scheduler);exit 1 + RuntimeDiag::DivisionByZero + 诊断行号断言
+后端(backend),0,0,0,无现成注入用例,没有后端注入装置;后端只作为 cell 参数被换(std::nvm/fvm/jit/prl),不被注入(静态清点)
+语义注入(遍阶段·合法图改变含义),3,0,3,plus_to_minus chain_sees_writing arm_write_moved,test/tools/faultshapes/fixtures/ 三个夹具(规则改写);提交层不捕获(H2 prelim caught_commit=no),差分层看见 6(40 档)/8(60 档);arm_write_moved 为 absent_unseen(装置够不到那个位置)

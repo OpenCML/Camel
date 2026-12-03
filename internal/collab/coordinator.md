@@ -179,8 +179,11 @@ node 20.20.2；docker 可用
 ## 4. 构建与测试：只走 `camel-remote.ps1`
 
 ```powershell
-# 全量闸门（合并前）：smoke + feat 全层
-pwsh -NoProfile -File D:\Projects\Camel-wt\camel-remote.ps1 -Path D:\Projects\Camel-wt\verify -Plan smoke,test/plans/feat -Jobs 8
+# 合并读数（合并前）：快层 + --changed 挑出的相关慢层计划（负责人 12-02："能不跑就不跑"）
+pwsh -NoProfile -File D:\Projects\Camel-wt\camel-remote.ps1 -Path D:\Projects\Camel-wt\verify -Changed -Tier fast,slow -Jobs 8
+
+# 晋级读数：整树快层（含慢层或 milestone 的全层跑须负责人批准的派工号 --approved-by）
+pwsh -NoProfile -File D:\Projects\Camel-wt\camel-remote.ps1 -Path D:\Projects\Camel-wt\verify -Tier fast -Jobs 8
 
 # 单项验证
 pwsh -NoProfile -File ... -Path <wt> -Plan test/plans/feat/modules/graph.plan.toml -Jobs 8
@@ -216,7 +219,7 @@ pwsh -NoProfile -File ... -Path <wt> -Clean                        # 收尾：�
 6. **生成物折进合并提交**：合并前在主机重录 `ast_hashes.txt` / `docs/stdlib-reference.md`，
    作为合并提交的一部分入库——**不要再单独提交 `chore: regenerate`**（那 16 个提交是纯噪音，
    而且"每个提交都绿"照样成立）。
-7. **闸门**：§4 全量；**0 fail 才算绿**，14 个 skip 是正常的。
+7. **闸门**：合并 = 快层 + `--changed` 挑出的相关慢层；晋级 = 整树快层；**全量与压力须负责人批准号**；**0 fail 才算绿**，skip 是正常的。
 8. **推送**：`git push origin HEAD:develop`（verify 游离）；主检出 `git pull --ff-only`。
 9. **报告走 git notes**：
    ```powershell
@@ -848,3 +851,4 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 
 - 2026-12-03 08:15（决策者 `D-1202-485`）**"已落"只认验收读数**：登记"已落/已修/已生效"时，必须有**可复跑的验收原文**，描述不算。来由：`D-1202-425` 的回执写过"负载 ≥32 排队、由令牌池强制"已落，实际 `internal/tools/host-tokens.sh` 里**没有一处读 loadavg**（池子只看空位），直到 `D-1202-484` 查负载才发现。**做法**：把判据的实跑输出（含反例：该拒时确实拒了、该绿时确实绿了、计数/状态前后一致）与 `sha256`/探针一起贴进交回；**"我改了"不是读数**。
 - 派生一条：**判据要看"机器有空余"，不看"我们占了多少"**——负载判据取 1 分钟负载、把别人的占用算进去是对的（`D-1202-485`）。
+- 2026-12-03 17:05（决策者 `D-1202-648` ②）**手工探针起后台 run 必须自带收尾**：手工/一次性副本起的后台 run（`pools-red` 的 `camel -t 8 busy.cml std::prl` 跑了 8.4 小时、`host-tokens.sh.new run 1 -- sleep 90/120` 四条各占一份券三小时、`ht-scale4.sh run 1 -- sleep 900` 一条）在父进程被 SIGKILL 后全部留下来占 CPU 与券。**规矩**：手工探针起后台 run 用 `trap 'kill …' EXIT` 或在同一条命令里收尾；仓库里的测试不受此限（`scripts/lease-timing.sh:40-41` 已有 `trap` 且 `stop_holder` 先 `pkill -P`）。**来由**：`D-1202-648` 清场时核出五个孤儿、全都不来自仓库测试（`busy.cml`、`host-tokens.sh.new` 在仓库里都不存在）。

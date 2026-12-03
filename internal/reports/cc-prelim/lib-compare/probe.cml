@@ -1,0 +1,27 @@
+// Probe: the constructs the measurement programs need (with_grad, timed, for..do, one_hot).
+import { sum, one_hot } from tensor
+import { timed } from time
+import { with_grad } from autodiff
+import rulesets.jvp
+
+func f(x: f32[...]) => f32 {
+    return sum(x * x)
+}
+
+func main() sync {
+    let x = [1.0, 2.0, 3.0, 4.0] as f32[4]
+    let g = with_grad(f)
+    let (v, gr) = g(x)
+    `probe v={} gsum={}`->format<v, sum(gr)>->println
+
+    let (y, ns) = timed(f, x)
+    `probe timed y={} ns={}`->format<y, ns>->println
+
+    for i in 0..3 do {
+        let (yy, nns) = timed(f, x)
+        `probe loop {} {}`->format<i, nns>->println
+    }
+
+    let e = one_hot([1], 4)
+    `probe e={} dot={}`->format<sum(e), sum(e * x)>->println
+}

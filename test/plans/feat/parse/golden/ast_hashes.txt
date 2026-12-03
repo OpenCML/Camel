@@ -4566,6 +4566,7 @@ a708dab73378d9aa ok test/cases/opt/generic/fold_constant_fault.cml
 27b4560b87a03b84 ok test/cases/opt/generic/fold_constant_loop.cml
 ed38588d93f13eb9 ok test/cases/opt/generic/fold_constant_loop_effect.cml
 eb78462081c244c5 ok test/cases/opt/generic/fold_fail_is_intended.cml
+bcf5ff7a0983203a ok test/cases/opt/generic/fold_merges_equal_expressions.cml
 aee88670ba1810e5 ok test/cases/opt/generic/fold_struct_cast.cml
 1eafda1d4f6c54cd ok test/cases/opt/generic/gate_branch_wait.cml
 7a96a6b5a51bcd97 ok test/cases/opt/generic/gate_value_dependency.cml
@@ -4822,6 +4823,11 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
 b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
+65c1ddc15ceac4ea ok test/cases/probe/module-cache-unit-root/fn_only_lib.cml
+a729a56094d40a1a ok test/cases/probe/module-cache-unit-root/single.cml
+4a96b5229ad8da84 ok test/cases/probe/module-cache-unit-root/use_fn_only.cml
+2062870f72e87f20 ok test/cases/probe/module-cache-unit-root/use_value_lib.cml
+64b0e9ac586a4667 ok test/cases/probe/module-cache-unit-root/value_lib.cml
 d31ba0b48ace8d18 ok test/cases/probe/n4-chain/n4_accept_chain.cml
 2481df1d2bfbc749 ok test/cases/probe/n4-chain/n4_nodes_forward.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
