@@ -20,6 +20,7 @@
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 namespace camel::tiles {
@@ -173,9 +174,12 @@ bool parallelMaximum(const Program &p, const Node &n) {
            law.finalize == core::sem::LawFinalize::None && law.initBits == 0xff800000U &&
            freedom.regroup && freedom.permute && freedom.blockIdentity;
 }
-void require(bool valid, const std::string &message) {
+[[noreturn]] void invalidPlan(std::string_view message) {
+    throw std::runtime_error(std::string("invalid tiles plan: ").append(message));
+}
+void require(bool valid, std::string_view message) {
     if (!valid)
-        throw std::runtime_error("invalid tiles plan: " + message);
+        invalidPlan(message);
 }
 Shape broadcast(const Shape &a, const Shape &b) {
     Shape result(std::max(a.size(), b.size()), 1);
@@ -524,7 +528,8 @@ void validate(const Program &p, InputBindings bindings) {
                 "index instance has no operator declaration");
             const auto problem =
                 core::sem::validate(*n.indexing, p.contracts[n.semantic].declaration);
-            require(!problem, "invalid core index instance: " + problem.value_or(""));
+            if (problem)
+                invalidPlan("invalid core index instance: " + *problem);
         }
         const size_t count = elements(n.shape);
         const bool hasHostPayload = hostData(n) != nullptr;
@@ -1046,6 +1051,8 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
     const auto &storage = alternate ? *alternate : p.storage;
     require(storage.slots.size() == p.nodes.size(), "storage mapping size");
     std::vector<size_t> stageOf(p.nodes.size(), SIZE_MAX);
+    // Each value belongs to one stage, and only uses within that stage count here.
+    std::vector<size_t> internalUses(p.nodes.size());
     for (size_t i = 0; i < p.nodes.size(); ++i)
         if (p.nodes[i].op == "input" || p.nodes[i].op == "literal_f32")
             stageOf[i] = 0;
@@ -1070,15 +1077,18 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
                 require(output < p.nodes.size(), "invalid stage output");
                 const auto &result = p.nodes[output];
                 require(
-                    result.op == "result" && result.inputs == std::vector<size_t>{launch.node} &&
-                        result.attributes == std::vector<int64_t>{static_cast<int64_t>(i)} &&
+                    result.op == "result" && result.inputs.size() == 1 &&
+                        result.inputs.front() == launch.node && result.attributes.size() == 1 &&
+                        result.attributes.front() == static_cast<int64_t>(i) &&
                         std::find(launch.members.begin(), launch.members.end(), output) !=
                             launch.members.end(),
                     "stage result projection mismatch");
             }
         } else {
             require(launch.members.back() == launch.node, "invalid stage root");
-            require(launch.outputs == std::vector<size_t>{launch.node}, "stage output mismatch");
+            require(
+                launch.outputs.size() == 1 && launch.outputs.front() == launch.node,
+                "stage output mismatch");
         }
         require(
             launch.implementation == "standard" || launch.implementation == "parallel_max" ||
@@ -1151,9 +1161,9 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
             const auto permissions = core::sem::PermissionMask(p.nodes[launch.node].permissions);
             const auto missing =
                 core::sem::PermissionMask(mixed & ~uint32_t(permissions));
-            require(
-                missing == core::sem::kNoPermissions,
-                "cublas_bf16 needs " + core::sem::permissionsText(mixed) +
+            if (missing != core::sem::kNoPermissions)
+                invalidPlan(
+                    "cublas_bf16 needs " + core::sem::permissionsText(mixed) +
                     " on the matmul node and is missing " + core::sem::permissionsText(missing));
         }
         if (launch.implementation == "cublas_f32") {
@@ -1210,7 +1220,6 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
                 launch.blockY <= 1024 / launch.blockX && launch.gridX > 0 &&
                 launch.gridX <= 2147483647 && launch.gridY > 0 && launch.gridY <= 65535,
             "launch dimensions");
-        std::vector<size_t> internalUses(p.nodes.size());
         for (auto id : launch.members) {
             require(
                 id < p.nodes.size() && stageOf[id] == SIZE_MAX,
