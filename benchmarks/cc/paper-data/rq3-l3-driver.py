@@ -140,6 +140,7 @@ def main():
                 'commit_events': len(events),
                 'load1_before': before,
                 'load1_after': after,
+                'commit_lines': [ln for ln in proc.stderr.splitlines() if '[commit-check-count]' in ln],
                 'stderr_tail': proc.stderr.strip().splitlines()[-8:],
                 'stdout_tail': proc.stdout.strip().splitlines()[-6:],
             })
