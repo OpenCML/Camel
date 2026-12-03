@@ -12,6 +12,7 @@
  */
 
 #include "camel/runtime/draft.h"
+#include "camel/facts/arrangeable.h"
 #include "camel/runtime/draft_writes.h"
 #include "runtime/graph_build.h"
 
@@ -2204,6 +2205,11 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     // statement it waits for used.
     if (header(user)->kind == GCNodeKind::Gate &&
         controlRegionOf(*this, pred) == controlRegionOf(*this, user)) {
+        // The value a gate forwards is already read, so it ran before the gate: a wait on it says
+        // nothing the data edge does not.
+        if (std::ranges::find(normInputsOf(user), pred) != normInputsOf(user).end()) {
+            return false;
+        }
         appendInput(DraftEdgeKind::Sync, user, pred);
         return true;
     }
@@ -2220,6 +2226,12 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     // wait through a GATE on the value it reads (5.3): the GATE reads the value as it was, waits
     // for `pred` with a sync edge, and the node reads the GATE. `pred` stays used for as long as
     // the node is, and no other reader of the value is pushed behind it.
+    // A node nothing orders -- a pure computation -- waits for nothing: an order edge says nothing
+    // between nodes that are not both effects or may-fault nodes, and a gate laid on its value
+    // would only be a wait in the path of every rewrite that reads it.
+    if (camel::facts::nodeIsFreelyArrangeable(*this, user)) {
+        return false;
+    }
     if (isChainStatement(*this, pred) &&
         controlRegionOf(*this, pred) == controlRegionOf(*this, user)) {
         const std::vector<gc_node_ref_t> norm(normInputsOf(user).begin(), normInputsOf(user).end());
