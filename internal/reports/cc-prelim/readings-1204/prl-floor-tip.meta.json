@@ -1,0 +1,81 @@
+{
+  "csv": "prl-floor-tip.csv",
+  "purpose": "the single-thread floor of std::prl against std::fvm and std::nvm at -t 1, on the current tip and on the tree just before the commit that removed the floor; a defect reading for the version-freeze decision, not a paper row",
+  "columns": [
+    "program",
+    "args",
+    "tree",
+    "backend",
+    "threads",
+    "wall_median_ms",
+    "wall_runs_ms",
+    "exec_median_ms",
+    "exec_runs_ms",
+    "ns_per_call",
+    "affinity_mask",
+    "priority",
+    "load_pct"
+  ],
+  "rows": 10,
+  "tree": {
+    "sha": "e71c4905f4",
+    "branch": "docsgen/prl-floor-page (started from the tip; only these three files are added)",
+    "dirty_files": 0,
+    "readings_branch_head": "3cdef10c584907911972df545166eae04c276a05"
+  },
+  "binary": {
+    "path": "out/latest/bin/camel.exe",
+    "sha256": "0b1f23c2ce26039929e6cdc4fa97cffbe002578d42227b840aa4f4e8a2fef524",
+    "version": "Camel v0.2.50 (Build 060b20f37a2b_promotion/130_604_ge71c4905f4)",
+    "build": "npm run build (Release), out/latest/build-info.json revision e71c4905f4, dirty false",
+    "measured_at_branch_head": "e71c4905f4 (the branch adds only this directory's three files, so the code tree of every cell is e71c4905f4; the artifact was rebuilt on the branch afterwards and its sha differs by the build stamp alone)"
+  },
+  "comparison_tree": {
+    "sha": "0c881ecfad",
+    "relation": "1d4dfcd7c7^ -- the parent of the commit that removed the floor",
+    "version": "Camel v0.2.50 (Build 0117db45c2ec_archive/tools_read_record_a28bea49e358_9_g0c881ecfad)",
+    "build": "npm run build (Release) on a detached checkout, build-info.json revision 0c881ecfad, dirty false",
+    "note": "a detached checkout of an older tree, not a lane tree; nothing of the work tree was changed to measure it"
+  },
+  "columns_from": {
+    "program": "fib = benchmarks/parallel/cases/fib.cml, fib(30), no arguments (the parallel suite's own light-graph case); bt = benchmarks/classic/binary_trees/main.cml, no arguments",
+    "tree": "tip = e71c4905f4; before-the-bind-fix = 0c881ecfad",
+    "wall_median_ms": "whole-process wall clock (process exit time minus start time), median of 5 runs",
+    "exec_median_ms": "the scheduling stage's row of the camel --time-phases timeline (the in-process execution, start-up and the front end excluded), median of 3 runs",
+    "ns_per_call": "exec_median_ms / 2692537, the number of calls fib(30) makes (fib has no other kind of call); bt is a tree-building workload whose node count is not a call count, so its cell is empty",
+    "load_pct": "% Processor Time sampled once in the window the tree was measured in; the two trees were measured in different windows (see machine_and_window)"
+  },
+  "backend_and_tier": {
+    "backends": "nvm, fvm, prl",
+    "tier": "fast"
+  },
+  "machine_and_window": {
+    "host": "KOGLER-WORKSTATION",
+    "computer_name": "KOGLER-WORKSTAT",
+    "platform": "win32 10.0.26340",
+    "logical_cpus": 28,
+    "ram_gb": 63.7,
+    "cores_mask": "0x0FFF5555",
+    "priority": "High",
+    "threads": 1,
+    "reps": "5 whole-process runs and 3 --time-phases runs per cell; the binds reported bound=true for every run",
+    "tip_window": "2026-12-04 05:57:09 .. 2026-12-04 05:57:32",
+    "tip_load_percentage": 6,
+    "comparison_window": "2026-12-04 06:01:01 .. 2026-12-04 06:01:10",
+    "comparison_load_percentage": 34,
+    "other_camel_at_start": 0
+  },
+  "timing": "whole-process wall clock for the wall column, and the run's own --time-phases timeline for the exec column; nothing here is extrapolated",
+  "versions": {
+    "camel_tip": "Camel v0.2.50 (Build 060b20f37a2b_promotion/130_604_ge71c4905f4)",
+    "camel_comparison": "Camel v0.2.50 (Build 0117db45c2ec_archive/tools_read_record_a28bea49e358_9_g0c881ecfad)"
+  },
+  "implementation": {
+    "std::nvm": "native: declared in src/stdlib/std.cml without a body, so the kernel's node VM answers it",
+    "std::fvm": "native: declared in src/stdlib/std.cml without a body, so the kernel's bytecode VM answers it",
+    "std::prl": "native: declared in src/stdlib/std.cml without a body, so the kernel's parallel scheduler answers it"
+  },
+  "reading_note": "not a quiet-window reading: the two trees were measured in different windows (6% and 34% Processor Time). Each ratio compares fvm and prl inside one window, which is what the reading is for; the absolute milliseconds of the two trees are not to be compared cell by cell with each other, nor with the readings of 2026-12-01 (tree a160d8b60e), whose 1.83x / 1.44x this reading supersedes as a statement about the tip.",
+  "graph_build_reading": "on the tip, std::prl diag=true stats=true -t 1 on fib says: graph 'fib': 2 scope(s), 0 run as task graphs (0 tasks); graph 'main': 1 scope(s), 0 run as task graphs (0 tasks); graph 'fib' is serial: runs as bytecode; graph 'main' is serial: runs as bytecode. No task graph is built, so no per-call rebuild exists to strip out of the per-round time.",
+  "defect_of_record": "the floor was removed by 1d4dfcd7c7 ('exec: bind a direct invoke once per call node, not once per call', src/stdlib/std/exec/graph_runtime_support.cpp, +77 lines), an ancestor of the tip; it computes a direct invoke's binding (which slot of the caller's frame feeds which slot of the callee's) once per call node instead of once per call, with a run epoch so a binding worked out in one run is a miss in the next"
+}
