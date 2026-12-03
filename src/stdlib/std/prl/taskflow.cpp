@@ -3058,7 +3058,27 @@ void TaskflowExecSchedPass::runOnExecutor(tf::Taskflow &flow) {
     } else {
         // get(), not wait(): a failure inside a task (a runtime fault in a `map` element) is
         // rethrown here instead of being dropped.
-        executor_.run(flow).get();
+        //
+        // This thread waits for the whole flow, and the part of its life that was neither this
+        // flow's work nor its own is the wait: in a profile build it is counted beside the handoff
+        // wait (`counters.h` joinWaitNs). A taskflow program has no `handoff` wait, so without this
+        // the reading was always zero there and could not say what the wait cost. The blocking
+        // form of this wait (announcing it with `mm::BlockingWaitScope` so a collector can proceed
+        // instead of giving up on this thread) is a separate change, not made here.
+        if constexpr (camel::profile::kProfile) {
+            const int64_t waitBegin = steadyNowNs();
+            try {
+                executor_.run(flow).get();
+            } catch (...) {
+                camel::profile::counters::thread().joinWaitNs +=
+                    static_cast<std::uint64_t>(steadyNowNs() - waitBegin);
+                throw;
+            }
+            camel::profile::counters::thread().joinWaitNs +=
+                static_cast<std::uint64_t>(steadyNowNs() - waitBegin);
+        } else {
+            executor_.run(flow).get();
+        }
     }
 }
 
