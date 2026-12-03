@@ -1,10 +1,16 @@
-# Runs ad_three.cml three times and writes lib-compare-autodiff-redo.csv + runlog.
+# Runs ad_three.cml three times on the shared reading install; -Write records the csv.
+param(
+    [Parameter(Mandatory = $true)][string]$Install,
+    [switch]$Write
+)
 $out = 'D:\Temp\cc-eval\lib-compare\redo'
 $raw = Join-Path $out 'raw'
 New-Item -ItemType Directory -Force $raw | Out-Null
-$exe = 'D:\Projects\Camel\out\latest\bin\camel.exe'
-$env:CAMEL_HOME = 'D:\Projects\Camel\out\latest'
-$env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
+$exe = Join-Path $Install 'bin\camel.exe'
+if (-not (Test-Path $exe)) { throw "no camel.exe under $Install" }
+$env:CAMEL_HOME = $Install
+$env:PATH = (Join-Path $Install 'bin') + ';' + $env:PATH
+$binSha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 
 function Load-Now {
     $cpu = (Get-Counter '\Processor(_Total)\% Processor Time' -MaxSamples 3 -SampleInterval 1 -ErrorAction SilentlyContinue |
@@ -15,6 +21,8 @@ function Load-Now {
 
 $rows = New-Object System.Collections.Generic.List[object]
 $log = New-Object System.Collections.Generic.List[string]
+[void]$log.Add('install=' + $Install)
+[void]$log.Add('binary=' + $exe + ' sha256=' + $binSha)
 [void]$log.Add('load_before=' + (Load-Now))
 [void]$log.Add('window_start=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 
@@ -35,7 +43,7 @@ for ($k = 1; $k -le 3; $k++) {
 }
 [void]$log.Add('window_end=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 [void]$log.Add('load_after=' + (Load-Now))
-$rows | Export-Csv -Path (Join-Path $out 'lib-compare-autodiff-redo.csv') -Encoding utf8
+if ($Write) { $rows | Export-Csv -Path (Join-Path $out 'lib-compare-autodiff-redo.csv') -Encoding utf8 }
 $log | Set-Content -Path (Join-Path $out 'lib-compare-autodiff-redo.runlog.txt') -Encoding utf8
 
 '  === 汇总:'

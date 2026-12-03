@@ -1,5 +1,7 @@
-load_before=21.1%
-window_start=2026-12-03 17:48:55
+install=D:\Projects\Camel-wt\read-install\out\latest
+binary=D:\Projects\Camel-wt\read-install\out\latest\bin\camel.exe sha256=bddf98cd712275b724156e4146a19729f8db7ff784af7fbf040e5e4c03690b35
+load_before=100.0%
+window_start=2026-12-03 18:01:10
 run1: P1 fval=3.416722717e+02 gsum=-3.590084076e+01
 run1: P2 fval=2.035564232e+01 gsum=-2.148095322e+01
 run1: P3 fval=3.527334595e+01 gsum=1.194914856e+02 rounds=5
@@ -12,5 +14,5 @@ run3: P1 fval=3.416722717e+02 gsum=-3.590084076e+01
 run3: P2 fval=2.035564232e+01 gsum=-2.148095322e+01
 run3: P3 fval=3.527334595e+01 gsum=1.194914856e+02 rounds=5
 run3: exit=0
-window_end=2026-12-03 17:48:56
-load_after=22.3%
+window_end=2026-12-03 18:01:13
+load_after=100.0%
