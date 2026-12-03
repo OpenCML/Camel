@@ -1,0 +1,18 @@
+definition,row,program,size,tier,status,reps,median_ns,a_median_ns,b_median_ns,notes
+R1-a,commit at 10^2,e8_commit.cml (e8-commit-gen.mjs),100,tiered,ok,10,293500,332100,38600,A-B, first repetition dropped
+R1-a,commit at 10^3,e8_commit.cml,1000,tiered,ok,10,304700,342100,37400,A-B, first repetition dropped
+R1-a,commit at 10^4,e8_commit.cml,10000,tiered,ok,10,307700,349100,41400,A-B, first repetition dropped
+R1-a,commit at 10^5,e8_commit.cml,100000,tiered,ok,10,313100,397800,84700,A-B, first repetition dropped
+R1-a,commit at 10^6,e8_commit.cml,1000000,tiered,ok,10,371800,944900,573100,A-B, first repetition dropped; the 10^6 generation is outside both spans
+R1-b,commit at 10^2,e8_commit.cml,100,all,ok,10,294400,333300,38900,A-B, first repetition dropped
+R1-b,commit at 10^3,e8_commit.cml,1000,all,ok,10,313100,351900,38800,A-B, first repetition dropped
+R1-b,commit at 10^4,e8_commit.cml,10000,all,ok,10,289400,329600,40200,A-B, first repetition dropped
+R1-b,commit at 10^5,e8_commit.cml,100000,all,ok,10,322700,401400,78700,A-B, first repetition dropped
+R1-b,commit at 10^6,e8_commit.cml,1000000,all,ok,10,576500,2096900,1520400,A-B, first repetition dropped; the 10^6 generation is outside both spans
+R2-a,selective commit,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R2-b,full commit,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R3,first execution of a new version,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R6,compiler share,,,,,,see-lane-block-hash,,,,this row belongs to lane-block-hash and is not left blank
+R5-a,chain/step,,,,,,pending,,,,measured on the training program after the restart
+R5-b,chain/main,,,,,,pending,,,,measured on the training program after the restart
+R0,share of the run,,,,,,pending,,,,the training program with the timed body as the denominator (D-1202-706 open item 1)
