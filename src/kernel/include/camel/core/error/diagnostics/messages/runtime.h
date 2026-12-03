@@ -121,8 +121,7 @@ enum class RuntimeDiag : uint32_t {
     // No other fault in this table is of that kind, so the code says so in its own words and it is
     // never isolated by
     // `attempt` (`isIsolatableFault`: a defect of the compiler is not a fault of the program).
-    NullSlotUnwrapped = 0x0001B2,
-    // an `exclusive` resource used in an each-family body outside an `atomic` block
+    NullSlotUnwrapped          = 0x0001B2,
     PassExclusiveOutsideAtomic = 0x0001B3,
     // A call of a `#jit` function reached `jit:exec` and the machine code for it is not there: the build
     // has no code generator, the backend that met the call is not the fast VM, or the code generator

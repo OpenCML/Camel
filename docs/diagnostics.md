@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-346 diagnostics: 324 errors, 22 warnings. 15 carry a machine-applicable edit, 331 say why they carry none.
+354 diagnostics: 331 errors, 23 warnings. 15 carry a machine-applicable edit, 339 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -292,9 +292,15 @@ prints one entry.
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
+| `0x03000223` | [SemanticDiag::ExclusiveUnorderedResource](#exclusiveunorderedresource) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
 | `0x03000226` | [SemanticDiag::ExpressionNestedTooDeep](#expressionnestedtoodeep) | Error | no |
+| `0x03000229` | [SemanticDiag::ExclusiveReadonlyResource](#exclusivereadonlyresource) | Error | no |
+| `0x0300022A` | [SemanticDiag::AtomicNested](#atomicnested) | Error | no |
+| `0x0300022B` | [SemanticDiag::AtomicUnlistedExclusive](#atomicunlistedexclusive) | Error | no |
+| `0x0300022C` | [SemanticDiag::AtomicUnknownFootprint](#atomicunknownfootprint) | Error | no |
+| `0x0300022D` | [SemanticDiag::AtomicEntryNotAResource](#atomicentrynotaresource) | Error | no |
 | `0x03000230` | [SemanticDiag::HandleLeavesBlock](#handleleavesblock) | Error | no |
 | `0x03000231` | [SemanticDiag::HandleOutsideBlock](#handleoutsideblock) | Error | no |
 | `0x03000232` | [SemanticDiag::EditNeedsEditBlock](#editneedseditblock) | Error | no |
@@ -313,6 +319,7 @@ prints one entry.
 | `0x031001C1` | [SemanticDiag::FailNotExecuted](#failnotexecuted) | Warn | no |
 | `0x031001C2` | [SemanticDiag::StatementAfterFail](#statementafterfail) | Warn | no |
 | `0x031001C3` | [SemanticDiag::UnusedAssignedValue](#unusedassignedvalue) | Warn | no |
+| `0x031001C4` | [SemanticDiag::AtomicListedUntouched](#atomiclisteduntouched) | Warn | no |
 | `0x04000000` | [RuntimeDiag::RuntimeError](#runtimeerror) | Error | no |
 | `0x04000001` | [RuntimeDiag::DivisionByZero](#divisionbyzero) | Error | no |
 | `0x04000002` | [RuntimeDiag::IndexOutOfRange](#indexoutofrange) | Error | no |
@@ -358,6 +365,7 @@ prints one entry.
 | `0x040001B0` | [RuntimeDiag::PassEffectBeyondType](#passeffectbeyondtype) | Error | no |
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
+| `0x040001B3` | [RuntimeDiag::PassExclusiveOutsideAtomic](#passexclusiveoutsideatomic) | Error | no |
 | `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
@@ -9551,6 +9559,36 @@ func main() sync {
 }
 ```
 
+### ExclusiveUnorderedResource
+
+`0x03000223` · Error · `SemanticDiag::ExclusiveUnorderedResource`
+
+**Fix**
+
+None: choice: the two words cannot both hold
+
+**Message**
+
+```text
+The resource '{0}' is declared both 'exclusive' and 'unordered'.
+```
+
+**Help**
+
+```text
+An `exclusive` resource keeps the rounds of an `each`-family body from interleaving their accesses; an `unordered` one says two writes may be swapped freely. A resource cannot ask for both (design concurrency, the declaration of what a resource allows). Drop one of the two words.
+```
+
+**Example** (`test/cases/effects/err_resource_exclusive_unordered.cml`, run as `camel test/cases/effects/err_resource_exclusive_unordered.cml`)
+
+```camel
+resource session exclusive unordered
+
+func main() {
+    println(1)
+}
+```
+
 ### TopLevelVarMutable
 
 `0x03000224` · Error · `SemanticDiag::TopLevelVarMutable`
@@ -9663,6 +9701,170 @@ func main() => int {
     return f(1)
 }
 ```
+
+### ExclusiveReadonlyResource
+
+`0x03000229` · Error · `SemanticDiag::ExclusiveReadonlyResource`
+
+**Fix**
+
+None: choice: the two words cannot both hold
+
+**Message**
+
+```text
+The resource '{0}' is declared both 'exclusive' and 'readonly'.
+```
+
+**Help**
+
+```text
+A `readonly` resource is never written, so its accesses cannot interleave in a way that matters, and `exclusive` has nothing to keep apart (design concurrency, the declaration of what a resource allows). Drop one of the two words.
+```
+
+**Example** (`test/cases/effects/err_resource_exclusive_readonly.cml`, run as `camel test/cases/effects/err_resource_exclusive_readonly.cml`)
+
+```camel
+resource catalog readonly exclusive
+
+func main() {
+    println(1)
+}
+```
+
+### AtomicNested
+
+`0x0300022A` · Error · `SemanticDiag::AtomicNested`
+
+**Fix**
+
+None: choice: how to merge or separate the two blocks is the writer's decision
+
+**Message**
+
+```text
+An 'atomic' block cannot be written inside another 'atomic' block.
+```
+
+**Help**
+
+```text
+A block takes every resource it locks at its entry, in one order, and that is what makes it free of deadlock; a second block inside it would take resources while holding some. Write one block that covers both, or move the inner one out.
+```
+
+**Example** (`test/cases/effects/err_atomic_nested.cml`, run as `camel test/cases/effects/err_atomic_nested.cml`)
+
+```camel
+import state
+
+func main() sync {
+    let a = state::ref(0)
+    atomic {
+        atomic {
+            state::set(a, 1)
+        }
+    }
+    println(state::get(a))
+}
+```
+
+### AtomicUnlistedExclusive
+
+`0x0300022B` · Error · `SemanticDiag::AtomicUnlistedExclusive`
+
+**Fix**
+
+None: choice: adding it to the list or dropping the list is the writer's decision
+
+**Message**
+
+```text
+The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list.
+```
+
+**Help**
+
+```text
+A list after `atomic` narrows what the block locks to the resources it names. An `exclusive` resource must not interleave with another round, so it cannot be left out of the list. Add it to the list, or write the block without a list to lock everything it touches.
+```
+
+**Example** (`test/cases/effects/atomic_exclusive_unlisted.cml`, run as `camel test/cases/effects/atomic_exclusive_unlisted.cml`)
+
+```camel
+import state
+
+resource session exclusive
+
+func send(x: int) => int uses var session {
+    return x
+}
+
+func main() sync {
+    let a = state::ref(0)
+    atomic (a) {
+        state::set(a, send(1))
+    }
+    println(state::get(a))
+}
+```
+
+### AtomicUnknownFootprint
+
+`0x0300022C` · Error · `SemanticDiag::AtomicUnknownFootprint`
+
+**Fix**
+
+None: context: the record belongs to the declaration of the operator
+
+**Message**
+
+```text
+What this 'atomic' block touches cannot be told: {0}.
+```
+
+**Help**
+
+```text
+An `atomic` block locks the resources it touches, and the compiler reads them from the effect record of each operator in the block. An operator with no record may touch anything, so it is refused instead of guessed. Declare what the operator touches, or move the call out of the block.
+```
+
+**Example** (`test/cases/effects/err_atomic_unknown_footprint.cml`, run as `camel test/cases/effects/err_atomic_unknown_footprint.cml`)
+
+```camel
+func run_twice(f: (x: int) => int) => int {
+    atomic {
+        f(1) + f(2)
+    }
+}
+
+func main() {
+    println(run_twice(func (x: int) => int {
+        x * 2
+    }))
+}
+```
+
+### AtomicEntryNotAResource
+
+`0x0300022D` · Error · `SemanticDiag::AtomicEntryNotAResource`
+
+**Fix**
+
+None: choice: which resource was meant is the writer's decision
+
+**Message**
+
+```text
+'{0}' in the list of this 'atomic' block is not a resource.
+```
+
+**Help**
+
+```text
+The list after `atomic` names the resources the block locks: a resource declared with `resource`, or a value that is a handle (a `Ref`, a connection). Any other value has no identity another round could hold. Write a handle or the name of a declared resource.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### HandleLeavesBlock
 
@@ -10304,6 +10506,41 @@ func main() {
     let y = x
     x = 1
     println(y)
+}
+```
+
+### AtomicListedUntouched
+
+`0x031001C4` · Warn · `SemanticDiag::AtomicListedUntouched`
+
+**Fix**
+
+None: choice: the entry or the access is wrong, and which one is the writer's decision
+
+**Message**
+
+```text
+'{0}' is in the list of this 'atomic' block but nothing in the block touches it.
+```
+
+**Help**
+
+```text
+The list names the resources the block locks; a resource nothing in the block touches is locked for no reason. Remove it from the list, or write the access that was meant.
+```
+
+**Example** (`test/cases/effects/atomic_list_untouched.cml`, run as `camel test/cases/effects/atomic_list_untouched.cml std::nvm`)
+
+```camel
+import state
+
+func main() sync {
+    let a = state::ref(0)
+    let b = state::ref(0)
+    atomic (a, b) {
+        state::set(a, 1)
+    }
+    println(state::get(a))
 }
 ```
 
@@ -12051,6 +12288,28 @@ func main() {
     __unwrap__(slot)
 }
 ```
+
+### PassExclusiveOutsideAtomic
+
+`0x040001B3` · Error · `RuntimeDiag::PassExclusiveOutsideAtomic`
+
+**Fix**
+
+None: choice: which accesses belong together in one atomic block is the writer's decision
+
+**Message**
+
+```text
+'{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1}
+```
+
+**Help**
+
+```text
+The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
+```
+
+*No example: no test small enough to show raises it.*
 
 ### PassNameNeedsItsModule
 

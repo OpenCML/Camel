@@ -1974,6 +1974,46 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::HandleLeavesBlock,
+            {
+                "HandleLeavesBlock",
+                "A graph handle cannot leave the block it belongs to: the value of this block has the type {0}.",
+                "A graph, a node, a region, a type, an operator, a tag and a draft are handles that a `view` or `edit` block gives its body, and they are good for as long as the block runs. What a view block hands on is a plain value -- a number, a text, a list of them -- so a handle, or a closure that took one, cannot be its value. Ask the question inside the block and hand on the answer, for instance `view d = f {{ len(nodes(d)) }}` and not `view d = f {{ nodes(d) }}`.",
+            },
+        },
+        {
+            SemanticDiag::HandleOutsideBlock,
+            {
+                "HandleOutsideBlock",
+                "A graph handle is held where no block is running: this value has the type {0}.",
+                "Handles come from the head of a `view` or `edit` block, so a function that is neither the body of a block nor takes or gives a handle in its signature can hold none: a box, a list, a record or a local of such a type would keep the handle for after the block has ended. Do the work that needs the handle inside the block, or write the function with the handle in its signature, which makes it a graph operator that only a block calls.",
+            },
+        },
+        {
+            SemanticDiag::EditNeedsEditBlock,
+            {
+                "EditNeedsEditBlock",
+                "{0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited.",
+                "A `view` block reads the graph of a function and changes nothing; the operators that replace, erase, evaluate, order, inline or outline a node, or add to a graph, are written in an `edit` block, whose handles name the draft they change. Change the head of the block to `edit`, or do the reading in the view and the change in an edit.",
+            },
+        },
+        {
+            SemanticDiag::TopLevelVarMutable,
+            {
+                "TopLevelVarMutable",
+                "A `var` at the top level of a module has nothing to rebind: write `let`.",
+                "A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.",
+            },
+        },
+        {
+            SemanticDiag::ExpressionNestedTooDeep,
+            {
+                "ExpressionNestedTooDeep",
+                "The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used.",
+                "The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms costs stack for every term. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.",
+            },
+        },
+        {
             SemanticDiag::ExclusiveUnorderedResource,
             {
                 "ExclusiveUnorderedResource",
@@ -2019,46 +2059,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "AtomicEntryNotAResource",
                 "'{0}' in the list of this 'atomic' block is not a resource.",
                 "The list after `atomic` names the resources the block locks: a resource declared with `resource`, or a value that is a handle (a `Ref`, a connection). Any other value has no identity another round could hold. Write a handle or the name of a declared resource.",
-            },
-        },
-        {
-            SemanticDiag::HandleLeavesBlock,
-            {
-                "HandleLeavesBlock",
-                "A graph handle cannot leave the block it belongs to: the value of this block has the type {0}.",
-                "A graph, a node, a region, a type, an operator, a tag and a draft are handles that a `view` or `edit` block gives its body, and they are good for as long as the block runs. What a view block hands on is a plain value -- a number, a text, a list of them -- so a handle, or a closure that took one, cannot be its value. Ask the question inside the block and hand on the answer, for instance `view d = f {{ len(nodes(d)) }}` and not `view d = f {{ nodes(d) }}`.",
-            },
-        },
-        {
-            SemanticDiag::HandleOutsideBlock,
-            {
-                "HandleOutsideBlock",
-                "A graph handle is held where no block is running: this value has the type {0}.",
-                "Handles come from the head of a `view` or `edit` block, so a function that is neither the body of a block nor takes or gives a handle in its signature can hold none: a box, a list, a record or a local of such a type would keep the handle for after the block has ended. Do the work that needs the handle inside the block, or write the function with the handle in its signature, which makes it a graph operator that only a block calls.",
-            },
-        },
-        {
-            SemanticDiag::EditNeedsEditBlock,
-            {
-                "EditNeedsEditBlock",
-                "{0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited.",
-                "A `view` block reads the graph of a function and changes nothing; the operators that replace, erase, evaluate, order, inline or outline a node, or add to a graph, are written in an `edit` block, whose handles name the draft they change. Change the head of the block to `edit`, or do the reading in the view and the change in an edit.",
-            },
-        },
-        {
-            SemanticDiag::TopLevelVarMutable,
-            {
-                "TopLevelVarMutable",
-                "A `var` at the top level of a module has nothing to rebind: write `let`.",
-                "A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.",
-            },
-        },
-        {
-            SemanticDiag::ExpressionNestedTooDeep,
-            {
-                "ExpressionNestedTooDeep",
-                "The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used.",
-                "The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms costs stack for every term. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.",
             },
         },
         {
@@ -2179,6 +2179,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "UnusedAssignedValue",
                 "The value this assignment stores is never read.",
                 "An assignment stores a value for whatever reads the variable afterwards, and nothing reads this one: the value the assignment computes is dead. Remove the assignment, or read the variable after it.",
+            },
+        },
+        {
+            SemanticDiag::AtomicListedUntouched,
+            {
+                "AtomicListedUntouched",
+                "'{0}' is in the list of this 'atomic' block but nothing in the block touches it.",
+                "The list names the resources the block locks; a resource nothing in the block touches is locked for no reason. Remove it from the list, or write the access that was meant.",
             },
         },
     };
