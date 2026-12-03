@@ -2327,7 +2327,8 @@ b78a616002a217c5 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
 ea2ff19a53f28e9d ok test/cases/compile/transforms/vmap_layout_ops.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
-2dd2b7d3df6e5c7d ok test/cases/compile/transforms/vmap_over_a_branch.cml
+0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
+152badbc5713ed6c ok test/cases/compile/transforms/vmap_over_a_branch.cml
 7f54381709c7c64c ok test/cases/compile/transforms/vmap_reductions.cml
 959dcd5bd9da9f2c ok test/cases/compile/transforms/vmap_rewritten_order.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml
