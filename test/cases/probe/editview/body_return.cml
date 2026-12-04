@@ -1,7 +1,7 @@
 // A `return` written in an edit block's body is a compile error (graph-editing design 2, 5 and
 // 15.1): the body ends where it ends, and the commit is written after it, so a `return` there would
 // end the body before the commit and the block would hand on neither the committed function nor the
-// draft's changes. The diagnostic says what to write instead -- 「块走到尾才结束；不想改就不写编辑」:
+// draft's changes. The diagnostic says what to write instead -- "A block runs to its end; to change nothing, write no edit":
 // a block whose body has nothing to change writes no edit and lets the commit hand the unchanged
 // function back, and a rewrite that has to decide queries the graph in a `view` first.
 //
