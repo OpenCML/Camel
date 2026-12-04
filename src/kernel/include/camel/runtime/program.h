@@ -150,6 +150,43 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
     }
+    /// Every graph `root` reaches through its reference table, nested entries included.
+    /// `traceGraphs` is the walk an ordinary pass takes and it skips the nested entry that leads to
+    /// the body of an
+    /// `#impl` function; a program that holds such a body holds what the body refers to (design
+    /// principles 10.4), so the question "what does this program hold" is asked with this walk.
+    std::vector<GCGraph *> heldGraphs(GCGraph *root) const {
+        std::vector<GCGraph *> graphs;
+        if (root == nullptr) {
+            return graphs;
+        }
+        std::unordered_set<const GCGraph *> seen;
+        std::vector<GCGraph *> worklist{root};
+        while (!worklist.empty()) {
+            GCGraph *graph = worklist.back();
+            worklist.pop_back();
+            if (graph == nullptr || !seen.insert(graph).second) {
+                continue;
+            }
+            graphs.push_back(graph);
+            for (const GraphId id : graph->refs()) {
+                if (GCGraph *next = this->graph(id)) {
+                    worklist.push_back(next);
+                }
+            }
+            // A FUNC node names its callee statically, outside the reference table: the callee is
+            // part of what the graph holds, so a walk that stops at the references leaves a callee
+            // behind and a program that binds the caller without it has a call nothing can run.
+            if (graph->hasNodePayload()) {
+                for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                    if (GCGraph *callee = calleeOf(*graph, it.ref())) {
+                        worklist.push_back(callee);
+                    }
+                }
+            }
+        }
+        return graphs;
+    }
     /// True when `graph` is the version this program holds of its graph.
     bool contains(const GCGraph *graph) const {
         return graph != nullptr && this->graph(graph->id()) == graph;
