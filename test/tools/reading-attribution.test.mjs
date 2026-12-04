@@ -10,7 +10,7 @@
  * the newest promotion does not list, `red=` lines are the reds themselves, and an `attribute=` line
  * (`<plan>/<case>`, run, lane, files) says who answered for one.
  *
- * Five readings are put in front of `scripts/hooks/reading-record-check.mjs`, and each is judged by
+ * Seven readings are put in front of `scripts/hooks/reading-record-check.mjs`, and each is judged by
  * its exit code and by the sentence it prints:
  *
  *   1. `new=2` with a line for each red                       -> stands
@@ -18,6 +18,14 @@
  *   3. a record whose `new=` is not a number                  -> refused (the record does not say)
  *   4. `new=2` with no `red=` line behind it                  -> refused (a count with nothing counted)
  *   5. `new=0`                                                -> stands (the old reading)
+ *   6. `new=1` over two reds, the one the promotion lists answered for, the other not
+ *                                                             -> stands (the listed red needs no line)
+ *   7. the same, with the unlisted red answered for by nobody  -> refused, naming it
+ *
+ * The last two are the defect this file was extended for: the rule is one sentence -- a merge may land
+ * on a reading whose every *new* red names its lane -- and the check used to ask a line for every red,
+ * so a reading with a hundred reds and eighty-seven new ones was refused for the thirteen the promotion
+ * already lists. Which reds are new is now asked of `newRedsOf`, the same function the writer asks.
  *
  * Usage: node test/tools/reading-attribution.test.mjs
  * Exit: 0 when every reading is judged as above, 1 when one is not.
@@ -55,6 +63,16 @@ git('commit', '--quiet', '-m', 'a base')
 const baseSha = (git('rev-parse', 'HEAD').stdout ?? '').trim()
 const common = path.join(repo, '.git')
 fs.mkdirSync(path.join(common, 'camel-read'), { recursive: true })
+// The newest promotion, as a tree holds it: a red table beside a record naming the tip it was measured
+// on and the develop sha it pushed. One red of the two below is on it, so "the reds the newest promotion
+// does not list" is a real subset here and not the whole record.
+const reports = path.join(repo, 'internal', 'reports')
+fs.mkdirSync(reports, { recursive: true })
+fs.writeFileSync(path.join(reports, '2026-12-04-promotion-200-reds.tsv'), 'parse.frontend\tfrontend.ast_record_changed\n')
+fs.writeFileSync(
+    path.join(reports, '2026-12-04-promotion-200.record.json'),
+    JSON.stringify({ tip: baseSha, pushed_develop_sha: baseSha }),
+)
 function put(text) {
     fs.writeFileSync(path.join(common, 'camel-read', sha), text)
 }
@@ -99,6 +117,24 @@ check(
 put(`${header}0\n`)
 const clean = judge()
 check('a reading with new=0 stands, as it always has', clean.status === 0, clean.out)
+
+// 6. one of the two reds is on the promotion's table: it needs no line, and the one that is not has one.
+put(`${header}1\n${reds}attribute=prl.gc_stress_9/prl.gc_stress_9\t20261203_120000_1\tsome-lane\tsrc/stdlib/std/prl/handoff.cpp\n`)
+const partial = judge()
+check(
+    'a red the promotion already lists needs no attribution of its own',
+    partial.status === 0,
+    partial.out,
+)
+
+// 7. the red the table does not list has no line: the same refusal as before, by name.
+put(`${header}1\n${reds}`)
+const unlisted = judge()
+check(
+    'a red the table does not list, with no line, is still refused by name',
+    unlisted.status === 1 && unlisted.out.includes('prl.gc_stress_9/prl.gc_stress_9') && unlisted.out.includes('no attribution'),
+    unlisted.out,
+)
 
 fs.rmSync(work, { recursive: true, force: true })
 

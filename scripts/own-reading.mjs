@@ -20,8 +20,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { writeLaneRecord, attributeGap } from './lib/own-reading.mjs'
-import { newestPromotionTable, parseRedTable, planIdsOf, splitReds } from './lib/known-reds.mjs'
+import { writeLaneRecord, attributeGap, newRedsOf } from './lib/own-reading.mjs'
 
 const args = process.argv.slice(2)
 const repoAt = args.indexOf('--repo')
@@ -59,15 +58,13 @@ if (tree.status !== 0 || tree.stdout.trim() !== record.tree) {
     process.exit(1)
 }
 const common = git(['rev-parse', '--git-common-dir']).stdout.trim()
-const table = newestPromotionTable(repo)
-if (!table) {
+const plans = record.plans ?? []
+const answer = newRedsOf(record.reds ?? [], { repo, plans })
+if (!answer) {
     console.error(`own-reading: ${path.join(repo, 'internal', 'reports')} holds no promotion red table, so a reading cannot be told from a new red`)
     process.exit(1)
 }
-const known = parseRedTable(table.text)
-const plans = record.plans ?? []
-const covered = plans.length > 0 ? planIdsOf(repo, plans) : null
-const { newReds } = splitReds(record.reds ?? [], { known, covered })
+const { table, newReds } = answer
 // Who owns a red the newest promotion does not list: one line per red, `case<TAB>run<TAB>lane<TAB>files`,
 // from a file given with `--attributes` (a `.tsv`, one red a line) or from `--attribute` (the same line
 // on the command line). A reading that carries new reds stands when every one of them has a line.
