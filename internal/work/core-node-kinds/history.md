@@ -22,3 +22,5 @@
 - 两树差分只含三文件：`benchmarks/parallel/cases/each_vs_map_timed.cml`(+14/−2)、`src/stdlib/std/exec/graph_runtime_support.cpp`(+77/−0，一次调用节点绑定一次)、`test/plans/feat/parse/golden/ast_hashes.txt`(+1，新用例记录行)；两树 `status` 均空。
 - 记账口径：① `var_pipelines`/`catalog.*` **未出现、非遗漏**（`--tier fast` 不读 slow 层）；② `total 920 vs 1041` = 选中计划 10 vs 11，不是 skip 口径变化；③ 宿主 load 76–112 ⇒ **本批只判对错、不含计时**。
 - 明早补：逐文件论证 + "唯一的差"收口句，论证完成才谈合车；`main` 返回值那枝停在 `6bcc59bdb0`（142 处重录未动）。
+
+  - 2026-12-04 13:45（协调者） **定版日：本项今晚不排车**。今天 17:00 定版（D-1204-139：16:40 填定版页、16:45 冻结读数、16:50 发布 develop、17:00 定版），车道全部让给定版读数与定版前必须落的车（Tiles 枝、编辑块 A 组、批处理 B1/B3、两处 jvp/macro 缺陷修复、表 3/4 对端移植）。**本项最后一次记录即下次接手的起点**；定版后按该条继续，超期原因不改判（不缩短、不合并）。

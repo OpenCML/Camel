@@ -55,3 +55,5 @@
   - 这 12 条红**不在 `known-reds` 表、在当前尖上同样红**，同属控制边/效应边一族（可见 `Runtime graph '__root__' breaks its edge invariants`），**与本车无关**；`check-doc-links` 6 处（`graph.h#GCGraphOrderEdge`、`GCGraph::orderPredsOf`、`GCGraph::orderEdges`、`gates.cpp#bypassValueGate` 等）来自尖的 `docs/design/graph-store/plan-roundtrip.cn.md`，由协调者文档侧收。
   - 板：原板无此卡（交接页 `internal/plans/2026-12-03-graph-cache-handoff.cn.md` 块 C 直接派出）；板满 256，复用 `task-698` 补记并 `complete`。
 - **合树读数的坑**：`test/plans/feat/compile/module_cache_units.plan.toml:32` 的 `case = "../../../cases/probe/module-cache-order/main_ab.cml"` 引用的 7 个探针 case **只在 `679` 枝上** ⇒ 单枝合进尖后单跑必然缺文件红（`lane-block-hash` 实测 `3/4`）；**两枝（`unit-alloc` 与 `679`）必须同一批、按序、一次 push**，否则每次都要多读一趟。
+
+  - 2026-12-04 13:45（协调者） **定版日：本项今晚不排车**。今天 17:00 定版（D-1204-139：16:40 填定版页、16:45 冻结读数、16:50 发布 develop、17:00 定版），车道全部让给定版读数与定版前必须落的车（Tiles 枝、编辑块 A 组、批处理 B1/B3、两处 jvp/macro 缺陷修复、表 3/4 对端移植）。**本项最后一次记录即下次接手的起点**；定版后按该条继续，超期原因不改判（不缩短、不合并）。

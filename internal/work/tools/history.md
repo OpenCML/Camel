@@ -798,3 +798,5 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
   - 现场（本条要解的现象）：`show` 报 `free=20 held=4`、`ALARM 21 token(s) open of 24 … a ticket waiting 92 s`，而 `class=build` 的 10 张票 `waited` 从 41 s 单调涨到 30 s；车道的 build 票连 `show` 里都没登记。
 - 元层两条（决策者 `D-1202-686`）：① `-AsMerge` 取回要按**这趟运行实际所在的工作树**取（运行自己报出目录）——现状是它按本枝名去找，实际落在合并位的工作树（`[camel-remote] -FetchFile -FromThisRun: the host has no run directory … under camel-work/perf-rq1/…`，实际在 `camel-work/merge-seat-1/test/results/log/…`）；② **窄读不产 `new=`**：不加宽、也不让钩子放过没有 `new` 的记录，修在产出处——`scripts/own-reading.mjs` 对读到的不论多少用例都算 `new`（失败且不在最新晋级红表里的个数），17/17 全过就是 `new=0`，记录里写 `cases=narrowed` 与挑选依据。
 - `D-1202-688`（与 `647①` 一笔）：`scripts/check-edge-kind-layer.mjs` 的符号表要把**按种类读输入的同义访问器**（`waitPredecessorsOf`、`orderDependenciesOf`、`waitInputsOf` 及今后同类）一并计入——**改名不等于不再按种类读边**；判据是 `dm/core-edges-autodiff-cycle` 当前树上改名后的行照样被数到；实现文件按"定义了声明类的成员"认。拦截型检查先在尖与昨日合并上空跑。
+
+  - 2026-12-04 13:45（协调者） **定版日：本项今晚不排车**。今天 17:00 定版（D-1204-139：16:40 填定版页、16:45 冻结读数、16:50 发布 develop、17:00 定版），车道全部让给定版读数与定版前必须落的车（Tiles 枝、编辑块 A 组、批处理 B1/B3、两处 jvp/macro 缺陷修复、表 3/4 对端移植）。**本项最后一次记录即下次接手的起点**；定版后按该条继续，超期原因不改判（不缩短、不合并）。
