@@ -1236,9 +1236,18 @@ uint64_t inlinedCopySite(const GCGraph &graph, camel::runtime::gc_node_ref_t ref
         if (current == nullptr) {
             break;
         }
-        if (current->kind == GCRegionKind::Inline &&
-            current->callSite != camel::runtime::kInvalidNodeRef) {
-            return graph.nodeOrigin(current->callSite);
+        if (current->kind == GCRegionKind::Inline) {
+            if (current->callSite != camel::runtime::kInvalidNodeRef) {
+                return graph.nodeOrigin(current->callSite);
+            }
+            // The call the body was copied into is erased with the splice, so the region keeps its
+            // source origin instead (draft_inline.cpp writes it as the region's origin). That is the
+            // same reading the call site would have given -- both name the node the program wrote
+            // the call at -- and without it copies made at two call sites are one reading, which is
+            // what the order comparison below cannot work with.
+            if (current->origin != 0) {
+                return current->origin;
+            }
         }
         region = current->parent;
     }
@@ -1465,22 +1474,25 @@ ProgramEffects collectEffects(camel::runtime::fact::FactStore &facts, const came
 }
 
 /// The name two effects are matched by across a pass: the node they came from, which a pass keeps
-/// (a copy it makes carries the origin of the node it copied too).
+/// (a copy it makes carries the origin of the node it copied too), and the operator, which a pass
+/// may specialize but does not replace. The inline copy site is not part of it: a body inlined for
+/// the first time was written once and is copied, so the program has one site before the pass and
+/// one per call site after it, and the pair has to be read over that many copies. What tells the
+/// copies apart is kept on the site (`copySite`) and read where the order is compared.
 std::string effectKey(const EffectSite &site) {
     std::string key = std::to_string(site.origin);
-    key += '\x1f';
-    key.append(std::to_string(site.copySite));
     key += '\x1f';
     key.append(site.uri.data(), site.uri.size());
     return key;
 }
 
-/// The effects of the two programs, matched. The key is origin, inline copy site and operator
-/// (`effectKey`), so a body a pass inlined **is** matched: the copies differ in the call site they
-/// were copied into, and each pairs with the copy it came from. What is left out of every pair is
-/// a key the program has more than once on either side -- two nodes of one origin, one copy site
-/// and one operator, which is what a pass that clones a node in place leaves behind. There the
-/// order between the clones would be a guess, and this function does not guess.
+/// The effects of the two programs, matched: one pair per copy the pass left. The key is origin and
+/// operator (`effectKey`). A key the program has more than once before the pass is left out -- two
+/// nodes of one origin and one operator are what a pass that clones a node in place leaves behind,
+/// and the order between the clones would be a guess -- and so is a second copy at the same call
+/// site, for the same reason. A copy at another call site is a pair of its own: it is the same
+/// statement the program wrote, run at another place, and it owes that statement's order to the
+/// statements copied beside it, not to the copies made elsewhere.
 std::vector<std::pair<size_t, size_t>>
 matchedEffects(const ProgramEffects &before, const ProgramEffects &after) {
     std::unordered_map<std::string, size_t> beforeOccurrences;
@@ -1493,17 +1505,31 @@ matchedEffects(const ProgramEffects &before, const ProgramEffects &after) {
     }
     std::vector<uint8_t> afterSeen(before.sites.size(), 0);
     std::vector<std::pair<size_t, size_t>> pairs;
+    std::unordered_set<std::string> copySeen;
+    copySeen.reserve(after.sites.size());
     for (size_t i = 0; i < after.sites.size(); ++i) {
-        const std::string key = effectKey(after.sites[i]);
-        const auto found      = beforeOccurrences.find(key);
+        const EffectSite &site = after.sites[i];
+        const std::string key  = effectKey(site);
+        const auto found       = beforeOccurrences.find(key);
         if (found == beforeOccurrences.end() || found->second != 1) {
             continue;
         }
         const size_t at = beforeAt[key];
-        if (afterSeen[at] != 0) {
-            continue; // the program has it more than once after the pass too
+        if (site.copySite == 0) {
+            if (afterSeen[at] != 0) {
+                continue; // the program has it more than once after the pass too
+            }
+            afterSeen[at] = 1;
+        } else {
+            // One copy per call site: two nodes of one origin in one inline region are a clone in
+            // place again, and the order between them would be a guess.
+            std::string copyKey = key;
+            copyKey += '\x1f';
+            copyKey.append(std::to_string(site.copySite));
+            if (!copySeen.insert(copyKey).second) {
+                continue;
+            }
         }
-        afterSeen[at] = 1;
         pairs.emplace_back(at, i);
     }
     return pairs;
@@ -2003,6 +2029,22 @@ std::string effectOrderViolation(
             const OrderVerdict written    = orderedInProgram(before, earlier, later);
             if (!written.ordered) {
                 continue; // no chain before the pass: the program did not put them in this order
+            }
+            // Two copies of one body, made at two call sites, were never put in one order by the
+            // program: it wrote the body once, and what it ordered is the statement in the copy that
+            // stands beside it (the copy site each carries). Asking one copy to wait for the other
+            // -- or a copy to wait for the copy that stayed where the body was written -- would
+            // report a reordering the pass did not make: they run at two places of the caller and
+            // neither is written after the other. What the pair does order is one copy against the
+            // statements copied beside it, and that reading is still taken below: it is the one
+            // whose two sites were copied into the same place.
+            if (runsEarlier.copySite != runsLater.copySite) {
+                const bool sameGraph = runsEarlier.graph == runsLater.graph;
+                const bool bothCopies =
+                    runsEarlier.copySite != 0 && runsLater.copySite != 0;
+                if (!sameGraph || bothCopies) {
+                    continue;
+                }
             }
             const OrderVerdict kept = orderedInProgram(after, runsEarlier, runsLater);
             if (kept.ordered) {

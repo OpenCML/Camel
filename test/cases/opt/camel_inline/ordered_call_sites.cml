@@ -1,0 +1,23 @@
+/**
+ * Two call sites of one console-writing function, both inlined, print in the order the program wrote
+ * them.
+ *
+ * `mark` writes one line to the console and hands back a number; `main` calls it twice, one statement
+ * after the other, and nothing one call returns is what orders the two: the block's chain does, which
+ * is what "written after" means for two statements of one block (design principles 4.6). The optimizer
+ * inlines both calls, so the two console writes are two copies of one body in one graph, and the chain
+ * the splice hands each copy is what keeps them apart in the order the program wrote them.
+ *
+ * The program prints `MARK one` and then `MARK two`. A splice that put the copies on nothing, or that
+ * handed the second call's place to the first copy, changes which line comes first, so the assertion is
+ * the whole output rather than the number of lines.
+ */
+func mark(tag: string) => int sync {
+    println('MARK {}'->format<tag>)
+    return 0
+}
+
+func main() sync {
+    mark('one')
+    mark('two')
+}
