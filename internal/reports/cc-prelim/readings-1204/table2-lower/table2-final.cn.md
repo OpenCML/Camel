@@ -62,6 +62,9 @@
 8. **D2 的 `cpp` 两格：`refused`。** 原文：`error[RuntimeDiag::TranslationRefused]: Translation pass 'std::cpp' refused the graph: function 'main' uses the operator 'tensor:eye'`，`EXIT=1`。
 9. **D2 的八格来自定版尖自建的装**，不是主检出：`camel.exe` sha256 `723d5c0415a6…`、`--version` `Camel v0.2.50 (Build 15c37d686ecd_promotion/131)`、`revision 478091964e`。换装前后同程序差 2.8–4.1 %（`nvm` 28.16→29.33、`fvm` 28.02→29.10、`jit` 28.14→28.92），本页取新装。
 
+## 4b. B3 的 `prl` 与 `prl+opt` 为什么差 8.4 倍（判词，数不改）
+
+已查清（原文与四份 `[prl]`/`[taskflow]`/`GRAPH_STATS` 在 `README.cn.md` 第十二节）：**不是 `std::opt` 把并行结构改没了，也不是元素粒度那个病**——两次跑都是 `task_graphs=0`、`join_wait_ns=0`、`threads: count=1`，`offered=9 216 000` 全部 `inlined`、`taken=0`、`idle=0`。真因是 **`std::opt` 把 B3 的十个直接调用全部内联（`direct_calls` 10→0、`graphs` 10→4）**，B3 因此从 `prl` 的“宿主内联片段”快路径掉进单张大图的通用执行路径：同一校验值 `1.274224111` 下 busy **1 196.8 → 12 716.3 ms（10.6×）**，`graphs=7 bytecodes=137` → `graphs=3 bytecodes=3`；`fvm` 方向相反（970.6→875.2）是因为它本就走通用字节码，`opt` 减掉的字节码对它是净赚。**表里的数一个没动。**
 ## 5. 缺什么、什么时候补
 
 19:40 是表 2 的截止：上文带 `—` 的格子在截止前没到，就按破折号进表，投稿后到的进更新。**截止前最后一窗**（19:32:45–19:35:22）补上了 `A1`/`A3`/`A4`/`B2` 的新规模 `prl`，所以 `prl` 两列现在只有 `B4` 的 CPython/clang 那两格仍是破折号（对端跑不起来，见第 4 节第 2 条）。各页的逐次读数、`load`、进程清单与判词原文都在 `readings-1204/` 对应目录里。

@@ -278,3 +278,62 @@ A2 的 Node 对端在钉住的集合里**没有可运行的工作树**（那一�
 整窗 19:32:45 起、19:35:22 收。与第十节的旧规模数并排看：`A1` 430.3 → 1,044.6（fib 规模 33→35）、
 `A3` 244.2 → 5,901.6（queens 10→12）、`A4` 82.5 → 4,658.3（permute 7→9）、`B2` 42.1 → 5,033.3（1,800→240,000 步）；
 涨幅都是规模本身带来的，不是同一规模的重复读数。**表 2 用这一节的八个数。**
+
+## 十二、B3 的 `prl` 为什么 `+opt` 慢 8.4 倍：profile 装的机制读数
+
+表 2 里 B3 的 `prl` 1,056.3 ms、`prl+opt` 8,863.9 ms。这一节只诊因，**不改表里的任何数**。
+
+装：`npm run profile`（RelWithDebInfo）打在 `478091964e` 上，`camel.exe` sha256
+`68a3ea91a9b62814087d6305cde9e82649003b5bdd08dab57f8fbfdc504cfe8c`，
+`--version` 首行 `Camel v0.2.50 (Build 772f099ca919_promotion/131)`，
+build-info `revision=478091964eb39bffd6f0dc48d62b2798ec71f906`（clean）。程序即表 2 的 B3
+（`benchmarks/rq1/spectral-norm/model.cml`，`--arg n=480`），`-t 20`，每次一遍。
+
+**`std::prl`（不开 `opt`）的原文**
+
+```
+[prl] offered=9216000 taken=0 inlined=9216000
+[taskflow] bytecode: graphs=7 bytecodes=137 calls=1483 interpreters=1
+[taskflow] fork: calls=9216000 unbounded=0 idle=0 taken=0 busy=0 workers=20
+[taskflow] run: task_graphs=0 workers=20
+[taskflow] run: fork_ceiling=6 task_graph_budget_left=96
+[taskflow] threads: count=1 wall_ms=1197.4 busy_ms=[1196.8] idle_ms=[0.6]
+[prl-join] join_wait_ns=0 workers=20 wall_ns=1197403000
+[prl-join-main] join_wait_ns=0 workers=20 wall_ns=1197403000
+```
+
+**`std::opt std::prl` 的原文**
+
+```
+[prl] offered=0 taken=0 inlined=0
+[taskflow] bytecode: graphs=3 bytecodes=3 calls=1440 interpreters=1
+[taskflow] fork: calls=0 unbounded=0 idle=0 taken=0 busy=0 workers=20
+[taskflow] run: task_graphs=0 workers=20
+[taskflow] run: fork_ceiling=6 task_graph_budget_left=96
+[taskflow] threads: count=1 wall_ms=12716.7 busy_ms=[12716.3] idle_ms=[0.4]
+[prl-join] join_wait_ns=0 workers=20 wall_ns=12716717800
+[prl-join-main] join_wait_ns=0 workers=20 wall_ns=12716717800
+```
+
+两次结果都是 `1.274224111`，`[taskflow] gc` 行两次都是零收集（`collections=0` 与 `6`，`collect_ms` 0.0 与 0.9）。
+
+**图结构（同装，`std::nop` 收尾）**
+
+```
+std::stats std::nop
+GRAPH_STATS {"graphs":10,"nodes":212,"edges":225,"opers":75,"direct_calls":10,"indirect_calls":1,"closures":0,"branches":2,"loops":7,"eaches":0,...}
+
+std::opt std::stats std::nop
+GRAPH_STATS {"graphs":4,"nodes":256,"edges":328,"opers":117,"direct_calls":0,"indirect_calls":0,"closures":0,"branches":4,"loops":11,"eaches":0,...}
+```
+
+**判词**：**不是 `std::opt` 把并行结构改没了**——两次都 `task_graphs=0`、`join_wait_ns=0`、`threads: count=1`，
+b3 在 `prl` 上本来就一个任务图都没起、一个 worker 都没用，没有"被 opt 改没的并行"可言；
+**也不是元素粒度那个病**——`offered=9,216,000` 是**全部 `inlined`**、`taken=0`、`idle=0`，
+没有 `task_graphs` 暴涨、没有 `join_wait` 吃掉 wall。真正发生的是：`std::opt` 把**十个直接调用全部内联**
+（`direct_calls` 10→0，graph 10→4，`a`/`multiply_av`/`multiply_atv`/`map`/`to_array` 都不再是图），
+于是这 9,216,000 次元素级调用从"宿主内联片段"的快路径（`offered/inlined` 那一条）变成**零调用**，
+整段算式落进单张大图的通用节点执行路径：同一校验值下 **busy 1,196.8 → 12,716.3 ms（10.6×）**，
+`bytecode: graphs=7 bytecodes=137` 变成 `graphs=3 bytecodes=3`。**换句话说，`prl` 在 b3 上的速度靠的是
+"调用边界被宿主内联"这条路，`std::opt` 把调用边界消掉，等于把它推回通用执行路径**——这与 `fvm`（970.6→875.2）
+相反，是因为 `fvm` 本来就走通用字节码，`opt` 减少的字节码对它是净赚。
