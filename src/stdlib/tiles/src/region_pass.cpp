@@ -136,6 +136,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // an allocation the report of the run would show. The reports above are printed first
         // because they are the reading of the program this pass was handed.
         program            = foldTypedOperators(context_, program, constantBudgetBytes_);
+        program            = specializePlacementCalls(*context_, *program);
         program            = decomposeAdam(*context_, program);
         size_t count    = 0;
         slot_t refusal  = NullSlot;

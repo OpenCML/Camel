@@ -26,6 +26,7 @@
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
+#include "tiles/internal/closure_targets.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include "tiles/internal/resident_capture.h"
@@ -723,6 +724,7 @@ static const runtime::Program *outlineRegionsAttempt(
             // (design principles 9.2).
             std::vector<Refusal> notExpanded;
         };
+        const ClosureTargets callTargets(*program, *root);
         std::vector<std::pair<rt::GCGraph *, ScopeRefusals>> refusals;
         const auto groupOf = [&](auto &graph) -> ScopeRefusals & {
             for (auto &entry : refusals)
@@ -748,6 +750,19 @@ static const runtime::Program *outlineRegionsAttempt(
                         for (const auto inner : loop.regionNodes())
                             ownedByDeviceWhile[inner] = true;
                 }
+            }
+            for (const auto id : rt::liveNodesOf(*graph)) {
+                if (graph->node(id)->kind != rt::GCNodeKind::Call || !nodeInScope(*graph, id))
+                    continue;
+                const auto *target = callTargets.at(*graph, id);
+                if (!target)
+                    target = calleeGraphOf(*program, *graph, id);
+                if ((!target || !scopes.scopeOf(*target)) &&
+                    (!target || bodyPlacementOf(target->view()).fact != "cpu"))
+                    groupOf(*graph).noProgram.push_back({
+                        target ? std::string(target->name()) : "indirect call",
+                        "the callee has no proven device placement at this call",
+                        graph->nodeOrigin(id)});
             }
             for (rt::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
                 if (graph->node(id)->kind != rt::GCNodeKind::Oper)
