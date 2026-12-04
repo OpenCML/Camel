@@ -417,21 +417,17 @@
   },
   "RQ3-C1-COST": {
     "status": "pending",
-    "note": "timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands",
-    "order": 4,
-    "waits": "a venv with jax 0.12.1 on the workstation (the lane makes it as the first step)"
+    "note": "timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix",
+    "order": 4
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
-    "note": "on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count). The gradient against JAX is not taken yet: the workstation had no JAX; a separate venv with jax 0.12.1 is being made",
+    "note": "on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count).; gradient against JAX 0.12.1 (CPU, separate venv): 203530 numbers, largest absolute difference 5.96e-8, relative L2 2.48e-7, allclose(1e-6, 1e-6), not bitwise (page readings-1204/mnist-grad-vs-jax, to be moved under cc-prelim with a CSV and a meta)",
     "files": [
       "readings-1204/mnist-training/mnist-onnx-check.csv",
       "readings-1204/mnist-training/mnist-commits.csv"
     ],
-    "meta": "readings-1204/mnist-training/mnist-training.meta.json",
-    "rework": "the gradient largest difference against JAX, once the JAX venv is on the workstation",
-    "order": 5,
-    "waits": "the same venv"
+    "meta": "readings-1204/mnist-training/mnist-training.meta.json"
   },
   "RQ3-C2-GPU": {
     "status": "pending",
@@ -439,8 +435,10 @@
     "order": 3
   },
   "RQ3-L6-PROBES": {
-    "status": "pending",
-    "note": "the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip",
-    "order": 2
+    "status": "prelim",
+    "note": "the 20 probes of the first reading, from the original programs (only the 32 imports of the old library file changed to vjp), on the tip on std::nvm and std::fvm (39 programs, identical answers on both): 14 equal to the engine, 1 equal with one refused branch, 5 refused, 0 wrong (was 9 / 10 / 1 on ea778b18ec). 7 rows went from refused or wrong to equal, among them the old silent wrong one; row 20 went from equal to refused because has_aux now takes its weight as a with parameter and the probe passes it as an ordinary one (the program is unchanged)",
+    "files": [
+      "readings-1204/rq3-l6-probes/l6-probes.csv"
+    ]
   }
 }

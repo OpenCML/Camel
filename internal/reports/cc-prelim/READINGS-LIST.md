@@ -57,7 +57,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-C1-COST | pending | — | — | — | — | — | — |
 | RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
-| RQ3-L6-PROBES | pending | — | — | — | — | — | — |
+| RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | — | — | — | — | no meta for readings-1204/rq3-l6-probes/l6-probes.csv |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
@@ -67,10 +67,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 | # | ID | Now | What | Waits for |
 |---|---|---|---|---|
 | 1 | RQ1-M0 | prelim | the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read | ready |
-| 2 | RQ3-L6-PROBES | pending | the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip | ready |
 | 3 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
-| 4 | RQ3-C1-COST | pending | timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands | a venv with jax 0.12.1 on the workstation (the lane makes it as the first step) |
-| 5 | RQ3-C2-CHAIN | prelim | the gradient largest difference against JAX, once the JAX venv is on the workstation | the same venv |
+| 4 | RQ3-C1-COST | pending | timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix | ready |
 | 6 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
 | 7 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
 | 8 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
@@ -429,17 +427,15 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
 
-- **Status:** pending — timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands
-- **Readings queue:** #4, waits for a venv with jax 0.12.1 on the workstation (the lane makes it as the first step)
+- **Status:** pending — timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix
+- **Readings queue:** #4, ready
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.
 
 ### RQ3-C2-CHAIN Case 2: the whole chain on the MNIST-scale training program
 
-- **Status:** prelim — on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count). The gradient against JAX is not taken yet: the workstation had no JAX; a separate venv with jax 0.12.1 is being made
-- **To be read again:** the gradient largest difference against JAX, once the JAX venv is on the workstation
-- **Readings queue:** #5, waits for the same venv
+- **Status:** prelim — on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count).; gradient against JAX 0.12.1 (CPU, separate venv): 203530 numbers, largest absolute difference 5.96e-8, relative L2 2.48e-7, allclose(1e-6, 1e-6), not bitwise (page readings-1204/mnist-grad-vs-jax, to be moved under cc-prelim with a CSV and a meta)
 - **Claim:** RQ3 case 2: on the section 5.3 program (`benchmarks/rq2/mnist`, the listing's one-line form, the library's `with_grad`), the gradient's largest difference from JAX, whether `onnx::run` agrees with `std::fvm`, and whether each commit succeeds and how many there are (the profile build's count, no prints in the program).
 - **Reproduce:** the training program with `std::macro`, `--trace transforms` off; the commit count from the profile build's `[commit-check-count]` lines.
 - **Output named by the spec:** one CSV row per check, with a meta.
@@ -454,8 +450,11 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-L6-PROBES Differentiation: the probe programs against the engine
 
-- **Status:** pending — the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip
-- **Readings queue:** #2, ready
+- **Status:** prelim — the 20 probes of the first reading, from the original programs (only the 32 imports of the old library file changed to vjp), on the tip on std::nvm and std::fvm (39 programs, identical answers on both): 14 equal to the engine, 1 equal with one refused branch, 5 refused, 0 wrong (was 9 / 10 / 1 on ea778b18ec). 7 rows went from refused or wrong to equal, among them the old silent wrong one; row 20 went from equal to refused because has_aux now takes its weight as a with parameter and the probe passes it as an ordinary one (the program is unchanged)
 - **Claim:** supplement table of libraries, differentiation row: how many of the 20 probe programs the library answers as the engine does, how many it refuses, and that none is answered wrongly.
 - **Reproduce:** the same 20 probes as the earlier reading (library `with_grad` from `vjp.cml` against the engine's), on std::nvm and std::fvm, on the current tip.
 - **Output named by the spec:** a per-probe CSV (equal / refused with the refusal's text / wrong with both gradients) and a meta.
+
+## Problems
+
+- RQ3-L6-PROBES: no meta for readings-1204/rq3-l6-probes/l6-probes.csv
