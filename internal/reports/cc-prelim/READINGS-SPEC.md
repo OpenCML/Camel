@@ -426,3 +426,13 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Claim:** supplement table of libraries, differentiation row: how many of the 20 probe programs the library answers as the engine does, how many it refuses, and that none is answered wrongly.
 - **Command:** the same 20 probes as the earlier reading (library `with_grad` from `vjp.cml` against the engine's), on std::nvm and std::fvm, on the current tip.
 - **Output:** a per-probe CSV (equal / refused with the refusal's text / wrong with both gradients) and a meta.
+
+### RQ2-FIG3 Figure 3: the graphs of the macro-gradient program
+- **Claim:** figure 3 draws the program's graphs before the macro, after the macro and after `std::opt`, and its two sentences say what the error branch reads and that both arms are constants after the macro.
+- **Command:** `std::gir_regions` before and after `std::macro` and after `std::macro std::opt`, and the run with the transform trace, on the current tip.
+- **Output:** the three DOT files, the trace, and a meta naming tip, build and host.
+
+### RQ1-PEERS-ID Table 2: the peers print what the Lang rows print
+- **Claim:** each peer in Table 2 does the row's work: the C rows print the same value as the Lang program bit for bit, A2 the same six lines, D2 the same convolution digests and a tail within f32 rounding, D1 and D3 the same losses within f32 rounding.
+- **Command:** every peer once through peer-timing.mjs at the matrix row's size, the Lang row under std::fvm, the printed values compared.
+- **Output:** a CSV of the printed values per implementation with the criterion per row, and a meta.

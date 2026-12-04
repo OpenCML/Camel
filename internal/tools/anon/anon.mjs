@@ -151,14 +151,46 @@ function manifestPaths(manifest, out) {
     for (const entry of manifest.entries ?? []) for (const file of entry.files ?? []) named.push(file.path)
     for (const doc of manifest.docs ?? []) if (doc.decision !== 'drop') named.push(doc.path)
     const found = new Set()
+    const missing = []
     for (const v of named) {
         if (typeof v !== 'string') continue
-        const p = v.replace(/\\/g, '/').replace(/^\.\//, '')
-        if (p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) && fs.existsSync(path.join(out, p))) {
-            found.add(fs.statSync(path.join(out, p)).isDirectory() && !p.endsWith('/') ? p + '/' : p)
+        const given = v.replace(/\\/g, '/').replace(/^\.\//, '')
+        if (!given || given.startsWith('/') || /^[A-Za-z]:/.test(given)) continue
+        // A path is written either as the source tree names it or as the package names it; the
+        // renames are applied to it here as they were to the tree, so either spelling finds the file.
+        const p = [given, anonPath(given)].find((q) => fs.existsSync(path.join(out, q)))
+        if (p === undefined) {
+            missing.push(given)
+            continue
         }
+        found.add(fs.statSync(path.join(out, p)).isDirectory() && !p.endsWith('/') ? p + '/' : p)
     }
+    manifestPaths.missing = [...new Set(missing)]
     return [...found]
+}
+
+/** The name the renames give a source path: the extension, the code names, the shorthand. */
+function anonPath(p) {
+    const trailing = p.endsWith('/')
+    const parts = p.split('/').filter(Boolean)
+    const renamed = parts.map((seg, i) => {
+        const isFile = i === parts.length - 1 && !trailing
+        let name = seg
+        if (isFile) {
+            if (name.endsWith('.cml')) name = name.slice(0, -4) + '.lang'
+            name = codeNamed(name).text
+            for (const [from, to] of NAME_TOKENS) name = name.split(from).join(to)
+            const ext = path.extname(name)
+            const stem = name.slice(0, name.length - ext.length)
+            if (ext !== '.lang') name = (stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem) + ext
+        } else {
+            const parent = i > 0 ? parts[i - 1] : ''
+            name = seg === 'n2' ? 'vmap' : seg === 'cml' ? 'lang_src' : seg === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(seg).text.replace(/^cml_/, 'lang_src_')
+            for (const [from, to] of NAME_TOKENS) name = name.split(from).join(to)
+        }
+        return name
+    })
+    return renamed.join('/') + (trailing ? '/' : '')
 }
 
 /**
@@ -1063,8 +1095,10 @@ function main() {
             fs.rmSync(p, { recursive: true, force: true })
         }
     }
+    // With a manifest the whitelist decides which benchmarks go; the fixed list is the rule only for
+    // a tree made without one.
     const benchRoot = path.join(out, 'benchmarks')
-    if (fs.existsSync(benchRoot)) {
+    if (fs.existsSync(benchRoot) && !argv.includes('--manifest')) {
         for (const entry of fs.readdirSync(benchRoot, { withFileTypes: true })) {
             if (entry.isDirectory() && !KEEP_BENCHMARKS.includes(entry.name)) {
                 dropped.push(`benchmarks/${entry.name}/`)
@@ -1109,6 +1143,7 @@ function main() {
         const manifest = JSON.parse(fs.readFileSync(argv[manifestIdx + 1], 'utf8'))
         const { removed, named } = keepOnlyManifest(out, manifest)
         dropped.push(`${removed} file(s) outside the manifest (${named} manifest path(s) carried, with the language and its build)`)
+        for (const p of manifestPaths.missing ?? []) console.warn(`manifest path not in the tree: ${p}`)
     }
     // The package's own front documents (its README and the reproduction guide) are written for the
     // package and laid over the tree's root as they are, replacing the project's README.
