@@ -21,6 +21,11 @@ bool extentListPort(
 std::optional<runtime::gc_node_ref_t>
 planRange(const runtime::Program &program, const runtime::GCGraph &graph);
 
+/// Include shape-only branch predicates and their constant, non-returning error arms.
+void appendShapeGuards(
+    const runtime::Program &program, const runtime::GCGraph &graph,
+    std::vector<runtime::gc_node_ref_t> &metadata);
+
 std::optional<std::vector<runtime::gc_node_ref_t>> shapeMetadataNodes(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
