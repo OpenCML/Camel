@@ -103,7 +103,7 @@ for c in cases:
     if isinstance(exact, list): exact = '\x1f'.join(exact)
     fields = [c['plan'], c['name'], c['case'], '\x1f'.join(c['args']), str(c.get('expect_exit', 0)),
               str(c.get('timeout_ms') or ''), c.get('expected_output') or '', contains, exact,
-              c.get('skip_unless') or '']
+              '\x1f'.join(c.get('envs') or []), c.get('skip_unless') or '']
     sys.stdout.write('\t'.join(f.replace('\t', ' ') for f in fields) + '\n')
 PY
 
@@ -112,7 +112,7 @@ echo "03-batch-quant-onnx: running $total case(s)"
 echo
 
 n_same=0; n_diff=0; n_nm=0; n=0
-while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected contains exact skip_unless; do
+while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected contains exact envs skip_unless; do
     n=$((n + 1))
     work="$out/cases/$n"
     rm -rf "$work"; mkdir -p "$work" || exit 1
@@ -141,11 +141,24 @@ while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected cont
         if [ -n "$timeout_ms" ]; then ceiling=$(( (timeout_ms * 2 + 999) / 1000 )); else ceiling=120; fi
     fi
 
+    # The entry may hand the case its output path through the environment (the plan's `envs`); the
+    # substitution is the same one the args get, because the two spell ${test_tmp} the same way.
+    env_assign=()
+    old_ifs=$IFS; IFS=$'\x1f'
+    for e in $envs; do
+        IFS=$old_ifs
+        e=${e//\$\{case\}/$root/$case}
+        e=${e//\$\{test_tmp\}/$work}
+        env_assign+=("$e")
+        IFS=$'\x1f'
+    done
+    IFS=$old_ifs
+
     start=$(date +%s)
     if command -v timeout >/dev/null 2>&1; then
-        timeout "$ceiling" "$CAMEL_EXE" "${argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
+        env "${env_assign[@]}" timeout "$ceiling" "$CAMEL_EXE" "${argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
     else
-        "$CAMEL_EXE" "${argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
+        env "${env_assign[@]}" "$CAMEL_EXE" "${argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
     fi
     status=$?
     elapsed=$(( $(date +%s) - start ))

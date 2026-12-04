@@ -82,8 +82,8 @@ two_cells() {
 }
 step "matrix cells (a1 fvm/nvm, check size)" two_cells
 
-step "isomorphism" sh "$here/07-isomorphism.sh" --build "$CAMEL_ROOT" --out "$outdir/isomorphism.log"
-step "node counts" sh "$here/04-graph-node-counts.sh" --build "$CAMEL_ROOT" --out "$outdir/graph-node-counts.csv"
+step "isomorphism" bash "$here/07-isomorphism.sh" --build "$CAMEL_ROOT" --out "$outdir/isomorphism.log"
+step "node counts" bash "$here/04-graph-node-counts.sh" --build "$CAMEL_ROOT" --out "$outdir/graph-node-counts.csv"
 
 total_end=$(date +%s)
 echo
