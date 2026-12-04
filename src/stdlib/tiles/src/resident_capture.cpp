@@ -1,16 +1,18 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Share an already-demanded upload through an ordinary array closure capture.
+// Share already-demanded array transfers through private closure captures.
 
 #include "tiles/internal/resident_capture.h"
 
+#include "camel/core/mm/gen.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/resources.h"
 #include "graph/graph_view.h"
 #include "tiles/device.h"
 #include "tiles/internal/closure_targets.h"
+#include "tiles/internal/lowering.h"
 
 #include <algorithm>
 #include <set>
@@ -26,10 +28,10 @@ namespace sem = core::sem;
 using Node    = rt::gc_node_ref_t;
 using Kind    = rt::GCNodeKind;
 
-bool isRetain(const rt::GCGraph &graph, Node node, core::OperId retain) {
+bool isArrayTransfer(const rt::GCGraph &graph, Node node, core::OperId transfer) {
     const auto *header = graph.node(node);
     return header && header->kind == Kind::Oper &&
-           graph.nodeBodyAs<rt::GCOperBody>(node)->oper == retain &&
+           graph.nodeBodyAs<rt::GCOperBody>(node)->oper == transfer &&
            graph.normInputsOf(node).size() == 1 && graph.withInputsOf(node).empty() &&
            deviceArrayType(header->dataType());
 }
@@ -40,14 +42,21 @@ bool constructsClosure(const rt::GCGraph &graph, Node node) {
 
 // Each edge in the walk is a value the source must evaluate in the capture's activation.
 // A dependency through a branch, loop or join can belong to a different dynamic path.
-std::vector<bool> eagerInputs(const rt::GCGraph &graph, Node capture) {
-    const auto region = graph.nodeRegion(capture);
+std::vector<bool> eagerInputs(const rt::GCGraph &graph, Node capture, bool throughInline = false) {
+    const auto activation = [&](Node value) {
+        auto region = graph.nodeRegion(value);
+        while (throughInline && region != 0 &&
+               graph.region(region)->kind == rt::GCRegionKind::Inline)
+            region = graph.region(region)->parent;
+        return region;
+    };
+    const auto region = activation(capture);
     std::vector<bool> seen(graph.nodeCount());
     std::vector<Node> work{capture};
     while (!work.empty()) {
         const auto node = work.back();
         work.pop_back();
-        if (node == rt::kInvalidNodeRef || seen.at(node) || graph.nodeRegion(node) != region)
+        if (node == rt::kInvalidNodeRef || seen.at(node) || activation(node) != region)
             continue;
         seen[node]      = true;
         const auto kind = graph.node(node)->kind;
@@ -144,7 +153,7 @@ void rememberReuses(
     const auto live = rt::liveNodesOf(*graph);
     std::unordered_map<Node, std::vector<Node>> uploads;
     for (auto node : live)
-        if (isRetain(*graph, node, retain))
+        if (isArrayTransfer(*graph, node, retain))
             uploads[graph->normInputsOf(node).front()].push_back(node);
     if (uploads.empty())
         return;
@@ -359,6 +368,152 @@ std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
         draft.setWithInputs(change.capture, change.inputs);
     }
     return proof;
+}
+
+namespace {
+// The already materialized host array must stay private. A scalar result cannot
+// give a second reader a writable alias to that array.
+bool privateScalarRead(const rt::GCGraph &graph, Node value) {
+    const auto uses = graph.uses().norm(value);
+    if (uses.size() != 1 || !graph.uses().with(value).empty() || graph.returnNodeRef() == value)
+        return false;
+    const auto *reader = graph.node(uses.front());
+    return reader->kind == Kind::Oper && !reader->dataType()->isGCTraced() &&
+           core::OperatorTable::instance()
+               .find(graph.nodeBodyAs<rt::GCOperBody>(uses.front())->oper)
+               .value_or(core::OperatorTraits{})
+               .pure;
+}
+
+bool hostCapture(const rt::GCGraph &graph, Node port, core::OperId download) {
+    if (graph.returnNodeRef() == port || !graph.uses().with(port).empty())
+        return false;
+    size_t observations = 0;
+    for (auto node : graph.uses().norm(port)) {
+        if (graph.node(node)->kind != Kind::Oper)
+            return false;
+        if (isArrayTransfer(graph, node, download)) {
+            ++observations;
+            continue;
+        }
+        const auto *lower = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(node)->oper);
+        if (!lower || lower->kind != LoweringKind::StaticQuery)
+            return false;
+    }
+    return observations == 1;
+}
+
+bool mayWriteBeforeCall(
+    const rt::Program &program, const rt::GCGraph &graph, std::span<const Node> live, Node mirror,
+    Node read) {
+    for (auto node : live) {
+        if (node == mirror || node == read || rt::orderedBefore(graph, node, mirror) ||
+            rt::orderedBefore(graph, read, node))
+            continue;
+        for (const auto &access : rt::resourcesOf(program, graph, node).accesses) {
+            const auto cls = access.resource.cls;
+            if (sem::writes(access.mode) &&
+                (cls == sem::ResourceClass::Unknown || cls == sem::ResourceClass::Object ||
+                 cls == sem::ResourceClass::Foreign))
+                return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
+const rt::Program *shareHostCaptureReads(
+    core::context::Context &context, const rt::Program *program, core::OperId download) {
+    using Node = rt::gc_node_ref_t;
+    if (!program || !program->root())
+        return program;
+    core::mm::NoCollectionScope noCollection;
+    rt::RuntimeGraphDraftSession session(context.shared_from_this(), program);
+    std::optional<ClosureTargets> targets;
+    bool changed = false;
+    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+        const auto live = rt::liveNodesOf(*graph);
+        std::unordered_map<Node, std::vector<Node>> mirrors;
+        for (auto node : live)
+            if (isArrayTransfer(*graph, node, download) && privateScalarRead(*graph, node))
+                mirrors[graph->normInputsOf(node).front()].push_back(node);
+        if (mirrors.empty())
+            continue;
+        for (auto closure : live) {
+            if (!constructsClosure(*graph, closure))
+                continue;
+            const auto args = graph->withInputsOf(closure);
+            if (std::ranges::none_of(args, [&](Node arg) { return mirrors.contains(arg); }))
+                continue;
+            const auto *callee = program->graph(graph->calleeIdOf(closure));
+            if (!callee || callee->closureNodes().size() != args.size())
+                continue;
+            if (!targets)
+                targets.emplace(*program, *program->root(), ClosureTargetScope::GraphDependencies);
+            const auto uses = graph->uses().norm(closure);
+            if (uses.size() != 1 || !graph->uses().with(closure).empty() ||
+                !graph->uses().sync(closure).empty() || !graph->uses().order(closure).empty() ||
+                rt::nodeOperatorOf(*graph, uses.front()) != rt::NodeOperator::Fill ||
+                graph->nodeRegion(closure) != graph->nodeRegion(uses.front()))
+                continue;
+            const auto aggregateInputs = eagerInputs(*graph, uses.front());
+            const auto sites           = targets->callers(*callee);
+            if (targets->escapes(*callee) || sites.size() != 1 ||
+                targets->at(*sites.front().graph, sites.front().call) != callee ||
+                mayWriteCapturedObjects(*program, *targets, *callee))
+                continue;
+            const auto [reader, read] = sites.front();
+            const auto demanded       = eagerInputs(*reader, read, true);
+            Node last                 = read;
+            if (reader == graph) {
+                if (!demanded[uses.front()])
+                    continue;
+            } else {
+                // The private aggregate may be both returned and unpacked by a
+                // unique caller. Check the interval on each side of that call.
+                const auto callers = targets->callers(*graph);
+                if (graph->returnNodeRef() != uses.front() || callers.size() != 1 ||
+                    callers.front().graph != reader || !demanded[callers.front().call] ||
+                    targets->at(*reader, callers.front().call) != graph ||
+                    mayWriteBeforeCall(
+                        *program,
+                        *reader,
+                        rt::liveNodesOf(*reader),
+                        callers.front().call,
+                        read))
+                    continue;
+                last = uses.front();
+            }
+            std::vector<Node> next(args.begin(), args.end());
+            for (size_t slot = 0; slot < args.size(); ++slot) {
+                const auto it = mirrors.find(args[slot]);
+                if (it == mirrors.end() ||
+                    !hostCapture(*callee, callee->closureNodes()[slot], download))
+                    continue;
+                for (auto mirror : it->second) {
+                    // Reach the mirror via the private aggregate consumed by this call.
+                    // A control arm or a loop can have a different dynamic demand.
+                    if (!graph->node(args[slot])
+                             ->dataType()
+                             ->equals(graph->node(mirror)->dataType()) ||
+                        !aggregateInputs[mirror] ||
+                        graph->nodeRegion(mirror) != graph->nodeRegion(closure) ||
+                        rt::orderedBefore(*graph, closure, mirror) ||
+                        mayWriteBeforeCall(*program, *graph, live, mirror, last))
+                        continue;
+                    next[slot] = mirror;
+                    break;
+                }
+            }
+            if (std::ranges::equal(args, next))
+                continue;
+            auto &draft = session.edit(graph).edit();
+            rt::GraphDraft::NamedEdit edit(draft, rt::EditKind::Outline);
+            draft.setWithInputs(closure, next);
+            changed = true;
+        }
+    }
+    return changed ? session.commit() : program;
 }
 
 } // namespace camel::tiles

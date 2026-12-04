@@ -169,6 +169,9 @@ class RegionPass final : public RuntimeGraphRewritePass {
         if (count)
             compiled = carryRecursiveResidentInputs(
                 *context_, compiled, core::OperatorTable::instance().intern(preferred_.uploadUri));
+        if (count)
+            compiled = shareHostCaptureReads(
+                *context_, compiled, core::OperatorTable::instance().intern(preferred_.downloadUri));
         if (reportCalls_ && compiled)
             writeCallTargets(
                 *compiled,

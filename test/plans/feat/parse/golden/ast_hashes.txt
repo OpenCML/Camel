@@ -4348,6 +4348,9 @@ fec5da8146503f92 ok test/cases/modules/tiles/gpu_scope_segments.cml
 e8bbeb13602aaabe ok test/cases/modules/tiles/gpu_scope_views.cml
 7b5b64bc585cd552 ok test/cases/modules/tiles/gradients.cml
 2e77acc61541189a ok test/cases/modules/tiles/graph_facts.cml
+91b0ba03a4e2e4b1 ok test/cases/modules/tiles/host_mirror.cml
+f0e9a4c4947ef987 ok test/cases/modules/tiles/host_mirror_fork.cml
+5f3f58f650f664e0 ok test/cases/modules/tiles/host_mirror_write.cml
 4ccf370c43d0a8b4 ok test/cases/modules/tiles/index_maps.cml
 5de6575ad74f87d3 ok test/cases/modules/tiles/label_loss_pair.cml
 61375144e85d878b ok test/cases/modules/tiles/layout_grad.cml
