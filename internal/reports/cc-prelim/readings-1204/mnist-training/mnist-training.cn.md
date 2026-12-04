@@ -5,8 +5,9 @@ rev `f555af72e1`，`dirty=false`）；提交次数那节用 profile 装（`out/p
 **只取计数不取时间**。亲和 `0x0FFF5555` + `High`，每跑前等 `load < 88 %` 且机器上没有别的 `camel`；
 实采 `load` 见每张表下。
 
-**程序与版本**：`benchmarks/rq2/mnist/train.cml`，读数取程序 **`bd83e5f520`**（枝 `lane/rq2-mnist-program`，
-3 文件 724 行；枝后续若有变化另注）。对照档用同枝 `train_gpu.cml`。数据由同枝
+**程序与版本**：`benchmarks/rq2/mnist/train.cml`（枝 `lane/rq2-mnist-program`）。**四段读数取 `bd83e5f520`；
+ONNX 那节与 §5.3 的自核取新程序 `cc590d8018`**——新程序只动三处（删掉 ONNX 单行那段、错误分支改成
+打印后非零退出、`onnx_sum` 因此回到整集和），**四段与 §5 的静态图口径不变**。对照档用同枝 `train_gpu.cml`。数据由同枝
 `benchmarks/rq2/mnist/make_data.py` 生成（seed 20261130；程序自己不抽随机数），本窗用同一份数据目录。
 
 ## 1. 装置：四段、四档
@@ -30,8 +31,8 @@ CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel --devices <cpu|0> benchmarks/rq2/
 
 **档位是程序侧判断，不是读数**：训练集 **40 000**、测试集 **60 000**——生成器实测 20 000/40 000/60 000 的
 全流程各 **2.40 / 3.33 / 4.50 s**，取“整跑不超过 4 s 的最大档”；测试集按“单行 `onnx::run` 作固定项、
-一行到整集的斜率作每样本项”的 5 % 判据算得区间 **56 000–66 000**，取上界（**判据输入取不到、档位按算式定**，
-单行那一项在本装这份导出上取不到，见 §6.2；**档位 60 000 不改**）；`bytes per sample = 3136`。
+一行到整集的斜率作每样本项”的 5 % 判据算得区间 **56 000–66 000**，取上界（**判据输入取不到、档位按算式定**——
+单行那一项在导出上喂不进去，程序侧已把单行那段删掉，见 §6.1；**档位 60 000 不改**）；`bytes per sample = 3136`。
 
 ## 2. 四段读数（ms，5 轮交替，中位 + 最小–最大；`load` 0–63 %）
 
@@ -55,6 +56,9 @@ CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel --devices <cpu|0> benchmarks/rq2/
 | C2 scalar | 24328.7 / 23589.3 / 22751.4 / 22626.1 / 26221.7 |
 | C2 train | 542.2 / 590.1 / 525.8 / 519.8 / 532.4 |
 | C2 eval | 320.6 / 316.7 / 317.7 / 315.2 / 321.8 |
+
+> **程序变更不影响这张表**：`cc590d8018` 只动 ONNX 段与退出码，**四段的代码路径未动**；
+> 新程序的四段计时在 17:00 后的安静窗口重取，届时有变化另注。
 
 **三档彼此**：`C1 − C0`（`train`）= **−1.17 ms**（−0.3 %，区间 303.5–363.6 与 301.0–376.2 **重叠**）；
 `Rjit − C0` = **+26.5 ms**（+7.8 %，区间同样重叠）。`read` 段的离散最大（C0 336.9–691.1，两倍），
@@ -118,9 +122,13 @@ sha256 `8beb8dcc3af823504217e8d52cd9227d1e13b2c2dbcce2e0c62ecce0c720078a`，引�
 
 ```
 camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::stats std::nop
-GRAPH_STATS {"graphs":41,"nodes":893,"edges":1024,"opers":426,"direct_calls":34,"indirect_calls":7,
-             "closures":14,"branches":26,"loops":1,"eaches":0,"bytes":36572, …}
+GRAPH_STATS {"graphs":41,"nodes":867,"edges":986,"opers":408,"direct_calls":34,"indirect_calls":7,
+             "closures":14,"branches":24,"loops":1,"eaches":0,"bytes":35388, …}
 ```
+
+（这组数是新程序 `cc590d8018` 的；旧程序 `bd83e5f520` 是 `41 / 893 / 1024 / 426`，**节点少 26、算子少 18**
+就是删掉的那段 ONNX 单行：**三次 `timed` 与它们外面两个 `match`**——`graphs=41`、8 张 split、
+`with_grad` 图 0 **都没变**。）
 
 `graph_names` 里 **8 条 split 产物，逐条原样**：
 
@@ -137,9 +145,9 @@ split_of_jvp_of_logits_backward                                 ×2
 （`g39`）中的一个 OPER 节点；`graph_names` 的 8 条 split 图之外，静态图里**只此一个**转置算子。
 **规模对照要连着说**：**静态图里这 1 个、运行期是每步 2 次共 400 次**（§5.4）——静态图里那 1 个
 不是它运行期做的那 400 次里的“那一次”。
-引擎侧那份（`train_gpu.cml`）在同一口径下是 **34 / 697 / 330，split 0+0，`with_grad` 图 0**：
+引擎侧那份（`train_gpu.cml`）在同一口径下是 **34 / 671 / 312，split 0+0，`with_grad` 图 0**：
 **引擎侧的导数在静态图里根本不出现**——这两句并列，就是 C0 与 C2 对照的另一半。
-（C2 再加 `tiles::compile` 后是 44 / 844 / 401，多出来的 10 图 / 147 节点 / 71 算子都是驻留块。）
+（C2 再加 `tiles::compile` 后是 **43 / 809 / 378**，多出来的 9 图 / 138 节点 / 66 算子都是驻留块。）
 
 ### 5.3 同一行写法在引擎侧不成立（原文）
 
@@ -148,7 +156,7 @@ split_of_jvp_of_logits_backward                                 ×2
 ```
 error[RuntimeDiag::MacroEvaluationFailed]: 'autodiff:with_grad' could not be evaluated by
   std::macro: RuntimeError: An error has occurred: autodiff: grad needs a function value.
-   --> <prog>:91:42
+   --> <prog>:92:42
 help: Every argument of this macro call is a constant, so std::macro evaluates it ahead of time. …
 ```
 
@@ -190,14 +198,14 @@ help: Every argument of this macro call is a constant, so std::macro evaluates i
 |---|---|---|
 | **C0** | **2** | `committed_graphs=233 before_graphs=229 encoded=5 asked=5` · `committed_graphs=41 before_graphs=39 encoded=5 asked=5` |
 | **C1** | **3** | 上面两行 + `committed_graphs=41 before_graphs=41 encoded=6 asked=6` |
-| **C2** | **2** | `committed_graphs=34 before_graphs=31 encoded=10 asked=10` · `committed_graphs=44 before_graphs=34 encoded=29 asked=29` |
+| **C2** | **2** | `committed_graphs=34 before_graphs=31 encoded=10 asked=10` · `committed_graphs=43 before_graphs=34 encoded=27 asked=27` |
 
 口径同 L3 那一页：**次数是 `[commit-check-count]` 的行数，不是 `committed_graphs` 之和**。
-**每行的 `encoded` 都等于 `asked`**（C0 5/5、5/5；C1 5/5、5/5、6/6；C2 10/10、29/29）——
+**每行的 `encoded` 都等于 `asked`**（C0 5/5、5/5；C1 5/5、5/5、6/6；C2 10/10、27/27）——
 即没有出现“要求提交、没有编码”的行，**行数就是成功提交的次数**；本页没有重试计数，故只写这一句。
 **必须跑到 `std::fvm`**：`std::profile` 插在遍序列里、`std::fvm` 在最后，程序真跑完才有运行期提交；
 换成 `std::nop` 会把运行期那几次去掉（L3 页上有 n4 从 7 掉到 1 的反例）。C2 的第二行
-`committed_graphs=44` 与 §5.2 里加 `tiles::compile` 后的 44 张图对得上。
+`committed_graphs=43` 与 §5.2 里加 `tiles::compile` 后的 43 张图对得上。
 
 ### 5.7 与 fig8 那份的对照：两种形态，不判优劣
 
@@ -210,19 +218,47 @@ help: Every argument of this macro call is a constant, so std::macro evaluates i
 
 **只说“两种形态不同”，不下“哪个更省”的结论**——那要静态转置合入后才有可比性。
 
-## 6. ONNX / C3：C0 档导得出，**但程序里“单行”那一项跑的是错误路径**
+## 6. ONNX / C3：单行那段已从程序删掉，缺陷记录留在 §6.1
 
-**导出的两份**：
+### 6.1 缺陷记录（`bd83e5f520` 上发生的事；程序侧已按决策者要求改）
 
-- **C0 档导出成功**：`CAMEL_RQ2_EXPORT=<path>` 下 `eval` 段打印 `CAMEL_RQ2 eval exported=<path>`，
-  产物 **814 479 B**。
-- **C2 档被拒（原文）**：`{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: <prog>:206:22 }`
-  ——`tiles::download_block` 是设备驻留块的收尾算子，不纯，所以导出不了。**所以 ONNX 那段只在 C0 档**。
+**两条，都出在单行 `onnx::run` 那一段**：
 
-### 6.1 `onnx::run` 与 `std::fvm` 一致到什么程度（两次，同一输入同一参数）
+1. **导出把模型输入形状锁死**成 `f32[60000,784]`（导出时喂的是整集 `x_std_test`），**一行喂不进去**；
+   实测这次调用返回的原文是
+   ```
+   { kind: ExportUnsupported, message: onnx: model input 'input' is f32[60000,784],
+     the argument is f32[1,784], location: <onnx::run> }
+   ```
+2. **程序把失败静默换成整集结果**（`case error e => zw`）。痕迹就在它自己的打印里：`onnx_sum` 印
+   **136 240.12**，而整集 `sum(zw)` 是 **68120.0625**——**正好两倍**，因为 `sum(zw) + sum(z1)` 里 `z1`
+   被换成了 `zw`。
 
-用**另一支比较程序**读同一份 `x_std_test.npy`、同一份 `params/*.npy`，前向按 `train.cml` 的
-`logits` 原样重写：一侧走宿主字节码（`std::fvm`），一侧把同一前向交给 `onnx::run`，逐元素比。
+**所以旧程序那 5 轮里的 `onnx_fixed_share`（0.447–0.649）不是固定开销占比**：分子是一次**失败调用**的
+耗时，分母是一次成功整集调用的耗时。`onnx_one_ms` / `onnx_one_cold_ms` 同理是**失败调用**的耗时。
+**这一列作废，不进任何结论。**
+
+**程序侧已改（`cc590d8018`）**：**单行那段删除**；`onnx_share` 的三个错误分支与 `export_infer` 改成
+`println(e)` + `return exit(1)`（**不再吞错**）。程序注释里的删掉理由原文：
+
+```
+There is no single-row run: the export fixes the batch to the input it was given, so the only array
+the exported model accepts is the whole set.
+
+Every branch that meets an error prints the error and ends the program with a non-zero code.
+A benchmark that turned a failed run into a result would report the section's arithmetic as evidence
+for a path that never ran.
+```
+
+**改后的自核**：C2 档导出被拒时**退出码 1**（不再是 0），打印仍是
+`{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: <prog>:207:22 }`；
+C0 档 `onnx_sum=68120.06`（= 整集和，不再是两倍）、`onnx_repeat_same=yes`。
+
+### 6.2 `onnx::run` 与 `std::fvm` 一致到什么程度（两次，同一输入同一参数）
+
+用**另一支比较程序**读同一份 `x_std_test.npy`、同一份 `params/*.npy`，前向按 `train.cml` 的 `logits`
+原样重写（前向代码在两个程序版本里没有变）：一侧走宿主字节码（`std::fvm`），一侧把同一前向交给
+`onnx::run`，逐元素比。
 
 ```
 ONNX_VS_FVM max_abs_diff=2.622604370e-06 same=yes numel=600000
@@ -232,55 +268,32 @@ ONNX_VS_FVM max_abs_diff=2.622604370e-06 same=yes numel=600000
 **读法**：600 000 个数里**最大绝对差 2.62e-06**；**不是逐位相同**，差在 f32 的最后几位；
 两路的总和到小数点后 6 位一致（`68120.062500` 对 `68120.062500`）。**基准是同一装同一窗、
 同一输入同一参数的宿主字节码输出**；另一次重跑 `max_abs_diff` 逐位重现 `2.622604370e-06`。
-**不写“完全一致”**——写“最大绝对差 2.62e-06、总和六位小数一致、非逐位相同”。
+**不写“完全一致”**——写“**最大绝对差 2.62e-06、总和六位小数一致、非逐位相同**”。
 
-### 6.2 程序里的单行项：**是一路被吞掉的错误，不是固定开销**
+### 6.3 新程序的 ONNX 读数（5 次，`load` 36–64 %）
 
-程序把单行 `onnx::run` 的耗时当作固定项、再拿它算 `onnx_fixed_share`。**实测这一次调用是失败的**：
+| 量 | 五次 | 中位 |
+|---|---|---|
+| `onnx_build_ms` | 43.71 / 49.80 / 45.96 / 50.57 / 47.11 | **47.11** |
+| `onnx_ms`（整 60 000 行） | 104.18 / 94.14 / 95.48 / 100.50 / 110.02 | **100.50** |
+| `onnx_again_ms` | 92.34 / 90.57 / 87.67 / 106.43 / 103.06 | **92.34** |
+| `onnx_repeat_same` | 五次都是 `yes` | — |
+| `onnx_sum` | 五次都是 `68120.06`（整集和） | — |
 
-```
-ONNX_VS_FVM one_row error: { kind: ExportUnsupported,
-  message: onnx: model input 'input' is f32[60000,784], the argument is f32[1,784],
-  location: <onnx::run> }
-```
+**只有这三项是读数**（`build` / 整集一次 / 整集再来一次）；单行的两项与那个“份额”已随那段代码删除，
+**本页不再有 `onnx_one_ms`、`onnx_one_cold_ms`、`onnx_fixed_share`**。
 
-导出把模型输入形状固定成 `f32[60000,784]`（导出时喂的是整集），**一行喂不进去**。
-程序在 `case error e => zw` 处**把错误替换成整集结果**，所以：
+（另有一次 `load ≈ 130` 的形状读数 `62.8 / 273.5 / 235.8`——**只作形状、不当读数**（铁律 22）；
+17:00 后安静窗口重取四段时，这三项一并重取。）
 
-- `onnx_sum` 打印 **136 240.12**，而整集的 `sum(zw)` 是 **68120.0625**——**打印值正好是两份，
-  这就是那次替换留下的痕迹**（`sum(zw) + sum(z1)` 里 `z1` 被换成了 `zw`）；
-- `onnx_one_ms` / `onnx_one_cold_ms` 是**失败调用的耗时**，不是单行前向的时间；
-- `onnx_fixed_share = one_ns / again_ns` 是**失败调用对整集调用**的比，**不是固定开销占比**。
-
-**所以“60 000 是按 5 % 判据算的”这句话里的输入，在本装、这份导出上取不到**：判据要的是
-单行固定开销对上整集斜率，而单行那一侧从来不是一次成功的前向。作者那句“单行 `onnx::run`
-的固定开销读数在 `load` 55–138 上抖动一个量级（7.8–127 ms、share 10 %–42 %）”**原样保留为他的话**，
-本页补一句：**他量到的那一列与本窗这一列同源，都是这条被吞掉的错误路径**——**抖动的原因因此不是窗口，
-而是这一项根本不是一次前向**。这一条要单独记成缺陷（导出后单行不可用 + 程序用兜底掩盖错误），
-页里只报现象，不作解释。
-
-### 6.3 程序打印的原值（5 次，`load` 16–54 %，同一门控）
-
-| 量 | 五次 | 中位 | 是不是一次成功的前向 |
-|---|---|---|---|
-| `onnx_build_ms` | 41.86 / 42.06 / 51.34 / 42.74 / 43.37 | 42.74 | 是（建模） |
-| `onnx_ms`（整 60 000 行） | 98.18 / 100.10 / 102.95 / 86.50 / 88.71 | **98.18** | 是 |
-| `onnx_again_ms` | 91.45 / 87.85 / 105.12 / 77.54 / 79.06 | 87.85 | 是 |
-| `onnx_one_cold_ms` | 59.48 / 51.96 / 49.33 / 40.52 / 61.66 | 51.96 | **否，错误路径** |
-| `onnx_one_ms`（单行） | 51.29 / 52.05 / 46.97 / 40.88 / 44.26 | 46.97 | **否，错误路径** |
-| `onnx_fixed_share` | 0.561 / 0.593 / 0.447 / 0.527 / 0.560 | 0.560 | **否——读数无效（错误路径），不是固定开销占比** |
-| `onnx_sum` | 136 240.12（五次逐位相同） | — | **是两份整集之和，不是“整集 + 一行”** |
-
-（更早另取三次 `load` 0–1 % 时 `share` 是 0.569 / 0.648 / 0.572，同样在错误路径上。）
-
-**所以本页不把 `onnx_ms 98.18`、`onnx_build_ms 42.74` 之外的三列当读数**：三列照原样列出，
-是为了让读者看见程序印了什么、以及它印的两份和暴露了什么。
+**C0 档导出成功**：`CAMEL_RQ2_EXPORT=<path>` 下 `eval` 段打印 `CAMEL_RQ2 eval exported=<path>`，产物 **814 479 B**；
+**C2 档不支持导出**（`tiles:download_block` 不纯，原文见 §6.1），**所以 ONNX 那段只在 C0 档**。
 
 ### 6.4 梯度对 JAX：**未取到**
 
 要求的是 `max|grad_lang − grad_jax|`。**本机取不到**：本机唯一一个 Python 环境
 （`G:\DevEnvs\ml-cu130`）**没有 `jax`、也没有 `jaxlib`**，仓里的 `benchmarks/baselines/jax_runner.py`
-依赖它；本道不许装包。**一个数都没有，所以页里不写任何差**——**不拿别的基准替代**
+依赖它；本道当时不许装包。**一个数都没有，所以页里不写任何差**——**不拿别的基准替代**
 （拿 NumPy 解析梯度顶替会把“对 JAX 的差”偷换成“对解析梯度的差”，那是另一条读数）。
 
 **C3 其余部分：`未取到`**（本页只取到 C0 档的导出、`onnx::run` 与 `std::fvm` 的一致性、以及上面这条“未取到”的原因，没有取 C3 的其它读数）。
@@ -319,8 +332,4 @@ camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::profile commi
 CAMEL_RQ2_ONNX=1 … camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::fvm
 CAMEL_RQ2_EXPORT=<path> … camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::fvm
 ```
-
-
-
-
 

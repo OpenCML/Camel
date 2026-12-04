@@ -1,7 +1,9 @@
-program,pipeline,graphs,nodes,opers,edges,closures,branches,split_forward,split_backward,with_grad_graphs,transpose_nodes
-train.cml,C0,41,893,426,1024,14,26,4,4,0,1
-train_gpu.cml,C2_macro_only,34,697,330,,,0,0,0,0
-train_gpu.cml,C2_with_tiles,44,844,401,,,0,0,0,0
-train.cml,binding_with_grad_only,37,745,346,,,2,2,0,
-train.cml,binding_two_line_cse_then_with_grad,35,642,289,,,0,0,1,0
-train.cml,binding_one_line,41,873,414,,,4,4,0,
+program,pipeline,graphs,nodes,opers,edges,closures,branches,split_forward,split_backward,with_grad_graphs,transpose_nodes,revision
+train.cml,C0,41,867,408,986,14,24,4,4,0,1,cc590d8018
+train_gpu.cml,C2_macro_only,34,671,312,,,0,0,0,0,cc590d8018
+train_gpu.cml,C2_with_tiles,43,809,378,,,0,0,0,0,cc590d8018
+train.cml,C0_previous_revision,41,893,426,1024,14,26,4,4,0,1,bd83e5f520
+train_gpu.cml,C2_previous_revision,34,697,330,,,0,0,0,0,bd83e5f520
+train.cml,binding_with_grad_only,37,745,346,,,2,2,0,,bd83e5f520
+train.cml,binding_two_line_cse_then_with_grad,35,642,289,,,0,0,1,0,bd83e5f520
+train.cml,binding_one_line,41,873,414,,,4,4,0,,bd83e5f520
