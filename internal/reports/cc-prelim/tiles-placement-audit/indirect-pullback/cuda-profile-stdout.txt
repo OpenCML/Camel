@@ -1,0 +1,336 @@
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__root__","host":22,"nodes":22,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"prelude::to_array","host":20,"nodes":20,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"data_dir","host":6,"nodes":6,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"out_dir","host":6,"nodes":6,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"steps","host":7,"nodes":7,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"batch","host":7,"nodes":7,"regions":[]}
+TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":15,"graph":"logits","host":0,"nodes":15,"regions":[{"fact":"gpu","gpu":0,"gpu_required":15,"host":0,"id":0,"kind":"body","nodes":15,"parent":0}]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"cross_entropy","host":6,"nodes":6,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"net_from","host":23,"nodes":23,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"section_read","host":49,"nodes":49,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"sample_features","host":13,"nodes":13,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"add_features","host":28,"nodes":28,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"section_scalar","host":44,"nodes":44,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"step","host":13,"nodes":13,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"train_loop","host":25,"nodes":25,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"section_train","host":46,"nodes":46,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"section_eval","host":57,"nodes":57,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"onnx_share","host":73,"nodes":73,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"export_infer","host":19,"nodes":19,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"all","host":11,"nodes":11,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"main","host":33,"nodes":33,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_768__","host":15,"nodes":15,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"vjp::seed_of<float>","host":2,"nodes":2,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_770__","host":21,"nodes":21,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_771__","host":24,"nodes":24,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_772__","host":22,"nodes":22,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_773__","host":4,"nodes":4,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"prelude::map<int>","host":4,"nodes":4,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_775__","host":10,"nodes":10,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_776__","host":3,"nodes":3,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_778__","host":4,"nodes":4,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_779__","host":5,"nodes":5,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_780__","host":3,"nodes":3,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":20,"gpu_required":0,"graph":"split_of_jvp_of_cross_entropy__first_with_as_param_forward","host":19,"nodes":39,"regions":[{"fact":"gpu","gpu":20,"gpu_required":0,"host":0,"id":1,"kind":"inline","nodes":20,"parent":0}]}
+TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":63,"graph":"split_of_jvp_of_logits_backward","host":0,"nodes":63,"regions":[{"fact":"gpu","gpu":0,"gpu_required":63,"host":0,"id":0,"kind":"body","nodes":63,"parent":0}]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward","host":25,"nodes":25,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"rulesets.transpose::spread_over<f32>","host":3,"nodes":3,"regions":[]}
+TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":62,"graph":"transpose_of_split_of_jvp_of_logits_backward","host":0,"nodes":62,"regions":[{"fact":"gpu","gpu":0,"gpu_required":62,"host":0,"id":0,"kind":"body","nodes":62,"parent":0}]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"rulesets.transpose::ct_of_a_stated<f32, f32[...], f32[...]>","host":86,"nodes":86,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"rulesets.transpose::swap_last_two_axes","host":6,"nodes":6,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_627__","host":14,"nodes":14,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"rulesets.transpose::first_axis_last","host":6,"nodes":6,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_626__","host":9,"nodes":9,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"rulesets.transpose::last_axis_first","host":6,"nodes":6,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"__g_625__","host":9,"nodes":9,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"rulesets.transpose::ct_of_b_stated<f32, f32[...], f32[...]>","host":77,"nodes":77,"regions":[]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":20,"gpu_required":0,"graph":"split_of_jvp_of_cross_entropy__first_with_as_param_forward","host":19,"nodes":39,"regions":[{"fact":"gpu","gpu":20,"gpu_required":0,"host":0,"id":1,"kind":"inline","nodes":20,"parent":0}]}
+TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":63,"graph":"split_of_jvp_of_logits_backward","host":0,"nodes":63,"regions":[{"fact":"gpu","gpu":0,"gpu_required":63,"host":0,"id":0,"kind":"body","nodes":63,"parent":0}]}
+TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward","host":25,"nodes":25,"regions":[]}
+TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":62,"graph":"transpose_of_split_of_jvp_of_logits_backward","host":0,"nodes":62,"regions":[{"fact":"gpu","gpu":0,"gpu_required":62,"host":0,"id":0,"kind":"body","nodes":62,"parent":0}]}
+TILES_RESIDENCY {"blocks":{"device":0,"host":22},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__root__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":19},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"prelude::to_array","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":6},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"data_dir","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":6},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"out_dir","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":7},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"steps","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":7},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"batch","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":13,"host":0},"body":"device","calls":[],"crossings":[],"downloads":0,"graph":"logits","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":3},"body":"host","calls":[{"callee":"logits","callee_at":"device","caller":"host","transfers":1}],"crossings":[],"downloads":0,"graph":"cross_entropy","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":18},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"net_from","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":48},"body":"host","calls":[{"callee":"net_from","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"section_read","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":12},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"sample_features","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":25},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"add_features","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":42},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"section_scalar","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":8},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"step","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":17},"body":"host","calls":[{"callee":"prelude::map<int>","callee_at":"host","caller":"host","transfers":0},{"callee":"step","callee_at":"host","caller":"host","transfers":0},{"callee":"train_loop","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"train_loop","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":43},"body":"host","calls":[{"callee":"net_from","callee_at":"host","caller":"host","transfers":0},{"callee":"steps","callee_at":"host","caller":"host","transfers":0},{"callee":"batch","callee_at":"host","caller":"host","transfers":0},{"callee":"cross_entropy","callee_at":"host","caller":"host","transfers":0},{"callee":"cross_entropy","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"section_train","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":54},"body":"host","calls":[{"callee":"net_from","callee_at":"host","caller":"host","transfers":0},{"callee":"export_infer","callee_at":"host","caller":"host","transfers":0},{"callee":"cross_entropy","callee_at":"host","caller":"host","transfers":0},{"callee":"onnx_share","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"section_eval","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":70},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"onnx_share","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":16},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"export_infer","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":8},"body":"host","calls":[{"callee":"section_read","callee_at":"host","caller":"host","transfers":0},{"callee":"section_scalar","callee_at":"host","caller":"host","transfers":0},{"callee":"section_train","callee_at":"host","caller":"host","transfers":0},{"callee":"section_eval","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"all","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":32},"body":"host","calls":[{"callee":"data_dir","callee_at":"host","caller":"host","transfers":0},{"callee":"out_dir","callee_at":"host","caller":"host","transfers":0},{"callee":"section_read","callee_at":"host","caller":"host","transfers":0},{"callee":"section_scalar","callee_at":"host","caller":"host","transfers":0},{"callee":"section_train","callee_at":"host","caller":"host","transfers":0},{"callee":"section_eval","callee_at":"host","caller":"host","transfers":0},{"callee":"all","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"main","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":11},"body":"host","calls":[{"callee":"vjp::seed_of<float>","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"__g_768__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":1},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"vjp::seed_of<float>","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":19},"body":"host","calls":[{"callee":"net_from","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"__g_770__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":16},"body":"host","calls":[{"callee":"add_features","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"__g_771__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":18},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_772__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":2},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_773__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":2},"body":"host","calls":[{"callee":"prelude::to_array","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"prelude::map<int>","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":2},"body":"host","calls":[{"callee":"train_loop","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"__g_775__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":1},"body":"host","calls":[{"callee":"logits","callee_at":"device","caller":"host","transfers":1}],"crossings":[],"downloads":0,"graph":"__g_776__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":1},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_778__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":3},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_779__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":1},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_780__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":20,"host":16},"body":"host","calls":[],"crossings":[{"kind":"download","region":0,"value":35,"where":"body"}],"downloads":1,"graph":"split_of_jvp_of_cross_entropy__first_with_as_param_forward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":51,"host":0},"body":"device","calls":[],"crossings":[],"downloads":0,"graph":"split_of_jvp_of_logits_backward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":17},"body":"host","calls":[{"callee":"rulesets.transpose::spread_over<f32>","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":1},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"rulesets.transpose::spread_over<f32>","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":51,"host":0},"body":"device","calls":[{"callee":"rulesets.transpose::ct_of_a_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1},{"callee":"rulesets.transpose::ct_of_a_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1},{"callee":"rulesets.transpose::ct_of_b_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1},{"callee":"rulesets.transpose::ct_of_b_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1}],"crossings":[],"downloads":0,"graph":"transpose_of_split_of_jvp_of_logits_backward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":82},"body":"host","calls":[{"callee":"rulesets.transpose::swap_last_two_axes","callee_at":"host","caller":"host","transfers":0},{"callee":"rulesets.transpose::first_axis_last","callee_at":"host","caller":"host","transfers":0},{"callee":"rulesets.transpose::last_axis_first","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"rulesets.transpose::ct_of_a_stated<f32, f32[...], f32[...]>","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":5},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"rulesets.transpose::swap_last_two_axes","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":12},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_627__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":5},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"rulesets.transpose::first_axis_last","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":7},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_626__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":5},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"rulesets.transpose::last_axis_first","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":7},"body":"host","calls":[],"crossings":[],"downloads":0,"graph":"__g_625__","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":73},"body":"host","calls":[{"callee":"rulesets.transpose::swap_last_two_axes","callee_at":"host","caller":"host","transfers":0},{"callee":"rulesets.transpose::first_axis_last","callee_at":"host","caller":"host","transfers":0},{"callee":"rulesets.transpose::last_axis_first","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"rulesets.transpose::ct_of_b_stated<f32, f32[...], f32[...]>","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":20,"host":16},"body":"host","calls":[],"crossings":[{"kind":"download","region":0,"value":35,"where":"body"}],"downloads":1,"graph":"split_of_jvp_of_cross_entropy__first_with_as_param_forward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":51,"host":0},"body":"device","calls":[],"crossings":[],"downloads":0,"graph":"split_of_jvp_of_logits_backward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":0,"host":17},"body":"host","calls":[{"callee":"rulesets.transpose::spread_over<f32>","callee_at":"host","caller":"host","transfers":0}],"crossings":[],"downloads":0,"graph":"transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward","per_round":0,"uploads":0}
+TILES_RESIDENCY {"blocks":{"device":51,"host":0},"body":"device","calls":[{"callee":"rulesets.transpose::ct_of_a_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1},{"callee":"rulesets.transpose::ct_of_a_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1},{"callee":"rulesets.transpose::ct_of_b_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1},{"callee":"rulesets.transpose::ct_of_b_stated<f32, f32[...], f32[...]>","callee_at":"host","caller":"device","transfers":1}],"crossings":[],"downloads":0,"graph":"transpose_of_split_of_jvp_of_logits_backward","per_round":0,"uploads":0}
+TILES_PLACEMENT_FALLBACK {"graph":"split_of_jvp_of_logits_backward","operand":4,"operator":"tensor:matmul_stated","placement":"host","reason":"runtime_shape_dependency"}
+TILES_PLACEMENT_FALLBACK {"graph":"split_of_jvp_of_logits_backward","operand":4,"operator":"tensor:matmul_stated","placement":"host","reason":"runtime_shape_dependency"}
+TILES_PLACEMENT_FALLBACK {"graph":"rulesets.transpose::spread_over<f32>","operand":1,"operator":"tensor:full","placement":"host","reason":"runtime_shape_dependency"}
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=1160.1445
+PROFILE camel
+  backend              std::fvm
+  device               cuda:0
+  run                  1.68 s
+  operator calls       43265 (time inside them: 2.81 s, 167.4% of the run)
+  measurement overhead 25 ns per operator call or allocation (one timestamp pair)
+  allocations          27698 calls (6009 block payloads), 1002.15 MiB requested, 2.43 ms inside the allocators
+                       inside operator calls: 27676 calls (6009 block payloads, 1002.15 MiB), 2.43 ms; the rows below
+  device kernels       4408
+  transfers            8614 in all: host->device 1.09 GiB, device->host 645.44 MiB
+  synchronisations     7604
+  in-place updates     the plan reuses the input's storage at 0 update nodes, asks the array's count at 1, copies at 0
+                       the array's own count answered the update operators: allowed the write 0 times, refused it 0 times
+  device compiles      13 (308.64 ms)
+
+steps - the program ran no loop: the whole run is one step
+
+operators (device, calls, total, first call, mean after the first, share of operator time,
+           allocation: time (share of the row), allocator calls, block payloads, payload bytes)
+  cpu  time:timed                            1       1.16 s       1.16 s            -   41.3%    204.6 µs (0.0%)       5001        200    200.0 KiB
+  cuda tiles:exec_block                   2402    703.80 ms    162.95 ms     225.3 µs   25.1%    316.3 µs (0.0%)       4026          0          0 B
+  cuda tiles:retain_block                 3802    460.21 ms    114.68 ms      90.9 µs   16.4%    230.1 µs (0.0%)       3804          0          0 B
+  cuda tiles:download_block               3802    283.38 ms      3.08 ms      73.7 µs   10.1%     1.19 ms (0.4%)       7404       3602   645.43 MiB
+  cpu  tensor:load_npy_f32                   6    154.58 ms    152.81 ms     354.8 µs    5.5%     17.5 µs (0.0%)         11          5   120.56 MiB
+  cpu  nn:sgd                              200     17.43 ms     185.7 µs      86.6 µs    0.6%    145.5 µs (0.8%)       1600        600   155.27 MiB
+  cpu  nn:softmax_cross_entropy_labels        202     10.17 ms      3.65 ms      32.4 µs    0.4%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:take                         400      6.87 ms      42.5 µs      17.1 µs    0.2%     69.4 µs (1.0%)        800        400    76.66 MiB
+  cpu  nn:softmax_cross_entropy_labels_grad        200      3.39 ms      17.3 µs      17.0 µs    0.1%     24.4 µs (0.7%)        400        200   1000.0 KiB
+  cpu  nn:save_params                        1      1.59 ms      1.59 ms            -    0.1%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:shape                       2000      1.36 ms       1.5 µs       679 ns    0.0%     81.8 µs (6.0%)       2000          0          0 B
+  cpu  tensor:multiply                     200     579.2 µs      15.6 µs       2.8 µs    0.0%     25.6 µs (4.4%)        400        200   1000.0 KiB
+  cpu  tensor:numel                      25600     506.5 µs       1.1 µs        19 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  :op/atol                            202     353.1 µs      67.2 µs       1.4 µs    0.0%     23.2 µs (6.6%)        404        202    825.0 KiB
+  cpu  :struct/range                       200     296.7 µs      10.7 µs       1.4 µs    0.0%     23.2 µs (7.8%)        400        200    200.0 KiB
+  cpu  :op/cast                           1600     292.6 µs       400 ns       182 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:full                         200     269.6 µs       6.3 µs       1.3 µs    0.0%    29.2 µs (10.8%)        400        200   1000.0 KiB
+  cpu  :range/to_range                     200     250.6 µs       2.4 µs       1.2 µs    0.0%     21.5 µs (8.6%)        600          0          0 B
+  cpu  tensor:zeros_like                   200     214.5 µs       2.0 µs       1.1 µs    0.0%    21.5 µs (10.0%)        400        200    100.0 KiB
+  cpu  tensor:sum_to                       200      74.0 µs       2.3 µs       360 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  :op/dtof                            800      47.0 µs       200 ns        58 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  :op/tag_is_null                     407      38.2 µs       200 ns        93 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  :io/println                           2      24.1 µs      22.1 µs       2.0 µs    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  :op/tag_null_value                  406      22.3 µs       100 ns        54 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  ... 10 more operator(s)
+
+phases - runtime work that is not an operator call (spans, total, first, mean after the first)
+  exec:plan                            80      1.34 ms      31.3 µs      16.6 µs
+  fvm:bytecode                          1      2.76 ms      2.76 ms            -
+  jit:compile                           1      95.2 µs      95.2 µs            -
+
+hints - loops that run on the host element by element
+  benchmarks/rq2/mnist/train_gpu_lib.cml:150:8 (__g_771__) - element-wise loop
+    operators        :op/add_l, :op/fill
+    rounds           none (the loop did not run)
+    why on the host  no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.
+
+compilation - self time by phase
+  parse train_gpu_lib                      933.5 µs
+  compile train_gpu_lib                    105.6 µs
+  parse prelude                             2.40 ms
+  gct prelude                               2.21 ms
+  resolve types                            205.2 µs
+  parse types                              460.2 µs
+  gct types                                461.0 µs
+  declare types                            210.9 µs
+  declare prelude                           2.18 ms
+  gct train_gpu_lib                         1.35 ms
+  resolve vjp                               56.0 µs
+  resolve opt                               15.9 µs
+  resolve env                               15.8 µs
+  cmo_load env                              1.08 ms
+  resolve onnx                              29.4 µs
+  cmo_load onnx                             1.96 ms
+  resolve nn                                29.2 µs
+  cmo_load nn                               1.30 ms
+  resolve tensor                            30.5 µs
+  cmo_load tensor                           1.88 ms
+  resolve time                              25.4 µs
+  cmo_load time                             1.03 ms
+  resolve process                           24.0 µs
+  cmo_load process                          1.02 ms
+  parse vjp                                401.0 µs
+  gct vjp                                  549.9 µs
+  resolve rulesets.jvp                     146.5 µs
+  resolve rulesets.transpose                 5.4 µs
+  resolve transforms                         6.9 µs
+  cmo_load transforms                      562.7 µs
+  resolve types                              5.2 µs
+  parse rulesets.jvp                        6.85 ms
+  gct rulesets.jvp                          7.31 ms
+  resolve laws                              40.6 µs
+  cmo_load laws                             1.07 ms
+  resolve math                              21.9 µs
+  cmo_load math                             1.19 ms
+  resolve nn                                23.6 µs
+  resolve tensor                            13.2 µs
+  resolve types                             12.3 µs
+  resolve array                             10.6 µs
+  resolve graph                             11.6 µs
+  cmo_load graph                            1.25 ms
+  resolve rewrite                           23.0 µs
+  cmo_load rewrite                          1.07 ms
+  resolve rewrite                            8.9 µs
+  parse laws                               450.2 µs
+  gct laws                                 174.2 µs
+  resolve types                              6.9 µs
+  declare laws                             116.8 µs
+  parse math                                2.18 ms
+  gct math                                  1.50 ms
+  resolve types                              7.7 µs
+  declare math                              6.59 ms
+  parse nn                                 167.4 µs
+  gct nn                                    39.6 µs
+  declare nn                                61.0 µs
+  parse tensor                             634.6 µs
+  gct tensor                               274.2 µs
+  resolve types                              8.7 µs
+  declare tensor                           358.6 µs
+  parse array                               1.17 ms
+  gct array                                986.3 µs
+  resolve math                              11.3 µs
+  resolve tensor                             4.9 µs
+  resolve types                              4.6 µs
+  declare array                             1.58 ms
+  parse graph                              694.0 µs
+  gct graph                                416.1 µs
+  resolve types                              7.2 µs
+  declare graph                            759.1 µs
+  parse rewrite                            370.1 µs
+  gct rewrite                              253.8 µs
+  resolve graph                              8.6 µs
+  resolve types                              4.4 µs
+  declare rewrite                          234.7 µs
+  declare rulesets.jvp                      2.77 ms
+  parse rulesets.transpose                  5.58 ms
+  gct rulesets.transpose                    5.18 ms
+  resolve laws                              14.8 µs
+  resolve math                               6.2 µs
+  resolve nn                                 6.2 µs
+  resolve tensor                             5.8 µs
+  resolve types                              6.4 µs
+  resolve graph                              5.4 µs
+  resolve rewrite                            5.7 µs
+  resolve rewrite                            5.0 µs
+  declare rulesets.transpose                2.01 ms
+  parse transforms                         176.8 µs
+  gct transforms                           273.0 µs
+  resolve rulesets.jvp                      12.5 µs
+  resolve rulesets.vmap                      5.5 µs
+  resolve types                              5.5 µs
+  parse rulesets.vmap                       2.92 ms
+  gct rulesets.vmap                         2.25 ms
+  resolve tensor                            16.4 µs
+  resolve tensor                             6.1 µs
+  resolve types                              7.7 µs
+  resolve graph                              5.9 µs
+  resolve rewrite                            6.0 µs
+  resolve rewrite                            6.5 µs
+  declare rulesets.vmap                    651.1 µs
+  declare transforms                        76.5 µs
+  declare vjp                              131.0 µs
+  parse opt                                 1.65 ms
+  gct opt                                   1.73 ms
+  resolve array                              9.0 µs
+  resolve graph                              6.1 µs
+  resolve rewrite                            4.7 µs
+  resolve rules                              4.2 µs
+  resolve state                              5.0 µs
+  cmo_load state                            1.08 ms
+  resolve types                              6.2 µs
+  resolve graph                              4.7 µs
+  parse rules                               1.69 ms
+  gct rules                                 1.98 ms
+  resolve graph                              8.0 µs
+  resolve math                               4.7 µs
+  resolve rewrite                            4.9 µs
+  resolve tensor                             4.3 µs
+  resolve types                              3.9 µs
+  resolve graph                              4.2 µs
+  resolve rewrite                            4.0 µs
+  resolve rewrite                            6.4 µs
+  declare rules                            671.6 µs
+  parse state                              232.0 µs
+  gct state                                131.6 µs
+  resolve types                              7.5 µs
+  declare state                            147.7 µs
+  declare opt                              623.5 µs
+  parse env                                118.9 µs
+  gct env                                   32.4 µs
+  declare env                               62.6 µs
+  parse onnx                               201.9 µs
+  gct onnx                                 179.6 µs
+  resolve types                              9.0 µs
+  declare onnx                             141.5 µs
+  parse time                               132.0 µs
+  gct time                                  46.1 µs
+  declare time                              75.5 µs
+  parse process                            170.0 µs
+  gct process                               39.2 µs
+  declare process                           74.4 µs
+  declare train_gpu_lib                    159.7 µs
+  gir train_gpu_lib                        49.20 ms
+  resolve graph                             58.1 µs
+  resolve graph                              9.6 µs
+  resolve graph                              9.6 µs
+  resolve graph                              8.8 µs
+  resolve graph                              6.1 µs
+  resolve jit                               38.3 µs
+  cmo_load jit                              1.09 ms
+  resolve tiles                             32.7 µs
+  cmo_load tiles                            1.69 ms
+  resolve jit                               10.9 µs
+  resolve tiles                              6.4 µs
+  encode                                   10.31 ms
+  pass std::macro                          17.85 ms
+  commit                                    1.31 ms
+  commit                                    1.52 ms
+  commit                                   334.7 µs
+  commit                                   764.1 µs
+  pass jit::compile                         3.21 ms
+  commit                                   794.3 µs
+  pass tiles::compile                      64.10 ms
+  commit                                    2.59 ms
+  commit                                    2.29 ms
+  commit                                    2.73 ms
+  commit                                    1.17 ms
+  commit                                    1.22 ms
+  commit                                   10.82 ms
+  pass std::profile json=G:/Camel-validation/tiles-mnist-tip-probe/tracked-200/cuda-profile/profile.json      2.84 ms
+  pass std::fvm                              1.67 s
+  jit sample_features                       96.7 µs
