@@ -173,6 +173,11 @@ class RegionPass final : public RuntimeGraphRewritePass {
                 compiled,
                 core::OperatorTable::instance().intern(preferred_.uploadUri));
         if (count)
+            compiled = carryWhileResidentInputs(
+                *context_,
+                compiled,
+                core::OperatorTable::instance().intern(preferred_.uploadUri));
+        if (count)
             compiled = shareHostCaptureReads(
                 *context_,
                 compiled,

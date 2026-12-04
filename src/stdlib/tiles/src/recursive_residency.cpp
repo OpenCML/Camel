@@ -6,6 +6,15 @@
 #include "tiles/internal/resident_capture.h"
 
 #include "camel/core/mm/gen.h"
+#include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/struct.h"
+#include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
+#include "camel/runtime/reachable.h"
+#include "camel/runtime/resources.h"
+#include "tiles/internal/graph_values.h"
+#include "tiles/internal/placement.h"
 #include "camel/passes/opt/inline.h"
 #include "camel/runtime/draft_session.h"
 #include "graph/graph_view.h"
@@ -13,6 +22,7 @@
 #include "tiles/internal/closure_targets.h"
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <vector>
@@ -209,5 +219,292 @@ const runtime::Program *carryRecursiveResidentInputs(
             }
         }
     return changed ? session.commit() : program;
+}
+
+namespace {
+using Type = core::type::Type;
+using StructType = core::type::StructType;
+
+struct CarriedField {
+    size_t member;
+    Node retained;
+    std::vector<Node> projections;
+};
+
+struct CarriedAggregate {
+    Node source;
+    std::vector<CarriedField> fields;
+};
+
+struct LoopCarry {
+    Node call;
+    const rt::GCGraph *callee;
+    std::vector<CarriedAggregate> inputs;
+};
+
+bool immutableLoopInput(const rt::GCGraph &graph, Node source) {
+    const auto *signature = graph.funcType();
+    const auto formals = graph.normPorts();
+    const auto position = std::ranges::find(formals, source);
+    return signature && position != formals.end() &&
+           !signature->normIsVarAt(static_cast<size_t>(position - formals.begin()));
+}
+
+bool writesLoopInputs(
+    const rt::Program &program, const rt::GCGraph &graph, const rt::LoopView &loop) {
+    using namespace core::sem;
+    for (const auto ref : loop.regionNodes())
+        for (const auto &access : rt::resourcesOf(program, graph, ref).accesses) {
+            const auto cls = access.resource.cls;
+            if (writes(access.mode) &&
+                (cls == ResourceClass::Variable || cls == ResourceClass::Object ||
+                 cls == ResourceClass::Foreign || cls == ResourceClass::Handle ||
+                 cls == ResourceClass::Unknown))
+                return true;
+        }
+    return false;
+}
+
+std::optional<LoopCarry> carryForCall(
+    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &graph,
+    const rt::LoopView &loop, Node call, std::span<const Node> external, core::OperId retain) {
+    if (graph.node(call)->kind != Kind::Func || graph.nodeRegion(call) != loop.bodyRegion() ||
+        placementOf(graph.view(), call).fact == "cpu" || !graph.withInputsOf(call).empty() ||
+        !demands(graph, loop.bodyResult(), call))
+        return {};
+    const auto *callee = program.calleeOf(graph, call);
+    if (!callee || callee == &graph || targets.at(graph, call) != callee || targets.escapes(*callee))
+        return {};
+    const auto calls = targets.callers(*callee);
+    if (calls.size() != 1 || calls.front().graph != &graph || calls.front().call != call)
+        return {};
+    const auto returned = callee->returnNodeRef();
+    if (returned == rt::kInvalidNodeRef || returned != callee->exitNodeRef() ||
+        returned != callee->outputNodeRef() || callee->nodeRegion(returned) != 0 ||
+        mayWriteCapturedObjects(program, targets, *callee))
+        return {};
+    // A private widened function cannot leave a function value with its old signature.
+    for (auto *owner : rt::collectReachableGraphs(program, program.root()))
+        for (auto id : rt::liveNodesOf(*owner))
+            if ((owner->node(id)->kind == Kind::Data &&
+                 owner->staticFunctionGraphOf(id).graph == callee->id()) ||
+                (owner->node(id)->kind == Kind::Bind && owner->calleeIdOf(id) == callee->id()))
+                return {};
+
+    const auto &view = graph.view();
+    const auto arguments = graph.normInputsOf(call);
+    const auto parameters = callee->normPorts();
+    if (arguments.size() != parameters.size())
+        return {};
+    LoopCarry result{.call = call, .callee = callee};
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        const auto arg = arguments[i];
+        const auto member = rt::memberReadOf(graph, arg);
+        if (!member || member->kind != rt::MemberKind::StructKey ||
+            std::ranges::find(external, member->value) == external.end())
+            continue;
+        auto *sourceType = graph.node(member->value)->dataType();
+        if (sourceType->code() != core::type::TypeCode::Struct)
+            continue;
+        const auto field = static_cast<StructType *>(sourceType)->findField(member->key);
+        if (!field)
+            continue;
+        auto *fieldType = static_cast<StructType *>(sourceType)->typeAt(*field);
+        if (!deviceArrayType(fieldType))
+            continue;
+        if (!immutableLoopInput(graph, member->value) || callee->funcType()->normIsVarAt(i) ||
+            graph.nodeRegion(arg) != loop.bodyRegion() ||
+            view.users(arg, Group::Normal).size() != 1 ||
+            std::ranges::count(arguments, arg) != 1 ||
+            !view.users(arg, Group::Context).empty() ||
+            !view.predecessors(arg, camel::graph::EdgeKind::Wait).empty())
+            return {};
+        const auto use = consumer(program, targets, *callee, parameters[i]);
+        if (!use || use->second != 0 || callee->node(use->first)->kind != Kind::Oper ||
+            callee->nodeRegion(use->first) != 0 ||
+            callee->nodeBodyAs<rt::GCOperBody>(use->first)->oper != retain ||
+            !demands(*callee, returned, use->first) ||
+            callee->node(use->first)->dataType() != fieldType)
+            continue;
+        auto input = std::ranges::find(result.inputs, member->value, &CarriedAggregate::source);
+        if (input == result.inputs.end()) {
+            result.inputs.push_back({member->value, {}});
+            input = std::prev(result.inputs.end());
+        }
+        auto fieldInput = std::ranges::find(input->fields, *field, &CarriedField::member);
+        if (fieldInput == input->fields.end()) {
+            input->fields.push_back({*field, use->first, {arg}});
+        } else {
+            // Two private projections of the same immutable field can share either
+            // existing retain. Neither original retain is removed from its activation.
+            fieldInput->projections.push_back(arg);
+        }
+    }
+    if (result.inputs.empty())
+        return {};
+    return result;
+}
+
+std::optional<LoopCarry> loopCarryOf(
+    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &graph,
+    const rt::LoopView &loop, core::OperId retain) {
+    if (loop.kind() != core::LoopKind::While || !loop.stateCount() || loop.collectionCount() ||
+        writesLoopInputs(program, graph, loop))
+        return {};
+    const auto external = loop.externalInputs();
+    for (const auto call : loop.regionNodes())
+        if (auto carry = carryForCall(program, targets, graph, loop, call, external, retain))
+            return carry;
+    return {};
+}
+
+Node loopCarryField(rt::GraphDraft &draft, Type *type, size_t field) {
+    return draft.addMemberReadNode(type, static_cast<uint32_t>(field), draft.allocateRuntimeSlot(type));
+}
+
+void retypeLoopCarryNode(rt::GraphDraft &draft, Node node, Type *type) {
+    draft.setNodeDataType(node, type);
+    draft.setNodeDataIndex(node, draft.allocateRuntimeSlot(type));
+}
+
+void applyLoopCarry(
+    rt::RuntimeGraphDraftSession &session, rt::GCGraph &graph,
+    const rt::LoopView &loop, const LoopCarry &carry) {
+    auto &callee = session.edit(const_cast<rt::GCGraph *>(carry.callee)).edit();
+    rt::GraphDraft::NamedEdit calleeEdit(callee, rt::EditKind::Outline);
+    auto &draft = session.edit(&graph).edit();
+    rt::GraphDraft::NamedEdit loopEdit(draft, rt::EditKind::Outline);
+
+    // All exports are already demanded by the callee's return in this activation.
+    std::vector<Node> captured{carry.callee->returnNodeRef()};
+    for (const auto &input : carry.inputs)
+        for (const auto &field : input.fields)
+            captured.push_back(field.retained);
+    const auto packet = packGraphTuple(callee, captured);
+    auto *callType = callee.header(packet)->dataType;
+    callee.setFuncType(carry.callee->funcType()->withExitType(callType));
+    callee.setReturnNode(packet, carry.callee->returnKind());
+    callee.setOutputNode(packet);
+    callee.setExitNode(packet);
+
+    const auto addStatePort = [&](uint32_t region, Type *type) {
+        const auto existing = draft.regionPortsOf(region);
+        std::vector<Node> ports(existing.begin(), existing.end());
+        draft.setInsertRegion(region);
+        const auto port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        ports.push_back(port);
+        draft.setRegionPorts(region, ports);
+        return port;
+    };
+    draft.setInsertRegion(loop.bodyRegion());
+    auto *originalCallType = graph.node(carry.call)->dataType();
+    const auto callResult = loopCarryField(draft, originalCallType, 0);
+    draft.setNodeOrigin(callResult, graph.nodeOrigin(carry.call));
+    draft.replaceAllValueUses(carry.call, callResult);
+    retypeLoopCarryNode(draft, carry.call, callType);
+    draft.setNormInputs(callResult, std::span(&carry.call, 1));
+
+    // Keep the old body's value dependency, including a GATE's synchronous predecessors.
+    const auto previousBody = loop.bodyResult() == carry.call ? callResult : loop.bodyResult();
+    std::vector<Node> following;
+    for (size_t i = 0; i < loop.stateCount(); ++i) {
+        if (!loop.nextStateIsTuple()) {
+            following.push_back(previousBody);
+            continue;
+        }
+        const auto field = loopCarryField(draft, loop.stateType(i), loop.bodyStateResultIndex(i));
+        draft.setNormInputs(field, std::span(&previousBody, 1));
+        following.push_back(field);
+    }
+    size_t exportIndex = 1;
+    const auto node = loop.node();
+    const auto previousNorm = graph.normInputsOf(node);
+    std::vector<Node> starts(previousNorm.begin(), previousNorm.end());
+    for (const auto &input : carry.inputs) {
+        auto *type = graph.node(input.source)->dataType();
+        starts.push_back(input.source);
+        addStatePort(loop.condRegion(), type);
+        const auto bodyInput = addStatePort(loop.bodyRegion(), type);
+        std::vector<Node> values;
+        std::vector<rt::gc_slot_idx_t> slots;
+        for (const auto &field : input.fields) {
+            for (const auto projection : field.projections)
+                draft.setNormInputs(projection, std::span(&bodyInput, 1));
+            auto *fieldType = carry.callee->node(field.retained)->dataType();
+            const auto placed = loopCarryField(draft, fieldType, exportIndex++);
+            draft.setNormInputs(placed, std::span(&carry.call, 1));
+            slots.push_back(static_cast<rt::gc_slot_idx_t>(field.member));
+            values.push_back(placed);
+        }
+        // Unselected fields still use the previous aggregate. The only initial value
+        // is the original host aggregate; there is no projection or transfer at entry.
+        following.push_back(draft.addConstruction(
+            type, bodyInput, values, slots, draft.allocateRuntimeSlot(type)));
+    }
+    const auto bodyResult = packGraphTuple(draft, following);
+    auto *loopType = draft.header(bodyResult)->dataType;
+    draft.setRegionResult(loop.bodyRegion(), bodyResult);
+    const auto previousWith = graph.withInputsOf(node);
+    std::vector<Node> with(previousWith.begin(), previousWith.end());
+    with.front() = bodyResult;
+    draft.setWithInputs(node, with);
+    draft.setNormInputs(node, starts);
+
+    // Restore the original value layout at the old uses, before connecting the new projections.
+    draft.setInsertRegion(graph.nodeRegion(node));
+    std::vector<Node> ended;
+    for (size_t i = 0; i < loop.stateCount(); ++i)
+        ended.push_back(loopCarryField(draft, loop.stateType(i), loop.stateValueIndex(i)));
+    const auto originalResult = loop.valueIsTuple()
+                                    ? packGraphAggregate(draft, loop.valueType(), ended)
+                                    : ended.front();
+    draft.setNodeOrigin(originalResult, graph.nodeOrigin(node));
+    draft.replaceAllValueUses(node, originalResult);
+    draft.replaceCompletionRefs(node, originalResult);
+    retypeLoopCarryNode(draft, node, loopType);
+    for (const auto field : ended)
+        draft.setNormInputs(field, std::span(&node, 1));
+}
+
+const rt::Program *carryOneWhile(
+    core::context::Context &context, const rt::Program &program, core::OperId retain) {
+    const ClosureTargets targets(program, *program.root(), ClosureTargetScope::GraphDependencies);
+    rt::RuntimeGraphDraftSession session(context.shared_from_this(), &program);
+    for (auto *graph : session.collectReachableRuntimeGraphs())
+        for (const auto node : rt::liveNodesOf(*graph)) {
+            if (graph->node(node)->kind != Kind::Loop)
+                continue;
+            const rt::LoopView loop(*graph, node);
+            if (const auto carry = loopCarryOf(program, targets, *graph, loop, retain)) {
+                applyLoopCarry(session, *graph, loop, *carry);
+                return session.commit();
+            }
+        }
+    return nullptr;
+}
+} // namespace
+
+const rt::Program *carryWhileResidentInputs(
+    core::context::Context &context, const rt::Program *program, core::OperId retain) {
+    if (!program || !program->root())
+        return program;
+    core::mm::NoCollectionScope noCollection;
+    size_t available = 0;
+    for (auto *graph : rt::collectReachableGraphs(*program, program->root()))
+        for (const auto node : rt::liveNodesOf(*graph))
+            if (graph->node(node)->kind == Kind::Oper &&
+                graph->nodeBodyAs<rt::GCOperBody>(node)->oper == retain)
+                ++available;
+    // Each rewrite carries at least one existing retain and rebinds its unique
+    // caller's operand to an internal loop port, so that retain cannot be selected
+    // again. Recompute the proof after each commit, where node ids and types change.
+    rt::ProgramHold current(context, program);
+    for (size_t i = 0; i < available; ++i) {
+        const auto *next = carryOneWhile(context, *current, retain);
+        if (!next)
+            break;
+        current = rt::ProgramHold(context, next);
+    }
+    return current.get();
 }
 } // namespace camel::tiles

@@ -26,6 +26,9 @@ bool mayWriteCapturedObjects(
 const runtime::Program *carryRecursiveResidentInputs(
     core::context::Context &context, const runtime::Program *program, core::OperId retain);
 
+const runtime::Program *carryWhileResidentInputs(
+    core::context::Context &context, const runtime::Program *program, core::OperId retain);
+
 const runtime::Program *shareHostCaptureReads(
     core::context::Context &context, const runtime::Program *program, core::OperId download);
 
