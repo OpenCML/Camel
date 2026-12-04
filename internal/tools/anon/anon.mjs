@@ -133,7 +133,8 @@ const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase', 'docsge
  * build scripts are followed from the three entry points by their relative imports, so a script the
  * build does not reach is not carried.
  */
-const ALWAYS_KEEP = ['src/', 'cmake/', 'third_party/', 'CMakeLists.txt', 'CMakePresets.json', 'conanfile.txt', 'package.json', 'package-lock.json', 'LICENSE']
+// ZEN and ABOUT are text the sources include (`#include "ZEN"` in the `this` module and the CLI).
+const ALWAYS_KEEP = ['ZEN', 'ABOUT', 'src/', 'cmake/', 'third_party/', 'CMakeLists.txt', 'CMakePresets.json', 'conanfile.txt', 'package.json', 'package-lock.json', 'LICENSE']
 const BUILD_ENTRIES = ['scripts/build.js', 'scripts/debug.js', 'scripts/profile.js']
 
 /**
@@ -832,6 +833,19 @@ function renamePaths(out) {
         for (const [from, to] of NAME_TOKENS) renamed = renamed.split(from).join(to)
         if (renamed !== name && fs.existsSync(dir)) {
             fs.renameSync(dir, path.join(path.dirname(dir), renamed))
+            n += 1
+        }
+    }
+    // A file named after the shorthand (`cml.h`, `cml.cpp`, `cml_x.h`) is renamed by the same words
+    // the text table uses, so an include written in a file (`.../lang_src/lang_src.h`) still names it.
+    for (const file of walk(out)) {
+        const base = path.basename(file)
+        const ext = path.extname(base)
+        const stem = base.slice(0, base.length - ext.length)
+        if (ext === '.lang' || ext === '.cml') continue
+        const renamed = stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem
+        if (renamed !== stem) {
+            fs.renameSync(file, path.join(path.dirname(file), renamed + ext))
             n += 1
         }
     }
