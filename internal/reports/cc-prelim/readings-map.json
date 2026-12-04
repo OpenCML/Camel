@@ -117,11 +117,11 @@
     "note": "chain build against one steady step and against main, from the program own time::timed spans in one run; install 05e5a36a90 (clean); see r5.cn.md"
   },
   "RQ1-R6": {
-    "status": "pending",
-    "files": [],
-    "note": "front-end share, min/max over the RQ1 programs",
-    "owner": "coordinator (D-1204-115)",
-    "eta": "reported taken (a4+opt 4.87% to a2 plain 94.44%), not yet on integration"
+    "status": "prelim",
+    "files": [
+      "readings-1204/r6-frontend-share/r6-frontend-share.csv"
+    ],
+    "note": "front-end share of the whole process over 16 programs x 2 modes: plain 67.7-94.4%, with std::opt 4.9-27.2%; smallest a4+opt 4.87%, largest a2 plain 94.44%"
   },
   "RQ2-1": {
     "status": "prelim",
@@ -159,26 +159,28 @@
   "RQ2-5": {
     "status": "void",
     "files": [
-      "local-rewrite.csv"
+      "readings-1204/rq2-5-6/rq2-5-6.csv"
     ],
-    "note": "first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land",
-    "owner": "coordinator (D-1204-115)",
-    "eta": "reported taken; t_local did not beat t_indirect because the driver had nothing to inline (a driver defect), re-read after the driver fix"
+    "note": "t_whole 51.07 ms (fvm) is usable; t_local 141.10 did not beat t_indirect 141.00 because the driver gave the local pass nothing to inline, a driver defect",
+    "owner": "coordinator (D-1204-120)",
+    "eta": "driver fix, then a prelim re-read; ETA asked"
   },
   "RQ2-6": {
-    "status": "pending",
-    "files": [],
-    "note": "",
-    "owner": "coordinator (D-1204-115)",
-    "eta": "reported taken (chain 0.77 ms against whole-program opt 354 ms), not yet on integration"
+    "status": "prelim",
+    "files": [
+      "readings-1204/rq2-5-6/rq2-5-6.csv"
+    ],
+    "note": "the chain on one function, second call 0.774 ms (first 1.561 ms), against the std::opt pass over the whole program 354.4 ms, in one run",
+    "host_timing": "the two figures come from the same run on the same machine and differ by 450x"
   },
   "RQ2-7": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq2-7-isomorphic/n3-opt-cases.csv",
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
-    "note": "test/cases/opt: 275 programs, 268 exit 0 under all three passes, 159 (59%) isomorphic under all three; per pass fold 179, cse 216, dce 268 of 268 (663 of 804); seven diagnostic cases listed as not counted, with the reason"
+    "note": "command line against in-program use of the same Lang pass: 42 of 42 graphs isomorphic on n3_many (fold, cse, dce 14 each); the test/cases/opt corpus is being re-read the same way",
+    "owner": "coordinator (D-1204-121)",
+    "eta": "driver into the repo, then the corpus read; ETA asked"
   },
   "RQ2-8": {
     "status": "prelim",
@@ -306,9 +308,10 @@
   "RQ3-O3": {
     "status": "prelim",
     "files": [
-      "optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv"
+      "optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv",
+      "readings-1204/rq2-7-isomorphic/n3-opt-cases.csv"
     ],
-    "note": "isomorphism by jgir canonical form"
+    "note": "function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)"
   },
   "RQ3-O4": {
     "status": "prelim",

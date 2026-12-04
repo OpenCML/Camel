@@ -22,15 +22,15 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
-| RQ1-R6 | pending | — | — | — | — | — | — |
+| RQ1-R6 | prelim | `readings-1204/r6-frontend-share/r6-frontend-share.csv` | 9e62d629ed | — | workstation | 6e38f00d7d3a | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
 | RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json` | 784ee536b7 | clean | — | e0b6023ef52e | — |
-| RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
-| RQ2-6 | pending | — | — | — | — | — | — |
-| RQ2-7 | prelim | `readings-1204/rq2-7-isomorphic/n3-opt-cases.csv`<br>`optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | 23a9ca7c9c | — | HOST | — | — |
+| RQ2-5 | void | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | — | — | — |
+| RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | — | — | — |
+| RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ2-8 | prelim | `rq2-programs.meta.json` | 495b8e6664 | — | — | — | — |
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
@@ -44,7 +44,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
-| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`<br>`readings-1204/rq2-7-isomorphic/n3-opt-cases.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-native.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
@@ -164,8 +164,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R6 Compiler share
 
-- **Status:** pending — front-end share, min/max over the RQ1 programs
-- **Taken by:** coordinator (D-1204-115), due reported taken (a4+opt 4.87% to a2 plain 94.44%), not yet on integration
+- **Status:** prelim — front-end share of the whole process over 16 programs x 2 modes: plain 67.7-94.4%, with std::opt 4.9-27.2%; smallest a4+opt 4.87%, largest a2 plain 94.44%
 - **Claim:** "The compiler takes `\mock{?}` to `\mock{?}` of a complete run of the RQ1 programs." s4: "the time from source to typed graphs divided by the whole-process time of a complete run of each RQ1 program."
 - **Reproduce:** `camel --time-phases=<file> <prog> std::fvm`; front end = parse + compile + encode rows.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
@@ -211,23 +210,25 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-5 Local versus whole-program optimization, raw intervals
 
-- **Status:** void — first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land
-- **Taken by:** coordinator (D-1204-115), due reported taken; t_local did not beat t_indirect because the driver had nothing to inline (a driver defect), re-read after the driver fix
+- **Status:** void — t_whole 51.07 ms (fvm) is usable; t_local 141.10 did not beat t_indirect 141.00 because the driver gave the local pass nothing to inline, a driver defect
+- **Taken by:** coordinator (D-1204-120), due driver fix, then a prelim re-read; ETA asked
 - **Claim:** "On `std::fvm` ... the unoptimized, whole-program-optimized and hot-function-optimized runs take 61 ms, 38 ms and `\mock{?}`." "On `std::nvm` they take `\mock{?}`, `\mock{?}` and `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-opt.csv`.
 
 ### RQ2-6 Pass time: in-program chain versus whole-program `std::opt`
 
-- **Status:** pending
-- **Taken by:** coordinator (D-1204-115), due reported taken (chain 0.77 ms against whole-program opt 354 ms), not yet on integration
+- **Status:** prelim — the chain on one function, second call 0.774 ms (first 1.561 ms), against the std::opt pass over the whole program 354.4 ms, in one run
 - **Claim:** "The in-program chain itself takes `\mock{?}`, compared with `\mock{?}` for whole-program `std::opt`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-opt.csv` (columns `chain_ms`, `whole_opt_ms`, `opt_load_ms`).
+- **When citing:**
+  - Timed on the build host (preliminary): the two figures come from the same run on the same machine and differ by 450x
 
 ### RQ2-7 N3: two callers of the same pass
 
-- **Status:** prelim — test/cases/opt: 275 programs, 268 exit 0 under all three passes, 159 (59%) isomorphic under all three; per pass fold 179, cse 216, dce 268 of 268 (663 of 804); seven diagnostic cases listed as not counted, with the reason
+- **Status:** prelim — command line against in-program use of the same Lang pass: 42 of 42 graphs isomorphic on n3_many (fold, cse, dce 14 each); the test/cases/opt corpus is being re-read the same way
+- **Taken by:** coordinator (D-1204-121), due driver into the repo, then the corpus read; ETA asked
 - **Claim:** "The two uses give agreeing results on `\mock{?}` of `\mock{?}` programs." s4: "N3 applies `std::opt` in two ways to the same `\mock{corpus}`." Answer: "their result agreement is `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n3.csv` + `<batch>/n3-isomorphism.csv`.
@@ -327,7 +328,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-O3 The Lang optimizer against the C++ passes
 
-- **Status:** prelim — isomorphism by jgir canonical form
+- **Status:** prelim — function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)
 - **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
 - **Reproduce:** —
 - **Output named by the spec:** —
