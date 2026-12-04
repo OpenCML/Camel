@@ -1,0 +1,73 @@
+{
+  "reading": "the graph counts of the training programme of section 5.3, read on the fixed install",
+  "status": "taken: two programmes (the section-5.3 programme and the derived small chain) times two pipelines (with and without `std::opt`), one run each; counts are exact and need no repetition",
+  "programs": {
+    "section_5_3": {
+      "path": "benchmarks/cc/paper-data/training-chain-n4.cml",
+      "sha256": "18c337b9a35934b10197440ec876a04d57c2ac3a0e7f2cf52520941dab83074c",
+      "what_it_is": "the full Lang library chain of section 5.3: `opt::cse` then `with_grad` from `vjp` then a native `onnx::model` and an in-program `onnx::run`; the ONNX tail of the section-5.3 listing is part of this programme"
+    },
+    "small_chain": {
+      "path": "benchmarks/cc/paper-data/training-residual-chain.cml",
+      "sha256": "12b96efd00e3c7daf5617965564cbaae7f650b0422e24bf329a173a5a86c9408",
+      "what_it_is": "the derived small chain the M10 page counts: the same training loop capped at fifty steps, no ONNX tail. It is kept here only so the two never get quoted for each other"
+    },
+    "do_not_interchange": "a number from one programme is never used as a number for the other; the CSV carries the path and the sha256 beside every row"
+  },
+  "install": {
+    "id": "_gf555af72e1",
+    "path": "/home/zjwei/camel-work/f0800/out/install-Profile-f555a",
+    "version": "Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)",
+    "config": "RelWithDebInfo (profile)",
+    "dirty": false,
+    "dirtyCount": 0,
+    "bin_camel_sha256": "e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458",
+    "libcamel_so_sha256": "cfe01d43dcda6805a424de103d4ae2e370271816b4670bf36fcfec66a801b36f",
+    "tree_revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "counts_do_not_depend_on_the_config": "a node count is the same in Release and in RelWithDebInfo; the install is named because a reader must know where the run happened, not because the count needs it"
+  },
+  "commands": {
+    "macro": "camel benchmarks/cc/paper-data/training-chain-n4.cml std::macro std::stats std::jgir canonical=true std::nop",
+    "macro_opt": "camel benchmarks/cc/paper-data/training-chain-n4.cml std::macro std::opt std::stats std::jgir canonical=true std::nop",
+    "the_small_chain": "the same two commands with training-residual-chain.cml",
+    "why_stats_plus_jgir": "`std::stats` prints the aggregate `GRAPH_STATS` and the graph list; `std::jgir canonical=true` prints every graph with its nodes. The aggregate line is what this page reports"
+  },
+  "window": {
+    "start": "2026-12-04T09:48:07+08:00",
+    "end": "2026-12-04T09:48:08+08:00",
+    "load1": 14.26,
+    "host": "tangshan88, AMD EPYC 7343, 32 cores"
+  },
+  "readings": {
+    "section_5_3_macro": {"graphs": 12, "nodes": 199, "edges": 211, "opers": 99, "direct_calls": 6, "indirect_calls": 7, "closures": 3, "branches": 3, "loops": 0, "bytes": 8152, "specializations": 0},
+    "section_5_3_macro_opt": {"graphs": 4, "nodes": 182, "edges": 215, "opers": 105, "direct_calls": 0, "indirect_calls": 4, "closures": 2, "branches": 2, "loops": 0, "bytes": 7700, "specializations": 0},
+    "small_chain_macro": {"graphs": 15, "nodes": 359, "edges": 413, "opers": 175, "direct_calls": 5, "indirect_calls": 6, "closures": 5, "branches": 3, "loops": 1, "bytes": 14664, "specializations": 0},
+    "small_chain_macro_opt": {"graphs": 3, "nodes": 139, "edges": 177, "opers": 67, "direct_calls": 0, "indirect_calls": 2, "closures": 2, "branches": 1, "loops": 1, "bytes": 5720, "specializations": 0}
+  },
+  "what_the_numbers_say": {
+    "opt_collapses_graphs": "on both programmes `std::opt` reduces the number of graphs (12 to 4, 15 to 3) and takes the direct calls to zero: the callee bodies are inlined into a few big graphs, which is the counting form of 'std::opt handles the graph that `with_grad` cannot see at run time'",
+    "small_chain_shrinks_a_lot": "the small chain drops from 359 nodes to 139 (-61%) and from 175 operators to 67 (-62%)",
+    "section_5_3_shrinks_little": "the section-5.3 programme drops from 199 nodes to 182 and its operators rise from 99 to 105: its ONNX tail (`onnx::model`, `onnx::run`) is not rewritten by `std::opt`, so the whole-program net change is much smaller than the small chain's",
+    "no_pass_counts": "what `std::opt` did internally (merges, folds, removals, inlines) is not recorded as a pass count; only the two `GRAPH_STATS` readings and their difference are reported"
+  },
+  "difference_from_the_earlier_page": {
+    "observed": "the M10 page, read on `_g550498a39c`, reports 191 graphs / 1278 nodes / 65 direct calls for the macro pipeline of the small chain; this page reads 15 graphs / 359 nodes / 5 direct calls for the same file name on the fixed install",
+    "not_explained_here": "the gap is an order of magnitude. Two candidate causes (the programme itself changed after that reading, or what `stats` collects changed) would each need this same file run on both installs; this page does not do that comparison and does not restate the old numbers as if they were the new ones"
+  },
+  "files": {
+    "counts": "rq3-l3-graph-counts.csv (one row per programme and pipeline, with the path and the sha256 in the row)",
+    "page": "rq3-l3.cn.md",
+    "meta": "rq3-l3.meta.json"
+  },
+  "criterion_not": [
+    "a count is not a timing: this page has no duration in it",
+    "the section-5.3 programme and the derived small chain are not interchangeable; each row carries its own path and sha256",
+    "the `__root__` graph is not reported as a stand-in for a forward or backward graph",
+    "the earlier page's numbers are not restated as this install's numbers"
+  ],
+  "artifacts_on_the_host": {
+    "stats_lines": "/tmp/l3/{training-chain-n4,training-residual-chain}-{macro,macro-opt}.stats.json and the full logs beside them",
+    "run_window": "the four runs took one second; nothing else was running on this lane"
+  },
+  "taken_at": "2026-12-04T09:48:07+08:00 .. 2026-12-04T09:48:08+08:00"
+}

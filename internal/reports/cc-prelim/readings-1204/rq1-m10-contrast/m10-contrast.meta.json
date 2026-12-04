@@ -39,5 +39,12 @@
     "summary": "m10-contrast-summary.csv (per pipeline: graphs, forward graphs/nodes, backward graphs/nodes, root nodes)",
     "step_time": "contrast-step-time.csv (per run: pipeline, rep, load1, chain_ns, step_ns)"
   },
-  "companion": "internal/reports/cc-prelim/readings-1204/m10/ (the earlier M10 page, commit c9bfaa6a5d): this reading is a separate page and does not change it"
+  "second_install_reading": {
+    "files": "contrast-step-time-f0800.csv (per run) and contrast-f0800.meta.json (this reading's own meta)",
+    "install": "_gf555af72e1, profile, /home/zjwei/camel-work/f0800/out/install-Profile-f555a, dirty=false",
+    "machine": "tangshan88 (AMD EPYC 7343); the page above was taken on the workstation (i7-14700K)",
+    "window": "2026-12-04T09:48:21+08:00 .. 2026-12-04T09:48:29+08:00, load1 12.57 to 11.96, per-run load in the CSV",
+    "why_it_cannot_be_read_as_an_install_difference": "three pipelines scale by 2.02, 2.05 and 2.10 between the two pages, a uniform factor, so the gap is the machine; only the within-window relation between A, B and C is comparable, and its shape is the same on both",
+    "medians_ns": {"A": 387332, "B": 360269, "C": 394625}
+  },  "companion": "internal/reports/cc-prelim/readings-1204/m10/ (the earlier M10 page, commit c9bfaa6a5d): this reading is a separate page and does not change it"
 }

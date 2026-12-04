@@ -70,3 +70,26 @@ libcamel.dll   sha256 59C242E86A73B893AD5DA1ECAFA09212673BFAB282B98773E68C3BFCBB
 
 本页是新页，**不改** M10 现页（`internal/reports/cc-prelim/readings-1204/m10/`，提交 `c9bfaa6a5d`）。两页互相点名：
 现页给的是"macro 建出的图有多大、opt 之后整程序怎么变"，本页给的是"只改 `std::opt` 时，梯度图本身动没动"。两者不可互换引用。
+
+## 第二套装上的补读（`_gf555af72e1`，tangshan88）
+
+同一个程序、同样三条流水线 A/B/C、同样"各 5 次、程序自己的 `time::timed`"口径，在**修后那套装**上补了 5 rep
+（`contrast-step-time-f0800.csv`）：装 `/home/zjwei/camel-work/f0800/out/install-Profile-f555a`、
+`Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)`、`dirty=false`；
+窗口 `09:48:21`–`09:48:29`，`load1` 12.57 → 11.96，逐次 `load` 在 CSV 里。
+
+| 流水线 | 本页 `_g550498a39c`（工作站，5 次中位） | 补读 `_gf555af72e1`（tangshan88，5 次中位） | 比值 |
+|---|---|---|---|
+| A `std::opt std::run` | 184 800 ns | 387 332 ns | 2.10 |
+| B `std::macro std::opt std::run` | 175 600 ns | 360 269 ns | 2.05 |
+| C `std::macro std::run` | 195 000 ns | 394 625 ns | 2.02 |
+
+**这两列不可当"装变慢/变快"读**：补读换了机器（i7-14700K → EPYC 7343），三条流水线的比值一致落在
+2.02–2.10，说明差在机器而不在装。**能读的是同装内的相对关系**：两套装上 B 都是最低、C 都是最高，
+B 对 A 为 0.950（旧）/ 0.930（新），C 对 A 为 1.055 / 1.019——同一形状，量级一致。
+逐值（`pipeline,rep,load1,step_ns`）：A 370 028 / 405 577 / 398 653 / 383 775 / 387 332；
+B 355 521 / 360 269 / 368 766 / 362 714 / 345 021；C 388 975 / 389 435 / 394 625 / 400 036 / 415 095。
+20 次运行的 `TRAIN steps=…` 载荷行**逐字只有一种**，所以三档比的是同一次计算。
+
+补读的程序 sha256 `12b96efd00e3c7daf5617965564cbaae7f650b0422e24bf329a173a5a86c9408`，
+与 `training-residual-chain-timed.cml` 同源（`benchmarks/cc/paper-data/`）。
