@@ -1,0 +1,39 @@
+{
+  "reading": "RQ1 the std::cpp column: every row of programs.tsv, plain and +opt",
+  "metric": "work",
+  "metric_definition": "the generated programme own `time::timed` interval: main-body.mjs instruments the source std::cpp wrote, the copy is built and run with CAMEL_TIME=1, and exec_ms is its `camel-time exec_ns=` line -- the work segment, not the whole-process wall clock",
+  "columns": {
+    "plain": "camel <program> std::cpp --time-phases=<json>  (Opt 0)",
+    "opt": "camel <program> std::opt std::cpp --time-phases=<json>  (Opt 1)",
+    "reader": "benchmarks/rq1/matrix/run_cell.ps1 -Backend cpp -Size bench -Reps 1, called once per repetition (5 repetitions per cell)"
+  },
+  "programs": "every row of benchmarks/rq1/matrix/programs.tsv: a1 a2 a3 a4 b1 b2 b3 b4 c0 c1 c2 c4 c3 d1 d2 d3 (16 rows, bench arguments)",
+  "d_rows": "d1, d2 and d3 are in this table on purpose (D-1204-118): their metric here is `work`, while the D rows in internal/reports/cc-prelim/rq1m7/perf-matrix-ci.csv are whole-process wall clock including start-up (D2 nvm 71.5 ms there against 29.9 ms of work) and do not compare",
+  "old_wall_clock_does_not_compare": "internal/reports/cc-prelim/rq1m7/perf-matrix-ci.csv, rows D1/D2/D3 and every other row there: whole-process wall clock. No number of that file is put beside a `work` number of this one; the two are different quantities.",
+  "install": {
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "config": "Release",
+    "dirty": false,
+    "camel_version": "Camel v0.2.50 (Build 17df7db35fc5_promotion/130_776_gf555af72e1)",
+    "camel_sha256": "97A9F3280297D7D0DAB1F9711A48D52A56D4B6D9F27A88A6C83E98B7AB71B9EF",
+    "libcamel_sha256": "E1560542443485B1B197A357E8122D9138B4A5C7C1989189A30B67E1C14074BF",
+    "note": "Release, clean (dirty=false), built on the workstation from f555af72e1 with npm run build; the build label on this machine reads _gf555af72e1"
+  },
+  "machine": "workstation: Intel Core i7-14700K, 20 physical cores / 28 logical; affinity mask 0x0FFF5555; High priority; clang from G:\\DevEnvs\\LLVM\\bin (the generated programme is compiled with -std=c++20 -O2 -ffp-contract=off)",
+  "window": "2026-12-04 09:21:10 .. 09:29:5x (workstation time), one window for all 32 cells",
+  "reps": "5 per cell (16 rows x 2 settings), 160 runs; median and min..max over the 5, every run in cpp-column-raw.csv with its load1",
+  "load1": "per run in cpp-column-raw.csv; the window was NOT quiet: load1 ran from 0 to 91 across the runs (the machine was shared)",
+  "refusals": {
+    "d1": "error[RuntimeDiag::TranslationRefused]: Translation pass std::cpp refused the graph: an anonymous function uses the operator autodiff:with_grad on a value of type <m: Mlp> (x: f32[...]) => float pure; which has no translation in std::cpp yet.",
+    "d2": "error[RuntimeDiag::TranslationRefused]: Translation pass std::cpp refused the graph: function main uses the operator tensor:eye; whose result of type f32[28; 28] has no translation in std::cpp yet.",
+    "d3": "the same refusal as d1",
+    "note": "refused at both Opt 0 and Opt 1, all 5 repetitions each; recorded as refused with the original diagnostic, not rounded off and not substituted"
+  },
+  "status_column": "same means the generated programme printed the expected result; refused means the translation pass refused the graph (original diagnostic in the note column); tool-error would mean the runner itself failed (none occurred)",
+  "criterion_not": [
+    "the number is the work segment (time::timed), never the whole-process wall clock, and it is never compared with the wall-clock numbers of rq1m7/perf-matrix-ci.csv",
+    "a refused cell is written as refused with its diagnostic; nothing is estimated, left empty, or filled from another back end",
+    "the machine was not quiet; load1 is kept per run so the reader can see it"
+  ],
+  "companion": "internal/reports/cc-prelim/rq1-m7/perf-matrix-ci.csv holds the wall-clock comparison and does not compare with this table"
+}
