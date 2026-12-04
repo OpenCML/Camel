@@ -147,3 +147,31 @@ case = "../../../cases/modules/graph_function/inline_hands_the_body_the_value_at
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "result = 9.0\n[call] 9.0\nsquare 9.0\n[untouched] 9.0\n"
+
+# A function that hands a callback to `map` and declares the console write its own body makes keeps
+# its promise: what a call through a parameter of function type reaches is the instantiation's --
+# the closure the program wrote at that operand -- not every resource there is (design principles
+# 3.3). The reading that made every declaration fail is pinned here as a reading that passes.
+[[tests]]
+name = "graph_function.declared_effect_covers_a_callback_it_hands_in"
+desc = "A body that hands `map` a closure it wrote, and declares the console write it makes, keeps the promise: the callback's own footprint is what the call reaches, so `uses var console` covers the one write."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/declared_effect_covers_a_callback_it_hands_in.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "offsets 0,9 shifted 6\n[report] 9\n"
+
+# The other half: the promise is still measured. The same body declared `pure` is refused, and the
+# diagnostic names the write it does not cover -- so the reading that passes above is a reading of
+# the callback, not a promise left unchecked.
+[[tests]]
+name = "graph_function.declared_pure_still_refuses_a_callback_write"
+desc = "The same callback shape declared `pure` is refused: the diagnostic names the console write the promise does not cover, so the callback's footprint is measured rather than waved through."
+kind = "negative"
+case = "../../../cases/modules/graph_function/declared_pure_still_refuses_a_callback_write.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_output_contains = ["does not keep its resource promise: console."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

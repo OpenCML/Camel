@@ -1,0 +1,16 @@
+// The other half of the reading: the promise is still measured, not waved through. The same body --
+// a callback handed to `map`, and a `println` -- declared `pure` is refused, and the diagnostic
+// names the write the promise does not cover. A reading of the callback that said "reaches every
+// resource there is" would make every declaration fail; a reading that said "reaches nothing" would
+// make this one pass. Neither is what the body does: it writes `console`, and `pure` promises no
+// write at all (design principles 3.3).
+
+func report(n: int) => int pure {
+    let ids = (0 .. n)->map<func (k: int) => int { return k % n }>
+    println(`ids ${ids[0]}`)
+    return ids[0]
+}
+
+func main() sync {
+    println(`[report] ${report(4)}`)
+}
