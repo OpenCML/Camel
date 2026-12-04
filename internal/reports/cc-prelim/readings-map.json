@@ -556,4 +556,38 @@
     "meta": "readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json",
     "note": "the section 5.3 MNIST pipeline in JAX 0.12.1 and PyTorch 2.14.1+cu130 against Lang, six steps (cse then gradient, early stopping decided by the data, progress output in the loop, the scalar feature function compiled, the network on the GPU, ONNX export evaluated in ONNX Runtime): per step and framework as-is / rewritten (how much) / not supported (text), the representations passed through, what is dropped, whether the steps compose; environment gaps (no C++ compiler for Inductor, no Triton on Windows, no JAX CUDA wheel on Windows, jax2tf not installed) kept apart from framework gaps; timings single-threaded, load 40-63%, JAX against PyTorch only. Programs: benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py."
   }
+  ,
+  "RQ1-TABLE2-LOWER": {
+    "status": "prelim",
+    "files": [
+      "readings-1204/table2-lower/cells.csv",
+      "readings-1204/table2-lower/peers.csv",
+      "readings-1204/table2-lower/peers-b4-700.csv"
+    ],
+    "meta": "readings-1204/table2-lower/table2-lower.meta.json",
+    "note": "workstation window, core mask 0x0055, High, load 31-32 per cent. B3's clang cell is the body of the n=480 run (48.44 ms) against its n=1 floor (41.55 ms), not a runner step. B4's Node cell reads 4.1423 ms at 700 rounds only after the in-tree AWFY copy takes a rounds entry; the row now runs 1800 and that re-measure is pending. B3's CPython and clang peers are web pages, its Node file is not in the mount, B4's CPython exits 1 and its clang does not compile, so the old-window four are not these readings. C0's Node cell is 10.3156 ms.",
+    "timing": true
+  },
+  "RQ1-MATRIX-SCALE-UP": {
+    "status": "prelim",
+    "files": [
+      "readings-1204/matrix-scale-up/matrix.csv",
+      "readings-1204/matrix-scale-up/matrix-runs.csv",
+      "readings-1204/matrix-scale-up/floor-check.txt"
+    ],
+    "meta": "readings-1204/matrix-scale-up/matrix-scale-up.meta.json",
+    "note": "workstation window, core mask 0x1500, High, load 2-79 per cent: A1 n=35, A3 n=12, A4 n=9, B2 steps=240000, eight Lang cells each at or above 10 ms (tightest A1 cpp without opt at 20.2 ms); B2's peers at the same steps are CPython 803.1982 ms, Node 11.5616 ms and clang 7.0515 ms. expected/<id>-bench.txt is named by the size word and generated only when missing, so every raised row was regenerated with reference.py. floor-check.txt reads 50 cells and finds none short.",
+    "timing": true
+  },
+  "RQ3-D2-NEW-CONSTANTS": {
+    "status": "prelim",
+    "files": [
+      "readings-1204/d2-new-constants/d2-new-constants.csv",
+      "readings-1204/d2-new-constants/d2-raw.csv",
+      "readings-1204/d2-new-constants/d2-cpp-refused.txt"
+    ],
+    "meta": "readings-1204/d2-new-constants/d2-new-constants.meta.json",
+    "note": "on the repaired input table (eye*0.5 - 0.015625), because the old table's output is identically zero: std::nvm 29.33 ms, std::fvm 29.10 ms, std::jit 28.92 ms without std::opt, 3.66x / 3.69x / 3.71x against NumPy's 107.39 ms (readings-1204/peers-identity/peers-identity.cn.md section 4); std::cpp refuses the graph on tensor:eye. Six runs per cell, first dropped, one thread, core mask 0x4000, High; read on the lane's own Release install built from the freeze tip 478091964e, not on the owner's checkout.",
+    "timing": true
+  }
 }
