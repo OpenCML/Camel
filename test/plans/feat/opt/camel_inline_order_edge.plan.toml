@@ -20,6 +20,18 @@ tags = ["feat", "opt", "inline", "order", "camel"]
 # Both readings are the same program the report on this defect took its readings from,
 # shrunk to the smallest shape that refuses: one read before the call, one write inside the callee, and
 # the read's value still live after the call.
+#
+# The last two entries read the other end of the same rule: the order between two call sites of one
+# console-writing function, both inlined. `mark` writes one line and hands back a number; `main` calls
+# it twice, and the two statements are ordered by the block's chain alone, since neither call reads what
+# the other returns. After the optimizer has inlined both, the two `:io/println` nodes are two copies of
+# one body (they share their origin) and an ORDER edge from the first to the second is what keeps the
+# lines in the order the program wrote them. The first entry is the order itself as the program prints
+# it, the second is the graph that carries it, with the boundary check of the pass named as passed.
+#
+# These two entries hold on the program before this file's subject was fixed as well: they lock a rule
+# the splice already keeps, so a red first entry is a defect this file just found, not a case written to
+# be red.
 
 [[tests]]
 name = "camel_inline.order_edge.runs"
@@ -47,6 +59,65 @@ verify_script = '''
     const writes = text.split(':op/assn_l').length - 1
     if (cells !== 0 || writes !== 0) {
         fail("the graph holds " + cells + " :var/ operator(s) and " + writes + " :op/assn_l node(s), expected none")
+    }
+}
+'''
+
+[[tests]]
+name = "camel_inline.two_call_sites.print_in_order"
+desc = "Two call sites of one console-writing function, both inlined by `std::opt`: the two lines come out in the order the program wrote the calls (`MARK one` then `MARK two`), not in the other order and not merged."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/ordered_call_sites.cml"
+args = ["${case}", "std::opt", "std::run"]
+expect_exit = 0
+expect_stdout_exact = "MARK one\nMARK two\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "camel_inline.two_call_sites.order_edge_and_boundary"
+desc = "The graph after the same program through `std::opt` without executing: the two console writes are two copies of one body, the ORDER edge the program's statement order asks for runs from the first to the second, and the pass boundary reports no lost resource, no lost order and no internal error."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/ordered_call_sites.cml"
+args = ["${case}", "std::opt", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = '''
+({ input }) => {
+    const fail = (why) => { throw new Error("opt::inline, two_call_sites: " + why) }
+    const stderr = input.normalized.stderr
+    for (const name of ["PassBoundaryResources", "PassBoundaryNodes", "PassInternalError"]) {
+        if (stderr.includes(name)) {
+            fail("the pass boundary reported " + name + ": " + stderr.trim())
+        }
+    }
+    const lines = input.normalized.stdout.split(/\r?\n/)
+    const prints = []
+    for (const line of lines) {
+        if (line.includes('label=":io/println"')) {
+            const id = line.trim().split(" ")[0]
+            if (id) prints.push(id)
+        }
+    }
+    if (prints.length !== 2) {
+        fail("the graph holds " + prints.length + " :io/println node(s), expected the two copies the two calls became")
+    }
+    const idOf = (label) => {
+        const line = lines.find(candidate => candidate.includes('label="' + label + '"'))
+        return line ? line.trim().split(" ")[0] : null
+    }
+    const printFedBy = (dataId) => {
+        if (!dataId) return null
+        const edge = lines.find(candidate => candidate.trim().startsWith(dataId + " -> ") && candidate.includes('type="NORM"'))
+        return edge ? edge.trim().split(" ")[2] : null
+    }
+    const first = printFedBy(idOf("MARK one"))
+    const second = printFedBy(idOf("MARK two"))
+    if (!first || !second || first === second || !prints.includes(first) || !prints.includes(second)) {
+        fail("could not read which copy carries which line (MARK one -> " + first + ", MARK two -> " + second + ", prints " + prints.join(",") + ")")
+    }
+    const order = first + " -> " + second + ' [label="ORDER"'
+    if (!lines.some(line => line.trim().startsWith(order))) {
+        fail("no ORDER edge from " + first + " to " + second + ": the order the program wrote between the two calls is not in the graph")
     }
 }
 '''

@@ -4642,6 +4642,7 @@ e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
 d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml
+f265b714fd326ae5 ok test/cases/opt/camel_inline/ordered_call_sites.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 7980b0a8e37b9454 ok test/cases/opt/camel_optimize/optimize.cml
