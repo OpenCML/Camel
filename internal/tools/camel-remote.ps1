@@ -423,6 +423,11 @@ param(
     # Run -NoBuild even when the install was built from different sources. The guard still prints
     # the mismatch and says it is continuing; this switch is never implied.
     [switch]$AllowStale,
+    # Push from a tree that has no push hook anyway. The push is then unguarded -- no arrival rule, no
+    # develop lock, no merge record, no trace check -- and the warning says so. This is never implied,
+    # and it exists because a machine that cannot install the hook must still be able to take a
+    # reading rather than be locked out of one.
+    [switch]$AllowNoHooks,
     # Drop this worktree's checkout on the host, build directory included, and stop. The branch
     # itself lives in the bare repository and locally; only the compiled output is lost.
     [switch]$Clean,
@@ -2252,6 +2257,42 @@ function Sync-StagingIntegration {
     Write-Host ("[camel-remote] the staging now has {0} at refs/heads/integration (it had {1})." -f $truthSha, $stagingShown)
 }
 
+# The hook a push from this tree would run. `core.hooksPath` is `.husky/_`, and a relative value is
+# resolved against the worktree that pushes, so the directory is the tree's own: a tree made by
+# `git worktree add` has none of it, and git reads a hooks directory that is not there as "there are
+# no hooks" -- the push succeeds, and the develop lock, the arrival rules, the merge record and the
+# trace check are all skipped with nothing said. This is the cheap half of the answer -- the files are
+# there and the hook is not an empty one -- asked before anything is transferred; the deep half runs
+# the hook, and `internal/tools/push-hooks-guard.ps1` is what making a worktree uses for it.
+function Get-PushHooksProblem([string]$Tree) {
+    $configured = "$(& git -C $Tree config --get core.hooksPath 2>$null)".Trim()
+    # A repository may configure no hooks path on purpose: git then runs the hooks directory of the
+    # repository itself, which a bare repository or a fixture may leave empty by design. Nothing is
+    # promised there, so nothing is refused.
+    if (-not $configured) { return '' }
+    $dir = "$(& git -C $Tree rev-parse --path-format=absolute --git-path hooks 2>$null)".Trim()
+    if (-not $dir) {
+        return "the tree at $Tree`: 'core.hooksPath' is '$configured', but git cannot say which directory that is, so whether this push would be checked cannot be answered."
+    }
+    $count = 0
+    if (Test-Path -LiteralPath $dir) {
+        $count = @(Get-ChildItem -LiteralPath $dir -Force -File -Recurse -ErrorAction SilentlyContinue).Count
+    }
+    $hook = Join-Path $dir 'pre-push'
+    $present = (Test-Path -LiteralPath $hook -PathType Leaf) -and ((Get-Item -LiteralPath $hook).Length -gt 0)
+    if ($count -gt 0 -and $present) { return '' }
+    return (@(
+            'the tree this run pushes from has no push hook:'
+            "  the tree             $Tree"
+            "  the hooks directory  $dir"
+            "  the hook git runs    $hook"
+            "  files in it          $count"
+            "  'core.hooksPath' is '$configured', which is relative, so it resolves against the tree that pushes, and this one has none."
+            '  Git reads a hooks directory that is not there as "there are no hooks": the push would run and every rule in it would be skipped, with nothing said.'
+            "  What installs it: cd '$Tree' ; npx husky     (internal/tools/new-worktree.ps1 does this when it makes a tree, and -VerifyOnly -Path <tree> asks again)"
+        ) -join "`n")
+}
+
 function Read-State([string]$statePath) {
     if (-not (Test-Path $statePath)) {
         return [pscustomobject]@{ updatedAt = $null; holder = $null; waiters = @(); recent = @() }
@@ -2794,6 +2835,20 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # same push. (Two call sites rather than a splatted argument list: PowerShell does not splat an
     # array into a native command's arguments, it passes the array's *characters* -- measured here,
     # and git answered with one `src refspec p does not match any` per letter.)
+    # The push below is the tree's own: its hook is what reads the arrival rules and the trace check,
+    # and a tree that has none of it pushes silently. Asked here, before anything is transferred.
+    $hooksProblem = Get-PushHooksProblem -Tree $Path
+    if ($hooksProblem) {
+        if ($AllowNoHooks) {
+            Write-Host "[camel-remote] WARNING: $($hooksProblem -replace "`r?`n", "`n[camel-remote] ")"
+            Write-Host '[camel-remote] -AllowNoHooks: continuing, and nothing this run pushes will be checked'
+        } else {
+            foreach ($line in @($hooksProblem -split "`r?`n")) { Write-Host "[camel-remote] $line" }
+            Write-Host '[camel-remote] refusing to run: a push whose hook cannot be shown to be there is not a guarded push. Nothing was measured.'
+            Write-Host "[camel-remote] $name exit 2 (the tree has no push hook)"
+            exit 2
+        }
+    }
     # The staging is the mirror the repository's integration reaches the bench through, and this is the
     # step that already talks to it: the mirror is brought forward before anything is measured.
     Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name

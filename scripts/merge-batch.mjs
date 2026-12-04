@@ -145,7 +145,8 @@
  * it), 6 the batch this one stacks on did not land (nothing pushed), 7 the integration tip itself
  * does not build (nothing dropped, nothing pushed; fix the tip first), 8 the batch landed on
  * integration but the host staging could not be brought to it (the mirror, described above; every
- * reading through it will refuse until it is). One code, one meaning.
+ * reading through it will refuse until it is). Exit 2 also covers a seat that would push with no
+ * hook, refused before anything is fetched. One code, one meaning.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -1220,6 +1221,48 @@ function refuseUncommittedSeat() {
     )
 }
 
+/**
+ * The push hook the seat would run. `core.hooksPath` is `.husky/_`, and a relative value is resolved
+ * against the worktree that pushes, so the directory is the seat's own: a seat made by `git worktree
+ * add` has none of it, and git reads a hooks directory that is not there as "there are no hooks" --
+ * the push runs, the arrival rule, the develop lock, the merge record and the trace check are all
+ * skipped, and nothing says so. Asked before anything is fetched or built, and only when this batch
+ * is going to push; a batch that only reads is not refused.
+ */
+function refuseUnhookedSeat() {
+    const configured = git(['config', '--get', 'core.hooksPath'], { allowFailure: true }).out.trim()
+    if (!configured) return
+    const relative = git(['rev-parse', '--git-path', 'hooks'], { allowFailure: true }).out.trim()
+    if (!relative) {
+        fail(2, `the seat ${seat}: 'core.hooksPath' is '${configured}', but git cannot say which directory that is, so whether this push would be checked cannot be answered; nothing was fetched, read or pushed`)
+    }
+    const dir = path.resolve(seat, relative)
+    const count = fs.existsSync(dir)
+        ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).length
+        : 0
+    const hook = path.join(dir, 'pre-push')
+    const present = fs.existsSync(hook) && fs.statSync(hook).size > 0
+    if (count > 0 && present) return
+    if (process.env.CAMEL_ALLOW_NO_HOOKS === '1') {
+        process.stdout.write(`merge-batch: the seat has no push hook (${count} file(s) in ${dir}); continuing because CAMEL_ALLOW_NO_HOOKS=1, and nothing this batch pushes will be checked\n`)
+        return
+    }
+    fail(
+        2,
+        [
+            'the seat this batch would push from has no push hook:',
+            `  the seat             ${seat}`,
+            `  the hooks directory  ${dir}`,
+            `  the hook git runs    ${hook}`,
+            `  files in it          ${count}`,
+            `  'core.hooksPath' is '${configured}', which is relative, so it resolves against the tree that pushes, and this one has none.`,
+            '  Git reads a hooks directory that is not there as "there are no hooks": the push would run and every rule in it would be skipped, with nothing said.',
+            `  What installs it: cd '${seat}' ; npx husky     (internal/tools/new-worktree.ps1 does this when it makes a tree, and -VerifyOnly -Path <tree> asks again)`,
+            '  CAMEL_ALLOW_NO_HOOKS=1 pushes anyway, and says that nothing this batch pushes is checked.',
+        ].join('\n'),
+    )
+}
+
 function main() {
     const args = parseArgs(process.argv.slice(2))
     seat = path.resolve(args.seat)
@@ -1239,6 +1282,7 @@ function main() {
         process.stdout.write('merge-batch: --build names its own command, so the configuration is whatever that command builds\n')
     }
     refuseUncommittedSeat()
+    if (args.push) refuseUnhookedSeat()
     if (args.fetch) {
         git(['fetch', '--quiet', args.remote])
     }
