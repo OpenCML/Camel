@@ -1,0 +1,67 @@
+# The three expectations that ask for exit 1 record the behaviour before the refusal became a value:
+# after that change the same programme returns GraphInvalid as the block's value and exits 0.
+# The plan is therefore in the slow layer, kept for reproduction against that note and out of the
+# fast layer. The reading that says so:
+# internal/reports/cc-prelim/readings-1204/fig5-rejected-commit/fig5-rejected-commit.cn.md
+tier = "slow"
+
+[[tests]]
+name = "fig5_rejected_commit.pure_anchor_refused"
+desc = "A block that splices a write in at a pure node, beside the progress line the function already writes, is refused by the order check."
+kind = "behavior"
+case = "../../../../benchmarks/cc/programs/fig5/v4_draft.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 30000
+expect_exit = 1
+expect_stderr_contains = ["PassEffectOrder"]
+
+[[tests]]
+name = "fig5_rejected_commit.chain_anchor_passes"
+desc = "The same block anchored at a statement of the sync chain: the insert inherits the chain place and the commit passes."
+kind = "behavior"
+case = "../../../../benchmarks/cc/programs/fig5/v5_chain.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 30000
+expect_exit = 0
+expect_stdout_contains = ["edited = 7; original = 7"]
+
+[[tests]]
+name = "fig5_rejected_commit.effect_answered_first"
+desc = "The same splice in a function that declares no console: the effect check answers, not the order check."
+kind = "behavior"
+case = "../../../../benchmarks/cc/programs/fig5/v3_pure_target.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 30000
+expect_exit = 1
+expect_stderr_contains = ["PassEffectBeyondType"]
+
+[[tests]]
+name = "fig5_rejected_commit.no_head_type"
+desc = "No head type on the block: the declaration is the one of the opened function, which declares nothing."
+kind = "behavior"
+case = "../../../../benchmarks/cc/programs/fig5/v3_no_declared_effect.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 30000
+expect_exit = 1
+expect_stderr_contains = ["PassEffectBeyondType"]
+
+[[tests]]
+name = "fig5_rejected_commit.static_graph"
+desc = "The program the block opens, printed as DOT, with the progress line it already writes."
+kind = "behavior"
+case = "../../../../benchmarks/cc/programs/fig5/v4_draft.cml"
+args = ["${case}", "std::gir", "std::nop"]
+timeout_ms = 30000
+expect_exit = 0
+
+[[tests]]
+name = "fig5_rejected_commit.mnist_anchor_unreachable"
+desc = "The same block on the MNIST training loop: the nodes of the loop body are not reachable, so the block hands back an error value."
+kind = "behavior"
+case = "../../../../benchmarks/cc/programs/fig5/mnist_train_instrumented.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 30000
+expect_exit = 0
+expect_stdout_contains = ["IndexOutOfRange"]
+
+

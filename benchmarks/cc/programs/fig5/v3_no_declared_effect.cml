@@ -1,0 +1,32 @@
+// No head type: the declaration is the opened function's, so the effect check answers first.
+import { Node, nodes, op, op_name, inline } from graph
+
+func log_step() => int sync {
+    println('step')
+    return 0
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == ':op/mul_l'
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+func step(n: int) => int {
+    return n * 3
+}
+
+func main() spelling sync {
+    let made = edit d = step {
+        let at = firstWhere(nodes(d)->filter<isMul>)
+        let placed = inline(at, log_step)
+    }
+    match made {
+        case error e => println(`refused: ${e}`)
+        case h => println(`edited = ${h(2)}`)
+    }
+}

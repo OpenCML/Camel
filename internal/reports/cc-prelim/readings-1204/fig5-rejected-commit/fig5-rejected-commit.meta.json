@@ -4,22 +4,22 @@
   "criterion_not": "不把“插入输出”本身当成被拒的原因（链上语句锚就是反例）；不拿效应检查的判词（PassEffectBeyondType）当图 5 的判词；A1 之前不把提交拒绝写成“块的错误值”、A1 之后它就是块的值（GraphInvalid，判词文字不变）；不用静态 std::gir 的图冒充草稿图；时间读数不跨机器、不当性能读数（宿主 load 全天 100–155）",
   "program": {
     "minimal": {
-      "path": "test/cases/probe/fig5-rejected-commit/v4_draft.cml",
+      "path": "benchmarks/cc/programs/fig5/v4_draft.cml",
       "role": "A 支：纯节点锚 + head 声明 uses var console，被拒"
     },
     "chain_anchor": {
-      "path": "test/cases/probe/fig5-rejected-commit/v5_chain.cml",
+      "path": "benchmarks/cc/programs/fig5/v5_chain.cml",
       "role": "B 支：同一个块，锚在同步链语句上，通过"
     },
     "effect_arms": [
-      "test/cases/probe/fig5-rejected-commit/v3_pure_target.cml",
-      "test/cases/probe/fig5-rejected-commit/v3_no_declared_effect.cml"
+      "benchmarks/cc/programs/fig5/v3_pure_target.cml",
+      "benchmarks/cc/programs/fig5/v3_no_declared_effect.cml"
     ],
     "mnist_attempt": {
       "source_branch": "lane/rq2-mnist-program",
       "source_tip": "bd83e5f520",
       "source_file": "benchmarks/rq2/mnist/train.cml",
-      "copy": "test/cases/probe/fig5-rejected-commit/mnist_train_instrumented.cml",
+      "copy": "benchmarks/cc/programs/fig5/mnist_train_instrumented.cml",
       "result": "未做出：块够不到循环体里的节点（IndexOutOfRange，空数组）；显式声明 uses var console 又报 UsesPromiseViolated"
     }
   },

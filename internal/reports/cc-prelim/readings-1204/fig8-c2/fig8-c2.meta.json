@@ -5,12 +5,12 @@
   "groups_are": "the reading is the second window (w2); the first window (wpre) is the repeat; neither is a clean window: the workstation carried an unrelated local build, and the recorded load ranges are in the group rows",
   "program": {
     "c0": {
-      "path": "D:\\Projects\\Camel-wt\\cond-262\\benchmarks\\rq2\\four_stage.cml",
+      "path": "benchmarks/rq2/four_stage.cml",
       "sha256": "8BEB8DCC3AF823504217E8D52CD9227D1E13B2C2DBCCE2E0C62ECCE0C720078A",
       "form": "calling site with_grad(cross_entropy)<m>(x, y), with_grad from autodiff, no #gpu"
     },
     "c2": {
-      "path": "D:\\Temp\\rq3-c2\\four_stage_gpu.cml",
+      "path": "benchmarks/rq2/four_stage_gpu.cml",
       "sha256": "6CC979B0F8770A760ABA86DDC2C4FD68378521B759432B6DA6538C124CC84565",
       "form": "the same file plus one #gpu line above `with <m: Net>` / `func logits`; passes add jit::compile tiles::compile"
     },
