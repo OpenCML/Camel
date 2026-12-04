@@ -358,14 +358,22 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
         }
     }
     if (auto bind = rt::bindOf(graph, id)) {
-        if (const auto *target = program_.graph(bind->target))
+        const auto *target = program_.graph(bind->target);
+        if (target)
             at(out).functions.emplace(Path{}, target);
         const auto replacement = std::ranges::find_if(captures_, [&](const auto &entry) {
             return entry.graph == &graph && entry.capture == id;
         });
         const auto &values = replacement == captures_.end() ? bind->captures : replacement->inputs;
-        for (size_t i = 0; i < values.size(); ++i)
+        const auto ports =
+            target && facts_.contains(target) ? target->closureNodes() : std::span<const Node>{};
+        for (size_t i = 0; i < values.size(); ++i) {
             edge({&graph, values[i]}, out, {}, i);
+            // The binding fixes its target even when an invocation through the function value
+            // does not resolve to one graph. Its captured blocks can reach that graph's readers.
+            if (i < ports.size())
+                edge({&graph, values[i]}, {target, ports[i]});
+        }
         return;
     }
     if (auto fill = transforms::fillPayloadOf(graph, id)) {

@@ -474,7 +474,10 @@ Compiled regions carry ordinary tensor arrays backed by device blocks. The
 array's type, shape and view offset remain host metadata. A following Tiles
 region borrows the block's bounded native byte range and producer completion.
 A host consumer needs the download edge inserted by the pass. An unplanned
-CPU element read raises `HostArrayAccess`. The explicit public `upload` and
+CPU element read raises `HostArrayAccess`. When a closure captures a resident
+array, Tiles follows the binding to the closure body and inserts a download at
+its host element read, even if the invocation has no single proven target.
+The explicit public `upload` and
 `download` functions still accept the existing `Device<T>` interface. Region
 scalar leaves also continue to use that interface.
 
