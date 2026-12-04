@@ -73,7 +73,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | 16:10 | RQ3-L9 | prelim | C2 against C0 on the MNIST program, from the same run as RQ2-1 | coordinator (D-1204-169) |
 | 16:10 | RQ3-C2-CHAIN | pending | on the MNIST program at bd83e5f520 (one-line form checked: 8 split products, no with_grad graph); the 4.4e-8 and 1024 outputs in the paper are the old small program and are replaced by this | coordinator (D-1204-169) |
 | 16:30 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | Tiles AI (residency), the owner's AI (B); coordinator reads |
-| after 17:00 | RQ1-M0 | prelim | jit columns after the entry-graph fix (landed); a4 and b4 rows after the array copy fixes | coordinator (D-1204-169) |
+| after 17:00 | RQ1-M0 | prelim | jit columns after the entry-graph fix (landed). The a4 and b4 rows stay: the freshness rule found both initial values are parameters, so no copy is saved before the freeze | coordinator (D-1204-169) |
 | after 17:00 | TILES-1 | prelim | read again after cross-step residency | Tiles AI |
 
 ## Entries
@@ -334,7 +334,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ1-M0 Matrix cells
 
 - **Status:** prelim — Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)
-- **To be read again:** jit columns after the entry-graph fix (landed); a4 and b4 rows after the array copy fixes
+- **To be read again:** jit columns after the entry-graph fix (landed). The a4 and b4 rows stay: the freshness rule found both initial values are parameters, so no copy is saved before the freeze
 - **Taken by:** coordinator (D-1204-169), due after 17:00
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
