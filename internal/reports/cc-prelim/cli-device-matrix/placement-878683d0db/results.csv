@@ -1,0 +1,9 @@
+workload,kind,device,workload_ms,wall_ms,loss_first,loss_last,kernels,kernel_ns,syncs,transfers,to_device_bytes,to_host_bytes,compiles,compile_ns,cpu_load_before,cpu_load_after,raw
+mnist-cpu,profile,cpu,334.2113,799.8899999947753,2.5254541135158117,1.548463569490683,0,0,0,0,0,0,0,0,36.0,20.0,raw\mnist-cpu-profile
+mnist-native,profile,cuda:0,423.099,1178.7530000001425,2.5254541135158117,1.548463566817333,4808,0,806,824,335443680,5038120,5,227323200,39.0,14.0,raw\mnist-native-profile
+mnist-lang,profile,cuda:0,709.1368,1569.338000001153,2.5254541135158117,1.548463566817333,4808,0,812,834,337070872,5038120,14,327536900,24.0,17.0,raw\mnist-lang-profile
+hotspot-gpu,profile,cuda:0,150.7489,279.3264999927487,,,14,0,12,12,2113556,1048576,1,80435600,23.0,21.0,raw\hotspot-gpu-profile
+hotspot-gpu,wall,cuda:0,145.108,265.77280000492465,,,,,,,,,,,19.0,8.0,raw\hotspot-gpu-wall
+mnist-lang,wall,cuda:0,793.3512,1696.065500000259,2.5254541135158117,1.548463566817333,,,,,,,,,5.0,7.0,raw\mnist-lang-wall
+mnist-native,wall,cuda:0,480.3896,1205.5615999997826,2.5254541135158117,1.548463566817333,,,,,,,,,29.0,28.0,raw\mnist-native-wall
+mnist-cpu,wall,cpu,385.849,994.5999999908963,2.5254541135158117,1.548463569490683,,,,,,,,,53.0,35.0,raw\mnist-cpu-wall

@@ -1,0 +1,219 @@
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463569490683
+CAMEL_RQ2 train ms=334.2113
+PROFILE camel
+  backend              std::fvm
+  device               cpu
+  run                  566.62 ms
+  operator calls       42469 (time inside them: 879.07 ms, 155.1% of the run)
+  measurement overhead 25 ns per operator call or allocation (one timestamp pair)
+  allocations          22882 calls (7417 block payloads), 1.52 GiB requested, 1.68 ms inside the allocators
+                       inside operator calls: 22862 calls (7417 block payloads, 1.52 GiB), 1.68 ms; the rows below
+  device kernels       0
+  transfers            0 in all: host->device 0 B, device->host 0 B
+  synchronisations     0
+  in-place updates     the plan reuses the input's storage at 0 update nodes, asks the array's count at 1, copies at 0
+                       the array's own count answered the update operators: allowed the write 0 times, refused it 0 times
+
+steps - the program ran no loop: the whole run is one step
+
+operators (device, calls, total, first call, mean after the first, share of operator time,
+           allocation: time (share of the row), allocator calls, block payloads, payload bytes)
+  cpu  time:timed                            1    334.23 ms    334.23 ms            -   38.0%    155.2 µs (0.0%)       3401        200    200.0 KiB
+  cpu  tensor:matmul                      2004    214.45 ms     18.08 ms      98.0 µs   24.4%    379.1 µs (0.2%)       4008       2004   415.75 MiB
+  cpu  tensor:load_npy_f32                   6    175.86 ms    173.96 ms     380.8 µs   20.0%     36.0 µs (0.0%)         11          5   120.56 MiB
+  cpu  tensor:transpose                    800     51.99 ms       9.8 µs      65.1 µs    5.9%    126.8 µs (0.2%)       1600        800   256.64 MiB
+  cpu  tensor:sum_to                      2800     17.67 ms       4.0 µs       6.3 µs    2.0%     54.8 µs (0.3%)        600        200    200.0 KiB
+  cpu  nn:sgd                              200     15.88 ms      83.8 µs      79.4 µs    1.8%    124.4 µs (0.8%)       1600        600   155.27 MiB
+  cpu  tensor:zeros                        800     13.84 ms      20.2 µs      17.3 µs    1.6%    161.9 µs (1.2%)       1600        800   256.64 MiB
+  cpu  nn:softmax_cross_entropy_labels        202     10.47 ms      3.59 ms      34.2 µs    1.2%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:where                        200      8.77 ms      44.7 µs      43.8 µs    1.0%     25.4 µs (0.3%)        400        200    25.00 MiB
+  cpu  tensor:take                         400      7.35 ms      31.8 µs      18.3 µs    0.8%     56.8 µs (0.8%)        800        400    76.66 MiB
+  cpu  tensor:gt                           200      6.34 ms      32.2 µs      31.7 µs    0.7%     25.2 µs (0.4%)        400        200     6.25 MiB
+  cpu  tensor:add                          404      6.00 ms      1.53 ms      11.1 µs    0.7%     79.8 µs (1.3%)        808        404   107.15 MiB
+  cpu  tensor:relu                         202      4.56 ms      1.53 ms      15.1 µs    0.5%     54.8 µs (1.2%)        404        202   103.12 MiB
+  cpu  nn:softmax_cross_entropy_labels_grad        200      3.63 ms      17.6 µs      18.2 µs    0.4%     18.9 µs (0.5%)        400        200   1000.0 KiB
+  cpu  tensor:shape                       3800      2.03 ms       900 ns       534 ns    0.2%   208.8 µs (10.3%)       3800          0          0 B
+  cpu  nn:save_params                        1      1.93 ms      1.93 ms            -    0.2%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:multiply                     400      1.89 ms       7.0 µs       4.7 µs    0.2%     50.8 µs (2.7%)        800        400    25.98 MiB
+  cpu  tensor:numel                      25600     560.1 µs       400 ns        21 ns    0.1%        0 ns (0.0%)          0          0          0 B
+  cpu  :op/atol                            202     364.0 µs      80.9 µs       1.4 µs    0.0%     22.2 µs (6.1%)        404        202    825.0 KiB
+  cpu  :struct/range                       200     263.1 µs       2.8 µs       1.3 µs    0.0%     23.0 µs (8.7%)        400        200    200.0 KiB
+  cpu  tensor:full                         200     226.3 µs       4.5 µs       1.1 µs    0.0%    25.1 µs (11.1%)        400        200   1000.0 KiB
+  cpu  :range/to_range                     200     192.9 µs       3.6 µs       951 ns    0.0%    24.4 µs (12.6%)        600          0          0 B
+  cpu  :op/cast                           1600     180.3 µs       600 ns       112 ns    0.0%        0 ns (0.0%)          0          0          0 B
+  cpu  tensor:zeros_like                   200     168.0 µs       900 ns       839 ns    0.0%    26.0 µs (15.5%)        400        200    100.0 KiB
+  ... 14 more operator(s)
+
+phases - runtime work that is not an operator call (spans, total, first, mean after the first)
+  exec:plan                            50      1.21 ms      27.1 µs      24.1 µs
+  fvm:bytecode                          1      2.91 ms      2.91 ms            -
+
+hints - loops that run on the host element by element
+  G:\Camel-validation\vjp-static-local\.git\exported-pointwise\tmp\camel-cli-matrix-1rqu1jv2\mnist-cpu.cml:163:8 (__g_771__) - element-wise loop
+    operators        :op/add_l, :op/fill
+    rounds           none (the loop did not run)
+    why on the host  no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.
+  G:\Camel-validation\vjp-static-local\.git\exported-pointwise\tmp\camel-cli-matrix-1rqu1jv2\mnist-cpu.cml:137:4 (sample_features) - element-wise loop
+    operators        :op/add_l, :op/idx_arr, :op/add_f, :op/gt_f, :op/mul_f, :op/fill
+    rounds           none (the loop did not run)
+    why on the host  no device region covers this loop, and its body could not be one kernel even then: the body branches. It runs in the host interpreter.
+
+compilation - self time by phase
+  parse mnist-cpu                          984.7 µs
+  compile mnist-cpu                        109.2 µs
+  parse prelude                             2.52 ms
+  gct prelude                               2.59 ms
+  resolve types                            204.1 µs
+  parse types                              578.7 µs
+  gct types                                713.8 µs
+  declare types                            366.4 µs
+  declare prelude                           2.25 ms
+  gct mnist-cpu                             1.26 ms
+  resolve vjp                              509.0 µs
+  resolve opt                               15.7 µs
+  resolve env                               15.0 µs
+  cmo_load env                              1.73 ms
+  resolve onnx                              26.1 µs
+  cmo_load onnx                             3.89 ms
+  resolve nn                                25.0 µs
+  cmo_load nn                               1.42 ms
+  resolve tensor                            23.8 µs
+  cmo_load tensor                           1.84 ms
+  resolve time                              22.5 µs
+  cmo_load time                             1.04 ms
+  resolve process                           22.7 µs
+  cmo_load process                          1.55 ms
+  parse vjp                                536.6 µs
+  gct vjp                                  556.8 µs
+  resolve rulesets.jvp                     142.7 µs
+  resolve rulesets.transpose                 7.4 µs
+  resolve transforms                         8.5 µs
+  cmo_load transforms                      655.3 µs
+  resolve types                             19.6 µs
+  parse rulesets.jvp                        6.85 ms
+  gct rulesets.jvp                          7.62 ms
+  resolve laws                              38.4 µs
+  cmo_load laws                             1.64 ms
+  resolve math                              23.8 µs
+  cmo_load math                             1.71 ms
+  resolve nn                                22.2 µs
+  resolve tensor                            13.2 µs
+  resolve types                             11.7 µs
+  resolve array                             10.2 µs
+  resolve graph                             12.1 µs
+  cmo_load graph                            1.62 ms
+  resolve rewrite                           23.1 µs
+  cmo_load rewrite                          1.85 ms
+  resolve rewrite                           10.6 µs
+  parse laws                               549.3 µs
+  gct laws                                 196.1 µs
+  resolve types                              8.9 µs
+  declare laws                             119.5 µs
+  parse math                                2.36 ms
+  gct math                                  1.54 ms
+  resolve types                             37.3 µs
+  declare math                              6.60 ms
+  parse nn                                 188.6 µs
+  gct nn                                    41.2 µs
+  declare nn                                68.1 µs
+  parse tensor                             552.5 µs
+  gct tensor                               293.2 µs
+  resolve types                              9.2 µs
+  declare tensor                           339.2 µs
+  parse array                               1.18 ms
+  gct array                                930.2 µs
+  resolve math                              10.4 µs
+  resolve tensor                             4.5 µs
+  resolve types                              4.2 µs
+  declare array                             1.58 ms
+  parse graph                              695.4 µs
+  gct graph                                428.2 µs
+  resolve types                             14.8 µs
+  declare graph                            771.6 µs
+  parse rewrite                            362.8 µs
+  gct rewrite                              265.6 µs
+  resolve graph                              8.4 µs
+  resolve types                              4.4 µs
+  declare rewrite                          226.6 µs
+  declare rulesets.jvp                      2.60 ms
+  parse rulesets.transpose                  6.14 ms
+  gct rulesets.transpose                    5.91 ms
+  resolve laws                              14.4 µs
+  resolve math                               6.0 µs
+  resolve nn                                 6.3 µs
+  resolve tensor                             6.2 µs
+  resolve types                              5.7 µs
+  resolve graph                              5.6 µs
+  resolve rewrite                            5.8 µs
+  resolve rewrite                            5.0 µs
+  declare rulesets.transpose                2.34 ms
+  parse transforms                         510.7 µs
+  gct transforms                           293.9 µs
+  resolve rulesets.jvp                      12.9 µs
+  resolve rulesets.vmap                      5.7 µs
+  resolve types                              5.6 µs
+  parse rulesets.vmap                       2.59 ms
+  gct rulesets.vmap                         2.34 ms
+  resolve tensor                            14.3 µs
+  resolve tensor                             5.9 µs
+  resolve types                              6.9 µs
+  resolve graph                              6.0 µs
+  resolve rewrite                            5.9 µs
+  resolve rewrite                            5.1 µs
+  declare rulesets.vmap                    711.0 µs
+  declare transforms                        87.7 µs
+  declare vjp                              115.1 µs
+  parse opt                                 1.76 ms
+  gct opt                                   1.72 ms
+  resolve array                              9.0 µs
+  resolve graph                              7.0 µs
+  resolve rewrite                            4.8 µs
+  resolve rules                              4.3 µs
+  resolve state                              5.7 µs
+  cmo_load state                            1.84 ms
+  resolve types                              6.3 µs
+  resolve graph                              4.9 µs
+  parse rules                               1.89 ms
+  gct rules                                 2.14 ms
+  resolve graph                              8.4 µs
+  resolve math                               4.6 µs
+  resolve rewrite                            4.8 µs
+  resolve tensor                             4.5 µs
+  resolve types                              4.1 µs
+  resolve graph                              4.0 µs
+  resolve rewrite                            4.0 µs
+  resolve rewrite                           85.6 µs
+  declare rules                            690.2 µs
+  parse state                              374.3 µs
+  gct state                                154.6 µs
+  resolve types                              8.6 µs
+  declare state                            153.8 µs
+  declare opt                              695.8 µs
+  parse env                                238.2 µs
+  gct env                                   30.2 µs
+  declare env                               61.9 µs
+  parse onnx                               350.4 µs
+  gct onnx                                 106.3 µs
+  resolve types                              8.6 µs
+  declare onnx                             182.9 µs
+  parse time                               243.8 µs
+  gct time                                  47.2 µs
+  declare time                             105.6 µs
+  parse process                            162.7 µs
+  gct process                              146.7 µs
+  declare process                           89.9 µs
+  declare mnist-cpu                         96.3 µs
+  gir mnist-cpu                            49.84 ms
+  resolve graph                             51.9 µs
+  resolve graph                             32.5 µs
+  resolve graph                             11.1 µs
+  resolve graph                              9.2 µs
+  resolve graph                              6.6 µs
+  encode                                    9.12 ms
+  pass std::macro                          17.55 ms
+  commit                                    1.36 ms
+  commit                                    1.43 ms
+  commit                                   337.6 µs
+  commit                                   608.1 µs
+  pass std::profile json=G:\Camel-validation\vjp-static-local\.git\placement-delivery-matrix\raw\mnist-cpu-profile\profile.json      1.57 ms
+  pass std::fvm                           565.01 ms
