@@ -1,0 +1,2 @@
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463569490683
+CAMEL_RQ2 train ms=385.849

@@ -350,7 +350,7 @@ cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
 0c3dcfed6b53c738 ok benchmarks/cc/paper-data/bounds-timed.cml
 8b25129af63a65fb ok benchmarks/cc/paper-data/first-execution.cml
-1e820b9baed9f8da ok benchmarks/cc/paper-data/image-pipeline.cml
+f867f751972b7523 ok benchmarks/cc/paper-data/image-pipeline.cml
 6192f2686c2f43fe ok benchmarks/cc/paper-data/macro-reads-config.cml
 2033da657f16c461 ok benchmarks/cc/paper-data/mlp-e-size.cml
 a412028040665411 ok benchmarks/cc/paper-data/msort-layer-timed.cml
@@ -380,7 +380,7 @@ e7f55453e68a7290 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p1_fib.c
 c3cc2c46eaa95b20 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v2_helper.cml
 d7208867927b0380 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v3_loop.cml
 23150293a9fd7a2e ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v4_match.cml
-4388ce7d586ec0e8 ok benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml
+5c1e1180bef02b3f ok benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml
 0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
 5981f0b6b3b77f48 ok benchmarks/classic/mandelbrot/main.cml
@@ -466,8 +466,8 @@ cdbc35f02dc1502d ok benchmarks/rq1/spectral-norm/model.cml
 a267dafdcc255744 ok benchmarks/rq2/c3p_onnx_eval.cml
 8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
 ce4e90763c15509d ok benchmarks/rq2/opt_local.cml
-c76d40a9c596c6ed ok benchmarks/rq2/hotspot/hotspot.cml
-24f73e9667f1852f ok benchmarks/rq2/hotspot/window.cml
+b9d2d938fdba7e59 ok benchmarks/rq2/hotspot/hotspot.cml
+35d73589eae0cfc7 ok benchmarks/rq2/hotspot/window.cml
 0a2df869938ee32a ok benchmarks/rq2/mnist/train.cml
 fa27e87f20626783 ok benchmarks/rq2/mnist/train_gpu.cml
 e1ed49a05a5c1b15 ok benchmarks/rq2/mnist/train_gpu_lib.cml
@@ -4578,6 +4578,7 @@ ed19849183ceb434 ok test/cases/modules/tiles/resident_opaque_capture_pair.cml
 c9e854d87de5f48a ok test/cases/modules/tiles/resident_outputs.cml
 fe509a7d99b2ae7a ok test/cases/modules/tiles/resident_scalars.cml
 4bb5c72592394e86 ok test/cases/modules/tiles/returned_closure_captures.cml
+eb4207afa677f747 ok test/cases/modules/tiles/returned_loss_pullback.cml
 2f738f2e6cb7f8f0 ok test/cases/modules/tiles/returned_upload.cml
 e077445b17e76494 ok test/cases/modules/tiles/row_benchmark.cml
 e0192957385aea2a ok test/cases/modules/tiles/row_bits.cml

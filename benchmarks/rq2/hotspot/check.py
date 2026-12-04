@@ -55,19 +55,28 @@ def check(camel, device, folder, rows, cols, steps):
             raise AssertionError(f"{shape} steps={steps}: largest error {error.max()}")
     metrics = ""
     kernels = 0
+    transfers = None
     if on_device:
         if not profile.is_file():
             raise RuntimeError("a profiling build is required to verify real CUDA execution")
         report = json.loads(profile.read_text(encoding="utf-8-sig"))
         work = report["device_work"]
         kernels = work["kernels"]
+        transfers = tuple(work[key] for key in ("transfers", "to_device_bytes", "to_host_bytes"))
         pool = next(json.loads(line) for line in result.stdout.splitlines()
                     if line.startswith('{"idle_bytes"'))
-        metrics = (f" syncs={work['syncs']} peak_live_bytes={pool['peak_live_bytes']}"
+        metrics = (f" transfers={work['transfers']} h2d={work['to_device_bytes']}"
+                   f" d2h={work['to_host_bytes']} syncs={work['syncs']}"
+                   f" peak_live_bytes={pool['peak_live_bytes']}"
                    f" peak_reserved_bytes={pool['peak_reserved_bytes']}")
         if report["device"] != f"cuda:{device}" or (steps == 0 and kernels != 0) or kernels < steps:
             raise AssertionError(f"unexpected CUDA profile {report['device_work']}")
+        if steps == 0 and any(transfers):
+            raise AssertionError(f"zero steps moved device data: {work}")
+        if steps > 0 and not all(transfers):
+            raise AssertionError(f"missing initial upload or final download: {work}")
     print(f"HotSpot {rows}x{cols} steps={steps} devices={device} cuda_kernels={kernels}{metrics} PASS")
+    return transfers
 
 
 def main():
@@ -75,11 +84,19 @@ def main():
     parser.add_argument("--camel", type=Path, required=True)
     parser.add_argument("--device", default="0")
     args = parser.parse_args()
+    cases = ((3, 7, (0, 1, 2, 3)), (1, 4, (1, 2)), (4, 1, (1, 2)), (1, 1, (1, 2)))
     with tempfile.TemporaryDirectory(prefix="camel-hotspot-") as tmp:
-        for rows, cols, steps in ((3, 7, 3), (1, 4, 2), (4, 1, 1), (3, 7, 0)):
-            case = Path(tmp) / f"{rows}x{cols}-{steps}"
-            case.mkdir()
-            check(args.camel.resolve(), args.device, case, rows, cols, steps)
+        first_transfers = {}
+        for rows, cols, rounds in cases:
+            for steps in rounds:
+                case = Path(tmp) / f"{rows}x{cols}-{steps}"
+                case.mkdir()
+                transfers = check(args.camel.resolve(), args.device, case, rows, cols, steps)
+                if steps == 0 or transfers is None:
+                    continue
+                expected = first_transfers.setdefault((rows, cols), transfers)
+                if transfers != expected:
+                    raise AssertionError(f"{rows}x{cols} steps={steps}: transfers {transfers} != {expected}")
 
 
 if __name__ == "__main__":

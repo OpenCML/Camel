@@ -5,7 +5,7 @@ tags = ["gpu", "tiles", "benchmarks"]
 
 [[tests]]
 name = "rodinia_hotspot_recurrence"
-desc = "Check every output temperature on rectangular and singleton grids against an independent scalar Rodinia recurrence."
+desc = "Check every temperature against the scalar Rodinia recurrence and verify that extra steps add no CUDA transfers."
 kind = "behavior"
 tool = "python"
 case = "../../../benchmarks/rq2/hotspot/check.py"

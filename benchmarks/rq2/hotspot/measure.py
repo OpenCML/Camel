@@ -47,8 +47,8 @@ def file_fact(path):
 def stage_source(source, target):
     text = source.read_text(encoding="utf-8")
     prefix, boundary, _ = text.partition("\nfunc main(")
-    if not boundary or "func thermal_step(" not in prefix or "func coefficients(" not in prefix:
-        raise ValueError(f"cannot find shared stencil and coefficient declarations in {source}")
+    if not boundary or "func thermal_run(" not in prefix or "func stencil_inputs(" not in prefix:
+        raise ValueError(f"cannot find shared stencil declarations in {source}")
     window = (HERE / "window.cml").read_text(encoding="utf-8")
     target.write_text("import { reshape } from tensor\nimport { timed } from time\nimport { input } from io\n" +
                       prefix + "\n" + window, encoding="utf-8")
