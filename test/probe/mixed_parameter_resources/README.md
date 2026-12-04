@@ -25,7 +25,7 @@ if ($LASTEXITCODE -eq 0) {
 }
 ```
 
-The clean RelWithDebInfo build `ef7b6efec9` prints the following lines and exits 1.
+When distinct reads collapse to one parameter entry, the probe prints the following lines and exits 1.
 
 ```text
 widened signature covers both parameter uses: false
