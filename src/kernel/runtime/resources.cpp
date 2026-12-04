@@ -445,31 +445,39 @@ struct ClosureAt {
     std::vector<gc_node_ref_t> captures;
 };
 
-ClosureAt
-closureAt(const Program &program, const GCGraph &graph, gc_node_ref_t ref, size_t withArgBase) {
-    ClosureAt out;
-    const auto with = graph.withInputsOf(ref);
-    if (withArgBase == 0 || withArgBase > with.size()) {
-        return out;
-    }
-    const gc_node_ref_t value = valueBehindGates(graph, with[withArgBase - 1]);
+ClosureAt closureOfValue(const Program &program, const GCGraph &graph, gc_node_ref_t operand) {
+    // The body behind a function value, when the program names one statically: a constant function
+    // names its graph, and a closure built here is a BIND of one (its `with` inputs are the values
+    // it captured, in capture order). One reading for the two places that ask -- the value a call
+    // node calls and the value a higher-order operator's declaration names.
+    const gc_node_ref_t value = valueBehindGates(graph, operand);
     if (const ::Function *fn = staticFunctionOf(graph, value)) {
         return ClosureAt{.function = fn};
     }
     const GCNode *node = graph.node(value);
     if (node == nullptr || node->kind != GCNodeKind::Bind) {
-        return out;
+        return ClosureAt{};
     }
     // A bind names its target graph, not a function value: the one the callee side reads is the
     // function a call of the target would run.
     const GCGraph *target = program.graph(graph.calleeIdOf(value));
     if (target == nullptr) {
-        return out;
+        return ClosureAt{};
     }
+    ClosureAt out;
     out.target       = target;
     const auto bound = graph.withInputsOf(value);
     out.captures.assign(bound.begin(), bound.end());
     return out;
+}
+
+ClosureAt
+closureAt(const Program &program, const GCGraph &graph, gc_node_ref_t ref, size_t withArgBase) {
+    const auto with = graph.withInputsOf(ref);
+    if (withArgBase == 0 || withArgBase > with.size()) {
+        return ClosureAt{};
+    }
+    return closureOfValue(program, graph, with[withArgBase - 1]);
 }
 
 NodeResources Resolver::node(const GCGraph &graph, gc_node_ref_t ref) const {
@@ -619,15 +627,101 @@ NodeResources Resolver::fromFunctionOperand(
     const sem::OperatorSemantics *facts) const {
     const sem::ResourceBinding &where = *spec.functionOperand;
     // What the operator runs is the value in the operand the declaration names, or nothing this
-    // reading can see: an absent operand, a value that is not a function, and a type that writes
-    // no clause (`Generic`) are the same answer as an unreadable callee gets in `call`.
+    // reading can see: an absent operand and a value that is not a function are the same answer as
+    // an unreadable callee gets in `call`. A type that writes no clause (`Generic`) is not that
+    // answer: the declaration says *how* the operator calls the value it is handed, and what that
+    // call reaches is the instantiation's (design principles 3.3), which is read below from the
+    // value rather than given up on.
     const core::FunctionValueClause site = clauseOfOperand(graph, ref, where);
     NodeResources r;
     if (!site.clause.has_value()) {
-        r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
-        r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-        r.external = true;
-        r.declared = false;
+        if (where.kind != sem::ResourceBinding::Kind::Norm &&
+            where.kind != sem::ResourceBinding::Kind::With) {
+            r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
+            r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+            r.external = true;
+            r.declared = false;
+            return r;
+        }
+        const auto operands = where.kind == sem::ResourceBinding::Kind::Norm
+                                  ? graph.normInputsOf(ref)
+                                  : graph.withInputsOf(ref);
+        if (size_t(where.index) >= operands.size()) {
+            r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
+            r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+            r.external = true;
+            r.declared = false;
+            return r;
+        }
+        const gc_node_ref_t value = valueBehindGates(graph, operands[size_t(where.index)]);
+        // A body the program writes where the operator takes it is in hand, so the call reaches
+        // what that body reaches and it is measured the way a call through a closure value measures
+        // its callee. An element call hands the callback's parameters element values, which are no
+        // operands of this node, so a use bound to one of them stays "some resource of its class":
+        // the conservative side, kept, and the side `readCalleeSignature` keeps for the same shape.
+        if (const ClosureAt closure = closureOfValue(program_, graph, value);
+            closure.body() != nullptr) {
+            const GraphFootprint measured = footprint_(closure.body());
+            r.external                    = measured.external;
+            r.declared                    = measured.declared;
+            for (const sem::ResourceAccess &access : measured.accesses) {
+                if (access.binding.kind == sem::ResourceBinding::Kind::Ambient) {
+                    r.accesses.push_back(
+                        NodeAccess{.resource = access.resource, .mode = access.mode});
+                    continue;
+                }
+                if (access.binding.kind == sem::ResourceBinding::Kind::Capture) {
+                    // A capture's position is the closure's `with` input for it, which this graph
+                    // holds: the use names that value, or it is one handle of its class when the
+                    // graph does not hand it over.
+                    const size_t at = size_t(access.binding.index) < closure.captures.size()
+                                          ? size_t(access.binding.index)
+                                          : closure.captures.size();
+                    const gc_node_ref_t captured =
+                        at < closure.captures.size() ? closure.captures[at] : kInvalidNodeRef;
+                    r.accesses.push_back(
+                        NodeAccess{
+                            .resource = access.resource,
+                            .mode     = access.mode,
+                            .value    = captured,
+                            .anyValue = captured == kInvalidNodeRef});
+                    r.declared = r.declared && captured != kInvalidNodeRef;
+                    continue;
+                }
+                r.accesses.push_back(
+                    NodeAccess{.resource = access.resource, .mode = access.mode, .anyValue = true});
+                r.declared = false;
+            }
+            for (ResourceClass cls : measured.anyOf) {
+                r.accesses.push_back(
+                    NodeAccess{
+                        .resource = {.cls = cls},
+                        .mode     = AccessMode::ReadModifyWrite,
+                        .anyValue = true});
+                r.declared = false;
+            }
+            // What the operator gives back is the operator's (the comment at the end of this
+            // function): the callback's result alias is not this node's.
+            r.result    = spec.result;
+            r.allocates = spec.allocates;
+            return r;
+        }
+        // A value handed in from outside: the reach is the instantiation's, and this body reads it
+        // as a use of the value that carries it. A function-typed parameter of this body is a port,
+        // so the footprint names that port and each call site reads the signature of the value it
+        // hands in (`FootprintWalk::of` places a port's use on its binding); a value whose origin
+        // this graph cannot name keeps the conservative answer there. Reading "every resource there
+        // is" here is what left an operator with a callback un-coverable by any declaration its
+        // caller could write.
+        r.accesses.push_back(
+            NodeAccess{
+                .resource = {.cls = ResourceClass::Unknown},
+                .mode     = AccessMode::ReadModifyWrite,
+                .value    = value,
+                .anyValue = false});
+        r.result    = spec.result;
+        r.allocates = spec.allocates;
+        r.declared  = false;
         return r;
     }
     // The clause is read where a call through a value reads it, and its parameters are placed on
