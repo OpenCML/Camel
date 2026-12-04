@@ -52,23 +52,35 @@ float mlp_run(int n, int steps = kSteps) {
     float loss = 0.0f;
     for (int step = 0; step < steps; step += 1) {
         // forward: h1 = relu(x @ w1 + b1), h2 = relu(h1 @ w2 + b2), y = h2 @ w3 + b3
+        // Each product's weight rows are read straight through into the row's accumulator: the weights
+        // are walked in memory order rather than by stride, which at n=2048 is the difference between
+        // one pass over 16 MB and a cache miss per multiply.
         for (int r = 0; r < kRows; r += 1) {
+            std::fill(row.begin(), row.end(), 0.0f);
+            const float *xrow = &x[static_cast<std::size_t>(r) * kFeatures];
+            for (int f = 0; f < kFeatures; f += 1) {
+                const float value = xrow[f];
+                const float *w = &w1[static_cast<std::size_t>(f) * n];
+                for (int i = 0; i < n; i += 1) row[static_cast<std::size_t>(i)] += value * w[i];
+            }
             for (int i = 0; i < n; i += 1) {
-                float sum = 0.0f;
-                for (int f = 0; f < kFeatures; f += 1) {
-                    sum = sum + x[static_cast<std::size_t>(r) * kFeatures + f] * w1[static_cast<std::size_t>(f) * n + i];
-                }
-                sum = sum + b1[static_cast<std::size_t>(i)];
+                const float sum = row[static_cast<std::size_t>(i)] + b1[static_cast<std::size_t>(i)];
                 h1[static_cast<std::size_t>(r) * n + i] = sum > 0.0f ? sum : 0.0f;
             }
         }
+        // h2 = relu(h1 @ w2 + b2). The row of `w2` is read straight through into the row's
+        // accumulator, so the n*n weight is walked in memory order; taking `i` innermost instead would
+        // step `w2` by n floats per multiply, and at n=2048 that is a cache miss per multiply.
         for (int r = 0; r < kRows; r += 1) {
+            std::fill(row.begin(), row.end(), 0.0f);
+            const float *h1row = &h1[static_cast<std::size_t>(r) * n];
+            for (int j = 0; j < n; j += 1) {
+                const float value = h1row[j];
+                const float *w = &w2[static_cast<std::size_t>(j) * n];
+                for (int i = 0; i < n; i += 1) row[static_cast<std::size_t>(i)] += value * w[i];
+            }
             for (int i = 0; i < n; i += 1) {
-                float sum = 0.0f;
-                for (int j = 0; j < n; j += 1) {
-                    sum = sum + h1[static_cast<std::size_t>(r) * n + j] * w2[static_cast<std::size_t>(j) * n + i];
-                }
-                sum = sum + b2[static_cast<std::size_t>(i)];
+                const float sum = row[static_cast<std::size_t>(i)] + b2[static_cast<std::size_t>(i)];
                 h2[static_cast<std::size_t>(r) * n + i] = sum > 0.0f ? sum : 0.0f;
             }
         }

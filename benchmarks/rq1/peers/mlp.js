@@ -42,25 +42,39 @@ function mlpRun(n, steps = STEPS) {
     const db3 = new Float32Array(CLASSES)
     const dw1 = new Float32Array(FEATURES * n)
     const dw3 = new Float32Array(n * CLASSES)
+    const acc = new Float32Array(n)
     const row = new Float32Array(n)
 
     let loss = 0.0
     for (let step = 0; step < steps; step += 1) {
         // forward: h1 = relu(x @ w1 + b1), h2 = relu(h1 @ w2 + b2), y = h2 @ w3 + b3
         for (let r = 0; r < ROWS; r += 1) {
+            acc.fill(0.0)
+            for (let f = 0; f < FEATURES; f += 1) {
+                const value = x[r * FEATURES + f]
+                const w = f * n
+                for (let i = 0; i < n; i += 1) acc[i] += value * w1[w + i]
+            }
+            const base = r * n
             for (let i = 0; i < n; i += 1) {
-                let sum = 0.0
-                for (let f = 0; f < FEATURES; f += 1) sum = sum + x[r * FEATURES + f] * w1[f * n + i]
-                sum = sum + b1[i]
-                h1[r * n + i] = sum > 0.0 ? sum : 0.0
+                const sum = acc[i] + b1[i]
+                h1[base + i] = sum > 0.0 ? sum : 0.0
             }
         }
+        // h2 = relu(h1 @ w2 + b2). Each row of `w2` is read straight through into the row's
+        // accumulator, so the n*n weight is walked in memory order; taking `i` innermost would step
+        // `w2` by n floats per multiply, which at n=2048 is a cache miss per multiply.
         for (let r = 0; r < ROWS; r += 1) {
+            acc.fill(0.0)
+            const base = r * n
+            for (let j = 0; j < n; j += 1) {
+                const value = h1[base + j]
+                const w = j * n
+                for (let i = 0; i < n; i += 1) acc[i] += value * w2[w + i]
+            }
             for (let i = 0; i < n; i += 1) {
-                let sum = 0.0
-                for (let j = 0; j < n; j += 1) sum = sum + h1[r * n + j] * w2[j * n + i]
-                sum = sum + b2[i]
-                h2[r * n + i] = sum > 0.0 ? sum : 0.0
+                const sum = acc[i] + b2[i]
+                h2[base + i] = sum > 0.0 ? sum : 0.0
             }
         }
         let squared = 0.0
