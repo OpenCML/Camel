@@ -1,0 +1,1 @@
+[declared-signature] refused: { kind: GraphInvalid, message: 'graph::commit' committed a graph whose signature is not the one the edit block declares: the published graph is not the function the block's declaration states: (x: int) => int pure, location: <graph::commit> }

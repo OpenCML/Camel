@@ -1,0 +1,11 @@
+file:///home/zjwei/camel-work/prl-parallel-bisect-child/test/cases/modules/tiles/resident_loop.mjs:103
+    throw new Error(`twice is not one resident call: ${JSON.stringify(labels)}`)
+          ^
+
+Error: twice is not one resident call: ["a","tiles:retain_block","DATA","tiles:exec_block","GATE","2.0"]
+    at file:///home/zjwei/camel-work/prl-parallel-bisect-child/test/cases/modules/tiles/resident_loop.mjs:103:11
+    at ModuleJob.run (node:internal/modules/esm/module_job:325:25)
+    at async ModuleLoader.import (node:internal/modules/esm/loader:606:24)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v20.20.2

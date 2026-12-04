@@ -1,0 +1,1 @@
+profile not recorded: the session's counts and timings (operator rows, loop rounds, storage reuse) are kept only by a profile build (`npm run profile`), and this build is not one; the run itself is unaffected.
