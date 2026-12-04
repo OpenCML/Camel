@@ -2109,7 +2109,7 @@ verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
     const work = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
-    assert(work.kernels > 0, JSON.stringify(work))
+    assert(work.kernels === 2, "one pointwise launch per selection: " + JSON.stringify(work))
 }
 """
 

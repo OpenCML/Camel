@@ -132,8 +132,8 @@ bool binary(const std::string &op) {
                .find("|" + op + "|") != std::string::npos;
 }
 bool indexedScalar(const std::string &op) {
-    return unary(op) || binary(op) || op == "reshape" || op == "reindex" || op == "cast_f32" ||
-           op == "cast_f64";
+    return unary(op) || binary(op) || kernel::tensorComparison(op) || op == "where" ||
+           op == "reshape" || op == "reindex" || op == "cast_f32" || op == "cast_f64";
 }
 bool scalar64(const std::string &op) {
     return op == "constant64" || op == "scalar_add" || op == "scalar_sub" || op == "scalar_mul" ||
