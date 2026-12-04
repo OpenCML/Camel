@@ -50,7 +50,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..', '..')
@@ -83,7 +83,7 @@ function argValues(argv, flag) {
 const PEERS = {
     a1: {
         cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/a1_fib.py', entry: 'fib({n})' },
-        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/a1_fib.js', entry: 'fib({n})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/a1_fib.js', entry: 'fib({n})', nodeMode: 'script' },
         cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/a1_fib.h', entry: 'fib({n})' }
     },
     a2: {
@@ -168,6 +168,7 @@ const PEERS = {
             file: 'benchmarks/JavaScript/spectralnorm.js',
             collection: 'clbg',
             entry: 'run({n})',
+            nodeMode: 'script',
             revision: '23a67e76d396e0e28e877dbe3cff766f61b1b523',
             note: 'the JS port the spec names for B3; where it sits in the AWFY checkout is read at run time, and an absent file is a named reason'
         },
@@ -181,7 +182,7 @@ const PEERS = {
     },
     b4: {
         cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().run', size: 'size' },
-        node: { kind: 'external', file: 'benchmarks/JavaScript/sieve.js', entry: 'new Sieve().run()', size: 'size' },
+        node: { kind: 'external', file: 'benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'size', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/sieve.h', cxxClass: 'Sieve' }
     }
 }
@@ -283,6 +284,20 @@ const resolved = path.resolve(file)
 const source = fs.readFileSync(resolved, 'utf8')
 const loaded = vm.runInThisContext('(function (exports, require, module, __filename, __dirname) {' + source + '\\n})', { filename: resolved })
 const requireHere = createRequire(resolved)
+// A published script prints as it works. Its printing is not what the reading is about, so during the
+// measured evaluations every write is held in a list and written out once afterwards: the clock then
+// covers the script's own work and not the terminal's, and holding a write is a call and an array push,
+// which is what stays inside the window instead of the write itself.
+const heldWrites = []
+const realWrite = process.stdout.write.bind(process.stdout)
+let holdingWrites = mode === 'evaluate'
+if (holdingWrites) {
+  process.stdout.write = function (chunk, ...rest) {
+    if (!holdingWrites) return realWrite(chunk, ...rest)
+    heldWrites.push([chunk, rest])
+    return true
+  }
+}
 // One evaluation of the file's module body, fresh each time: same work, same inputs.
 const evaluate = () => {
   // A published script reads its own arguments from process.argv, so each evaluation gets the argument
@@ -322,7 +337,11 @@ for (let i = 0; i < reps; i += 1) {
   run()
   times.push(Number(process.hrtime.bigint() - started))
 }
-console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times, framing: mode === 'evaluate' ? 'the evaluation of the file own module body, which is where this published script does its work' : 'the entry expression, evaluated once per run' }))
+if (holdingWrites) {
+  holdingWrites = false
+  for (const one of heldWrites) realWrite(one[0], ...one[1])
+}
+console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times, framing: mode === 'evaluate' ? 'the evaluation of the file own module body, which is where this published script does its work; what the script prints during those evaluations is held and written out once afterwards, so the window holds the script work and not the terminal' : 'the entry expression, evaluated once per run' }))
 `
 }
 
@@ -473,6 +492,25 @@ function main() {
 
     const peerPath = (peer) => (peer.kind === 'in-tree' ? path.join(ROOT, ...peer.file.split('/')) : path.join(refs || '', ...peer.file.split('/')))
 
+    // Every node peer says which shape it is -- `script`, `module` or `evaluate` -- because the three are
+    // three different readings and a default here would be this runner deciding which one a peer is.
+    // A row that forgets is not planned, and the reason names the peer and the line its row is on.
+    const ownLines = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n')
+    const lineOfPeer = (peer) => {
+        const at = ownLines.findIndex((line) => line.includes(`file: '${peer.file}'`))
+        return at >= 0 ? at + 1 : null
+    }
+    const missingNodeMode = (step) => {
+        const at = lineOfPeer(step.peer)
+        return {
+            ...step,
+            kind: 'not planned',
+            argv: null,
+            reason: `the node peer ${step.peer.file} (row ${step.program}) names no nodeMode${at ? ` at peer-timing.mjs:${at}` : ''}: it must say 'script', 'module' or 'evaluate', because the three are three different readings and this runner does not choose one for the peer`,
+            needs: step.peer.file
+        }
+    }
+
     const plan = ordered.map((step) => {
         const { peer } = step
         if (peer.page) {
@@ -485,8 +523,8 @@ function main() {
                 return { ...step, kind: 'run', argv: [python, drivers.cpython, file, entry, String(reps), String(warmup)], needs: peer.file }
             }
             if (step.language === 'node') {
-                const mode = peer.nodeMode ?? 'script'
-                return { ...step, kind: 'run', argv: [process.execPath, drivers.node, mode, file, entry, String(reps), String(warmup)], needs: peer.file }
+                if (!peer.nodeMode) return missingNodeMode(step)
+                return { ...step, kind: 'run', argv: [process.execPath, drivers.node, peer.nodeMode, file, entry, String(reps), String(warmup)], needs: peer.file }
             }
             const source = path.join(scratch, `${step.program}-${step.language}.cpp`)
             fs.writeFileSync(source, cppDriver({ ...peer, entry: substitute(peer.entry, step.size) }, step.program), 'utf8')
@@ -504,15 +542,9 @@ function main() {
             return { ...step, kind: 'run', argv: [python, drivers.cpython, file, substitute(peer.entry, step.size), String(reps), String(warmup)], needs: peer.file }
         }
         if (step.language === 'node') {
-            if (peer.nodeMode === 'harness') {
-                // The collection's own harness, run as the collection runs it: it loads the peer itself and
-                // prints one line per iteration with its own clock, so the number is the suite's, not ours.
-                const harness = path.join(refs || '', 'benchmarks', 'JavaScript', 'harness.js')
-                return { ...step, kind: 'harness', argv: [process.execPath, harness, peer.cxxClass, String(reps + warmup), '1'], needs: 'benchmarks/JavaScript/harness.js' }
-            }
-            const mode = peer.nodeMode ?? 'module'
+            if (!peer.nodeMode) return missingNodeMode(step)
             const scriptArgs = (peer.scriptArgs ?? []).map((word) => substitute(word, step.size))
-            return { ...step, kind: 'run', argv: [process.execPath, drivers.node, mode, file, substitute(peer.entry, step.size), String(reps), String(warmup), ...scriptArgs], needs: peer.file }
+            return { ...step, kind: 'run', argv: [process.execPath, drivers.node, peer.nodeMode, file, substitute(peer.entry, step.size), String(reps), String(warmup), ...scriptArgs], needs: peer.file }
         }
         const source = path.join(scratch, `${step.program}-${step.language}.cpp`)
         fs.writeFileSync(source, cppDriver(peer, step.program), 'utf8')
@@ -643,17 +675,7 @@ function main() {
         const timedOut = (run.error && run.error.code === 'ETIMEDOUT') || (run.status === null && Boolean(run.signal))
         if (timedOut) { results.push({ ...strip(step), status: 'not measured', reason: `timeout after ${timeoutMs} ms` }); continue }
         if (run.status !== 0) { results.push({ ...strip(step), status: 'not measured', reason: `exit ${run.status}: ${(run.stderr || '').split('\n')[0]}` }); continue }
-        if (step.kind === 'harness') {
-            // The collection's harness prints one line per iteration in microseconds; the first `warmup`
-            // lines are the discarded runs and the rest are what the suite itself measured.
-            const all = [...(run.stdout || '').matchAll(/runtime: (\d+)us/g)].map((one) => Number(one[1]) * 1000)
-            if (all.length < warmup + reps) {
-                results.push({ ...strip(step), status: 'not measured', reason: `the collection harness printed ${all.length} iteration(s), ${warmup + reps} were asked for` }); continue
-            }
-            const times = all.slice(warmup)
-            results.push({ ...strip(step), status: 'measured', clock: 'the collection harness own clock, read around the benchmark body', times_ns: times, median_ns: median(times) })
-            continue
-        }
+
         let reading
         try { reading = JSON.parse(run.stdout.trim().split('\n').pop()) } catch (error) {
             results.push({ ...strip(step), status: 'not measured', reason: `the program printed no reading: ${error.message}` }); continue
@@ -728,6 +750,11 @@ function strip(step) {
 }
 
 main()
+
+
+
+
+
 
 
 

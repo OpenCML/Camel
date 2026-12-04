@@ -82,6 +82,7 @@ const PROGRAMS = [
     cpp: 'benchmarks/C++/src/queens.h',
     entry: 'Queens().run',
     nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Queens',
     entryCheck: 'class Queens with run() in the .py; class Queens and its run() in the .js; class Queens : public Benchmark with innerBenchmarkLoop(int) in the .h, built against the collection\'s harness.h'
   },
@@ -93,6 +94,7 @@ const PROGRAMS = [
     cpp: 'benchmarks/C++/src/permute.h',
     entry: 'Permute().run',
     nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Permute',
     entryCheck: 'class Permute with run(); the .js defines Permute and run(); class Permute : public Benchmark in the .h'
   },
@@ -104,6 +106,7 @@ const PROGRAMS = [
     cpp: 'benchmarks/C++/src/sieve.h',
     entry: 'Sieve().run',
     nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Sieve',
     entryCheck: 'class Sieve with run(); class Sieve : public Benchmark in the .h'
   },
@@ -115,6 +118,7 @@ const PROGRAMS = [
     cpp: 'benchmarks/C++/src/mandelbrot.h',
     entry: 'Mandelbrot().run',
     nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Mandelbrot',
     entryCheck: 'class Mandelbrot with run(); class Mandelbrot : public Benchmark in the .h'
   },
@@ -126,6 +130,7 @@ const PROGRAMS = [
     cpp: 'public/program/nbody-clang-2.html',
     entry: null,
     nodeEntry: null,
+    nodeMode: null,
     cppClass: null,
     unusedReason: 'not used: published as a web page, with no algorithm body to call',
     entryCheck: 'the manifest names published pages, not runnable files: `nbody-python3-2.html` and `nbody-clang-2.html` carry the source in the page body, so the source has to be extracted (and its check value -0.169075164 confirmed) before any run; the page has no run()/class entry to frame'
@@ -138,6 +143,7 @@ const PROGRAMS = [
     cpp: 'public/program/spectralnorm-clang-1.html',
     entry: null,
     nodeEntry: null,
+    nodeMode: null,
     cppClass: null,
     unusedReason: 'not used: published as a web page, with no algorithm body to call',
     entryCheck: 'the manifest names published pages, not runnable files: `spectralnorm-python3-4.html` and `spectralnorm-clang-1.html` carry the source in the page body, so the source has to be extracted (and its check value 1.274224153 confirmed) before any run'
@@ -442,7 +448,7 @@ function main() {
     if (step.language === 'node') {
       return {
         ...step,
-        argv: [node, drivers.node, program.nodeEntry ? 'module' : 'evaluate', path.join(refs, program.node), program.nodeEntry ?? '', String(reps), String(warmup)],
+        argv: [node, drivers.node, program.nodeMode, path.join(refs, program.node), program.nodeEntry ?? '', String(reps), String(warmup)],
         timeout_ms: timeoutMs,
         needs: program.node
       }
@@ -648,3 +654,4 @@ function main() {
 }
 
 main()
+
