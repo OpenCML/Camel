@@ -691,9 +691,28 @@ export const RULES = [
         check: ({ m }) => {
             const p = readable(m.tokenPool) && m.tokenPool
             if (!p || !(p.open > 0) || !(p.oldestWaitSeconds > 30)) return null
+            // With no serve running the cause is already named, by `token-serve-down`.
+            if (p.serve === 'none') return null
             return {
                 key: 'idle',
-                text: `令牌池有空票而票据在等：可发的空位 ${p.open} 个、最老一张已等 ${Math.round(p.oldestWaitSeconds)} s（${p.pool || '池'}）。多半是"树里副本与已装版本不同"（\`D-1202-579\`）：让合并位按尖 \`camel-run.sh install\` 一次，或让车道合到同一尖。`,
+                text: `令牌池有空票而票据在等：可发的空位 ${p.open} 个、最老一张已等 ${Math.round(p.oldestWaitSeconds)} s（${p.pool || '池'}）。serve 在跑：先看排序（funnel 占用是否在 share 以上、等的是哪种票），再看树里副本与已装版本是否不同（\`D-1202-579\`）。`,
+            }
+        },
+    },
+    {
+        // The serve is the one process that hands tokens out; with none running the pool falls back
+        // to bare lock files and tickets wait behind a pool that looks free. It went down once with
+        // nobody noticing, and the waiting was put down to a version skew that was not there.
+        id: 'token-serve-down',
+        level: 'wake',
+        hold: 5,
+        cooldown: 120,
+        check: ({ m }) => {
+            const p = readable(m.tokenPool) && m.tokenPool
+            if (!p || p.serve !== 'none') return null
+            return {
+                key: 'none',
+                text: '构建机上令牌池的 serve 没在跑（`host-tokens.sh show` 报 serve=none）：票据只能靠锁文件直接发，会出现有空位而票在等。让合并位按尖 `camel-run.sh install` 并起 serve，回报 serve 的版本与 pid。',
             }
         },
     },
