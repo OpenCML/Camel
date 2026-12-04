@@ -94,7 +94,14 @@ const PEERS = {
             collection: 'clbg',
             revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
         },
-        node: null,
+        node: {
+            // The Node port of the same workload, this repository's own: the pinned CLBG JavaScript
+            // program is a web page with no algorithm body to call, so the row's node cell would stay
+            // empty. `binarytrees.js` is A2's shape, single-threaded, at the same `max_depth`.
+            kind: 'in-tree',
+            file: 'benchmarks/rq1/peers/binarytrees.js',
+            entry: 'binaryTrees({max_depth})'
+        },
         cpp: {
             kind: 'external',
             file: 'public/program/binarytrees-clang-6.html',
