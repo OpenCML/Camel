@@ -832,8 +832,33 @@ void validate(const Program &p, InputBindings bindings) {
     }
 }
 
+// The concrete plan has already checked the contraction domain, operand ranks, shape
+// compatibility and offsets. Its floating-point kernel has no payload-dependent fault.
+// Keep every other implementation and every input evaluation at its original position.
+static std::vector<bool> extentOnlyResults(const Program &p) {
+    std::vector<bool> omit(p.nodes.size());
+    for (size_t i = 0; i < p.nodes.size(); ++i) {
+        const auto &node = p.nodes[i];
+        if (!node.extentQueriesOnly || node.op != "matmul" || !node.indexing ||
+            !node.indexing->checks.empty() || node.semantic >= p.contracts.size())
+            continue;
+        const auto *decl = p.contracts[node.semantic].declaration;
+        omit[i] = decl && decl->effect() == core::sem::Effect::Pure &&
+                  (!decl->faults || std::ranges::all_of(*decl->faults, [](const auto &fault) {
+                      return fault.kind == core::sem::FaultKind::ShapeMismatch;
+                  }));
+    }
+    for (const auto &node : p.nodes)
+        for (const auto in : node.inputs)
+            omit[in] = false;
+    for (const auto output : p.outputs)
+        omit[output] = false;
+    return omit;
+}
+
 void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
     validate(p, bindings);
+    const auto extentOnly = extentOnlyResults(p);
     const size_t count = p.nodes.size();
     std::vector<size_t> users(count), consumer(count, SIZE_MAX), owner(count), groupSize(count, 1);
     std::vector<bool> emptyMeans(count);
@@ -900,7 +925,8 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
     }
     p.launches.clear();
     for (size_t id = 0; id < count; ++id) {
-        if (p.nodes[id].op == "input" || p.nodes[id].op == "literal_f32" || owner[id] != id)
+        if (extentOnly[id] || p.nodes[id].op == "input" || p.nodes[id].op == "literal_f32" ||
+            owner[id] != id)
             continue;
         Launch launch{
             .node     = id,
@@ -1287,8 +1313,9 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
                     internalUses[id] == 1,
                 "fused value must have one use");
     }
-    for (auto stage : stageOf)
-        require(stage != SIZE_MAX, "unscheduled value");
+    const auto extentOnly = extentOnlyResults(p);
+    for (size_t id = 0; id < stageOf.size(); ++id)
+        require(stageOf[id] != SIZE_MAX || extentOnly[id], "unscheduled value");
     const auto life = lifetimes(p);
     for (auto output : p.outputs)
         require(life[output].materialized, "output has no materialized result");

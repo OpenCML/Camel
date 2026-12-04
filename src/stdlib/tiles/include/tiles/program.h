@@ -62,6 +62,8 @@ struct Node {
     DType dtype                           = DType::F32;
     core::sem::PermissionMask permissions = core::sem::kNoPermissions;
     bool allowLibraryMatmul = false; // The graph permits a library accumulation order.
+    // The source value is demanded solely by extent queries, without an ordering edge.
+    bool extentQueriesOnly = false;
     size_t semantic =
         SIZE_MAX; // Originating operator contract; absent for native/synthetic inputs.
     // Owned core declaration instance, specialized to this call; no graph or GC pointers.
