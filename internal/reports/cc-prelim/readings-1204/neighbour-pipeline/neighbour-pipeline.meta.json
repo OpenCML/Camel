@@ -59,8 +59,6 @@
     "threads": 1,
     "rows": "evidence/timing.csv"
   },
-  "tip": "4854863461da6e55bdfa03952d775ba18d8b6d2a",
-  "tip_note": "JAX and PyTorch programmes and their evidence were taken on this lane branch; the three Lang runs used the Release install at D:\\Projects\\Camel\\out\\latest, camel.exe sha256_16 e978d7715bf3f63e, because the freeze install 40fea719c7472654 was not present in this lane window.",
   "lang_step_2_3": {
     "programme": "benchmarks/cc/paper-data/training-residual-chain.cml",
     "command": "camel benchmarks/cc/paper-data/training-residual-chain.cml std::macro std::opt std::run",
@@ -71,5 +69,18 @@
   },
   "print_inside_export": "torch.export accepts a programme containing a print, but the print runs once at trace time and the exported graph carries no output for it.",
   "torch_func": "The first call used torch.func.value_and_grad, which does not exist: cannot import name value_and_grad from torch.func. PyTorch names it grad_and_value; with that name it returns loss 2.9776439666748047 and grad w1 sum 297.20037841796875.",
-  "tip_sha": "4854863461da6e55bdfa03952d775ba18d8b6d2a"
+  "tip_sha": "478091964eb39bffd6f0dc48d62b2798ec71f906",
+  "tip": "478091964eb39bffd6f0dc48d62b2798ec71f906",
+  "tip_note": "The readings named here were taken on the freeze tip 478091964e. JAX and PyTorch programmes and their evidence ran on this lane branch, whose base is that tip; the three Lang runs ran on the Release install this lane built from 478091964e (installs[0]). No reading was taken on the main checkout.",
+  "installs": [
+    {
+      "path": "D:\\Temp\\tip-478091964e\\out\\latest",
+      "sha256": "723d5c0415a603a39ea2d6f98f2b5b1a1b4bcca4d4846e602cceb0893489cc51",
+      "version_first_line": "Camel v0.2.50 (Build 15c37d686ecd_promotion/131)",
+      "revision": "478091964eb39bffd6f0dc48d62b2798ec71f906",
+      "config": "Release",
+      "built_by": "this lane worktree, node scripts/build.js, from the freeze tip checkout",
+      "used_for": "the three Lang runs (training-residual-chain.cml, its 0.5 threshold variant, its per-round progress variant)"
+    }
+  ]
 }
