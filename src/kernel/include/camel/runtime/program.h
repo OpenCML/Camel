@@ -183,6 +183,33 @@ class Program final : public camel::core::rtdata::Object {
         }
         return bodies;
     }
+    /// The graphs that hold what this program holds: its root, the semantic body of each `#impl`
+    /// function, the graph of each type specialization, and the graphs a static entry table names.
+    /// A graph only one of these reaches is still read on demand (design principles 10.4), so this
+    /// is the one list of holders -- a commit asks each of them whether it reaches a graph before
+    /// taking it away, and a consumer that looks inside a graph reads what they hold here.
+    std::vector<GCGraph *> holders() const {
+        std::vector<GCGraph *> holders;
+        std::unordered_set<const GCGraph *> seen;
+        const auto add = [&](GCGraph *graph) {
+            if (graph != nullptr && seen.insert(graph).second) {
+                holders.push_back(graph);
+            }
+        };
+        add(root_);
+        for (GCGraph *graph : byId_) {
+            if (graph == nullptr) {
+                continue;
+            }
+            if (graph->isImplBody() || graph->typeSpecializationRoot() != kInvalidGraphId) {
+                add(graph);
+            }
+            for (GCGraph *entry : staticGraphRefs(*graph)) {
+                add(entry);
+            }
+        }
+        return holders;
+    }
     /// One more than the largest id the table has room for.
     size_t tableSize() const { return byId_.size(); }
     /// Advances with every bind: equal versions of one program mean the same table.

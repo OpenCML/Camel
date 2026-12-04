@@ -1873,6 +1873,29 @@ const Program *RuntimeGraphDraftSession::runCommit(
 
     std::vector<GCGraph *> closure = collectCommitClosure();
     ASSERT(!closure.empty(), "Runtime draft commit received an empty closure.");
+    {
+        // A commit hands back a program of the graphs its closure named, and a program holds more
+        // than the root reaches: the semantic body of an `#impl` function, the graph of a type
+        // specialization, and the graphs a static entry table names are read on demand rather than
+        // called from the root (design principles 10.4), so no walk from the root reaches them. A
+        // program that loses them loses what a consumer that looks inside reads -- `jvp` and
+        // `pullback` expand a body when they need it, and a pass that handed on a program without
+        // the bodies made the next pass answer from the kernel instead. `Program::holders` is the
+        // one list of the graphs that hold what the program holds (the root included), so the
+        // commit carries what each of them reaches.
+        std::unordered_set<uint32_t> carried;
+        carried.reserve(closure.size());
+        for (const auto *graph : closure) {
+            carried.insert(toValue(graph->id()));
+        }
+        for (GCGraph *holder : program_->holders()) {
+            for (GCGraph *graph : collectReachableGraphs(*program_, holder)) {
+                if (carried.insert(toValue(graph->id())).second) {
+                    closure.push_back(graph);
+                }
+            }
+        }
+    }
     for (auto *graph : closure) {
         // Rewrites may leave gates that wait on nothing; they are plain forwarding.
         const bool drafted = drafts_.contains(graph);
@@ -2420,7 +2443,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         }
     }
 
-    // The graphs this session's closure claimed and the encoded program does not reach are
+    // The graphs this session's closure claimed and no holder of the encoded program reaches are
     // retracted: a rewrite that removed the last reader of a graph leaves the graph in the session's
     // table with nothing referring to it, and the declarations a program carries are the ones its
     // graphs make. The walk is of the graphs this commit encoded, not of the drafts it read: the
@@ -2433,49 +2456,35 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // was refused for removing a resource this program no longer touched. Retracting what nothing
     // reaches is what keeps a program's declarations equal to the program.
     //
-    // Reachable but from the root is not reachable at all: the walk from the root skips a graph
-    // only a nested reference leads to (design principles 10.4), and a program that holds such a
-    // graph still reads it on demand. So what is asked of each claimed graph is whether the
-    // program reaches it, and the program is asked through every holder it has -- the root, the
-    // semantic body of each `#impl` function, the root of each type specialization, the graphs a
-    // static entry table names -- because what the program holds is not this commit's to take.
-    // The judgement is the holder, not the kind of graph.
+    // Reachable from the root is not reachable at all: the walk from the root skips a graph only a
+    // nested reference leads to (design principles 10.4), and a program that holds such a graph
+    // still reads it on demand. So what is asked of each claimed graph is whether the program keeps
+    // it, and the program is asked through the one list of its holders (`Program::holders`: the
+    // root, the semantic body of each `#impl` function, the graph of each type specialization, the
+    // graphs a static entry table names) -- what the program holds is not this commit's to take.
+    // The judgement is the holder, not the kind of graph, and there is one such judgement.
     {
         std::unordered_set<uint32_t> claimed;
         claimed.reserve(closure.size());
         for (const auto *graph : closure) {
             claimed.insert(toValue(graph->id()));
         }
-        std::unordered_set<uint32_t> reached;
+        std::unordered_set<uint32_t> kept;
         for (const auto *graph : collectReachableGraphs(*committed)) {
-            reached.insert(toValue(graph->id()));
+            kept.insert(toValue(graph->id()));
         }
         std::vector<uint32_t> candidates;
         for (const uint32_t id : claimed) {
-            if (!reached.contains(id) && committed->graph(static_cast<GraphId>(id)) != nullptr) {
+            if (!kept.contains(id) && committed->graph(static_cast<GraphId>(id)) != nullptr) {
                 candidates.push_back(id);
             }
         }
         if (!candidates.empty()) {
             // The holders walked only when a candidate is on the table: most commits retract
             // nothing, and this runs on every pass.
-            const auto addClosure = [&](GCGraph *start) {
-                if (start == nullptr) {
-                    return;
-                }
-                for (const auto *graph : collectReachableGraphs(*committed, start)) {
-                    reached.insert(toValue(graph->id()));
-                }
-            };
-            for (GCGraph *body : committed->implBodies()) {
-                addClosure(body);
-            }
-            for (GCGraph *graph : committed->graphs()) {
-                if (graph->typeSpecializationRoot() != kInvalidGraphId) {
-                    addClosure(graph);
-                }
-                for (GCGraph *entry : committed->staticGraphRefs(*graph)) {
-                    addClosure(entry);
+            for (GCGraph *holder : committed->holders()) {
+                for (const auto *graph : collectReachableGraphs(*committed, holder)) {
+                    kept.insert(toValue(graph->id()));
                 }
             }
         }
@@ -2484,7 +2493,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // loses an entry (Program::bind, `graphs()` skips what is not bound).
         std::vector<uint32_t> retracted;
         for (const uint32_t id : candidates) {
-            if (reached.contains(id)) {
+            if (kept.contains(id)) {
                 continue;
             }
             committed->bind(static_cast<GraphId>(id), nullptr);

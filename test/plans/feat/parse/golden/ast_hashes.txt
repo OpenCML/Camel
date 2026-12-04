@@ -3564,6 +3564,7 @@ c829bd6ddc8d3e1b ok test/cases/modules/autodiff/macro_round_lifetime_gc.cml
 adc997097611e44f ok test/cases/modules/autodiff/math_erf.cml
 61969638987783b8 ok test/cases/modules/autodiff/math_sqrt.cml
 cf00e49160268ef0 ok test/cases/modules/autodiff/nn_grad_check.cml
+af5171845f2fb0fc ok test/cases/modules/autodiff/opt_keeps_the_body_for_a_later_lift.cml
 783ddb2cd6429442 ok test/cases/modules/autodiff/pb_statics_gc.cml
 817ff70590f1bddf ok test/cases/modules/autodiff/probe_library_grad.cml
 864f59296cadc3af ok test/cases/modules/autodiff/refuse_container_concat.cml
@@ -5116,6 +5117,7 @@ ab7185cf5f8fc212 ok test/cases/runtime/exit_type/int_declared_float_returned.cml
 d186e19ada9bfb49 ok test/cases/runtime/exit_type/legal_exits.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 0d0ee86e7501c5e0 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
+ee1d9f4122709ebe ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 a4616e94f870144c ok test/cases/runtime/oper_selection/plain.cml
 1620df04b3a2a0ee ok test/cases/runtime/oper_shape/cast_pair_conversion.cml
