@@ -2693,16 +2693,59 @@ export function slotPriority(entry) {
 }
 
 /**
+ * The word a binary names its build by in `--version`: `(Build …)`, `(Debug …)` or `(Profile …)`,
+ * `null` when the line names none. The word is the compile-time switch that decides whether the
+ * build carries the run-time diagnostics (`src/kernel/include/camel/profile/build_mode.h`), so it is
+ * the binary's own answer about what it can print. A probe that gets no answer is not an answer.
+ */
+export function buildWordOfVersion(text) {
+    const found = /\((Build|Debug|Profile) /.exec(String(text))
+    return found ? found[1] : null
+}
+
+// The runner's own name for each word: a Release build says `Build` in its version line.
+const BUILD_WORD_LABELS = { Build: 'Release', Debug: 'Debug', Profile: 'Profile' }
+
+// The word each binary answered, read once per binary: the question is about the build the cases run
+// on, not about the case, and a run starts one binary for all of them.
+const BUILD_WORDS = new Map()
+
+/**
+ * The word the binary this run measures names itself by. It is read from that binary, because what a
+ * build can answer is a property of the binary: the install directory does not say it (`out/latest`
+ * holds the ordinary build and the instrumented one, and `camel-remote` collects a Profile build
+ * there without passing `--build`), and neither does the configuration a caller asked for.
+ *
+ * `options.buildWord` names the word instead of spawning a binary; the runner's own self-test uses
+ * it, and a run never sets it.
+ */
+export function buildWordOf(options) {
+    if (options.buildWord !== undefined) return options.buildWord
+    const binary = camelBinary(options)
+    const answered = BUILD_WORDS.get(binary)
+    if (answered !== undefined) return answered
+    const probe = spawnSync(binary, ['--version'], {
+        encoding: 'utf8',
+        env: { ...process.env, CAMEL_HOME: camelInstall(options) },
+        timeout: 60000,
+    })
+    const word = buildWordOfVersion(`${probe.stdout || ''}${probe.stderr || ''}`)
+    BUILD_WORDS.set(binary, word)
+    return word
+}
+
+/**
  * What a plan that declares `profile_build = true` answers about the build this run measures: only a
- * Profile build prints the instrumented output such a case reads, so on Release it is skipped with
- * the reason rather than started and reported red for a difference in the build. `null` when the
- * entry may run (it declares nothing, or this run is the Profile build).
+ * Profile build prints the instrumented output such a case reads, so on any other build it is
+ * skipped with the reason rather than started and reported red for a difference in the build. `null`
+ * when the entry may run (it declares nothing, or this run measures the Profile build).
  */
 export function profileBuildAnswer(test, options) {
     if (test.__profileBuild !== true) return null
-    if (options.build === 'profile') return null
-    const label = BUILDS[options.build]?.label ?? String(options.build)
-    return { skip: `needs a profile build (the plan declares profile_build = true); this run builds ${label}` }
+    const word = buildWordOf(options)
+    if (word === 'Profile') return null
+    const label = word === null ? 'a build whose version line names no kind of build' : BUILD_WORD_LABELS[word] ?? word
+    return { skip: `needs a profile build (the plan declares profile_build = true); this build is ${label}` }
 }
 
 async function checkPrecondition(test, sharedVars, scratch, scratchRelative, options) {

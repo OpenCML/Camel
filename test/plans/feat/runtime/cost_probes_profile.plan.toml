@@ -1,0 +1,88 @@
+id = "runtime.cost_probes_profile"
+order = 485
+tier = "fast"
+tags = ["feat", "runtime", "commit-checks", "profile"]
+# The two entries below read the counts line a commit prints under `std::profile
+# commit_check_counts=true`. The counters that line names are compiled in by one build alone -- the
+# one whose `--version` names it `(Profile <footprint>)` -- and the parameter that asks for them stays
+# declared in every build, so a build that keeps none prints no line and says so once instead
+# (`kept only by a profile build`). Under such a build the entries have no reading of the thing they
+# are about, so they are skipped with the reason rather than started and reported red for the build's
+# shape: a red there would name the entry's defect and mean the build's instrumentation.
+#
+# The declaration is the plan's rather than each entry's, as the field is
+# (`docs/test-plans.md`, "A plan that needs a Profile build"): a case that needs one build's
+# instrumented output is a property of what the plan measures. The other entries of
+# `runtime.cost_probes` read output every build gives -- refusals, exit codes, and the absence of this
+# line -- so they stay in that plan, which keeps their reading on every build; the two entries that
+# need the counters are here.
+profile_build = true
+desc = """
+The cost probes that only the instrumented build can answer: the counts a commit prints of the graphs
+it committed and asked, read on a program of several graphs one of whose commits re-encodes a single
+graph, for both readings of `--commit-check` (`all` asks every graph of the program it produced,
+`tiered` asks fewer). Only a build whose version line says `(Profile ...)` keeps those counters, so
+the plan declares that it needs one and is skipped with the reason everywhere else.
+"""
+
+[defaults]
+kind = "behavior"
+timeout_ms = 60000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+# The option is about the program the commit produces, not about the graphs the commit happened to
+# re-encode: a session over one function of a wide program publishes its graph into a program that
+# holds many, and `all` asks all of them. Read on a program of several graphs one of whose commits
+# re-encodes a single graph (`cases/runtime/commit_check/all_graphs.cml`: the exported step is that
+# commit), against the count of the program the commit started from -- the two come from one run, so
+# they cannot be tables of two different builds.
+[[tests]]
+name = "cost_probes.commit_counts_all_asks_the_whole_program"
+desc = "--commit-check all: every line names a program no narrower than the one the commit started from, and asks every graph of it -- including the commit that re-encodes one graph of a wide program."
+case = "../../../cases/runtime/commit_check/all_graphs.cml"
+args = ["--commit-check", "all", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "jit::compile", "std::fvm"]
+envs = ["COMMIT_CHECK_ONNX_OUT=${test_tmp}/all_graphs.onnx"]
+expect_exit = "script"
+verify_script = """
+({ input, assert }) => {
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+const err = input.normalized.stderr
+const lines = [...err.matchAll(/\[commit-check-count\] tier=(tiered|all) committed_graphs=(\d+) before_graphs=(\d+) encoded=(\d+) asked=(\d+)/g)]
+assert(lines.length >= 1, `no [commit-check-count] line with commit_check_counts=true: ${err}`)
+let widest = 0
+for (const m of lines) {
+  const committed = Number(m[2]), before = Number(m[3]), asked = Number(m[5])
+  // The program the commit produces holds what the commit started from (plus the graphs it adds),
+  // and every one of those graphs is asked: a commit that re-encodes one graph of a wide program is
+  // not asked one graph.
+  assert(committed >= before, `the program the commit produces is narrower than the one it started from: ${m[0]}`)
+  assert(asked === committed, `all asked ${asked} of the ${committed} graphs of its program: ${m[0]}`)
+  widest = Math.max(widest, committed)
+}
+assert(widest > 1, `the case reached no programme wider than one graph: ${err}`)
+}
+"""
+
+[[tests]]
+name = "cost_probes.commit_counts_tiered_asks_fewer"
+desc = "The tiered reading of the same commit names the same program and asks strictly fewer of its graphs."
+case = "../../../cases/runtime/commit_check/all_graphs.cml"
+args = ["--commit-check", "tiered", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "jit::compile", "std::fvm"]
+envs = ["COMMIT_CHECK_ONNX_OUT=${test_tmp}/all_graphs_tiered.onnx"]
+expect_exit = "script"
+verify_script = """
+({ input, assert }) => {
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+const err = input.normalized.stderr
+const lines = [...err.matchAll(/\[commit-check-count\] tier=(tiered|all) committed_graphs=(\d+) before_graphs=(\d+) encoded=(\d+) asked=(\d+)/g)]
+assert(lines.length >= 1, `no [commit-check-count] line with commit_check_counts=true: ${err}`)
+let widest = 0
+for (const m of lines) {
+  const committed = Number(m[2]), before = Number(m[3]), asked = Number(m[5])
+  assert(committed >= before, `the program the commit produces is narrower than the one it started from: ${m[0]}`)
+  assert(asked < committed, `tiered asked ${asked} of the ${committed} graphs of its program: ${m[0]}`)
+  widest = Math.max(widest, committed)
+}
+assert(widest > 1, `the case reached no programme wider than one graph: ${err}`)
+}
+"""
