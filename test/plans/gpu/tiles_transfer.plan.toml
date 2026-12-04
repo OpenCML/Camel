@@ -75,3 +75,22 @@ skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
 expect_exit = 0
 expect_stdout_contains = ["recursive resident input, zero trips and ordered faults passed"]
 timeout_ms = 60000
+
+[[tests]]
+name = "returned_closure_shares_demanded_upload"
+desc = "Both tuple members require the same array, and the one private pullback reads its sibling's existing upload."
+kind = "behavior"
+case = "../../cases/modules/tiles/returned_upload.cml"
+args = ["--devices", "0", "--arg", "n=4", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const values = input.stdout.split(String.fromCharCode(10)).filter(line => line.trim() === '10.0')
+    assert(values.length === 2, input.stdout)
+    const work = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
+    assert(work.kernels === 2 && work.to_device_bytes === 16 && work.to_host_bytes === 8, JSON.stringify(work))
+}
+"""
+timeout_ms = 60000
