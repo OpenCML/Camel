@@ -1,5 +1,24 @@
 [0.2.50]
 
+Changes:
+- **程序变换只有一个入口**：`reinterp<H>(f)` 把 `f` 的每个原语换成规则集 `H` 给它的意义，调用、分支、循环与效应照抄；`H` 是规则集模块导出的 `rules` 值（`jvp.cml` 与 `vmap.cml` 各一份 `export let rules: RuleSet = {}`），`jvp(f)` 与 `vmap(f)` 是它上面的一行定义，`Lift<T>` 与提升后签名的形状由规则集决定，不是某个规则集的值在调用处按名字拒绝；`reinterp_walk` 是 `jvp` 与 `vmap` 共用的那一份走查，规则集通过 `WalkHost` 回答常量、原语与它有规则的那次调用变成什么。
+- **前向与转置的规则**：`jvp` 补上 `log_softmax` 省轴（一个操作数的算子是自己的键）、`softmax_cross_entropy` 的标签形式（labels 是离散操作数，梯度取引擎自己的算子）与 `zeros_like` 的转置；数组乘积在后面几条臂上按批轴转置（`permute<swap_last_two_axes(rank)>`，向量沿最后一条轴时用 `last_axis_first`／`first_axis_last`），向量×向量的外积有了自己一条臂；`take` 的 `positions`、`embedding` 与 `scatter_rows` 的 `indices` 从 `int[]` 改成 `int[...]`，因为走查按操作数类型比对签名，开秩字段此前被当成没有规则。
+- **余切的宽度**：标量操作数的余切按张量自己声明的元素类型归约（f32 的梯度整条是 f32，不再加宽成 f64 求和再窄回来），交给另一元素类型累加器的梯度按名字拒绝，必须换宽度的规则写 `tensor:cast_like`；函数的 `#vjp` 规则在顶层也被用上而不只在调用处，把参数交出去的臂交的是它的梯度而不是零。
+- **切分**：一张 BRCH 连同它的臂结果穿过切分，臂里嵌的分支回答外层臂的停点；不是函数答案的分支作为一个 enum 值跨过切分，每臂一个变体（装该臂算出的值与它的切线半边读到的值），后向半边用 `:enum/tag` 挑臂、`:enum/field` 读成员，不动的臂交回停点自己空间的零；非尾位置的递归被切分、它的 pullback 照跑，Cast 与 Copy 有切分规则。
+- **循环与折叠按它们本来的样子提升**：`xs->reduce<f, init>` 读成它本来就是的那个循环（`reduceLoopOf`），f 写在折叠处且不捕获时才有这个形式，f 是参数时仍按「没有前向规则」拒绝；循环取用任何数组首值时拷一次、之后原地更新，不再要求字面量首值；循环头可以只有 `for`（`loop for x in xs do …`，值是 void），`loop while` 仍拒绝。
+- **`var` 只有 SSA 一种下降**：cell 下降（`:var/new`、读折叠、携带版本与写序表、按引用捕获）与 `--lowering` 选项一起删除，图里不再有 cell；带 var 参数的函数返回声明结果后接各 var 的终值（`loweredExitType`），循环用算子的原地形式（`OperatorTable::inPlaceForm`，一条声明）拥有数组状态，生成器局部量活在流状态里当可空槽；模块顶层写 `var` 被拒绝，顶层放声明不放状态。
+- **node kinds 收成一套**：JOIN 并入 BRCH，一张分支拥有臂区域、自己就是取到的那条臂的值，取哪条臂的槽位是计划从帧尾的分支顺序找到的；FILL 与 ACCS 删除，成员读是按位置的 `:op/access` 或按名字的 `:op/access_key` 调用，构造与闭包是 OPER 调用与 BIND；DREF 离开图模型，未定的名字是构建器自己表里的占位，冻结时拒绝还活着的那个。
+- **`each`／`find`／`race` 是一个 EACH**：写下的形式决定 join 词与无序位（`repetition_form.h` 一张表，`T?` 是带 tag 的元组），`find` 答第一次命中的轮（没有命中是 `null`），`race` 答最先到的轮；`first` join 在第一次命中处停下并说出停在哪一轮，`race` 的轮失败时报程序序里更早的那一轮。
+- **并行调度**：一个 EACH 的轮按块（几轮一块）在池上跑，join 词各有交法——Position 把每轮的结果写回父启动的那个数组的位置、Keep 按轮序接上每块保留的数组、First 取最低的保留轮且不再启动更高的轮、Fastest 取第一个保留轮并放弃还没开始的轮，失败按最小的轮号报、轮的效应不撤销；分叉只在递归顶部附近发生（ceiling 由机器形状定，约每 worker 两叶），任务图总数另有预算，付不起的 scope 在到达它的线程上内联；一轮读计划里准备好的 step（动作、两个实参跨度、attrs、id、行、发布槽），不再每轮重问图；`stats=true` 用末尾一行说 calls 被 offer、taken、inline 各多少。
+- **GIR 与图**：常量读就是那个常量（计数跟着它），递归体的 reach 是它环上的不动点、没有名字的 fallback 被报出；`jgir` 的 JSON 文档保留区域的边界端口与参数，dot dump 画出它画边的那个区域的端口，canonical key 折叠被调者的 key 而不重复它们；draft 的已写槽位存成索引，`alive` 是 draft 对已被它擦掉的节点能回答的那一个问题；图编辑侧 `inline(at, fn, args…)` 按位置绑实参（第 i 个按形参的类型解析，arity 或类型不符拒绝），`commit::<F, G>(d)` 是一条声明（`F` 是打开 draft 的函数，`G` 是位置声明的类型），交出空值的图在出口处拒绝。
+- **ONNX 导出**：comprehension 按轮导出，长度已声明时展成静态子图（每轮一次 `Gather`、体、一个 `Concat`，不建 `Loop`），未声明时是一个 `Loop`（trip count 是 `Shape(xs)` 取 0，轮的端口绑到迭代数，每轮的值沿新的首轴叠起，那条轴是动态轴）；数组折叠经 `reduceLoopOf` 写成 `Loop`，导出不另写一份折叠的读法；收集循环的反向以序列进模型（`SequenceEmpty`、`SequenceInsert`、`ConcatFromSequence`），`append` 的反向是 `Slice`、`Gather` 与 `ScatterElements`（只写 rank-1 的一位，其余按名字拒绝）；算子按表的 URI 识别，不能导出的形状逐条点名。
+- **独立 C++ 路径**：`math:log_*` 是 C 库同名函数，整数位运算与移位有了 `rt::intShl`／`rt::intShr` 配对（左移走无符号值，移出去的位丢掉而不是未定义），`str:to_upper`／`to_lower` 的表由 `scripts/gen-case-tables.mjs` 从同一次 Unicode 下载写两遍（运行时一份、`standalone/case_tables.h` 一份，同样的码点与同样的 ASCII 短路），`strftime` 的日历在 `standalone/clock.h`；用了这些的程序不再经桥链接 libcamel，用例读生成文件的文本（没有桥头、没有 libcamel、有那个调用）。
+- **遍的参数从声明读**：pass 的 `with` 参数由它自己的声明读，入口程序声明的 pass 也从声明取默认（此前从注册读，注册不带默认，写有默认值的参数被当成必填）；程序里的 pass 调用把 `with` 实参写进流水线那个词（`std::jgir canonical=true`），参数按它在声明里的位置对上名字，`string` 参数转义引号与反斜杠，函数值参数不写字而让默认值生效，调用与命令行由同一个 `bindArgs` 读；裸名字的 pass 是核心的，入口程序声明的 pass 要写出声明它的模块，不认的名字现在说该写哪个模块与哪个词（`RuntimeDiag::PassNameNeedsItsModule`）；读的那一半搬到解析层（`pass_spec_reader.cpp`），kernel 里那一份删掉。
+- **优化器**：`cse` 从一份 key 的映射读合并、一次事务提交，键与 `std::cxx::cse` 比的是同一个问题（整条控制区域链、门之后的那个值、读变量的算子有答案），按节点而不按位置合并，合并后的节点保留合并的属性集；计划按 draft 打开前发布图的顺序读（`nodes_before_edits`），`inline` 改过节点顺序时不再点到另一个节点；`fold` 与 `cse` 在一份 draft 里走到不动点，两个内联器读同一份 fact 并留下规则声明函数的调用。
+- **字节码与 JIT**：数组的 `len` 是一条 LEN 指令（URI 表点名它，解释器有标签、JIT 有 helper，静态操作数从静态区读），含 LEN 的单元按 framed code 编译（此前只在循环条件里读一次数组长度的 JIT 程序会崩）；`attempt` 接住的故障不再结束调用者的循环（帧池为 boundary 记下内部帧的起点，展开只还之上那些开循环）；循环的三个 pc（一轮的第一条指令、`LEND`、它之后那条）随编译从优化器留下的镜像里读回。
+- **规模**：用例文件 4378 → 4549，计划文件 501 → 542；`test/` 增 48892 行，`benchmarks/` 增 15368 行（RQ1 矩阵的逐格驱动、跨语言六程序集与工具链记录、paper-data 的驱动与读数），`docs/` 增 2706 行。
+- **已知红**：构建主机 fast 层 5177 条用例里 0 条红、5152 条通过、23 条 skip，另有 2 条按已知收下（XFAIL，红表里 0 行留在表内）；这 5177 条是 fast 层的条目，声明多个后端的 1036 条只读 `fvm` 那一份；逐名名单 `internal/reports/2026-12-03-promotion-129-reds.tsv`（测在 `e0fcdefc1a`）。
+
 [0.2.49]
 
 Changes:

@@ -179,6 +179,11 @@ const RULES = [
         member: false,
         reason: 'a PowerShell helper of the internal tooling; like the shell helpers, it is not one of the script languages the policy names',
     },
+    {
+        path: /\.files$/,
+        member: false,
+        reason: 'a plan-selection fixture: a list of paths the selection reads as data, and a header would change what it reads',
+    },
 
     // Allow: C/C++ that ships in the product. One rule, because the blocks are what the layout names
     // and the four container directories of an unmoved tree are the same files: `AT_BLOCK_ROOT` is

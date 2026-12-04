@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The three numbers a timing cell carries, and the statistics the paper reports
 // for them, in one place so several runners cannot drift apart.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // H4 = N3 driver: one function, read two ways, compared with three different rulers.
 //
 //   (a) the word on the command line   `camel subject.cml std::opt std::gir`  (and `std::jgir canonical=true`)
