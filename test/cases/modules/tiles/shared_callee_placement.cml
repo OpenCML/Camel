@@ -1,0 +1,16 @@
+import tensor
+
+func inner(x: f32[2]) => f32[2] { return x + x }
+func shared(x: f32[2]) => f32[2] { return inner(x) }
+#gpu
+func on_card(x: f32[2]) => f32[2] { return shared(x) }
+
+func main(card: bool) sync {
+    let x = [2.0, 3.0] as f32[2]
+    if card then {
+        println(on_card(x))
+        println(on_card(x))
+    } else {
+        println(shared(x))
+    }
+}

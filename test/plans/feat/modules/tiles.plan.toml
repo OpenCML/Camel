@@ -1039,6 +1039,36 @@ verify_script = """
 """
 
 [[tests]]
+name = "placement.shared_direct_callees"
+desc = "Host and GPU calls through the same two helpers each reach a unit at their own placement. Repeated calls use the same device graph."
+kind = "behavior"
+case = "../../../cases/modules/tiles/shared_callee_placement.cml"
+args = ["--devices", "cpu", "--arg", "card=true", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split(String.fromCharCode(10))
+    assert(lines.filter(line => line === '[4.0, 6.0]').length === 2)
+    const gir = JSON.parse(lines.slice(lines.indexOf('{'), lines.lastIndexOf('}') + 1).join(' '))
+    const ops = name => gir.graphs.find(graph => graph.name === name).nodes.map(node => node.label)
+    assert(ops('shared').includes('inner') && ops('inner').includes('tensor:add'))
+    assert(!ops('inner').includes('tiles:exec_block'))
+    assert(ops('on_card').includes('shared$gpu') && ops('shared$gpu').includes('inner$gpu'))
+    assert(ops('inner$gpu').includes('tiles:exec_block'))
+    assert(gir.graphs.filter(graph => graph.name.includes('/tiles.region/')).length === 1)
+}
+"""
+
+[[tests]]
+name = "placement.shared_dynamic_closure"
+desc = "A captured function passed to a GPU parameter and also called on the host has no proven device target at the indirect call. The compiler diagnoses the call without replacing its captures."
+kind = "negative"
+case = "../../../cases/modules/tiles/shared_closure_placement.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["GpuScopeUnsupported", "the callee has no proven device placement at this call", "shared_closure_placement.cml:5:52"]
+
+[[tests]]
 name = "placement.query"
 desc = "The placement query resolves a node from its own fact, then the nearest tagged region, then the function body. `tiles::compile` prints the answer as one TILES_PLACEMENT JSON line per graph; the pass still does not choose an executor. A nested `#cpu` block overrides an outer `#gpu` block, an untagged function is the host, and a `#gpu` body is a device unit with a host escape inside it."
 kind = "behavior"
