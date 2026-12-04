@@ -1111,6 +1111,8 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
   条件是你交回的提交已经换底到当时的 integration 尖，并在那棵干净的树上跑了 `pwsh -NoProfile -File <树>internal	oolscamel-remote.ps1 -Path <树> -AsMerge -Jobs 8`（宿主上执行 `node scripts/test.js --as-merge`，取回 summary 并在本机写读数记录；不与 `-Plan`、`-Changed` 同用。它用与合并位同一个函数选出计划与后端，整份读、fast 层，记录里 `mode=merge`；
   `--changed` 只读点名改动文件的案例，范围比合并窄，快路径不采用）。检出开跑时不干净的读数标 `dirty`，同样不采用。
   换底之后 integration 又动了，树就不同，合并位会照旧构建与读数；所以换底、读数、交回尽量连着做。
+- **读数记录是静默失败的：`-AsMerge` 收尾要三步自证，不能只看"工具跑了"。** `own-reading` 收尾时若发现有红没有归属行，会 `exit 1` 且**一粒字节都不落盘**，而 `camel-remote` 整体仍报 `state=read`、读数照常有效——只看读数头看不出毛病，交回里写"记录已由工具写好"就会是假的（2026-12-05 真发生过一次：58 条红无归属，记录没写，交回报"已写"）。收尾三步缺一不可：① `grep 'reading record' <run.log>`，既看有没有 `no attribution` 那一块、也看有没有写出路径那一行；② `ls <git common dir>/camel-read/<reading sha>.lane`，确认文件真的在、字节数非零、`red=` 与 `attribute=` 行数一一对应；③ `node scripts/hooks/reading-record-check.mjs <树> <git common dir> camel-read/<reading sha>` 必须 `exit 0`。三步都过才说"记录已写"；否则只报"读数有效、记录缺失"，并把 `--attributes` 的 tsv（列序 `case<TAB>run<TAB>lane<TAB>files`）一并交回。
+- **`Lane-Reading` 指的是读数树，不是落地那笔合并提交**：记录里 `commit=` 是 `-AsMerge` 读的那棵树（`merge of <枝 sha> onto <尖 sha> as <sha>`），合并位落地时会另做一笔合并提交，两者 sha 不同是对的，不要拿合并提交去核记录。
 - **新增或改动基准程序的车道，同一笔里在 smoke 计划里加上或更新它那一条。** 论文里的数出自 `benchmarks/rq1`、`rq2`、`rq3`（及它们跑的 `benchmarks/parallel`）的程序，它们算得对不对由 `test/plans/feat/benchmarks/smoke.plan.toml` 逐条核：每个程序一条，最小规模，结果行整行锚定。改了程序的输出而不改这一条，计划就红；加了程序而没有这一条，没有任何闸门在读它。计时仍是手动的性能层，不在这里。
 - **交回前整理历史。** 在固定的起枝点上 `git rebase -i` 不可用（没有交互），用 `git rebase --onto` 加 `git commit --fixup` 与 `git rebase --autosquash` 的非交互写法，或在起枝点上重新按件提交：同一件事的中间态合成一两笔，每笔的信息写清做了什么、为什么。不 `reset --soft` 到会移动的引用。比 integration 多出 8 笔以上时，插件会提醒负责方退回整理。
 
