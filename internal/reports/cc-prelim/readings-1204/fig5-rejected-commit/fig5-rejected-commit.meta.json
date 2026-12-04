@@ -1,7 +1,7 @@
 {
   "question": "图 5 的“被拒草稿”：一个“给训练循环每步加一行输出”的插桩遍，在现有实现下会不会被提交拒绝；拒的时候判词、缺的顺序边、施加的结果、原函数与程序其余部分各是什么",
-  "reading": "一个最小训练函数（每步一个量、一处进度输出）上，块以纯节点为锚插入一处 println、并声明 uses var console：提交以 RuntimeDiag::PassEffectOrder 拒绝，进程 exit 1，块内插入前的计数打印出现、插入后的没有；同一个块换成链上语句锚则通过并跑出 edited = 7; original = 7",
-  "criterion_not": "不把“插入输出”本身当成被拒的原因（链上语句锚就是反例）；不拿效应检查的判词（PassEffectBeyondType）当图 5 的判词；不把提交拒绝写成“块的错误值”；不用静态 std::gir 的图冒充草稿图；时间读数不跨机器、不当性能读数（宿主 load 全天 100–155）",
+  "reading": "一个最小训练函数（每步一个量、一处进度输出）上，块以纯节点为锚插入一处 println、并声明 uses var console：提交以 RuntimeDiag::PassEffectOrder 拒绝（A1 之前是当场故障、进程 exit 1；A1 之后是块的值 {kind: GraphInvalid, ...}、exit 0，判词文字不变），块内插入前的计数打印出现、插入后的没有；同一个块换成链上语句锚则通过并跑出 edited = 7; original = 7",
+  "criterion_not": "不把“插入输出”本身当成被拒的原因（链上语句锚就是反例）；不拿效应检查的判词（PassEffectBeyondType）当图 5 的判词；A1 之前不把提交拒绝写成“块的错误值”、A1 之后它就是块的值（GraphInvalid，判词文字不变）；不用静态 std::gir 的图冒充草稿图；时间读数不跨机器、不当性能读数（宿主 load 全天 100–155）",
   "program": {
     "minimal": {
       "path": "test/cases/probe/fig5-rejected-commit/v4_draft.cml",
@@ -48,14 +48,15 @@
   "diagnostics": {
     "pass_effect_order": "RuntimeDiag::PassEffectOrder, code=0x040001B1",
     "pass_effect_beyond_type": "RuntimeDiag::PassEffectBeyondType, code=0x040001B0",
-    "note": "commit refusal is raised (exit 1, not a value); a failing operator inside the block is a value ({kind,message})"
+    "note": "A1 landed (lane-editview-commit): a commit refusal is now the block's value ({kind: GraphInvalid, message}); before A1 it was raised (exit 1, not a value). A failing operator inside the block is a value ({kind, message}) in both. The verdict text is unchanged"
   },
   "defects": [
     "docs/design/graph-editing/README.cn.md 第 2 节的 log_result 例子 run 起来被拒：graph.inline argument 1 has type Node, the function value's parameter is float；对应 sec2_log.cml 只被 check 过、从没被 run 过",
     "nodes(d) 不覆盖区域内部节点 ⇒ 插桩遍够不到训练循环体内",
-    "提交拒绝不是错误值而是当场故障（A1 正在修）",
+    "（已修，A1）提交拒绝此前是当场故障、不是值；现在是 {kind: GraphInvalid, ...} 的值（见 6(a)）",
     "含 sync { } 的函数无法如实声明 uses var console（UsesPromiseViolated 0x030001F1）",
-    "运行期造出的草稿图不可导出：std::gir 只打静态程序"
+    "运行期造出的草稿图不可导出：std::gir 只打静态程序",
+    "（待核 API，不是缺陷）replace(out, w) 拒绝是对的（成环）；要的是把 out 的其他使用者改接到 w 的那个操作，定版后核 API，没有就立项，不放宽 replace"
   ],
   "raw": [
     "raw/fig5-a-refusal.txt",
@@ -74,6 +75,10 @@
     "D:\\Temp\\aa-fig5-eff2.log",
     "D:\\Temp\\aa-fig5-real6.log"
   ],
+  "not_a_defect": [
+    "插进区域里、值没人用、又不在同步链上的写不执行：这是插桩写法的事，不是缺陷（D-1204-184）。console 是外部资源，前端建图时用区域出口的 GATE 保证区域里的写被用到（design principles 3.1）；但那份承诺由前端在建图时兑现一次，之后归改图的遍自己（同一段：遍改图时改得对不对归遍自己，图层面不搜索别的根，提交也不重连）。接上同步链就执行（读数）；按接上链的写法仍不执行才是缺陷。只有 debug::print 写的 observed 资源按设计可以不执行"
+  ],
+  "borrowed_readings": "6(a) 的两条判词与 6(d) 的链上锚、插进纯节点不执行两支由 lane-editview-commit 在其枝上取（-Build release, std::nvm, EXIT=0），本页照抄原文；本页其余读数取在 docsgen/fig5-rejected-commit 树上、A1 之前",
   "rename_note": "the cases and the plan were moved out of the lane directory; test/cases/probe/lane-editview-a/ in the raw text is the path before the rename, raw/README.txt says so",
   "checker_note": "每次运行最后都有 check-doc-links: exit 1（本枝既有，4 条 unverified citation，与图 5 无关）；计划的读数在那之外，[SUMMARY]/[TREE]/[TOKEN] 正常"
 }
