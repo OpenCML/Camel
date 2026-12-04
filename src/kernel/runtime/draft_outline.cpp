@@ -134,7 +134,7 @@ DraftOutlineBoundary draftOutlineBoundary(const GraphDraft &draft, std::span<con
         if (draft.namesNode(id)) {
             refuse(std::format(
                 "{} is {} and the graph names it: a group holds what the graph does not name (design "
-                "8.1, '不含锚点')",
+                "8.1, 'holds no anchor')",
                 nodeName(id),
                 namingOf(draft, id)));
         }

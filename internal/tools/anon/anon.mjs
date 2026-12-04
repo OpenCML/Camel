@@ -147,6 +147,11 @@ const DROP_FILE_PATTERNS = [
     /^test\/plans\/probe\/(?!onnx_model_run\.plan\.toml$)/,
     /^test\/tools\/(para-speedup|startup-cost|child-cpu|count-library-lines\.test|check-doc-pass-forms)\.mjs$/,
     /^test\/tools\/perfbaseline\//,
+    /^benchmarks\/cc\/paper-data\/merge-sort-[^/]*\.ps1$/,
+    /^scripts\/backlog-[^/]*\.mjs$/,
+    /^test\/tools\/(diff-gate|module-cache-units)\//,
+    /^test\/tools\/(host-tokens-[^/]*|promotion-record\.test\.mjs|run-tests-gate\.test\.mjs)$/,
+    /^docs\/tutorial\/tools\/render-graphs\.mjs$/,
     /^test\/cases\/tools\//,
 ]
 
@@ -544,7 +549,8 @@ function anonymiseTree(out, commit) {
         }
         // The test tree keeps its own bytes: a fixture that contains a non-ASCII character is
         // testing that character, and folding it would test a different thing.
-        if (!rel.startsWith('test/')) {
+        const keepsBytes = rel.startsWith('test/') || rel === 'src/kernel/diagnostics/registry.tsv' || rel.startsWith('src/kernel/core/error/diagnostics/messages/')
+        if (!keepsBytes) {
             const folded = foldAscii(text)
             if (folded.n > 0) {
                 counts.set('non-ASCII folded to ASCII', (counts.get('non-ASCII folded to ASCII') || 0) + folded.n)
@@ -552,7 +558,7 @@ function anonymiseTree(out, commit) {
             }
             if (folded.unmapped > 0) counts.set('non-ASCII glyph with no ASCII spelling left in place', (counts.get('non-ASCII glyph with no ASCII spelling left in place') || 0) + folded.unmapped)
         }
-        if (CODE_EXT.has(path.extname(file).toLowerCase()) && !rel.startsWith('test/')) {
+        if (CODE_EXT.has(path.extname(file).toLowerCase())) {
             const ext = path.extname(file).toLowerCase()
             const words = rewriteCommentWords(text, ext)
             if (words.n > 0) {
@@ -570,6 +576,13 @@ function anonymiseTree(out, commit) {
             }
             text = cjk.text
         }
+        if (!rel.startsWith('test/') && (DOC_EXT.has(path.extname(file).toLowerCase()) || path.extname(file).toLowerCase() === '.svg') && CJK_RUN.test(text)) {
+            CJK_RUN.lastIndex = 0
+            fs.rmSync(file, { force: true })
+            counts.set('document(s) still holding Chinese, left out', (counts.get('document(s) still holding Chinese, left out') || 0) + 1)
+            continue
+        }
+        CJK_RUN.lastIndex = 0
         const omitted = omitChinese(text)
         if (omitted.n > 0) {
             counts.set('line(s) with Chinese outside a comment, the Chinese omitted', (counts.get('line(s) with Chinese outside a comment, the Chinese omitted') || 0) + omitted.n)
@@ -683,7 +696,7 @@ function renamePaths(out) {
     collect(out)
     for (const dir of dirs.sort((a, b) => b.length - a.length)) {
         let name = path.basename(dir)
-        let renamed = name === 'n2' ? 'vmap' : codeNamed(name).text
+        let renamed = name === 'n2' ? 'vmap' : name === 'cml' ? 'lang_src' : codeNamed(name).text.replace(/^cml_/, 'lang_src_')
         for (const [from, to] of NAME_TOKENS) renamed = renamed.split(from).join(to)
         if (renamed !== name && fs.existsSync(dir)) {
             fs.renameSync(dir, path.join(path.dirname(dir), renamed))

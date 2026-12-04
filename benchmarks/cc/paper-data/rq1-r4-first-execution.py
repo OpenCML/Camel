@@ -3,12 +3,12 @@
 Runs `first-execution.cml` in a fresh process N times (`rounds=20` each) and keeps three numbers
 apart, each a single `time::timed` region in the programme:
 
-  cold_ns   the version's graph is built, compiled and run -- one timed region (建图 + 编译 + 第一次跑)
-  first_ns  the first call of a version whose graph was built outside the timers (编译 + 第一次跑)
-  warm_ns   that same version's second call (图已在)
+  cold_ns   the version's graph is built, compiled and run -- one timed region (graph built + compiled + first run)
+  first_ns  the first call of a version whose graph was built outside the timers (compiled + first run)
+  warm_ns   that same version's second call (the graph already exists)
 
 Two partitions of `cold_ns` are reported because the ask names both: the first round of each fresh
-process ("新进程首轮") and every round (each round is the first execution of a *new* version). The
+process ("first round of a new process") and every round (each round is the first execution of a *new* version). The
 median is over samples, never over a mean of means; the interval is a 95% percentile bootstrap that
 resamples the samples, seeded so the interval is the same on every reading.
 

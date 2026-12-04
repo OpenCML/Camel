@@ -379,7 +379,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refusal_names_the_variable"
-desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables. 本条原测库对"写捕获变量并读回"的具名拒绝；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
+desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables. This case used to test the library's named refusal of "write a captured variable and read it back"; the top-level `var` is refused now, so that mechanism cannot be reached, and the case pins the new rule name of the same sentence."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_variable_read.cml"
 args = ["${case}", "std::nvm"]
@@ -457,7 +457,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_write_in_loop"
-desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make. 本条原测库对"循环体里一次写捕获变量的调用"的具名拒绝；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
+desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make. This case used to test the library's named refusal of "a call in a loop body that writes a captured variable"; the top-level `var` is refused now, so that mechanism cannot be reached, and the case pins the new rule name of the same sentence."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_write_in_loop.cml"
 args = ["${case}", "std::nvm"]
