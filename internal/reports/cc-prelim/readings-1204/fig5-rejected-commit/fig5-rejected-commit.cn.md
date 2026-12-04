@@ -246,16 +246,29 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
 
 **做了什么。** 取 `lane/rq2-mnist-program` 尖 `bd83e5f520` 的 `benchmarks/rq2/mnist/train.cml`（302 行，只读，没碰那个枝），复制到 `test/cases/probe/fig5-rejected-commit/mnist_train_instrumented.cml`，做四处**非语义**改动：给 `train_loop` 加一处每 10 步的进度输出（原程序里没有，任务允许“程序里没有就加一处”；进度行是图 5 故事里的“已有输出”）、加上第 1.2 节那颗插桩遍、在 `main` 第一句施加它、把 `main` 默认的 stage 从 `all` 改成 `stop`（读到块的结果就 `return 0`，于是这一条用例不依赖数据集在宿主上；`CAMEL_RQ2_STAGE` 取任何原值时行为与真程序一致）。
 
-**结论：真程序上没做出拒绝，原因是块拿不到循环体里的节点。**
+**结论：真程序上没做出拒绝，原因是块在它打开的那张图里选不到那个乘法节点**（`firstWhere` 拿到空数组，所以块交出的是取证失手的错误值；不是选择器写错，也不是区域看不见 —— 机制与两句探针见 7.1）。
 
-**7.1 锚点选不到（`nodes(d)` 够不到循环体区域里的节点）。**
+**7.1 锚点选不到：那个乘不在被打开函数的这张图里。**
 按 `:op/mul_l` 选 `let start = i * size`，块交出的是一个**错误值**：
 
 ```
 [stdout] { kind: IndexOutOfRange, message: Index 0 is out of range for an array of length 0., location: mnist_train_instrumented.cml:183:14 }
 ```
 
-把选择器放宽成 `op_name(o)->contains<'mul'>` 仍是同一个空数组 ⇒ `nodes(d)` 在这份程序上返回的节点里没有任何乘法节点 —— 训练循环的每步代码在 `sync { }` 的区域里，而 `nodes(d)` 给的是被打开函数的**顶层图**的节点。这不是选择器写错，是 API 的可见范围：**插桩遍拿不到循环体内部的锚点**，因此也走不到“把写插进有进度输出的那个区域”这一步。
+把选择器放宽成 `op_name(o)->contains<'mul'>` 仍是同一个空数组 ⇒ `nodes(d)` 在这份程序上返回的节点里没有任何乘法节点。
+
+**机制不是“区域里的节点够不到”。** 区域是节点上的属性（`DraftNodeHeader::region`），**不是另一张图**：`nodes(d)` 给的是**被打开函数这张图的全部区域**。两句探针在定版尖前的同一份树上实测（`-Build release`、`std::nvm`；探针在本页之外那条车道枝 `lane/d1204-203-multi-graph-view` 的 `db49e351ef` 上，两例都 PASS）：
+
+| 探针 | 乘写在哪 | 读数 |
+| --- | --- | --- |
+| **A** `region_in_one_graph.cml` | 函数自己 `sync { }` 块里 | `graphs 1`、`nodes(d) 10`、`muls 1`、`prints 1` ⇒ **区域里的节点本来就在 `nodes(d)` 里** |
+| **B** `region_nodes.cml` | 一个 lambda 体里 | `graphs 2`、`nodes(d) 3`、`all 10`、`bodies 7`、`muls 1` ⇒ **lambda 体另是一张图**（`kGraphRefNested`） |
+
+⇒ 真程序上 `nodes=9 muls=0` 说明那个乘**写在被打开函数这张图之外**：在它调用的函数里，或在它写出来的另一个图里。**读法是 `graphs(d)` + 各图自己的 `nodes`** —— 标准库的遍正是这么读的（`src/stdlib/opt.cml:55` 的 `all_nodes(gs) = flatten(gs->map<nodes>)`），B 支的读数也证明这条路够用：`all 10` 里含那个乘，`inline` 打在体的 `println` 上，提交后新函数打印 `x 9.0`、`[edited] 9.0`，原函数仍 `inner 9.0`、`[untouched] 9.0`。
+
+**不是把 `nodes(d)` 的范围改大**（A3 裁定，2026-12-04）：`merge_plan`（`opt.cml:203`）用 `nodes(g)` 的下标造表、`merge_round`（`:273`）用 `nodes_before_edits(gs[gi])` 的同一下标去读，两者必须同表；`all_nodes` 又会把已经含体的 `nodes` 再数一遍。按“`nodes(d)` 含全部区域体”改过一版，`feat/opt` 上实测新生 8 条红（`camel_optimize.pass_word`、`camel_optimize.growth_budget_reaches_the_inliner`、`simplify_growth_budget.table_is_not_an_owner`、`camel_passes.cse_written_variable.by_camel`、`camel_passes.cse_keeps_the_exit_node`、`commit_checks.camel_pass_is_asked_when_the_build_asks`、`loop_collect_copy.fvm_and_full_pipeline`、`loop_collect_copy.two_loops_lang_cse`），全层 536/29 → 528/37，所以范围不改。
+
+**这两层不要并成一件**：A5 已修的「写接到区域出口 `GATE`」是“写进去了但不执行”，7.1 这条是“读的图不对/读法不对”——一个是提交前对区域的接线，一个是读的范围与对象。
 
 **7.2 让 `train_loop` 声明 `uses var console`：声明这一关过了（A4），整支仍被拒，原因挪到了别处。**
 
@@ -289,9 +302,9 @@ error[SemanticDiag::UsesPromiseViolated]: '(n: int) => int pure' does not keep i
 
 **别把这一段读成“图 5 现在能声明并通过”**：能声明了，但整支还拒，拒的理由换成了上面两处保守读法。
 
-**为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都在**循环体区域内部**，而 7.1 说明现有实现下块够不到那里（A3 在做，今天做不完）；7.2 说明“让函数声明它写 console”已经能写（A4），但整支还因两处保守读法拒在提交处。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，需要下面三件，缺了就只有最小版。
+**为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都要先够到循环体里的那个乘，而 7.1 说明真程序那一支的乘**不在被打开函数这张图里**（读法是 `graphs(d)` + 各图自己的 `nodes`；`nodes` 的范围不改）；7.2 说明“让函数声明它写 console”已经能写（A4），但整支还因两处保守读法拒在提交处。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，需要下面三件，缺了就只有最小版。
 
-要让真程序上复现，需要三件：**(i)** 块能锚到区域内部节点（A3：`nodes(d)` 现在只走被打开函数的根图，真程序 `nodes=9 muls=0`，`firstWhere` 拿空数组 ⇒ `IndexOutOfRange`；要扩成多图视图）；**(ii)** 插入的写由编辑 API 接进所在区域出口 `GATE`（**A5 已修**，§8 第 7 条）；**(iii)** 把 (a)(b) 两处保守读法处理掉（A6 或补标准库声明）。
+要让真程序上复现，需要三件：**(i)** 块能锚到那个乘（它写在这张图之外：用 `graphs(d)` 挑到它所在的那张图，再在该图的 `nodes` 里选；真程序 `nodes=9 muls=0` 就是读的范围问题，不是区域看不见，见 7.1）；**(ii)** 插入的写由编辑 API 接进所在区域出口 `GATE`（**A5 已修**，§8 第 7 条）；**(iii)** 把 (a)(b) 两处保守读法处理掉（A6 或补标准库声明）。
 
 ## 8. 发现的缺陷与待办（本页不修，交决策者/协调者）
 
@@ -304,7 +317,7 @@ error[SemanticDiag::UsesPromiseViolated]: '(n: int) => int pure' does not keep i
    对应测试 `test/cases/probe/editview/sec2_log.cml` **只被 `check` 过，从没被 run 过**（`test/plans/probe/editview.plan.toml` 里它是 `args = ["check", "${case}"]`）。⇒ 文档例子与运行期 API 不一致：**插桩遍无法把被插函数里的“值”交给插入体**，只能插不带参的体（打印常量/标记），或用 `order` 显式排序。这条直接决定图 5 的例子怎么写。
 
    上面这条原文里的 `fig5_collision.cml` 是当时那个探针（它只用来暴露这一条类型错误），已被 `v4_draft.cml` 取代；原文一字未动。
-2. **`nodes(d)` 不覆盖区域内部节点**（第 7.1 节）⇒ 插桩遍够不到循环体。
+2. **（改写：不是缺陷，2026-12-04 实测）`nodes(d)` 给的是被打开函数这张图的全部区域**（第 7.1 节）——区域是节点上的属性，不是另一张图。真程序上够不到锚点，是因为那个乘写在这张图**之外**（被调函数里，或另写出来的图里，`kGraphRefNested`）。读法是 `graphs(d)` + 各图自己的 `nodes`；`nodes` 的范围不改（A3 裁定：改大在 `feat/opt` 上新生 8 条红，见 7.1）。
 3. **（已修，A1）提交被拒此前是当场故障、不是值**（旧的第 6(a) 节）⇒ 决策者原话“施加结果是错误值”当时要对半改：现在是 `{kind: GraphInvalid, …}` 的值（§6(a) 的读数，exit 0）。本页 §3 的判词取在 A1 之前，文字未变。
 4. **（已修，A4）含 `sync { }` 的函数无法如实声明 `uses var console`** —— A4 之后可以声明（第 7.2 节的读数：`ids 0` / `[answer] 0`，`EXIT=0`）；承诺照旧被量：同一支声明成 `pure` 仍拒，判词精确到 `console`。
 5. **草稿图不可导出**：`std::gir` 只打静态程序，运行期造出的草稿在提交处即被拒、进程退出，没有可导出的对象（第 4 节）。
