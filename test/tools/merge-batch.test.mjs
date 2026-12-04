@@ -43,7 +43,22 @@ const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs');
 delete process.env.CAMEL_TEST_BASE;
 
 const checks = [];
+
+// A run that has to say where its time went: with `CAMEL_SELFCHECK_TRACE=1` each check is printed as
+// it is recorded, with the seconds since the previous one, so a run that ends in a timeout names the
+// check it stopped inside instead of ending in silence.
+const TRACE = process.env.CAMEL_SELFCHECK_TRACE === '1';
+let traceTick = Date.now();
+function traced(name, holds, detail) {
+    if (!TRACE) return;
+    const now = Date.now();
+    const why = String(detail ?? '').replace(/\n/g, ' / ').slice(0, 400);
+    console.log(`[check] ${((now - traceTick) / 1000).toFixed(2)}s ${holds ? 'ok  ' : 'FAIL'} ${name}${holds ? '' : ` [${why}]`}`);
+    traceTick = now;
+}
+
 function check(name, holds, detail) {
+    traced(name, holds, detail);
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' });
 }
 
