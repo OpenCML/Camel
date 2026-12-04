@@ -636,6 +636,9 @@ const CODE_NAMES = [
     [/\bn2_(?=[a-z])/g, 'vmap_'],
     [/\bh4-n3-driver\b/g, 'two-callers-driver'],
     [/\be16gpu\b/g, 'tiles-vs-pytorch'],
+    [/\bopt\/e9\b/g, 'opt/reduced_programs'],
+    [/\bopt\.e9\b/g, 'opt.reduced_programs'],
+    [/\be9\.plan\.toml\b/g, 'reduced_programs.plan.toml'],
     [/\be3_loc\b/g, 'count_loc'],
     [/\bmlp-e-size\b/g, 'mlp-training-size'],
     [/\bq_a1_inline_capture\b/g, 'inline-captured-weight'],
@@ -696,7 +699,8 @@ function renamePaths(out) {
     collect(out)
     for (const dir of dirs.sort((a, b) => b.length - a.length)) {
         let name = path.basename(dir)
-        let renamed = name === 'n2' ? 'vmap' : name === 'cml' ? 'lang_src' : codeNamed(name).text.replace(/^cml_/, 'lang_src_')
+        const parent = path.basename(path.dirname(dir))
+        let renamed = name === 'n2' ? 'vmap' : name === 'cml' ? 'lang_src' : name === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(name).text.replace(/^cml_/, 'lang_src_')
         for (const [from, to] of NAME_TOKENS) renamed = renamed.split(from).join(to)
         if (renamed !== name && fs.existsSync(dir)) {
             fs.renameSync(dir, path.join(path.dirname(dir), renamed))
