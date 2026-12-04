@@ -1,0 +1,106 @@
+=== n2_branch_arms_differ.cml fvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [-3.5, 1.0, -0.75, 4.0, -0.5, -2.0, 8.0]
+looped [-3.5, 1.0, -0.75, 4.0, -0.5, -2.0, 8.0]
+maxdiff 0.0
+=== n2_branch_arms_differ.cml nvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [-3.5, 1.0, -0.75, 4.0, -0.5, -2.0, 8.0]
+looped [-3.5, 1.0, -0.75, 4.0, -0.5, -2.0, 8.0]
+maxdiff 0.0
+=== n2_branch_constant_arm.cml fvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [0.0, 0.0, 2.5, 0.0]
+looped [0.0, 0.0, 2.5, 0.0]
+maxdiff 0.0
+=== n2_branch_constant_arm.cml nvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [0.0, 0.0, 2.5, 0.0]
+looped [0.0, 0.0, 2.5, 0.0]
+maxdiff 0.0
+=== n2_elementwise.cml fvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [-3.0, 0.0, 1.0, 4.0, 7.0]
+looped [-3.0, 0.0, 1.0, 4.0, 7.0]
+maxdiff 0.0
+=== n2_elementwise.cml nvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [-3.0, 0.0, 1.0, 4.0, 7.0]
+looped [-3.0, 0.0, 1.0, 4.0, 7.0]
+maxdiff 0.0
+=== n2_function_value.cml fvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [10.0, 18.0, 34.0]
+looped [10.0, 18.0, 34.0]
+maxdiff 0.0
+=== n2_function_value.cml nvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [10.0, 18.0, 34.0]
+looped [10.0, 18.0, 34.0]
+maxdiff 0.0
+=== n2_loop_constant_count.cml fvm rc=1
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+READING_REFUSAL {"transform":"vmap","function":"work","cause":"body","uri":"a port","construct":"a port"}
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: vmap has no batching for this function.
+   --> /home/zjwei/camel-work/l2-reread/out/latest/stdlib/transforms.cml:32:20
+    |
+ 32 |     return reinterp<vmap_rules>(f)
+    |                    ^^^^^^^^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
+=== n2_loop_constant_count.cml nvm rc=1
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+READING_REFUSAL {"transform":"vmap","function":"work","cause":"body","uri":"a port","construct":"a port"}
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: vmap has no batching for this function.
+   --> /home/zjwei/camel-work/l2-reread/out/latest/stdlib/transforms.cml:32:20
+    |
+ 32 |     return reinterp<vmap_rules>(f)
+    |                    ^^^^^^^^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
+=== n2_loop_count_from_row.cml fvm rc=1
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+READING_REFUSAL {"transform":"vmap","function":"work","cause":"body","uri":":op/dtof"}
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: vmap has no rule for `:op/dtof` (the ruleset holds no rule for this operator and operand count).
+   --> benchmarks/rq3/n2/n2_loop_count_from_row.cml:8:24
+    |
+  8 |     let r = loop acc = f32(0.0), i = 0 while i < int(x) do {
+    |                        ^^^
+note: raised here
+   --> /home/zjwei/camel-work/l2-reread/out/latest/stdlib/transforms.cml:32:20
+    |
+ 32 |     return reinterp<vmap_rules>(f)
+    |                    ------------
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
+=== n2_loop_count_from_row.cml nvm rc=1
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+READING_REFUSAL {"transform":"vmap","function":"work","cause":"body","uri":":op/dtof"}
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: vmap has no rule for `:op/dtof` (the ruleset holds no rule for this operator and operand count).
+   --> benchmarks/rq3/n2/n2_loop_count_from_row.cml:8:24
+    |
+  8 |     let r = loop acc = f32(0.0), i = 0 while i < int(x) do {
+    |                        ^^^
+note: raised here
+   --> /home/zjwei/camel-work/l2-reread/out/latest/stdlib/transforms.cml:32:20
+    |
+ 32 |     return reinterp<vmap_rules>(f)
+    |                    ------------
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
+=== n2_relu_constant_else.cml fvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [-0.0, 0.0, 2.5, -0.0]
+looped [-0.0, 0.0, 2.5, -0.0]
+maxdiff 0.0
+=== n2_relu_constant_else.cml nvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [-0.0, 0.0, 2.5, -0.0]
+looped [-0.0, 0.0, 2.5, -0.0]
+maxdiff 0.0
+=== n2_row_reduction.cml fvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [5.0, 9.0]
+looped [5.0, 9.0]
+maxdiff 0.0
+=== n2_row_reduction.cml nvm rc=0
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=32 pinned_graphs=114 provisional_programs=32 provisional_graphs=114 run_programs=0 run_graphs=0 rooted_graphs=114 marked_graphs=114 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=32
+batched [5.0, 9.0]
+looped [5.0, 9.0]
+maxdiff 0.0
