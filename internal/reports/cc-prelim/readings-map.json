@@ -279,7 +279,9 @@
       "readings-1204/sup1/macro-reads-config.txt"
     ],
     "note": "std::macro reads the configuration once; all five criteria met",
-    "meta": "readings-1204/sup1/macro-reads-config.meta.json"
+    "meta": "readings-1204/sup1/macro-reads-config.meta.json",
+    "rework": "add to the same page: the time of std::macro (the file read and the weights built), of std::opt specialising score with them, and of the run, with std::profile; and std::gir of score after std::macro std::opt (the weights as constants in its graph), so the supplement can show the residual graph",
+    "order": 2
   },
   "RQ1-M10": {
     "status": "prelim",
