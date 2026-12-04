@@ -63,7 +63,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
 | RQ2-FIG3 | prelim | `fig3-graphs/graphs/1-before-macro.gir_regions.dot`<br>`fig3-graphs/graphs/2-after-macro.gir_regions.dot`<br>`fig3-graphs/graphs/3-after-opt.gir_regions.dot`<br>`fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt` | a4cc158c02 | clean | HOST | — | — |
 | RQ1-PEERS-ID | prelim | `readings-1204/peers-identity/peers-identity.csv` | 6b26e53c13 | — | workstation | — | — |
-| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | 4854863461 | — | — | — | — |
+| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | 478091964e | — | — | — | — |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
