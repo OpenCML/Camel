@@ -963,7 +963,14 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     } statsAtExit{this};
 
 #if ENABLE_FASTVM_JIT
-    if (jitConfig_.policy != JitPolicy::Disabled && !jitBackend_) {
+    // The code generator is made in every release that has one, also for the pass whose policy
+    // compiles none of its own call sites: `jit:exec` is the operator that runs a function's
+    // machine code (`src/stdlib/jit.cml`), so the graphs it names are compiled whatever the
+    // scheduling pass was asked to do. Under `Disabled` nothing else is compiled -- the tier policy
+    // still refuses every call site, and `compileTaggedGraphs` below is the one caller that asks
+    // for a graph -- so `std::fvm` runs exactly the program it ran before, and only the functions a
+    // `#jit` call names are machine code.
+    if (!jitBackend_) {
         jitBackend_ = createBackend();
     }
     for (const auto &[g, _] : offsetMap_) {
@@ -1845,16 +1852,13 @@ bool FastVMSchedPass::ensureJitCodeFor(
     if (graph == nullptr) {
         return false;
     }
-    // A back end whose policy is `Disabled` (`std::fvm`) has no JIT state prepared, so a compile
-    // here is a compile against a site that was never set up: it faults, and a fault has no
-    // position, so it cannot be reported the way a refusal can -- it takes down the walk that
-    // asked. The question this answers is "can this run compiled now", and of a back end that never
-    // compiles the answer is no, in the same named refusal a version the back end refused comes
-    // back as. `std::fvm` and a `std::jit` whose policy was switched off are one state and not two:
-    // both leave `jitConfig_.policy` `Disabled`, and the JIT back end is built only when that
-    // policy is not `Disabled`, so this guard answers for both, and a case for one of them is a
-    // case for the other as well.
-    if (!jitEnabled()) {
+    // The code generator is the pass's (`jitBackend_`, made by `apply` whenever the build has one),
+    // and a build without one answers no here: the caller states that as its refusal, which is the
+    // promise a `#jit` function makes. The policy is deliberately not consulted: what `jit:exec`
+    // asks is whether machine code for this graph exists, and `std::fvm` -- the arm a `#jit`
+    // program is measured on -- has the same code generator as `std::jit`, it only compiles no
+    // call sites of its own.
+    if (jitBackend_ == nullptr) {
         return false;
     }
     if (hasJitCodeFor(graph)) {
