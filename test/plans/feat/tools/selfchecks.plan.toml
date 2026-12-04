@@ -593,6 +593,19 @@ expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+[[tests]]
+name = "selfchecks.oversight_redeliver"
+tier = "slow"
+desc = "`test/tools/oversight-redeliver.test.mjs`: a session that claims the channel is owed again the recent dispatches that went to another session, nobody answered and nothing replaced, oldest first; answered, replaced, old ones and its own are not delivered again."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-redeliver.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-redeliver: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
 # test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
 # selection for a .cml added under benchmarks/ and one under internal/.
