@@ -143,20 +143,14 @@ const PEERS = {
     },
     b2: {
         cpython: { kind: 'external', file: 'clbg/Python/nbody.py', entry: 'main({steps})', size: 'steps', collection: 'clbg-mirror' },
-        node: {
-            kind: 'external',
-            file: 'JavaScript/n-body/nbody.node',
-            nodeMode: 'evaluate',
-            scriptArgs: ['{steps}'],
-            collection: 'energy-languages',
-            revision: '1356528173d6bb07fb2512037c0ed8e2279ce440'
-        },
+        node: { kind: 'external', file: 'benchmarks/JavaScript/nbody.js', entry: 'exports.newInstance().innerBenchmarkLoop({steps})', size: 'steps', nodeMode: 'module', collection: 'awfy-copies', revision: '23a67e76d3' },
         cpp: {
             kind: 'external',
-            file: 'public/program/nbody-clang-2.html',
+            file: 'clbg/C++/nbody.c++',
             page: true,
-            collection: 'clbg',
-            revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
+            reason: 'not a step of this runner: the peer body is a whole main(), which this runner has no path for; it is timed through an instrumented copy of this same source, with two clock reads around the advance loop, and that reading is what the table carries',
+            collection: 'clbg-mirror',
+            revision: '1356528173'
         }
     },
     b3: {
@@ -661,7 +655,7 @@ function main() {
     const plan = ordered.map((step) => {
         const { peer } = step
         if (peer.page) {
-            return { ...step, kind: 'page', argv: null, reason: `not used: published as a web page, with no algorithm body to call (${peer.file})`, needs: peer.file }
+            return { ...step, kind: 'page', argv: null, reason: peer.reason ?? `not used: published as a web page, with no algorithm body to call (${peer.file})`, needs: peer.file }
         }
         if (peer.kind === 'in-tree') {
             const file = peerPath(peer)

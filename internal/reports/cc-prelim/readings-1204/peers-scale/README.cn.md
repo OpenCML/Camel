@@ -105,17 +105,37 @@ permute(9)  = 6235301   (同上)
   最小的一格是 `A4 clang`，两组都 **≥ 10 ms**；`A3` 的三格都在 37 ms 以上。
 - **窗口**：两批都是**预备读数**（`load 65–87 %`，`A3 CPython` 离散 745→932 ms）；定版窗口里能复读就复读，不能就照实标。
 
-## 5.1 `B2` 的 CPython 在 `steps=33300` 上实测（不再外推）
+## 5.1 `B2` 的对端三列在 `steps=33300` 上（无外推，三列全实测）
 
 ```
-runner  b2 cpython steps=33300  reps 5  warmup 1  →  174.586 ms（中位）
-逐次 ns: 166717300 / 158978400 / 193519600 / 174586000 / 178025100
+cpython 111.6774 ms   逐次 114.0621 / 109.5065 / 109.6652 / 111.6774 / 120.4092   （load 45 %）
+node      1.5410 ms   逐次   1.6221 /   1.6365 /   1.5410 /   1.5160 /   1.5168   （verify 通过）
+clang     1.0032 ms   插两行单调钟的可运行副本，33300 步，30.1 ns/步（§3 的仪器，不是 runner 的一步）
 ```
-同一 pin、同一掩码、同口径（`--rows b2 --reps 5 --warmup 1 --refs benchmarks/rq1/crosslang/peers-awfy`）。
-对端从"网页"换成了**入库副本** `clbg/Python/nbody.py`（`entry: main(33300)`），所以这一列现在有可跑的主体。
-**它比外推的 ~104 ms 高 1.7 倍**——`final4` 在 `1800` 步的 5.6044 ms 折合 3.1 µs/步，而实测是 5.24 µs/步；
-外推一律作废，页上只留实测。`B2` 的另两列不动：Node 那份对端在钉点里没有可跑主体（`JavaScript/n-body/nbody.node` 缺失），
-clang 仍是 §3 那份插了单调钟的副本量的 `1.0032 ms`。
+- **CPython**：对端从网页换成入库副本 `clbg/Python/nbody.py`（`entry: main(33300)`），第一次在 `load 87 %` 的窗口读到 `174.586 ms`，
+  这一批 `load 45 %` 读到 `111.6774 ms`；**两个窗口都记在 meta**，页上引低负载那次。旧页外推的 ~104 ms 作废（外推本身就错，实测最少也是 111.7）。
+- **Node**：钉点里没有 `nbody.node`，于是按 `D-243` 同法把 **AWFY `23a67e76d3` 的 `benchmarks/JavaScript/nbody.js` 原样入库**，
+  只加一处规模分支（`innerIterations === 33300` 的校验值 `-0.16907779320736013`，与 `reference.py` 的 `-0.169077793` 及 CML 输出对到第 9 位），
+  `SIZE-BUMP.diff` 记的就是这一处改动；**用 runner 的 node 驱动实测**。
+- **clang**：`1.0032 ms`，仍来自 §3 的可运行副本（runner 没有“整段 `main()`”这类对端的路），meta 与 `perf-peers.steps.json` 都注明它**不是 runner 的一步**。
+- **门槛账（见 §5.2 的机器核）**：`clang 1.0032 ≥ 1 ms` ✓；`cpython 111.7 ≥ 10` ✓；**`node 1.541 < 10` ✗** —— 这一格在 `33300` 上不够，
+  所以 `D-253` 把 `B2` 整行抬到 `steps=220000`（单独一车，页里那一版另记；本页 33300 的数是抬升前的纪录）。
+
+## 5.2 四行的 Lang 八格（`benchmarks/rq1/matrix/matrix-run.mjs`，`--reps 6` 丢首、5 次计入）
+
+`exec` 列中位，方括号是 bootstrap 区间；四行**八格全部 ≥10 ms**。窗口 `load` 与逐次读数在
+`internal/reports/cc-prelim/readings-1204/matrix-scale-up/`（`matrix.csv`、`matrix-runs.csv`、每行一份）。
+
+| 行 | `nvm` −opt / +opt | `fvm` −opt / +opt | `jit` −opt / +opt | `cpp` −opt / +opt | 窗口 `load` |
+|---|---|---|---|---|---|
+| `A1 n=35` | 11527.0 / 11582.9 | 1135.3 / 1127.4 | 34.8 / 35.1 | 20.2 / 21.2 | 4–26 % |
+| `A3 n=12` | 14895.4 / 14850.8 | 6415.5 / 6453.4 | 4900.6 / 4900.0 | 397.8 / 380.9 | 2–36 % |
+| `A4 n=9` | 24189.0 / 6487.7 | 4935.4 / 3550.2 | 3903.5 / 3067.4 | 654.9 / 640.3 | 9–16 % |
+| `B2 steps=33300` | 1725.2 / 1461.8 | 863.6 / 834.8 | 435.0 / 435.3 | 257.6 / 256.8 | 60–72 % |
+
+- 跑法一字不改：`node benchmarks/cc/paper-data/matrix-run.mjs --ids <row> --backends nvm,fvm,jit,cpp --opt 0,1 --reps 6 --size bench --out <dir>`，
+  `CAMEL_HOME=D:\Projects\Camel-wt\backend-speed\out\latest`（`da01878ebe`），核 **`0x1500`**、**High**；`nvm` 单次 10–24 s，取 `--timeit` 的 `exec`，**没有**改小规模。
+- **`A2`** 规模不动，Lang 列沿用 RQ1-M0，不在这一批里。
 
 ## 6. 下半组（`lane-backend-speed`）要用的五条
 

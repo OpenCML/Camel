@@ -1,54 +1,109 @@
-# 入库副本相对 D:\Temp\peers-scaled（final4 那批）的差：只有规模常数与随之变化的解数
+# 入库副本相对发布件（AWFY 23a67e76d3 / CLBG 镜像 1356528173）的差：只有规模常数与随之变化的解数
 
 ######## benchmarks\Python\queens.py
--        return result == 724
+-# Copyright (c) 2001-2021 see AUTHORS.md file
++# Copyright (c) 2015-2016 Stefan Marr <git@stefan-marr.de>
+-# THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+-# THE SOFTWARE.
++# THE SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
++# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++    # The search counts every placement instead of stopping at the first one: the Camel row counts
++    # them all, so the timed body has to be the same search, and the number returned is the count of
++    # solutions for this board size.
+-        result = True
+-        for _ in range(10):
+-            result = result and self.queens()
+-        return result
++        return self.queens()
+-        return result
 +        return result == 14200
--        self._free_rows = [True] * 10
--        self._free_maxs = [True] * 20
--        self._free_mins = [True] * 20
--        self._queen_rows = [-1] * 10
+-        self._free_rows = [True] * 8
+-        self._free_maxs = [True] * 16
+-        self._free_mins = [True] * 16
+-        self._queen_rows = [-1] * 8
 +        self._free_rows = [True] * 12
 +        self._free_maxs = [True] * 24
 +        self._free_mins = [True] * 24
 +        self._queen_rows = [-1] * 12
--        for r in range(10):
+-        for r in range(8):
++        total = 0
 +        for r in range(12):
--                if c == 9:
+-                if c == 7:
+-                    return True
+-                if self.place_queen(c + 1):
+-                    return True
 +                if c == 11:
--            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 9]
++                    total += 1
++                else:
++                    total += self.place_queen(c + 1)
+-        return False
++        return total
+-            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 7]
 +            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 11]
--        self._free_mins[c - r + 9] = v
+-        self._free_mins[c - r + 7] = v
 +        self._free_mins[c - r + 11] = v
 
 ######## benchmarks\JavaScript\queens.js
--    return result === 724;
+-    let result = true;
+-    for (let i = 0; i < 10; i += 1) {
+-      result = result && this.queens();
+-    }
+-    return result;
++    // One full search at this size: the count of every placement, as the Camel row counts them.
++    return this.queens();
+-    return result;
 +    return result === 14200;
--    this.freeRows = new Array(10).fill(true);
--    this.freeMaxs = new Array(20).fill(true);
--    this.freeMins = new Array(20).fill(true);
--    this.queenRows = new Array(10).fill(-1);
+-    this.freeRows = new Array(8).fill(true);
+-    this.freeMaxs = new Array(16).fill(true);
+-    this.freeMins = new Array(16).fill(true);
+-    this.queenRows = new Array(8).fill(-1);
 +    this.freeRows = new Array(12).fill(true);
 +    this.freeMaxs = new Array(24).fill(true);
 +    this.freeMins = new Array(24).fill(true);
 +    this.queenRows = new Array(12).fill(-1);
--    for (let r = 0; r < 10; r += 1) {
+-    for (let r = 0; r < 8; r += 1) {
++    let total = 0;
 +    for (let r = 0; r < 12; r += 1) {
--        if (c === 9) {
+-        if (c === 7) {
+-          return true;
 +        if (c === 11) {
--    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
++          total += 1;
++        } else {
++          total += this.placeQueen(c + 1);
+-        if (this.placeQueen(c + 1)) {
+-          return true;
+-        }
+-    return false;
++    return total;
+-    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 7];
 +    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 11];
--    this.freeMins[c - r + 9] = v;
+-    this.freeMins[c - r + 7] = v;
 +    this.freeMins[c - r + 11] = v;
 
 ######## benchmarks\C++\src\queens.h
--    free_rows = new bool[10];
--    std::fill_n(free_rows, 10, true);
--    free_maxs = new bool[20];
--    std::fill_n(free_maxs, 20, true);
--    free_mins = new bool[20];
--    std::fill_n(free_mins, 20, true);
--    queen_rows = new int32_t[10];
--    std::fill_n(queen_rows, 10, -1);
+-  bool queens() {
+-    free_rows = new bool[8];
+-    std::fill_n(free_rows, 8, true);
+-    free_maxs = new bool[16];
+-    std::fill_n(free_maxs, 16, true);
+-    free_mins = new bool[16];
+-    std::fill_n(free_mins, 16, true);
+-    queen_rows = new int32_t[8];
+-    std::fill_n(queen_rows, 8, -1);
++  int32_t queens() {
 +    free_rows = new bool[12];
 +    std::fill_n(free_rows, 12, true);
 +    free_maxs = new bool[24];
@@ -57,38 +112,63 @@
 +    std::fill_n(free_mins, 24, true);
 +    queen_rows = new int32_t[12];
 +    std::fill_n(queen_rows, 12, -1);
--    for (int32_t r = 0; r < 10; r += 1) {
+-    const bool result = place_queen(0);
++    const int32_t result = place_queen(0);
+-  bool place_queen(int32_t c) {
+-    for (int32_t r = 0; r < 8; r += 1) {
++  int32_t place_queen(int32_t c) {
++    int32_t total = 0;
 +    for (int32_t r = 0; r < 12; r += 1) {
--        if (c == 9) {
+-        if (c == 7) {
+-          return true;
 +        if (c == 11) {
--    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 9];
++          total += 1;
++        } else {
++          total += place_queen(c + 1);
+-        if (place_queen(c + 1)) {
+-          return true;
+-        }
+-    return false;
++    return total;
+-    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 7];
 +    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 11];
--    free_mins[c - r + 9] = v;
+-    free_mins[c - r + 7] = v;
 +    free_mins[c - r + 11] = v;
--    return 724 == std::any_cast<int32_t>(result);
+-    bool result = true;
+-    for (int32_t i = 0; i < 10; i += 1) {
+-      result = result && queens();
+-    }
+-    return result;
++    return queens();
+-    return std::any_cast<bool>(result);
 +    return 14200 == std::any_cast<int32_t>(result);
 
 ######## benchmarks\Python\permute.py
--        self._v = [0] * 7
--        self._permute(7)
+-        self._v = [0] * 6
+-        self._permute(6)
 +        self._v = [0] * 9
 +        self._permute(9)
--        return result == 69281
+-        return result == 8660
 +        return result == 6235301
 
 ######## benchmarks\JavaScript\permute.js
--    this.v = new Array(7).fill(0);
--    this.permute(7);
+-    this.v = new Array(6).fill(0);
+-    this.permute(6);
 +    this.v = new Array(9).fill(0);
 +    this.permute(9);
--    return result === 69281;
+-    return result === 8660;
 +    return result === 6235301;
 
 ######## benchmarks\C++\src\permute.h
--    v = new int32_t[7];
--    permute(7);
+-    v = new int32_t[6];
+-    permute(6);
 +    v = new int32_t[9];
 +    permute(9);
--    return 69281 == std::any_cast<int32_t>(result);
+-    return 8660 == std::any_cast<int32_t>(result);
 +    return 6235301 == std::any_cast<int32_t>(result);
+
+######## benchmarks\JavaScript\nbody.js
++    // This copy's row (B2) runs 33300 steps; the value is the copy's own energy at that size and
++    // agrees to nine decimals with reference.py's -0.169077793 and with the CML program's output.
++    if (innerIterations === 33300) { return result === -0.16907779320736013; }
 
