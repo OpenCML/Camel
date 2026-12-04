@@ -693,6 +693,16 @@ JvpGraph buildJvpGraphInGroup(
     std::string_view name, camel::runtime::GraphId self, std::ostream &os, bool movingCaptures) {
     const GraphId member =
         group.reserve("jvp_of_" + std::string(name), "jvp_of_" + std::string(name));
+    // The lifted graph runs the source's code -- it answers the primal alongside the tangent -- so
+    // it carries the source's body tags: placement is a fact of the body region (`#gpu` written on
+    // the function, which the back end reads from region 0), and a lift of a device function is
+    // device code. This is the rule the pullback follows (`autodiff/pullback.cpp`, `Engine::build`:
+    // "A pullback carries its function's body tags, so a backward of a device function is device
+    // code"); without it the cut of a device function's lift (`split_of_jvp_of_*`) is a host graph,
+    // and `tiles::compile` then lowers the primal as a device body while its derivative is built at
+    // run time, where the pass has already turned that body into device blocks.
+    const camel::core::attr::AttrSetId bodyTags =
+        function.region(0) != nullptr ? function.region(0)->attrs : camel::core::attr::kNoAttrs;
     LiftState state(context, program, group, os);
     JvpGraph refusal;
     // The graph being lifted is the one its own calls name: filed under its key before the body is
@@ -716,6 +726,11 @@ JvpGraph buildJvpGraphInGroup(
                                 refusal,
                                 movingCaptures ? kMovingCaptures : 0U))) {
         return refusal;
+    }
+    // The lift's region 0 exists now that its body is built, so the body tags recorded above are
+    // written where the back end reads them (see the hand-over at the reservation).
+    if (bodyTags != camel::core::attr::kNoAttrs) {
+        group.transaction(member).edit().setRegionAttrs(0, bodyTags);
     }
     // The count the "one graph per callee" rule is read from: the callee graphs this lift made, in
     // the order they were first called. A function called twice is one entry.
@@ -1753,6 +1768,18 @@ struct JvpLift {
         if (!liftGraph(state, callee, callee.name(), calleeId, liftedCallee, os, sub, moving)) {
             refusal = std::move(sub);
             return std::nullopt;
+        }
+        // The callee's lift runs the callee's code, so it carries the callee's body tags: a lift of
+        // a device function is device code -- the rule the pullback follows
+        // (`autodiff/pullback.cpp`, `Engine::build`). Without it the cut of such a lift
+        // (`split_of_jvp_of_*`) is a host graph, and `tiles::compile` lowers the primal as a device
+        // body while the derivative is built at run time against the blocks that body was turned
+        // into. Region 0 exists only after the body is built, which is why the tags are handed over
+        // here and not at the reservation.
+        const camel::core::attr::AttrSetId calleeTags =
+            callee.region(0) != nullptr ? callee.region(0)->attrs : camel::core::attr::kNoAttrs;
+        if (calleeTags != camel::core::attr::kNoAttrs) {
+            state.group.transaction(liftedCallee).edit().setRegionAttrs(0, calleeTags);
         }
         return liftedCallee;
     }

@@ -3724,6 +3724,16 @@ SplitGraph buildSplitGraph(
     // the first reserved one is the group's root (the forward half, which a caller runs first).
     const GraphId forwardId  = group.reserve(base + "_forward", base + "_forward");
     const GraphId backwardId = group.reserve(base + "_backward", base + "_backward");
+    // Both halves run the source's code, so both carry the source's body tags: a placement is a
+    // fact of the body region (`#gpu` written on the function, which the back end reads from region
+    // 0), and a cut of a device function is device code in both halves -- the rule the pullback
+    // follows
+    // (`autodiff/pullback.cpp`, `Engine::build`: "A pullback carries its function's body tags, so a
+    // backward of a device function is device code"). Without it `tiles::compile` reads the two
+    // members as host graphs, and the derivative of device code is then built at run time against
+    // blocks the pass has already lowered.
+    const camel::core::attr::AttrSetId bodyTags =
+        function->region(0) != nullptr ? function->region(0)->attrs : camel::core::attr::kNoAttrs;
 
     // **The cuts this one's value half needs, and the table it reads them from.** A call to a
     // callee that answers the pair is answered by that callee's own forward half, so the callee's
@@ -4267,6 +4277,13 @@ SplitGraph buildSplitGraph(
         if (nested) {
             group.adopt(*nested);
         }
+    }
+    // Both halves carry the source's body tags (see the reservation above): a placement is a fact
+    // of a region, and a draft's region 0 exists only once the member has a body, so the fact is
+    // handed over here, where both halves are complete.
+    if (bodyTags != camel::core::attr::kNoAttrs) {
+        group.transaction(forwardId).edit().setRegionAttrs(0, bodyTags);
+        group.transaction(backwardId).edit().setRegionAttrs(0, bodyTags);
     }
     group.encode();
     const auto *forwardMade  = group.encoded(forwardId);
