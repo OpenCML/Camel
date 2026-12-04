@@ -15,8 +15,10 @@
  *      a tree older than the last promotion compared a tip nobody pushes to, so its `new=0` says
  *      nothing about the line it lands on.
  *
- * Usage: node scripts/hooks/reading-record-check.mjs <tree> <git common dir> <value>
+ * Usage: node scripts/hooks/reading-record-check.mjs <work tree directory> <git common dir> <value>
  *   exit 0 the line stands (or it is `docs-only`), 1 it does not and the reason is printed.
+ *   The first argument is the directory of a checkout, not a commit: a commit id there is refused by
+ *   name, so the refusal does not read as a fault of the record.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -26,6 +28,11 @@ import { attributeGap, newRedsOf } from '../lib/own-reading.mjs'
 const [tree, commonArg, value = ''] = process.argv.slice(2)
 if (!tree || !commonArg) {
     console.log('the reading check was called without a tree and a git common directory')
+    process.exit(1)
+}
+if (!fs.existsSync(tree) || !fs.statSync(tree).isDirectory()) {
+    const shape = /^[0-9a-f]{7,40}$/.test(tree) ? ', which is a commit id' : ''
+    console.log(`the reading check's first argument is the work tree directory it runs in; "${tree}" is not a directory${shape}. The record is named by the Lane-Reading value (the third argument), not here.`)
     process.exit(1)
 }
 const line = String(value).trim()
