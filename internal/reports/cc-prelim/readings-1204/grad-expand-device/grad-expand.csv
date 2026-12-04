@@ -1,0 +1,9 @@
+case,devices,passes,device,kernels,compiles,compiles_ms,in_scope,outside,moved,wrong,max_abs_vs_ref,run_ms,wall_ms,load_cpu_pct_before,load_cpu_pct_after,exit
+literal-dev0-1,0,std::profile,cpu,0,,,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,1.44,37,0,0,0
+literal-dev0-2,0,std::profile,cpu,0,,,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,1.46,36,0,4,0
+literal-dev0-3,0,std::profile,cpu,0,,,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,1.95,37,3,0,0
+pipeline-dev0-1,0,std::profile std::macro jit::compile tiles::compile std::fvm,cuda:0,14,2,57.94,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,151.27,241,0,6,0
+pipeline-dev0-2,0,std::profile std::macro jit::compile tiles::compile std::fvm,cuda:0,14,2,57.90,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,143.58,226,2,1,0
+pipeline-dev0-3,0,std::profile std::macro jit::compile tiles::compile std::fvm,cuda:0,14,2,58.33,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,147.19,230,0,6,0
+literal-cpu,cpu,std::profile,cpu,0,,,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,1.43,,0,1,0
+pipeline-cpu,cpu,std::profile std::macro jit::compile tiles::compile std::fvm,cpu,0,,,"[5.0, 7.0, 9.0]","[5.0, 7.0, 9.0]",0.0,0.0,0.0,9.96,,4,8,0
