@@ -399,3 +399,30 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Files:** to come from the C2 cell of RQ2-1 on a clean tip (the Tiles side measures it); the earlier figure, 1.01e-06 in archive `prelim-2026-12-03/train-chain/NOTES.md` item 4, came from a dirty build of a checkout readings are not taken from, so it is not cited.
 - **Note:** the agreement is read from the same run as the C2 cell.
+
+## RQ3 cases
+
+### RQ3-C1-JAX-REWRITE Case 1: what the loops whose count the data decides cost JAX's reverse mode in writing
+- **Claim:** RQ3 case 1: a tracing system needs the three programs (variable-length RNN, adaptive-step ODE, early-stopping training) rewritten as `lax.scan` with a bound fixed ahead and a mask; the Lang programs are differentiated as written.
+- **Command:** compare the `*_eager` and `*_scan` bodies of `benchmarks/rq3/autodiff/jax_programs.py` (blank and comment lines dropped) with diff.
+- **Output:** `readings-1204/rq3-jax-rewrite/jax-rewrite.csv`
+
+### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
+- **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
+- **Command:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
+- **Output:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.
+
+### RQ3-C2-CHAIN Case 2: the whole chain on the MNIST-scale training program
+- **Claim:** RQ3 case 2: on the section 5.3 program (`benchmarks/rq2/mnist`, the listing's one-line form, the library's `with_grad`), the gradient's largest difference from JAX, whether `onnx::run` agrees with `std::fvm`, and whether each commit succeeds and how many there are (the profile build's count, no prints in the program).
+- **Command:** the training program with `std::macro`, `--trace transforms` off; the commit count from the profile build's `[commit-check-count]` lines.
+- **Output:** one CSV row per check, with a meta.
+
+### RQ3-C2-GPU Case 2: the C2 setting on the MNIST-scale program
+- **Claim:** RQ3 case 2: the C2 setting (`#gpu`) on the new program, written as the target version; read once the library's transpose graph is built at macro time and the GPU keeps its tensors across steps, and until then the place where it stops, quoted.
+- **Command:** the C2 variant of the program on the workstation.
+- **Output:** the reading, or the refusal or the per-step transfer count that shows where it stops.
+
+### RQ3-L6-PROBES Differentiation: the probe programs against the engine
+- **Claim:** supplement table of libraries, differentiation row: how many of the 20 probe programs the library answers as the engine does, how many it refuses, and that none is answered wrongly.
+- **Command:** the same 20 probes as the earlier reading (library `with_grad` from `vjp.cml` against the engine's), on std::nvm and std::fvm, on the current tip.
+- **Output:** a per-probe CSV (equal / refused with the refusal's text / wrong with both gradients) and a meta.
