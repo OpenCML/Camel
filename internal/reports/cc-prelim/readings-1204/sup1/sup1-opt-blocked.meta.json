@@ -1,0 +1,60 @@
+{
+  "reading": "SUP-1, the addition asked for: the profile timings of std::macro, of std::opt specialising score, and of the run; and std::gir of score after std::macro std::opt",
+  "page": "README.cn.md",
+  "files": ["README.cn.md", "macro-reads-config-at-tip.txt", "gir-after-macro.dot", "sup1-opt-blocked.meta.json"],
+  "programme": "benchmarks/cc/paper-data/macro-reads-config.cml",
+  "provenance": {
+    "tip": "e3055fce9df5fe0d848fab0fa1280a624fbde426",
+    "tip_base": "f5e634f4f60c (the commit that withdraws A4)",
+    "branch": "lane/d1204-208-numeric-readings",
+    "worktree": "D:\\Projects\\Camel-wt\\cond-262",
+    "hostname": "tangshan88",
+    "host_checkout": "/home/zjwei/camel-work/cond-262",
+    "install": "/home/zjwei/camel-work/cond-262/out/latest",
+    "install_sha256_first16": "9d18fda7d3e2",
+    "install_build_config": "Release",
+    "install_built_at": "2026-12-04T15:59:35+08:00"
+  },
+  "earlier_reading": {
+    "file": "readings-1204/sup1/macro-reads-config.txt",
+    "machine": "KOGLER-WORKSTAT win32-x64 cores=28",
+    "tree_sha": "9e62d629edce7de00bf42f24d55a80955921abed",
+    "install_config": "RelWithDebInfo",
+    "binary_sha256_first16": "ccbf60ecc564",
+    "taken_at": "2026-12-04 00:34:23",
+    "G4_exit": 0
+  },
+  "recheck_at_this_tip": {
+    "G1_std_run": {"exit": 0, "stdout": ["reading benchmarks/cc/paper-data/macro-reads-config.txt", "5.7", "reading benchmarks/cc/paper-data/macro-reads-config.txt", "10.8"]},
+    "G2_std_macro_std_nop": {"exit": 0, "stdout": ["reading benchmarks/cc/paper-data/macro-reads-config.txt"]},
+    "G3_std_macro_std_run": {"exit": 0, "stdout": ["reading benchmarks/cc/paper-data/macro-reads-config.txt", "5.7", "10.8"]},
+    "G4_std_macro_std_opt_std_run": {"exit": 1, "error": "RuntimeDiag::PassBoundaryResources: Pass 'std::opt' changed the ambient resources the program touches: before console (write), fs (read), after console (write)."},
+    "G1s": {"graphs": 15, "nodes": 164, "edges": 168, "opers": 59, "direct_calls": 12},
+    "G2s": {"graphs": 3, "nodes": 32, "edges": 29, "opers": 11, "direct_calls": 2, "graph_names": ["__root__", "main", "score"]},
+    "G4s": {"exit": 1, "error": "the same PassBoundaryResources"}
+  },
+  "what_was_asked_for": {
+    "timings_with_std_profile": {
+      "taken": false,
+      "why": "the install is a Release build, so the profiler keeps no session record: 'profile not recorded: the session's counts and timings (operator rows, loop rounds, storage reuse) are kept only by a profile build (`npm run profile`), and this build is not one'. A profile build would have to be made, and even then the reading would be a timing on the shared build host, which this lane's rules do not allow to be cited; the earlier reading was taken on the workstation instead",
+      "extra": "the same command also exits 1 at this tip, refused by the boundary check below"
+    },
+    "std_gir_of_score_after_std_macro_std_opt": {
+      "taken": false,
+      "why": "std::opt itself exits 1 at this tip, so nothing is printed to put the gir pass on",
+      "adjacent_taken": "camel <prog> std::macro std::gir std::nop exits 0 and prints 84 lines, saved as gir-after-macro.dot: the graph before the optimizer, where score still calls weights and the file read is present"
+    }
+  },
+  "why_std_opt_refuses": {
+    "message": "Pass 'std::opt' changed the ambient resources the program touches: before console (write), fs (read), after console (write).",
+    "narrowing": "std::opt alone on the programme exits 0; std::macro followed by std::opt exits 1; the three language-side single passes (opt::fold, opt::cse, opt::inline) each exit 0. So the refusal needs both the macro and the optimizer",
+    "source": "src/stdlib/std/cxx/opt/generic/rewrite.cpp:797 calls checkPassBoundary after each sub-pass commit; src/kernel/execute/pass.cpp:2529 turns that into passBoundaryViolation(..., preserveEffects=true), and the resource comparison at src/kernel/execute/pass.cpp:2224 raises PassBoundaryResources when the two resource lists differ",
+    "inference": "after the macro has read the configuration into constants, the optimizer removes the remaining file read, which is a reduction of the ambient resources rather than a change; the check asks for equality, so a reduction is refused. Reported, not worked around"
+  },
+  "what_the_supplement_can_still_show": "std::macro alone drops the programme from 15 graphs to 3 (weights, fs::read_text and the str::* helpers disappear), so 'the file is read once, in the macro pass, and the weights become constants' is already visible after the macro step; std::macro std::run still prints 5.7 and 10.8, the same as without the macro. Only the optimizer step, which folds those constants into score, cannot be read at this tip",
+  "limits": [
+    "one run; the build host was not quiet and nothing is timed",
+    "the cause of the refusal is inferred from the message and the source; no pass or check was changed to prove it",
+    "the earlier reading and this tip are several commits apart; the page says old 0 against new 1 and does not locate the commit that introduced the change"
+  ]
+}
