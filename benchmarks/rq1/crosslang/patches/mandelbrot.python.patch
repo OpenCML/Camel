@@ -1,0 +1,11 @@
+--- a/benchmarks/Python/mandelbrot.py
++++ b/benchmarks/Python/mandelbrot.py
+@@ -55,6 +55,8 @@
+ 
+     @staticmethod
+     def _verify_result(result, inner_iterations):
++        if inner_iterations == 400:
++            return result == 137
+         if inner_iterations == 500:
+             return result == 191
+         if inner_iterations == 750:
