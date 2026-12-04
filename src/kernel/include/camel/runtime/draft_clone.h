@@ -37,6 +37,11 @@ struct DraftGraphCloneResult {
 /// `owner` (0: the body); the regions the source graph has are made again inside it.
 DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     GraphTransaction &transaction, const GCGraph *sourceGraph, uint32_t intoRegion = 0);
+/// Clones a graph whole into the draft a transaction holds, as the same graph under another name:
+/// the nodes, then the ports (ordinary, `with`, captures), the closure type, the entry, exit,
+/// output and return nodes, and the flags, each registered as the source has it. The caller sets
+/// the signature and whatever it changes of the copy (`setFuncType`, a call it retargets).
+DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, const GCGraph *sourceGraph);
 DraftGraphCloneResult cloneDraftGraphIntoDraft(
     GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion = 0);
 

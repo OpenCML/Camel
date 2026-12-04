@@ -12,11 +12,15 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/utils/type.h"
 
+#include <optional>
+#include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace camel::transforms {
 using camel::core::context::Context;
@@ -165,12 +169,58 @@ Ref stagePullback(
         bound.captures);
 }
 
+/// The calls a forward half makes to itself.
+std::vector<Ref> selfCallsOf(rt::GraphDraft &draft, rt::GraphId self) {
+    std::vector<Ref> calls;
+    for (size_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+        const auto *header = draft.header(static_cast<Ref>(ref));
+        if (header && header->kind == rt::GCNodeKind::Func &&
+            draft.calleeIdOf(static_cast<Ref>(ref)) == self)
+            calls.push_back(static_cast<Ref>(ref));
+    }
+    return calls;
+}
+
+/// The forward half as the cut made it, as a graph of its own: the same body, answering
+/// `(value, lin)` with `lin` the linear half closed over the residuals, and calling itself. A
+/// recursive forward half keeps one residual per level, and the backward half of a level reads
+/// the linear half of the level below it and transposes that one when it runs, so the calls
+/// inside the body must answer the linear half and not its transposition. The half the caller
+/// sees answers the transposition, and calls this graph from inside.
+rt::GraphId cloneForwardAsLinear(
+    rt::GraphDraftGroup &group, const rt::GCGraph &forward, const std::vector<Ref> &selfCalls) {
+    const std::string name = std::string(forward.name()) + "__linear";
+    const rt::GraphId made = group.reserve(name, name);
+    auto &transaction      = group.transaction(made);
+    auto &draft            = transaction.edit();
+    draft.setFuncType(forward.funcType());
+    const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &forward);
+    for (const Ref call : selfCalls) {
+        const Ref clonedCall = cloned.sourceToCloned[call];
+        draft.setCalleeGraph(clonedCall, made);
+        draft.addDependency(made);
+    }
+    return made;
+}
+
 } // namespace
 
 rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
     rt::RuntimeGraphDraftSession session(ctx.shared_from_this(), built.program, built.forward);
     auto &transaction = session.edit(built.forward);
     auto &draft       = transaction.edit();
+    // A forward half that calls itself answers the linear half to those calls.
+    std::optional<rt::GraphDraftGroup> linearGroup;
+    if (const auto selfCalls = selfCallsOf(draft, built.forward->id()); !selfCalls.empty()) {
+        linearGroup.emplace(ctx.shared_from_this(), built.program);
+        const auto linear = cloneForwardAsLinear(*linearGroup, *built.forward, selfCalls);
+        linearGroup->encode();
+        session.adoptProgram(*linearGroup->program());
+        for (const Ref call : selfCalls) {
+            draft.setCalleeGraph(call, linear);
+            draft.addDependency(linear);
+        }
+    }
     auto *forwardType = reverseCutType(built.forward->funcType(), built.backward->funcType());
     auto *pairType    = forwardType->exitType();
     const auto retype = [&](rt::gc_node_ref_t id, Type *type) {

@@ -23,6 +23,7 @@
 #include "refusal_readings.h"
 
 #include "camel/core/mm.h"
+#include "camel/facts/arrangeable.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
@@ -123,6 +124,43 @@ std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t
 /// Whether the node waits for a statement: an order or sync edge.
 inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
     return !graph.orderInputsOf(ref).empty() || !graph.syncInputsOf(ref).empty();
+}
+
+/// Whether the function holds a statement: a node with an effect of the program's own
+/// (`camel::facts::nodeIsStatement`). The order and sync edges an inline writes on a node that may
+/// fault, and the gates that carry them, order a fault and are not statements, so they do not
+/// count. A fold is as effectful as the function it folds, which the rewrite asks of that
+/// function. A call is answered by the wait it carries, because what it runs is another graph's.
+inline bool holdsAStatement(const rt::GCGraph &graph) {
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const rt::GCNode *node = graph.node(ref);
+        if (node == nullptr || node->kind == rt::GCNodeKind::Gate ||
+            node->kind == rt::GCNodeKind::Dead) {
+            continue;
+        }
+        // A branch or a loop stands for what runs in its regions, and those nodes are nodes of this
+        // graph and are read one by one: asked as a whole, a branch whose arm makes a call would
+        // be answered by the call, which the fact declines for.
+        if (rt::nodeStandsForItsRegion(graph, ref)) {
+            continue;
+        }
+        if (node->kind == rt::GCNodeKind::Call || node->kind == rt::GCNodeKind::Func) {
+            if (waitsOnAStatement(graph, ref)) {
+                return true;
+            }
+            continue;
+        }
+        // A fold is as effectful as the function it folds, which is asked of that function
+        // (`reduceLoopOf`) and not of the operator that hands the function on.
+        if (node->kind == rt::GCNodeKind::Oper &&
+            graph.nodeBodyAs<rt::GCOperBody>(ref)->uri() == ":mark/reduce_arr") {
+            continue;
+        }
+        if (camel::facts::nodeIsStatement(graph.view(), ref)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// The statements `ref` waits for: its order and sync predecessors, each list as the graph stores

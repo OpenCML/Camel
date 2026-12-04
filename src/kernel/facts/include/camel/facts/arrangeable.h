@@ -125,6 +125,13 @@ Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &
 /// this kind declines for (a call, a gate) is not freely arrangeable either.
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node);
 
+/// Whether `node` is a statement of the program rather than a computation: it writes something,
+/// is seen from outside, or reads a resource something writes. A fault and a possible
+/// non-termination are not statements (design principles 3.4, 3.9): an order edge an inline writes
+/// on a node that may fault keeps the fault where the program wrote it, and says nothing about an
+/// effect. A node this fact declines for -- a call, a gate -- is not answered here: false.
+bool nodeIsStatement(const graph::GraphView &view, NodeId node);
+
 /// The four terms as one line: "freely arrangeable", or what fails.
 std::string toString(const Arrangeable &arrangeable);
 

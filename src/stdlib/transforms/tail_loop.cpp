@@ -55,14 +55,8 @@ TailLoop tailLoopOf(
     }
     // The loop form moves what the function does into regions, and a statement written beside the
     // computation would not move with it: a function with an effect is left as it is.
-    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
-        if (function.node(ref) == nullptr) {
-            continue;
-        }
-        const bool gate = function.node(ref)->kind == rt::GCNodeKind::Gate;
-        if (waitsOnAStatement(function, ref) || (gate && !gateWaitsOf(function, ref).empty())) {
-            return notRewritten("the function has an effect");
-        }
+    if (holdsAStatement(function)) {
+        return notRewritten("the function has an effect");
     }
     const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
     if (exit >= function.nodeCount() || !function.view().isBranchValue(exit)) {
