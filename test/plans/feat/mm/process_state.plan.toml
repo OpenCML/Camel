@@ -84,11 +84,12 @@ timeout_ms = 120000
 # refusals repeat, and the escalation diagnostic names them on stderr.
 
 [[tests]]
+cores = 2
 name = "process_state.stw_sleep_leaves_its_region"
 desc = "A worker asleep for 2.5 s does not stop the world: `gave_up=0` on the gate's statistics line while five workers allocate 150 MB and ask for collections, and the program finishes with all seven elements (before the fix gave_up>=1 and one collection after another was refused for as long as the sleep lasted)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_prl_blocked_worker.cml"
-args = ["--gc", "kind=generational", "-t", "2", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1"]
+args = ["--gc", "kind=generational", "--threads", "${cores}", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -108,11 +109,12 @@ timeout_ms = 180000
 tier = "slow"
 
 [[tests]]
+cores = 2
 name = "process_state.stw_give_up_escalates"
 desc = "The refusal path itself, asked for with `blocking_leaves=false`: the waiting worker holds its region, the churning workers' collections are refused again and again, and the gate reports it once it repeats -- `gave_up>=3` and a `[taskflow] gc: no collection for N polls in a row ...` line naming the wait, the flows, the resident megabytes and the reason of the collection it could not serve. Before the fix this line did not exist at all: the refusal was counted and shown only under the gate's trace switch."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_prl_blocked_worker.cml"
-args = ["--gc", "kind=generational", "-t", "2", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1", "blocking_leaves=false"]
+args = ["--gc", "kind=generational", "--threads", "${cores}", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1", "blocking_leaves=false"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {

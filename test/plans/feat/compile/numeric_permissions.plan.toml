@@ -9,11 +9,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+cores = 4
 name = "results.backends"
 desc = "Permissions only allow other results: the four back ends print the canonical ones."
 kind = "behavior"
 case = "../../../cases/compile/numeric/permissions.cml"
-args = ["${case}", "${backend}"]
+args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -152,11 +153,12 @@ expect_exit = 1
 expect_output_contains = ["The annotation '@kernelish' is not accepted", "invalid.cml:7:1", "The annotation '@numeric' is not accepted", "invalid.cml:12:1", "#[reassociate]"]
 
 [[tests]]
+cores = 8
 name = "library_gemm"
 desc = "Per 7.3 the CPU library GEMM is available by default, so in default mode every matmul records tensor.kernel=\"library\" while the operator stays tensor:matmul; the `#[reassociate, change_precision]` tag is no longer needed (an accumulation reorder is reassociate's business). The choice is the policy's, not the build's: without a CBLAS the library path runs the canonical kernel, and the attribute still says library."
 kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
-args = ["${case}", "tensor::fuse", "std::gir", "std::nop"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse", "std::gir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -171,11 +173,12 @@ assert(kernel('canonical') === 0, 'nothing is withheld in default mode')
 """
 
 [[tests]]
+cores = 8
 name = "library_gemm.safe"
 desc = "tensor::fuse safe_fp=true withholds the library GEMM from every matmul (7.4): the operator is unchanged, only the attribute differs."
 kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
-args = ["${case}", "tensor::fuse safe_fp=true", "std::gir", "std::nop"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true", "std::gir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -190,12 +193,13 @@ assert(kernel('library') === 0, 'no library GEMM in safe mode')
 """
 
 [[tests]]
+cores = 8
 name = "library_gemm.results"
 tier = "slow"
 desc = "The same program after tensor::fuse prints three results that agree within the licence's bound: with a BLAS the library GEMM may reorder the accumulation (7.3), without one it is the canonical kernel; this tiny product agrees to the last printed digit either way."
 kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
-args = ["${case}", "tensor::fuse"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -210,11 +214,12 @@ verify_script = """
 """
 
 [[tests]]
+cores = 8
 name = "library_gemm.tolerance"
 desc = "The library GEMM and the canonical GEMM are one operator (9.6). The program runs the same product both ways in one build (default policy: library; #strict: canonical), prints the largest per-element difference and the licence bound K^2*eps*max|a|*max|b|, and the test fails when the difference leaves that bound. A BLAS build exercises two implementations; a build without one runs the canonical kernel twice (diff 0)."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
-args = ["${case}", "tensor::fuse"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -236,11 +241,12 @@ verify_script = """
 tier = "slow"
 
 [[tests]]
+cores = 8
 name = "library_gemm.tolerance.safe"
 desc = "In safe mode tensor::fuse safe_fp=true withholds the library GEMM from every matmul (7.4), so the two products of the same program are bit-identical: the fallback is the canonical algorithm, not an approximation of it."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
-args = ["${case}", "tensor::fuse safe_fp=true"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -305,12 +311,13 @@ timeout_ms = 30000
 # are: the two products stay bit-identical.
 
 [[tests]]
+cores = 8
 name = "library_gemm.tolerance.eight_threads"
 tier = "slow"
 desc = "The same licence check with `-t 8`: the library really runs on eight threads (gemm.cpp spends the run's budget), the accumulation order changes with it, and the difference still stays inside K^2*eps*max|a|*max|b|."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
-args = ["-t", "8", "${case}", "tensor::fuse"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -330,12 +337,13 @@ verify_script = """
 timeout_ms = 30000
 
 [[tests]]
+cores = 8
 name = "library_gemm.tolerance.safe.eight_threads"
 tier = "slow"
 desc = "Safe mode at `-t 8` still withholds the library: the same program prints a difference of zero, so no thread count reaches the canonical path's result."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
-args = ["-t", "8", "${case}", "tensor::fuse safe_fp=true"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -349,12 +357,13 @@ verify_script = """
 timeout_ms = 30000
 
 [[tests]]
+cores = 8
 name = "grad_library.eight_threads"
 tier = "slow"
 desc = "The gradient's licence check at `-t 8`: the backward matmuls take the run's eight threads, and the largest difference from the #strict canonical gradient stays inside K^2*eps*max|x|*max|ones|."
 kind = "behavior"
 case = "../../../cases/compile/numeric/grad_library.cml"
-args = ["-t", "8", "${case}", "tensor::fuse"]
+args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
