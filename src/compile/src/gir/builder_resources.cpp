@@ -439,23 +439,6 @@ bool Builder::readCalleeSignature(
             if (use.cls == sem::ResourceClass::Handle && use.name == kDraftResourceName) {
                 addDraftUseThroughHandles(walk, transaction, use.mode);
             }
-            if (use.cls == sem::ResourceClass::Unknown) {
-                // The callee reaches whatever the value handed to it reaches (a parameter of
-                // function type that writes no clause: design principles 3.3, resource-generic).
-                // Where the program writes that value here, the instantiation is in hand and is
-                // read from the body it wrote -- the same measurement `reachOfCall` takes for a
-                // closure the program wrote at a call's callee. Only a value with no body behind it
-                // stays unknown, and then nothing here is measured rather than too little.
-                const auto body = functionValueGraphOf(draft.ref(operand));
-                std::vector<std::string> keys;
-                const auto measured = body != nullptr && body->funcType() != nullptr
-                                          ? footprintOf(body.get(), std::nullopt, &keys)
-                                          : std::nullopt;
-                if (!measured.has_value()) {
-                    return false;
-                }
-                mergeKnownClosureReach(walk, *measured, keys);
-            }
             continue;
         }
         addParamUse(walk, port->second, use.cls, use.name, use.mode);
@@ -591,59 +574,7 @@ Builder::OperandReach Builder::readFunctionOperandReach(
         return OperandReach::Unreadable;
     }
     if (!at->site.clause.has_value()) {
-        // A parameter of function type that writes no clause promises nothing (`Generic`), and what
-        // a call through it reaches is the instantiation's (design principles 3.3) -- not every
-        // resource there is. When the program writes the body at the operand, the instantiation is
-        // in hand: the body was measured, so the call reaches what that body reaches, and its
-        // parameters land on the call's arguments the way a callee's do. This is the same reading
-        // the clause makes below, taken from the measurement instead of from a written clause, and
-        // it is what keeps a callback shape from measuring as reaching anything at all -- a body
-        // that hands `map` a closure it wrote is measured as reaching what that closure reaches.
-        if (at->body != nullptr) {
-            std::vector<std::string> keys;
-            if (const auto measured = footprintOf(at->body.get(), std::nullopt, &keys);
-                measured.has_value() && readCalleeSignature(
-                                            walk,
-                                            graph,
-                                            transaction,
-                                            *measured,
-                                            at->site.withCount,
-                                            true,
-                                            at->site.withArgBase,
-                                            id,
-                                            at->body)) {
-                // The boxes the callback reads through a handle are keys of this walk, not part of
-                // the signature: a call of the callback is a read of the box, and it has to be
-                // ordered with the writes to that box made before it (`mergeKnownClosureReach`
-                // takes the same keys for a closure a call goes through).
-                for (const std::string &key : keys) {
-                    if (!key.empty()) {
-                        walk.valueKeys.push_back(key);
-                        walk.valueModes.push_back(sem::AccessMode::ReadModifyWrite);
-                    }
-                }
-                return OperandReach::Placed;
-            }
-        }
-        // A value handed in from outside -- a parameter of function type of this body -- is the
-        // instantiation's as well, and this body records it as a use of that parameter rather than
-        // as every resource there is: whoever hands a value in reads the generic use back onto the
-        // value it handed (`readCalleeSignature`, the operand is not one of its ports), and a body
-        // that passes its callback along does not measure as reaching anything at all.
-        const auto &draft   = transaction.graph();
-        const auto operands = draft.withInputsOf(id);
-        if (where.index < operands.size()) {
-            if (const auto port = walk.ports.find(operands[where.index]);
-                port != walk.ports.end()) {
-                addParamUse(
-                    walk,
-                    port->second,
-                    sem::ResourceClass::Unknown,
-                    std::string{},
-                    sem::AccessMode::ReadModifyWrite);
-                return OperandReach::Placed;
-            }
-        }
+        // A parameter of function type that writes no clause promises nothing (`Generic`).
         return OperandReach::Unreadable;
     }
     // The value stands where a call's callee stands and the operator's ordinary operands are the
@@ -1234,24 +1165,6 @@ bool Builder::reachOfCall(
                 return true;
             }
         }
-        // A parameter of function type that writes no clause promises nothing, and what a call
-        // through it reaches is the instantiation's (design principles 3.3, resource-generic). The
-        // use is a use of that parameter, recorded in this body's own numbering: the caller that
-        // hands a value in reads it back onto the value it handed, so a body that passes its
-        // callback along does not measure as reaching every resource there is, and a body that
-        // hands a closure in is measured from the closure.
-        const auto &with = transaction.graph().withInputsOf(id);
-        if (!with.empty()) {
-            if (const auto port = walk.ports.find(with.front()); port != walk.ports.end()) {
-                addParamUse(
-                    walk,
-                    port->second,
-                    sem::ResourceClass::Unknown,
-                    std::string{},
-                    sem::AccessMode::ReadModifyWrite);
-                return true;
-            }
-        }
         readUnknownValue(walk);
         return true;
     }
@@ -1273,11 +1186,11 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     std::vector<camel::core::sem::AccessMode> *valueModes) const {
     // A body whose reach is being measured already: the call that asked for it again stands inside
     // the very measurement it would start, so measuring it would measure the same statements until
-    // the stack ends -- a recursion, direct (`func f() { f() }`) or through a function value
-    // another body calls (`via(step, n)` reaching `step` again through its parameter). What
-    // re-entering contributes is what the body's own statements already contribute, so the re-entry
-    // answers "nothing" and the outer measurement stands as the whole of it: the least fixpoint,
-    // which is the same reading the fixpoint over a body's effects takes (`settleEffectfulGraphs`).
+    // the stack ends -- a recursion, direct (`func f() { f() }`) or through a function value another
+    // body calls (`via(step, n)` reaching `step` again through its parameter). What re-entering
+    // contributes is what the body's own statements already contribute, so the re-entry answers
+    // "nothing" and the outer measurement stands as the whole of it: the least fixpoint, which is
+    // the same reading the fixpoint over a body's effects takes (`settleEffectfulGraphs`).
     if (std::ranges::find(measuringReach_, graph) != measuringReach_.end()) {
         if (valueKeys != nullptr) {
             valueKeys->clear();
