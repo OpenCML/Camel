@@ -90,6 +90,31 @@ for (const key of ['values', 'kernels', 'materialized_values', 'allocations', 'l
 timeout_ms = 60000
 
 [[tests]]
+name = "extent_only_product"
+desc = "Specialization checks every contraction domain. A shape query needs no product payload, a returned product does, and a gather still checks the index values."
+kind = "behavior"
+case = "../../../cases/modules/tiles/extent_only_product.cml"
+args = ["--devices", "cpu", "--arg", "mismatch=false", "${case}", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const [shape, payload, checked] = input.stdout.trim().split(String.fromCharCode(10)).map(line => JSON.parse(line))
+    assert(shape.kernels === 1 && payload.kernels === 2, input.stdout)
+    assert(checked.stages.some(stage => stage.implementation === 'take'), input.stdout)
+    assert(shape.numeric_permissions.every(grant => grant === 0), input.stdout)
+}
+"""
+
+[[tests]]
+name = "extent_only_product_invalid_domain"
+desc = "An incompatible contracted dimension fails at the product even when only its output shape is observed."
+kind = "behavior"
+case = "../../../cases/modules/tiles/extent_only_product.cml"
+args = ["--devices", "cpu", "--arg", "mismatch=true", "${case}", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["headers node", "matmul inner dimensions differ: 2 vs 1"]
+
+[[tests]]
 name = "cast_like_aliases_the_same_element_type"
 kind = "behavior"
 case = "../../../cases/modules/tiles/cast_like.cml"
