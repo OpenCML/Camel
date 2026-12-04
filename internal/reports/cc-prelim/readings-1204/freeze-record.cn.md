@@ -38,6 +38,8 @@
 | `RQ3-C1-COST`、梯度对 JAX 差 | `Release`，rev `05e5a36a90`（12/03 17:18 建、干净） | `D:\Temp\m45-tip\out\latest`；**用 12/03 的装是因为 12/04 的构建上 `rnn_varlen` 长循环回归崩溃，见第 5 节** |
 | 编辑块 A1+A2（图 5 §6(a) 的读数） | `Release`，`bin/camel` sha256 前 16 `e9ded420324f301b` | 宿主 `-Build release`、只编译；树 `1037be6bc8`（A1+A2 落地那笔，`footprint …_g1037be6bc8`）；读数头写 `build configuration: Release` |
 | `RQ1-M0` 整表 | `Release`，`camel.exe` sha256 前 16 `56FDC04323B1051B`、`libcamel` 前 16 `18D303867D96E849` | 工作站本机构建（`npm run build`，`CAMEL_HOME=…\out\latest`，结束行 `Release build completed`），树 `372e87fdb7`、`dirty=false`；`D:\Temp\m0-reread\out\latest`；**未经 `camel-remote.ps1`，故不适用它的 `-Build` 缺省** |
+| 编辑块 A4（回调按它点的体量，图 5 §7.2） | `Release`，`bin/camel` sha256 前 16 `bb2a02d9569ff0fa` | 宿主 `-Build release`、只编译；树 `f86ba77245`（A4 落地那笔，`footprint …_gf86ba77245`）；合并树上 `graph_function.plan.toml` `[SUMMARY] total: 18, pass: 18, fail: 0` |
+| 驱动补丁 `fix/peer-node-driver` | 不是构建车（只动 `benchmarks/cc/paper-data/` 两个计时脚本） | 落地在尖上（`c48ad48716`，远端同名枝同 sha）；**三格按“发布件原样”重测在它之后**，页与旧 `not measured` 页并列 |
 
 两份的 `_g` 都是 `f555af72e1`：在构建机 `tangshan88` 的检出里，起构建前后各跑一次 `git status --porcelain -uall` 都是 0 行，`build-info.json` 记 `revision=f555af72e116656057da9d51fd55aca1002e489b`；Release 建在 23:30:33Z、profile 建在 23:29:49Z，首次构建 `373` 个 CXX 目标 / `419` 步 / `45` 次 link、`"no work to do"` 计 0。构建期宿主 load 62–82 ⇒ **构建时长不可比**（只解释“别拿编译时间说事”，与对错和计数无关）。
 
