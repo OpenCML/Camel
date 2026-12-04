@@ -1,0 +1,3 @@
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=41 pinned_graphs=146 provisional_programs=41 provisional_graphs=146 run_programs=0 run_graphs=0 rooted_graphs=146 marked_graphs=146 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=41
+[camel] live-version-holders: current_programs=1 current_graphs=15 detached_programs=3 detached_graphs=41 pinned_programs=123 pinned_graphs=596 provisional_programs=0 provisional_graphs=0 run_programs=0 run_graphs=0 rooted_graphs=637 marked_graphs=648 marked_graphs_outside_roots=11 marked_programs_outside_roots=1 programs=169
+TRAIN steps=49 last_loss=0.4979749543761005 w1_sum=9.837685 w2_sum=-1.6690387

@@ -1,0 +1,28 @@
+{
+  "reading": "row D2 (image-pipeline) on the repaired input table, timed per back end",
+  "programme": "benchmarks/cc/paper-data/image-pipeline.cml",
+  "constants": "eye * 0.5 - 0.015625 image, box kernels of one power of two; the repaired table the row was reopened for",
+  "size": "--arg steps=64, batch 8, 28x28 image",
+  "metric": "the programme's own pipeline_ns from its BENCH line, the span around the 64 passes",
+  "tip_sha": "4854863461da6e55bdfa03952d775ba18d8b6d2a",
+  "tip_note": "the readings were taken on this lane branch; the install is D:\\Projects\\Camel\\out\\latest with camel.exe sha256_16 e978d7715bf3f63e; the freeze install 40fea719c7472654 does not exist in this lane window",
+  "runner": "benchmarks/cc/readings/d2-new-constants/run-d2.ps1",
+  "protocol": {
+    "reps": 6,
+    "drop_first": true,
+    "summary": "median",
+    "affinity": "0x4000",
+    "priority": "High",
+    "threads": 1,
+    "load": "sampled before and after every run, kept in d2-raw.csv; window not clean"
+  },
+  "why_not_matrix_runner": "matrix-run.mjs drives benchmarks/rq1/matrix/run_cell.sh, which expects a camel-time line this Windows install does not write; the actual run reported 'd2/nvm/opt0 rep 1/6: no-output exec undefined ms' and '6 not same'. run-d2.ps1 keeps the M0 protocol.",
+  "numpy_reference": {
+    "ms": 107.39,
+    "source": "internal/reports/cc-prelim/readings-1204/peers-identity/peers-identity.cn.md section 4 (D2 row, repaired table)",
+    "detail": "NumPy peer pipeline_ns 107.39 / 107.07 / 109.11 ms, median 107.39, 1 warmup + 3, same driving shape and the same in-process span",
+    "ratios": { "nvm": 3.81, "fvm": 3.83, "jit": 3.82 }
+  },
+  "cpp": "std::cpp refuses the graph at tensor:eye (image-pipeline.cml:98), verbatim in d2-cpp-refused.txt; the D rows do not enter the cpp column",
+  "files": { "raw": "d2-raw.csv", "table": "d2-new-constants.csv", "cpp": "d2-cpp-refused.txt" }
+}
