@@ -519,5 +519,13 @@
         ],
         "meta": "readings-1204/peers-identity/peers-identity.meta.json",
         "note": "Table 2 peers agree in value: C0-C4 bit-identical across Lang, CPython, Node and C++ (in-tree ports, same sizes as the matrix rows); A2 six lines equal on the Node port; D2 conv path equal by layer, the tail within f32 rounding (rel <= 1e-6 against f64); D3 and D1 losses within f32 rounding. Values only; the peer times are owed by RQ1-M1/M2/M3."
+    },
+    "SUP-NEIGHBOURS": {
+        "status": "prelim",
+        "files": [
+            "readings-1204/neighbour-pipeline/step-by-step.csv"
+        ],
+        "meta": "readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json",
+        "note": "the section 5.3 MNIST pipeline in JAX 0.12.1 and PyTorch 2.14.1+cu130 against Lang, six steps (cse then gradient, early stopping decided by the data, progress output in the loop, the scalar feature function compiled, the network on the GPU, ONNX export evaluated in ONNX Runtime): per step and framework as-is / rewritten (how much) / not supported (text), the representations passed through, what is dropped, whether the steps compose; environment gaps (no C++ compiler for Inductor, no Triton on Windows, no JAX CUDA wheel on Windows, jax2tf not installed) kept apart from framework gaps; timings single-threaded, load 40-63%, JAX against PyTorch only. Programs: benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py."
     }
 }

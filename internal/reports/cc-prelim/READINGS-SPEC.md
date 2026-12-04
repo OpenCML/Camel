@@ -436,3 +436,8 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Claim:** each peer in Table 2 does the row's work: the C rows print the same value as the Lang program bit for bit, A2 the same six lines, D2 the same convolution digests and a tail within f32 rounding, D1 and D3 the same losses within f32 rounding.
 - **Command:** every peer once through peer-timing.mjs at the matrix row's size, the Lang row under std::fvm, the printed values compared.
 - **Output:** a CSV of the printed values per implementation with the criterion per row, and a meta.
+
+### SUP-NEIGHBOURS Supplement: the same pipeline in JAX and PyTorch 2
+- **Claim:** the supplement's comparison of the section 5.3 pipeline across Lang, JAX and PyTorch 2: which steps each framework writes as they are, which it needs rewritten and how much, which it does not support, the representations each step passes through, and whether the steps compose in one program.
+- **Command:** benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py --step 1..6 --form original|rewritten, with the versions printed from the imports.
+- **Output:** a step-by-step CSV with the original error or warning text, the gap kind (framework or environment), timings for reference, and a meta.

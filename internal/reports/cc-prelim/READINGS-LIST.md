@@ -60,6 +60,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
 | RQ2-FIG3 | prelim | `fig3-graphs/graphs/1-before-macro.gir_regions.dot`<br>`fig3-graphs/graphs/2-after-macro.gir_regions.dot`<br>`fig3-graphs/graphs/3-after-opt.gir_regions.dot`<br>`fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt` | a4cc158c02 | clean | HOST | — | — |
 | RQ1-PEERS-ID | prelim | `readings-1204/peers-identity/peers-identity.csv` | 6b26e53c13 | — | workstation | — | — |
+| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | — | — | — | — | readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json: names no tree |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
@@ -478,3 +479,14 @@ that waits for a fix or a setup is taken as soon as that lands.
 - **Claim:** each peer in Table 2 does the row's work: the C rows print the same value as the Lang program bit for bit, A2 the same six lines, D2 the same convolution digests and a tail within f32 rounding, D1 and D3 the same losses within f32 rounding.
 - **Reproduce:** every peer once through peer-timing.mjs at the matrix row's size, the Lang row under std::fvm, the printed values compared.
 - **Output named by the spec:** a CSV of the printed values per implementation with the criterion per row, and a meta.
+
+### SUP-NEIGHBOURS Supplement: the same pipeline in JAX and PyTorch 2
+
+- **Status:** prelim — the section 5.3 MNIST pipeline in JAX 0.12.1 and PyTorch 2.14.1+cu130 against Lang, six steps (cse then gradient, early stopping decided by the data, progress output in the loop, the scalar feature function compiled, the network on the GPU, ONNX export evaluated in ONNX Runtime): per step and framework as-is / rewritten (how much) / not supported (text), the representations passed through, what is dropped, whether the steps compose; environment gaps (no C++ compiler for Inductor, no Triton on Windows, no JAX CUDA wheel on Windows, jax2tf not installed) kept apart from framework gaps; timings single-threaded, load 40-63%, JAX against PyTorch only. Programs: benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py.
+- **Claim:** the supplement's comparison of the section 5.3 pipeline across Lang, JAX and PyTorch 2: which steps each framework writes as they are, which it needs rewritten and how much, which it does not support, the representations each step passes through, and whether the steps compose in one program.
+- **Reproduce:** benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py --step 1..6 --form original|rewritten, with the versions printed from the imports.
+- **Output named by the spec:** a step-by-step CSV with the original error or warning text, the gap kind (framework or environment), timings for reference, and a meta.
+
+## Problems
+
+- SUP-NEIGHBOURS: readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json: names no tree
