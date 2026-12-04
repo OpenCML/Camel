@@ -23,6 +23,16 @@
 # Needs: a built tree, a quiet-free window (no timing is read), python3 only to compare with `--expect`.
 # Exit: 0 the shapes were counted (and matched `--expect`, when given); 1 a shape was refused or its line
 # could not be read, or a count differs from `--expect`; 2 usage.
+#
+# Why the counters come from `std::stats` and not from `macro-gradient-graph.mjs`: that tool groups a shape's
+# graphs by a name suffix (`*_forward`, `*_backward`) and exits 3 when one suffix has no graph. At this tree's
+# tip the `std::macro` shape carries both (`split_of_jvp_of_loss__first_with_as_param_forward`, and the
+# `_backward` pair), but after `std::opt` only the two `*_backward` graphs survive -- the forward ones are
+# fused into them -- so its `_forward` row has no graph to group and the run stops. Deciding what the
+# optimized forward graph is, when the optimizer has fused it into the backward one, is the table's
+# definition to make, not this script's; until it is made, the count that is not in doubt is the one the
+# pass prints for the whole shape, which is what this script reads. (`std::gir`/`std::jgir` name the graphs
+# the same way `GRAPH_STATS` does; the names quoted above are from that output, not guessed.)
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)

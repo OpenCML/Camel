@@ -1,0 +1,7 @@
+{
+ "_what": "the nodes figure 3 quotes, keyed by the row's shape, for 04-graph-node-counts.sh --expect (that option compares the nodes column only)",
+ "_from": "the paper draft's figure 3, training-residual-chain: what std::macro builds, and what is left after std::opt",
+ "_read": "read on this branch's own build on 2026-12-04: graphs 15 -> 3, nodes 359 -> 139, same as the figure",
+ "std::macro": 359,
+ "std::macro std::opt": 139
+}
