@@ -26,6 +26,9 @@ bool mayWriteCapturedObjects(
 const runtime::Program *carryRecursiveResidentInputs(
     core::context::Context &context, const runtime::Program *program, core::OperId retain);
 
+const runtime::Program *shareHostCaptureReads(
+    core::context::Context &context, const runtime::Program *program, core::OperId download);
+
 struct RegionInputCapture {
     runtime::gc_node_ref_t closure;
     size_t input;

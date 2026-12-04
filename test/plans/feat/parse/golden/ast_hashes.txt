@@ -4331,6 +4331,7 @@ db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
 1a73290cd0344c56 ok test/cases/modules/tiles/devices_fallback.cml
 7dafdff582c0c7f6 ok test/cases/modules/tiles/devices_ordinal.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
+9c34e15b1e5bd529 ok test/cases/modules/tiles/extent_only_product.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
 87a3ee6defa9342b ok test/cases/modules/tiles/fused_linear.cml
 2f5c99abcebbf2da ok test/cases/modules/tiles/fusion.cml
@@ -4348,6 +4349,9 @@ fec5da8146503f92 ok test/cases/modules/tiles/gpu_scope_segments.cml
 e8bbeb13602aaabe ok test/cases/modules/tiles/gpu_scope_views.cml
 7b5b64bc585cd552 ok test/cases/modules/tiles/gradients.cml
 2e77acc61541189a ok test/cases/modules/tiles/graph_facts.cml
+91b0ba03a4e2e4b1 ok test/cases/modules/tiles/host_mirror.cml
+f0e9a4c4947ef987 ok test/cases/modules/tiles/host_mirror_fork.cml
+5f3f58f650f664e0 ok test/cases/modules/tiles/host_mirror_write.cml
 c9fc9e2dc7d06d9f ok test/cases/modules/tiles/host_region_selection.cml
 4ccf370c43d0a8b4 ok test/cases/modules/tiles/index_maps.cml
 5de6575ad74f87d3 ok test/cases/modules/tiles/label_loss_pair.cml
@@ -5181,3 +5185,4 @@ c7372041a4e15cb4 ok test/tools/selftest/sweep_source/source/boom.cml
 a8236de290328b8c ok test/cases/modules/tiles/range_shape_guard.cml
 539640bca6a98f31 ok test/cases/modules/tiles/range_value_guard.cml
 4f13df6402d89125 ok test/cases/modules/tiles/stated_extents.cml
+0622dd6e98d965b2 ok test/cases/modules/tiles/host_scalar_conversion.cml
