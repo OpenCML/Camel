@@ -100,18 +100,11 @@ const PEERS = {
             collection: 'clbg',
             revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
         },
-        // The published Node port of this row lives in the Energy-Languages checkout, whose
-        // JavaScript/binary-trees file is a script that does its work at load time; the driver times that
-        // evaluation and says so. The CLBG checkout that carries the other two columns has no working tree
-        // on this machine, so this pointer names the collection the file is actually in.
-        node: {
-            kind: 'external',
-            file: 'JavaScript/binary-trees/binarytrees.node',
-            nodeMode: 'evaluate',
-            scriptArgs: ['{max_depth}'],
-            collection: 'energy-languages',
-            revision: '1356528173d6bb07fb2512037c0ed8e2279ce440'
-        },
+        // The published Node port of this row sits in a collection checkout this machine does not carry, so
+        // the column is read from this repository's own Node port of the same workload
+        // (benchmarks/rq1/peers/binarytrees.js): the CLBG algorithm and shape, single-threaded, with the
+        // row's max_depth. It is a reimplementation, and the reading's page says so.
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/binarytrees.js', entry: 'binaryTrees({max_depth})', nodeMode: 'script' },
         cpp: {
             kind: 'external',
             file: 'public/program/binarytrees-clang-6.html',

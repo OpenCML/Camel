@@ -245,3 +245,14 @@ node 这一列有一处 runner 的修补要记下：它的 `evaluate` 路径原�
 每格记起止 `load` 与占 CPU 前五进程。**十三行二十六格全部 `same`，无一格跑不起来**——没有
 "该行 `prl` 不可跑"的行。整窗 18:50:28 起、18:59:15 收，起窗 `load` 51%、收窗 20%。
 
+
+## 六之三、A2 的 Node：仓内移植（不是发布件）
+
+A2 的 Node 对端在钉住的集合里**没有可运行的工作树**（那一列指向 Energy-Languages 的
+`JavaScript/binary-trees`，本机 checkout 不带），本窗改用仓内移植
+`benchmarks/rq1/peers/binarytrees.js`——CLBG 的算法与形状、单线程、规模取行的 `max_depth`，
+是**移植而非发布件**，这一点必须跟着数一起写。
+
+读数：`max_depth=11` 下 **1.9915 ms**（5+1，尖核 `0x0055`，`load` 7%→12%）。
+**这一格低于 10 ms 门槛**：A2 的规模是上半组定表的规模（本窗只作 `prl` 对照），本页不改它；
+若表 2 要 A2 的 Node 列也过门槛，得由定表那边把 `max_depth` 放大一档，读数另取。

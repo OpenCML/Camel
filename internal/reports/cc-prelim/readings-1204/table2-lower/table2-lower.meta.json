@@ -157,7 +157,8 @@
     "peers_b4_csv": "peers-b4-700.csv -- the repaired B4 node peer at 700 rounds (the number the 1800 rise was computed from)",
     "prl_csv": "prl.csv -- the whole-machine prl window, thirteen rows, six repetitions per cell",
     "peers_b3_csv": "peers-b3.csv -- the three B3 peer columns from the in-tree copies",
-    "merged_table": "table2-final.csv -- the one-line-per-row table the lead draws table 2 from, blanks where this window measured nothing"
+    "merged_table": "table2-final.csv -- the one-line-per-row table the lead draws table 2 from, blanks where this window measured nothing",
+    "peers_a2_csv": "peers-a2.csv -- the A2 node column from the in-tree port"
   },
   "window": {
     "label": "table2-lower",
@@ -194,5 +195,13 @@
     "clang_ms": 7.0479,
     "clang_clock": "std::chrono::steady_clock around the program's own body, compile outside the timed values; the cross-check against the body measurement in section four is 6.89 vs 7.05 ms",
     "runner_fix": "the evaluate path of the node driver did not hand scriptArgs to the script, so a published script read process.argv[2] as undefined; the window's run has that fixed and the page records it"
+  },
+  "a2_node": {
+    "file": "benchmarks/rq1/peers/binarytrees.js",
+    "is_it_the_published_program": "no: an in-tree reimplementation of the CLBG workload, single-threaded, max_depth from the row",
+    "node_ms": 1.9915,
+    "reps": 5,
+    "warmup": 1,
+    "under_floor": "yes, 1.99 ms against the 10 ms floor; A2 keeps the size the upper half set for the table and this page does not change it"
   }
 }

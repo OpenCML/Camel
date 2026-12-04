@@ -10,5 +10,5 @@ C1,C,streams=8 m=8000,613.5,322.4,234.5,193.3,207.4,149.5,21.7,13.4,332.7,236.9,
 C3,C,n=2000 epochs=150,8747.8,2904.9,914.7,438.1,665.0,109.9,17.0,12.6,309.9,123.4,1163.4058,12.8162,9.9709,cells-final.csv, peers-c2
 C4,C,n=34 cutoff=25,7253.0,7947.4,678.4,724.5,22.9,23.4,13.4,13.5,659.0,703.8,469.9773,32.5776,8.7816,cells-final.csv, peers-c2
 D2,D,steps=64,,,,,,,refused,refused,20.2,21.3,,,,prl.csv only; cpp refused
-A2,A,max_depth=11,,,,,,,,,253.5,563.2,,,,control row: prl only
+A2,A,max_depth=11,,,,,,,,,253.5,563.2,,1.9915,,prl.csv + peers-a2 (in-tree node port)
 C2,C,size=340,,,,,,,11.5,11.5,90.6,90.8,352.7367,11.9399,12.1432,cells-final.csv (cpp only), peers-c2
