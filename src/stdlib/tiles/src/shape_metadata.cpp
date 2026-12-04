@@ -34,9 +34,11 @@ bool everyDirectCall(const rt::Program &program, const rt::GCGraph &target, Chec
         if (std::ranges::find(references, &target) != references.end())
             return false;
         for (auto id : rt::liveNodesOf(*graph)) {
-            if (program.calleeOf(*graph, id) != &target)
+            const auto kind = graph->node(id)->kind;
+            if ((kind != Kind::Func && kind != Kind::Bind) ||
+                program.calleeOf(*graph, id) != &target)
                 continue;
-            if (graph->node(id)->kind != Kind::Func || !check(*graph, id))
+            if (kind != Kind::Func || !check(*graph, id))
                 return false;
             called = true;
         }
@@ -44,7 +46,8 @@ bool everyDirectCall(const rt::Program &program, const rt::GCGraph &target, Chec
     return called;
 }
 
-bool passedLiteralAtEveryCall(const rt::Program &program, const rt::GCGraph &target, Node port) {
+template <class Check>
+bool everyArgument(const rt::Program &program, const rt::GCGraph &target, Node port, Check check) {
     const auto ports = target.normPorts();
     const auto found = std::ranges::find(ports, port);
     if (found == ports.end())
@@ -52,8 +55,7 @@ bool passedLiteralAtEveryCall(const rt::Program &program, const rt::GCGraph &tar
     const auto position = static_cast<size_t>(found - ports.begin());
     return everyDirectCall(program, target, [&](const rt::GCGraph &graph, Node call) {
         const auto arguments = graph.normInputsOf(call);
-        return position < arguments.size() &&
-               graph.view().constantOf(arguments[position]).has_value();
+        return position < arguments.size() && check(graph, arguments[position]);
     });
 }
 
@@ -165,7 +167,10 @@ class MetadataProof {
         if (header->dataType() != ty::Type::Int64())
             return Provenance::Unknown;
         if (graph_.view().constantOf(node) ||
-            (header->kind == Kind::Port && passedLiteralAtEveryCall(program_, graph_, node)))
+            (header->kind == Kind::Port &&
+             everyArgument(program_, graph_, node, [](const rt::GCGraph &caller, Node value) {
+                 return caller.view().constantOf(value).has_value();
+             })))
             return Provenance::Constant;
         if (header->kind != Kind::Oper)
             return Provenance::Unknown;
@@ -188,6 +193,17 @@ class MetadataProof {
 };
 
 } // namespace
+
+bool extentListPort(const rt::Program &program, const rt::GCGraph &graph, Node port) {
+    if (graph.node(port)->kind != Kind::Port)
+        return false;
+    return everyArgument(program, graph, port, [](const rt::GCGraph &caller, Node value) {
+        if (caller.node(value)->kind != Kind::Oper)
+            return false;
+        const auto *recipe = operatorLowering(caller.nodeBodyAs<rt::GCOperBody>(value)->oper);
+        return recipe && recipe->kind == LoweringKind::StaticQuery && recipe->opcode == "shape";
+    });
+}
 
 std::optional<Node> planRange(const rt::Program &program, const rt::GCGraph &graph) {
     const auto output = graph.outputNodeRef();
