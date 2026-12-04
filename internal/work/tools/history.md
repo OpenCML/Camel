@@ -806,3 +806,6 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 - 2026-12-04 21:15（协调者） **`lane/tools-pass-counts-def1` 判删**（决策者 `D-288` ①）：标签 **`archive/tools-pass-counts-def1-1ef4166f`**（尖端 `1ef4166f38`，本地、未推）。理由：**论文读数不依赖 pass 计数**（`rq3-l3.meta.json` 明写 `no_pass_counts`）；四条都没进尖（`3af92e671b`/`48a36211bc`/`18629987ba`/`1ef4166f38`）。**将来诊断计数按“诊断只一个开关”重开**，从这个标签换底重做，不在这条枝上续。
 - 2026-12-04 21:15（协调者） **`lane/tools-phase-entries` 判删**（`D-288` ②）：标签 **`archive/tools-phase-entries-51baf506`**（尖端 `51baf50664`）。理由：测量半成品，无读数引用（`test/tools/phase-entries/measure.mjs` 378 行那套计时工具）。
 - 2026-12-04 21:15（协调者） 两条都是“树干净 → `worktree remove`（无 `--force`）→ `-D`”，标签留底。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 23f55681fe）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-oversight-test-time archive/dm-core-oversight-test-time）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 02d8692a74）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-oversight-test-time-2 archive/dm-core-oversight-test-time-2）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 91d7793034）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/macro-function-constants archive/dm-macro-function-constants）。
