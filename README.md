@@ -50,7 +50,7 @@ These properties hold for every program where computation matters more than cont
 7. **One language, all the way down.** Types, rules and passes are all written in Camel itself.
 8. **Let compilers bear the burden.** Scheduling, mapping, fusing, and lowering — these are not your job.
 
-`camel --zen` prints them.
+`camel zen` prints them.
 
 ## Highlights
 
@@ -179,7 +179,7 @@ A failure arrives as a `camel.CamelError` carrying the diagnostic and its locati
 | 📖 [Language reference](docs/language/en/README.md) | Every construct, precisely |
 | 📚 [Standard library](docs/stdlib-reference.md) | Every module and function |
 | 🧪 [Examples](examples/README.md) | Short task-oriented programs: files, JSON, a CLI tool, parallel `map`, a training step |
-| ⌨️ [Command line](docs/cli.md) · [Diagnostics](docs/diagnostics.md) | Options, passes, and `camel --explain <name>` |
+| ⌨️ [Command line](docs/cli.md) · [Diagnostics](docs/diagnostics.md) | Options, passes, and `camel explain <name>` |
 | 🤖 [Camel for AI](docs/reference/camel-for-ai.md) · [`llms.txt`](llms.txt) | What a model needs to write Camel |
 | 🧱 [Design principles](docs/design-principles.en.md) | The rules the language is built on ([中文, authoritative](docs/design-principles.cn.md)) |
 | ⚙️ [Technical docs](docs/technical/README.md) | The pipeline, the graph IR, the runtime |

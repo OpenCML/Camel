@@ -232,7 +232,7 @@ export type Stream<T> = {
 
 ### 4.4 第三方漏声明
 
-`warnUndeclaredOperatorTraits`（`introspect.cpp#warnUndeclaredOperatorTraits`）现在是启动日志，不是诊断。步骤 10 改成一条 **Hint**（`UndeclaredOperatorEffect`，`0x3001A0`，无源位置，模块级），内容列出模块名与前 8 个 URI，说明"按使用全局资源对待；在模块的声明里写 `pure` 或 `uses`"。它可被 `-W` 过滤，`--explain` 能查。不是错误，符合 3.3 的"给提示"。
+`warnUndeclaredOperatorTraits`（`introspect.cpp#warnUndeclaredOperatorTraits`）现在是启动日志，不是诊断。步骤 10 改成一条 **Hint**（`UndeclaredOperatorEffect`，`0x3001A0`，无源位置，模块级），内容列出模块名与前 8 个 URI，说明"按使用全局资源对待；在模块的声明里写 `pure` 或 `uses`"。它可被 `-W` 过滤，`camel explain` 能查。不是错误，符合 3.3 的"给提示"。
 
 仓库自己的 300 余个算子由 `purity_declared` 与 `--verify-ops` 守住，不出提示。
 
@@ -331,7 +331,7 @@ pump(s, open("b"))   同上：被调用者不知道 s 与新句柄不同，仍�
 
 ## 6. 诊断
 
-下表写的是**枚举值**（低 24 位）；JSON 与 `--explain` 里的完整码在前面再加类型 `0x03`（例如 `0x030001A0`）。**落地时分配到哪些码以 `diagnostics/registry.tsv` 为准**：`UnknownResource`、`PureAndUses`、`ResourceGroupCycle`、`HandleTypeNotNominal`、`NativeResourceMismatch` 落在 `0x0001A0`–`0x0001A4`，`UsesPromiseViolated` 落在 `0x0001F1`；底下最后两条（`UndeclaredOperatorEffect`、`ExportedResourcesChanged`）还没进目录：
+下表写的是**枚举值**（低 24 位）；JSON 与 `camel explain` 里的完整码在前面再加类型 `0x03`（例如 `0x030001A0`）。**落地时分配到哪些码以 `diagnostics/registry.tsv` 为准**：`UnknownResource`、`PureAndUses`、`ResourceGroupCycle`、`HandleTypeNotNominal`、`NativeResourceMismatch` 落在 `0x0001A0`–`0x0001A4`，`UsesPromiseViolated` 落在 `0x0001F1`；底下最后两条（`UndeclaredOperatorEffect`、`ExportedResourcesChanged`）还没进目录：
 
 | 码 | 名字 | 严重性 | 位置 | 何时 |
 |---|---|---|---|---|
@@ -350,7 +350,7 @@ pump(s, open("b"))   同上：被调用者不知道 s 与新句柄不同，仍�
 
 - `semantic.h` 加枚举、`semantic.cpp` 加消息与帮助；`docs/diagnostics.md` 由 `node scripts/diagnostics-catalog.mjs --write` 生成（不要手改），`--verify-doc` 与 `--coverage` 进相应门禁。
 - 每条诊断至少一个 plan 用例（`expect_diagnostic_name` + 码 + 位置），生成器才会把它排进文档；`--coverage` 报告没被任何测试提到的码。
-- `--explain <name>` 自动可用，不需要单独接线。
+- `camel explain <name>` 自动可用，不需要单独接线。
 
 ---
 
@@ -463,5 +463,5 @@ pump(s, open("b"))   同上：被调用者不知道 s 与新句柄不同，仍�
 2. `requiredOrderings` 对每个非 `unordered` 的冲突对都报 `ordered`（`modules/resources` 的 `!out.includes(' unordered')` 在去掉 `sync` 的用例上也成立）。
 3. 两个 Fresh 句柄的操作在 `std::prl` 上可并发（rendezvous 通过）；同一句柄严格按书写顺序（golden）。
 4. `--verify-ops` 双向绿；`registry.purity_declared` 绿；第三方漏声明只出 Hint，不是错误。
-5. `docs/diagnostics.md` 由脚本生成、`--verify-doc` 绿；每个新码至少一个用例；`--explain` 能查到。
+5. `docs/diagnostics.md` 由脚本生成、`--verify-doc` 绿；每个新码至少一个用例；`camel explain` 能查到。
 6. `wait`、前缀 `sync func`、旧的三条警告从树与文档里干净删除（不标"已退役"）。

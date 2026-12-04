@@ -1252,7 +1252,7 @@ std::string explainDiagnostic(const std::string &code) {
         if (!entry.suggestion.empty()) {
             out += "\n\nhelp: " + literal(entry.suggestion);
         }
-        out += "\n\n`camel --explain " + entry.name + "` prints this entry.";
+        out += "\n\n`camel explain " + entry.name + "` prints this entry.";
         return out;
     }
     return {};

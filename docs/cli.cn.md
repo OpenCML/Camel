@@ -86,7 +86,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 ### 诊断
 
-编译错误和运行期故障打印到标准输出，警告打印到标准错误；到达 `main` 出口而没有被处理的错误值（`UnhandledError`，见“`main` 带参数或有返回值的程序”）也打印到标准错误。全部诊断见 [diagnostics.md](diagnostics.md)，单条诊断用 `camel --explain <name or code>` 查看。
+编译错误和运行期故障打印到标准输出，警告打印到标准错误；到达 `main` 出口而没有被处理的错误值（`UnhandledError`，见“`main` 带参数或有返回值的程序”）也打印到标准错误。全部诊断见 [diagnostics.md](diagnostics.md)，单条诊断用 `camel explain <name or code>` 查看。
 
 两个流在所有平台上写出的字节相同：行以换行符（`\n`）结束，Windows 上也是如此（否则 C 运行库会写成 `\r\n`）。程序用 `fs::write_text` 写的文件同理：文件内容就是字符串的字节。
 
@@ -134,7 +134,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
   - `-Werror`：把每个警告都按错误报告（程序不运行，退出码为 1）。`text` 格式下这样的错误带一行 `note: this warning is reported as an error because of -Werror`。
   - `-Werror=<name>`：把警告 `<name>` 按错误报告。
   - `-Wno-error=<name>`：在 `-Werror` 下让 `<name>` 仍是警告。
-- `--explain <name or code>`：打印一条诊断在目录中的条目（`camel --explain IndexOutOfRange`、`camel --explain 0x04000002`）。名字可以不带类型前缀，大小写、`-` 和 `_` 同样不影响。未知的名字或代码在 stderr 上被拒绝，退出码为 1。
+- `camel explain <name or code>`：打印一条诊断在目录中的条目（`camel explain IndexOutOfRange`、`camel explain 0x04000002`）。名字可以不带类型前缀，大小写、`-` 和 `_` 同样不影响。未知的名字或代码在 stderr 上被拒绝，退出码为 1。
 
         RuntimeDiag::IndexOutOfRange  (0x04000002, Error)
 
@@ -385,10 +385,12 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 - `-V`, `--version`：显示版本信息  
 - `-h`, `--help`：显示帮助信息  
-- `-d`, `--docs`：显示包或模块的文档  
-- `-a`, `--about`：显示版权和项目信息  
-- `-z`, `--zen`：显示 Camel 之禅
-- `--explain <name or code>`：说明一条诊断（见“诊断”）
+- `camel docs [<module>...]`：显示包或模块的文档  
+- `camel about`：显示版权和项目信息  
+- `camel zen`：显示 Camel 之禅
+- `camel explain <name or code>`：说明一条诊断（见“诊断”）
+
+`docs`、`about`、`zen`、`explain` 是子命令：命令行的第一个词，不是选项。`--docs`、`--about`、`--zen`、`--explain` 这些写法是未知选项，`-a` 是 `inspect` 下的 `--ast`。
 
 ---
 
@@ -479,6 +481,6 @@ camel check -s -O json src/
 camel inspect --gir main.cml
 
 # 查看 Camel 之禅
-camel --zen
+camel zen
 ```
 

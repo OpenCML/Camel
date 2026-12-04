@@ -317,7 +317,7 @@ const char *kWarningOptionsHelp =
     "        -Werror            report every warning as an error\n"
     "        -Werror=<name>     report the warning <name> as an error\n"
     "        -Wno-error=<name>  keep <name> a warning under -Werror\n"
-    "        <name> is a diagnostic name as --explain prints it; case, '-' and '_' are ignored.\n";
+    "        <name> is a diagnostic name as `camel explain` prints it; case, '-' and '_' are ignored.\n";
 
 /// `--time-phases` is taken out of argv by main() before the parser runs (camel-cli/main.cpp).
 const char *kMeasurementOptionsHelp =
@@ -557,7 +557,7 @@ bool applyDiagnosticOptions() {
     return true;
 }
 
-/// --explain: prints the catalog entry named by `target` (a name, with or without the type
+/// `camel explain`: prints the catalog entry named by `target` (a name, with or without the type
 /// prefix, or a code such as 0x04000002). Returns false when nothing matches.
 bool explainDiagnostic(const std::string &target) {
     using namespace camel::core::error;

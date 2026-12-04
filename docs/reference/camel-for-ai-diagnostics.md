@@ -8,7 +8,7 @@ looked up rather than read.
 The blocks are the registry's sections, split by severity: an **errors** block fails the compile or
 stops the run, a **warnings** block does not. The message is the template the report fills in, with
 `{0}`, `{1}` for the values it names; the compiler prints a help line under it when the message has
-one, and `camel --explain <name or code>` prints the entry. A diagnostic is named in full
+one, and `camel explain <name or code>` prints the entry. A diagnostic is named in full
 (`SemanticDiag::UnresolvedReference`); the table gives the name after the section prefix, and the
 heading over a block gives the prefix.
 

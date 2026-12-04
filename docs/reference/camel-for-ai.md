@@ -232,7 +232,7 @@ Its answer is half of learning the language.
 
 - **A diagnostic is named in full.** The compiler prints `warning[SemanticDiag::UnusedAssignedValue]`,
   and [Appendix A](camel-for-ai-diagnostics.md) holds every diagnostic with its message template and
-  its code. `camel --explain <name or code>` prints that entry on the spot; the section prefix may be
+  its code. `camel explain <name or code>` prints that entry on the spot; the section prefix may be
   left out, and case, `-` and `_` do not matter.
 - **A known fix is printed with the diagnostic**: as `-`/`+` lines in the text form, as `fixes` with
   a `replacement` in JSON, and as a code action in the language server. A code that carries no fix
