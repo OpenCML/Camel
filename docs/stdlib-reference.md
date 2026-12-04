@@ -7920,10 +7920,8 @@ purity live in `src/stdlib/jit/`, and the declaration is the one source of the s
 exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
 ```
 
-Calls the function value it is given on the arguments the call was written with, as machine code
-where there is some and as the original graph where there is none (a build without a code
-generator, a back end that is not the fast VM, a graph the code generator declined): the answer is
-the answer of the call it replaced. `F` is the function's type and `A` stands for its argument list: a declaration cannot
+Runs the machine code of the function value it is given, on the arguments the call was written
+with. `F` is the function's type and `A` stands for its argument list: a declaration cannot
 write a rest parameter with a type, so the declaration names one parameter and the kernel reads
 the arguments as the function's parameter list (the rule `onnx::run` follows).
 
@@ -7931,6 +7929,7 @@ The result type is the function's own (`ResultOf<F>!`). What the call reads and 
 the function reads and writes: the effect is the callee's, not this operator's.
 
 - With effects: the effect of the function it is given.
+- Failure: error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter.
 - Example: `let v = exec<f: func (x: int) => int { x * x }>(7)`
 
 #### `compile`

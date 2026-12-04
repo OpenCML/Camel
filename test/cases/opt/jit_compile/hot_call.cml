@@ -1,0 +1,24 @@
+// `#jit` on a function that does scalar work: the tag says the function's calls run the
+// function's machine code, so a run of this program puts the code generator's dump of `hot` in
+// the log -- the callee's own graph, not the graph `main` runs in. `hot_sync` is the same body
+// declared `sync`: the reading is the same, and the pair is what says the tag is read on both.
+#jit
+func hot(n: int) => int {
+    let a = n * 3 + 1
+    let b = a * a - n
+    let c = b * b + a
+    c + b
+}
+
+#jit
+func hot_sync(n: int) => int sync {
+    let a = n * 3 + 1
+    let b = a * a - n
+    let c = b * b + a
+    c + b
+}
+
+func main() sync {
+    println(hot(7))
+    println(hot_sync(7))
+}
