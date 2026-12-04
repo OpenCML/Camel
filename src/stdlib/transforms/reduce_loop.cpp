@@ -12,8 +12,6 @@
 
 #include "split_internal.h"
 
-#include "camel/facts/arrangeable.h"
-
 namespace camel::transforms {
 
 namespace {
@@ -25,36 +23,6 @@ ReduceLoop notRewritten(std::string why) {
 }
 
 constexpr const char *kReduceArray = ":mark/reduce_arr";
-
-/// Whether the function holds a statement: a node with an effect of the program's own
-/// (`camel::facts::nodeIsStatement`). The order and sync edges an inline writes on a node that may
-/// fault, and the gates that carry them, order a fault and are not statements, so they do not
-/// count. A call is answered by the wait it carries, because what it runs is another graph's.
-bool holdsAStatement(const rt::GCGraph &graph) {
-    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
-        const rt::GCNode *node = graph.node(ref);
-        if (node == nullptr || node->kind == rt::GCNodeKind::Gate ||
-            node->kind == rt::GCNodeKind::Dead) {
-            continue;
-        }
-        if (node->kind == rt::GCNodeKind::Call || node->kind == rt::GCNodeKind::Func) {
-            if (waitsOnAStatement(graph, ref)) {
-                return true;
-            }
-            continue;
-        }
-        // A fold is as effectful as the function it folds, which is asked of that function
-        // (`reduceLoopOf`) and not of the operator that hands the function on.
-        if (node->kind == rt::GCNodeKind::Oper &&
-            graph.nodeBodyAs<rt::GCOperBody>(ref)->uri() == kReduceArray) {
-            continue;
-        }
-        if (camel::facts::nodeIsStatement(graph.view(), ref)) {
-            return true;
-        }
-    }
-    return false;
-}
 
 } // namespace
 
