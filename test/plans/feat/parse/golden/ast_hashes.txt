@@ -3494,6 +3494,7 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
+b19f0ed09d16a174 ok test/cases/modules/autodiff/library_reduce_fault_order.cml
 6bd3b8e7ed31c769 ok test/cases/modules/autodiff/library_reduce_loop.cml
 f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 0df70651477b5ec3 ok test/cases/modules/autodiff/library_refuses_reduce.cml

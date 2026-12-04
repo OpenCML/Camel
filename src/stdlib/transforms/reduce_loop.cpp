@@ -174,6 +174,31 @@ ReduceLoop reduceLoopOf(
 
     // Everything around the fold is the function's own, reading the loop where it read the fold.
     root.seed(fold, loop);
+    // What the fold waited for (the order an inline wrote on it, behind a node that may fault) is
+    // what the loop waits for, so a fault ahead of the fold is still reported ahead of the loop.
+    // Those nodes are copies in the same block as the loop, and a node a data edge does not reach
+    // is copied for the edge.
+    const StatementPreds waits = statementPredsOf(function, fold);
+    for (const std::vector<gc_node_ref_t> *list : {&waits.order, &waits.sync}) {
+        for (const gc_node_ref_t pred : *list) {
+            if (root.copyOf[pred] == rt::kInvalidNodeRef && !root.copyHalf(pred, refusal)) {
+                return stop("statement the fold waits for");
+            }
+        }
+    }
+    const auto copiesOf = [&root](const std::vector<gc_node_ref_t> &preds) {
+        std::vector<gc_node_ref_t> copies;
+        for (const gc_node_ref_t pred : preds) {
+            copies.push_back(root.copyOf[pred]);
+        }
+        return copies;
+    };
+    if (!waits.order.empty()) {
+        draft.setOrderInputs(loop, copiesOf(waits.order));
+    }
+    if (!waits.sync.empty()) {
+        draft.setSyncInputs(loop, copiesOf(waits.sync));
+    }
     const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
     if (!root.copyHalf(exit, refusal)) {
         return stop("rest of the function");
