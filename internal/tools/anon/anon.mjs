@@ -791,6 +791,19 @@ function scrubCommitIds(out, known) {
  * `rq3/n2/`). One table renames the file and every reference to it, so a script still finds the
  * program it runs. Longest first, so a longer name is not cut by a shorter one inside it.
  */
+const ABOUT_BANNER = String.raw`R"(
+ _
+| |     __ _  _ __    __ _
+| |    / _` + "`" + String.raw` || '_ \  / _` + "`" + String.raw` |
+| |___| (_| || | | || (_| |
+|_____|\__,_||_| |_| \__, |
+                     |___/
+
+Copyright (c) 2024 Lang contributors
+Lang is licensed under the MIT license.
+)"
+`
+
 const CODE_NAMES = [
     [/\be8-program-commit-(cost|gen)\b/g, 'program-commit-$1'],
     [/\be8-commit-(cost|diff|gen)\b/g, 'commit-$1'],
@@ -805,6 +818,11 @@ const CODE_NAMES = [
     [/\bn2_(?=[a-z])/g, 'vmap_'],
     [/\bh4-n3-driver\b/g, 'two-callers-driver'],
     [/\be16gpu\b/g, 'tiles-vs-pytorch'],
+    [/\btiles-c2-standard-b100-\d{8}-\d{6}\b/g, 'tiles-c2-standard-b100'],
+    [/\bsharp-[0-9a-f]{12}\b/g, 'sharp'],
+    [/\borigin\/integration\b/g, 'HEAD'],
+    [/`agents\/`, /g, ''],
+    [/the plan files `agents\/test\.md` forbids on a shared host/g, 'the plans the test policy keeps off a shared host'],
     [/\bopt\/e9\b/g, 'opt/reduced_programs'],
     [/\bopt\.e9\b/g, 'opt.reduced_programs'],
     [/\be9\.plan\.toml\b/g, 'reduced_programs.plan.toml'],
@@ -1148,6 +1166,12 @@ function main() {
         const { removed, named } = keepOnlyManifest(out, manifest)
         dropped.push(`${removed} file(s) outside the manifest (${named} manifest path(s) carried, with the language and its build)`)
         for (const p of manifestPaths.missing ?? []) console.warn(`manifest path not in the tree: ${p}`)
+    }
+    // The banner `--about` prints spells the project's name in letters; the package's banner spells
+    // the name the package gives the language. The file is a raw string the CLI includes.
+    const aboutFile = path.join(out, 'ABOUT')
+    if (fs.existsSync(aboutFile)) {
+        fs.writeFileSync(aboutFile, ABOUT_BANNER)
     }
     // The package's own front documents (its README and the reproduction guide) are written for the
     // package and laid over the tree's root as they are, replacing the project's README.
