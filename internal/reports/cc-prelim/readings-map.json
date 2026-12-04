@@ -15,7 +15,9 @@
       "readings-1204/peers-batch-final4/perf-peers.csv"
     ],
     "note": "Node column of the same batch as RQ1-M1",
-    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
+    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
+    "rework": "B2 (n-body, steps=1800): the Node peer was never measured, so Table 3 shows ? there; measure it on the workstation with the same harness as the other B rows",
+    "order": 2
   },
   "RQ1-M3": {
     "status": "prelim",
@@ -23,7 +25,9 @@
       "readings-1204/peers-batch-final4/perf-peers.csv"
     ],
     "note": "clang column of the same batch as RQ1-M1",
-    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
+    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
+    "rework": "B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again",
+    "order": 2
   },
   "RQ1-M4": {
     "status": "prelim",
@@ -93,7 +97,7 @@
     ],
     "note": "after the fix (readings-1204/r2-fix/README.cn.md: the per-version table keyed by id is now a map, and the collection trigger counts the tables beside the graph space): default settings, 2x10^4 rounds, resident 2143 -> 250 MB, heap 1963 -> 65 MB, live versions unchanged, no release path added or removed; 10^5 rounds with the default settings is bounded (resident peak 341 MB, graph space peak 52 MB, 4 collections). Before the fix: with graph_mb=1, at most 593 versions alive over 10^5 rounds; under the default budget no collection in 28 minutes and 18.2 GB resident",
     "rework": "the fix is read on its branch; read again on the tip once it lands",
-    "order": 7,
+    "order": 8,
     "waits": "the version memory fix on the tip"
   },
   "RQ1-R3": {
@@ -193,7 +197,7 @@
     ],
     "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42",
     "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table",
-    "order": 8,
+    "order": 9,
     "waits": "the purity fix on the tip"
   },
   "RQ2-8": {
@@ -233,7 +237,7 @@
     ],
     "note": "transforms::vmap (through reinterp) on its 8 programs, re-read on the tip where the constant arm broadcasts: 6 agree, 0 shape errors, 2 refused (was 5 / 1 / 2; the change is n2_branch_constant_arm); values on nvm and fvm, not timed. Table 4 takes this, not array::vmap",
     "meta": "readings-1204/rq3l2/n2.meta.json",
-    "order": 6,
+    "order": 7,
     "waits": "the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop",
     "rework": "Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured"
   },
@@ -396,7 +400,7 @@
     "meta": "tiles-c2-standard-b100-20261203-225936.meta.json",
     "note": "Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window",
     "rework": "read again after cross-step residency",
-    "order": 9,
+    "order": 10,
     "waits": "cross-step residency (the Tiles side)"
   },
   "RQ3-L9": {
@@ -418,7 +422,7 @@
   "RQ3-C1-COST": {
     "status": "pending",
     "note": "timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix",
-    "order": 4
+    "order": 5
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
@@ -433,7 +437,7 @@
   "RQ3-C2-GPU": {
     "status": "pending",
     "note": "until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)",
-    "order": 3
+    "order": 4
   },
   "RQ3-L6-PROBES": {
     "status": "prelim",

@@ -67,12 +67,14 @@ that waits for a fix or a setup is taken as soon as that lands.
 | # | ID | Now | What | Waits for |
 |---|---|---|---|---|
 | 1 | RQ1-M0 | prelim | the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read | ready |
-| 3 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
-| 4 | RQ3-C1-COST | pending | timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix | ready |
-| 6 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
-| 7 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
-| 8 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
-| 9 | TILES-1 | prelim | read again after cross-step residency | cross-step residency (the Tiles side) |
+| 2 | RQ1-M2 | prelim | B2 (n-body, steps=1800): the Node peer was never measured, so Table 3 shows ? there; measure it on the workstation with the same harness as the other B rows | ready |
+| 2 | RQ1-M3 | prelim | B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again | ready |
+| 4 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
+| 5 | RQ3-C1-COST | pending | timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix | ready |
+| 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
+| 8 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
+| 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
+| 10 | TILES-1 | prelim | read again after cross-step residency | cross-step residency (the Tiles side) |
 
 ## Entries
 
@@ -86,6 +88,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M2 Node peer, class B
 
 - **Status:** prelim — Node column of the same batch as RQ1-M1
+- **To be read again:** B2 (n-body, steps=1800): the Node peer was never measured, so Table 3 shows ? there; measure it on the workstation with the same harness as the other B rows
+- **Readings queue:** #2, ready
 - **Claim:** "On class B, `std::jit` reaches 1.3--27x against Node's `\mock{?}`x." Table perf-matrix, column Node, rows B1--B4.
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-peers.csv`, column `node`.
@@ -93,6 +97,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M3 Handwritten C++ (clang) peer, classes A and B
 
 - **Status:** prelim — clang column of the same batch as RQ1-M1
+- **To be read again:** B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again
+- **Readings queue:** #2, ready
 - **Claim:** "On classes A and B, `std::cpp` reaches 3.5--572x against `\mock{?}`x for handwritten C++ compiled by clang." Table perf-matrix, column clang, rows A1--B4.
 - **Reproduce:** build with `clang++ -std=c++20 -O2 -ffp-contract=off`; `std::chrono` around the segment.
 - **Output named by the spec:** `<batch>/perf-peers.csv`, column `clang`.
@@ -159,7 +165,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — after the fix (readings-1204/r2-fix/README.cn.md: the per-version table keyed by id is now a map, and the collection trigger counts the tables beside the graph space): default settings, 2x10^4 rounds, resident 2143 -> 250 MB, heap 1963 -> 65 MB, live versions unchanged, no release path added or removed; 10^5 rounds with the default settings is bounded (resident peak 341 MB, graph space peak 52 MB, 4 collections). Before the fix: with graph_mb=1, at most 593 versions alive over 10^5 rounds; under the default budget no collection in 28 minutes and 18.2 GB resident
 - **To be read again:** the fix is read on its branch; read again on the tip once it lands
-- **Readings queue:** #7, waits for the version memory fix on the tip
+- **Readings queue:** #8, waits for the version memory fix on the tip
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.
@@ -251,7 +257,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42
 - **To be read again:** after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table
-- **Readings queue:** #8, waits for the purity fix on the tip
+- **Readings queue:** #9, waits for the purity fix on the tip
 - **Claim:** "The two uses give agreeing results on `\mock{?}` of `\mock{?}` programs." s4: "N3 applies `std::opt` in two ways to the same `\mock{corpus}`." Answer: "their result agreement is `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n3.csv` + `<batch>/n3-isomorphism.csv`.
@@ -288,7 +294,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — transforms::vmap (through reinterp) on its 8 programs, re-read on the tip where the constant arm broadcasts: 6 agree, 0 shape errors, 2 refused (was 5 / 1 / 2; the change is n2_branch_constant_arm); values on nvm and fvm, not timed. Table 4 takes this, not array::vmap
 - **To be read again:** Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured
-- **Readings queue:** #6, waits for the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop
+- **Readings queue:** #7, waits for the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop
 - **Claim:** "N2 compares batching with per-example evaluation on `\mock{?}` programs. ... programs with loops, branches, ReLU or reductions are rejected by name, `\mock{?}` in all, and the others agree within `\mock{?}`." Table libraries, Batching: "agree within `\mock{?}`". s4: "applies `transforms::vmap` ... to `\mock{?}` programs whose loop counts and selected branches can differ between examples."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n2.csv` (check=transform).
@@ -406,7 +412,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window
 - **To be read again:** read again after cross-step residency
-- **Readings queue:** #9, waits for cross-step residency (the Tiles side)
+- **Readings queue:** #10, waits for cross-step residency (the Tiles side)
 - **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -428,7 +434,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
 
 - **Status:** pending — timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix
-- **Readings queue:** #4, ready
+- **Readings queue:** #5, ready
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.
@@ -443,7 +449,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ3-C2-GPU Case 2: the C2 setting on the MNIST-scale program
 
 - **Status:** pending — until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)
-- **Readings queue:** #3, ready
+- **Readings queue:** #4, ready
 - **Claim:** RQ3 case 2: the C2 setting (`#gpu`) on the new program, written as the target version; read once the library's transpose graph is built at macro time and the GPU keeps its tensors across steps, and until then the place where it stops, quoted.
 - **Reproduce:** the C2 variant of the program on the workstation.
 - **Output named by the spec:** the reading, or the refusal or the per-step transfer count that shows where it stops.
