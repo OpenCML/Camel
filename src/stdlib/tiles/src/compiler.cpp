@@ -1480,7 +1480,7 @@ class Compiler {
         }
         // Record an extent-only demand on the physical result, never on an aliased argument
         // or an intermediate introduced by a composite lowering.
-        if (recipe && recipe->kind == LoweringKind::Matmul && out.tensor != SIZE_MAX &&
+        if (out.tensor != SIZE_MAX &&
             out.tensor >= first && graph.returnNodeRef() != id && graph.withUsersOf(id).empty() &&
             graph.syncInputsOf(id).empty() && graph.orderInputsOf(id).empty() &&
             graph.syncUsersOf(id).empty() && graph.orderUsersOf(id).empty()) {

@@ -477,7 +477,7 @@ unsigned gridStrideBlocks(const Program &p, const Launch &launch) {
 }
 } // namespace
 
-void validate(const Program &p, InputBindings bindings) {
+static void validateProgram(const Program &p, InputBindings bindings, std::vector<bool> *extentOnly) {
     require(!p.nodes.empty() && !p.outputs.empty(), "missing output");
     auto &table                 = core::OperatorTable::instance();
     const auto declarationEpoch = table.declarationEpoch();
@@ -823,6 +823,15 @@ void validate(const Program &p, InputBindings bindings) {
             output.push_back(b.back());
             require(a.back() == b[b.size() - 2] && n.shape == output, "matmul dimensions");
             kernel::validateMatmulContract(p, n);
+            if (extentOnly && n.extentQueriesOnly && n.indexing->checks.empty()) {
+                // All declared shape faults have been discharged at this contraction's lowering.
+                // Unknown or additional faults keep the execution at its original position.
+                const auto *decl = p.contracts[n.semantic].declaration;
+                (*extentOnly)[id] = decl->effect() == core::sem::Effect::Pure && decl->faults &&
+                    std::ranges::all_of(*decl->faults, [](const auto &fault) {
+                        return fault.kind == core::sem::FaultKind::ShapeMismatch;
+                    });
+            }
         }
         if (n.op == "sum_to")
             (void)kernel::reductionAccess(p, n, kernel::IndexExpr(0), kernel::IndexExpr(0));
@@ -832,22 +841,13 @@ void validate(const Program &p, InputBindings bindings) {
     }
 }
 
-// The concrete plan has already checked the contraction domain, operand ranks, shape
-// compatibility and offsets. Its floating-point kernel has no payload-dependent fault.
-// Keep every other implementation and every input evaluation at its original position.
-static std::vector<bool> extentOnlyResults(const Program &p) {
+void validate(const Program &p, InputBindings bindings) {
+    validateProgram(p, bindings, nullptr);
+}
+
+static std::vector<bool> validatedExtentOnlyResults(const Program &p, InputBindings bindings) {
     std::vector<bool> omit(p.nodes.size());
-    for (size_t i = 0; i < p.nodes.size(); ++i) {
-        const auto &node = p.nodes[i];
-        if (!node.extentQueriesOnly || node.op != "matmul" || !node.indexing ||
-            !node.indexing->checks.empty() || node.semantic >= p.contracts.size())
-            continue;
-        const auto *decl = p.contracts[node.semantic].declaration;
-        omit[i] = decl && decl->effect() == core::sem::Effect::Pure &&
-                  (!decl->faults || std::ranges::all_of(*decl->faults, [](const auto &fault) {
-                      return fault.kind == core::sem::FaultKind::ShapeMismatch;
-                  }));
-    }
+    validateProgram(p, bindings, &omit);
     for (const auto &node : p.nodes)
         for (const auto in : node.inputs)
             omit[in] = false;
@@ -857,8 +857,7 @@ static std::vector<bool> extentOnlyResults(const Program &p) {
 }
 
 void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
-    validate(p, bindings);
-    const auto extentOnly = extentOnlyResults(p);
+    const auto extentOnly = validatedExtentOnlyResults(p, bindings);
     const size_t count = p.nodes.size();
     std::vector<size_t> users(count), consumer(count, SIZE_MAX), owner(count), groupSize(count, 1);
     std::vector<bool> emptyMeans(count);
@@ -1096,7 +1095,7 @@ std::optional<CaptureStoragePlan> planCaptureStorage(
 }
 
 void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *alternate) {
-    validate(p, bindings);
+    const auto extentOnly = validatedExtentOnlyResults(p, bindings);
     const auto &storage = alternate ? *alternate : p.storage;
     require(storage.slots.size() == p.nodes.size(), "storage mapping size");
     std::vector<size_t> stageOf(p.nodes.size(), SIZE_MAX);
@@ -1313,7 +1312,6 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
                     internalUses[id] == 1,
                 "fused value must have one use");
     }
-    const auto extentOnly = extentOnlyResults(p);
     for (size_t id = 0; id < stageOf.size(); ++id)
         require(stageOf[id] != SIZE_MAX || extentOnly[id], "unscheduled value");
     const auto life = lifetimes(p);
