@@ -82,3 +82,4 @@
 ；清单按实际存在的枝重写（保留 **2** 条
 ，移除 **5** 条已删/已被取代的（lane/core-transforms-onnx-uri、lane/core-transforms-refusals、dm/core-branch-library、dm/core-split-arms、lane/para-boundary-account）
 ）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ dce6059365）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/import-transforms-refusals archive/dm-import-transforms-refusals）。

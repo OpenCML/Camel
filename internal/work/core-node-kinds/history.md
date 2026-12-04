@@ -36,3 +36,4 @@
 ；清单按实际存在的枝重写（保留 **1** 条
 ，移除 **2** 条已删/已被取代的（dm/core-node-kinds、dm/core-ref-giveback）
 ）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 4988420a72）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-ref-fields archive/dm-core-ref-fields）。

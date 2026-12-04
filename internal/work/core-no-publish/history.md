@@ -51,3 +51,4 @@
 ；清单按实际存在的枝重写（保留 **1** 条
 ，移除 **3** 条已删/已被取代的（dm/core-no-publish、dm/core-release、lane/core-release-freegraph）
 ）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（-d) @ d0abf49036）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-program-tables (已合）。
