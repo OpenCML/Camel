@@ -3610,6 +3610,8 @@ a4b333c1f881767c ok test/cases/modules/graph_function/inline_arity_refused.cml
 42220127d8745f6e ok test/cases/modules/graph_function/inline_edge_type_kept.cml
 fc92a4a56847431b ok test/cases/modules/graph_function/inline_edge_type_refused.cml
 b5164c12cd6abe41 ok test/cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml
+776afcd56e4ec93a ok test/cases/modules/graph_function/inline_lays_the_region_exit_gate_it_was_missing.cml
+ebe5910a5295d327 ok test/cases/modules/graph_function/inline_leaves_the_writes_unordered_and_the_commit_refuses.cml
 49971b3da7becdc5 ok test/cases/modules/graph_function/loop_return_in_edit.cml
 be4349345c3b6c4e ok test/cases/modules/graph_function/nested_view_println.cml
 5d3f572de6bf96dc ok test/cases/modules/graph_function/open_not_function.cml

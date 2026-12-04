@@ -776,9 +776,9 @@ gc_node_ref_t exitOfRegion(const camel::runtime::GraphDraft &draft, uint32_t reg
 /// of them -- it runs nothing of its own and only forwards a value, so hanging it would add a wait
 /// on what the write already waits for -- and neither is a node that owns a region: that one stands
 /// in the region for what is under it. Nothing else is carried -- a pure value runs when something
-/// reads it -- and a region with no `GATE` yet owes one the front end lays and this operator
-/// cannot, so that case is left as it is (the count answers how many were carried, so a caller can
-/// tell).
+/// reads it. A region that had no write when it was built has no exit `GATE` either, and this
+/// operator lays that one the way the front end does rather than leaving the write on no chain: a
+/// region's first write is the case design `graph-editing` 7 names.
 size_t
 hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, size_t slotsBefore) {
     const uint32_t region =
@@ -788,10 +788,14 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
         return 0;
     }
     const camel::runtime::DraftNodeHeader *const exitHeader = draft.header(exit);
-    if (exitHeader == nullptr || exitHeader->kind != GCNodeKind::Gate ||
-        draft.normInputsOf(exit).empty()) {
-        return 0; // the region has no exit GATE of its own: nothing to hang a write on
-    }
+    // Whether the region already has the exit `GATE` the front end lays. A region that had no write
+    // when the graph was built has none: `Builder::layRegionWriteEdges` lays one only when there is
+    // a value and a write. A splice that brings the region its **first** write owes it all the
+    // same (design `graph-editing` 7: the body's writes go into the chosen region's exit `GATE`,
+    // "even when that region had no write before"), and it is laid the same way -- one mechanism,
+    // the runtime's `layRegionGate`, called here and by the build.
+    const bool hasExitGate = exitHeader != nullptr && exitHeader->kind == GCNodeKind::Gate &&
+                             !draft.normInputsOf(exit).empty();
     std::vector<gc_node_ref_t> carried;
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
@@ -822,6 +826,20 @@ hangSplicedStatements(camel::runtime::GraphDraft &draft, gc_node_ref_t atRef, si
         if (std::ranges::find(waits, id) == waits.end()) {
             carried.push_back(id);
         }
+    }
+    if (!hasExitGate) {
+        if (carried.empty()) {
+            return 0;
+        }
+        // The gate is laid on the region's own exit, the way the front end lays it: the value the
+        // region hands out stays the value it hands out, and the writes this splice brought wait on
+        // it -- no edge joins one write to another. A region whose value has no reader, or no
+        // type, gets no gate: the writes would be carried by nothing, which is the reading this
+        // function exists to prevent. The count answers how many were carried, so a caller can
+        // tell.
+        const gc_node_ref_t gate =
+            camel::runtime::layRegionGate(draft, region, std::span<const gc_node_ref_t>(carried));
+        return gate == kInvalidNodeRef ? 0 : carried.size();
     }
     for (const gc_node_ref_t id : carried) {
         draft.appendInput(camel::runtime::DraftEdgeKind::Sync, exit, id);
