@@ -79,7 +79,10 @@
       "readings-1204/fig9-parallel/runs-fib-and-masks.csv"
     ],
     "note": "the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read); figure 9 doubts answered in fig9-parallel (C1 widths and CPU, 8 to 16 threads, the C4 dip at t=4, masks)",
-    "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
+    "meta": "readings-1204/rq1m8/perf-bounds.meta.json",
+    "rework": "after the two prl fixes, the thread sweep of figure 8(c) again in one window at 1, 2, 4, 8, 16 and 20 threads, so the 20-thread point is the same reading as Table 3",
+    "order": 7,
+    "waits": "the prl granularity fixes (C1 and C4)"
   },
   "RQ1-M9": {
     "status": "prelim",
@@ -178,7 +181,9 @@
       "readings-1204/hotspot/hotspot.csv"
     ],
     "meta": "readings-1204/hotspot-segments/hotspot-segments.meta.json",
-    "note": "figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost"
+    "note": "figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost",
+    "rework": "the C2 scalar segment (0.289 ms on C0, 155.3 ms on C2) has no #gpu: profile its kernels, transfers and syncs under C2; if the index tables (four ->map) and the coefficients run on the device, it is the same placement defect as the MNIST scalar segment and is fixed with it",
+    "order": 2
   },
   "RQ2-5": {
     "status": "prelim",
@@ -203,7 +208,7 @@
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
     "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42",
-    "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table",
+    "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table; and classify the 45 cells whose outputs differ (1329 of 1374 agree): which of them are the 186 wrapper failures or the 39 cases that do not exit 0, and what the rest differ in",
     "order": 9,
     "waits": "the purity fix on the tip"
   },
@@ -279,7 +284,9 @@
       "readings-1204/sup1/macro-reads-config.txt"
     ],
     "note": "std::macro reads the configuration once; all five criteria met",
-    "meta": "readings-1204/sup1/macro-reads-config.meta.json"
+    "meta": "readings-1204/sup1/macro-reads-config.meta.json",
+    "rework": "add to the same page: the time of std::macro (the file read and the weights built), of std::opt specialising score with them, and of the run, with std::profile; and std::gir of score after std::macro std::opt (the weights as constants in its graph), so the supplement can show the residual graph",
+    "order": 2
   },
   "RQ1-M10": {
     "status": "prelim",
@@ -298,7 +305,6 @@
     "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)",
     "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host",
     "rework": "re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0",
-    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip",
     "order": 6
   },
   "RQ1-R7": {
@@ -313,14 +319,12 @@
   "RQ1-M0": {
     "status": "prelim",
     "files": [
-      "readings-1204/matrix-workstation/matrix.csv",
-      "readings-1204/cpp-column/cpp-column.csv",
-      "readings-1204/fvm-opt-column/fvm-opt-column.csv"
+      "readings-1204/rq1-m0-reread/matrix.csv",
+      "readings-1204/rq1-m0-reread/matrix-runs.csv",
+      "readings-1204/rq1-m0-reread/diff.csv"
     ],
-    "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)",
-    "meta": "readings-1204/matrix-workstation/matrix.meta.json",
-    "rework": "the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read",
-    "order": 1
+    "note": "Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one",
+    "meta": "readings-1204/rq1-m0-reread/rq1-m0-reread.meta.json"
   },
   "RQ1-M11": {
     "status": "prelim",
@@ -376,17 +380,16 @@
     ],
     "note": "",
     "rework": "gradient errors of the three case programs on the tip: against central differences and against JAX (the paper: 3.1e-9 and 2.5e-14, from the old rq3-autodiff readings), and the residual bytes a round (256 B, 1040 to 3344 B), with check.py",
-    "order": 6,
-    "waits": "the Tiles branch lane/tiles-vjp-residency (B) on the tip"
+    "order": 6
   },
   "RQ3-L7": {
     "status": "prelim",
     "files": [
-      "lib-compare/lib-compare-onnx-check.csv"
+      "readings-1204/lib-compare-onnx/onnx-export-coverage.csv",
+      "readings-1204/lib-compare-onnx/onnx-runtime-compare.csv"
     ],
-    "note": "",
-    "rework": "one ONNX export comparison on the tip, replacing both the frozen batch of 29ea0a011 (59 comparable models, 2.4e-7) and lib-compare-onnx-check.csv: how many programs are tried, how many export, how many test entries pass (the 3732 / 135 / 148 of 154 of the paper), how many models compare against ONNX Runtime, and the largest error",
-    "order": 3
+    "note": "on the tip, the suite's own checks: the five onnx plans carry 148 entries (157 export commands), and all 148 export and pass their plan run serially (in parallel a shared temporary directory collides; those runs are not readings); against ONNX Runtime, 31 ort scripts in 33 runs: 29 pass (5 report a float difference, 24 compare structure, shape or counts), 2 refused at export (a value whose dtype or shape changes between recursion calls), 2 do not run (one needs torch, one program does not compile: a T! left unopened); largest absolute difference 5.06e-07 (grad_loop_values). Replaces both the frozen batch of 29ea0a011 and lib-compare-onnx-check.csv. The whole-corpus attempt (3732 programs, 135 exported) is not part of this reading",
+    "meta": "readings-1204/lib-compare-onnx/lib-compare-onnx.meta.json"
   },
   "RQ3-L8": {
     "status": "prelim",
@@ -419,8 +422,7 @@
     "meta": "tiles-c2-standard-b100-20261203-225936.meta.json",
     "note": "Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window",
     "rework": "read again on the tip after the branch lands; its own reading: Camel 1.556 ms a step against PyTorch CUDA 1.119 (10 alternating pairs)",
-    "order": 10,
-    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip"
+    "order": 10
   },
   "RQ3-L9": {
     "status": "prelim",
@@ -447,8 +449,7 @@
       "readings-1204/rq3-c1-cost/rq3-c1-transposes.csv"
     ],
     "meta": "readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json",
-    "rework": "read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed",
-    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip, and the round-244 crash fix"
+    "rework": "read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze"
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
@@ -465,8 +466,7 @@
   "RQ3-C2-GPU": {
     "status": "pending",
     "note": "C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands",
-    "order": 4,
-    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip"
+    "order": 4
   },
   "RQ3-L6-PROBES": {
     "status": "prelim",
