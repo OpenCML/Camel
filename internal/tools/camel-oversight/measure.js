@@ -361,20 +361,23 @@ async function buildHostOf(host, probe) {
 }
 
 /// The token pool as the host's installed `host-tokens.sh` reports it: how many tickets a waiting run
-/// could be given right now, and how long the oldest one has waited. One of the free tokens is kept
+/// could be given right now, how long the oldest one has waited, and which serve hands them out
+/// (`none` when no serve is running). One of the free tokens is kept
 /// for the merge seat, so "open" is free minus that one -- the same arithmetic the tool's own alarm
 /// uses; counting every free token told the coordinator the pool was refusing work
 /// when the only unused token was the seat's.
 async function tokenPoolOf(host) {
     const out = await run(
         'ssh',
-        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'bash ~/camel-work/bin/host-tokens.sh show 2>/dev/null | tail -n 60'],
+        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'bash ~/camel-work/bin/host-tokens.sh show 2>/dev/null'],
         { timeout: 20_000 },
     )
     const free = /\bfree=(\d+)/.exec(out)
     if (!free) return { unreadable: 'the pool printed no free count' }
     const waits = [...out.matchAll(/waited=(\d+)s/g)].map((one) => Number(one[1]))
+    const serve = /^pool: .*\bserve=(\S+)/m.exec(out)
     return {
+        serve: serve ? serve[1] : null,
         open: Math.max(0, Number(free[1]) - 1),
         free: Number(free[1]),
         oldestWaitSeconds: waits.length ? Math.max(...waits) : 0,
