@@ -63,6 +63,15 @@ class RunPrograms {
     void end();
     const camel::runtime::Program *main() const { return main_; }
 
+    /// Whether `main` is already the program of the run that is open. A back end that runs one of
+    /// the program's graphs from inside the run (an operator that asks the scheduler for a callee,
+    /// as `#jit` does) nests its run in the one that is already open, and opening a second one
+    /// costs a scan of every graph of the program and a root of it on each call.
+    bool hasRunFor(const camel::runtime::Program *main) const {
+        std::lock_guard lock(mutex_);
+        return active_ && main_ != nullptr && main == main_;
+    }
+
     /// The graph of `function`, whose program is noted.
     template <typename Func> camel::runtime::GCGraph *graphOf(const Func *function) {
         note(function->program());

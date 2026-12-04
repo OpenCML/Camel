@@ -35,6 +35,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -157,7 +158,17 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
 #endif
         return refuse(namedFunction, namedOperator);
     }
-    std::vector<slot_t> arguments(norm.size());
+    // The slots of the call, on the machine stack: a `#jit` function is called once per sample in a
+    // loop, and the call sites of the programs this operator is written for pass a handful of values
+    // (a row, an index, the function itself). Two vectors here were two allocations per call.
+    constexpr size_t kInlineSlots = 16;
+    std::array<slot_t, kInlineSlots> normInline{};
+    std::vector<slot_t> normHeap;
+    slot_t *arguments = normInline.data();
+    if (norm.size() > kInlineSlots) {
+        normHeap.resize(norm.size());
+        arguments = normHeap.data();
+    }
     for (size_t i = 0; i < norm.size(); ++i) {
         arguments[i] = norm.slot(i);
     }
@@ -167,7 +178,13 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
     // inputs in the callee's port order, and the callee binds them to its `with` ports the way a
     // call node binds its callee's. A call that bound none leaves the span empty, which is the same
     // run it always was.
-    std::vector<slot_t> withArguments(with.size() - 1);
+    std::array<slot_t, kInlineSlots> withInline{};
+    std::vector<slot_t> withHeap;
+    slot_t *withArguments = withInline.data();
+    if (with.size() - 1 > kInlineSlots) {
+        withHeap.resize(with.size() - 1);
+        withArguments = withHeap.data();
+    }
     for (size_t i = 1; i < with.size(); ++i) {
         withArguments[i - 1] = with.slot(i);
     }
@@ -177,8 +194,8 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
         ctx.shared_from_this(),
         callee->program(),
         callee->graph(),
-        arguments,
-        withArguments,
+        std::span<const slot_t>(arguments, norm.size()),
+        std::span<const slot_t>(withArguments, with.size() - 1),
         std::span<const slot_t>());
 }
 
