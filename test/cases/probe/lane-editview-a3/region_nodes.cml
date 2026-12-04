@@ -1,0 +1,68 @@
+// A3 probe: where does the edit view see the multiplication written in a lambda body?
+//
+// `nodes(d)` answers the nodes of the graph `d` names -- the function's own graph, 3 nodes -- and the
+// body is a graph of its own written inside it (`kGraphRefNested`). The whole picture is the module's
+// other reading: `graphs(d)` lists the graph and the bodies written in it, and the node list the
+// passes use is that over all of them (`all_nodes(graphs(d))` in `src/stdlib/opt.cml`). This case
+// pins both readings and the edit made through the second one.
+import { flatten } from array
+import { Node, Graph, graphs, nodes, op, op_name, inline } from graph
+
+func outer(x: float) => float uses var console {
+    let f = func (y: float) sync {
+        let v = y * 3.0
+        println(`inner ${v}`)
+        v
+    }
+    return f(x)
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'mul'>
+    }
+}
+
+func isPrint(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'println'>
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+// The node list the passes read: every graph the function is, each graph's own nodes.
+func all_nodes(gs: Graph[]) => Node[] {
+    return flatten(gs->map<func (g: Graph) => Node[] { nodes(g) }>)
+}
+
+func probe(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
+    return edit d = f {
+        let gs = graphs(d)
+        println(`graphs ${len(gs)}`)
+        println(`own ${len(nodes(d))}`)
+        println(`all ${len(all_nodes(gs))}`)
+        println(`bodies ${len(all_nodes(gs)) - len(nodes(d))}`)
+        println(`muls ${len(all_nodes(gs)->filter<isMul>)}`)
+        let value = firstWhere(all_nodes(gs)->filter<isMul>)
+        let at = firstWhere(all_nodes(gs)->filter<isPrint>)
+        let w = inline(at, func (v: float) sync {
+            println(`x ${v}`)
+            v
+        }, value)
+        w
+    }
+}
+
+func main() sync {
+    match probe(outer) {
+        case error e => println(`[refused] ${e.kind}: ${e.message}`)
+        case f => println(`[edited] ${f(3.0)}`)
+    }
+    println(`[untouched] ${outer(3.0)}`)
+}
+

@@ -201,6 +201,18 @@ draftOf(const Handle *node, const char *site) {
     }
     requireOpenDraft(node, site);
     auto &draft = transaction->graph();
+    // The node is a node of the graph the transaction's draft is: a handle carries the graph it was
+    // read from, and a node of a region body reaches that body's own draft, which is another of the
+    // session's drafts. Pairing the two by the number alone would read a node of one graph as a node
+    // of another, so a node of a graph this transaction does not hold is refused by its graph
+    // (graph-editing design 15.3).
+    if (node->graph() != draft.id()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is a node of another graph than the one this edit was given: a node is read "
+            "and edited through the graph it is a node of");
+    }
     if (!draft.alive(node->index())) {
         err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the node was removed");
     }

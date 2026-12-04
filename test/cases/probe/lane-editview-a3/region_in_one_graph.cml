@@ -1,0 +1,45 @@
+// A3 probe, the other side of the distinction: a region is an attribute of the nodes of one graph
+// (`DraftNodeHeader::region`), not a graph of its own, so the multiplication and print written in a
+// `sync { }` block of the function's own body are in `nodes(d)` already -- 1 graph, and no second
+// graph to name.
+import { flatten } from array
+import { Node, Graph, graphs, nodes, op, op_name } from graph
+
+func sq(x: float) => float uses var console {
+    return if x > 0.0 then x else sync {
+        let y = x * 3.0
+        println(`neg ${y}`)
+        return y
+    }
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'mul'>
+    }
+}
+
+func isPrint(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'println'>
+    }
+}
+
+func all_nodes(gs: Graph[]) => Node[] {
+    return flatten(gs->map<func (g: Graph) => Node[] { nodes(g) }>)
+}
+
+func main() sync {
+    let n = view d = sq {
+        println(`graphs ${len(graphs(d))}`)
+        println(`nodes ${len(nodes(d))}`)
+        println(`muls ${len(nodes(d)->filter<isMul>)}`)
+        println(`prints ${len(nodes(d)->filter<isPrint>)}`)
+        println(`all ${len(all_nodes(graphs(d)))}`)
+    }
+    println(`[counts] ${n}`)
+    println(`[untouched] ${sq(-3.0)}`)
+}
+
