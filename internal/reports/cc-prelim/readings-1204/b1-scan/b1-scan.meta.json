@@ -1,0 +1,59 @@
+{
+  "reading": "figure 6(a): B1 Mandelbrot edge sweep at edges 200, 400, 800 and 1600, four back ends (std::nvm, std::fvm, std::jit, std::cpp), five repetitions per point with the median and the min-max kept",
+  "why_this_page": "the figure needs one curve per back end on the same build and with the optimizing pass off; the older table (rq1-m12-b1.csv) had std::opt on and carried no build record, so it cannot be the source of this figure",
+  "status": "full: sixteen cells, all reporting same, none refused",
+  "what_is_off": "std::opt is off for every cell: the sweep ran the row with Opt 0 only, and no cell of this page has a std::opt variant",
+  "sizes": {
+    "edges": [200, 400, 800, 1600],
+    "why_not_3200": "the work grows about fourfold per doubling and std::nvm already reads 58.3 s at 1600, so 3200 would be about 233 s per repetition, some 19 minutes for that cell alone; the three slopes are already stable at 1600 and a fifth point would not change the conclusion"
+  },
+  "port": {
+    "std_cpp_timing": "exec_ms + compile_ms: this column includes the C++ compilation, which is the figure's口径",
+    "compile_share_pct": { "200": 99.7, "400": 99.0, "800": 96.1, "1600": 86.0 },
+    "compile_ms_range": "about 1,505 to 1,599 ms across the four edges",
+    "exec_start_end": "the exec section is the pass row of camel --time-phases; the compile section is the row's own compile_ms, so the boundary between them is the one the runner reports, not a wall-clock subtraction",
+    "others": "std::nvm, std::fvm and std::jit are the pass row alone, no process start-up and no compilation"
+  },
+  "scaling": {
+    "nvm": [3.99, 4.01, 3.98],
+    "fvm": [3.94, 4.0, 3.96],
+    "jit": [4.05, 3.78, 3.97],
+    "cpp": [1.02, 1.01, 1.12],
+    "note": "the first three are n^2 to within the noise; the cpp column is flat because its timing includes the compilation, which is 86 to 99.7 percent of the value -- it must be read apart from the other three"
+  },
+  "install": {
+    "revision": "478091964eb39bffd6f0dc48d62b2798ec71f906",
+    "revision_state": "clean, 1461 source files",
+    "fingerprint": "e910fe1de1a9",
+    "build_options": "67101dfca8e8",
+    "camel_exe_sha256": "2ae1ad55bc6cf7f9da68ecfd8890db70e09fee5a1b6997be62c46adaa459fa7d",
+    "version_first_line": "Camel v0.2.50 (Build 15c37d686ecd_promotion/131)",
+    "how_built": "self-built in this lane's worktree with npm run build (Release), 19:10:22 to 19:13:38, artifacts collected into out/latest and mirrored to out/promotion/131; node_modules was a junction to the main checkout's dependencies only, no binary was copied from another install",
+    "not_copied": "no pre-existing install was used; the two installs found at this revision were incomplete (camel.exe without libcamel.dll)"
+  },
+  "machine": {
+    "host": "KOGLER-WORKSTATION",
+    "affinity_mask": "0x0055",
+    "affinity_cores": "0,2,4,6",
+    "priority": "High",
+    "load_start_pct": 10,
+    "load_end_pct": 10,
+    "load_range_between_cells_pct": [1, 28],
+    "load_note": "Win32_Processor.LoadPercentage sampled at every cell boundary; the machine was otherwise idle, no other timing in the window"
+  },
+  "protocol": {
+    "runner": "benchmarks/rq1/matrix/run_cell.ps1 -Id b1 -Backend <nvm|fvm|jit|cpp> -Size bench -Opt 0 -Reps 5 -Cores 0,2,4,6",
+    "sizes_applied": "the row's bench_args were set to size=<edge> for each point, and the expected bench value was re-read from the row's own report at that edge, then restored afterwards",
+    "check_values": { "200": 2, "400": 137, "800": 3, "1600": 182 },
+    "repetitions": "five per cell, the first dropped, median and min-max of the four kept",
+    "window": "19:20:45 to 19:29:51 on the workstation"
+  },
+  "old_table_void": {
+    "file": "internal/reports/cc-prelim/readings-1204/rq1-m12-b1.csv",
+    "why": "it was measured with std::opt on (both columns of every back end), and it carries no build record -- no revision and no install sha256 -- so it cannot say which tip or which build its numbers came from; figure 6(a) needs the pass off and a reproducible build, and this page therefore re-measures the whole sweep without using any number from that table"
+  },
+  "files": {
+    "b1_scan_csv": "b1-scan.csv -- one line per edge and back end: median, lo, hi, kept repetitions, compile share",
+    "cells_csv": "b1-sweep-cells.csv -- the runner's own lines, eighty of them (four edges x four back ends x five repetitions)"
+  }
+}
