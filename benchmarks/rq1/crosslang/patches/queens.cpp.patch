@@ -1,0 +1,88 @@
+--- a/benchmarks/C++/src/queens.h
++++ b/benchmarks/C++/src/queens.h
+@@ -12,17 +12,17 @@
+   bool* free_mins{nullptr};
+   int32_t* queen_rows{nullptr};
+ 
+-  bool queens() {
+-    free_rows = new bool[8];
+-    std::fill_n(free_rows, 8, true);
+-    free_maxs = new bool[16];
+-    std::fill_n(free_maxs, 16, true);
+-    free_mins = new bool[16];
+-    std::fill_n(free_mins, 16, true);
+-    queen_rows = new int32_t[8];
+-    std::fill_n(queen_rows, 8, -1);
++  int32_t queens() {
++    free_rows = new bool[10];
++    std::fill_n(free_rows, 10, true);
++    free_maxs = new bool[20];
++    std::fill_n(free_maxs, 20, true);
++    free_mins = new bool[20];
++    std::fill_n(free_mins, 20, true);
++    queen_rows = new int32_t[10];
++    std::fill_n(queen_rows, 10, -1);
+ 
+-    const bool result = place_queen(0);
++    const int32_t result = place_queen(0);
+ 
+     delete[] free_rows;
+     delete[] free_maxs;
+@@ -32,45 +32,41 @@
+     return result;
+   }
+ 
+-  bool place_queen(int32_t c) {
+-    for (int32_t r = 0; r < 8; r += 1) {
++  int32_t place_queen(int32_t c) {
++    int32_t total = 0;
++    for (int32_t r = 0; r < 10; r += 1) {
+       if (get_row_column(r, c)) {
+         queen_rows[r] = c;
+         set_row_column(r, c, false);
+ 
+-        if (c == 7) {
+-          return true;
++        if (c == 9) {
++          total += 1;
++        } else {
++          total += place_queen(c + 1);
+         }
+ 
+-        if (place_queen(c + 1)) {
+-          return true;
+-        }
+         set_row_column(r, c, true);
+       }
+     }
+-    return false;
++    return total;
+   }
+ 
+   bool get_row_column(int32_t r, int32_t c) {
+-    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 7];
++    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 9];
+   }
+ 
+   void set_row_column(int32_t r, int32_t c, bool v) {
+     free_rows[r] = v;
+     free_maxs[c + r] = v;
+-    free_mins[c - r + 7] = v;
++    free_mins[c - r + 9] = v;
+   }
+ 
+  public:
+   std::any benchmark() override {
+-    bool result = true;
+-    for (int32_t i = 0; i < 10; i += 1) {
+-      result = result && queens();
+-    }
+-    return result;
++    return queens();
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return std::any_cast<bool>(result);
++    return 724 == std::any_cast<int32_t>(result);
+   }
+ };

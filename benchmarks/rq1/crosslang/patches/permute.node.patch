@@ -1,0 +1,19 @@
+--- a/benchmarks/JavaScript/permute.js
++++ b/benchmarks/JavaScript/permute.js
+@@ -32,13 +32,13 @@
+ 
+   benchmark() {
+     this.count = 0;
+-    this.v = new Array(6).fill(0);
+-    this.permute(6);
++    this.v = new Array(7).fill(0);
++    this.permute(7);
+     return this.count;
+   }
+ 
+   verifyResult(result) {
+-    return result === 8660;
++    return result === 69281;
+   }
+ 
+   permute(n) {
