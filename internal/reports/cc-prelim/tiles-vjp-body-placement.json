@@ -1,0 +1,248 @@
+{
+  "revision": "1fe20604871172b47ec832e7931b5a15ce05f04a",
+  "config": "RelWithDebInfo",
+  "camel_exe_sha256": "026a495c5d2051ef63eea415ef31d90c3876d66339c1192521aad96f26d3459a",
+  "device": "NVIDIA GeForce RTX 4060 Ti",
+  "device_index": 0,
+  "steps": 2,
+  "batch": 128,
+  "lr": 0.05,
+  "stage": "train",
+  "pipeline": [
+    "std::macro",
+    "jit::compile",
+    "tiles::compile",
+    "std::profile",
+    "std::fvm"
+  ],
+  "base_source": "benchmarks/rq2/mnist/train_gpu_lib.cml",
+  "counter_scope": "whole process including two full-training-set loss evaluations",
+  "arms": {
+    "base-call": {
+      "lf_utf8_source_sha256": "20ab89fb478429c405c9dadd24ed41d4e24f12d28f83bdc905ddc03445aaa5be",
+      "exit": 0,
+      "device_work": {
+        "kernels": 48,
+        "syncs": 24,
+        "transfers": 50,
+        "to_device_bytes": 258203904,
+        "to_host_bytes": 4838480
+      },
+      "loss_line": "CAMEL_RQ2 train steps=2 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=2.394932575682383",
+      "operator_calls": {
+        "cuda tiles:download_block": 8,
+        "cpu nn:softmax_cross_entropy_labels": 4,
+        "cpu nn:sgd": 2,
+        "cpu :op/atol": 4,
+        "cpu nn:softmax_cross_entropy_labels_grad": 2
+      },
+      "parameter_payload_sha256": {
+        "b1": "65d4c244390b59e52f3cb9f716b95fbfb3a6800c819053a53b5df89690ebe0a9",
+        "b2": "da04f483e02cbe8012934ab263dbcb25e5324302ea7a5fa7013a73fd09d2f1eb",
+        "w1": "6ad19aac6e5e241cf6e9e1988d0005e0d757f26edf6fed0d317f138079596e5d",
+        "w2": "a6867ca4743c7b0dc55d7893aaf522f41b2d451b4aa349fcc056062c5bd4cb98"
+      }
+    },
+    "base-topcse": {
+      "lf_utf8_source_sha256": "8d6e70932621e5acc47659acfe569ae296c5f3d94b1b026f8d318fb741224227",
+      "exit": 0,
+      "device_work": {
+        "kernels": 48,
+        "syncs": 80,
+        "transfers": 100,
+        "to_device_bytes": 261675256,
+        "to_host_bytes": 9935952
+      },
+      "loss_line": "CAMEL_RQ2 train steps=2 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=2.394932575682383",
+      "operator_calls": {
+        "cuda tiles:download_block": 40,
+        "cpu nn:softmax_cross_entropy_labels": 4,
+        "cpu nn:sgd": 2,
+        "cpu :op/atol": 4,
+        "cpu nn:softmax_cross_entropy_labels_grad": 2
+      },
+      "parameter_payload_sha256": {
+        "b1": "65d4c244390b59e52f3cb9f716b95fbfb3a6800c819053a53b5df89690ebe0a9",
+        "b2": "da04f483e02cbe8012934ab263dbcb25e5324302ea7a5fa7013a73fd09d2f1eb",
+        "w1": "6ad19aac6e5e241cf6e9e1988d0005e0d757f26edf6fed0d317f138079596e5d",
+        "w2": "a6867ca4743c7b0dc55d7893aaf522f41b2d451b4aa349fcc056062c5bd4cb98"
+      }
+    },
+    "base-topdirect": {
+      "lf_utf8_source_sha256": "22adc6737c9f4f1f2aa663556b9d2bdda88737db097a5489d7c67a8e03c2ee26",
+      "exit": 0,
+      "device_work": {
+        "kernels": 48,
+        "syncs": 80,
+        "transfers": 100,
+        "to_device_bytes": 261675256,
+        "to_host_bytes": 9935952
+      },
+      "loss_line": "CAMEL_RQ2 train steps=2 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=2.394932575682383",
+      "operator_calls": {
+        "cuda tiles:download_block": 40,
+        "cpu nn:softmax_cross_entropy_labels": 4,
+        "cpu nn:sgd": 2,
+        "cpu :op/atol": 4,
+        "cpu nn:softmax_cross_entropy_labels_grad": 2
+      },
+      "parameter_payload_sha256": {
+        "b1": "65d4c244390b59e52f3cb9f716b95fbfb3a6800c819053a53b5df89690ebe0a9",
+        "b2": "da04f483e02cbe8012934ab263dbcb25e5324302ea7a5fa7013a73fd09d2f1eb",
+        "w1": "6ad19aac6e5e241cf6e9e1988d0005e0d757f26edf6fed0d317f138079596e5d",
+        "w2": "a6867ca4743c7b0dc55d7893aaf522f41b2d451b4aa349fcc056062c5bd4cb98"
+      }
+    },
+    "direct-int-call": {
+      "lf_utf8_source_sha256": "88f9f17dfe27db8ad9e3cb80346b810a50ea5c462008d831e9f7beee9ac71d75",
+      "exit": 0,
+      "device_work": {
+        "kernels": 52,
+        "syncs": 26,
+        "transfers": 52,
+        "to_device_bytes": 258843904,
+        "to_host_bytes": 1638496
+      },
+      "loss_line": "CAMEL_RQ2 train steps=2 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=2.394932575682383",
+      "operator_calls": {
+        "cuda tiles:download_block": 8,
+        "cpu nn:sgd": 2,
+        "cpu :op/atol": 4,
+        "cpu nn:softmax_cross_entropy_labels": 2,
+        "cpu nn:softmax_cross_entropy_labels_grad": 2
+      },
+      "parameter_payload_sha256": {
+        "b1": "65d4c244390b59e52f3cb9f716b95fbfb3a6800c819053a53b5df89690ebe0a9",
+        "b2": "da04f483e02cbe8012934ab263dbcb25e5324302ea7a5fa7013a73fd09d2f1eb",
+        "w1": "6ad19aac6e5e241cf6e9e1988d0005e0d757f26edf6fed0d317f138079596e5d",
+        "w2": "a6867ca4743c7b0dc55d7893aaf522f41b2d451b4aa349fcc056062c5bd4cb98"
+      }
+    },
+    "direct-int-topdirect": {
+      "lf_utf8_source_sha256": "da033cd2e5f5d9902de04fabd8adfe9d808af9ceff1a2a8906518c01e495a30f",
+      "exit": 0,
+      "device_work": {
+        "kernels": 52,
+        "syncs": 84,
+        "transfers": 106,
+        "to_device_bytes": 265515256,
+        "to_host_bytes": 9935968
+      },
+      "loss_line": "CAMEL_RQ2 train steps=2 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=2.394932575682383",
+      "operator_calls": {
+        "cuda tiles:download_block": 42,
+        "cpu nn:sgd": 2,
+        "cpu :op/atol": 4,
+        "cpu nn:softmax_cross_entropy_labels": 2,
+        "cpu nn:softmax_cross_entropy_labels_grad": 2
+      },
+      "parameter_payload_sha256": {
+        "b1": "65d4c244390b59e52f3cb9f716b95fbfb3a6800c819053a53b5df89690ebe0a9",
+        "b2": "da04f483e02cbe8012934ab263dbcb25e5324302ea7a5fa7013a73fd09d2f1eb",
+        "w1": "6ad19aac6e5e241cf6e9e1988d0005e0d757f26edf6fed0d317f138079596e5d",
+        "w2": "a6867ca4743c7b0dc55d7893aaf522f41b2d451b4aa349fcc056062c5bd4cb98"
+      }
+    },
+    "loss-call": {
+      "lf_utf8_source_sha256": "13bc898cf08b31f110aba4a4ba0cb854c6ffdcfbcd403ad5a35cff0b1f2cbb22",
+      "exit": 1,
+      "failure": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'cross_entropy': operator ':op/atol' cannot run on the device (no device implementation)."
+    },
+    "loss-topcse": {
+      "lf_utf8_source_sha256": "cdde207a0e2a8484011b70b351aad48f878bbc8798cdb8fafc66f6527216a857",
+      "exit": 1,
+      "failure": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'cross_entropy': operator ':op/atol' cannot run on the device (no device implementation)."
+    },
+    "loss-topdirect": {
+      "lf_utf8_source_sha256": "4dcc52739cbeb3cb273d9c2b6df166fc163d319046f5ced0481580aefd3cfd4d",
+      "exit": 1,
+      "failure": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'cross_entropy': operator ':op/atol' cannot run on the device (no device implementation)."
+    },
+    "typed-call": {
+      "lf_utf8_source_sha256": "c3781aafd05792001f5888ed48c2f0e8a84ae70e47378805e3ac923f1a9abb70",
+      "exit": 1,
+      "failure": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'split_of_jvp_of_loss_typed_backward': operator 'indirect call' has no device program (the callee has no proven device placement at this call)."
+    },
+    "typed-topdirect": {
+      "lf_utf8_source_sha256": "f0d97ce841cf4ddc6943d6252f4ab2cfffa392fc00685aa3219ac016783d1e2f",
+      "exit": 1,
+      "failure": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'split_of_jvp_of_loss_typed_backward': operator 'indirect call' has no device program (the callee has no proven device placement at this call); `#gpu` scope 'transpose_of_split_of_jvp_of_loss_typed_backward': operator 'indirect call' has no device program (the callee has no proven device placement at this call)."
+    }
+  },
+  "explicit_gradient_probe": {
+    "source": "test/cases/modules/tiles/label_loss.cml",
+    "args": {
+      "domain": 0,
+      "first": 1,
+      "second": 1,
+      "backward": true,
+      "measure": false
+    },
+    "readings": {
+      "0": {
+        "output": "[[0.12587859, -0.11087349, -0.015005096], [-0.055555556, 0.11111111, -0.055555556], [-0.16666667, 0.16666667, -0.0]]",
+        "device_work": {
+          "kernels": 1,
+          "syncs": 4,
+          "transfers": 4,
+          "to_device_bytes": 68,
+          "to_host_bytes": 36
+        }
+      },
+      "cpu": {
+        "output": "[[0.12587859, -0.11087349, -0.015005096], [-0.055555556, 0.11111111, -0.055555556], [-0.16666667, 0.16666667, -0.0]]",
+        "device_work": {
+          "kernels": 0,
+          "syncs": 0,
+          "transfers": 0,
+          "to_device_bytes": 0,
+          "to_host_bytes": 0
+        }
+      }
+    }
+  },
+  "minimal_case_placement": [
+    {
+      "body": "gpu-required",
+      "body_fact": "gpu",
+      "gpu": 0,
+      "gpu_required": 5,
+      "graph": "weighted",
+      "host": 0,
+      "nodes": 5,
+      "regions": [
+        {
+          "fact": "gpu",
+          "gpu": 0,
+          "gpu_required": 5,
+          "host": 0,
+          "id": 0,
+          "kind": "body",
+          "nodes": 5,
+          "parent": 0
+        }
+      ]
+    },
+    {
+      "body": "host",
+      "body_fact": "",
+      "gpu": 0,
+      "gpu_required": 0,
+      "graph": "split_of_jvp_of_weighted__first_with_as_param_forward",
+      "host": 10,
+      "nodes": 10,
+      "regions": []
+    },
+    {
+      "body": "host",
+      "body_fact": "",
+      "gpu": 0,
+      "gpu_required": 0,
+      "graph": "transpose_of_split_of_jvp_of_weighted__first_with_as_param_backward",
+      "host": 21,
+      "nodes": 21,
+      "regions": []
+    }
+  ],
+  "minimal_case_result": "23.0 23.0 [4.0, 5.0]"
+}
