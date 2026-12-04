@@ -86,7 +86,8 @@
   "RQ1-R2": {
     "status": "pending",
     "files": [],
-    "note": "version lifetime on the vjp path, 10^5 rounds, after the two leak fixes"
+    "note": "version lifetime on the vjp path, 10^5 rounds, after the two leak fixes",
+    "owner": "coordinator (D-1204-115)"
   },
   "RQ1-R3": {
     "status": "prelim",
@@ -116,7 +117,8 @@
   "RQ1-R6": {
     "status": "pending",
     "files": [],
-    "note": "front-end share, min/max over the RQ1 programs"
+    "note": "front-end share, min/max over the RQ1 programs",
+    "owner": "coordinator (D-1204-115)"
   },
   "RQ2-1": {
     "status": "prelim",
@@ -156,12 +158,14 @@
     "files": [
       "local-rewrite.csv"
     ],
-    "note": "first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land"
+    "note": "first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land",
+    "owner": "coordinator (D-1204-115)"
   },
   "RQ2-6": {
     "status": "pending",
     "files": [],
-    "note": ""
+    "note": "",
+    "owner": "coordinator (D-1204-115)"
   },
   "RQ2-7": {
     "status": "prelim",
@@ -213,7 +217,8 @@
     "files": [
       "commit-counts/commit-events.csv"
     ],
-    "note": "the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build"
+    "note": "the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build",
+    "owner": "coordinator (D-1204-119)"
   },
   "RQ3-L4": {
     "status": "prelim",
@@ -269,7 +274,8 @@
   "RQ1-M11": {
     "status": "pending",
     "files": [],
-    "note": "re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix"
+    "note": "re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix",
+    "owner": "coordinator (D-1204-117)"
   },
   "RQ1-M12": {
     "status": "prelim",
@@ -352,6 +358,7 @@
   "RQ3-L9": {
     "status": "pending",
     "files": [],
-    "note": "source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip"
+    "note": "source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip",
+    "owner": "coordinator (D-1204-119, with the C2 backward fix)"
   }
 }

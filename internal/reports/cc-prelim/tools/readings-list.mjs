@@ -16,8 +16,9 @@
  *   node internal/reports/cc-prelim/tools/readings-list.mjs [--check]
  *
  * It writes READINGS-LIST.md beside the spec. A listed file that does not exist, a meta that names
- * no tree, a dirty tree, a reading timed on the build host, or a spec entry the map leaves out is
- * printed under "problems" for that entry; --check exits 1 when any entry has one, so the list is
+ * no tree, a dirty tree, a reading timed on the build host, a spec entry the map leaves out, a reading
+ * not taken yet that names nobody and no time (`owner`, `eta` in the map), or anything waiting for
+ * a measurement window is printed under "problems" for that entry; --check exits 1 when any entry has one, so the list is
  * never silently wrong about its own provenance.
  */
 import fs from 'node:fs'
@@ -141,9 +142,19 @@ for (const e of entries) {
     }
     const first = provs[0] ?? { tree: '', clean: '', machine: '', binary: '' }
     const status = m?.status ?? 'pending'
+    // A reading the paper needs and does not have is someone's job with a time on it. Nothing waits for
+    // a window: a preliminary reading is taken now, on whatever machine is free, and the window only
+    // re-reads it. So an entry, or a cell in one of its files, that says it waits for one is a problem.
+    if ((status === 'pending' || status === 'void') && !(m?.owner && m?.eta)) problems.push('not measured yet, and the map names no owner and ETA')
+    const waiting = /(待静窗|等静窗|等窗口|等净窗|待净窗|official window|quiet window|wait\w* for (?:a |the )?(?:quiet |clean |official )?window)/i
+    if (waiting.test(`${m?.note ?? ''} ${m?.eta ?? ''}`)) problems.push('waits for a window: take a preliminary reading now; the window only re-reads it')
+    for (const f of files) {
+        const p = path.join(root, f)
+        if (/\.(csv|tsv)$/.test(f) && fs.existsSync(p) && waiting.test(fs.readFileSync(p, 'utf8'))) problems.push(`${f} has cells waiting for a window`)
+    }
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
-    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.owner || m?.eta ? [`- **Taken by:** ${m.owner ?? '—'}, due ${m.eta ?? '—'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
     if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
     detail.push('')
 }
