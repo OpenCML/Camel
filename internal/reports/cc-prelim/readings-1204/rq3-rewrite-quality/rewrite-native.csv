@@ -1,0 +1,8 @@
+# RQ3 rewrite quality, prelim-not-quiet (see rq3-rewrite-quality.cn.md)
+# Paper schema (internal/plans/paper-data-mock/rewrite-native.csv). Every data cell is empty and each one
+# says why in rq3-rewrite-quality.meta.json#cells. benchmarks/cc/paper-data/paper-data.mjs declares the
+# same five columns unreadable for this table in its own words; this window did not overturn that.
+stage,lines_lang,lines_cxx,same_graph_pct,time_ratio,run_ratio
+fold,,,,
+cse,,,,
+dce,,,,
