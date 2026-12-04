@@ -46,7 +46,7 @@ def installation(executable):
     }
 
 
-def camel_source(form='pipeline', phase='step', *, step_windows=False, cold_control=False):
+def camel_source(form='pipeline', phase='step', *, step_windows=False, cold=False):
     """Instrument the showcase's actual training loop without changing its public entry."""
     source = (SHOWCASE / 'train.cml').read_text(encoding='utf8')
     declarations, main = source.split('\nfunc main(', 1)
@@ -125,7 +125,7 @@ import tiles
         if step_windows:
             if form != 'pipeline':
                 raise ValueError('independent step windows require the pipeline form')
-            return declarations + imports + camel_step_windows(body, derivative_setup, cold_control)
+            return declarations + imports + camel_step_windows(body, derivative_setup, cold)
         return declarations + imports + '''
 func start_window(setup_ns: int) => int sync {
     tiles::synchronize()
@@ -203,9 +203,12 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
 '''.replace('@SETUP@', setup).replace('@READY@', ready).replace('@BODY@', body)
 
 
-def camel_step_windows(body, derivative_setup, cold_control):
-    # Both calls execute the same training graph and continue the data cursor
-    # and Adam moments from the untimed prefix.
+def camel_step_windows(body, derivative_setup, cold):
+    # Cold measures the first materialization of weights and Adam state. The
+    # steady window continues from exactly the state computed by its prefix.
+    prefix = 'let prior = [] as float[]' if cold else '''let (warmed, adam, prior) = run_steps(model, initial_state(model), [] as float[],
+                                         train_x, train_labels, order, 0, warmup, batch, lr)'''
+    inputs = 'model, initial_state(model), prior' if cold else 'warmed, adam, prior'
     return '''
 type TrainingPrefix = (Mlp, OptimizerState, float[])
 
@@ -250,26 +253,13 @@ func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoi
     set_num_threads(1)
     let (prepared, setup_ns) = timed(setup, data)
     let (model, train_x, train_labels, order) = prepared
-    @MAIN@
-}
-'''.replace('@BODY@', body.replace('\n', '\n        ')).replace(
-        '@DERIVATIVE@', derivative_setup).replace('@MAIN@', '''
-    let prior = [] as float[]
-    let start = start_window(setup_ns, prior)
-    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
-        return finish_control(prior)
-    }, start)
-    println(`C2_TRAIN_NS ${train_ns}`)
-    println(`C2_LOSSES ${training.1}`)
-''' if cold_control else '''
-    let (warmed, adam, prior) = run_steps(model, initial_state(model), [] as float[],
-                                         train_x, train_labels, order, 0, warmup, batch, lr)
+    @PREFIX@
     let start = start_window(setup_ns, prior)
     let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
         if steps == 0 then {
             return finish_control(prior)
         } else {
-            let (trained, _, losses) = run_steps(warmed, adam, prior,
+            let (trained, _, losses) = run_steps(@INPUTS@,
                                                  train_x, train_labels, order,
                                                  warmup, warmup + steps, batch, lr)
             let weights: Mlp = {w1: trained.w1, b1: trained.b1, w2: trained.w2, b2: trained.b2}
@@ -283,7 +273,9 @@ func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoi
     }
     println(`C2_TRAIN_NS ${train_ns}`)
     println(`C2_LOSSES ${training.1}`)
-''')
+}
+'''.replace('@BODY@', body.replace('\n', '\n        ')).replace(
+        '@DERIVATIVE@', derivative_setup).replace('@PREFIX@', prefix).replace('@INPUTS@', inputs)
 
 
 def torch_child(args):
@@ -615,12 +607,12 @@ def compare(args, observe_process=None):
     engines = ['camel', 'torch']
     with tempfile.TemporaryDirectory(dir=args.out.parent.resolve()) as scratch:
         case = Path(scratch, 'c2_timed.cml')
-        warmed = args.step_windows and args.prewindow > 0
-        case.write_text(camel_source(args.form, args.phase, step_windows=warmed), encoding='utf8')
+        case.write_text(camel_source(args.form, args.phase, step_windows=args.step_windows,
+                                     cold=args.prewindow == 0), encoding='utf8')
         cuda = [str(args.camel), '--devices', str(args.device), '-t', '1']
         for k in ('data', 'steps', 'batch', 'lr'):
             cuda += ['--arg', f'{k}={getattr(args, k)}']
-        if warmed:
+        if args.step_windows:
             cuda += ['--arg', f'warmup={args.prewindow}']
         saved = {engine: Path(scratch, engine + '-checkpoint') for engine in engines}
         cuda += ['--arg', 'checkpoint=' + str(saved['camel'])]
@@ -696,14 +688,6 @@ def compare(args, observe_process=None):
                 path = Path(scratch, f'cuda-profile-{steps}.json')
                 profile_args = [f'steps={steps}' if arg.startswith('steps=') else arg
                                 for arg in cuda[1:-len(pipeline)]]
-                if args.step_windows and not warmed and steps == 0:
-                    # Keep the measured one-step graph identical to the original
-                    # whole-loop case. A separate empty control proves that the
-                    # fixed fences account for the two unmeasured waits.
-                    control_source = Path(scratch, 'c2_cold_control.cml')
-                    control_source.write_text(camel_source(args.form, args.phase, step_windows=True,
-                                                           cold_control=True), encoding='utf8')
-                    profile_args[-1:] = ['--arg', 'warmup=0', str(control_source)]
                 cmd = [str(profile_exe), *profile_args, 'std::profile', f'json={path}', *pipeline]
                 reading = run_leg(cmd, profile_env, steps + args.prewindow)
                 if not path.exists():

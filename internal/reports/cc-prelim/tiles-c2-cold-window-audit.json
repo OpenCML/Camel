@@ -1,0 +1,54 @@
+{
+  "scope": "Targeted CUDA cold-window and matched zero-step control. One run each, no performance comparison.",
+  "revision": "1fe20604871172b47ec832e7931b5a15ce05f04a",
+  "executable_sha256": "026a495c5d2051ef63eea415ef31d90c3876d66339c1192521aad96f26d3459a",
+  "source_lf_utf8_sha256": "554afdae5567c6e3bf238957141eeaa2364bd2b736340795e613c61e649cc40d",
+  "manifest_sha256": "7c5bae9b33afc9af7c81292477974d78ef2e0c6aa2e06615011a3dfd4b170b82",
+  "dataset": "c2-mnist-train10000-val2000-hidden128-4d285392e4ae7203",
+  "batch": 100,
+  "warmup": 0,
+  "lr": 0.001,
+  "device": "NVIDIA GeForce RTX 4060 Ti",
+  "invocation": "--devices 0 -t 1 --arg data=DATA --arg steps=STEPS --arg warmup=0 --arg batch=100 --arg lr=0.001 --arg checkpoint=CHECKPOINT COLD.cml std::macro tiles::compile std::profile json=PROFILE std::fvm",
+  "source_generator": "c2_cuda.camel_source(step_windows=True, cold=True)",
+  "rows": [
+    {
+      "steps": 0,
+      "markers": {
+        "C2_READY": 44904400,
+        "C2_TRAIN_NS": 21400,
+        "C2_LOSSES": []
+      },
+      "whole_process_device_work": {
+        "kernels": 0,
+        "kernel_ns": 0,
+        "to_device_bytes": 0,
+        "to_host_bytes": 0,
+        "transfers": 0,
+        "syncs": 2,
+        "compiles": 0,
+        "compile_ns": 0
+      }
+    },
+    {
+      "steps": 1,
+      "markers": {
+        "C2_READY": 47541800,
+        "C2_TRAIN_NS": 395377400,
+        "C2_LOSSES": [
+          2.347312395029595
+        ]
+      },
+      "whole_process_device_work": {
+        "kernels": 32,
+        "kernel_ns": 0,
+        "to_device_bytes": 1535684,
+        "to_host_bytes": 407088,
+        "transfers": 25,
+        "syncs": 8,
+        "compiles": 6,
+        "compile_ns": 272183100
+      }
+    }
+  ]
+}

@@ -81,9 +81,19 @@ class StepWindow(unittest.TestCase):
 
     def test_default_source_keeps_the_whole_loop(self):
         self.assertNotIn('TrainingPrefix', camel_source())
-        self.assertNotIn('initial_state(model)', camel_source(step_windows=True, cold_control=True)
-                         .split('func main', maxsplit=1)[1])
-        self.assertIn('warmup, warmup + steps', camel_source(step_windows=True))
+
+    def test_independent_windows_share_the_gpu_training_function(self):
+        cold = camel_source(step_windows=True, cold=True)
+        steady = camel_source(step_windows=True)
+        self.assertEqual(cold.partition('func setup')[0], steady.partition('func setup')[0])
+        self.assertIn('#gpu\nfunc run_steps', cold)
+        for case in (cold, steady):
+            before, _, inside = case.partition('let (training, train_ns) = timed')
+            self.assertIn('let start = start_window', before)
+            self.assertIn('run_steps(', inside)
+            self.assertIn('warmup, warmup + steps', inside)
+            self.assertIn('return finish_control(prior)', inside)
+            self.assertEqual('initial_state(model)' in inside, case == cold)
 
 
 if __name__ == '__main__':
