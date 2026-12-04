@@ -168,9 +168,10 @@ class NBodySystem {
 class NBody extends Benchmark {
   verifyResult(result, innerIterations) {
     if (innerIterations === 250000) { return result === -0.1690859889909308; }
-    // This copy's row (B2) runs 33300 steps; the value is the copy's own energy at that size and
-    // agrees to nine decimals with reference.py's -0.169077793 and with the CML program's output.
-    if (innerIterations === 33300) { return result === -0.16907779320736013; }
+    // This copy's row (B2) runs 220000 steps (D-253; it was 33300 before). The value is the copy's
+    // own energy at that size and agrees to nine decimals with reference.py's -0.169080781 and with
+    // the CML program's output.
+    if (innerIterations === 220000) { return result === -0.16908078067625806; }
     if (innerIterations === 1) { return result === -0.16907495402506745; }
 
     process.stdout.write(`No verification result for ${innerIterations} found\n`);

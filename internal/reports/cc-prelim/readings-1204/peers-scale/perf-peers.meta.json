@@ -453,57 +453,51 @@
     },
     "csv_note": "perf-peers.csv now carries the runner's medians for a3 and a4 and the measured B2 CPython; the harness medians stay in inrepo_peers, and B2's clang figure is the instrumented-copy reading of section 3 (three readings, its own instrument), not a runner step",
     "not_measured": {
-        "b2_node": "the pin has no runnable JavaScript body at JavaScript/n-body/nbody.node, so the cell stays empty rather than carrying a number from another language or size",
-        "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured"
+        "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured",
+        "b2_node_33300": "superseded: at 33300 steps the Node column read 1.541 ms, under the 10 ms floor, so the row moved to 220000"
     },
     "b2_peers": {
+        "size": "steps=220000 (D-253 supersedes 33300, whose Node cell read 1.541 ms and was under the 10 ms floor)",
+        "superseded_33300": {
+            "cpython_ms": 111.6774,
+            "node_ms": 1.541,
+            "clang_ms": 1.0032,
+            "why_changed": "the row's floor is decided by its slowest cell relative to the floor, and at 33300 the Node column read 1.541 ms against a 10 ms floor"
+        },
         "cpython": {
-            "peer": "clbg/Python/nbody.py, entry main(33300), on the carried copy",
-            "windows": [
-                {
-                    "window": "ws-t2-rr-b2",
-                    "load_percent": "87",
-                    "median_ms": 174.586,
-                    "times_ms": [
-                        166.7173,
-                        158.9784,
-                        193.5196,
-                        174.586,
-                        178.0251
-                    ]
-                },
-                {
-                    "window": "ws-t2-b2-node",
-                    "load_percent": "45",
-                    "median_ms": 111.6774,
-                    "times_ms": [
-                        114.0621,
-                        109.5065,
-                        109.6652,
-                        111.6774,
-                        120.4092
-                    ]
-                }
+            "median_ms": 782.8059,
+            "times_ms": [
+                782.8059,
+                807.2578,
+                792.8281,
+                719.4243,
+                717.3404
             ],
-            "the_page_quotes": "the 45 % window's reading; the load spread is recorded rather than averaged away"
+            "peer": "clbg/Python/nbody.py, entry main(220000)"
         },
         "node": {
-            "peer": "benchmarks/JavaScript/nbody.js, the AWFY 23a67e76d3 file carried into benchmarks/rq1/crosslang/peers-awfy/ with one size branch (innerIterations === 33300 checks -0.16907779320736013, the copy's own energy at that size, which agrees to nine decimals with reference.py's -0.169077793 and with the CML program's output)",
-            "median_ms": 1.541,
+            "median_ms": 9.9994,
             "times_ms": [
-                1.6221,
-                1.6365,
-                1.541,
-                1.516,
-                1.5168
+                10.0561,
+                9.7866,
+                10.1888,
+                9.9719,
+                9.9994
             ],
-            "verified": "the peer's verifyResult passes at this size in every repetition",
-            "floor": "1.541 ms is under the 10 ms floor for a non-clang cell, which is why D-253 raises B2 to steps=220000; that reading is a separate record and this row's 33300 value is not the table's final one"
+            "verified": true,
+            "peer": "benchmarks/JavaScript/nbody.js, AWFY 23a67e76d3 carried in, one size branch: innerIterations === 220000 checks -0.16908078067625806, agreeing to nine decimals with reference.py's -0.169080781",
+            "at_the_line": "the median is 0.0006 ms under the 10 ms floor and the five readings straddle it (9.7866 to 10.1888); raising to 240000 would give about 10.9 ms, which is the decision-maker's call and not something to round away"
         },
         "clang": {
-            "median_ms": 1.0032,
-            "how": "an instrumented copy of clbg/C++/nbody.c++ with two steady_clock reads around the advance loop (section 3), not a step of the runner: the peer body is a whole main(), which the runner has no path for",
-            "at_33300": "30.1 ns per step; 1800 steps 54.2 us, 7200 steps 215.8 us (3.98x)"
+            "median_ms": 6.5947,
+            "times_ms": [
+                6.5587,
+                6.5889,
+                6.5947,
+                6.6242,
+                6.6372
+            ],
+            "how": "instrumented copy of clbg/C++/nbody.c++, two steady_clock reads around the advance loop, not a step of the runner"
         }
     },
     "lang_matrix": {
@@ -586,24 +580,24 @@
                 }
             },
             "b2": {
-                "size": "steps=33300",
-                "load_percent": "60-72",
+                "size": "steps=220000",
+                "load_percent": "2-79",
                 "exec_ms": {
                     "nvm": [
-                        1725.2,
-                        1461.8
+                        9483.7,
+                        9785.0
                     ],
                     "fvm": [
-                        863.6,
-                        834.8
+                        5058.4,
+                        5256.5
                     ],
                     "jit": [
-                        435.0,
-                        435.3
+                        3233.0,
+                        3145.5
                     ],
                     "cpp": [
-                        257.6,
-                        256.8
+                        1692.3,
+                        1749.9
                     ]
                 }
             }
