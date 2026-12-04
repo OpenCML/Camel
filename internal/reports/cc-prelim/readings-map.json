@@ -433,10 +433,13 @@
         "status": "prelim",
         "files": [
             "readings-1204/tiles1-four-arms/tiles1-four-arms.csv",
-            "tiles-c2-standard-b100-20261203-225936.json"
+            "tiles-c2-standard-b100-20261203-225936.json",
+            "cli-device-matrix/placement-878683d0db/results.csv",
+            "tiles-placement-audit/table3.json",
+            "tiles-placement-audit/matrix/results.csv"
         ],
         "meta": "readings-1204/tiles1-four-arms/tiles1-four-arms.meta.json",
-        "note": "four arms on the tip after the mask fusion, one binary, one window: workload MNIST CPU 322.6 / native GPU 427.1 / Lang GPU 727.2 ms, HotSpot GPU 155.6 ms; kernels native 4808, Lang 5008, HotSpot 14; syncs 806 / 812 / 21; bytes and compiles in the CSV; only HotSpot is faster than the CPU arm; the PyTorch CUDA step comparison still owed. Earlier: Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window",
+        "note": "four arms on the tip after the mask fusion, one binary, one window: workload MNIST CPU 322.6 / native GPU 427.1 / Lang GPU 727.2 ms, HotSpot GPU 155.6 ms; kernels native 4808, Lang 5008, HotSpot 14; syncs 806 / 812 / 21; bytes and compiles in the CSV; only HotSpot is faster than the CPU arm; the PyTorch CUDA step comparison still owed. Earlier: Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window Tiles side placement check on one clean build (not the readings lane window, not for the paper): the C2 timed loop now on the card (28 training kernels a step), HotSpot second step uploads 0 bytes and 0 syncs after the cross-step residency.",
         "rework": "the step against PyTorch CUDA in the same window as tiles1-four-arms",
         "order": 6,
         "waits": "e5627765e7 on the tip"
@@ -481,10 +484,11 @@
     },
     "RQ3-C2-GPU": {
         "status": "pending",
-        "note": "re-read on c97323d5b7: train_gpu.cml (engine with_grad, #gpu forward) runs on both arms; the library form train_gpu_lib.cml is still refused with HostArrayAccess. Earlier: C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands",
+        "note": "re-read on c97323d5b7: train_gpu.cml (engine with_grad, #gpu forward) runs on both arms; the library form train_gpu_lib.cml is still refused with HostArrayAccess. Earlier: C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands After db6f24daf9 the library form runs on CUDA: 200 steps, final loss within 2.67e-9 of CPU, parameters within 1.04e-7; the cross-entropy gradient stays on the host (7604 syncs). The readings lane re-reads it on the tip.",
         "order": 6,
         "files": [
-            "readings-1204/mnist-c2-final/mnist-c2-final.csv"
+            "readings-1204/mnist-c2-final/mnist-c2-final.csv",
+            "tiles-placement-audit/indirect-pullback/comparison.json"
         ],
         "meta": "readings-1204/mnist-c2-final/mnist-c2-final.meta.json"
     },
