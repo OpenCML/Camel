@@ -58,7 +58,7 @@
     "标准库 numel::<T> 只有声明、没有体、也没写资源子句（src/stdlib/array.cml:304）=> 保守读成任何资源，把声明了 uses var console 的 train_loop 整支拒在提交处（GraphInvalid）；同类的还有 step 调用链；归 A6 还是补标准库声明，等决策者定",
     "运行期造出的草稿图不可导出：std::gir 只打静态程序",
     "（待核 API，不是缺陷）replace(out, w) 拒绝是对的（成环）；要的是把 out 的其他使用者改接到 w 的那个操作，定版后核 API，没有就立项，不放宽 replace",
-    "inline 块的插入契约：插入的 println 不被执行时应当接线或拒绝（D-1204-185，已派 A 组第二批 A5）。设计页 7:125 把挂 GATE 派给 inline 自己（哪怕该区域此前一个写也没有）；现行实现没兑现：at 是纯节点、区域里原本没有写这一支，块提交通过、println 不执行（静态 prints=1，运行期只打 [call] 9.0 / [untouched] 9.0）。修法：编辑 API 在提交前把插入的外部写接进所在区域出口 GATE（与编译时建图同一规则，不靠插桩者手接），接进后与已有输出无先后，缺先后时提交按顺序检查拒绝。判据：(i) 提交成功时插入的 println 每次执行；(ii) 缺先后时提交被拒。修好后改记已修，A5"
+    "（已修，A5）inline 块的插入契约：插入的 println 不被执行时应当接线或拒绝（D-1204-185）。设计页 7:125 把挂 GATE 派给 inline 自己（哪怕该区域此前一个写也没有）；修法：inline 挂写前先确认所选区域有没有出口 GATE，没有就按前端 Builder::layRegionWriteEdges 同一份机制（runtime::layRegionGate）补一个——区域的值仍是第一个普通输入、写挂在它的 Sync 等待里、写与写之间不加边，补完把这一批写挂上去（src/stdlib/graph/txn.cpp:782-838）；没有出口 GATE 时原来直接 return 0，所以“区域本来没有写”是唯一漏掉的一格。判据 (i) 提交成功时每次执行：result = 9.0 / [call] 9.0 / [untouched] 9.0，EXIT=0（A5 之前提交成功却一行都不打）。判据 (ii) 缺先后时提交被拒：GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 4 of graph 'square' (:io/println) has no order against node 10 ... no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other，随后 square 9.0 / [untouched] 9.0、EXIT=0（拒绝是块的值、程序继续）。写与写之间不加先后，缺先后交给 order 拒——这正是图 5 要的那条读数。写的选取不是白名单：沿用 facts::nodeIsFreelyArrangeable + regionWithin，排除 GATE/分支值/区域属主/Dead，按效应推断选，println 只是形态"
   ],
   "raw": [
     "raw/fig5-a-refusal.txt",
