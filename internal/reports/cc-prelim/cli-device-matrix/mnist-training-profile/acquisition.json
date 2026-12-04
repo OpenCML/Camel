@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "build_revision": "878683d0db1859c66d9fc096c794fb8776d851be",
+  "binaries": {
+    "bin/camel.exe": "7ba886dcd4441cf33558997e170390e59c954391a1d76a9e3c3f3afc3d7551f8",
+    "libs/libcamel.dll": "ef998824f5536b28522fb504ce3cb4c89a69a11f80e96b5742a5e45c221f360f",
+    "stdlib/tiles.cmo": "a5125084703e947370852fa2c1186dd6c91adcc8cdd842ff28b95bbb21455cfa",
+    "stdlib/autodiff.cmo": "cbfe2172d43904b0b018255a77e356190e4543fd29a45ee30396c1f6a038cec8",
+    "stdlib/time.cmo": "7d451017a97ccb1eb3c2bc59a6add13882dd86672cdc123061987ecf994d4874",
+    "stdlib/python.cmo": "a7741d9dab64303b35f3b5e12f15d47d809de51c2e4955f2e59fa17660e54311"
+  },
+  "source_programs": {
+    "native": "589911fbcbcbb1612a3aad65cb5de09e78173c8a654dfd244beaf5c59bc12924",
+    "lang": "720e25761322f1d19c4b1d40c9fc4b10e815684b8fac93daac5899d35b0297f0"
+  },
+  "nsight_version": "2024.5.1.113",
+  "target": "RTX 4060 Ti 16 GB",
+  "driver": "630.20",
+  "load": "Uncontrolled workstation. No utilization samples were taken for this collection.",
+  "cuda_trace_compatibility": "CUPTI 12.6 compatibility mode on a CUDA 13.4 driver",
+  "acquisition": {
+    "native": {
+      "nvtx_ns": 528765065,
+      "sqlite_sha256": "3313f3689267568d9aebd4a46711272a2ac60e6ae8e107a8ca60d43452b3e6ed",
+      "nsys_rep_sha256": "0fc87858290a0ac3dcd5404dc576dea2fe5c6bd53fe19bfb4321852298911bfa",
+      "snapshots": {
+        "traced": {
+          "final_params_sha256": {
+            "b1.npy": "bf9baa0ba0441c5fce989d59997b4eca7b779c1b3ec38dc74774293ea351fce4",
+            "b2.npy": "1dded981ec02bfd3f1413859067627e4741ab022856626de3d7ad12ae9deeb73",
+            "w1.npy": "f30efde39455b6712a340308831777eb12d8e3d845202edd0d52f6df28e42af8",
+            "w2.npy": "99223192614c15385e8ae880b24a052bde494ba4e7dbbdd3d01efa6bf7a4c8dd"
+          }
+        },
+        "control": {
+          "final_params_sha256": {
+            "b1.npy": "bf9baa0ba0441c5fce989d59997b4eca7b779c1b3ec38dc74774293ea351fce4",
+            "b2.npy": "1dded981ec02bfd3f1413859067627e4741ab022856626de3d7ad12ae9deeb73",
+            "w1.npy": "f30efde39455b6712a340308831777eb12d8e3d845202edd0d52f6df28e42af8",
+            "w2.npy": "99223192614c15385e8ae880b24a052bde494ba4e7dbbdd3d01efa6bf7a4c8dd"
+          },
+          "stdout": [
+            "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+            "CAMEL_RQ2 train ms=410.3398"
+          ]
+        }
+      },
+      "instrumented_source_sha256": "d2df66022cd94d1baa7300635b0644daf7be8286b3910a8eef41e346428a2528"
+    },
+    "lang": {
+      "nvtx_ns": 872218157,
+      "sqlite_sha256": "fd9140d0f32fca6b3c95a261fdf28f80e6704da556ba42e2b432dc2cd3dc9405",
+      "nsys_rep_sha256": "0fc4ecd82c6523fb99aeb27dd9becc31bf348db0745df5ea0c8ec03a5997d38a",
+      "snapshots": {
+        "traced": {
+          "final_params_sha256": {
+            "b1.npy": "bf9baa0ba0441c5fce989d59997b4eca7b779c1b3ec38dc74774293ea351fce4",
+            "b2.npy": "1dded981ec02bfd3f1413859067627e4741ab022856626de3d7ad12ae9deeb73",
+            "w1.npy": "f30efde39455b6712a340308831777eb12d8e3d845202edd0d52f6df28e42af8",
+            "w2.npy": "99223192614c15385e8ae880b24a052bde494ba4e7dbbdd3d01efa6bf7a4c8dd"
+          }
+        },
+        "control": {
+          "final_params_sha256": {
+            "b1.npy": "bf9baa0ba0441c5fce989d59997b4eca7b779c1b3ec38dc74774293ea351fce4",
+            "b2.npy": "1dded981ec02bfd3f1413859067627e4741ab022856626de3d7ad12ae9deeb73",
+            "w1.npy": "f30efde39455b6712a340308831777eb12d8e3d845202edd0d52f6df28e42af8",
+            "w2.npy": "99223192614c15385e8ae880b24a052bde494ba4e7dbbdd3d01efa6bf7a4c8dd"
+          },
+          "stdout": [
+            "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+            "CAMEL_RQ2 train ms=703.191"
+          ]
+        }
+      },
+      "instrumented_source_sha256": "522d421b61d00c505f010007f893374cff522ac7a1282d9fa643a09c9aeba08b"
+    }
+  },
+  "scoped_counts": "NVTX range on the measuring thread. Timestamps in each CSV are nanoseconds relative to range start."
+}
