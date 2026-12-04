@@ -130,13 +130,12 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
                 "broadcast operands and compare a == b at their common element type; unordered "
                 "values compare false and signed zeros compare equal"));
 
+        t.emplace("where", layout("broadcast the mask and both values; copy the selected element"));
+
         // ---- Unary maps ----
         t.emplace("neg", exactFloat("-x per element: the sign flipped"));
         // `!x` on a mask is exact by definition -- no arithmetic and no rounding -- and it is the
         // decomposition `a !== b` on arrays takes, so it is stated here beside the arithmetic maps.
-        t.emplace(
-            "where",
-            exactFloat("broadcast the mask and both values; copy the selected element"));
         t.emplace("not", exactFloat("!x per element: true where the element is false"));
         t.emplace("abs", exactFloat("|x| per element: the sign cleared"));
         t.emplace(
