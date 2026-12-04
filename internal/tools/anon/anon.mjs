@@ -810,6 +810,11 @@ function scrubCommitIds(out, known) {
  */
 function keepNamedTests(out, reproduce) {
     const sources = walk(path.join(out, 'benchmarks')).concat(walk(path.join(out, 'scripts')))
+    // The build names test sources too (a check tool compiled from `test/cases/...`); those stay.
+    for (const file of walk(out)) {
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (!rel.startsWith('test/') && /(^|\/)CMakeLists\.txt$|\.cmake$/.test(rel)) sources.push(file)
+    }
     if (reproduce && fs.existsSync(reproduce)) sources.push(reproduce)
     const named = new Set()
     for (const file of sources) {
@@ -857,7 +862,7 @@ const TEXT_SCRUBS = [
     [/\borigin\/develop\b/g, 'HEAD'],
     [/\bmain-dev\b/g, 'main'],
     [/\b[\w-]*-WORKSTAT\b/g, 'reference-machine'],
-    [/\/home\/user\/lang-work\/[\w.-]+/g, '/path/to/build'],
+    [/\/home\/user\/lang-work\//g, '/path/to/build/'],
     [/\b[A-Z]:[\\/](?:Projects|Temp)[\\/][^\s`'")\]]+/g, '<path>'],
 ]
 
