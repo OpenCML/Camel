@@ -113,15 +113,20 @@ func main() sync {
   return body.join('\n')
 }
 
-// One function's block out of a whole-programme DOT: the dump draws each function as a
-// `subgraph cluster_*` whose first label is the function's name. Nesting is read from the
-// indentation, which is how the dump writes it, so an inner cluster cannot be mistaken for an outer.
+// One function's own level out of a whole-programme DOT. The dump draws each function as a
+// `subgraph cluster_*` whose first label is its name, and draws a function-valued node's own graph
+// as a *nested* cluster inside it -- so the block, taken whole, carries other functions' nodes too.
+// Only the lines at the block's own node indentation are this function's graph; deeper lines belong
+// to the nested graphs. Graph references (`__g_123__`) are renumbered by order of first appearance,
+// because the numbers are local to the document that carries them. Nothing else is normalised: the
+// comparison is still the repository's.
 function functionDot(whole, fn) {
   const lines = whole.split('\n')
   const hits = []
   for (let i = 0; i < lines.length; i += 1) {
     const open = /^(\s*)subgraph cluster_\w+ \{\s*$/.exec(lines[i])
     if (!open) continue
+    const depth = open[1].length
     const close = new RegExp('^' + open[1] + '\\}\s*$')
     let j = i + 1
     while (j < lines.length && !close.test(lines[j])) j += 1
@@ -132,12 +137,25 @@ function functionDot(whole, fn) {
       const m = /label="([^"]*)"/.exec(line)
       if (m) { label = m[1]; break }
     }
-    if (label !== null && (label === fn || label.endsWith('::' + fn))) hits.push(block)
+    if (label !== null && (label === fn || label.endsWith('::' + fn))) hits.push({ block, depth })
   }
   if (hits.length !== 1) return null
-  return hits[0].join('\n').replace(/subgraph cluster_/g, 'subgraph ')
+  const { block, depth } = hits[0]
+  const own = []
+  for (const line of block) {
+    if (/^\s*/.exec(line)[0].length !== depth + 4) continue
+    const text = line.trim()
+    if (text.startsWith('subgraph ')) continue
+    if (/\[.*\];?$/.test(text) || /->/.test(text)) own.push(text)
+  }
+  const refs = new Map()
+  return ['digraph GraphIR {', '  subgraph cluster_view {', `    label="${fn}";`, ...own.map((l) => '    ' + l), '  }', '}']
+    .join('\n')
+    .replace(/__g_\d+__/g, (hit) => {
+      if (!refs.has(hit)) refs.set(hit, `__g_ref${refs.size}__`)
+      return refs.get(hit)
+    })
 }
-
 const work = mkdtempSync(join(tmpdir(), 'rq2-7-n3-'))
 const rows = []
 const notes = []
