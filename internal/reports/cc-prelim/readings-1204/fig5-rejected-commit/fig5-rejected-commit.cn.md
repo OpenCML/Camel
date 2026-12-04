@@ -1,0 +1,289 @@
+# 图 5 的被拒草稿：插桩遍把写放进了区域，却没有用 `order` 排先后
+
+**一句话**：一个“给训练循环每步加一行输出”的插桩遍，把写**插在纯节点上**（设计页第 7 节：纯节点只选区域，同资源访问的先后必须由 `order` 给出），而区域里已经有一处进度输出；两处写都在同一个区域里、都是 `console`、彼此没有任何 data / sync / order / GATE 边 ⇒ `graph::commit` 以 `RuntimeDiag::PassEffectOrder` 拒绝整份草稿，进程 exit 1，块没有交出值。
+
+**口径（必须照这句写，不能写成“插入输出一定会被拒”）**：**插桩遍把写放进了区域却没有用 `order` 排先后 ⇒ 提交拒绝。** 反例就在同一页的 B 支：同一个块、同一行插桩代码，只把插入点从“纯节点”换成“同步链上的语句”，提交就通过、程序跑出结果。
+
+> 注：决策者 `D-174` / 车道 `lane-editview-commit` 正在把“提交被拒”改成“块的错误值”（A1）。**本页按现有实现记录**：现在拒绝是当场故障（exit 1，`match … case error e` 接不到）。A1 落地后判词要换成本页第 6(a) 节的口径，届时只替换第 3 节与第 6 节。
+
+## 1. 例子：把“每步打印 loss”的插桩遍加到训练函数上
+
+用到的用例都在 `test/cases/probe/fig5-rejected-commit/`（本枝），最小版是为了把冲突单独暴露出来；它与 §5.3 的 MNIST 程序（`lane/rq2-mnist-program` 尖 `bd83e5f520` 的 `benchmarks/rq2/mnist/train.cml`）同形：训练函数里一个每步的量、一处每 k 步的进度输出。真程序上这一版为什么没做成，见第 7 节。
+
+### 1.1 被插桩的程序（`v4_draft.cml`，全文）
+
+```cml
+// The draft the commit refuses, read from inside the block: the function already writes one
+// progress line, and the block splices a second write in at a pure node.
+import { Node, nodes, op, op_name, inline } from graph
+
+func log_step() => int sync {
+    println('step')
+    return 0
+}
+
+func train(n: int) => int sync {
+    let y = n * 3
+    println(`progress = ${y}`)
+    return y + 1
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == ':op/mul_l'
+    }
+}
+
+func isPrint(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == ':io/println'
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+export func instrument(f: (n: int) => int uses var console) => ((n: int) => int uses var console)! {
+    return edit d = f {
+        println(`draft writes to console = ${len(nodes(d)->filter<isPrint>)}`)
+        let at = firstWhere(nodes(d)->filter<isMul>)
+        let placed = inline(at, log_step)
+        println(`draft writes to console after the splice = ${len(nodes(d)->filter<isPrint>)}`)
+    }
+}
+
+func main() spelling sync {
+    let made = instrument(train)
+    match made {
+        case error e => println(`refused: ${e}`)
+        case h => println(`edited = ${h(2)}`)
+    }
+}
+```
+
+### 1.2 插桩遍本身（就是上面 `instrument` 的块体，摘出来）
+
+```cml
+export func instrument(f: (n: int) => int uses var console) => ((n: int) => int uses var console)! {
+    return edit d = f {
+        let at = firstWhere(nodes(d)->filter<isMul>)   // 纯节点：`n * 3` 的 :op/mul_l
+        let placed = inline(at, log_step)              // 把 log_step 的体（一处 println）拼进该区域
+    }
+}
+```
+
+三处要点，缺一处就看不到这条判词：
+
+1. **head 必须声明 `uses var console`**（`(n: int) => int uses var console`）。插进来的写要在函数自己的类型里，效应检查才先放过；否则见到的是另一条判词（第 5 节两条原文）。
+2. **插入点必须是纯节点**（`filter<isMul>` 找 `n * 3`）。纯节点只选区域，写挂到区域出口的同时**不继承任何排序**，先后必须由 `order` 给出（设计页 `docs/design/graph-editing/README.cn.md` 第 7 节）。块里**没有** `order(...)`。
+3. 被插桩的函数里**已经有一处写**（进度行 `println(progress = …)`），否则没有可冲突的第二处写。
+
+### 1.3 施加那一行
+
+```cml
+let made = instrument(train)
+```
+
+（等价的管道写法是 `let made = train->instrument`，因为 `x->f(a)` 就是 `f(x,a)`，设计原则 4.4。）
+
+## 2. 被拒时块里的读数
+
+运行是 `camel v4_draft.cml std::nvm`（宿主 `tangshan88`，`std::nvm` 才会真的跑块）。块内第一行在**插入之前**数了一次草稿里的写：
+
+```
+draft writes to console = 1
+```
+
+插入之后再数的那一行**没有打出来**：`inline` 本身就把改过的草稿提交了，拒绝发生在那一行之前。所以草稿里“原有 1 处写 + 插进来 1 处写 = 2 处”，而这 2 处的冲突就是第 3 节的判词点名的 node 5 与 node 11。
+
+## 3. 判词原文（A 支，verbatim）
+
+```
+(v4_draft)/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml:6:5: [Error]: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 5 of graph 'train' (:io/println), in one region of graph 'train', has no order against node 11 of graph 'train' (:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order Analysis 4.1 asks a commit for order completeness: within one region, any two accesses to one resource of which at least one writes must have a path between them -- a data, sync or order edge, or a region's GATE input. Every pair of arms is a region of its own, so two accesses in different arms of one branch are never asked to be ordered; an access inside a loop and one outside are ordered through the loop node, which stands for its body. The message names the pair of nodes and the resource they touch. (name=RuntimeDiag::PassEffectOrder, code=0x040001B1)
+```
+
+判词里可直接进论文的三点：
+
+- **点名的是两个节点**：`node 5`（原有的进度行）与 `node 11`（插进来的那一行），都是 `:io/println`，都在 `graph 'train'` 的**同一个区域**里；
+- **缺什么也说了**：`no data edge, no sync edge, no order edge, no region's GATE input`；
+- **判据是 "Analysis 4.1"**：一个区域内对同一资源的两次访问，至少一次写，就必须有路径（data / sync / order 边或区域的 GATE 输入）。同一分支不同臂的访问不算（各臂各是一个区域），循环内外的访问通过循环节点排序 —— 这两句正好说明了为什么“在循环体里插一行”必须显式 `order`。
+
+## 4. 被拒草稿里的那一段图
+
+判词给的是草稿里的节点号；被插桩函数的**静态**图（`std::gir`，同一个函数、同一处进度行）给出节点与边的原样，编号一一对上：静态图里 `N05` 就是判词里的 `node 5`，插进来的那行是 `node 11`，`N08` 是区域出口 `GATE`。
+
+```
+graph 'train'（静态图，cluster_F02；`std::gir` 原文）
+  N00 n ──┐
+          ├─► N02 :op/mul_l ──► N04 :str/format ──► N05 :io/println ──SYNC──► N08 GATE ──► O02 EXIT
+  N01 3 ──┘                    N03 "progress = {}" ──┘         (原有的进度行)
+
+草稿（插入之后，判词的点名）
+  N05 :io/println ──SYNC──► N08 GATE
+  N11 :io/println ──SYNC──► N08 GATE      ← 插进来的 log_step 的体
+  ✗ N05 与 N11 之间没有 data / sync / order 边；两条 SYNC 都只连到 GATE，GATE 不构成两者之间的路径
+```
+
+静态图原文（`std::gir` DOT，取自 `v4_draft.cml`，只摘 `train` 这一簇，其余 20 簇是模块与块自己的图）：
+
+```dot
+subgraph cluster_F02 {
+    label="train";
+    N00 [label="n", type="PORT", param_name="n", param_kind="normal", param_index="0", value_type="int", origin=24, span="9:11-9:17", srcfile="…/v4_draft.cml"];
+    N01 [label="3", type="DATA", origin=10469, span="10:16-10:17", value_type="int"];
+    N02 [label=":op/mul_l", type="OPER", origin=10470, span="10:14-10:15", value_type="int"];
+    N03 [label="progress = {}", type="DATA", origin=10473, span="11:12-11:29", value_type="string"];
+    N04 [label=":str/format", type="OPER", origin=10474, span="11:12-11:29", value_type="string"];
+    N05 [label=":io/println", type="OPER", origin=10475, span="11:4-11:11", value_type="string"];
+    N06 [label="1", type="DATA", origin=10477, span="12:15-12:16", value_type="int"];
+    N07 [label=":op/add_l", type="OPER", origin=10478, span="12:13-12:14", value_type="int"];
+    N08 [label="GATE", type="GATE", value_type="int"];
+    F02 -> N00 [label="0", type="NORM_PORT"];
+    N08 -> O02 [label="0", type="EXIT"];
+    N00 -> N02 [label="0|0", type="NORM"];
+    N01 -> N02 [label="0|1", type="NORM"];
+    N02 -> N04 [label="0|0", type="WITH"];
+    N03 -> N04 [label="0|0", type="NORM"];
+    N04 -> N05 [label="0|0", type="NORM"];
+    N04 -> N05 [label="SYNC", type="SYNC"];
+    N02 -> N07 [label="0|0", type="NORM"];
+    N06 -> N07 [label="0|1", type="NORM"];
+    N07 -> N08 [label="0|0", type="NORM"];
+    N05 -> N08 [label="SYNC", type="SYNC"];
+}
+```
+
+**为什么没有导出“草稿本身”的 DOT**：`std::gir` 打的是**静态程序**，而草稿是运行期由 `inline` 造出来的值；块内 `inline` 一返回就提交，程序在那一刻退出，所以没有可导出的草稿图。判词的 `node 5 / node 11` 与静态图的 `N05 / N11` 对齐，是这一段图最硬的凭据；上面那段 ASCII 是照判词与静态图画出的对照图，**不是导出的 DOT**。
+
+## 5. 效应检查先于顺序检查（两条原文）
+
+同一次实验里，只要 head **不**声明 `uses var console`，同一个插入见到的是另一条判词 —— 效应检查先答，顺序检查轮不到：
+
+**5.1 目标函数自己不写（`v3_pure_target.cml`，`step` 里没有任何输出）**
+
+```
+(v3_pure_target)/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v3_pure_target.cml:5:5: [Error]: 'graph::commit' committed a graph that reaches past the effect its own type declares: node 5 of graph 'step' (:io/println), in a graph whose type declares nothing, makes an access the type does not cover (write console): the commit would publish a body that reaches past its own declared effect [the edit that made this node was made here at 20:14] A commit owes the program it publishes the effect its target function declares: what the body reaches, resolved bottom-up from the operators the nodes name, must stay inside that clause. A pass can leave a body under a type that no longer covers it, and the graph module can be handed a body the type there was never widened for. The message names the node that makes the access and the resource the declaration does not cover, because the type is the promise a caller relies on. (name=RuntimeDiag::PassEffectBeyondType, code=0x040001B0)
+```
+
+**5.2 块没有 head 类型、声明取自被打开的函数（`v3_no_declared_effect.cml`）**
+
+```
+(v3_no_declared_effect)/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v3_no_declared_effect.cml:5:5: [Error]: 'graph::commit' committed a graph that reaches past the effect its own type declares: node 5 of graph 'step' (:io/println), in a graph whose type declares nothing, makes an access the type does not cover (write console): the commit would publish a body that reaches past its own declared effect [the edit that made this node was made here at 20:14] A commit owes the program it publishes the effect its target function declares: what the body reaches, resolved bottom-up from the operators the nodes name, must stay inside that clause. A pass can leave a body under a type that no longer covers it, and the graph module can be handed a body the type there was never widened for. The message names the node that makes the access and the resource the declaration does not cover, because the type is the promise a caller relies on. (name=RuntimeDiag::PassEffectBeyondType, code=0x040001B0)
+```
+
+⇒ **“真冲突”的例子必须让 head 声明 `uses var console`**，否则读者看到的是“越过自己类型声明的效应”，不是图 5 要说的“两处写没排先后”。
+
+## 6. 核实三样
+
+**(a) 施加没有值：故障在提交处抛出，程序以 exit 1 结束。**
+按 `match made { case error e => println(`refused: ${e}`) … }` 接不到 —— A 支的 stdout 只有块内自己打的那一行 `draft writes to console = 1`，没有 `refused: …`，进程 `RUN_EXIT=1`。
+对照：**块内算子的失败才是错误值**。`v3_pure_anchor` 早期版本里锚点选不到（`IndexOutOfRange`）时，`match` 接住了并打出
+```
+{ kind: IndexOutOfRange, message: Index 0 is out of range for an array of length 0., location: …:22:14 }
+```
+⇒ 判据分类：**提交拒绝 = 当场故障（不是值）；块内算子失败 = 值**。A1 修好后前者应改为值，届时换这一段。
+
+**(b) 原函数的图不变、原函数照常可用。**
+同一个块换成链上语句锚（B 支）后程序跑通，`main` 里在用完插桩结果之后**再调用一次原函数**：
+
+```
+step                      ← 插进来的 log_step 执行了
+progress = 6              ← 原有的进度行照旧
+edited = 7; original = 7  ← 插桩后的结果 7 与原函数的 7 相等
+```
+
+即：`edit` 交出的是一个新函数值，`train` 本身没有被改（写时复制，设计原则 9.1），且插桩没有改变结果（7 = 2*3+1）。被拒的那一支（A 支）里，拒绝发生在提交处、进程立即结束，**同一进程里取不到“之后的 `train`”**；能取到的对照只有 (a) 的故障口径与 B 支的上述读数。
+
+**(c) 程序其余部分照常运行。**
+A 支：块内插入之前的那一行打印正常出现（`draft writes to console = 1`），说明拒绝之前的程序是正常执行的；拒绝之后没有任何语句再跑（exit 1）。
+B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都在。
+
+## 7. 真 MNIST 程序（§5.3，`bd83e5f520`）那次：做了什么、为什么没做出
+
+**做了什么。** 取 `lane/rq2-mnist-program` 尖 `bd83e5f520` 的 `benchmarks/rq2/mnist/train.cml`（302 行，只读，没碰那个枝），复制到 `test/cases/probe/fig5-rejected-commit/mnist_train_instrumented.cml`，做四处**非语义**改动：给 `train_loop` 加一处每 10 步的进度输出（原程序里没有，任务允许“程序里没有就加一处”；进度行是图 5 故事里的“已有输出”）、加上第 1.2 节那颗插桩遍、在 `main` 第一句施加它、把 `main` 默认的 stage 从 `all` 改成 `stop`（读到块的结果就 `return 0`，于是这一条用例不依赖数据集在宿主上；`CAMEL_RQ2_STAGE` 取任何原值时行为与真程序一致）。
+
+**结论：真程序上没做出拒绝，原因是块拿不到循环体里的节点。**
+
+**7.1 锚点选不到（`nodes(d)` 够不到循环体区域里的节点）。**
+按 `:op/mul_l` 选 `let start = i * size`，块交出的是一个**错误值**：
+
+```
+[stdout] { kind: IndexOutOfRange, message: Index 0 is out of range for an array of length 0., location: mnist_train_instrumented.cml:183:14 }
+```
+
+把选择器放宽成 `op_name(o)->contains<'mul'>` 仍是同一个空数组 ⇒ `nodes(d)` 在这份程序上返回的节点里没有任何乘法节点 —— 训练循环的每步代码在 `sync { }` 的区域里，而 `nodes(d)` 给的是被打开函数的**顶层图**的节点。这不是选择器写错，是 API 的可见范围：**插桩遍拿不到循环体内部的锚点**，因此也走不到“把写插进有进度输出的那个区域”这一步。
+
+**7.2 想在签名里声明 `uses var console` 也过不去。**
+把进度行放进 `sync { }` 之后，被推断出的 `train_loop` 类型**不含** console（块头不写效应时，`instrument` 与 `train_loop` 签名对不上：
+`No matching function found for argument types: <> ((m: Net, …) => Net)`，可用重载要求 `… => Net uses var console`）；而显式写上 `=> Net uses var console` 后，编译器判它**没守住承诺**：
+
+```
+(mnist_train_instrumented.cml:211:1) [Error]: '(m: Net, xs: f32[...], y: f32[...], lr: float, i: int, total: int, size: int) => Net uses var console' does not keep its resource promise: any ambient, any foreign, any handle, any object, any variable. [the body reaches past the promise from here on: this is the first use the signature does not name at 214:19] … (name=SemanticDiag::UsesPromiseViolated, code=0x030001F1)
+```
+
+**为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都在**循环体区域内部**，而 7.1 说明现有实现下块够不到那里；7.2 说明连“让函数声明它写 console”这一步在含 `sync { }` 的递归训练函数上都过不去。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条原文为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，得有 A1/A2 那两件能力，缺了就只有最小版。
+若要真程序上复现，需要两件（都属于 `lane-editview-commit` 的 A1/A2）：**(i)** 块能锚到区域内部节点（或 `nodes(d)` 覆盖区域）；**(ii)** 带值打印的通路（A2），或至少让含 `sync { }` 的函数能如实声明它写 console。
+
+## 8. 发现的缺陷（本页不修，交决策者/协调者）
+
+1. **设计页第 2 节的 `log_result` 例子跑不起来。** `docs/design/graph-editing/README.cn.md` 第 2 节把 `exit(d)` 的节点当实参传给参数类型是 `float` 的函数体，`check` 能过、`run` 就报：
+
+   ```
+   refused: { kind: InvalidArgument, message: Invalid argument of 'graph.inline': argument 1 of the argument list has type Node, the function value's parameter is float., location: fig5_collision.cml:13:17 }
+   ```
+
+   对应测试 `test/cases/probe/editview/sec2_log.cml` **只被 `check` 过，从没被 run 过**（`test/plans/probe/editview.plan.toml` 里它是 `args = ["check", "${case}"]`）。⇒ 文档例子与运行期 API 不一致：**插桩遍无法把被插函数里的“值”交给插入体**，只能插不带参的体（打印常量/标记），或用 `order` 显式排序。这条直接决定图 5 的例子怎么写。
+
+   上面这条原文里的 `fig5_collision.cml` 是当时那个探针（它只用来暴露这一条类型错误），已被 `v4_draft.cml` 取代；原文一字未动。
+2. **`nodes(d)` 不覆盖区域内部节点**（第 7.1 节）⇒ 插桩遍够不到循环体。
+3. **提交拒绝不是错误值而是当场故障**（第 6(a) 节）⇒ 决策者原话“施加结果是错误值”要更正；A1 正在修。
+4. **含 `sync { }` 的函数无法如实声明它写 console**（第 7.2 节，`UsesPromiseViolated`）。
+5. **草稿图不可导出**：`std::gir` 只打静态程序，运行期造出的草稿在提交处即被拒、进程退出，没有可导出的对象（第 4 节）。
+
+## 9. 读数与出处
+
+- 宿主 `tangshan88`（Linux，8 卡，CUDA 12.3）。`[provenance]` 行原样（各次运行；装是同一棵树上的增量构建，`BUILD_EXIT=0`）：
+  - A 支拒绝那次：`[provenance] tip 3f213971863b4829c3b1f96bc45391d538a02016 | binary built 2026-12-04T12:58:17+08:00 | artefact camel mtime 2026-12-04T12:58:17+08:00 sha256 df6014022de9 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1`
+  - B 支对照：`[provenance] tip 84c04ae86c57d3e296daed8545b248b3855effbe | binary built 2026-12-04T13:05:31+08:00 | artefact camel mtime 2026-12-04T13:05:31+08:00 sha256 b6b6ba0fc582 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1`
+  - 静态图 DOT：`[provenance] tip fc1fd3b372bdcc544e1f40987029b7af6c0445fd | binary built 2026-12-04T13:01:10+08:00 | artefact camel mtime 2026-12-04T13:01:10+08:00 sha256 2c6b22e468f3 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1`
+  - 效应检查两条：`[provenance] tip 8529dca0bfa8a28ea4c50c34cfcff117a9bba036 | binary built 2026-12-04T13:06:34+08:00 | artefact camel mtime 2026-12-04T13:06:34+08:00 sha256 330c46380534 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1`
+  - 前提那次（本页第 3、6 节的最早读数）：`[provenance] tip 1a9db8671dd2cbcb8910ed919409da13e8aa92eb | binary built 2026-12-04T12:48:20+08:00 | artefact camel mtime 2026-12-04T12:48:20+08:00 sha256 c8beb8cee1ee | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1`
+- 运行装置：`internal/tools/camel-remote.ps1 -Path D:\Temp\rec-879873f8 -Plan test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml -Jobs 1 -NoGpuWatch`（`-FetchFile … -FromThisRun` 取原文）。每次 `BUILD_EXIT=0`；构建是增量（`BUILD_SECONDS≈15–35`），没有为图 5 另起 release 构建。
+- `[load]` 读数（1m/5m/15m，各次运行前后）：`149.93/149.8/123.33 → 113.58/140.8/121.17`、`120.9/139.92/121.37`、`105.33/130.12/120.08`、`114.53/122.91/118.28 → 101.84/105.52/113.5`、`155.11/132.17/121.77`。**宿主全天在 100–155，读数只当“拒/不拒”的定性凭据，不当时间读数。**
+- 程序与计划（本枝）：`test/cases/probe/fig5-rejected-commit/v4_draft.cml`、`v5_chain.cml`、`v3_pure_target.cml`、`v3_no_declared_effect.cml`、`v3_pure_anchor.cml`、`mnist_train_instrumented.cml`、`mnist_train_plain.cml`；`test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml`。
+- **确认跑（改名之后，六条用例全绿，锁住本页六处读数）**：
+  ```
+  [INFO] tier: fast, tests: 6, jobs: 1
+  [PASS] fig5_rejected_commit.pure_anchor_refused              35.28 ms
+  [PASS] fig5_rejected_commit.chain_anchor_passes              43.98 ms
+  [PASS] fig5_rejected_commit.effect_answered_first            36.09 ms
+  [PASS] fig5_rejected_commit.no_head_type                     50.36 ms
+  [PASS] fig5_rejected_commit.static_graph                     42.19 ms
+  [PASS] fig5_rejected_commit.mnist_anchor_unreachable        347.77 ms
+  [provenance] tip d43c16a60e272d5ca2bba2c24dcb90a4355ab362 | binary built 2026-12-04T13:14:54+08:00 | artefact camel mtime 2026-12-04T13:14:54+08:00 sha256 caa149029394 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1
+  [SUMMARY] total: 6, pass: 6, fail: 0
+  [TREE] clean: the run left nothing under the checkout (git status --porcelain -u normal: 0 before, 0 after, 1235 directories watched)
+  TREE_STATE=clean stage=after-plan
+  RUN_EXIT=0
+  [load] 72.99 70.94 91.06 before -> 87.33 74.39 91.67 after
+  ```
+  六条用例各自 `expect_exit` / `expect_stdout_contains` / `expect_stderr_contains` 把上文的判词与读数锁住（拒的两条期望 `PassEffectOrder` / `PassEffectBeyondType`，通过的两条期望 `edited = 7; original = 7` 与 `IndexOutOfRange`）。
+- 原文与日志：`raw/`（本页目录）与 `D:\Temp\aa-fig5-*.log`。
+- 判词原文里的 `test/cases/probe/lane-editview-a/…` 是**改名前**的路径（用例现位于 `test/cases/probe/fig5-rejected-commit/`，计划为 `test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml`）；**原文一字未动**，`raw/README.txt` 也写了这条对照。
+- **`camel-remote` 的退出码不是计划的红**：每次运行的最后都有一条 checker 失败，唯一失败的是 `check-doc-links`（本枝既有、与图 5 无关）：
+  ```
+  [camel-remote] --- check check-doc-links: node scripts/check-doc-links.mjs --citations ---
+  benchmarks/cc/paper-data/count-library-lines.mjs:9: 'CC2027/eval/draft-numbers.md': no such file
+  test/plans/feat/linear/var_reference.plan.toml:2483/2485/2487: names a line; cite '…cpp#Symbol' instead
+  4 unverified citation(s)
+  [camel-remote] --- check-doc-links: exit 1 ---
+  __CAMEL_REMOTE_CHECKS_FAILED__
+  ```
+  计划本身在早先那次运行里是 `[SUMMARY] total: 1, pass: 0, fail: 1`（这一条**就是**被拒的读数），`[TREE] clean`、`TREE_STATE=clean`、`[TOKEN]`/`[SLOT]` 正常。
+  **`RUN_EXIT` 是计划的退出码，checker 的失败另计**（`__CAMEL_REMOTE_CHECKS_FAILED__`）：改名后的确认跑六条全绿时 `RUN_EXIT=0`，同一次仍然有上面那条 `check-doc-links: exit 1`。所以本枝的“退出码 1”不要读成图 5 的红。
+
+
+- **两条工具口径（今晚还会绊别人）**：`expect_stdout_contains` / `expect_stderr_contains` / `expect_stdout_not_contains` 必须写成**列表**（写成字符串会被逐字符断言，runner 直接判 `<invalid plan>`）；Camel **拒绝不可达语句**（`This statement cannot run: the 'return' written before it gives the value of this block`），想让探针读到结果就收尾，要改分支条件（本页的 MNIST 副本改的是 `main` 默认的 stage），不要在 `main` 里早 `return`。

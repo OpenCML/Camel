@@ -1,0 +1,80 @@
+{
+  "question": "图 5 的“被拒草稿”：一个“给训练循环每步加一行输出”的插桩遍，在现有实现下会不会被提交拒绝；拒的时候判词、缺的顺序边、施加的结果、原函数与程序其余部分各是什么",
+  "reading": "一个最小训练函数（每步一个量、一处进度输出）上，块以纯节点为锚插入一处 println、并声明 uses var console：提交以 RuntimeDiag::PassEffectOrder 拒绝，进程 exit 1，块内插入前的计数打印出现、插入后的没有；同一个块换成链上语句锚则通过并跑出 edited = 7; original = 7",
+  "criterion_not": "不把“插入输出”本身当成被拒的原因（链上语句锚就是反例）；不拿效应检查的判词（PassEffectBeyondType）当图 5 的判词；不把提交拒绝写成“块的错误值”；不用静态 std::gir 的图冒充草稿图；时间读数不跨机器、不当性能读数（宿主 load 全天 100–155）",
+  "program": {
+    "minimal": {
+      "path": "test/cases/probe/fig5-rejected-commit/v4_draft.cml",
+      "role": "A 支：纯节点锚 + head 声明 uses var console，被拒"
+    },
+    "chain_anchor": {
+      "path": "test/cases/probe/fig5-rejected-commit/v5_chain.cml",
+      "role": "B 支：同一个块，锚在同步链语句上，通过"
+    },
+    "effect_arms": [
+      "test/cases/probe/fig5-rejected-commit/v3_pure_target.cml",
+      "test/cases/probe/fig5-rejected-commit/v3_no_declared_effect.cml"
+    ],
+    "mnist_attempt": {
+      "source_branch": "lane/rq2-mnist-program",
+      "source_tip": "bd83e5f520",
+      "source_file": "benchmarks/rq2/mnist/train.cml",
+      "copy": "test/cases/probe/fig5-rejected-commit/mnist_train_instrumented.cml",
+      "result": "未做出：块够不到循环体里的节点（IndexOutOfRange，空数组）；显式声明 uses var console 又报 UsesPromiseViolated"
+    }
+  },
+  "plan": "test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml",
+  "host": "tangshan88 (Linux, 8 GPUs, CUDA 12.3)",
+  "tool": "internal/tools/camel-remote.ps1 -Plan test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml -Jobs 1 -NoGpuWatch -FetchFile <path> -FromThisRun",
+  "confirm_run": "test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml --tier fast --jobs 1: total 6, pass 6, fail 0, RUN_EXIT=0, TREE_STATE=clean, load 72.99/70.94/91.06 -> 87.33/74.39/91.67",
+  "provenance": [
+    "[provenance] tip 3f213971863b4829c3b1f96bc45391d538a02016 | binary built 2026-12-04T12:58:17+08:00 | artefact camel mtime 2026-12-04T12:58:17+08:00 sha256 df6014022de9 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1",
+    "[provenance] tip 84c04ae86c57d3e296daed8545b248b3855effbe | binary built 2026-12-04T13:05:31+08:00 | artefact camel mtime 2026-12-04T13:05:31+08:00 sha256 b6b6ba0fc582 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1",
+    "[provenance] tip fc1fd3b372bdcc544e1f40987029b7af6c0445fd | binary built 2026-12-04T13:01:10+08:00 | artefact camel mtime 2026-12-04T13:01:10+08:00 sha256 2c6b22e468f3 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1",
+    "[provenance] tip 8529dca0bfa8a28ea4c50c34cfcff117a9bba036 | binary built 2026-12-04T13:06:34+08:00 | artefact camel mtime 2026-12-04T13:06:34+08:00 sha256 330c46380534 | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1",
+    "[provenance] tip 1a9db8671dd2cbcb8910ed919409da13e8aa92eb | binary built 2026-12-04T12:48:20+08:00 | artefact camel mtime 2026-12-04T12:48:20+08:00 sha256 c8beb8cee1ee | tree /home/zjwei/camel-work/rec-879873f8 | tier fast | jobs 1"
+  ],
+  "load": {
+    "note": "读数是 1m/5m/15m，宿主全天在 100–155；只当“拒/不拒”的定性凭据，不做性能比较",
+    "rows": [
+      "149.93 149.8 123.33 -> 113.58 140.8 121.17",
+      "120.9 139.92 121.37",
+      "105.33 130.12 120.08",
+      "114.53 122.91 118.28 -> 101.84 105.52 113.5",
+      "155.11 132.17 121.77",
+      "96.60 (13:06 run, at start) -> 75.14 (end)"
+    ]
+  },
+  "diagnostics": {
+    "pass_effect_order": "RuntimeDiag::PassEffectOrder, code=0x040001B1",
+    "pass_effect_beyond_type": "RuntimeDiag::PassEffectBeyondType, code=0x040001B0",
+    "note": "commit refusal is raised (exit 1, not a value); a failing operator inside the block is a value ({kind,message})"
+  },
+  "defects": [
+    "docs/design/graph-editing/README.cn.md 第 2 节的 log_result 例子 run 起来被拒：graph.inline argument 1 has type Node, the function value's parameter is float；对应 sec2_log.cml 只被 check 过、从没被 run 过",
+    "nodes(d) 不覆盖区域内部节点 ⇒ 插桩遍够不到训练循环体内",
+    "提交拒绝不是错误值而是当场故障（A1 正在修）",
+    "含 sync { } 的函数无法如实声明 uses var console（UsesPromiseViolated 0x030001F1）",
+    "运行期造出的草稿图不可导出：std::gir 只打静态程序"
+  ],
+  "raw": [
+    "raw/fig5-a-refusal.txt",
+    "raw/fig5-b-chain-anchor-stdout.txt",
+    "raw/fig5-effect-check.txt",
+    "raw/fig5-static-program.dot",
+    "raw/fig5-static-train-cluster.dot",
+    "raw/fig5-mnist-attempt.txt"
+  ],
+  "logs": [
+    "D:\\Temp\\aa-fig5-premise5.log",
+    "D:\\Temp\\aa-fig5-chain.log",
+    "D:\\Temp\\aa-fig5-dot.log",
+    "D:\\Temp\\aa-fig5-draft.log",
+    "D:\\Temp\\aa-fig5-eff1.log",
+    "D:\\Temp\\aa-fig5-eff2.log",
+    "D:\\Temp\\aa-fig5-real6.log"
+  ],
+  "rename_note": "the cases and the plan were moved out of the lane directory; test/cases/probe/lane-editview-a/ in the raw text is the path before the rename, raw/README.txt says so",
+  "checker_note": "每次运行最后都有 check-doc-links: exit 1（本枝既有，4 条 unverified citation，与图 5 无关）；计划的读数在那之外，[SUMMARY]/[TREE]/[TOKEN] 正常"
+}
+
