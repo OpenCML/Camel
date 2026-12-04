@@ -1,3 +1,5 @@
+> **整组 `superseded`**：本目录的 5 轮组已整组作废（保留不删）。在用的读数是 `readings-1204/fig7d-tenrounds/`（十轮轮流排、单线程钉 P 核 `0x5555`、High 优先级、batch 100）。本页只剩历史与机器码/逐位一致两节仍可引。
+
 # 图 10 的 C1 定版读数（`D-222`）：`var` 标量形上 2.26×，张量形上没有可赢之处
 
 **一句话**：这是 `D-222` 的定版组，**单独成目录**、带 meta、**本组 `batch = 100`**（三档页用 128，两页不并排）。尖 `c97323d5b7`（含 `da01878ebe` 的 `jit:exec` 调用约定修法 + `2c9060732a` 的 `var` 标量形程序）、工作站自建 Release 装 `bin/camel.exe` sha256 前 16 **`c08b1d4a926fa7ee`**、`Camel v0.2.50 (Build 6b698951eed1_promotion/130_1324_gc97323d5b7)`、`build configuration: Release`、窗口 `load` **35.1 → 27.5 %**、各 **5 轮**。
@@ -128,5 +130,6 @@ camel --devices 0 benchmarks/rq2/mnist/train.cml std::macro jit::compile std::pr
 
 - 环境：`CAMEL_RQ2_STAGE=all`、`STEPS=200`、`BATCH=100`、`LR=0.05`、`DATA=G:\Temp\mnist\data`、`OUT=<fresh dir>`（**目录要先建**）。
 - 数据：`fig10-var-scalar-runs.csv`（15 行原值）、`fig10-var-scalar-medians.csv`（3 行中位）。
+
 
 
