@@ -81,7 +81,7 @@ class Flow {
             values_.emplace(graph, std::vector<Facts>(graph->nodeCount()));
             live_.emplace(graph, rt::liveNodesOf(*graph));
         }
-        activate(&root, true);
+        activateWithUnknownCaptures(&root);
     }
 
     bool solve() {
@@ -115,7 +115,7 @@ class Flow {
         // private nested calls can retain the capture facts supplied by their own callers.
         const auto seed = [&](Graph *graph) {
             detachedEntries_.push_back(graph);
-            activate(graph, true);
+            activateWithUnknownCaptures(graph);
         };
         while (active_.size() < graphs_.size()) {
             std::unordered_set<Graph *> hasDetachedParent;
@@ -171,8 +171,15 @@ class Flow {
         if (!escapes || !escaping_.insert(graph).second)
             return;
         changed_ = true;
-        for (auto ports : {graph->normPorts(), graph->withPorts(), graph->closureNodes()})
+        for (auto ports : {graph->normPorts(), graph->withPorts()})
             for (auto port : ports)
+                unknown({graph, port});
+    }
+
+    void activateWithUnknownCaptures(Graph *graph) {
+        activate(graph, true);
+        if (graph && values_.contains(graph) && unknownEnvironments_.insert(graph).second)
+            for (auto port : graph->closureNodes())
                 unknown({graph, port});
     }
 
@@ -227,8 +234,32 @@ class Flow {
         const auto input = facts(value);
         for (const auto &[field, targets] : input)
             for (auto *target : targets) {
+                if (!target || !values_.contains(target))
+                    continue;
                 escapedValues_.insert(target);
+                if (targets.size() != 1) {
+                    activateWithUnknownCaptures(target);
+                    continue;
+                }
                 activate(target, true);
+                // An external caller supplies arguments to an escaped closure. Its
+                // environment was already bound. Join the captured function targets
+                // from every such value that can reach this graph's capture ports.
+                const auto ports = target->closureNodes();
+                if (ports.empty())
+                    continue;
+                for (const auto &[path, leaves] : input) {
+                    if (path.size() <= field.size() ||
+                        !std::equal(field.begin(), field.end(), path.begin()))
+                        continue;
+                    const auto slot = path[field.size()];
+                    if (slot >= ports.size())
+                        continue;
+                    Path rest(path.begin() + field.size() + 1, path.end());
+                    auto &known = facts({target, ports[slot]})[rest];
+                    for (auto *leaf : leaves)
+                        changed_ |= known.insert(leaf).second;
+                }
             }
     }
 
@@ -275,10 +306,13 @@ class Flow {
                 callee->withPorts().size() != context.size() ||
                 (!indirect && !callee->closureNodes().empty())) {
                 unresolved = true;
-                activate(callee, true);
+                activateWithUnknownCaptures(callee);
                 continue;
             }
-            activate(callee, possible.size() != 1);
+            if (possible.size() == 1)
+                activate(callee, false);
+            else
+                activateWithUnknownCaptures(callee);
             for (size_t i = 0; i < norm.size(); ++i)
                 copy({&graph, norm[i]}, {callee, callee->normPorts()[i]});
             for (size_t i = 0; i < context.size(); ++i)
@@ -362,7 +396,7 @@ class Flow {
     std::vector<Graph *> detachedEntries_;
     std::unordered_map<Graph *, std::vector<Node>> live_;
     std::unordered_map<Graph *, std::vector<Facts>> values_;
-    std::unordered_set<Graph *> active_, escaping_, escapedValues_;
+    std::unordered_set<Graph *> active_, escaping_, escapedValues_, unknownEnvironments_;
     bool changed_ = false, bounded_ = true;
 };
 

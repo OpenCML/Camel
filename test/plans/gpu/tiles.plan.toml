@@ -35,6 +35,17 @@ expect_stdout_contains = ["projected closure scopes passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
+name = "host_callback_targets"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/host_callback_targets.py"
+args = ["${case}", "--camel", "${camel}", "gpu"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["host callback targets passed on gpu"]
+timeout_ms = 120000
+
+[[tests]]
 name = "returned_closure_captures"
 kind = "behavior"
 case = "../../cases/modules/tiles/returned_closure_captures.cml"

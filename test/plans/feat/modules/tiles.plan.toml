@@ -216,6 +216,16 @@ expect_stdout_contains = ["projected closure scopes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
+name = "host_callback_targets"
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/tiles/host_callback_targets.py"
+args = ["${case}", "--camel", "${camel}", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["host callback targets passed on cpu"]
+timeout_ms = 30000
+
+[[tests]]
 name = "call_targets_report"
 desc = "The opt-in call report uses the post-compile JGIR IDs, resolves a private nested closure and leaves the multi-target call unresolved."
 kind = "behavior"
