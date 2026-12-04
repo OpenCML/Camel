@@ -380,11 +380,11 @@
   "RQ3-L7": {
     "status": "prelim",
     "files": [
-      "lib-compare/lib-compare-onnx-check.csv"
+      "readings-1204/lib-compare-onnx/onnx-export-coverage.csv",
+      "readings-1204/lib-compare-onnx/onnx-runtime-compare.csv"
     ],
-    "note": "",
-    "rework": "one ONNX export comparison on the tip, replacing both the frozen batch of 29ea0a011 (59 comparable models, 2.4e-7) and lib-compare-onnx-check.csv: how many programs are tried, how many export, how many test entries pass (the 3732 / 135 / 148 of 154 of the paper), how many models compare against ONNX Runtime, and the largest error",
-    "order": 3
+    "note": "on the tip, the suite's own checks: the five onnx plans carry 148 entries (157 export commands), and all 148 export and pass their plan run serially (in parallel a shared temporary directory collides; those runs are not readings); against ONNX Runtime, 31 ort scripts in 33 runs: 29 pass (5 report a float difference, 24 compare structure, shape or counts), 2 refused at export (a value whose dtype or shape changes between recursion calls), 2 do not run (one needs torch, one program does not compile: a T! left unopened); largest absolute difference 5.06e-07 (grad_loop_values). Replaces both the frozen batch of 29ea0a011 and lib-compare-onnx-check.csv. The whole-corpus attempt (3732 programs, 135 exported) is not part of this reading",
+    "meta": "readings-1204/lib-compare-onnx/lib-compare-onnx.meta.json"
   },
   "RQ3-L8": {
     "status": "prelim",

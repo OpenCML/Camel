@@ -47,7 +47,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`<br>`readings-1204/rq3-o3/o3-opt-cases.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-native.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
-| RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
+| RQ3-L7 | prelim | `readings-1204/lib-compare-onnx/onnx-export-coverage.csv`<br>`readings-1204/lib-compare-onnx/onnx-runtime-compare.csv` | f555af72e1 | clean | — | — | — |
 | RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
 | FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
@@ -72,7 +72,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 3 | RQ3-L5 | prelim | std::opt on the residual graph of the chain (the paper: 18 nodes to 13) re-read on the tip; the old figure is from n5-residual-graph-chain.cn.md of an older batch | ready |
 | 3 | RQ3-O3 | prelim | whole-graph level: for each program where fold (89 of 268) or cse (52) differ between C++ and Lang, which of three it is (rule order, a rule one side lacks, or a normalisation the comparison misses), counted; the inline row of the rewrite-quality figure (b) on the same basis. The paper sentence "91% of functions give the same graph" has no reading; the function-level reading is 14 of 14 | ready |
-| 3 | RQ3-L7 | prelim | one ONNX export comparison on the tip, replacing both the frozen batch of 29ea0a011 (59 comparable models, 2.4e-7) and lib-compare-onnx-check.csv: how many programs are tried, how many export, how many test entries pass (the 3732 / 135 / 148 of 154 of the paper), how many models compare against ONNX Runtime, and the largest error | ready |
 | 3 | RQ3-C2-CHAIN | prelim | mnist-commits.csv (program cc590d8018) gives C2 10/10 and 27/27 while the page meta still says 29/29 from the earlier program bd83e5f520: make the meta match the CSV. The run the paper means, the whole chain through the library (C0: std::macro std::fvm), commits twice, both encoded = asked (5/5, 5/5) | ready |
 | 4 | RQ3-C2-GPU | pending | C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands | the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip |
 | 6 | RQ1-M10 | prelim | re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0 | the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip |
@@ -399,9 +398,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-L7 ONNX export coverage and error
 
-- **Status:** prelim
-- **To be read again:** one ONNX export comparison on the tip, replacing both the frozen batch of 29ea0a011 (59 comparable models, 2.4e-7) and lib-compare-onnx-check.csv: how many programs are tried, how many export, how many test entries pass (the 3732 / 135 / 148 of 154 of the paper), how many models compare against ONNX Runtime, and the largest error
-- **Readings queue:** #3, ready
+- **Status:** prelim — on the tip, the suite's own checks: the five onnx plans carry 148 entries (157 export commands), and all 148 export and pass their plan run serially (in parallel a shared temporary directory collides; those runs are not readings); against ONNX Runtime, 31 ort scripts in 33 runs: 29 pass (5 report a float difference, 24 compare structure, shape or counts), 2 refused at export (a value whose dtype or shape changes between recursion calls), 2 do not run (one needs torch, one program does not compile: a T! left unopened); largest absolute difference 5.06e-07 (grad_loop_values). Replaces both the frozen batch of 29ea0a011 and lib-compare-onnx-check.csv. The whole-corpus attempt (3732 programs, 135 exported) is not part of this reading
 - **Claim:** tables/tab-libraries.tex:23,29 and tables/gen/libraries-rows.tex:6: programs received, models exported, models comparable, largest difference.
 - **Reproduce:** —
 - **Output named by the spec:** —
