@@ -1,0 +1,42 @@
+/**
+ * The same program as `effect_reaches_beyond_type_unreached.cml`, with the body reached.
+ *
+ * The forward call still answers from the kernel (1.0), and then `main` takes the derivative of `u`
+ * through a function value, which the run time answers (`transforms:jvp`). The lift reads the
+ * program's `#impl` bodies to expand the kernel OPER it finds -- that is what the tag leaves to
+ * autodiff -- so the body becomes part of a graph something reaches. The body writes while the
+ * operator it is the body of declares that it does not, so a commit of that expansion is refused
+ * with `RuntimeDiag::PassEffectBeyondType`: the effect a pass delivers must not reach past what the
+ * type it is committed under declares.
+ *
+ * Before the commit carried the graphs a program holds, this program answered the kernel's rule
+ * (`dy=0.5`) because the body had been dropped: losing the body also lost the effect that made the
+ * body judgeable. The two cases are read together -- the same body, unreachable and reachable.
+ */
+import rulesets.jvp
+import { jvp } from transforms
+
+#op(':op/div_d')
+func div_kernel(a: float, b: float) => float
+
+#impl(div_kernel)
+func t(a: float, b: float) => float sync {
+    println(b)
+    return a * a
+}
+
+func u(x: float) => float {
+    return t(x, 2.0)
+}
+
+func use(f: (x: float) => float, z: float) => float {
+    return f(z)
+}
+
+func main() sync {
+    let kernel = t(2.0, 2.0)
+    'forward={}'->format<kernel>->println
+    let d = jvp(use)
+    let (y, dy) = d(u, 2.0, (), 1.0)
+    'jvp y={} dy={}'->format<y, dy>->println
+}
