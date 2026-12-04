@@ -313,14 +313,12 @@
   "RQ1-M0": {
     "status": "prelim",
     "files": [
-      "readings-1204/matrix-workstation/matrix.csv",
-      "readings-1204/cpp-column/cpp-column.csv",
-      "readings-1204/fvm-opt-column/fvm-opt-column.csv"
+      "readings-1204/rq1-m0-reread/matrix.csv",
+      "readings-1204/rq1-m0-reread/matrix-runs.csv",
+      "readings-1204/rq1-m0-reread/diff.csv"
     ],
-    "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)",
-    "meta": "readings-1204/matrix-workstation/matrix.meta.json",
-    "rework": "the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read",
-    "order": 1
+    "note": "Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one",
+    "meta": "readings-1204/rq1-m0-reread/rq1-m0-reread.meta.json"
   },
   "RQ1-M11": {
     "status": "prelim",
