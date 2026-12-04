@@ -1,0 +1,103 @@
+{
+  "build": "1fe20604871172b47ec832e7931b5a15ce05f04a",
+  "input": "window.cml",
+  "pipeline": "tiles::compile std::fvm",
+  "rows": [
+    {
+      "device": "cpu",
+      "offset": 2,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "[33, 44]"
+    },
+    {
+      "device": "0",
+      "offset": 2,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "[33, 44]"
+    },
+    {
+      "device": "cpu",
+      "offset": -1,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "error[RuntimeDiag::SliceOutOfRange]: The range -1 to 1 is out of range for an array of length 6."
+    },
+    {
+      "device": "0",
+      "offset": -1,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "error[RuntimeDiag::SliceOutOfRange]: The range -1 to 1 is out of range for an array of length 6."
+    },
+    {
+      "device": "cpu",
+      "offset": 5,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "error[RuntimeDiag::SliceOutOfRange]: The range 5 to 7 is out of range for an array of length 6."
+    },
+    {
+      "device": "0",
+      "offset": 5,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "error[RuntimeDiag::SliceOutOfRange]: The range 5 to 7 is out of range for an array of length 6."
+    },
+    {
+      "device": "cpu",
+      "offset": 6,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "error[RuntimeDiag::SliceOutOfRange]: The range 6 to 8 is out of range for an array of length 6."
+    },
+    {
+      "device": "0",
+      "offset": 6,
+      "fallback": {
+        "graph": "window",
+        "operand": 3,
+        "operator": ":op/slice_sub",
+        "placement": "host",
+        "reason": "runtime_shape_dependency"
+      },
+      "result": "error[RuntimeDiag::SliceOutOfRange]: The range 6 to 8 is out of range for an array of length 6."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+#gpu
+func window(order: int[6], offset: int, batch: int) => int[...] {
+    return slice(order, 0, offset, offset + batch)
+}
+func main(offset: int) sync {
+    println(window([11, 22, 33, 44, 55, 66] as int[6], offset, 2))
+}
