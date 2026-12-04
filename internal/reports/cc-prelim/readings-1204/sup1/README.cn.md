@@ -27,14 +27,14 @@ error[RuntimeDiag::PassBoundaryResources]: Pass 'std::opt' changed the ambient r
 | `std::macro std::run` | `exit=0`；`reading …` / `5.7` / `10.8`（文件读一次） | 同 |
 | **`std::macro std::opt std::run`** | **`exit=1`**（`PassBoundaryResources`） | **`exit=0`，三行** |
 | `std::stats std::nop` | `graphs 15 / nodes 164 / edges 168 / opers 59 / direct_calls 12` | `15 / 164 / 181 / 59 / 12` |
-| `std::macro std::stats std::nop` | `graphs 3 / nodes 32 / edges 29 / opers 11 / direct_calls 2`，`graph_names: __root__, main, score` | 旧：`15 / 164 / 180 / 59 / 11`（旧表里宏后仍是 15 张图） |
+| `std::macro std::stats std::nop` | `graphs 3 / nodes 32 / edges 29 / opers 11 / direct_calls 2`，`graph_names: __root__, main, score` | 旧：`15 / 164 / 180 / 59 / 11`（旧表里宏后仍是 15 张图）—— **差在树，不在口径**，逐条排除见 `g2s-count-difference.cn.md` |
 | `std::macro std::opt std::stats std::nop` | **`exit=1`**（同上） | 旧：`exit=0`，`15 / 307 / 413 / 146 / 0` |
 
 两处要分开读：
 - **`std::macro` 那一步本身在这里做得更多**：旧读数里宏之后还是 15 张图（`weights`/`fs::read_text`/`str::*` 都还在），本尖只剩 3 张（`__root__`/`main`/`score`）——宏把不再被引用的图丢掉了。这是**好事**，但它同时意味着宏之后再没有 `fs (read)` 的调用点，于是 `std::opt` 那一步的"环境资源前后不一致"出现了。
 - **`std::macro std::opt` 在本尖上整条红**，所以在 `std::opt` 之后取 `std::gir` 这件事，**根本无法发生**。
 
-## 2. 拒在哪一行（不是"遍坏了"，是检查太严）
+## 2. 拒在哪一行（根因：宏没收回声明；不是"遍坏了"，也不是检查太严）
 
 按 `-vv` 的管线行：`plan (4): std::macro -> std::defunctionalize report=false -> std::opt -> std::nop`，红在 `std::opt`。
 
@@ -101,6 +101,8 @@ exit=1
 | `macro-reads-config-at-tip.txt` | §1–§2 的全部命令与原文（含 provenance 头） |
 | `gir-after-macro.dot` | `std::macro std::gir std::nop` 的 84 行 DOT（优化器之前） |
 | `sup1-opt-blocked.meta.json` | 身份、命令、读数、未取项与原因 |
+| `evidence-raw.txt` | **原文页**（决策者 D-221 要的出处）：命令逐条含参数与工作目录、尖/装/窗口 load/reps、`GRAPH_STATS` 三次整行、DOT 的 84 行与 md5、三段耗时的取法与墙钟 |
+| `g2s-count-difference.cn.md` | 原页 G2s 的 15 图/164 节点 与本读 3 图/32 节点 **差在哪**：树、装、口径三选一，逐条给证据 |
 
 ## 6. 限制
 
