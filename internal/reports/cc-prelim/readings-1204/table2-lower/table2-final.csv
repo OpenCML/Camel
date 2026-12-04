@@ -1,8 +1,8 @@
 row,kind,size,nvm,nvm_opt,fvm,fvm_opt,jit,jit_opt,cpp,cpp_opt,prl,prl_opt,cpython,node,clang,source
-A1,A,n=33,,,,,,,,,414.3,498.1,,,,not in this window
-A3,A,n=10,,,,,,,,,244.2,289.3,,,,not in this window
-A4,A,n=7,,,,,,,,,82.5,43.1,,,,not in this window
-B2,B,steps=1800,,,,,,,,,42.1,41.2,,,,not in this window
+A1,A,n=35,,,,,,,,,1044.6,1114.2,,,,prl-newscale.csv (3+1, new size)
+A3,A,n=12,,,,,,,,,5901.6,6281.1,,,,prl-newscale.csv (3+1, new size)
+A4,A,n=9,,,,,,,,,4658.3,3297.2,,,,prl-newscale.csv (3+1, new size)
+B2,B,steps=240000,,,,,,,,,5033.3,5136.7,,,,prl-newscale.csv (3+1, new size)
 B3,B,n=480,6614.7,4010.0,970.6,875.2,224.5,112.2,16.9,16.7,1056.3,8863.9,997.9026,11.2927,7.0479,cells-final.csv, peers-b3
 B4,B,size=2500 rounds=1800,31287.8,21394.7,17749.3,17806.5,17289.9,17035.9,10080.5,10382.7,27687.2,27367.3,,15.2176,,cells-b4-1800.csv, peers-b4-1800
 C0,C,states=64 steps=2400,2998.1,3324.7,998.9,1008.1,271.4,265.4,92.9,91.7,859.9,913.0,387.4308,10.3156,2.1818,cells-final.csv, peers-c2
