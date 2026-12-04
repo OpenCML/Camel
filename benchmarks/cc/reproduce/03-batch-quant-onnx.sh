@@ -219,6 +219,11 @@ while IFS=$'\x1f' read -r num plan name case expect_exit timeout_ms expected ski
     verdict=""; detail=""
     if [ "$status" -eq 124 ]; then
         verdict=not_measured; detail="timeout after ${ceiling}s"
+    elif grep -qE 'ModuleNotFoundError|ImportError|RuntimeUnavailable: onnx: cannot load|libonnxruntime' "$work/stderr.txt"; then
+        # A missing module or a missing ONNX runtime on this host is not a difference in the table: the
+        # case could not be read at all. The paper's own rule is that such a cell is `not_measured` with
+        # the reason, never an agreement and never a disagreement.
+        verdict=not_measured; detail="needs what this host lacks: $(grep -m1 -E 'ModuleNotFoundError|ImportError|RuntimeUnavailable: onnx: cannot load|libonnxruntime' "$work/stderr.txt" | cut -c1-120)"
     elif [ "$status" -ne "$expect_exit" ]; then
         verdict=different; detail="exit $status, expected $expect_exit: $(head -1 "$work/stderr.txt" | cut -c1-160)"
     elif [ -n "$missing" ]; then
