@@ -3414,7 +3414,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "export_transform_refused_by_name"
-desc = "A gradient the language's own reverse mode builds is refused, and the refusal says which wall it is. `vjp`'s `grad` answers the derivative as `transpose(lin)(cotangent)` over the linear map `split(jvp(f))` returns -- a value, not a function written in the program -- so the transposition reaches the graph as the run-time operator `transforms:transpose`. That operator takes and answers a *function*, so no ONNX lowering can express it: the table maps an operator's tensor operands to ONNX nodes. What this entry pins is the sentence, not the wall: the refusal must say the node is a run-time transform of the language, because the generic `has no ONNX lowering at opset 17` would send the reader after a lowering that cannot exist. Whether the wall itself is removed (a static rewriting that takes the transform out before the export, or a gradient the tensor-level lowerings serve) is an open item of the onnx/autodiff work, and this entry does not settle it. The program's own gradient still runs: the value line is computed on the same run that is refused."
+desc = "A transposition the program writes by hand is refused, and the refusal says which wall it is. `transpose(lin)` over the linear map `split(jvp(f))` returns -- a value, not a function written in the program -- reaches the graph as the run-time operator `transforms:transpose`. That operator takes and answers a *function*, so no ONNX lowering can express it: the table maps an operator's tensor operands to ONNX nodes. What this entry pins is the sentence, not the wall: the refusal must say the node is a run-time transform of the language, because the generic `has no ONNX lowering at opset 17` would send the reader after a lowering that cannot exist. The library's own gradient stages the transposition in the forward half and leaves no such operator (`ort_library_gradient`). The program's own gradient still runs: the value line is computed on the same run that is refused."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_transform_refused.cml"
 args = ["${case}"]
@@ -3435,6 +3435,20 @@ assert(!fs.existsSync(path.join(input.test_tmp, 'export_transform_refused.onnx')
 }
 """
 timeout_ms = 30000
+
+[[tests]]
+name = "ort_library_gradient"
+desc = "A gradient the library builds (`grad(loss)` over a tensor loss with a `with` weight) exports and runs on ONNX Runtime: the gradient it computes at several inputs agrees with a NumPy reference (`x * x * w` for the mean of `(x * w)^2` over two elements) and with the value the same program computes natively on the node VM, within 2e-5 relative to the largest element. The transposition is staged in the forward half when `grad` cuts the function, so the exported graph is a tensor graph with no run-time transform."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_library_gradient.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort library gradient: worst", "PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
 
 [[tests]]
 name = "pass_export_no_out"

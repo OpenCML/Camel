@@ -53,14 +53,8 @@ ReduceLoop reduceLoopOf(
     }
     // The loop form moves the fold into a region, and a statement written beside the computation
     // would not move with it: a function with an effect is left as it is.
-    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
-        if (function.node(ref) == nullptr) {
-            continue;
-        }
-        const bool gate = function.node(ref)->kind == rt::GCNodeKind::Gate;
-        if (waitsOnAStatement(function, ref) || (gate && !gateWaitsOf(function, ref).empty())) {
-            return notRewritten("the function has an effect");
-        }
+    if (holdsAStatement(function)) {
+        return notRewritten("the function has an effect");
     }
     const std::span<const gc_node_ref_t> sequences = function.normInputsOf(fold);
     const std::span<const gc_node_ref_t> handed    = function.withInputsOf(fold);
@@ -91,14 +85,8 @@ ReduceLoop reduceLoopOf(
         callee->normPorts().size() != 2 || !callee->view().ports(camel::graph::PortGroup::Context).empty()) {
         return notRewritten("the fold's function does not take an accumulator and an element");
     }
-    for (gc_node_ref_t ref = 0; ref < callee->nodeCount(); ++ref) {
-        if (callee->node(ref) == nullptr) {
-            continue;
-        }
-        const bool gate = callee->node(ref)->kind == rt::GCNodeKind::Gate;
-        if (waitsOnAStatement(*callee, ref) || (gate && !gateWaitsOf(*callee, ref).empty())) {
-            return notRewritten("the fold's function has an effect");
-        }
+    if (holdsAStatement(*callee)) {
+        return notRewritten("the fold's function has an effect");
     }
     Type *stateType = function.node(fold)->dataType();
     Type *sequenceType = function.node(sequence)->dataType();
@@ -186,6 +174,31 @@ ReduceLoop reduceLoopOf(
 
     // Everything around the fold is the function's own, reading the loop where it read the fold.
     root.seed(fold, loop);
+    // What the fold waited for (the order an inline wrote on it, behind a node that may fault) is
+    // what the loop waits for, so a fault ahead of the fold is still reported ahead of the loop.
+    // Those nodes are copies in the same block as the loop, and a node a data edge does not reach
+    // is copied for the edge.
+    const StatementPreds waits = statementPredsOf(function, fold);
+    for (const std::vector<gc_node_ref_t> *list : {&waits.order, &waits.sync}) {
+        for (const gc_node_ref_t pred : *list) {
+            if (root.copyOf[pred] == rt::kInvalidNodeRef && !root.copyHalf(pred, refusal)) {
+                return stop("statement the fold waits for");
+            }
+        }
+    }
+    const auto copiesOf = [&root](const std::vector<gc_node_ref_t> &preds) {
+        std::vector<gc_node_ref_t> copies;
+        for (const gc_node_ref_t pred : preds) {
+            copies.push_back(root.copyOf[pred]);
+        }
+        return copies;
+    };
+    if (!waits.order.empty()) {
+        draft.setOrderInputs(loop, copiesOf(waits.order));
+    }
+    if (!waits.sync.empty()) {
+        draft.setSyncInputs(loop, copiesOf(waits.sync));
+    }
     const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
     if (!root.copyHalf(exit, refusal)) {
         return stop("rest of the function");

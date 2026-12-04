@@ -1,0 +1,32 @@
+/**
+ * A gradient the library builds exports. `vjp`'s `grad` cuts the lifted function once and stages
+ * the transposed linear half in the forward half (`split_transpose`), so the program the export
+ * sees holds no run-time transform: what is left is a tensor graph, and an export can lower that.
+ * The program prints the gradient it computes natively; the check against ONNX Runtime is
+ * `ort_library_gradient.py`.
+ */
+import { grad } from vjp
+import { get_env } from env
+import { export_model } from onnx
+import { mean } from tensor
+
+with <w: f32[2]>
+func loss(x: f32[2]) => float {
+    let y = x * w
+    return float(mean(y * y))
+}
+
+func main() => string! sync {
+    let x = [1.0, -2.0] as f32[2]
+    let w = [0.5, 1.5] as f32[2]
+    let d = grad(loss)
+    let gfn = func (xx: f32[2]) => f32[2] { d<w>(xx) }
+    'lang_gradient {}'->format<float(mean(gfn(x)))>->println
+    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(gfn, x) {
+        case error e => {
+            println('export_refused:', e)
+            'refused'
+        }
+        case _ => 'exported'
+    }
+}

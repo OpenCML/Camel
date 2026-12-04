@@ -79,3 +79,86 @@ expect_output_contains = ["jvp has no forward rule for `:mark/reduce_arr`"]
 expect_output_not_contains = ["[0.0, 0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_fault_before_the_fold"
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With `z` zero and every element in range the fault is the division."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+envs = ["MODE=pre"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::DivisionByZero"]
+expect_output_not_contains = ["ConversionOutOfRange"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_fault_in_the_step"
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With `z` nonzero and an element beyond the integer range the fault is the conversion, in a round of the loop."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+envs = ["MODE=step"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::ConversionOutOfRange"]
+expect_output_not_contains = ["DivisionByZero"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_fault_order_is_the_calls"
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With both faults present the gradient reports the one the plain call reports (the next entry runs the call itself), so the lift does not move the fold ahead of the division or behind it."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+envs = ["MODE=both"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::ConversionOutOfRange"]
+expect_output_not_contains = ["DivisionByZero"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_fault_order_plain_call"
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. The reference of the previous entry: the call of `scaled` itself, which reports the same fault with the fold left as a fold."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+envs = ["MODE=both", "PLAIN=1"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::ConversionOutOfRange"]
+expect_output_not_contains = ["DivisionByZero"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_statement_keeps_the_fold"
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. A function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the lift refuses it by name; the print has not run."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+envs = ["MODE=shown"]
+expect_exit = 1
+expect_output_contains = ["jvp has no forward rule for `:mark/reduce_arr`"]
+expect_output_not_contains = ["seen"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_statement_plain_call"
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. The call of the function that prints runs the print once, before the answer."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+envs = ["MODE=shown", "PLAIN=1"]
+expect_exit = 0
+expect_output_contains = ["seen", "0.5"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
