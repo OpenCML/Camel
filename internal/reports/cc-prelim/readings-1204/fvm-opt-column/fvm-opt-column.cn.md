@@ -3,7 +3,7 @@
 行标 **`prelim-not-quiet`**。`metric = work`：量的是 `--time-phases` 里**调度段自己那一行**，也就是 `time::timed` 的执行段；不是整进程墙钟，也不含启动。
 
 - 机器：**本工作站**（不是构建机；构建机只判对错、不量时间）。窗口：14 行 09:55:44–10:11:06；`d1`/`d3` 10:12:19–10:21:35（见下）
-- 构建：`Camel v0.2.50 (Build 17df7db35fc5_promotion/130_776_gf555af72e1)`，`dirty=false`，`builtAt=2026-12-04T01:16:14Z`，`bin/camel` sha256 `8df31f87b8d2…`；装在本工作站 `D:\Projects\Camel-wt\fc-fetch\out\latest`（Release）。**与矩阵、`A1/B1/C2`、prl 线程扫描同一枚 install**，故可与它们并排
+- 构建：`Camel v0.2.50 (Build 17df7db35fc5_promotion/130_776_gf555af72e1)`，`dirty=false`，`builtAt=2026-12-04T01:16:14Z`，`bin/camel` sha256 `8df31f87b8d2…`；装在本工作站 `D:\Projects\Camel-wt\fc-fetch\out\latest`（Release）。**与矩阵、`A1/B1/C2`、prl 线程扫描是同一枚 install，但不是同一个窗口、也不是同一个估计量**：本页**6 轮全留、不丢首轮**，矩阵页**丢首轮、取 5 轮中位**，两页同一格（`a1`/`a3`/`b1`/`c4`/`d1`/`d3`）实测差 **1.04–1.88×**（快格 ≈1.0，慢格与长格越大）⇒ **绝对值不可与矩阵页互换，只有页内两列的比值可用**；跨页拼表会把窗口漂移当成优化差
 - 行与规模取自 `origin/integration` 的 `programs.tsv`（本 lane 树较旧：只借这 16 行与 `expected/`，程序文件用本树已有的）。`d1` `bench n=2048`、`d2` `bench steps=64`、`d3` `bench n=64`，与前 12 行同属一张表
 - 交替：逐行、行内两列按 rep 交替（plain, opt, plain, opt …），每格 **6 rep**，报中位与 min–max；整跑 192 次
 - 逐次负载：每次运行各采一次 `cpu%`/`queue`（见 `fvm-opt-column.raw.csv`），cpu **2.4–41%**、queue 峰值 **14**；1 Hz `load.log` 覆盖 09:55:44–10:11:04
