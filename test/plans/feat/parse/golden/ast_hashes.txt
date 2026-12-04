@@ -5052,6 +5052,7 @@ ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 44042fe9beba9e75 ok test/cases/trans/macro/not_static.cml
 200af51105784dd5 ok test/cases/trans/macro/ordinary_function_graph.cml
 77df2ef0bf8313f1 ok test/cases/trans/macro/pipeline.cml
+7dacc9f5ecac7a42 ok test/cases/trans/macro/recursive_captures.cml
 02689bef40ccb57d ok test/cases/trans/macro/round_budget.cml
 88bfb74a2802073d ok test/cases/trans/macro/runtime_boundary.cml
 7d2b82190a430d69 ok test/cases/trans/macro/static_object_access.cml

@@ -39,8 +39,11 @@
 #include <cstdlib>
 #include <format>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <set>
+#include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 
 #ifdef _WIN32
@@ -98,12 +101,47 @@ inline gc_data_idx_t dataIndexOf(const GCGraph *graph, gc_node_ref_t nodeRef) {
     return node->dataIndex;
 }
 
-/// Which node kind supplies a capture of a graph: a BIND gives the values of its closure ports, and
-/// a FUNC node gives the values of the capture ports a graph that a direct call runs holds after
-/// its declared `with` ports.
-std::optional<slot_t> constantCaptureSlot(
-    const camel::runtime::Program &program, const GCGraph *graph, GCNodeKind supplier,
-    size_t inputIndex, int depth);
+// A gate left by a statement rewrite carries its sole ordinary input unchanged.
+gc_node_ref_t valueBehindGates(const GCGraph &graph, gc_node_ref_t ref) {
+    for (size_t hops = 0; hops < graph.nodeCount(); ++hops) {
+        const auto *node = graph.node(ref);
+        if (!node || node->kind != GCNodeKind::Gate)
+            break;
+        const auto inputs = graph.normInputsOf(ref);
+        if (inputs.size() != 1)
+            break;
+        ref = inputs.front();
+    }
+    return ref;
+}
+
+// A BIND supplies a closure port. A direct FUNC supplies captured context after its
+// declared with-arguments. Ordinary parameters have no such constant-capture proof.
+struct CapturePort {
+    const GCGraph *graph;
+    GCNodeKind supplier;
+    size_t index;
+};
+
+std::optional<CapturePort> capturePortOf(const GCGraph *graph, gc_node_ref_t ref) {
+    const auto *node = graph->node(ref);
+    if (!node || node->kind != GCNodeKind::Port)
+        return std::nullopt;
+    const auto closure = graph->closureNodes();
+    if (const auto pos = std::ranges::find(closure, ref); pos != closure.end())
+        return CapturePort{graph, GCNodeKind::Bind, static_cast<size_t>(pos - closure.begin())};
+
+    const auto placement = camel::runtime::portPlacement(*graph, ref);
+    if (placement && placement->group == camel::graph::PortGroup::Capture) {
+        const auto ports = graph->withPorts();
+        if (const auto pos = std::ranges::find(ports, ref); pos != ports.end())
+            return CapturePort{graph, GCNodeKind::Func, static_cast<size_t>(pos - ports.begin())};
+    }
+    return std::nullopt;
+}
+
+std::optional<slot_t>
+constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture, int depth);
 
 /// The static slot of the constant input `nodeRef` of `graph` stands for: a static DATA node, or a
 /// capture of `graph` that is bound to one constant at every place the graph is entered or its
@@ -114,13 +152,17 @@ std::optional<slot_t> constantCaptureSlot(
 /// A tagged constant (`T!` or `T?`) is read apart by one pure one-input operator before the value
 /// is used, the operator the front end writes for `->`, `??` and `!!`: a constant tagged value
 /// under such a projection is the projection's result, so the judgement follows it. A value that
-/// has failed or is null has no payload to hand on and is left to the run. The walk is bounded like
-/// the capture walk; a longer chain of constants is left to the run rather than followed.
+/// has failed or is null has no payload to hand on and is left to the run. Nested value projections
+/// are bounded; forwarding a capture unchanged through calls is solved separately so recursive
+/// calls do not consume this bound.
 std::optional<slot_t> constantSlotOf(
     const camel::runtime::Program &program, const GCGraph *graph, gc_node_ref_t nodeRef,
     int depth = 0) {
-    const auto *node = graph ? graph->node(nodeRef) : nullptr;
-    if (node == nullptr || depth >= 8) {
+    if (!graph || depth >= 8)
+        return std::nullopt;
+    nodeRef          = valueBehindGates(*graph, nodeRef);
+    const auto *node = graph->node(nodeRef);
+    if (node == nullptr) {
         return std::nullopt;
     }
     if (node->kind == GCNodeKind::Data) {
@@ -128,17 +170,6 @@ std::optional<slot_t> constantSlotOf(
             return std::nullopt;
         }
         return graph->staticArea()->get<slot_t>(static_cast<size_t>(-node->dataIndex));
-    }
-    if (node->kind == GCNodeKind::Gate) {
-        // A gate holds the place of a node a rewrite removed and its value is the value of its one
-        // input (rewrite.cpp, bridgeMacroRewriteControl): a constant behind a gate is that
-        // constant. A rewrite that materialized a macro result where a statement stood leaves a
-        // gate, so the call that consumes the result reads it through one.
-        const auto normInputs = graph->normInputsOf(nodeRef);
-        if (normInputs.size() != 1) {
-            return std::nullopt;
-        }
-        return constantSlotOf(program, graph, normInputs.front(), depth + 1);
     }
     if (node->kind == GCNodeKind::Oper) {
         // The tagged forms are read apart by one-input pure operators before anything uses the
@@ -176,62 +207,81 @@ std::optional<slot_t> constantSlotOf(
         }
         return std::nullopt;
     }
-    const auto closure = graph->closureNodes();
-    for (size_t i = 0; i < closure.size(); ++i) {
-        if (closure[i] == nodeRef) {
-            return constantCaptureSlot(program, graph, GCNodeKind::Bind, i, depth);
-        }
-    }
-    // Which group the port belongs to is one question, asked of the graph by `portPlacement`,
-    // whose contract says a node of no group answers nothing: a node that is no port at all is not
-    // a capture either, and the answer it gives is the empty one.
-    const std::optional<camel::runtime::PortPlacement> placement =
-        camel::runtime::portPlacement(*graph, nodeRef);
-    if (placement.has_value() && placement->group == camel::graph::PortGroup::Capture) {
-        const auto withPorts = graph->withPorts();
-        for (size_t i = 0; i < withPorts.size(); ++i) {
-            if (withPorts[i] == nodeRef) {
-                return constantCaptureSlot(program, graph, GCNodeKind::Func, i, depth);
-            }
-        }
-    }
+    if (const auto port = capturePortOf(graph, nodeRef))
+        return constantCaptureSlot(program, *port, depth);
     return std::nullopt;
 }
 
-/// The constant that input `inputIndex` of the nodes of kind `supplier` naming `graph` is, when
-/// every one of them supplies the same. A graph that is also named by the other kind of node, or
-/// by none, has no answer: its captures are not read off those nodes alone.
-std::optional<slot_t> constantCaptureSlot(
-    const camel::runtime::Program &program, const GCGraph *graph, GCNodeKind supplier,
-    size_t inputIndex, int depth) {
-    constexpr int kMaxCaptureDepth = 8;
-    if (depth >= kMaxCaptureDepth) {
-        return std::nullopt;
-    }
-    std::optional<slot_t> found;
-    for (const GCGraph *holder : program.graphs()) {
-        for (auto it = holder->nodes().begin(); it != holder->nodes().end(); ++it) {
+/// Every call that forwards a capture unchanged supplies an equality with the source port.
+/// Follow those equalities across recursive calls, requiring every reachable port to have
+/// a path to a concrete supplier. A cycle alone supplies no value; a second, different
+/// external value or any unresolved operand prevents folding the whole capture.
+std::optional<slot_t>
+constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture, int depth) {
+    struct CallSite {
+        const GCGraph *owner;
+        gc_node_ref_t ref;
+    };
+    std::unordered_map<camel::runtime::GraphId, std::vector<CallSite>> callers;
+    for (const GCGraph *owner : program.graphs()) {
+        for (auto it = owner->nodes().begin(); it != owner->nodes().end(); ++it) {
             const auto *node = *it;
-            if (node == nullptr ||
-                (node->kind != GCNodeKind::Bind && node->kind != GCNodeKind::Func) ||
-                holder->calleeIdOf(it.ref()) != graph->id()) {
-                continue;
-            }
-            if (node->kind != supplier) {
-                return std::nullopt;
-            }
-            const auto withInputs = holder->withInputsOf(it.ref());
-            if (inputIndex >= withInputs.size()) {
-                return std::nullopt;
-            }
-            const auto value = constantSlotOf(program, holder, withInputs[inputIndex], depth + 1);
-            if (!value.has_value() || (found.has_value() && *found != *value)) {
-                return std::nullopt;
-            }
-            found = value;
+            if (node && (node->kind == GCNodeKind::Bind || node->kind == GCNodeKind::Func))
+                callers[owner->calleeIdOf(it.ref())].push_back({owner, it.ref()});
         }
     }
-    return found;
+
+    struct PortSources {
+        CapturePort port;
+        std::vector<size_t> users;
+        bool anchored = false;
+    };
+    std::vector<PortSources> ports;
+    std::map<std::tuple<camel::runtime::GraphId, GCNodeKind, size_t>, size_t> indices;
+    auto indexOf = [&](CapturePort port) {
+        const auto [it, inserted] =
+            indices.try_emplace({port.graph->id(), port.supplier, port.index}, ports.size());
+        if (inserted)
+            ports.push_back({port, {}});
+        return it->second;
+    };
+    indexOf(capture);
+    std::optional<slot_t> found;
+    std::vector<size_t> anchored;
+    for (size_t i = 0; i < ports.size(); ++i) {
+        const auto port  = ports[i].port;
+        const auto sites = callers.find(port.graph->id());
+        if (sites == callers.end())
+            return std::nullopt;
+        for (const auto &[owner, ref] : sites->second) {
+            const auto inputs = owner->withInputsOf(ref);
+            if (owner->node(ref)->kind != port.supplier || port.index >= inputs.size())
+                return std::nullopt;
+            const auto input = valueBehindGates(*owner, inputs[port.index]);
+            if (const auto forwarded = capturePortOf(owner, input)) {
+                const size_t source = indexOf(*forwarded);
+                ports[source].users.push_back(i);
+                continue;
+            }
+            const auto value = constantSlotOf(program, owner, input, depth + 1);
+            if (!value || (found && *found != *value))
+                return std::nullopt;
+            found = value;
+            if (!ports[i].anchored) {
+                ports[i].anchored = true;
+                anchored.push_back(i);
+            }
+        }
+    }
+    for (size_t pos = 0; pos < anchored.size(); ++pos) {
+        for (auto user : ports[anchored[pos]].users) {
+            if (!ports[user].anchored) {
+                ports[user].anchored = true;
+                anchored.push_back(user);
+            }
+        }
+    }
+    return anchored.size() == ports.size() ? found : std::nullopt;
 }
 
 inline slot_t getStaticRuntimeNodeSlot(
