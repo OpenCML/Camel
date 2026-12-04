@@ -60,14 +60,13 @@ timeout_ms = 20000
 # the call site reads.
 [[tests]]
 name = "a_call_through_a_value_reaches_what_its_type_declares"
-desc = "a commit into a graph whose body holds a call through a gradient value: the type of that value prints the clause it derives, and the refused diagnostic is PassEffectBeyondType, not PassEffectOrder"
-kind = "negative"
+desc = "a commit into a graph whose body holds a call through a gradient value: the type of that value prints the clause it derives, and the refusal that answers is PassEffectBeyondType, not PassEffectOrder -- as the block's error value, which the program that wrote the block reads (design `graph-editing` 6.4)"
+kind = "behavior"
 case = "../../../cases/modules/graph_function/commit_effect.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
+expect_exit = 0
 timeout_ms = 20000
-expect_diagnostic_name = "RuntimeDiag::PassEffectBeyondType"
-expect_output_contains = ["[type] the value the call runs: <w: float> (x: float) => float pure", "write console", "reaches past the effect its own type declares"]
+expect_stdout_contains = ["[type] the value the call runs: <w: float> (x: float) => float pure", "[commit] refused:", "write console", "reaches past the effect its own type declares"]
 # The other side of the same rule: `inline` takes over the place of a statement. A call is a statement
 # only by the rule's own words (design principles 3.1) and has no place of its own, so asking `inline`
 # to take a call's place is asking it to guess one. It refuses, and the diagnostic stands where the

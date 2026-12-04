@@ -1044,13 +1044,33 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
             calleeType != nullptr && i - 2 < calleeType->normTypesCount()
                 ? calleeType->normTypeAt(i - 2)
                 : nullptr;
+        // A node argument stands at the parameter as the value the node carries, so the type the
+        // parameter is asked about is that node's value type and not the handle type `Node`: a
+        // handle names a place in the draft, and what a splice writes into the graph is the value
+        // at that place (design `graph-editing` 2: `inline(out, …, out)` hands the inserted body
+        // the value `out` carries). The node's value type is the draft's own answer for it, because
+        // a program's `nodes(d)` hands out a node without one: the handle says nothing about the
+        // value, and reading it off the handle would only refuse a node whose value the draft
+        // knows. A parameter that is itself a handle keeps meeting the handle: those arguments are
+        // handle values, and no value stands for them.
+        const bool argIsNode                   = HandleType::is(argType, HandleKind::Node);
+        const auto *argHandle                  = argIsNode ? norm.get<Handle *>(i) : nullptr;
+        camel::core::type::Type *judgedArgType = argType;
+        if (argIsNode && argHandle != nullptr && paramType != nullptr &&
+            !HandleType::is(paramType, HandleKind::Node)) {
+            const camel::runtime::DraftNodeHeader *const argHeader =
+                draft.header(argHandle->index());
+            if (argHeader != nullptr && argHeader->dataType != nullptr) {
+                judgedArgType = argHeader->dataType;
+            }
+        }
         // The judgement is the seal's own `typesCompatible` (camel/runtime/type_agreement.h), the
         // one `EdgeChecker::checkCall` and `checkOperator` ask -- so the argument a splice writes
         // and the commit that reads it back are two askings of one question, not two rules. Before
         // this the operator carried its own rule (`castSafetyFrom != Forbidden`), and the two could
         // say different things about one edge.
-        if (paramType != nullptr && argType != nullptr &&
-            !camel::runtime::typesCompatible(paramType, argType)) {
+        if (paramType != nullptr && judgedArgType != nullptr &&
+            !camel::runtime::typesCompatible(paramType, judgedArgType)) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
                 site,
@@ -1058,11 +1078,11 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
                     "argument {} of the argument list has type {}, the function value's parameter "
                     "is {}",
                     i - 1,
-                    argType->toString(),
+                    judgedArgType->toString(),
                     paramType->toString()));
         }
-        if (HandleType::is(argType, HandleKind::Node)) {
-            const auto *handle = norm.get<Handle *>(i);
+        if (argIsNode) {
+            const auto *handle = argHandle;
             if (handle == nullptr || handle->transaction() != &transaction) {
                 err::throwRuntimeFault(
                     err::RuntimeDiag::InvalidArgument,
@@ -1332,17 +1352,22 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             if (declaration != nullptr && published != nullptr &&
                 !camel::core::type::typeEqualsIgnoringResources(declaration, published)) {
                 // The second of the declaration's questions: the graph the commit published is
-                // not the signature the block declared. Reported here, at the same entry, so no
-                // commit answer is asked twice and none is asked elsewhere.
-                camel::runtime::reportCommitViolation(
-                    ctx.shared_from_this(),
-                    "graph::commit",
-                    camel::runtime::CommitViolation{
-                        .check = camel::runtime::CommitCheck::DeclaredSignature,
-                        .text  = camel::core::type::typeToString(published)});
+                // not the signature the block declared. Answered here, at the same entry, so no
+                // commit answer is asked twice and none is asked elsewhere. The refusal is the
+                // value this `commit` hands back, worded as the diagnostic words it: a stored
+                // run-time diagnostic would end the run before the program could read the value
+                // (design `graph-editing` 6.4: the block's value is the error value).
                 result = makeError(
                     "GraphInvalid",
-                    "the published graph is not the function the block's declaration states",
+                    camel::runtime::commitViolationMessage(
+                        "graph::commit",
+                        camel::runtime::CommitViolation{
+                            .check = camel::runtime::CommitCheck::DeclaredSignature,
+                            .text  = std::string(
+                                         "the published graph is not the function the block's "
+                                        "declaration "
+                                        "states: ") +
+                                     camel::core::type::typeToString(published)}),
                     "<graph::commit>");
             } else {
                 result = functionOf(*state, committed, resultType);
@@ -1350,15 +1375,15 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         } catch (const mm::MemoryExhausted &) {
             throw;
         } catch (const camel::runtime::GraphCommitRefused &refused) {
-            // The two commit checks of analysis 4.1 refused the graphs this commit changed: one
-            // line, the same one the reading made, recorded where a diagnostic is read and handed
-            // back as the error value this `commit` answers, because a commit that cannot keep its
-            // promises is a refused commit and not a broken invariant of the graph's edges.
-            camel::runtime::reportCommitViolation(
-                ctx.shared_from_this(),
-                "graph::commit",
-                refused.violation());
-            result = makeError("GraphInvalid", refused.what(), "<graph::commit>");
+            // The two commit checks of analysis 4.1 refused the graphs this commit changed. The
+            // refusal is this `commit`'s value, not a fault: a commit that cannot keep its
+            // promises answers an error value, and the program decides what to do with it (design
+            // `graph-editing` 6.4). It is worded as the reading words it, so a commit in a pass and
+            // one in a block say one thing.
+            result = makeError(
+                "GraphInvalid",
+                camel::runtime::commitViolationMessage("graph::commit", refused.violation()),
+                "<graph::commit>");
         } catch (const std::exception &failure) {
             result = makeError("GraphInvalid", failure.what(), "<graph::commit>");
         }
