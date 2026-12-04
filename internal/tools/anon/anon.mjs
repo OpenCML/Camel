@@ -1088,6 +1088,20 @@ function main() {
         const { removed, named } = keepOnlyManifest(out, manifest)
         dropped.push(`${removed} file(s) outside the manifest (${named} manifest path(s) carried, with the language and its build)`)
     }
+    // The package's own front documents (its README and the reproduction guide) are written for the
+    // package and laid over the tree's root as they are, replacing the project's README.
+    const overlayIdx = argv.indexOf('--overlay')
+    if (overlayIdx >= 0) {
+        const from = argv[overlayIdx + 1]
+        const laid = []
+        for (const file of walk(from)) {
+            const rel = path.relative(from, file).split(path.sep).join('/')
+            fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true })
+            fs.copyFileSync(file, path.join(out, rel))
+            laid.push(rel)
+        }
+        dropped.push(`${laid.length} package document(s) laid over the root (${laid.join(', ')})`)
+    }
     const hardened = hardenBuild(out)
 
     const file = `${out}.manifest.txt`
