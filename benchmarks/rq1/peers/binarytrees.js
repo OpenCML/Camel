@@ -5,6 +5,12 @@
 // this repository's Python and C++ ports of it (`benchmarks/rq1/crosslang/patches/
 // energy-binarytrees.{python,cpp}.patch`) and as `benchmarks/rq1/binary-trees/model.cml`.
 //
+// This is an **in-tree reimplementation, not the published program**: the CLBG JavaScript entry for
+// this row is published as a web page with no algorithm body to call, so the published artifact is
+// measured by the readings lane's own driver when it can be taken, and this file is the reimplementation
+// the table can always run. The two are not placed side by side in one column, and nothing here is
+// copied from the published source -- it is written from the row's definition.
+//
 // One stretch tree one level deeper than the long-lived one, one line per depth from four upward in
 // steps of two where the number of trees doubles as the depth falls, then the long-lived tree. Each
 // line's check is the node count of the trees on it. `binaryTreesChecks(n)` answers those six counts

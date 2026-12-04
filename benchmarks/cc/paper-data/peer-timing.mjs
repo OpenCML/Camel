@@ -96,9 +96,11 @@ const PEERS = {
             revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
         },
         node: {
-            // The Node port of the same workload, this repository's own: the pinned CLBG JavaScript
-            // program is a web page with no algorithm body to call, so the row's node cell would stay
-            // empty. `binarytrees.js` is A2's shape, single-threaded, at the same `max_depth`.
+            // An in-tree reimplementation of the row, not the published program: the pinned CLBG
+            // JavaScript entry is a web page with no algorithm body to call, so the published artifact
+            // is measured by the readings lane's own driver when it can be taken, and this file is what
+            // the table can always run. `binarytrees.js` is A2's shape, single-threaded, at the same
+            // `max_depth`. The two are never placed side by side in one column.
             kind: 'in-tree',
             file: 'benchmarks/rq1/peers/binarytrees.js',
             entry: 'binaryTrees({max_depth})'
