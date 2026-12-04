@@ -1,0 +1,14 @@
+import { shape } from tensor
+
+#gpu
+func guarded(x: f32[...]) => f32[...] {
+    let rank = len(shape(x))
+    return if rank >= 2 then
+        if rank >= 4 then fail('InvalidArgument', 'rank too high') else x + 1.0
+    else fail('InvalidArgument', 'rank too low')
+}
+
+func main(mode: int) sync {
+    if mode == 0 then println(guarded([[2.0]] as f32[1, 1]))
+    else println(guarded([2.0] as f32[1]))
+}

@@ -24,3 +24,33 @@ cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["GpuScopeUnsupported", "':struct/range'"]
+
+[[tests]]
+name = "rank_selects_a_device_region"
+kind = "behavior"
+case = "../../cases/modules/tiles/range_shape_guard.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[[3.0]]"]
+
+[[tests]]
+name = "rank_guard_fault_at_source"
+kind = "negative"
+case = "../../cases/modules/tiles/range_shape_guard.cml"
+args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::InvalidArgument", "rank too low", "range_shape_guard.cml:8:10"]
+
+[[tests]]
+name = "ordinary_value_guard_requires_a_device_implementation"
+kind = "negative"
+case = "../../cases/modules/tiles/range_value_guard.cml"
+args = ["--devices", "0", "--arg", "value=-1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["GpuScopeUnsupported", "':op/fail'"]
