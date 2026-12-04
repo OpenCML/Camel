@@ -132,11 +132,13 @@ DraftOutlineBoundary draftOutlineBoundary(const GraphDraft &draft, std::span<con
         // (`eraseUnreadNodes` asks it too), so the two cannot disagree about which nodes a group may
         // lose.
         if (draft.namesNode(id)) {
-            refuse(std::format(
-                "{} is {} and the graph names it: a group holds what the graph does not name (design "
-                "8.1, 'holds no anchor')",
-                nodeName(id),
-                namingOf(draft, id)));
+            refuse(
+                std::format(
+                    "{} is {} and the graph names it: a group holds what the graph does not name "
+                    "(design "
+                    "8.1, 'holds no anchor')",
+                    nodeName(id),
+                    namingOf(draft, id)));
         }
         if (header->kind != GCNodeKind::Oper) {
             refuse(std::format(
