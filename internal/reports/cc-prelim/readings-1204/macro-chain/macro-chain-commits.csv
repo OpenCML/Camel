@@ -1,0 +1,3 @@
+pipeline,lines,verbatim
+C0,1,"[commit-check-count] tier=tiered committed_graphs=20 before_graphs=17 encoded=9 asked=9"
+macro_chain,2,"[commit-check-count] tier=tiered committed_graphs=20 before_graphs=17 encoded=9 asked=9 | [commit-check-count] tier=tiered committed_graphs=21 before_graphs=20 encoded=5 asked=5"

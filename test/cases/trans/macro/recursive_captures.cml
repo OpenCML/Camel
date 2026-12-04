@@ -1,0 +1,39 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+import { with_grad } from vjp
+
+with <w: float>
+func loss(x: float) => float { return w * x }
+
+func derivative(w: float, x: float) => float {
+    let vg = with_grad(loss)<w>(x)
+    return vg.1
+}
+
+func repeat(n: int, w: float, x: float) => float {
+    return if n == 0 then derivative(w, x) else repeat(n - 1, w, x)
+}
+
+func odd(n: int, w: float, x: float) => float {
+    return if n == 0 then derivative(w, x) else even(n - 1, w, x)
+}
+func even(n: int, w: float, x: float) => float {
+    return if n == 0 then derivative(w, x) else odd(n - 1, w, x)
+}
+
+#macro
+func doubled(x: int) => int { return x + x }
+
+func make_reader(value: int) {
+    return func () { return doubled(value) }
+}
+
+func main() sync {
+    println(even(2, 2.0, 3.0))
+    println(repeat(2, 2.0, 5.0))
+    let a = make_reader(7)
+    let b = make_reader(11)
+    println(a())
+    println(b())
+}

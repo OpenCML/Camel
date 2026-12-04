@@ -63,9 +63,11 @@
     "files": [
       "readings-1204/rq1m8/perf-bounds.csv",
       "readings-1204/rq1m8/rq1-m8-structure.csv",
-      "readings-1204/prl-threads/prl-threads.csv"
+      "readings-1204/prl-threads/prl-threads.csv",
+      "readings-1204/fig9-parallel/runs-c1-widths.csv",
+      "readings-1204/fig9-parallel/runs-fib-and-masks.csv"
     ],
-    "note": "the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read)",
+    "note": "the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read); figure 9 doubts answered in fig9-parallel (C1 widths and CPU, 8 to 16 threads, the C4 dip at t=4, masks)",
     "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
   },
   "RQ1-M9": {
@@ -73,7 +75,7 @@
     "files": [
       "readings-1204/m9-pytorch/m9-pytorch.csv"
     ],
-    "note": "one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded"
+    "note": "one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded; readings-1204/fig9-parallel section 1 (runs-m9-32.csv): both sides time the same segment (all 8000 steps, no import or start-up)"
   },
   "RQ1-R1": {
     "status": "prelim",
@@ -89,8 +91,7 @@
       "readings-1204/r2-lifetime/v1-100000-rounds.csv",
       "readings-1204/r2-diagnosis/three-regimes-20k.csv"
     ],
-    "note": "with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections. Diagnosis at 2x10^4 rounds, three budgets (three-regimes-20k.csv, build host, not timed): collection works (graph space 36.7 -> 1.1 MB, live versions 20045 -> 593 as the budget tightens), but resident memory outside the graph space is not reclaimed: 171 MB with graph_mb=1 (about 8.75 KB a round), 2092 MB under the default budget (about 107 KB per live version, while the trigger counts the graph space only); cite the budgeted run, and say the memory outside the graph space is a defect being fixed",
-    "owner": "coordinator (D-1204-115)"
+    "note": "after the fix (readings-1204/r2-fix/README.cn.md: the per-version table keyed by id is now a map, and the collection trigger counts the tables beside the graph space): default settings, 2x10^4 rounds, resident 2143 -> 250 MB, heap 1963 -> 65 MB, live versions unchanged, no release path added or removed; 10^5 rounds with the default settings is bounded (resident peak 341 MB, graph space peak 52 MB, 4 collections). Before the fix: with graph_mb=1, at most 593 versions alive over 10^5 rounds; under the default budget no collection in 28 minutes and 18.2 GB resident"
   },
   "RQ1-R3": {
     "status": "prelim",
@@ -128,10 +129,11 @@
     "status": "prelim",
     "files": [
       "readings-1204/fig8-segments/fig8-segments-all-summary.csv",
-      "readings-1204/fig8-segments/fig8-segments-all-runs.csv"
+      "readings-1204/fig8-segments/fig8-segments-all-runs.csv",
+      "readings-1204/fig8-c2/fig8-c2.csv"
     ],
     "meta": "readings-1204/fig8-segments/fig8-segments.meta.json",
-    "note": "alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md"
+    "note": "alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md; the C2 bar (fig8-c2): the repository program with #gpu on logits and the engine with_grad at the call site (from autodiff, four_stage.cml:32 and :116), Release, workstation, C2 and C0 alternating 5 each: train 600.6 vs 33.2 ms (18.6x slower), eval 239.4 vs 7.0 ms (36.2x), read and scalar about 3 ms faster each (the jit::compile part, not the device); device: 3809 kernels, 5 compiles (206 ms), 2215 transfers, 807 syncs for 200 steps; a second group in a high-load window is in the same file; only this writing of C2 runs (the Lang library vjp stops at jvp on the call-site form and at transpose on the top-level form)"
   },
   "RQ2-2": {
     "status": "prelim",
@@ -153,13 +155,15 @@
   "RQ2-4": {
     "status": "prelim",
     "files": [
+      "readings-1204/hotspot-segments/hotspot-segments.csv",
+      "readings-1204/hotspot-segments/hotspot-runs.csv",
       "readings-1204/hotspot-release/hotspot-parts.csv",
       "readings-1204/hotspot-release/hotspot-sweep.csv",
       "readings-1204/hotspot-parts-profile/hotspot-parts.csv",
       "readings-1204/hotspot/hotspot.csv"
     ],
-    "meta": "readings-1204/hotspot-release/hotspot-release.meta.json",
-    "note": "Release, 512x512 two steps, cold/warm Total (ms): C0 9.94/9.19, C1 11.51/9.07, C2 81.49/5.40, Rjit 11.46/10.45; C1-C0 warm paired +0.39 ms; one-time device compile 76 ms. Sweep: 512^2 the device never wins; 1024^2 warm 1.7-1.9x per step, cold wins from 20 steps, about 16 steps amortize the compile. Parts (Read/Scalar/Tensor/Hand-off) from the profile install (hotspot-parts-profile), Total from Release"
+    "meta": "readings-1204/hotspot-segments/hotspot-segments.meta.json",
+    "note": "figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost"
   },
   "RQ2-5": {
     "status": "prelim",
@@ -183,9 +187,9 @@
       "readings-1204/rq2-7-n3/n3-opt-cases.csv",
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
-    "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1038 isomorphic (96.8%); 34 differ by the comparison level (function graph vs cluster in the whole program), driver being fixed; 186 wrappers do not compile (a purity defect on recursive functions applied in-program, being fixed); 77 missing function blocks, 39 cases not exit 0; n3_many: 42 of 42",
+    "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42",
     "owner": "coordinator (D-1204-142)",
-    "eta": "after the purity fix and the driver fix, full rerun"
+    "eta": "the 186 cells after the purity fix"
   },
   "RQ2-8": {
     "status": "prelim",
@@ -262,10 +266,13 @@
       "readings-1204/rq1-m10-contrast/m10-contrast-summary.csv",
       "readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv",
       "readings-1204/rq1-m10-contrast/contrast-step-time.csv",
-      "readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv"
+      "readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv",
+      "readings-1204/macro-chain/macro-chain-graphs.csv",
+      "readings-1204/macro-chain/macro-chain-transposes.csv",
+      "readings-1204/macro-chain/macro-chain-per-step.csv"
     ],
     "meta": "readings-1204/rq1-m10-contrast/m10-contrast.meta.json",
-    "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run)",
+    "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately",
     "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host"
   },
   "RQ1-R7": {
@@ -281,9 +288,10 @@
     "status": "prelim",
     "files": [
       "readings-1204/matrix-workstation/matrix.csv",
-      "readings-1204/cpp-column/cpp-column.csv"
+      "readings-1204/cpp-column/cpp-column.csv",
+      "readings-1204/fvm-opt-column/fvm-opt-column.csv"
     ],
-    "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap)",
+    "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)",
     "meta": "readings-1204/matrix-workstation/matrix.meta.json"
   },
   "RQ1-M11": {
@@ -378,10 +386,10 @@
     "note": "Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window"
   },
   "RQ3-L9": {
-    "status": "pending",
-    "files": [],
-    "note": "source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip",
-    "owner": "coordinator (D-1204-119, with the C2 backward fix)",
-    "eta": "11:00, with the acceptance reading of the C2 backward fix"
+    "status": "prelim",
+    "files": [
+      "readings-1204/fig8-c2/fig8-c2.csv"
+    ],
+    "note": "C2 against C0 on the same program and window: loss_last 0.2999096386 vs 0.29990962848831626, a difference of about 1.0e-8 (relative 3.4e-8), within the last bits of f32; not bitwise equal, and two C2 runs differ in the last bits too"
   }
 }

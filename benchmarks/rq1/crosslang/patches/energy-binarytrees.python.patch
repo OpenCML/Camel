@@ -1,0 +1,21 @@
+--- a/Python/binary-trees/binarytrees.py
++++ b/Python/binary-trees/binarytrees.py
+@@ -50,9 +50,7 @@
+     max_depth = max(min_depth + 2, n)
+     stretch_depth = max_depth + 1
+-    if mp.cpu_count() > 1:
+-        pool = mp.Pool()
+-        chunkmap = pool.map
+-    else:
+-        chunkmap = map
++    # Single-threaded: the built-in map, so the timed body is the same work the Camel row
++    # does, without handing it to worker processes.
++    chunkmap = map
+ 
+     print('stretch tree of depth {0}\t check: {1}'.format(
+@@ -74,3 +72,3 @@
+ 
+ if __name__ == '__main__':
+-    main(int(sys.argv[1]))
+\ No newline at end of file
++    main(int(sys.argv[1]))

@@ -1,0 +1,19 @@
+--- a/benchmarks/JavaScript/sieve.js
++++ b/benchmarks/JavaScript/sieve.js
+@@ -41,13 +41,13 @@
+   }
+ 
+   benchmark() {
+-    const flags = new Array(5000);
++    const flags = new Array(2500);
+     flags.fill(true);
+-    return this.sieve(flags, 5000);
++    return this.sieve(flags, 2500);
+   }
+ 
+   verifyResult(result) {
+-    return 669 === result;
++    return 367 === result;
+   }
+ }
+ 

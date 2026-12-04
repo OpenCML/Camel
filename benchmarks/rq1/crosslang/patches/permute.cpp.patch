@@ -1,0 +1,19 @@
+--- a/benchmarks/C++/src/permute.h
++++ b/benchmarks/C++/src/permute.h
+@@ -31,13 +31,13 @@
+  public:
+   std::any benchmark() override {
+     count = 0;
+-    v = new int32_t[6];
+-    permute(6);
++    v = new int32_t[7];
++    permute(7);
+     delete[] v;
+     return count;
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return 8660 == std::any_cast<int32_t>(result);
++    return 69281 == std::any_cast<int32_t>(result);
+   }
+ };

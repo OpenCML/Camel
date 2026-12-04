@@ -302,7 +302,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ReadonlyWriteModifier` | The resource '{0}' is declared 'readonly' and '{1}'. |
 | `ObservedReadonlyResource` | The resource '{0}' is declared both 'observed' and 'readonly'. |
 | `IndexAxisOutOfRange` | The axis {0} is out of range for a value of rank {1}. |
-| `BlockBodyExitSkipsTheCommit` | 块走到尾才结束；不想改就不写编辑 |
+| `BlockBodyExitSkipsTheCommit` | A block runs to its end; to change nothing, write no edit |
 | `EditBlockTypeNotAFunction` | An edit block yields a function (the new type of the function it edits); this position expects {0}. |
 | `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
 | `HandleLeavesBlock` | A graph handle cannot leave the block it belongs to: the value of this block has the type {0}. |

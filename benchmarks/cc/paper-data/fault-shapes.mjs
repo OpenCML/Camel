@@ -172,11 +172,11 @@ function main() {
     }
 
     const outFile = path.join(args.out, `fault-shapes-by-stage-b${args.batch}.csv`)
-    const lines = ['形状#,kind,fault,注入阶段,注入装置,捕获者,40档 injected/refused/found,' +
-        '60档 injected/refused/found,证据']
+    const lines = ['shape#,kind,fault,injection stage,injection device,caught by,40-total injected/refused/found,' +
+        '60-total injected/refused/found,evidence']
     previous.forEach((shape, index) => {
         lines.push([shape.number, shape.kind, shape.fault, shape.stage, shape.device, shape.catcher,
-            cell(40, index), cell(60, index), `b${args.batch} 本批实跑`].join(','))
+            cell(40, index), cell(60, index), `b${args.batch} run in this batch`].join(','))
     })
     fs.writeFileSync(outFile, `${lines.join('\n')}\n`)
 
@@ -200,8 +200,9 @@ function main() {
         shapes_read: Object.fromEntries([...perTotal.keys()].map((t) => [t, readShapes(t)])),
         read_at: new Date().toISOString(),
         declaration:
-            '这次读数受墙钟预算约束：预算内没有跑到的总数与形状在表里写作 `not run`，不计为通过，' +
-            '也不计为失败；只有表里写出计数的格子是读过的。',
+            'This reading ran under a wall-clock budget: the totals and shapes the budget did not reach are ' +
+            'written `not run` in the table and count neither as passed nor as failed; only the cells with ' +
+            'counts were read.',
     }
     fs.writeFileSync(path.join(args.out, `fault-b${args.batch}.meta.json`),
         `${JSON.stringify(meta, null, 2)}\n`)
