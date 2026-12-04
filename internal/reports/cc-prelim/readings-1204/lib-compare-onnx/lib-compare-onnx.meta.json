@@ -1,0 +1,57 @@
+{
+  "page": "README.cn.md",
+  "what_it_is": "RQ3-L7 read on the suite's own instruments: plans that command the export, their verifiers, and the ort_*.py scripts that put the models through ONNX Runtime and compare with Camel",
+  "reading": "RQ3-L7",
+  "claim_sources": [
+    "tables/tab-libraries.tex:23",
+    "tables/tab-libraries.tex:29",
+    "tables/gen/libraries-rows.tex:6"
+  ],
+  "numbers": {
+    "programmes_received": 148,
+    "export_commands_in_plans": 157,
+    "plans_passed_serially": "148 of 148",
+    "ort_runs": 33,
+    "ort_runs_passed": 29,
+    "ort_refusals": 2,
+    "ort_could_not_start": 2,
+    "largest_difference": "5.06e-07",
+    "largest_difference_where": "ort_grad_loop_values"
+  },
+  "install": {
+    "path": "out/latest",
+    "revision": "f555af72e1",
+    "dirty": false,
+    "camel_sha256_head": "8df31f87b8d2325e"
+  },
+  "tree": {
+    "commit": "c48ad48716",
+    "branch": "fix/peer-node-driver",
+    "based_on": "origin/integration 4a085c544a",
+    "note": "the two commits on top touch only benchmarks/cc/paper-data/ two timing scripts; the ONNX module, cases and plans are byte-identical to the integration tip"
+  },
+  "instruments": {
+    "plans": [
+      "test/plans/feat/modules/onnx.plan.toml",
+      "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+      "test/plans/feat/modules/onnx_cc_backward.plan.toml",
+      "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+      "test/plans/feat/modules/onnx_with_forms.plan.toml"
+    ],
+    "plan_command": "node scripts/test.js <plan> --jobs 1",
+    "ort_scripts": "test/cases/modules/onnx/ort_*.py, 31 files, two of them run once per arm word",
+    "python": "3.12.1",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.31.0"
+  },
+  "parallel_runs_note": "the same plans run in parallel in a shared worktree reported 110/132 and then 119/132 with a changing failure set; serially 132/132. The parallel numbers are scratch-tree collisions and are not used",
+  "defects_found_not_readings": [
+    "ort_loop_node.py for: the program that arm runs fails to compile with 'A value of type T! that has failed must be opened before the program ends'; the cond arm passes",
+    "ort_adam.py needs torch, which this interpreter does not have; not installed for this reading"
+  ],
+  "refusals_quoted": "in 'arm4.1.pb': the dtype or shape of a value changes from one call of a recursion to the next; this exporter does ...",
+  "csv": [
+    "onnx-export-coverage.csv",
+    "onnx-runtime-compare.csv"
+  ]
+}
