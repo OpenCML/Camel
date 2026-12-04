@@ -16,7 +16,7 @@
   "build_install": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest (Release, dirty=false)",
   "build_binary_sha256": "8df31f87b8d2325e43aa3c5dfaf8906c011473a34bda6d12a11b40890717a62f",
   "build_dirty": false,
-  "same_install_as": "the matrix, A1/B1/C2 and the prl thread scan read this same install, so the columns can be placed beside those readings",
+  "same_install_as": "the matrix, A1/B1/C2 and the prl thread scan read this same install, but not in the same window and not with the same estimator: this page keeps all six repetitions while the matrix page drops the first and summarises five, and the same cell differs between the two pages by 1.04 to 1.88 times (nearly 1.0 on the trivial cells, larger on the slow and long ones). Absolute values are therefore not interchangeable with the matrix page; only the ratio between the two columns of this page is usable, and splicing the two pages together would turn window drift into an apparent optimisation difference",
   "measurement_tree_tip": "58e15d597181b9cb0e8ddc3e1480d4cbe645e09a",
   "measurement_tree_note": "this lane tree is older than origin/integration: the sixteen rows, their sizes and their expected outputs come from origin/integration (programs.tsv, and expected/<id>-bench.txt), and the program files themselves are the ones this tree already had",
   "window": "workstation window 2026-12-04 09:55:44-10:11:06 for fourteen rows; d1 and d3 re-taken 10:12:19-10:21:35 after their status label was wrong",
