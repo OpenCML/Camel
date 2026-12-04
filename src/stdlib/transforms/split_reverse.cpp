@@ -83,13 +83,27 @@ boundResidual(rt::RuntimeGraphDraftSession &session, rt::GraphTransaction &forwa
     const auto member = pairMember(*callee, exit, read->place);
     if (member == rt::kInvalidNodeRef || !rt::bindOf(*callee, valueBeforeGate(*callee, member)))
         return {};
+    const auto callRegion = draft.nodeRegion(aggregate);
+    const auto *body      = callee->region(0);
     const auto inlined = rt::inlineCallableInDraft(session, forward, aggregate);
     if (!inlined)
         return {};
     aggregate        = valueBeforeGate(draft, inlined.valueExit);
     const auto bound = pairMember(draft, aggregate, read->place);
-    return bound == rt::kInvalidNodeRef ? std::nullopt
-                                        : rt::bindOf(draft, valueBeforeGate(draft, bound));
+    if (bound == rt::kInvalidNodeRef)
+        return {};
+    const auto binder = valueBeforeGate(draft, bound);
+    if (body && body->attrs != camel::core::attr::kNoAttrs) {
+        // The cloned binding belongs to this invocation's copy of the callee.
+        // Its outermost copied region now stands for the old function body.
+        // Preserve the body's facts there and leave the caller's region alone.
+        auto region = draft.nodeRegion(binder);
+        while (region != 0 && region != callRegion && draft.region(region).parent != callRegion)
+            region = draft.region(region).parent;
+        if (region != 0 && region != callRegion)
+            draft.setRegionAttrs(region, body->attrs);
+    }
+    return rt::bindOf(draft, binder);
 }
 
 // Each stage owns a fresh transposed graph. An indirect call whose callee is
