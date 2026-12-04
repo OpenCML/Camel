@@ -5,8 +5,12 @@
 
 #include "tiles/internal/placement.h"
 
+#include "camel/core/context/context.h"
+#include "camel/core/mm/gen.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/runtime/draft_inline.h"
+#include "camel/runtime/draft_session.h"
 #include "camel/runtime/program.h"
 #include "tiles/internal/closure_targets.h"
 
@@ -311,6 +315,125 @@ std::string placementReport(const runtime::Program &program) {
         out << "TILES_PLACEMENT " << entry.dump() << '\n';
     }
     return out.str();
+}
+
+static const runtime::Program *specializePlacementCalls(
+    core::context::Context &context, const runtime::Program &program, bool resolveStaticCalls) {
+    using Graph = runtime::GCGraph;
+    using Node  = runtime::gc_node_ref_t;
+    if (!program.root() || !hasPlacementFact(program))
+        return &program;
+
+    const ClosureTargets targets(program, *program.root());
+    struct Unit {
+        const Graph *graph;
+        bool device;
+    };
+    std::vector<Unit> work;
+    std::unordered_map<const Graph *, unsigned> contexts;
+    const auto enqueue = [&](const Graph *graph, bool device) {
+        const auto body = bodyPlacementOf(graph->view());
+        if (body.scope != PlacementScope::Default)
+            device = body.onDevice();
+        const unsigned bit = device ? 2 : 1;
+        if (!(contexts[graph] & bit)) {
+            contexts[graph] |= bit;
+            work.push_back({graph, device});
+        }
+    };
+    enqueue(program.root(), false);
+    for (const auto *graph : program.graphs()) {
+        if (targets.escapes(*graph))
+            enqueue(graph, false);
+    }
+
+    struct Call {
+        Unit caller;
+        Node node;
+        const Graph *callee;
+    };
+    std::vector<Call> deviceCalls, indirectCalls;
+    for (size_t i = 0; i < work.size(); ++i) {
+        const auto caller = work[i];
+        const auto &graph = *caller.graph;
+        for (Node n = 0; n < graph.nodeCount(); ++n) {
+            const auto kind = graph.node(n)->kind;
+            if (kind != runtime::GCNodeKind::Func && kind != runtime::GCNodeKind::Call)
+                continue;
+            const auto *target = kind == runtime::GCNodeKind::Func ? program.calleeOf(graph, n)
+                                                                   : targets.at(graph, n);
+            if (!target)
+                continue;
+            const auto place = placementOf(graph.view(), n);
+            const bool device =
+                place.scope == PlacementScope::Default ? caller.device : place.onDevice();
+            enqueue(target, device);
+            if (device) {
+                auto &calls = kind == runtime::GCNodeKind::Func ? deviceCalls : indirectCalls;
+                calls.push_back({caller, n, target});
+            }
+        }
+    }
+    // Allocate identities before wiring call edges. A recursive component can then point at
+    // its own device copies without unrolling recursion or capturing one invocation's values.
+    core::mm::NoCollectionScope noCollection;
+    runtime::RuntimeGraphDraftSession session(context.shared_from_this(), &program);
+    if (resolveStaticCalls) {
+        bool changed = false;
+        for (const auto &call : indirectCalls) {
+            if (contexts.at(call.callee) == 3)
+                changed |= runtime::devirtualizeStaticCallInDraft(
+                    session,
+                    session.edit(program.graph(call.caller.graph->id())),
+                    call.node,
+                    true);
+        }
+        if (changed)
+            return specializePlacementCalls(context, *session.commit(), false);
+    }
+    std::unordered_map<const Graph *, std::unique_ptr<runtime::GraphDraft>> copies;
+    for (const auto &call : deviceCalls) {
+        if (contexts.at(call.callee) != 3 || copies.contains(call.callee))
+            continue;
+        auto draft = runtime::GraphDraft::decode(program, call.callee);
+        draft->setId(context.graphIds().allocate());
+        copies.emplace(call.callee, std::move(draft));
+    }
+    if (copies.empty())
+        return &program;
+    for (const auto &call : deviceCalls) {
+        const auto target = copies.find(call.callee);
+        if (target == copies.end())
+            continue;
+        const auto caller = copies.find(call.caller.graph);
+        auto &draft       = caller != copies.end() && call.caller.device
+                                ? *caller->second
+                                : session.edit(program.graph(call.caller.graph->id())).edit();
+        draft.setCalleeGraph(call.node, target->second->id());
+        draft.addDependency(target->second->id());
+    }
+    for (const auto &call : deviceCalls) {
+        const auto it = copies.find(call.callee);
+        if (it == copies.end())
+            continue;
+        const auto &draft = *it->second;
+        auto *graph       = draft.encode(
+            std::string(call.callee->mangledName()) + "$gpu",
+            std::string(call.callee->name()) + "$gpu");
+        std::vector<Node> sources;
+        for (Node n = 0; n < draft.nodeSlotCount(); ++n)
+            if (draft.keepsNodeIds() || draft.alive(n))
+                sources.push_back(draft.alive(n) ? draft.sourceRefOf(n) : runtime::kInvalidNodeRef);
+        session.noteMadeGraph(graph);
+        session.noteDerivation(graph, call.callee, std::move(sources));
+        copies.erase(it);
+    }
+    return session.commit();
+}
+
+const runtime::Program *
+specializePlacementCalls(core::context::Context &context, const runtime::Program &program) {
+    return specializePlacementCalls(context, program, true);
 }
 
 GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : everyNode_(everyNodeOnDevice) {

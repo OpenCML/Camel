@@ -590,13 +590,13 @@ timeout_ms = 20000
 # table as a table of twelve to anyone who reads the tail.
 [[tests]]
 name = "ruleset_index_agrees_with_the_transform"
-desc = "Both doors of the batching index, compared on one program: the table `std::rulesets` prints (thirty-two rows over twenty-six keys, `RULESET rulesets.vmap <head>/<arity> -> <rule> (rhs <callee>)`), the answers `lookupRule` gives for the same keys (`LOOKUP ... -> <rule>`), and the `asked=1 found=1 missing=0 rules=<rule>` readings the transform prints for the twenty-five primitives a body reaches. All three have to say the same thing: every answer is the table's rule for that key, and every hit is a row of the table with the same rule name -- except the six keys that hold two laws (the whole reduction and the reduction over an axis, one name), where the singular lookup refuses by design and the transform asks the plural one and chooses by the operands' ports. The eight keys a tail-reading of the output does not show (`*/2`, `+/2`, `-/1`, `-/2`, `//2`, `argmax/1`, `argmin/1`, `sum/1`) are asserted by name."
+desc = "Both doors of the batching index, compared on one program: the table `std::rulesets` prints (thirty-three rows over twenty-seven keys, `RULESET rulesets.vmap <head>/<arity> -> <rule> (rhs <callee>)`), the answers `lookupRule` gives for the same keys (`LOOKUP ... -> <rule>`), and the `asked=1 found=1 missing=0 rules=<rule>` readings the transform prints for the twenty-five primitives a body reaches. All three have to say the same thing: every answer is the table's rule for that key, and every hit is a row of the table with the same rule name -- except the six keys that hold two laws (the whole reduction and the reduction over an axis, one name), where the singular lookup refuses by design and the transform asks the plural one and chooses by the operands' ports. The eight keys a tail-reading of the output does not show (`*/2`, `+/2`, `-/1`, `-/2`, `//2`, `argmax/1`, `argmin/1`, `sum/1`) are asserted by name."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "keys=26 looked=26 hit=25 six_eights=8 first=*/2 last=where/3\n"
+expect_stdout_exact = "keys=27 looked=27 hit=25 six_eights=8 first=*/2 last=where/3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -606,12 +606,12 @@ timeout_ms = 120000
 # twenty-row table reads twelve.
 [[tests]]
 name = "ruleset_index_table_is_the_whole_index"
-desc = "The whole `rulesets.vmap` table, thirty-two rows in key order, printed by a program that does nothing but import the ruleset (so no transform adds a reading of its own): `*/2`, `+/2`, `-/1`, `-/2`, `//2`, `argmax/1` twice (the whole form and the axis form of one name, told apart by the ports), `argmin/1` twice, `concat/2`, `dim/1`, `index_into/2`, `matmul/2`, `max/1` twice, `mean/1` twice, `min/1` twice, `mul_tensor/2`, `permute/1`, `reshape/1`, `sum/1` twice, `transpose/1`, `unsqueeze/1`, `where/3` -- twenty-one keys and twenty-seven rows, each with the rule and the callee the index holds. A reduction over an axis is written with the whole reduction's name and the axis in `<>`, so the six axis laws are filed under the six whole-reduction keys."
+desc = "The whole `rulesets.vmap` table, thirty-three rows in key order, printed by a program that does nothing but import the ruleset (so no transform adds a reading of its own): `*/2`, `+/2`, `-/1`, `-/2`, `//2`, `argmax/1` twice (the whole form and the axis form of one name, told apart by the ports), `argmin/1` twice, `concat/2`, `dim/1`, `f32/1`, `index_into/2`, `matmul/2`, `max/1` twice, `mean/1` twice, `min/1` twice, `mul_tensor/2`, `permute/1`, `reshape/1`, `sum/1` twice, `transpose/1`, `unsqueeze/1`, `where/3` -- twenty-seven keys and thirty-three rows, each with the rule and the callee the index holds. A reduction over an axis is written with the whole reduction's name and the axis in `<>`, so the six axis laws are filed under the six whole-reduction keys."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/ruleset_index_only.cml"
 args = ["${case}", "std::rulesets"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.vmap */2 -> vmap_rule_mul (rhs vmap_mul)\nRULESET rulesets.vmap +/2 -> vmap_rule_add (rhs vmap_add)\nRULESET rulesets.vmap -/1 -> vmap_rule_neg (rhs vmap_neg)\nRULESET rulesets.vmap -/2 -> vmap_rule_sub (rhs vmap_sub)\nRULESET rulesets.vmap //2 -> vmap_rule_div (rhs vmap_div)\nRULESET rulesets.vmap <=/2 -> vmap_rule_le (rhs vmap_le)\nRULESET rulesets.vmap </2 -> vmap_rule_lt (rhs vmap_lt)\nRULESET rulesets.vmap >=/2 -> vmap_rule_ge (rhs vmap_ge)\nRULESET rulesets.vmap >/2 -> vmap_rule_gt (rhs vmap_gt)\nRULESET rulesets.vmap argmax/1 -> vmap_rule_argmax_axis (rhs vmap_argmax_axis)\nRULESET rulesets.vmap argmax/1 -> vmap_rule_argmax (rhs vmap_argmax)\nRULESET rulesets.vmap argmin/1 -> vmap_rule_argmin_axis (rhs vmap_argmin_axis)\nRULESET rulesets.vmap argmin/1 -> vmap_rule_argmin (rhs vmap_argmin)\nRULESET rulesets.vmap concat/2 -> vmap_rule_concat (rhs vmap_concat)\nRULESET rulesets.vmap dim/1 -> vmap_rule_dim (rhs vmap_dim)\nRULESET rulesets.vmap index_into/2 -> vmap_rule_idx (rhs idx_batch)\nRULESET rulesets.vmap matmul/2 -> vmap_rule_matmul (rhs vmap_matmul)\nRULESET rulesets.vmap max/1 -> vmap_rule_max (rhs vmap_max)\nRULESET rulesets.vmap max/1 -> vmap_rule_max_axis (rhs vmap_max_axis)\nRULESET rulesets.vmap mean/1 -> vmap_rule_mean (rhs vmap_mean)\nRULESET rulesets.vmap mean/1 -> vmap_rule_mean_axis (rhs vmap_mean_axis)\nRULESET rulesets.vmap min/1 -> vmap_rule_min (rhs vmap_min)\nRULESET rulesets.vmap min/1 -> vmap_rule_min_axis (rhs vmap_min_axis)\nRULESET rulesets.vmap mul_tensor/2 -> vmap_rule_mul_tensor (rhs vmap_mul_tensor)\nRULESET rulesets.vmap permute/1 -> vmap_rule_permute (rhs vmap_permute)\nRULESET rulesets.vmap reshape/1 -> vmap_rule_reshape (rhs vmap_reshape)\nRULESET rulesets.vmap select_choice/3 -> vmap_rule_select (rhs select)\nRULESET rulesets.vmap sum/1 -> vmap_rule_sum (rhs vmap_sum)\nRULESET rulesets.vmap sum/1 -> vmap_rule_sum_axis (rhs vmap_sum_axis)\nRULESET rulesets.vmap transpose/1 -> vmap_rule_transpose (rhs vmap_transpose)\nRULESET rulesets.vmap unsqueeze/1 -> vmap_rule_unsqueeze (rhs vmap_unsqueeze)\nRULESET rulesets.vmap where/3 -> vmap_rule_where (rhs vmap_where)\n"
+expect_stdout_exact = "RULESET rulesets.vmap */2 -> vmap_rule_mul (rhs vmap_mul)\nRULESET rulesets.vmap +/2 -> vmap_rule_add (rhs vmap_add)\nRULESET rulesets.vmap -/1 -> vmap_rule_neg (rhs vmap_neg)\nRULESET rulesets.vmap -/2 -> vmap_rule_sub (rhs vmap_sub)\nRULESET rulesets.vmap //2 -> vmap_rule_div (rhs vmap_div)\nRULESET rulesets.vmap <=/2 -> vmap_rule_le (rhs vmap_le)\nRULESET rulesets.vmap </2 -> vmap_rule_lt (rhs vmap_lt)\nRULESET rulesets.vmap >=/2 -> vmap_rule_ge (rhs vmap_ge)\nRULESET rulesets.vmap >/2 -> vmap_rule_gt (rhs vmap_gt)\nRULESET rulesets.vmap argmax/1 -> vmap_rule_argmax_axis (rhs vmap_argmax_axis)\nRULESET rulesets.vmap argmax/1 -> vmap_rule_argmax (rhs vmap_argmax)\nRULESET rulesets.vmap argmin/1 -> vmap_rule_argmin_axis (rhs vmap_argmin_axis)\nRULESET rulesets.vmap argmin/1 -> vmap_rule_argmin (rhs vmap_argmin)\nRULESET rulesets.vmap concat/2 -> vmap_rule_concat (rhs vmap_concat)\nRULESET rulesets.vmap dim/1 -> vmap_rule_dim (rhs vmap_dim)\nRULESET rulesets.vmap f32/1 -> vmap_rule_f32 (rhs vmap_f32)\nRULESET rulesets.vmap index_into/2 -> vmap_rule_idx (rhs idx_batch)\nRULESET rulesets.vmap matmul/2 -> vmap_rule_matmul (rhs vmap_matmul)\nRULESET rulesets.vmap max/1 -> vmap_rule_max (rhs vmap_max)\nRULESET rulesets.vmap max/1 -> vmap_rule_max_axis (rhs vmap_max_axis)\nRULESET rulesets.vmap mean/1 -> vmap_rule_mean (rhs vmap_mean)\nRULESET rulesets.vmap mean/1 -> vmap_rule_mean_axis (rhs vmap_mean_axis)\nRULESET rulesets.vmap min/1 -> vmap_rule_min (rhs vmap_min)\nRULESET rulesets.vmap min/1 -> vmap_rule_min_axis (rhs vmap_min_axis)\nRULESET rulesets.vmap mul_tensor/2 -> vmap_rule_mul_tensor (rhs vmap_mul_tensor)\nRULESET rulesets.vmap permute/1 -> vmap_rule_permute (rhs vmap_permute)\nRULESET rulesets.vmap reshape/1 -> vmap_rule_reshape (rhs vmap_reshape)\nRULESET rulesets.vmap select_choice/3 -> vmap_rule_select (rhs select)\nRULESET rulesets.vmap sum/1 -> vmap_rule_sum (rhs vmap_sum)\nRULESET rulesets.vmap sum/1 -> vmap_rule_sum_axis (rhs vmap_sum_axis)\nRULESET rulesets.vmap transpose/1 -> vmap_rule_transpose (rhs vmap_transpose)\nRULESET rulesets.vmap unsqueeze/1 -> vmap_rule_unsqueeze (rhs vmap_unsqueeze)\nRULESET rulesets.vmap where/3 -> vmap_rule_where (rhs vmap_where)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
 
@@ -642,6 +642,57 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_contains = ["asked=1 found=1 missing=0 rules=vmap_rule_add elements=float", "[4.0, 5.0, 6.0]", "asked=2 found=2 missing=0 rules=vmap_rule_mul,vmap_rule_add elements=float", "two captures=[3.0, 5.0, 7.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# A conversion is a primitive like any other, so the batching family needs a rule for it and the
+# rule's key is the *destination* type's spelling: `f32(x: float)` and `f32(x: int)` are both `f32`
+# at one operand (`camel/core/forward.h#ruleKeyOf`), and which source a rule admits is the
+# condition's business, not the index's. `f32(c)` on a captured `float` is `:op/dtof`, and a batched
+# answer that had no rule for it refused the whole body (`vmap has no rule for ':op/dtof'`).
+[[tests]]
+name = "vmap_batches_a_conversion"
+desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, which is what the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the first of them `vmap_rule_f32` -- the conversion's rule -- and the line `same=true` is the comparison of the two answers element by element, so an answer that dropped the conversion or applied it to the batch element fails on the numbers rather than on the text."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_conversion_is_an_element.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_contains = ["asked=2 found=2 missing=0", "rules=vmap_rule_f32", "same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# A loop is a region of the graph, and the value a round carries is a port of that region: a walk
+# that copies node by node reaches those ports before the `LOOP` node that owns them (the node takes
+# the body's result). The refusal is therefore read from the loop rather than from the node the walk
+# stopped on, and what it is read from is the condition's dependency cone -- the batch, a value the
+# loop carries, or neither. The three cones are three refusals, and this entry pins the first: the
+# row decides how many rounds the row runs. The sentence it prints is a reading of the tier as it
+# stands -- `vmap does not batch ... yet` -- not a statement that this shape is outside the design:
+# the design's answer to rounds that differ per row is the masked loop (run to the slowest row, the
+# rows that finished keep their state), and that loop is what is not built yet.
+[[tests]]
+name = "vmap_does_not_batch_a_loop_whose_round_count_reads_the_row"
+desc = "A loop whose round count is read from the example is named, and not batched yet: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them, and one batched loop would have to run to the slowest row with the finished rows masked out -- the masked loop the design names, which is not built yet. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
+kind = "negative"
+case = "../../../cases/compile/transforms/vmap_loop_count_from_row.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_refusal = ["vmap cause=loop construct=\"a loop whose round count depends on the example\""]
+expect_stderr_contains = ["a loop whose round count depends on the example"]
+verify_script = """
+({ input, assert }) => {
+const text = input.normalized.stderr
+const site = text.match(/vmap_loop_count_from_row\.cml:(\d+):(\d+)/)
+assert(site !== null, `the refusal names no source position: ${text}`)
+const line = Number(site[1])
+const column = Number(site[2])
+assert(line === 20 && column === 13, `the position is ${line}:${column}, and the loop is written at 20:13: ${text}`)
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

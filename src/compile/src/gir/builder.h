@@ -936,6 +936,12 @@ class Builder {
     // (`footprintOf` reads this first; the signature is still the measurement, never a written
     // set).
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> faultIsolationBodies_;
+    // The bodies whose reach is being measured right now, outermost first. A body that reaches
+    // itself -- a recursion, direct or through a value another body calls -- would otherwise be
+    // measured again from inside its own measurement, for as long as the stack lasts. What such a
+    // call contributes is what the body's own statements already contribute, which is the answer a
+    // fixpoint starts from (`footprintOf` answers empty for a graph on this list).
+    mutable std::vector<DraftGraphBuilder *> measuringReach_;
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
     std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;

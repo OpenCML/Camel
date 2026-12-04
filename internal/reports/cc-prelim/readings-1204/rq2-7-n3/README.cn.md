@@ -16,6 +16,32 @@
 - 输出一致：**1329/1374** 格（`same_output`，与同构分列）。
 - 逐格明细在 `n3-opt-cases.csv`，未量到的程序逐条在 `n3-opt-cases.notes.txt`。
 
+## 不同意的 45 格，分成三类（照格数落，不记成"不同构"）
+
+| 原因 | 格数 | 证据 |
+|---|---|---|
+| 程序内那条路自己没跑通（`exit_wrap != 0`，`detail` 写 `the programme does not exit 0`） | **39** | 就是上面 `pure` 标注对不上那一类，**与"两处读出什么"无关** |
+| 命令行侧没有这个函数自己的那层图（`graph not found (cli=missing, in-program=ok)`） | **2** | 全部是 `test/cases/opt/inline/rule_tag_kept.cml` 的 `scale_rule`（`opt::fold`、`opt::cse` 各一格） |
+| 两侧图**同构**但 stdout 不同 | **4** | 同一支程序的 `scale`、`use`（两遍各两格） |
+| 合计 | **45** | |
+
+**后两类共 6 格是同一件事**：`opt::fold` / `opt::cse` 把 `#vjp(scale_rule)` 声明的那个规则函数连同它的图一起丢掉——规则函数只被声明引用、不被调用边引用，所以"遍之后的程序"里没有它。于是：
+
+```
+$ camel test/cases/opt/inline/rule_tag_kept.cml std::fvm
+rule_tag_kept value=6.0 grad=5.0 tags=vjp
+$ camel test/cases/opt/inline/rule_tag_kept.cml opt::fold std::fvm
+error[RuntimeDiag::RuntimeError]: An error has occurred: autodiff: the 'vjp' rule of 'scale' is not part
+  of the program being differentiated; the rule must be a function the program keeps.
+   --> test/cases/opt/inline/rule_tag_kept.cml:32:12
+ 32 |     return scale(x) + 1.0
+```
+（`opt::cse` 同一句、同一行。）
+
+这条与"两处读同构"不矛盾：驱动比较的是 **`main` / `use` 这一层**的图，两个遍在这两层上确实没改形状（所以 4 格判同构），丢的是**第三张图**（规则函数自己那张）。**判据没放宽，漏的是比较范围**。
+
+**可直接写进论文的一句**：同一遍在两处读，1374 格里 1329 格输出一致；余 45 格中 39 格是"程序内施加"那条路自身跑不通（`internal error`），6 格全部来自 `inline/rule_tag_kept.cml` 一支、原因同一条——`opt::fold` / `opt::cse` 把只被 `#vjp` 声明引用的规则函数连同它的图一起丢掉，遍那侧于是报 `autodiff: the 'vjp' rule of 'scale' is not part of the program being differentiated`；**没有一格是"两处读出两张不同的图"**。
+
 ## 一条口径更正：`dump` 的层级不同，不是遍的行为不同
 
 上一版驱动把函数那一块**整块**（连里面嵌套的簇一起）拿去比，于是有 **34 格**被判成不同构。逐节点看下来，差的是**画的层级**：程序内的那侧把函数画成**独立图**，一个函数值节点带着**自己的嵌套簇**（那个被调者/闭包的图）；命令行那侧把同一张图**画在顶层**当成另一个簇。**两侧的算子是同一批**，多出来的只是"独立图"这一侧把嵌套簇的节点算进了外层块里。

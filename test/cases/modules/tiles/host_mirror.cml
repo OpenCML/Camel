@@ -1,0 +1,27 @@
+import tensor
+import { with_grad } from vjp
+import { softmax_cross_entropy } from nn
+
+#gpu
+with <m: f32[...]>
+func logits(x: f32[...]) => f32[...] { return x * m }
+
+with <m: f32[...]>
+func loss(x: f32[...], y: int[...]) => float {
+    return softmax_cross_entropy(logits<m>(x), y)
+}
+
+func step(m: f32[...], x: f32[...], y: int[...]) => f32[...] {
+    let pair = with_grad(loss)<m>(x, y)
+    return m - pair.1
+}
+
+func repeat(m: f32[...], x: f32[...], y: int[...], n: int) => f32[...] {
+    return if n == 0 then m else repeat(step(m, x, y), x, y, n - 1)
+}
+
+func main(rounds: int, label: int) sync {
+    let m = [[1.0, 1.0]] as f32[1, 2]
+    let x = [[0.0, 2.0]] as f32[1, 2]
+    println(repeat(m, x, [label], rounds))
+}
