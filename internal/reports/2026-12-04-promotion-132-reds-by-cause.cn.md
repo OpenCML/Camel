@@ -51,7 +51,7 @@
 | 红 | 失败一句 | 疑似原因 | 建议归谁 | 原文 |
 |---|---|---|---|---|
 | opt.rounds_warning / rounds.opt | verification `Error: …[Warn]: 'std::opt' stopped short of a fixed point: all 16 round(s) changed the program, the last changed no graph…` | 用例按“没有警告”验；`std::opt` 新增了 `OptimizationStoppedShort` 警告，且警告正文自己写明“it used to be reported as one（指把花掉预算当收敛）”——这是刻意的契约变更，用例期望没跟上 | 期望值过时（依据：`RuntimeDiag::OptimizationStoppedShort` 的警告正文与 `-Wno-optimization-stopped-short` 开关；改 `test/plans/feat/opt/rounds_warning.plan.toml` 的 verify，不要改实现） | stream.out:2982 |
-| modules.operator_semantics / declared_numeric_semantics | verification `Error: tensor:matmul: key tensor:matmul@1.2` | 算子注册键带上了版本后缀 `@1.2`，用例按裸键 `tensor:matmul` 查表；`OPERATOR {...}` 行本身都还在打 | 期望值过时（依据：注册表键改为 `name@version` 的写法；改 `test/cases/modules/operator_semantics/` 的查表键，或由声明处统一） | stream.out:4603 |
+| modules.operator_semantics / declared_numeric_semantics | verification `Error: tensor:matmul: key tensor:matmul@1.2` | 算子注册键带上了版本后缀 `@1.2`，用例按裸键 `tensor:matmul` 查表；`OPERATOR {...}` 行本身都还在打 | 期望值过时（**已核**：`ee822c00a1` 把 matmul 的语义记录升到 `@1.2` 并同步改了 `index_semantics.plan.toml:98`，漏了本条；用例按 `uri` 找 `OPERATOR` 行再比记录里的 `key`，**不是“按裸键查表”**，改的是 `test/plans/feat/modules/operator_semantics.plan.toml:126` 的版本表 **与 `:138` 的 faults 断言**；依据 `docs/design/op-semantics/README.cn.md:181`） | stream.out:4603 |
 | transforms / vjp_api.the_transpose_import_is_load_bearing | `rulesets.transpose is not guarded the way this case claims: the walk's own reading does not say 'skip=rule uri=:op/add_d reason=no-such-family'` | 用例拿“walk 的读数文字”当判据；读数里那条 skip 记录的措辞/字段变了（实际 `:op/add_d` 仍被跳过，见同段 `LAW_APPLIED …` 仍在） | 期望值过时（依据：读数字段改名；改用例的字符串断言，或把读数固定成契约） | stream.out:6979 |
 
 ## 组 5｜导出器拒因换了路径（1 条）
@@ -114,3 +114,12 @@
 1. **`modules.onnx / export_transform_refused_by_name`**：拒因从“按名字拒运行时变换”变成“函数带效应不能导出”，我看不出是导出器判定顺序退化（该修），还是这已成为新契约（该改用例）。决定性证据只在宿主 `stdout.txt`，本机没有。
 2. **`opt.camel_passes / camel_passes.dce.by_cpp`**：`snapshot differs from golden` 没给 diff 行；我按“`dce.subject` 绿 + 差异含 `Function(… tupleSlots=0)` 节点”猜是 golden 早于新的函数值形态，但同 plan 里 `by_cpp` 只此一例红，也像 C++ DCE 自己的问题，两说都能自圆。
 3. **组 3 里 `call_targets_report*` 与 `gpu_scope.regions_*` 是否同一个 seam**：我把 6 条都归到 tiles 的区域切分/报告上，但 `GpuScopeUnsupported`（拒绝）与 `regions: []`（切不出）可能是两处独立缺陷；只有拿到宿主的 `stderr.txt` 才能分开。
+
+
+## 更正（2026-12-04 22:5x，只读 git 考古后）
+
+- **组 4 的 `declared_numeric_semantics` 一行的判词与建议有两处不准**（原表照抄了 runner 回显）：① 用例**不是**“按裸键查表”——它 `camel inspect --ops` 拿 `OPERATOR` 行，按 `o.uri` 找行、再比该行 `semantics.key`；② `test/cases/modules/operator_semantics/` **不存在**（用例程序是 `test/cases/modules/tensor/numeric_contract.cml`，断言在计划里）。
+- **来由**：`ee822c00a1`（12-04 14:13，已在 `origin/develop`）给 `matmul` 补 `faults = {{ShapeMismatch, 0xFF}}` 与 `key.minor = 2`，同步改了 `index_semantics.plan.toml:98`（`@1.1`→`@1.2`），**漏了 `operator_semantics.plan.toml`**。
+- **依据**：`docs/design/op-semantics/README.cn.md:181`（主版本＝结果/故障/访问/效应改变；次版本＝只多声明事实）；`docs/technical/09_operator_registration.md:195`。**`docs/design-principles.cn.md` 未覆盖版本键形状**（`:561`/`:679`/`:680` 只说记录按算子编号索引、URI 是唯一身份、URI 语法 `模块:路径`）。
+- **改法**：`operator_semantics.plan.toml:126` 版本表加 `'tensor:matmul' → '1.2'`，**且 `:138` 的 faults 断言改成 `["shape_mismatch"]`**（必须同时改），注释写由来。
+- **留给决策者的疑点**：若按 `09_operator_registration.md:195` 的严格读法“故障改变⇒主版本加一”，这次应是 `@2.0`，那么 `index_semantics.plan.toml:98` 也错。默认按现行做法（次版本）判。
