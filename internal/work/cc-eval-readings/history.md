@@ -790,3 +790,10 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 - 2026-12-04 20:25（协调者） **盘满一次，根因与处置**：`D:` 一度 **free 0 GB**——208 个工作树各留一份 `build/`（每棵约 2.9 GB）。按“无活进程提到该树 + 树根 20 分钟无改动”删 **105 个 `build/`+`out/`**，空闲回到 50.8–59 GB；源码、提交、读数零改动，日志 `C:\Temp\disk-clean-20261204-2025.log`。此后并发构建仍会瞬时吃满：**提交失败就停，不反复撞**。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 33ba38a85c）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c lane/c3-one-repetition archive/lane-c3-one-repetition）。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 6a9a596906）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c lane/reading-attribution-old archive/lane-reading-attribution-old）。
+
+## 2026-12-04 22:3x：甲② 多资源签名交回（`lane-ssa-residue`，`D-275` ②）
+
+- 2026-12-04 22:3x（协调者） 枝 `lane/cc-eval-readings-multi-resource-signature` @ **`aefad468dd`**（一笔，基 `2f9a9f1010`）：`7 +/1 -  src/compile/src/gir/builder_diagnostics.cpp`，`builder_diagnostics.cpp:806-812` 由 `other.index == use.index` 改为**三元组** `other.index == use.index && other.cls == use.cls && other.name == use.name`（与 `covers`（`resource_semantics.cpp:651`）同一三元组、与 `paramUseBefore` 同一序）。
+- 2026-12-04 22:3x（协调者） **读数（`tangshan88`、Release、提交之后）**：`feat/effects` `total 5, pass 5, fail 0`；`feat/compile` `total 2655, pass 1998, fail 1`（唯一红 `vjp_api.the_transpose_import_is_load_bearing`，131 红表在列）⇒ **新增红 0**。主机当时 1m load 23–30，毫秒数不可与安静机比，判据取 `[SUMMARY]` 集合。
+- 2026-12-04 22:3x（协调者） **“今天在 `.cml` 层不可观察”的原文**（照抄）：“前端量体在 `Builder::addParamUse`（`builder_resources.cpp:241`）与 `uniteReach`（`:82`）按住 index 合并（类不同并成 `Unknown`），`measured.params` 里一个形参最多一条，所以‘一个形参两种资源、第二种漏名’这个形状在 `.cml` 源码层造不出来……真正吃掉第二种名字的是那两处合并（另一张卡）；这一笔只把诊断的比较换成与 `covers` 同一三元组，零行为变化、规则一致。”
+- 2026-12-04 22:3x（协调者） **现场**：`cond-262` 树当时停在 `lane/d271-anon-next @ 0c800e202f`（干净），车道按指令切到多资源枝——那条枝本身没动；`origin/develop` 已到 `abc404a133`（本枝基在 `478091964e` 线），**合并位按铁律 24 处理**（它是 `-AsMerge` 到当时尖，尖已含 `abc404a133`）。
