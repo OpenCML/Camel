@@ -59,6 +59,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
 | RQ2-FIG3 | prelim | `fig3-graphs/graphs/1-before-macro.gir_regions.dot`<br>`fig3-graphs/graphs/2-after-macro.gir_regions.dot`<br>`fig3-graphs/graphs/3-after-opt.gir_regions.dot`<br>`fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt` | a4cc158c02 | clean | HOST | — | — |
+| RQ1-PEERS-ID | prelim | `readings-1204/peers-identity/peers-identity.csv` | 6b26e53c13 | — | workstation | — | — |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
@@ -480,7 +481,14 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ2-FIG3 Figure 3: the graphs of the macro-gradient program
 
-- **Status:** prelim — figure 3 graphs on 9c2d5f35a7 + F1, std::gir_regions: before the macro, after the macro, after std::opt; std::macro std::nop exits 0; the BRCH that !! lowers to reads the error tag on the value (tag_is_error), not the loss; after the macro both arms are constants.
+- **Status:** prelim — node counts on the freeze tip: std::macro 24 graphs / 708 nodes, std::opt 4 / 811; step by step fold 708, cse 645, inline 1063 (graphs 24 -> 19, direct calls 19 -> 6): the rise is inlining copying bodies into callers, not a defect; the older tree 394f544bea (A4 in, Tiles B out) gave 15/359 and 3/139, kept as a record. figure 3 graphs on 9c2d5f35a7 + F1, std::gir_regions: before the macro, after the macro, after std::opt; std::macro std::nop exits 0; the BRCH that !! lowers to reads the error tag on the value (tag_is_error), not the loss; after the macro both arms are constants.
 - **Claim:** figure 3 draws the program's graphs before the macro, after the macro and after `std::opt`, and its two sentences say what the error branch reads and that both arms are constants after the macro.
 - **Reproduce:** `std::gir_regions` before and after `std::macro` and after `std::macro std::opt`, and the run with the transform trace, on the current tip.
 - **Output named by the spec:** the three DOT files, the trace, and a meta naming tip, build and host.
+
+### RQ1-PEERS-ID Table 2: the peers print what the Lang rows print
+
+- **Status:** prelim — Table 2 peers agree in value: C0-C4 bit-identical across Lang, CPython, Node and C++ (in-tree ports, same sizes as the matrix rows); A2 six lines equal on the Node port; D2 conv path equal by layer, the tail within f32 rounding (rel <= 1e-6 against f64); D3 and D1 losses within f32 rounding. Values only; the peer times are owed by RQ1-M1/M2/M3.
+- **Claim:** each peer in Table 2 does the row's work: the C rows print the same value as the Lang program bit for bit, A2 the same six lines, D2 the same convolution digests and a tail within f32 rounding, D1 and D3 the same losses within f32 rounding.
+- **Reproduce:** every peer once through peer-timing.mjs at the matrix row's size, the Lang row under std::fvm, the printed values compared.
+- **Output named by the spec:** a CSV of the printed values per implementation with the criterion per row, and a meta.

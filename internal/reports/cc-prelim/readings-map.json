@@ -496,6 +496,14 @@
             "fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt"
         ],
         "meta": "fig3-graphs/fig3-graphs.meta.json",
-        "note": "figure 3 graphs on 9c2d5f35a7 + F1, std::gir_regions: before the macro, after the macro, after std::opt; std::macro std::nop exits 0; the BRCH that !! lowers to reads the error tag on the value (tag_is_error), not the loss; after the macro both arms are constants."
+        "note": "node counts on the freeze tip: std::macro 24 graphs / 708 nodes, std::opt 4 / 811; step by step fold 708, cse 645, inline 1063 (graphs 24 -> 19, direct calls 19 -> 6): the rise is inlining copying bodies into callers, not a defect; the older tree 394f544bea (A4 in, Tiles B out) gave 15/359 and 3/139, kept as a record. figure 3 graphs on 9c2d5f35a7 + F1, std::gir_regions: before the macro, after the macro, after std::opt; std::macro std::nop exits 0; the BRCH that !! lowers to reads the error tag on the value (tag_is_error), not the loss; after the macro both arms are constants."
+    },
+    "RQ1-PEERS-ID": {
+        "status": "prelim",
+        "files": [
+            "readings-1204/peers-identity/peers-identity.csv"
+        ],
+        "meta": "readings-1204/peers-identity/peers-identity.meta.json",
+        "note": "Table 2 peers agree in value: C0-C4 bit-identical across Lang, CPython, Node and C++ (in-tree ports, same sizes as the matrix rows); A2 six lines equal on the Node port; D2 conv path equal by layer, the tail within f32 rounding (rel <= 1e-6 against f64); D3 and D1 losses within f32 rounding. Values only; the peer times are owed by RQ1-M1/M2/M3."
     }
 }
