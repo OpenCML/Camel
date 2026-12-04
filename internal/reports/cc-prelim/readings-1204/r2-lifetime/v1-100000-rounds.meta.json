@@ -1,0 +1,60 @@
+{
+  "task": "RQ1-R2 (115-4), preliminary: how many graph versions stay live after 10^5 rounds, and the peak, on the build host",
+  "not_a_timing": "nothing here is timed; the host is shared and loaded, and only counters are read",
+  "tree": {
+    "host": "the build host, tree camel-work/merge-seat-1",
+    "revision": "23a9ca7c9c0ccd916b344992e12e996968d5cd7e",
+    "install": "camel-work/merge-seat-1/out/latest",
+    "config": "Release",
+    "dirty": false,
+    "version_string": "Camel v0.2.50 (Build 257a01ced6cd_promotion/129_900_g23a9ca7c9c)",
+    "tip_note": "the tip was 0a00617d73 when this was read; this tree is an ancestor 56 commits behind, and the counters this row reads are not touched by those commits as far as the reading can tell -- it is a preliminary, so the caveat is stated rather than assumed away"
+  },
+  "programme": {
+    "file": "benchmarks/cc/probes/v1_version_live.cml",
+    "change": "one literal: `let rounds = 10000;` -> `100000` (the copy run as /tmp/v1_100k.cml, kept at v1_100k.cml beside this note)",
+    "command": "camel [--gc graph_mb=1] /tmp/v1_100k.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm",
+    "admission": "through camel-work/bin/camel-run plan --lane lane-misc --branch docsgen/r2-rq27 --  (the host token pool); CAMEL_RUN 88b7913d6"
+  },
+  "reading": {
+    "rounds": 100000,
+    "exit": 0,
+    "stdout": "v1 rounds=100000 total=575000.000000",
+    "graph_versions_live_max": 593,
+    "graph_versions_live_final": 528,
+    "graph_versions_max": 46,
+    "graph_peak_kb": 1095,
+    "graph_peak_mb": 1.07,
+    "graph_collections": 183,
+    "graph_sweep_ms": 1796.84,
+    "graph_programs_max": 5,
+    "graph_allocs": 400094,
+    "graph_limit_mb": 256,
+    "gc_line": "[camel] gc: major=182 requested=182 deferred=183 by_large_budget=0 by_elder_exhausted=0 by_elder_block_budget=0 by_other=182 alloc_young_mb=14.6 alloc_elder_mb=0.0 alloc_large_mb=0.0 elder_overflow_objects=0 elder_overflow_mb=0.0 large_live_mb=0.0 large_high_water_mb=0.0 budget_mb=64.0 growth_percent=400 minor=182 moved=1002 promoted=114 elder_live_mb=0.0 elder_reserved_mb=32.0 elder_segments=1 el",
+    "gc_by_other": 182,
+    "gc_major": 182
+  },
+  "side_evidence": {
+    "at_10_4_rounds": "readings-rq1-r3.md:69-73: graph_versions_live_max 10 006, graph_peak_kb 18 757 (default budget), same probe, 10^4 rounds",
+    "caution": "the 10^4 row was read at the default budget, where nothing was collected; it is the opposite regime from this row, so the two are not a growth curve and must not be joined into one"
+  },
+  "what_the_two_runs_say": [
+    "at 10^5 rounds with the space squeezed to 1 MB, the live count plateaus: 593 at its maximum, 528 at exit, with 183 collections and a 1.07 MB peak -- the reclaim path holds the count flat instead of letting it grow with the round count",
+    "at 10^5 rounds with the default budget nothing is collected: the process reached 18.2 GB resident and had not finished after 28 minutes, so that budget has no reading at this round count -- reported as stopped, not as a number"
+  ],
+  "files": {
+    "csv": "v1-100000-rounds.csv",
+    "csv_sha256": "01f02b3f85e8adf10d25be7fc5523639a313f16e2ed65f48b0a8e001ccecddc9",
+    "probe_copy": "v1_100k.cml"
+  },
+  "limits": [
+    "preliminary and not quiet: host load 37 at start, the probe shares the pool; nothing here is a time",
+    "one tree, one build, one run per budget; no repetition",
+    "the default-budget run was stopped by hand (its pid is recorded in the handback) -- it is evidence that the budget does not bound the space, not a measurement"
+  ],
+  "raw": {
+    "stdout": "D:\\Temp\\r2rq27\\v1-100k-gc1.out",
+    "stderr": "D:\\Temp\\r2rq27\\v1-100k-gc1.err",
+    "default_stderr_bytes": 0
+  }
+}
