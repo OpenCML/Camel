@@ -154,7 +154,22 @@ async function runCheck(options) {
     if (options.fetch) refreshRemote(sync)
     const git = async (args) => sync(args)
     const source = options.ref ? gitSource(git, options.ref) : fsSource(options.root)
-    const { ids, broken } = await readAll(git, source, LINES, clock(options))
+    // Only the files are parsed: whether an item's branches exist, lag or landed is the table's question,
+    // not this one, and asking it of every branch of every item made this gate a wait of minutes.
+    const ids = await source.ids()
+    const broken = []
+    for (const id of ids) {
+        try {
+            await readItem(source, id)
+        } catch (error) {
+            broken.push({
+                file: `internal/work/${id}/item.toml`,
+                line: error && error.line ? error.line : null,
+                column: error && error.column ? error.column : null,
+                problem: String((error && error.message) || error),
+            })
+        }
+    }
     for (const one of broken) {
         const at = one.line ? `${one.file}:${one.line}:${one.column}` : one.file
         console.log(`${at}: ${one.problem}`)
