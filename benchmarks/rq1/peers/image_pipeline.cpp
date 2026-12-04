@@ -4,12 +4,16 @@
 // D2 image pipeline, the handwritten-C++ peer: the topology of `benchmarks/lenet/model.cml` with the
 // constants of `benchmarks/cc/paper-data/image-pipeline.cml`, plain loops, no library.
 //
-// The steps, in the program's order and at its extents: a 28x28 scaled identity image (0.5 on the
-// diagonal, -0.25 elsewhere) as an 8-image batch; conv 5x5 stride 1 pad 2, ReLU, 2x2 max pool; conv
+// The steps, in the program's order and at its extents: a 28x28 scaled identity image (1/2 on the
+// diagonal, -1/64 elsewhere) as an 8-image batch; conv 5x5 stride 1 pad 2, ReLU, 2x2 max pool; conv
 // 5x5 stride 1 pad 0, ReLU, 2x2 max pool; NCHW flatten to 400; three linear layers with a ReLU
 // between the first two. Every weight is one power of two per tensor and the input is a multiple of
-// 1/4, so every product and sum is exact in f32 and the output's bits do not depend on the order a
-// kernel accumulates them in -- the sha256 of the last pass's output equals the Camel run's.
+// 1/64, so every product and sum is exact in f32 and the output's bits do not depend on the order a
+// kernel accumulates them in, so the conv and pooling stages hash identically to the Camel run's. The
+// three linear layers' sums do round: this file and the Camel run agree bit for bit (eb234003..., one
+// f32 summation order) while the Node peer, which accumulates in double, and the NumPy peer, whose
+// BLAS rounds in its own order, give 422b9fe5... and 5b252715... -- so the last layer's sha256 is a
+// property of the accumulation order, not of the pipeline.
 //
 // `image_pipeline(steps)` runs `steps` passes over the one input, the segment the Camel program's
 // `timed` call covers, and answers a checksum of the last pass's output (the driver's entry must
@@ -47,7 +51,7 @@ Tensor build_input() {
         for (int r = 0; r < kSize; r += 1) {
             for (int c = 0; c < kSize; c += 1) {
                 x.data[static_cast<std::size_t>(b) * kSize * kSize + r * kSize + c] =
-                    (r == c ? 0.5f : 0.0f) - 0.25f;
+                    (r == c ? 0.5f : 0.0f) - 0.015625f;
             }
         }
     }
@@ -157,6 +161,20 @@ Tensor forward(const Tensor &x) {
     Tensor f1 = linear_constant(flat, flat.c, 120, kFc1W, true);
     Tensor f2 = linear_constant(f1, 120, 84, kFc2W, true);
     return linear_constant(f2, 84, kClasses, kFc3W, false);
+}
+
+// The conv path alone, flattened: the exact part of the pipeline, the one whose sha256 the identity
+// check compares across implementations. The pipeline is stateless, so the last pass's conv output is
+// the first pass's and `steps` is not read.
+Tensor image_pipeline_conv_path(int steps) {
+    (void)steps;
+    const Tensor x = build_input();
+    Tensor c1 = conv2d_constant(x, 6, 5, 5, 2, kConv1W);
+    relu_in_place(c1);
+    Tensor c1p = max_pool2(c1);
+    Tensor c2 = conv2d_constant(c1p, 16, 5, 5, 0, kConv2W);
+    relu_in_place(c2);
+    return max_pool2(c2);
 }
 
 Tensor image_pipeline_output(int steps) {

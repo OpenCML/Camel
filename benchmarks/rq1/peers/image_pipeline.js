@@ -4,12 +4,15 @@
 // D2 image pipeline, the Node peer: the topology of `benchmarks/lenet/model.cml` with the constants of
 // `benchmarks/cc/paper-data/image-pipeline.cml`, plain loops over typed arrays, no library.
 //
-// The steps, in the program's order and at its extents: a 28x28 scaled identity image (0.5 on the
-// diagonal, -0.25 elsewhere) as an 8-image batch; conv 5x5 stride 1 pad 2, ReLU, 2x2 max pool; conv
+// The steps, in the program's order and at its extents: a 28x28 scaled identity image (1/2 on the
+// diagonal, -1/64 elsewhere) as an 8-image batch; conv 5x5 stride 1 pad 2, ReLU, 2x2 max pool; conv
 // 5x5 stride 1 pad 0, ReLU, 2x2 max pool; NCHW flatten to 400; three linear layers with a ReLU
 // between the first two. Every weight is one power of two per tensor and the input is a multiple of
-// 1/4, so every product and sum is exact in f32 and the output's bits do not depend on the order a
-// kernel accumulates them in -- the sha256 of the last pass's output equals the Camel run's.
+// 1/64, so the conv and pooling stages' sums are exact and hash identically to the Camel run's. The
+// three linear layers' 400-, 120- and 84-term sums do round: this peer accumulates in double, so its
+// last-layer sha256 is 422b9fe5..., where the Camel run and the handwritten C++ peer give eb234003...
+// and the NumPy peer's BLAS gives 5b252715.... The three agree to 5.5e-07 relative; the last layer's
+// sha256 is a property of the accumulation order, not of the pipeline.
 //
 // `imagePipeline(steps)` runs `steps` passes over the one input, which is the segment the Camel
 // program's `timed` call covers, and answers the last pass's output. `steps` comes from the matrix
@@ -31,7 +34,7 @@ function buildInput() {
     for (let b = 0; b < BATCH; b += 1) {
         for (let r = 0; r < SIZE; r += 1) {
             for (let c = 0; c < SIZE; c += 1) {
-                x[b * SIZE * SIZE + r * SIZE + c] = (r === c ? 0.5 : 0.0) - 0.25
+                x[b * SIZE * SIZE + r * SIZE + c] = (r === c ? 0.5 : 0.0) - 0.015625
             }
         }
     }
@@ -119,6 +122,16 @@ function forward(x) {
     const f1 = linear(flat, flat.c, 120, FC1_W, true)
     const f2 = linear(f1, 120, 84, FC2_W, true)
     return linear(f2, 84, CLASSES, FC3_W, false)
+}
+
+// The conv path alone, flattened: the exact part of the pipeline, the one whose sha256 the identity
+// check compares across implementations. The pipeline is stateless, so the last pass's conv output is
+// the first pass's.
+function imagePipelineConvPath(_steps) {
+    const x = buildInput()
+    const c1 = maxPool2(relu(conv2dConstant(x, BATCH, 1, SIZE, SIZE, 6, 5, 5, 2, CONV1_W)))
+    const c2 = maxPool2(relu(conv2dConstant(c1.data, BATCH, 6, 14, 14, 16, 5, 5, 0, CONV2_W)))
+    return c2.data
 }
 
 function imagePipeline(steps) {
