@@ -161,12 +161,28 @@ assert(Number(counts[5]) >= 1, `the check loop walked no entry: ${counts[0]}`)
 # re-encodes a single graph (`cases/runtime/commit_check/all_graphs.cml`: the exported step is that
 # commit), against the count of the program the commit started from -- the two come from one run, so
 # they cannot be tables of two different builds.
+# The counters the line names are compiled in by the Profile build alone. The parameter that asks for
+# them stays declared in every build; a build that keeps none prints no line and says so once instead
+# (`kept only by a profile build`), so a run under it gives these two entries no reading of the thing
+# they are about. What it gives is a skip with the reason, not a red: the case cannot pass on a build
+# that lacks the instrumentation, and a red would report the build's shape as the entry's defect. The
+# plan is not declared `profile_build = true` because the rest of it reads the other build's output as
+# well (refusals, exit codes, and the absence of this line), and that declaration would skip those
+# entries too.
+#
+# The precondition asks the build itself, by running a program that commits: the two messages a run of
+# this parameter can print are the two answers, and a run that prints neither is not read as "no
+# counters" -- its exit status goes into the reason, so an ambiguous probe is visible as ambiguous
+# instead of arriving as a quiet skip. Ask the build rather than the install it was collected into,
+# because the install directory does not name the build: `out/latest` holds the ordinary build and the
+# instrumented one.
 [[tests]]
 name = "cost_probes.commit_counts_all_asks_the_whole_program"
-desc = "--commit-check all: every line names a program no narrower than the one the commit started from, and asks every graph of it -- including the commit that re-encodes one graph of a wide program."
+desc = "--commit-check all: every line names a program no narrower than the one the commit started from, and asks every graph of it -- including the commit that re-encodes one graph of a wide program. Needs a Profile build: only there are the counters compiled in."
 case = "../../../cases/runtime/commit_check/all_graphs.cml"
 args = ["--commit-check", "all", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "jit::compile", "std::fvm"]
 envs = ["COMMIT_CHECK_ONNX_OUT=${test_tmp}/all_graphs.onnx"]
+skip_unless = ["node", "-e", "const { spawnSync } = require('node:child_process'); const r = spawnSync(process.argv[1], process.argv.slice(2), { encoding: 'utf8', env: process.env }); const t = (r.stdout || '') + (r.stderr || ''); if (t.includes('[commit-check-count]')) process.exit(0); console.error('needs a profile build: the commit-check counters are compiled in only there, and this build keeps none -- ' + (t.includes('kept only by a profile build') ? 'the run says so once' : 'the run said neither, exit ' + r.status)); process.exit(1)", "${camel}", "test/cases/opt/commit_checks/fold_function_type.cml", "std::profile top=0 hints=false commit_check_counts=true", "test::commit_legal_splice", "std::nvm"]
 expect_exit = "script"
 verify_script = """
 ({ input, assert }) => {
@@ -190,10 +206,11 @@ assert(widest > 1, `the case reached no programme wider than one graph: ${err}`)
 
 [[tests]]
 name = "cost_probes.commit_counts_tiered_asks_fewer"
-desc = "The tiered reading of the same commit names the same program and asks strictly fewer of its graphs."
+desc = "The tiered reading of the same commit names the same program and asks strictly fewer of its graphs. Needs a Profile build: only there are the counters compiled in."
 case = "../../../cases/runtime/commit_check/all_graphs.cml"
 args = ["--commit-check", "tiered", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "jit::compile", "std::fvm"]
 envs = ["COMMIT_CHECK_ONNX_OUT=${test_tmp}/all_graphs_tiered.onnx"]
+skip_unless = ["node", "-e", "const { spawnSync } = require('node:child_process'); const r = spawnSync(process.argv[1], process.argv.slice(2), { encoding: 'utf8', env: process.env }); const t = (r.stdout || '') + (r.stderr || ''); if (t.includes('[commit-check-count]')) process.exit(0); console.error('needs a profile build: the commit-check counters are compiled in only there, and this build keeps none -- ' + (t.includes('kept only by a profile build') ? 'the run says so once' : 'the run said neither, exit ' + r.status)); process.exit(1)", "${camel}", "test/cases/opt/commit_checks/fold_function_type.cml", "std::profile top=0 hints=false commit_check_counts=true", "test::commit_legal_splice", "std::nvm"]
 expect_exit = "script"
 verify_script = """
 ({ input, assert }) => {
