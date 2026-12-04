@@ -1,0 +1,11 @@
+{
+  "reading": "RQ1 figure 7(c), perf-cores: thread scaling of five programs",
+  "tip_sha": "17be39a16b",
+  "install": { "config": "Release", "bin_camel_sha256_16": "ac68482a1209b105", "version": "Camel v0.2.50 (Build a89d22c57ca8_promotion/130_1379_g17be39a16b)", "dirty": false },
+  "measurement": { "rounds": 5, "threads": [1,2,4,8,16,20], "affinity": "current mask (unchanged)", "denominator": "camel -t 1 <case> std::fvm in the same window", "lo_hi": "min and max of the five rounds", "load_percent": { "start": 37.7, "end": 26.6 }, "sixteen_and_twenty_threads_mix_e_cores": true },
+  "programs": { "C0": "markov_chain states=64 steps=200", "C1": "monte_carlo seeds=8 m=20000", "C2": "mandelbrot_rows n=200", "C3": "kfold n=2000 epochs=5", "C4": "fib" },
+  "best_speedup": { "C0": 1.01, "C1": 2.09, "C2": 7.15, "C3": 2.23, "C4": 1.01 },
+  "C1_status": "pre-fix: the single-chain pass-through fix has not landed on the tip yet; the column will be read again after it does",
+  "csv": "fig7c-threads.csv (case,threads,pass,median_ms,lo,hi,speedup)",
+  "measured_at": "2026-12-04"
+}
