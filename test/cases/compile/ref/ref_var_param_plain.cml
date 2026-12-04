@@ -1,0 +1,18 @@
+/**
+ * The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back. A call
+ * takes the box's reference for the duration of the call and gives it back when it returns, so the
+ * caller's own name is the only holder the plan sees either side of the call -- and a read after it
+ * is a read of a box that was never handed over.
+ */
+
+import state
+
+func set_it(cell: state::Ref<int>) {
+    state::set(cell, 1)
+}
+
+func main() sync {
+    let box = state::ref(3)
+    set_it(box)
+    println(state::get(box))
+}

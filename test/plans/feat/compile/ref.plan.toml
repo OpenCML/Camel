@@ -1101,6 +1101,71 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["1\n1\n"]
+expect_stdout_contains = ["1\n1\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.var_param_plain"
+desc = "The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back, so the call gives the reference it took back when it returns and the caller's read after it is a read of a box it never gave up."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_var_param_plain.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["1\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.var_param_not_written"
+desc = "A `var` parameter the callee only reads is still handed back: the part the call hands on is the caller's own place, so the read after the call is a read of that box and not of a value the callee made."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_var_param_not_written.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["7\n7\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.var_param_read_before"
+desc = "A box read before the call that hands it over and again after it: the first read is the caller's own and the second goes through the handed-back value, so the release point is after the later of the two."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_var_param_read_before.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["3\n2\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.var_param_alias"
+desc = "Two names for one box: the box is handed over through one and read through the other afterwards. A name is not the resource, so the read through the second name is a use of the box."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_var_param_alias.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "ref.var_param_twice"
+desc = "Two calls hand the same box over in a row and the caller reads it after both: each call's part is the caller's place, so the uses are the two calls and the read, and the give-back is after the last of them."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_var_param_twice.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["2\n", "created=1 counted=1 released=1 live=0 disposed=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

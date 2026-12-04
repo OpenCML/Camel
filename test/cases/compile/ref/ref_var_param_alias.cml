@@ -1,0 +1,18 @@
+/**
+ * Two names for one box: the box is handed over through one of them and read through the other
+ * afterwards. A name is not the resource -- both names stand for the same place -- so the read
+ * through the second name is a use of the box, and the box is alive there.
+ */
+
+import state
+
+func bump(var cell: state::Ref<int>) {
+    state::set(cell, 5)
+}
+
+func main() sync {
+    var first = state::ref(3)
+    let second = first
+    bump(first)
+    println(state::get(second))
+}
