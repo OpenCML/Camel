@@ -93,16 +93,27 @@
 1 次 compile（五十八毫秒）、12 次传输。`logits` 只有 15 个节点，每一次算子都单独上传、单独等——
 这是逐算子的设备形态，不是 region 级的一次提交。表 1 里 `train` 段的两个数量级就是它。
 
-## 4. 数值：损失的末几位，不是“逐位一致”
+## 4. 数值：损失的末几位，不是“完全一致”
 
 C0 五轮的 `loss_last` 恒为 `0.29990962848831626`；C2 五轮恒为 `0.2999096386390183`。
-绝对差 1.015e-8、相对 3.4e-8，在 f32 的末几位内。**不写“与 C0 逐位一致”**——
+绝对差 1.015e-8、相对 3.4e-8，在 f32 的末几位内。**不写“与 C0 完全一致”一类说法**——
 设备上的算子与宿主的算子求和次序不同，末几位本来就不会相同；写“同一次训练、差值在相对 3e-8 以内”即可。
 
 ## 5. 三层写法：C2 只有一种能跑
 
 同一份程序、同一个 `#gpu` 行（都在 `with <m: Net>` 之上、紧贴 `func logits`），换 autodiff 的写法，
-C2 的结局分三种；C0 三种都跑通：
+C2 的结局分三种；C0 三种都跑通。
+
+**先说清哪一份文件是哪一份**（表 1、表 2 的 C0/C2 用的是**引擎形**那一份，不是下面第 1、2 行的）：
+
+| 页内位置 | C0 文件 | C2 文件 | 是什么 |
+|---|---|---|---|
+| 表 1、表 2、第 3 节 | `benchmarks/rq2/four_stage.cml`，8749 B，`8beb8dcc3af823504217e8d52cd9227d1e13b2c2dbcce2e0c62ecce0c720078a` | 同树文件的副本 + 一行 `#gpu`，8755 B，`6cc979b0f8770a760aba86ddc2c4fd68378521b759432b6da6538c124cc84565` | 调用点 `with_grad`，`with_grad` 来自 `autodiff`（引擎形） |
+| 表 3 第 1 行 | `D:\Temp\fig8-c2\four_stage.cml`（同一份文件的**派生件**，12854 B，`becc6a61a76c30ef8e1be373056e887ed11257732a06c380c121f7cd8dda8fb3`）：无 `#gpu`，`--devices cpu` 时全在宿主 | 同一份文件加 `--devices 0`（`tiles::compile` 把块放进设备域） | `with_grad` 来自 `vjp`，且在顶层 `let dloss = with_grad(cross_entropy)` |
+| 表 3 第 2 行 | `D:\Temp\fig8-c2\four_stage_vjp_c0.cml`，8745 B，`f2207369d54f55f535ccfc40d4712871fda1f2443f0cc8dc19afc9957f8d0844` | `four_stage_vjp_c2.cml`，8750 B，`17220c1829f7256f7848b2640886af76367d1e1f39d7e1833f5d71dd028b3add`（= 表 1/2 的 C2 文件只把 `autodiff` 换成 `vjp` 一处） | 调用点 `with_grad`，`with_grad` 来自 `vjp` |
+
+`D:\Temp\fig8-c2\four_stage.cml` 是 12854 B 那一族（`vjp` 顶层写法），**不是**表 1/2 的 C0（8749 B、
+引擎形）；两族文件不是同一份程序，只是同一套四段结构。
 
 | 写法 | C0 | C2 | 停在哪 |
 |---|---|---|---|
@@ -110,21 +121,35 @@ C2 的结局分三种；C0 三种都跑通：
 | `with_grad` 来自 `vjp`，调用点 `with_grad(cross_entropy)<m>(x, y)` | 跑通（`exit 0`） | **停在 `train`，更早** | `jvp`：`logits` 的 `tangent` 读不出来，`TRANSPOSE` 一行都没有 |
 | `with_grad` 来自 `autodiff`（引擎），调用点 | 跑通 | **跑通**：`cuda:0`、3809 kernels | — |
 
-前两行的原样拒因（`train` 段，Release 装，`--devices 0`，`std::macro jit::compile tiles::compile std::fvm`）：
+两段拒因都是**原样**（`train` 段，`--devices 0`，`std::macro jit::compile tiles::compile std::fvm`，
+装 `fc-fetch/out/latest`，`bin/camel` sha256 前 16 `8df31f87b8d2325e…`，rev `f555af72e1`，`dirty=false`；
+两段在同一次窗口、同一枚装上取，没有跨装拼接）。第一段：
 
 ```
-error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function:
-a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`)
-is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space,
-and the family holds no rule for the step.
+TRANSPOSE function=split_of_jvp_of_cross_entropy__first_with_as_param_backward skip=rule uri=tiles:exec_block node=20 port=20 reason=no-tangent-space
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function: a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`) is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space, and the family holds no rule for the step.
+    --> D:\Projects\Camel-wt\fc-fetch\out\latest\stdlib\vjp.cml:222:26
+     |
+ 222 |         let cotangents = transpose(lin)(seed_of(value))
+     |                          ^^^^^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
 ```
+
+第二段：
 
 ```
 READING_REFUSAL {"transform":"jvp","function":"logits","cause":"tangent"}
 error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: jvp has no forward transform for this function.
---> stdlib/transforms.cml:25:20
-25 |     return reinterp<jvp_rules>(f)
+   --> D:\Projects\Camel-wt\fc-fetch\out\latest\stdlib\transforms.cml:25:20
+    |
+ 25 |     return reinterp<jvp_rules>(f)
+    |                    ^^^^^^^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
 ```
+
+两行机器行是判因的关键：第一段的 `skip=rule … reason=no-tangent-space` 说的是转置族里**没有这条规则**、
+原因是**没有余切空间**；第二段的 `skip=tangent` 说的是 `jvp` 在 `logits` 上**读不出切向**——不是没注册变换，
+而是这个函数的 `tangent` 拿不到。`-->` 是运行时装自己的路径，照原样保留。
 
 第三行就是表 1 与表 2 的那一档。第一行与图 8 另一条读数对得上：那一条预期点名诊断是
 `transpose has no transpose for this function`，这里就是这一句，且被拒的步是 `tiles:exec_block`——
@@ -133,9 +158,9 @@ error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: jvp has no 
 这一节回答的是“图 8 的 C2 为什么只有一个数”：不是 C2 慢，而是**另外两种写法根本跑不到训练段**。
 写成“C2 被拒”会把三种结局压成一句错话；正确的说法是“C2 只有引擎 + 调用点这一种写法能跑”。
 
-顺带一条，放在这里只是因为它与“为什么图 8 用引擎形”有关：**`vjp` 形的 C0 自己也慢**——同一 `train` 段的
-`pass[std::fvm]` 跨度 668.5 ms（引擎形的 C0 同段是 34.584 ms，约二十倍），这一条不参与图 8 的
-任何比值，只是说清“C0 三种写法都跑通”不等于“三种写法一样快”。
+顺带一条，放在这里只是因为它与“为什么图 8 用引擎形”有关：**`vjp` 形的 C0 自己也慢**——表 3 第 2 行那份
+C0（`four_stage_vjp_c0.cml`）的 `train` 段 `pass[std::fvm]` 跨度 **668.5 ms**，而引擎形的 C0 同段是
+33.248 ms（约二十倍），这一条不参与图 8 的任何比值，只是说清“C0 三种写法都跑通”不等于“三种写法一样快”。
 
 ## 6. 限制
 

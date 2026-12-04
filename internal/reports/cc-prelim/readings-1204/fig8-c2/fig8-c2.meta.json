@@ -381,7 +381,7 @@
     ],
     "difference_absolute": 1.015e-8,
     "difference_relative": 3.4e-8,
-    "wording": "the last digits of f32, relative ~3e-8; not bit-identical"
+    "wording": "the last digits of f32, relative ~3e-8; not identical"
   },
   "forms": {
     "vjp_top_level": {
