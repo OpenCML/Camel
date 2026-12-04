@@ -13,7 +13,9 @@ class GCGraph;
 }
 
 namespace camel::tiles {
-Program compileRegionTemplate(Function *function, runtime::fact::FactStore &facts);
+Program compileRegionTemplate(
+    Function *function, runtime::fact::FactStore &facts,
+    std::span<core::type::Type *const> parameterTypes = {});
 void bindRegionArguments(
     Program &program, const std::vector<Argument> &arguments, runtime::fact::FactStore &facts);
 Program prepareProgram(
