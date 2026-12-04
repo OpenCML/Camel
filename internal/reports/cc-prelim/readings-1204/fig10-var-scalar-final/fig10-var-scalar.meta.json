@@ -9,10 +9,15 @@
   "counts_install": { "config": "RelWithDebInfo", "build_info": "c97323d5b7 (dirty: 3 file(s))", "fingerprint": "660e97108fa4" },
   "program": "benchmarks/rq2/mnist/train.cml",
   "reps": 5,
+  "batch": 100,
+  "lo_hi": "min and max of the five original values",
   "all_exit_zero": true,
   "load_percent": { "before": 35.1, "after": 27.5 },
   "median_ms": { "C0": { "scalar": 3441.5, "features": 3022.4 }, "C1": { "scalar": 1524.9, "features": 1206.1 }, "Rjit": { "scalar": 1546.5, "features": 1214.6 } },
   "ratio_c1_over_c0_scalar": 2.257,
+  "onnx_eval": { "C0": { "build": 40.6, "run": 87.0, "again": 81.1 }, "C1": { "build": 45.0, "run": 94.2, "again": 82.8 }, "Rjit": { "build": 73.2, "run": 115.3, "again": 94.7 } },
+  "train_gpu_sections": { "C0": { "train": 161.8, "eval": 27.9 }, "C2": { "train": 679.9, "eval": 196.6 } },
+  "csv": "fig10-seven-d-sections.csv (arm,section,median_ms,lo,hi)",
   "ratio_c1_over_c0_features": 2.506,
   "bit_identical": { "features_sum": "19994.822, 210326.3, 89885.805", "loss_first": 2.5254541135158117, "loss_last": 1.5533243668060592, "logits_sum": 67917.35 },
   "machine_code": { "C1": "JIT executed code for graph 'sample_features' (1137 bytes, pc 119 length 56):", "Rjit": "JIT executed code for graph 'sample_features' (1246 bytes, pc 119 length 56):", "before_fix": "sample_features (551 bytes, pc 119 length 38)" },
@@ -22,3 +27,4 @@
   "conclusion": "the machine-code path is fine; no win on a body without a loop; 2.26x on the var scalar form that has one",
   "measured_at": "2026-12-04"
 }
+
