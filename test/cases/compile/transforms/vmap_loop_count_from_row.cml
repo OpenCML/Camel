@@ -1,0 +1,29 @@
+/**
+ * A loop whose round count is read from the example, batched: the refusal names the loop.
+ *
+ * `counted` runs a loop whose condition compares the round counter with `int(x)`, and `x` is the
+ * value the batch is spread over: row `j` would run `int(xs[j])` rounds, so one batched loop cannot
+ * answer every row, and a batched body that ran one row's count would answer the other rows with
+ * numbers no per-sample loop ever produces.
+ *
+ * The sentence has to name the loop, not a node inside it. A loop is a region of the graph and the
+ * value a round carries is a port of that region, so a walk that copies node by node reaches the
+ * ports before the `LOOP` node that owns them; a refusal written where the walk stops named the port
+ * (`vmap does not batch a port yet`), which is true of the walk and says nothing about the program.
+ * The refusal below is the loop's, and it is the loop's source position that is reported, so a
+ * reader is sent to the construct that has no batched form.
+ */
+import rulesets.vmap
+import { vmap } from transforms
+
+func counted(x: f32) => f32 {
+    let r = loop acc = f32(0.0), i = 0 while i < int(x) do {
+        (acc + x, i + 1)
+    }
+    return r.0
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    println(vmap(counted)(xs))
+}

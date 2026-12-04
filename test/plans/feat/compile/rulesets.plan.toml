@@ -645,6 +645,53 @@ expect_output_contains = ["asked=1 found=1 missing=0 rules=vmap_rule_add element
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
+# A conversion is a primitive like any other, so the batching family needs a rule for it and the
+# rule's key is the *destination* type's spelling: `f32(x: float)` and `f32(x: int)` are both `f32`
+# at one operand (`camel/core/forward.h#ruleKeyOf`), and which source a rule admits is the
+# condition's business, not the index's. `f32(c)` on a captured `float` is `:op/dtof`, and a batched
+# answer that had no rule for it refused the whole body (`vmap has no rule for ':op/dtof'`).
+[[tests]]
+name = "vmap_batches_a_conversion"
+desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, which is what the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the second of them `vmap_rule_f32` -- the conversion's rule -- and the line `same=true` is the comparison of the two answers element by element, so an answer that dropped the conversion or applied it to the batch element fails on the numbers rather than on the text."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vmap_conversion_is_an_element.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_contains = ["asked=2 found=2 missing=0", "rules=vmap_rule_f32", "same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# A loop is a region of the graph, and the value a round carries is a port of that region: a walk
+# that copies node by node reaches those ports before the `LOOP` node that owns them (the node takes
+# the body's result). The refusal is therefore read from the loop rather than from the node the walk
+# stopped on, and what it is read from is the condition's dependency cone -- the batch, a value the
+# loop carries, or neither. The three cones are three refusals, and this entry pins the first: the
+# row decides how many rounds the row runs.
+[[tests]]
+name = "vmap_refuses_a_loop_whose_round_count_reads_the_row"
+desc = "A loop whose round count is read from the example is refused by name: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them and one batched loop cannot answer every row. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's source position: the region's ports are reached before the `LOOP` node, so a refusal written where the walk stopped named a port of the loop. The position is asserted to sit inside `counted`, which is where the loop is written."
+kind = "negative"
+case = "../../../cases/compile/transforms/vmap_loop_count_from_row.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_refusal = ["vmap cause=loop construct=\"a loop whose round count depends on the example\""]
+expect_stderr_contains = ["a loop whose round count depends on the example"]
+verify_script = """
+({ input, assert }) => {
+const text = input.normalized.stderr
+const site = text.match(/vmap_loop_count_from_row\.cml:(\d+):(\d+)/)
+assert(site !== null, `the refusal names no source position: ${text}`)
+const line = Number(site[1])
+assert(line >= 19 && line <= 23, `the position is line ${line}, outside the function that holds the loop (lines 19 to 23): ${text}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 # `remat` copies the graph and sets one bit on the copy, so the copy is the same function -- and a
 # copy that declared none of the graph's captures was not: the value still carried the closure, the
 # graph said it took none, and every read of a capture answered the zero of its slot. `make(3.0)(1.0)`
