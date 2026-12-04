@@ -54,7 +54,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
 | RQ3-L9 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
-| RQ3-C1-COST | pending | — | — | — | — | — | — |
+| RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv`<br>`readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
@@ -71,10 +71,10 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 2 | RQ1-M3 | prelim | B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again | ready |
 | 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 4 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
-| 5 | RQ3-C1-COST | pending | timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
 | 8 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
 | 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
+| 9 | RQ3-C1-COST | prelim | read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed | B, and the crash fix |
 | 10 | TILES-1 | prelim | read again after cross-step residency | cross-step residency (the Tiles side) |
 
 ## Entries
@@ -436,8 +436,9 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
 
-- **Status:** pending — timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix
-- **Readings queue:** #5, ready
+- **Status:** prelim — gradient time over forward time, median of 5 process medians [min, max]: rnn_varlen Lang library 14.91 [14.71, 14.97], JAX eager 17.30, JAX scan+jit 2.39; adaptive_ode 86.27 [85.82, 95.52] (its forward is only 6.5 us), eager 20.39, scan 2.79; early_stop_train 8.35, eager 14.12, scan 1.32. Only eager is the same writing; scan adds the bound, the mask and jit, compiled outside the timing. Timed on the 12-03 build 05e5a36a90 because rnn_varlen crashes at round 244 on the 12-04 builds; workstation, mask 0x0FFF5555, load 40-59% (prelim). The library transposes 7 times a step on rnn_varlen (224 TRANSPOSE ops over 32 steps), not once per graph version as vjp.cml says, so the gradient time includes rebuilding the transpose each step
+- **To be read again:** read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed
+- **Readings queue:** #9, waits for B, and the crash fix
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.

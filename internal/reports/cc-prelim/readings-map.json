@@ -422,9 +422,16 @@
     "note": "case 1 (loops whose count the data decides): the JAX programs rewritten from the natural while loop to lax.scan, body lines added/removed: variable-length RNN +12/-11 of 13, adaptive ODE +7/-7 of 8, early stopping +7/-9 of 14; all three need a bound fixed ahead (padding to one length, ODE_MAX_STEPS 400, ES_MAX 40); the Lang programs change by 0 lines"
   },
   "RQ3-C1-COST": {
-    "status": "pending",
-    "note": "timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix",
-    "order": 5
+    "status": "prelim",
+    "note": "gradient time over forward time, median of 5 process medians [min, max]: rnn_varlen Lang library 14.91 [14.71, 14.97], JAX eager 17.30, JAX scan+jit 2.39; adaptive_ode 86.27 [85.82, 95.52] (its forward is only 6.5 us), eager 20.39, scan 2.79; early_stop_train 8.35, eager 14.12, scan 1.32. Only eager is the same writing; scan adds the bound, the mask and jit, compiled outside the timing. Timed on the 12-03 build 05e5a36a90 because rnn_varlen crashes at round 244 on the 12-04 builds; workstation, mask 0x0FFF5555, load 40-59% (prelim). The library transposes 7 times a step on rnn_varlen (224 TRANSPOSE ops over 32 steps), not once per graph version as vjp.cml says, so the gradient time includes rebuilding the transpose each step",
+    "order": 9,
+    "files": [
+      "readings-1204/rq3-c1-cost/rq3-c1-cost.csv",
+      "readings-1204/rq3-c1-cost/rq3-c1-transposes.csv"
+    ],
+    "meta": "readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json",
+    "rework": "read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed",
+    "waits": "B, and the crash fix"
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
