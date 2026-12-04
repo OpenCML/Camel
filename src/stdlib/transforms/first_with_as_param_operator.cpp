@@ -250,6 +250,11 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         auto &draft       = transaction.edit();
         draft.setFuncType(reinterpreted);
         const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphIntoDraft(transaction, source);
+        // The clone is a standalone function. Its body has the same lexical attributes as
+        // the original even though the first argument now enters through a different port.
+        if (const auto *body = source->region(0); body && body->attrs != camel::core::attr::kNoAttrs) {
+            draft.setRegionAttrs(0, body->attrs);
+        }
         // The reinterpretation: the first declared `with` port is registered as the first ordinary
         // port, and the `with` ports after it keep the order they had. A draft node is reclassified
         // by registering it in one list only -- `appendNormPort` refuses a node that is already a

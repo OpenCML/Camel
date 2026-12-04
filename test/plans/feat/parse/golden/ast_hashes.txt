@@ -2192,6 +2192,7 @@ f1a1dea4ac6d054e ok test/cases/compile/transforms/exp_gradient_through_the_libra
 26b0c46826f3f4f3 ok test/cases/compile/transforms/first_step_tensor.cml
 2c28449fa14f4c9a ok test/cases/compile/transforms/first_step_tensor_vjp.cml
 3acefcb7c9e7c293 ok test/cases/compile/transforms/first_with_as_param_moves_the_weight.cml
+33d317f0eb615c16 ok test/cases/compile/transforms/first_with_as_param_placement.cml
 7a61f9766bd8beb0 ok test/cases/compile/transforms/gelu_gradient_both_legs.cml
 52cd26b59e9404bc ok test/cases/compile/transforms/grad_across_a_call.cml
 65142e640b1f313e ok test/cases/compile/transforms/grad_arms_hand_out_a_parameter.cml

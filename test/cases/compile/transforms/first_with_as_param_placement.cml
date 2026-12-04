@@ -1,0 +1,27 @@
+import { first_with_as_param } from transforms
+
+#gpu
+with <w: float>
+func gpu_body(x: float) => float {
+    let a = w * x
+    #cpu
+    {
+        return a + w
+    }
+}
+
+#cpu
+with <w: float>
+func cpu_body(x: float) => float {
+    let a = w * x
+    #gpu
+    {
+        return a + w
+    }
+}
+
+func main() {
+    let gpu_fn = first_with_as_param(gpu_body)
+    let cpu_fn = first_with_as_param(cpu_body)
+    println(gpu_fn(3.0, 2.0), cpu_fn(2.0, 2.0))
+}

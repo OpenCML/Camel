@@ -2881,6 +2881,27 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "first_with_as_param_placement"
+kind = "behavior"
+case = "../../../cases/compile/transforms/first_with_as_param_placement.cml"
+args = ["${case}", "std::macro", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({input, assert}) => {
+    const graphs = JSON.parse(input.stdout).graphs;
+    for (const [name, outer, inner] of [['gpu_body', 'gpu', 'cpu'], ['cpu_body', 'cpu', 'gpu']]) {
+        for (const suffix of ['', '__first_with_as_param']) {
+            const graph = graphs.find(g => g.name === name + suffix);
+            const body = graph.regions.find(r => r.kind === 'body');
+            const block = graph.regions.find(r => r.parent === body.id && r.kind === 'block');
+            assert(body.attrs['tiles.placement'] === outer, graph.name + ' body placement');
+            assert(block.attrs['tiles.placement'] === inner, graph.name + ' nested placement');
+        }
+    }
+}
+"""
+
+[[tests]]
 name = "first_with_as_param_moves_the_weight"
 desc = "The signature reinterpretation `reinterp<first_with_as_param>(f)`: a weight declared as a `with` parameter becomes the first ordinary parameter, the body is not touched, and `vjp` differentiates it like any other parameter. `weighted` is `with <x: float> func weighted(y) = x*y + x`; at `x = 3, y = 2` the body is `9.0` and the pullback answers `(d/dx, d/dy) = (y + 1, x) = (3.0, 3.0)`. **Both members are 3.0 there**, so that line cannot tell a right answer from one that read the other parameter -- which is why a second line is pinned: `squared` is `x*y*y`, and at the same point `d/dx = y*y = 4.0` while `d/dy = 2*x*y = 12.0`. Two different numbers say which parameter each cotangent belongs to, and the weight's member moves from 3.0 to 4.0 while `x` stays 3.0, so the answer is not the weight's value echoed back. A third line reads that same 4.0 through the library's `grad`, which takes the first cotangent of this composition: 12.0 there would be the second member and 3.0 the weight's value, so the single number pins which member `grad` picked, and it is the criterion the merge that added `grad` was held to (`4.0` for the weight and `12.0` for the parameter of `x*y*y` at the same point). Both backends run it: the reinterpretation is a graph a kernel builds, and the two schedulers read the same one. The reading the kernel prints (`REINTERP first_with_as_param function=weighted with_in=1 params_in=1 with_out=0 params_out=2`) is on stderr and is not pinned here: it names a graph id that the next graph built moves."
 kind = "behavior"
