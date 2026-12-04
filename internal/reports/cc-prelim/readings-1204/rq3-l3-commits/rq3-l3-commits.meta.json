@@ -1,0 +1,148 @@
+{
+  "reading": "RQ3-L3: how many commits each of the four pipelines asks for on training-chain-n4, and whether all of them hold",
+  "decision": "D-1204-130(4): L3 restated as a commit count",
+  "machine": "host-88zjwei (Linux 6.8.0-138-generic, 32 cores, shared build host)",
+  "install": {
+    "config": "RelWithDebInfo (profile)",
+    "footprint": "fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1",
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "path": "/home/zjwei/camel-work/f0800/out/install-Profile-f555a",
+    "bin_camel_sha256": "e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458",
+    "dirty": false,
+    "note": "the profile build is used only because commit_check_counts is compiled in under camel::profile::kProfile; nothing in this reading is a timing"
+  },
+  "program": {
+    "path": "/home/zjwei/camel-work/f0800/benchmarks/cc/paper-data/training-chain-n4.cml",
+    "sha256": "18c337b9a35934b10197440ec876a04d57c2ac3a0e7f2cf52520941dab83074c",
+    "note": "read from f0800's checkout; the file is not in this docs branch, so it is not added to the repository",
+    "working_directory": "/home/zjwei/camel-work/f0800 (the program loads benchmarks/artifacts/rq2/*.npy by relative path)"
+  },
+  "window": {
+    "start": "2026-12-04T10:03:52+08:00",
+    "end": "2026-12-04T10:03:56+08:00",
+    "load1_at_start": "34.47 24.93 26.41",
+    "nproc": 32,
+    "label": "prelim-not-quiet",
+    "why": "commit counts do not depend on load; the host was not quiet, which is why nothing here is a time"
+  },
+  "measure": {
+    "counter": "the line [commit-check-count] ... that std::profile commit_check_counts=true prints once per commit, read verbatim",
+    "commits": "the number of [commit-check-count] lines",
+    "asked_total": "the sum of asked= over those lines: how many (graph, criterion) questions the whole run asked",
+    "all_succeeded": "the process exit code: 0 = every commit held",
+    "tier": "tiered is the default (--commit-check tiered); all is --commit-check all, which asks every graph of the program on every commit",
+    "no_timing": "no clock is read in this reading: the profile build prints its own timing tables and hints on stdout, which are ignored here"
+  },
+  "commands": {
+    "P1": "camel benchmarks/cc/paper-data/training-chain-n4.cml std::profile commit_check_counts=true std::fvm",
+    "P2": "camel benchmarks/cc/paper-data/training-chain-n4.cml std::macro std::profile commit_check_counts=true std::fvm",
+    "P3": "camel benchmarks/cc/paper-data/training-chain-n4.cml std::macro std::opt std::profile commit_check_counts=true std::fvm",
+    "P4": "camel benchmarks/cc/paper-data/training-chain-n4.cml std::macro jit::compile tiles::compile std::profile commit_check_counts=true std::fvm",
+    "all_tier_suffix": "the same four with --commit-check all before the target file"
+  },
+  "verdict": {
+    "tiered_all_succeeded": "yes",
+    "commits_by_pipeline": "P1 6, P2 7, P3 14, P4 8",
+    "asked_by_pipeline": "P1 4, P2 6, P3 19, P4 10",
+    "all_tier": "all four fail on the first commit with the same criterion and the same node",
+    "one_line": "RQ3-L3 (commit count, default tiered): P1 6 / P2 7 / P3 14 / P4 8 commits, every commit held; with --commit-check all all four stop on the first commit at RuntimeDiag::PassEffectBeyondType, node 4 of opt::merge_round.",
+    "caveat": "the failure appears only under --commit-check all; under the default tiered reading nothing fails"
+  },
+  "program_output": {
+    "note": "the four pipelines print the same answer; only P3 differs in the first line because std::opt has already rewritten the graph before the program runs",
+    "P1_P2_P4": "cse nodes_before=6 nodes_after=6 | vjp nodes=16 loss=1.150550022088423 ... | onnx ran | in-program-onnx-run rows=256 maxabs=0.0 maxout=5.2761245",
+    "P3": "cse nodes_before=18 nodes_after=18 | vjp nodes=15 loss=1.150550022088423 (same loss and grads) | onnx ran | rows=256 maxabs=0.0 maxout=5.2761245"
+  },
+  "cells": [
+    {
+      "pipeline": "P1",
+      "passes": "std::fvm",
+      "tiered": {
+        "commits": 6,
+        "asked_total": 4,
+        "all_succeeded": "yes",
+        "rc": 0,
+        "counter_lines": "[commit-check-count] tier=tiered committed_graphs=206 before_graphs=206 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=2 before_graphs=2 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0"
+      },
+      "all_tier": {
+        "commits": 1,
+        "asked_total": 206,
+        "all_succeeded": "no",
+        "rc": 1,
+        "failed_criterion": "RuntimeDiag::PassEffectBeyondType",
+        "failed_node": "node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>'",
+        "diagnostic_first_sentence": "'std::fvm' committed a graph that reaches past the effect its own type declares: node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>' (a call), in a graph whose type declares nothing, makes an access no clause can name (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches -- the commit would publish a body that reaches past its own declared ef"
+      }
+    },
+    {
+      "pipeline": "P2",
+      "passes": "std::macro std::fvm",
+      "tiered": {
+        "commits": 7,
+        "asked_total": 6,
+        "all_succeeded": "yes",
+        "rc": 0,
+        "counter_lines": "[commit-check-count] tier=tiered committed_graphs=206 before_graphs=206 encoded=2 asked=2 || [commit-check-count] tier=tiered committed_graphs=178 before_graphs=178 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=2 before_graphs=2 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0"
+      },
+      "all_tier": {
+        "commits": 1,
+        "asked_total": 206,
+        "all_succeeded": "no",
+        "rc": 1,
+        "failed_criterion": "RuntimeDiag::PassEffectBeyondType",
+        "failed_node": "node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>'",
+        "diagnostic_first_sentence": "'std::macro' committed a graph that reaches past the effect its own type declares: node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>' (a call), in a graph whose type declares nothing, makes an access no clause can name (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches -- the commit would publish a body that reaches past its own declared "
+      }
+    },
+    {
+      "pipeline": "P3",
+      "passes": "std::macro std::opt std::fvm",
+      "tiered": {
+        "commits": 14,
+        "asked_total": 19,
+        "all_succeeded": "yes",
+        "rc": 0,
+        "counter_lines": "[commit-check-count] tier=tiered committed_graphs=206 before_graphs=206 encoded=2 asked=2 || [commit-check-count] tier=tiered committed_graphs=178 before_graphs=178 encoded=2 asked=2 || [commit-check-count] tier=tiered committed_graphs=12 before_graphs=12 encoded=5 asked=5 || [commit-check-count] tier=tiered committed_graphs=8 before_graphs=8 encoded=2 asked=2 || [commit-check-count] tier=tiered committed_graphs=5 before_graphs=5 encoded=3 asked=3 || [commit-check-count] tier=tiered committed_graphs=5 before_graphs=5 encoded=0 asked=0 || [commit-check-count] tier=tiered committed_graphs=5 before_graphs=5 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=4 before_graphs=4 encoded=0 asked=0 || [commit-check-count] tier=tiered committed_graphs=4 before_graphs=4 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=4 before_graphs=4 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0"
+      },
+      "all_tier": {
+        "commits": 1,
+        "asked_total": 206,
+        "all_succeeded": "no",
+        "rc": 1,
+        "failed_criterion": "RuntimeDiag::PassEffectBeyondType",
+        "failed_node": "node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>'",
+        "diagnostic_first_sentence": "'std::macro' committed a graph that reaches past the effect its own type declares: node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>' (a call), in a graph whose type declares nothing, makes an access no clause can name (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches -- the commit would publish a body that reaches past its own declared "
+      }
+    },
+    {
+      "pipeline": "P4",
+      "passes": "std::macro jit::compile tiles::compile std::fvm",
+      "tiered": {
+        "commits": 8,
+        "asked_total": 10,
+        "all_succeeded": "yes",
+        "rc": 0,
+        "counter_lines": "[commit-check-count] tier=tiered committed_graphs=206 before_graphs=206 encoded=2 asked=2 || [commit-check-count] tier=tiered committed_graphs=180 before_graphs=178 encoded=4 asked=4 || [commit-check-count] tier=tiered committed_graphs=14 before_graphs=14 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=2 before_graphs=2 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=1 asked=1 || [commit-check-count] tier=tiered committed_graphs=1 before_graphs=1 encoded=0 asked=0"
+      },
+      "all_tier": {
+        "commits": 1,
+        "asked_total": 206,
+        "all_succeeded": "no",
+        "rc": 1,
+        "failed_criterion": "RuntimeDiag::PassEffectBeyondType",
+        "failed_node": "node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>'",
+        "diagnostic_first_sentence": "'std::macro' committed a graph that reaches past the effect its own type declares: node 4 of graph 'opt::merge_round<<m: Net> (x: f32[...], y: f32[...]) => float pure>' (a call), in a graph whose type declares nothing, makes an access no clause can name (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches -- the commit would publish a body that reaches past its own declared "
+      }
+    }
+  ],
+  "not_claimed": [
+    "no timing of any kind: the profile build, the shared host and the load1 34 do not support one",
+    "not a claim that the tiered reading is the stricter one: --commit-check all is stricter and it fails, and that is reported",
+    "the 206 graphs counted are the graphs of the optimized-and-extended program at that point in each pipeline, not the 41 programs of the R7 rig"
+  ],
+  "raw": {
+    "log": "/tmp/rq3-l3-run.log on host-88zjwei (copy: D:\\Temp\\cc-eval\\rq3-l3\\rq3-l3-run.log)",
+    "script": "D:\\Temp\\cc-eval\\rq3-l3\\rq3-l3.sh (shipped to /tmp/rq3-l3.sh)",
+    "per_case": "/tmp/rq3-l3/<p{n}-{tier}>.out and .err on host-88zjwei"
+  }
+}
