@@ -652,7 +652,7 @@ timeout_ms = 20000
 # answer that had no rule for it refused the whole body (`vmap has no rule for ':op/dtof'`).
 [[tests]]
 name = "vmap_batches_a_conversion"
-desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, which is what the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the second of them `vmap_rule_f32` -- the conversion's rule -- and the line `same=true` is the comparison of the two answers element by element, so an answer that dropped the conversion or applied it to the batch element fails on the numbers rather than on the text."
+desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, which is what the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the first of them `vmap_rule_f32` -- the conversion's rule -- and the line `same=true` is the comparison of the two answers element by element, so an answer that dropped the conversion or applied it to the batch element fails on the numbers rather than on the text."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_conversion_is_an_element.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -671,7 +671,7 @@ timeout_ms = 20000
 # row decides how many rounds the row runs.
 [[tests]]
 name = "vmap_refuses_a_loop_whose_round_count_reads_the_row"
-desc = "A loop whose round count is read from the example is refused by name: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them and one batched loop cannot answer every row. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's source position: the region's ports are reached before the `LOOP` node, so a refusal written where the walk stopped named a port of the loop. The position is asserted to sit inside `counted`, which is where the loop is written."
+desc = "A loop whose round count is read from the example is refused by name: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them and one batched loop cannot answer every row. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
 kind = "negative"
 case = "../../../cases/compile/transforms/vmap_loop_count_from_row.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -686,7 +686,8 @@ const text = input.normalized.stderr
 const site = text.match(/vmap_loop_count_from_row\.cml:(\d+):(\d+)/)
 assert(site !== null, `the refusal names no source position: ${text}`)
 const line = Number(site[1])
-assert(line >= 19 && line <= 23, `the position is line ${line}, outside the function that holds the loop (lines 19 to 23): ${text}`)
+const column = Number(site[2])
+assert(line === 20 && column === 13, `the position is ${line}:${column}, and the loop is written at 20:13: ${text}`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
