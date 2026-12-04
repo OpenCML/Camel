@@ -214,11 +214,11 @@ if ($SelfTest) {
     if ($b.seg_ns -ne 35700000000) { throw 'selftest: the BENCH line is not read' }
     # The image pipeline row: the segment is `pipeline_ns`, and the checksum is on its own line.
     $pipeline = 'BENCH batch=(?<n>\d+) steps=(?<steps>\d+) pipeline_ns=(?<ns>\d+)'
-    $t2 = "BENCH batch=8 steps=64 pipeline_ns=113313000`nchecksum sha256=7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61`nNUMPY version=2.4.3 dtype=float32 threads=1"
+    $t2 = "BENCH batch=8 steps=64 pipeline_ns=113313000`nchecksum sha256=eb234003bbfa563630b6c2196548d3c92c141f5df2f65d2edb9585861ecbe22e`nNUMPY version=2.4.3 dtype=float32 threads=1"
     $b2 = Read-Bench $t2 -Pattern $pipeline
     "selftest: pipeline batch=$($b2.n) seg_ns=$($b2.seg_ns) last='$($b2.last)' checksum=$($b2.sum)"
     if ($b2.seg_ns -ne 113313000) { throw 'selftest: the pipeline BENCH line is not read' }
-    if ($b2.sum -ne '7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61') {
+    if ($b2.sum -ne 'eb234003bbfa563630b6c2196548d3c92c141f5df2f65d2edb9585861ecbe22e') {
         throw 'selftest: the checksum line is not read'
     }
     "selftest: median(5,1,9)=$(Get-Median @(5,1,9)) (expect 5)"
