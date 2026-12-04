@@ -665,8 +665,9 @@ static const runtime::Program *outlineRegionsAttempt(
     const GpuScopes analysisScopes(*program, outlinesForDevice);
     std::unordered_map<rt::GCGraph *, SegmentAnalysis> analyses;
     for (auto *graph : graphs) {
-        auto analysis =
-            analyzeRegions(*program, *graph, context.facts(), &analysisScopes, refuseGpuScopes);
+        auto analysis = analyzeRegions(
+            *program, *graph, context.facts(), &analysisScopes,
+            refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities);
         if (placement && analysis.runtimeShape) {
             const auto [node, operand] = *analysis.runtimeShape;
             const nlohmann::json decision{
