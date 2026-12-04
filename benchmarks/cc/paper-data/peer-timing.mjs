@@ -26,10 +26,11 @@
  *             discarded run is not a slow first sample kept as data.
  *   timeout   a run that does not finish is "not measured" with its reason: never 0, never a sentinel.
  *   peers     A1's three implementations are this repository's own (`benchmarks/rq1/peers/a1_fib.*`,
- *             written for the row the spec says "to write"); the other rows are the published ports the
- *             manifest names, and they are read from the pinned checkouts (`--refs`), never copied in.
- *             A row whose peer file is absent is "not measured" with the file named, not a number from
- *             somewhere else.
+ *             written for the row the spec says "to write"), and so are A2's Node port, the C rows'
+ *             three ports each (`benchmarks/rq1/peers/`) and the D rows' Node and C++ ports; the
+ *             remaining rows are the published ports the manifest names, read from the pinned
+ *             checkouts (`--refs`), never copied in. A row whose peer file is absent is "not
+ *             measured" with the file named, not a number from somewhere else.
  *
  * The Camel side of the ratio is not run here: it is the `perf-matrix` reading's `std::nvm` column, and
  * this runner takes it from a `--camel-csv` when one is given, leaving the ratio empty when it is not.
@@ -184,11 +185,64 @@ const PEERS = {
         cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().run', size: 'size' },
         node: { kind: 'external', file: 'benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'size', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/sieve.h', cxxClass: 'Sieve' }
+    },
+    // The C rows are the scalar programs of `benchmarks/parallel` and `benchmarks/rq1/matrix`. Their
+    // three peers are this repository's own single-threaded ports, one per language, beside A1's: the
+    // rows exist to measure scheduling, so the port must do the same work with none of the scheduling,
+    // and there is no published implementation of these programs to take instead. Each entry answers
+    // exactly the value its Camel program prints.
+    c0: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/markov_chain.py', entry: 'markov_chain({states}, {steps})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/markov_chain.js', entry: 'markovChain({states}, {steps})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/markov_chain.cpp', entry: 'markov_chain({states}, {steps})' }
+    },
+    c1: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c1_monte_carlo.py', entry: 'monte_carlo({streams}, {m})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c1_monte_carlo.js', entry: 'monteCarlo({streams}, {m})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c1_monte_carlo.cpp', entry: 'monte_carlo({streams}, {m})' }
+    },
+    c2: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c2_mandelbrot_rows.py', entry: 'sweep_sums({size})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c2_mandelbrot_rows.js', entry: 'sweepSums({size})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c2_mandelbrot_rows.cpp', entry: 'sweep_sums({size})' }
+    },
+    c3: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/kfold.py', entry: 'kfold({n}, {epochs})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/kfold.js', entry: 'kfold({n}, {epochs})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/kfold.cpp', entry: 'kfold({n}, {epochs})' }
+    },
+    c4: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.py', entry: 'fib_unit({n}, {cutoff})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.js', entry: 'fibUnit({n}, {cutoff})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.cpp', entry: 'fib_unit({n}, {cutoff})' }
+    },
+    // The D rows are the tensor programs of `benchmarks/cc/paper-data/`. Their CPython cell is not a
+    // plain-Python loop -- a loop port of the n=2048 MLP is hours, and the row is about the cost of the
+    // n*n product, not about Python -- so the cell is the peer beside the program that the paper
+    // already reads: `mlp-e-size.pytorch.py` for the two MLP rows, `image-pipeline.numpy.py` for the
+    // pipeline. Their Node and C++ cells are this repository's own ports, plain loops over typed
+    // arrays and vectors, no library. The pipeline's numbers are exact: every weight is one power of
+    // two and every input a multiple of 1/4, so the output's sha256 equals the Camel run's; the MLP's
+    // loss agrees to f32 rounding, because the products' sums accumulate in a different order.
+    d1: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/cc/paper-data/mlp-e-size.pytorch.py', entry: 'main({n})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.js', entry: 'mlpRun({n})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.cpp', entry: 'mlp_run({n})' }
+    },
+    d2: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/cc/paper-data/image-pipeline.numpy.py', entry: 'bench({steps}, 1)' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/image_pipeline.js', entry: 'imagePipeline({steps})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/image_pipeline.cpp', entry: 'image_pipeline({steps})' }
+    },
+    d3: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/cc/paper-data/mlp-e-size.pytorch.py', entry: 'main({n})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.js', entry: 'mlpRun({n})', nodeMode: 'script' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.cpp', entry: 'mlp_run({n})' }
     }
 }
 
-const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4']
-const CLASS_OF = (id) => (id.startsWith('a') ? 'A' : 'B')
+const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4', 'c0', 'c1', 'c2', 'c3', 'c4', 'd1', 'd2', 'd3']
+const CLASS_OF = (id) => ({ a: 'A', b: 'B', c: 'C', d: 'D' })[id[0]]
 const COLUMNS = ['program', 'class', 'size', 'cpython_ms', 'node_ms', 'clang_ms', 'camel_nvm_ms', 'cpython_x', 'node_x', 'clang_x', 'reps']
 
 function readPrograms() {
@@ -586,24 +640,31 @@ function main() {
         if (absentInTree.length === 0) ok('every in-tree peer file exists', inTree.map((step) => step.peer.file).join(', '))
         else fail('in-tree peer files are missing', absentInTree.map((step) => step.peer.file).join(', '))
 
-        // Syntax only: `py_compile`, `node --check`, and the C++ header compiled alone. Nothing runs.
-        for (const peer of [PEERS.a1.cpython, PEERS.a1.node]) {
+        // Syntax only, for every in-tree peer this repository carries: `py_compile`, `node --check`,
+        // and the C++ files compiled alone. Nothing runs, so a peer whose library is not installed
+        // (the CPython cell of the D rows is PyTorch) is still checked here.
+        const seenPeers = new Set()
+        let cxxSyntaxMissing = false
+        for (const peer of inTree.map((step) => step.peer)) {
             const file = peerPath(peer)
-            if (!fs.existsSync(file)) continue
-            const result = peer.file.endsWith('.py')
-                ? ask(python, ['-m', 'py_compile', file])
-                : ask(process.execPath, ['--check', file])
-            const check = peer.file.endsWith('.py') ? 'python -m py_compile' : 'node --check'
-            if (result.ok) ok(`${check} reads ${peer.file}`)
-            else fail(`${check} rejects ${peer.file}`, (result.err || result.why || '').split('\n')[0])
+            if (seenPeers.has(peer.file) || !fs.existsSync(file)) continue
+            seenPeers.add(peer.file)
+            if (peer.file.endsWith('.py')) {
+                const result = ask(python, ['-m', 'py_compile', file])
+                if (result.ok) ok(`python -m py_compile reads ${peer.file}`)
+                else fail(`python -m py_compile rejects ${peer.file}`, (result.err || result.why || '').split('\n')[0])
+            } else if (peer.file.endsWith('.js')) {
+                const result = ask(process.execPath, ['--check', file])
+                if (result.ok) ok(`node --check reads ${peer.file}`)
+                else fail(`node --check rejects ${peer.file}`, (result.err || result.why || '').split('\n')[0])
+            } else if (peer.file.endsWith('.h') || peer.file.endsWith('.cpp')) {
+                const result = ask(cxx, ['-fsyntax-only', '-x', peer.file.endsWith('.h') ? 'c++-header' : 'c++', '-std=c++20', file])
+                if (result.ok) ok(`${path.basename(cxx)} -fsyntax-only reads ${peer.file}`)
+                else if (result.why) cxxSyntaxMissing = true
+                else fail(`${cxx} rejects ${peer.file}`, (result.err || '').split('\n')[0])
+            }
         }
-        const cppHeader = peerPath(PEERS.a1.cpp)
-        if (fs.existsSync(cppHeader)) {
-            const result = ask(cxx, ['-fsyntax-only', '-x', 'c++-header', '-std=c++20', cppHeader])
-            if (result.ok) ok(`${path.basename(cxx)} -fsyntax-only reads ${PEERS.a1.cpp.file}`)
-            else if (result.why) lines.push(`note  ${cxx} not found (${result.why}); the C++ peer's syntax is checked on the machine that has it`)
-            else fail(`${cxx} rejects ${PEERS.a1.cpp.file}`, (result.err || '').split('\n')[0])
-        }
+        if (cxxSyntaxMissing) lines.push(`note  ${cxx} not found; the C++ peers' syntax is checked on the machine that has it`)
 
         // The toolchains the columns are named after, reported even when absent: this is a driver check,
         // not a reading, so a missing interpreter is a note here and a named reason at run time.
