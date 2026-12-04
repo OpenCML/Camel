@@ -71,7 +71,9 @@ two_cells() {
     status=0
     for cell in "a1 fvm 0" "a1 nvm 0"; do
         # shellcheck disable=SC2086
-        line=$(CAMEL_HOME="$CAMEL_ROOT" CAMEL="$CAMEL_EXE" "$root/benchmarks/rq1/matrix/run_cell.sh" $cell check 2>&1 | tail -1)
+        # `bash`, not the file itself: the driver is committed mode 100644 in this tree, so calling it by
+        # path is `Permission denied` -- and it is a bash script either way.
+        line=$(CAMEL_HOME="$CAMEL_ROOT" CAMEL="$CAMEL_EXE" bash "$root/benchmarks/rq1/matrix/run_cell.sh" $cell check 2>&1 | tail -1)
         echo "  $cell -> $line"
         case $line in
         *",same,"*) ;;
@@ -82,8 +84,8 @@ two_cells() {
 }
 step "matrix cells (a1 fvm/nvm, check size)" two_cells
 
-step "isomorphism" sh "$here/07-isomorphism.sh" --build "$CAMEL_ROOT" --out "$outdir/isomorphism.log"
-step "node counts" sh "$here/04-graph-node-counts.sh" --build "$CAMEL_ROOT" --out "$outdir/graph-node-counts.csv"
+step "isomorphism" bash "$here/07-isomorphism.sh" --build "$CAMEL_ROOT" --out "$outdir/isomorphism.log"
+step "node counts" bash "$here/04-graph-node-counts.sh" --build "$CAMEL_ROOT" --out "$outdir/graph-node-counts.csv"
 
 total_end=$(date +%s)
 echo

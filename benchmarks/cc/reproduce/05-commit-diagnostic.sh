@@ -1,32 +1,40 @@
 #!/bin/bash
 # Figure 4 of the paper: a change that is refused at the graph commit, and the diagnostic that refuses it.
-# The figure quotes the sentence; this script makes the sentence and compares it with the phrase the
-# figure quotes, word for word (a substring, because the diagnostic carries the programme's own names).
+# The figure quotes the sentence; this script makes the sentence and compares it with the phrase the figure
+# quotes, word for word (a substring, because the diagnostic carries the programme's own names).
 #
 #   benchmarks/cc/reproduce/05-commit-diagnostic.sh [--build <install>] [--program <cml>]
 #                                                    [--passes "<words>"] [--phrase <text>] [--show-lines <n>]
 #
-#   --program <cml>   the programme whose pipeline is refused (default:
-#                     `benchmarks/rq1/matrix/c1_monte_carlo.cml`, which `std::opt` refuses here).
-#   --passes "..."    the passes to run (default: `std::opt`).
-#   --phrase <text>   the phrase the figure quotes (default: `PassEffectContainment`).
+#   --program <cml>   the programme whose commit is refused (default:
+#                     `test/cases/modules/graph_function/commit_refused_is_the_blocks_value.cml`).
+#   --passes "..."    the passes to run (default: `std::nvm`; the refusal happens inside the programme, so
+#                     the backend only has to execute it and print what the block answered).
+#   --phrase <text>   the sentence the figure quotes (default: `GraphInvalid: 'graph::commit'`).
 #
 # What it prints: the command it ran, the exit status, the diagnostic **verbatim** (never trimmed to fit),
-# and `MATCHED` or `MISMATCHED` for the phrase. A refusal is the expected outcome here: the script exits 0
-# when the diagnostic contains the phrase, and 1 when it does not (or when the pipeline was not refused at
-# all -- a change that goes through is not the figure's change).
+# the sentence it matched, and `MATCHED` or `MISMATCHED`. A refusal is the expected outcome here: the script
+# exits 0 when the sentence is there and 1 when it is not.
 #
-# The stderr is written to a file beside the output, so the reader can grep it; `--show-lines` bounds what
-# is echoed (the file keeps every line).
+# The figure's sentence is `GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not
+# ordered ...`: the commit's own check is the one that refuses, and in this tree the refusal arrives as the
+# edited block's value, which the programme prints and reads on (exit 0) -- see the case's own comment,
+# design `graph-editing` 6.4. A refusal that ended the run instead would be matched just the same; the script
+# says which of the two it saw.
+#
+# The stderr and stdout are written to files beside the output, so the reader can grep them; `--show-lines`
+# bounds what is echoed (the files keep every line).
+#
+# Note on the default programme: the figure's shape is "an inline leaves two writes to one region unordered
+# and the commit refuses". This tree keeps that case as `commit_refused_is_the_blocks_value.cml`: two
+# `inline(at, announce, n)` splices add console writes to `target`'s region and the order check refuses the
+# commit. The programme the matrix table records as refused at `std::opt` (`benchmarks/rq1/matrix/a3_queens.cml`)
+# is *not* the default: at this tree's tip the optimizer refuses it earlier, in `std::defunctionalize`, with
+# `PassEffectContainment`, so the sentence the figure quotes never appears -- which is exactly the mismatch
+# this script is here to catch.
 #
 # Needs: a built tree. No node, no python, no network.
-# Exit: 0 refused with the phrase; 1 not refused, or the phrase is missing; 2 usage.
-#
-# Note on the phrase: at this tree's tip the diagnostic a refused commit produces is
-# `error[RuntimeDiag::PassEffectContainment]`, naming `prelude::map<int>` and `:mark/map_arr` in this
-# programme. `GraphCommitConflict` does not appear anywhere in this tree (0 hits across `grep`), so a page
-# that quotes it is quoting either an older tree or something outside this repository; `--phrase` takes the
-# text the page actually quotes, and `MISMATCHED` lists the phrases the diagnostic does carry.
+# Exit: 0 the sentence is there; 1 it is not, or the run did not refuse; 2 usage.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -34,9 +42,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(reproduce_root "$0")
 
 build=""
-program="$root/benchmarks/rq1/matrix/c1_monte_carlo.cml"
-passes="std::opt"
-phrase="PassEffectContainment"
+program="$root/test/cases/modules/graph_function/commit_refused_is_the_blocks_value.cml"
+passes="std::nvm"
+phrase="GraphInvalid: 'graph::commit'"
 show_lines=40
 
 while [ $# -gt 0 ]; do
@@ -51,7 +59,7 @@ while [ $# -gt 0 ]; do
     --phrase=*) phrase=${1#--phrase=}; shift ;;
     --show-lines) [ $# -ge 2 ] || { echo "05-commit-diagnostic: --show-lines needs a number" >&2; exit 2; }; show_lines=$2; shift 2 ;;
     --show-lines=*) show_lines=${1#--show-lines=}; shift ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "05-commit-diagnostic: unknown argument: $1 (try --help)" >&2; exit 2 ;;
     esac
 done
@@ -69,30 +77,38 @@ echo "05-commit-diagnostic: command  camel $program $passes"
 echo "05-commit-diagnostic: phrase   $phrase"
 echo
 
-# The pipeline is expected to be refused. Its exit status is the finding, not an error of this script, so
-# neither `set -e` nor `|| exit` is used here: the status is captured and printed.
+# The refusal is the expected outcome, so its exit status is a finding, not an error of this script.
 camel_cmd "$program" $passes >"$out" 2>"$err"
 status=$?
 
 echo "05-commit-diagnostic: exit $status"
 echo "05-commit-diagnostic: stderr ($err), first $show_lines line(s) of $(wc -l < "$err" | tr -d ' ')"
 head -n "$show_lines" "$err"
+echo "05-commit-diagnostic: stdout ($out), first $show_lines line(s) of $(wc -l < "$out" | tr -d ' ')"
+head -n "$show_lines" "$out"
 echo
 
-if [ "$status" -eq 0 ]; then
-    echo "05-commit-diagnostic: the pipeline was NOT refused (exit 0); the figure's change is a refused one." >&2
-    echo "05-commit-diagnostic: stdout was:" >&2
-    head -n "$show_lines" "$out" >&2
-    exit 1
+# Both streams: this tree prints the refusal as the block's value on stdout, and a pipeline refusal on
+# stderr; the figure's sentence may therefore be in either.
+where=""
+if grep -qF "$phrase" "$err" 2>/dev/null; then where=stderr
+elif grep -qF "$phrase" "$out" 2>/dev/null; then where=stdout
 fi
 
-if grep -qF "$phrase" "$err"; then
-    echo "05-commit-diagnostic: MATCHED -- the diagnostic contains: $phrase"
+if [ -n "$where" ]; then
+    if [ "$status" -eq 0 ]; then
+        echo "05-commit-diagnostic: the run was not ended by the refusal (exit 0): this tree's commit refusal"
+        echo "05-commit-diagnostic: is the block's value, which the programme prints and reads on."
+    fi
+    echo "05-commit-diagnostic: MATCHED -- the $where contains: $phrase"
     echo "05-commit-diagnostic: OK"
     exit 0
 fi
 
-echo "05-commit-diagnostic: MISMATCHED -- the diagnostic does not contain: $phrase" >&2
-echo "05-commit-diagnostic: the phrases it does carry:" >&2
-grep -oE '[A-Za-z]+Diag::[A-Za-z]+|error\[[^]]+\]' "$err" | sort -u | sed 's/^/  /' >&2
+echo "05-commit-diagnostic: MISMATCHED -- the output does not contain: $phrase" >&2
+if [ "$status" -eq 0 ]; then
+    echo "05-commit-diagnostic: the pipeline was NOT refused (exit 0); the figure's change is a refused one." >&2
+fi
+echo "05-commit-diagnostic: the refusal-shaped lines it does carry:" >&2
+grep -hoE '(error|warning)\[[A-Za-z0-9_:]+\]|\[refused\] [A-Za-z]+: [^:]*|GraphInvalid[A-Za-z ]*' "$err" "$out" 2>/dev/null | sort -u | sed 's/^/  /' >&2
 exit 1

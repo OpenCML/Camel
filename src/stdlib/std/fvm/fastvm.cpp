@@ -1065,10 +1065,16 @@ slot_t FastVMSchedPass::invoke(
     std::span<const slot_t> withArguments, std::span<const slot_t> closure) {
     GUARD(program != nullptr, "FastVM invoke needs the program the graph belongs to.");
     GUARD(graph != nullptr, "FastVM invoke needs a graph.");
-    // The run the values live in. `apply` opens this same scope around a whole program; here it is
-    // opened around one graph of it, because the graph, the arguments and the answer have to be
-    // roots while the collector may move them, and the call may reach a safepoint.
-    camel::execute::RunScope runScope(programs_, ctx ? *ctx : *context_, program);
+    // The run the values live in. `apply` opens this same scope around a whole program, and a call
+    // made from inside that run -- an operator that asks the scheduler for a graph, the way `jit:exec`
+    // does once per `#jit` call -- is already in it: opening a second run scans every graph of the
+    // program and roots it again, which is most of what such a call costs when the callee is a small
+    // graph. What has to hold is that the graph, the arguments and the answer are roots while the
+    // collector may move them, and the run that is open is that.
+    std::optional<camel::execute::RunScope> openedRun;
+    if (!programs_.hasRunFor(program)) {
+        openedRun.emplace(programs_, ctx ? *ctx : *context_, program);
+    }
 
     // What is prepared is the graph *version's*: the entry pc is stored on the version, so a
     // version that has one was compiled by an earlier call and this call compiles nothing. A
