@@ -45,6 +45,38 @@ expect_stdout_exact = "true\n[15.0, 38.0, 71.0]\n"
 timeout_ms = 60000
 
 [[tests]]
+name = "returned_loss_pullback"
+kind = "behavior"
+case = "../../cases/modules/tiles/returned_loss_pullback.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split('\n')
+    const prefix = 'TILES_CALL_TARGETS '
+    const calls = JSON.parse(lines.find(line => line.startsWith(prefix)).slice(prefix.length)).calls
+    const program = JSON.parse(lines.slice(lines.indexOf('{'), -1).join('\n'))
+    const pullbacks = program.graphs.filter(graph => graph.nodes.some(node =>
+        node.label === 'nn:softmax_cross_entropy_labels_grad'))
+    assert(pullbacks.length > 0 && pullbacks.every(graph => {
+        const gradient = graph.nodes.find(node => node.label === 'nn:softmax_cross_entropy_labels_grad')
+        const logits = graph.edges.find(edge => edge.target === gradient.id &&
+            edge.kind === 'normal' && edge.targetIndex === 0)
+        return calls.some(call => call.caller === graph.id && call.kind === 'CALL' &&
+            call.status === 'unresolved') && graph.nodes.some(node =>
+            node.id === logits?.source && node.label === 'tiles:download_block')
+    }), 'host pullback must download its logits even with an unresolved indirect call')
+    const result = JSON.parse('[' + lines.at(-1).slice(1, -1) + ']')
+    assert(Math.abs(result[0] - 2.012432638203464) < 1e-6, 'loss differs from CPU')
+    const expected = [[-0.9786673, 0.9786673], [-0.48431402, 0.48431402]]
+    assert(result[1].length === 2 && result[1].every((row, i) => row.length === 2 &&
+        row.every((value, j) => Math.abs(value - expected[i][j]) < 1e-6)), 'gradient differs from CPU')
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "adam_tree"
 kind = "behavior"
 tool = "python"
