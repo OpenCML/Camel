@@ -1,0 +1,8 @@
+# RQ3 rewrite quality, prelim-not-quiet (see rq3-rewrite-quality.cn.md)
+# Paper schema (internal/plans/paper-data-mock/rewrite-eqsat.csv). The paper's row set is D1/D2/D3;
+# this window measured the one program the owner driver ships with, benchmarks/cc/paper-data/rewrite-timed.cml.
+# time_greedy / time_eqsat: in-program time::timed span, median of 10 of 11 runs (the first is dropped), Release install.
+# time_saturation: profile phase row name=pass detail=std::cxx::saturate depth=0, wall_ns/1e9, median of 10 of 11 runs.
+# cost_greedy / cost_eqsat / saturation_s: empty -- the reason for each is in rq3-rewrite-quality.meta.json#cells.
+program,cost_greedy,cost_eqsat,time_greedy,time_eqsat,time_saturation,saturation_s
+rewrite-timed.cml,,,0.00381845,0.00402474,0.153,
