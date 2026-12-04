@@ -57,3 +57,7 @@
 - **合树读数的坑**：`test/plans/feat/compile/module_cache_units.plan.toml:32` 的 `case = "../../../cases/probe/module-cache-order/main_ab.cml"` 引用的 7 个探针 case **只在 `679` 枝上** ⇒ 单枝合进尖后单跑必然缺文件红（`lane-block-hash` 实测 `3/4`）；**两枝（`unit-alloc` 与 `679`）必须同一批、按序、一次 push**，否则每次都要多读一趟。
 
   - 2026-12-04 13:45（协调者） **定版日：本项今晚不排车**。今天 17:00 定版（D-1204-139：16:40 填定版页、16:45 冻结读数、16:50 发布 develop、17:00 定版），车道全部让给定版读数与定版前必须落的车（Tiles 枝、编辑块 A 组、批处理 B1/B3、两处 jvp/macro 缺陷修复、表 3/4 对端移植）。**本项最后一次记录即下次接手的起点**；定版后按该条继续，超期原因不改判（不缩短、不合并）。
+
+## 2026-12-04 夜：搁置（协调者）
+
+- 2026-12-04 21:40（协调者） 阶段改**搁置**：本周期没有人在做（主人 `lane-enter-shape` 正在跑六个 plan 补 `cores`/`--threads` 那件），而分支闸未合枝远超上限（`D-286` ② 决策者定的规矩：除 `opt-impl-bodies` 那一条例外，其余新活等未合枝回落到 20 以下再开）。**不删不取消**；恢复时从 `lane/module-cache-measure` 或 `lane/679-module-cache-units` 换底接着做，先在本 history 写清从哪条起。

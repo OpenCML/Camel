@@ -679,3 +679,9 @@ db7d934528   10-21   0.666         66.6
 
 - 2026-12-04 21:30（协调者） 分支清单按实际存在的枝重写：保留 **1** 条，移除 **27** 条已删/已被取代的枝（lane/prl-mergesort-worthy-task、docsgen/w4-take-and-run、lane/exec-plan-counters、lane/prl-map-fault-order、lane/prl-width-tool、lane/prl-handoff-readings、lane/prl-timing-harness、lane/prl-recipe-align、lane/prl-parallel-fork、lane/prl-parallel-forkbody-safepoint、lane/taskflow-wait、lane/prl-depth-ceiling、lane/prl-profile-switch、lane/prl-depth-ceiling-2、lane/prl-call-loop-host、lane/prl-slot-init、lane/prl-merge-sort-window、lane/prl-cases-to-each、lane/prl-gc-defaults、lane/prl-poison-merge-window、lane/prl-outside-region-kernel、lane/prl-monte-carlo-units、lane/prl-uri-ids、lane/prl-timed-fixture、lane/prl-timed-cpu、lane/prl-parallel-safepoint、lane/prl-scalar-split）。移除不是「这件活做完了」，只是那份清单不再指向不存在的枝。
 - 2026-12-04 21:30（协调者） 阶段改为**搁置**：本周期（截稿与合并队列）没有车道留给本事项；恢复时从上面保留的枝里挑一条换底，或按 internal/backlog.md 的编号重开，先在本 history 写清「从哪条接着做」。搁置不等于取消。
+
+## 2026-12-04 夜：`lane/rq1-runner-bridge-path` 的判定（协调者）
+
+- 2026-12-04 21:40（协调者） 插件点名它「交回后已等 **87.9 小时**（上限 12）」。查账：**它其实没有交回**——枝停在 `75a5dbfb76`（12-01 05:35 `rq1 matrix: the cpp runner needs the runtime DLL on PATH, and a clean workdir per cell`），树 `D:\Projects\Camel-wt\coverage-table` 里压着 **63 个未提交改动**（`run_cell.ps1`、`docs/*`、一堆 `internal/` 移动与删除），**一笔都没提交**。
+- 2026-12-04 21:40（协调者） **判定：不排车、不删。** 没有提交就没有“交回”这回事，合并位无从读起；树里那 63 个改动是**别人 12-01 的工作**，按铁律 12 不代为提交、不丢弃。**恢复条件**：主人（原 rq1 matrix 那条车道）先在那棵树上把改动整理成一两笔提交到本枝，再按铁律 24 出 `-AsMerge` 读数；在此之前它不占合并队列，也不算“在等”。
+- 2026-12-04 21:40（协调者） 若到 12-05 中午仍无人认领，再按“存档后删”的规矩判（先打 `archive/rq1-runner-bridge-path-75a5dbfb`，树里未提交的东西在删除前另存一份到 `G:\Temp\` 并记清单）。
