@@ -3075,10 +3075,35 @@ DraftInlineResult inlineCallableInDraft(
                 afterBody = result.valueExit;
                 continue;
             }
+            // A GATE waits for any number of statements, and a statement of the block can be one of
+            // them beside the call (`println(f(call))` waits on the print and on the call that
+            // compiled the value the print shows). Keeping the place means putting the body's chain
+            // where the call stood and not where the gate's other waits stood: the other waits are
+            // set aside while the chain is written -- `appendChainStatement` writes the one
+            // predecessor a statement has -- and put back beside the body's completion.
+            std::vector<gc_node_ref_t> besideWaits;
+            if (draft.header(user)->kind == GCNodeKind::Gate) {
+                for (gc_node_ref_t wait : draft.syncInputsOf(user)) {
+                    if (wait != funcNodeId && wait != afterBody && wait != user && draft.alive(wait)) {
+                        besideWaits.push_back(wait);
+                    }
+                }
+            }
             draft.setSyncInputs(user, {});
             afterBody = draft.appendChainStatement(user, afterBody);
             if (afterBody == kInvalidNodeRef) {
                 break;
+            }
+            if (!besideWaits.empty()) {
+                std::vector<gc_node_ref_t> waits(
+                    draft.syncInputsOf(user).begin(),
+                    draft.syncInputsOf(user).end());
+                for (gc_node_ref_t wait : besideWaits) {
+                    if (wait != afterBody && std::ranges::find(waits, wait) == waits.end()) {
+                        waits.push_back(wait);
+                    }
+                }
+                draft.setSyncInputs(user, waits);
             }
         }
         if (!placePreds.empty()) {
