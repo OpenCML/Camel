@@ -5,6 +5,10 @@
 **130 格有数**（`same`）；**24 格无计时数**（`different`：三个 D 行在四个 Camel 后端上，原因是 expected
 文件里冻着程序自报的计时，见下）；**6 格被拒**（`refused`：三个 D 行在 `std::cpp` 上）。没有一格拿旧数补。
 
+**`cross_machine_does_not_compare`**：这一页是**构建机上**的读数（机器、掩码、`prl` 的线程数、每格轮数都与正式表不同），
+**它的绝对值不进任何表，也不与工作站那页比**；同一批格在工作站上的读数是 `readings-1204/matrix-workstation/`，
+两页只在**形态**上对（`+opt` 的代价在 startup、收益在 `c3`/`a4`/`c1`、反噬在 `jit`/`prl`）。
+
 ## 装与窗口
 
 - **装**：`_gf555af72e1` Release，`/home/zjwei/camel-work/f0800/out/install-Release-f555a`，
