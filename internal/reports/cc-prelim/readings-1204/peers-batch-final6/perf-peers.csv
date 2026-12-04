@@ -1,0 +1,9 @@
+program,class,size,cpython_ms,node_ms,clang_ms,camel_nvm_ms,cpython_x,node_x,clang_x,reps
+a1,A,n=33,293.8824,21.0855,5.5703,,,,,5
+a2,A,max_depth=11,,,,,,,,5
+a3,A,n=10,,0.0297,,,,,,5
+a4,A,n=7,,0.042,,,,,,5
+b1,B,size=400,,0.002,,,,,,5
+b2,B,steps=1800,,,,,,,,5
+b3,B,n=160,,,,,,,,5
+b4,B,size=2500 rounds=5,,0.045,,,,,,5
