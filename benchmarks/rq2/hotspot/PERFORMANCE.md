@@ -24,7 +24,7 @@ python benchmarks/rq2/hotspot/measure.py `
     --device 0 --out tmp/hotspot-perf-first
 ```
 
-`--source` may point to the integrated benchmark after it lands. The tool combines that file's stencil and physical coefficients with `window.cml`, then archives the generated source and checksums. It uses the same 512×512 f32 input arrays, clamped boundaries and two stencil steps on both paths. CPU uses `std::fvm`. CUDA uses `tiles::compile std::fvm` with a concrete device ordinal.
+`--source` may point to a benchmark entry that provides `stencil_inputs` and `thermal_run`. The tool combines its shared definitions with `window.cml`, then archives the generated source and checksums. It uses the same 512×512 f32 input arrays, clamped boundaries and two stencil steps on both paths. CPU uses `std::fvm`. CUDA uses `tiles::compile std::fvm` with a concrete device ordinal.
 
 Startup uses the launcher wall clock, from process spawn to the ready handshake after NPY reads, index creation, coefficient setup and the pass pipeline. Both fresh first and warm stencil times use Camel's `time::timed`. The callback starts with the prepared host arrays and finishes on a full host result. The `#cpu` callback observes the result before the CUDA completion fence. Saving the observed result and retrieving pool counters occur after the timer. Fresh first execution can include lazy runtime and NVRTC work at the first device operation. The tool retains the workstation's existing driver disk cache and records its environment settings.
 
