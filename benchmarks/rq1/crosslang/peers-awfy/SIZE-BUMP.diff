@@ -168,7 +168,9 @@
 +    return 6235301 == std::any_cast<int32_t>(result);
 
 ######## benchmarks\JavaScript\nbody.js
-+    // This copy's row (B2) runs 33300 steps; the value is the copy's own energy at that size and
-+    // agrees to nine decimals with reference.py's -0.169077793 and with the CML program's output.
-+    if (innerIterations === 33300) { return result === -0.16907779320736013; }
++    // This copy's row (B2) runs 240000 steps (D-253 raised it off 33300 to 220000, where the Node
++    // reading sat 0.6 us under the 10 ms floor, and this spare size leaves the margin). The value is
++    // the copy's own energy at this size and agrees to nine decimals with reference.py's
++    // -0.169044742 and with the CML program's output.
++    if (innerIterations === 240000) { return result === -0.16904474158015334; }
 

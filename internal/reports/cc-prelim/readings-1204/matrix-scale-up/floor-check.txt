@@ -13,9 +13,9 @@ perf-peers.csv a3 n=12 clang_ms               37.4813 ms  floor  1 ms  clears
 perf-peers.csv a4 n=9 cpython_ms            1197.1177 ms  floor 10 ms  clears
 perf-peers.csv a4 n=9 node_ms                 19.8545 ms  floor 10 ms  clears
 perf-peers.csv a4 n=9 clang_ms                19.9347 ms  floor  1 ms  clears
-perf-peers.csv b2 steps=220000 cpython_ms    782.8059 ms  floor 10 ms  clears
-perf-peers.csv b2 steps=220000 node_ms         9.9994 ms  floor 10 ms  SHORT
-perf-peers.csv b2 steps=220000 clang_ms        6.5947 ms  floor  1 ms  clears the 1 ms clang floor, below the 10 ms line
+perf-peers.csv b2 steps=240000 cpython_ms    803.1982 ms  floor 10 ms  clears
+perf-peers.csv b2 steps=240000 node_ms        11.5616 ms  floor 10 ms  clears
+perf-peers.csv b2 steps=240000 clang_ms        7.0515 ms  floor  1 ms  clears the 1 ms clang floor, below the 10 ms line
 matrix.csv a1 nvm opt0 median_exec_ms           11527 ms  floor 10 ms  clears
 matrix.csv a1 nvm opt1 median_exec_ms         11582.9 ms  floor 10 ms  clears
 matrix.csv a1 fvm opt0 median_exec_ms          1135.3 ms  floor 10 ms  clears
@@ -40,14 +40,13 @@ matrix.csv a4 jit opt0 median_exec_ms          3903.5 ms  floor 10 ms  clears
 matrix.csv a4 jit opt1 median_exec_ms          3067.4 ms  floor 10 ms  clears
 matrix.csv a4 cpp opt0 median_exec_ms           654.9 ms  floor 10 ms  clears
 matrix.csv a4 cpp opt1 median_exec_ms           640.3 ms  floor 10 ms  clears
-matrix.csv b2 nvm opt0 median_exec_ms          9483.7 ms  floor 10 ms  clears
-matrix.csv b2 nvm opt1 median_exec_ms            9785 ms  floor 10 ms  clears
-matrix.csv b2 fvm opt0 median_exec_ms          5058.4 ms  floor 10 ms  clears
-matrix.csv b2 fvm opt1 median_exec_ms          5256.5 ms  floor 10 ms  clears
-matrix.csv b2 jit opt0 median_exec_ms            3233 ms  floor 10 ms  clears
-matrix.csv b2 jit opt1 median_exec_ms          3145.5 ms  floor 10 ms  clears
-matrix.csv b2 cpp opt0 median_exec_ms          1692.3 ms  floor 10 ms  clears
-matrix.csv b2 cpp opt1 median_exec_ms          1749.9 ms  floor 10 ms  clears
+matrix.csv b2 nvm opt0 median_exec_ms          9968.4 ms  floor 10 ms  clears
+matrix.csv b2 nvm opt1 median_exec_ms            9368 ms  floor 10 ms  clears
+matrix.csv b2 fvm opt0 median_exec_ms          5371.9 ms  floor 10 ms  clears
+matrix.csv b2 fvm opt1 median_exec_ms          5365.9 ms  floor 10 ms  clears
+matrix.csv b2 jit opt0 median_exec_ms          3035.8 ms  floor 10 ms  clears
+matrix.csv b2 jit opt1 median_exec_ms          3134.1 ms  floor 10 ms  clears
+matrix.csv b2 cpp opt0 median_exec_ms          1830.3 ms  floor 10 ms  clears
+matrix.csv b2 cpp opt1 median_exec_ms          1790.8 ms  floor 10 ms  clears
 
-50 cell(s) checked, 1 short, 0 absent
-the floors are: peer clang 1 ms, every other timed cell 10 ms
+50 cell(s) checked, 0 short, 0 absent

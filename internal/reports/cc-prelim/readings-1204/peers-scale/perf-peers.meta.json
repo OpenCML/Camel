@@ -454,48 +454,61 @@
     "csv_note": "perf-peers.csv now carries the runner's medians for a3 and a4 and the measured B2 CPython; the harness medians stay in inrepo_peers, and B2's clang figure is the instrumented-copy reading of section 3 (three readings, its own instrument), not a runner step",
     "not_measured": {
         "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured",
-        "b2_node_33300": "superseded: at 33300 steps the Node column read 1.541 ms, under the 10 ms floor, so the row moved to 220000"
+        "b2_node": "measured at 240000: 11.5616 ms (the 33300 and 220000 readings are in b2_peers.records)"
     },
     "b2_peers": {
-        "size": "steps=220000 (D-253 supersedes 33300, whose Node cell read 1.541 ms and was under the 10 ms floor)",
-        "superseded_33300": {
-            "cpython_ms": 111.6774,
-            "node_ms": 1.541,
-            "clang_ms": 1.0032,
-            "why_changed": "the row's floor is decided by its slowest cell relative to the floor, and at 33300 the Node column read 1.541 ms against a 10 ms floor"
+        "size": "steps=240000",
+        "why_240000": "the row's floor is set by its Node cell: 1.5410 ms at 33300 and 9.9994 ms at 220000 (0.0006 ms under the 10 ms floor, five readings straddling the line 9.7866-10.1888), so the row moved on to 240000, where Node reads 11.5616 ms and clears with 15 % margin",
+        "records": {
+            "33300": {
+                "cpython_ms": 111.6774,
+                "node_ms": 1.541,
+                "clang_ms": 1.0032
+            },
+            "220000": {
+                "cpython_ms": 782.8059,
+                "node_ms": 9.9994,
+                "clang_ms": 6.5947
+            }
         },
         "cpython": {
-            "median_ms": 782.8059,
-            "times_ms": [
-                782.8059,
-                807.2578,
-                792.8281,
-                719.4243,
-                717.3404
+            "median_ms": 803.1982,
+            "rep_medians_ms": [
+                803.1982,
+                813.9926,
+                825.0591,
+                800.6728,
+                792.6175
             ],
-            "peer": "clbg/Python/nbody.py, entry main(220000)"
+            "peer": "clbg/Python/nbody.py, entry main(240000)"
         },
         "node": {
-            "median_ms": 9.9994,
-            "times_ms": [
-                10.0561,
-                9.7866,
-                10.1888,
-                9.9719,
-                9.9994
+            "median_ms": 11.5616,
+            "rep_medians_ms": [
+                11.5616,
+                11.2903,
+                11.658,
+                11.5837,
+                11.2679
             ],
             "verified": true,
-            "peer": "benchmarks/JavaScript/nbody.js, AWFY 23a67e76d3 carried in, one size branch: innerIterations === 220000 checks -0.16908078067625806, agreeing to nine decimals with reference.py's -0.169080781",
-            "at_the_line": "the median is 0.0006 ms under the 10 ms floor and the five readings straddle it (9.7866 to 10.1888); raising to 240000 would give about 10.9 ms, which is the decision-maker's call and not something to round away"
+            "peer": "benchmarks/JavaScript/nbody.js, AWFY 23a67e76d3 carried in, one size branch: innerIterations === 240000 checks -0.16904474158015334, agreeing to nine decimals with reference.py's -0.169044742 and with the CML program"
         },
         "clang": {
-            "median_ms": 6.5947,
-            "times_ms": [
-                6.5587,
-                6.5889,
-                6.5947,
-                6.6242,
-                6.6372
+            "median_ms": 7.0515,
+            "warm_reads_ms": [
+                7.0449,
+                7.1183,
+                7.0763,
+                7.0515,
+                7.018
+            ],
+            "cold_reads_ms": [
+                9.3295,
+                7.1675,
+                7.1527,
+                7.1471,
+                7.0881
             ],
             "how": "instrumented copy of clbg/C++/nbody.c++, two steady_clock reads around the advance loop, not a step of the runner"
         }
@@ -580,24 +593,24 @@
                 }
             },
             "b2": {
-                "size": "steps=220000",
-                "load_percent": "2-79",
+                "size": "steps=240000",
+                "load_percent": "2-53",
                 "exec_ms": {
                     "nvm": [
-                        9483.7,
-                        9785.0
+                        9968.4,
+                        9368.0
                     ],
                     "fvm": [
-                        5058.4,
-                        5256.5
+                        5371.9,
+                        5365.9
                     ],
                     "jit": [
-                        3233.0,
-                        3145.5
+                        3035.8,
+                        3134.1
                     ],
                     "cpp": [
-                        1692.3,
-                        1749.9
+                        1830.3,
+                        1790.8
                     ]
                 }
             }
@@ -608,7 +621,7 @@
         "tool": "internal/reports/cc-prelim/tools/floor-check.mjs",
         "output": "internal/reports/cc-prelim/readings-1204/matrix-scale-up/floor-check.txt",
         "rule": "a peer clang cell has to reach 1 ms, every other timed cell (the other peer columns and all eight Lang cells) 10 ms",
-        "result": "50 cells checked, 1 short: b2's node cell at 33300 steps, 1.541 ms. The a1 clang cells at n=33 and n=34 clear the 1 ms clang floor but sit below the 10 ms line, which is why n=35 is the row's size; a1 n=33 and n=34 stay in the CSV as the record of the rejected sizes",
+        "result": "50 cells checked, none short at B2's 240000 size: the peer cells read CPython 803.1982, Node 11.5616 (floor 10) and clang 7.0515 (floor 1), and all eight Lang cells sit far above 10 ms; the tightest of the 24 Lang cells is A1's cpp at 20.2 ms. The a1 clang cells at the rejected sizes n=33 and n=34 remain in the CSV as the record of why the row's size is 35",
         "expected_file_trap": "expected/<id>-bench.txt is named by the size word and only generated when missing, so a resized row reads different and uses 0 runs until the reference is regenerated; the four files were regenerated for this batch"
     }
 }
