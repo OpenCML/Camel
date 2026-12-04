@@ -1,0 +1,23 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\permute.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\permute.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\permute.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\permute.h"
+index ae046a7376..b742a51db5 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\permute.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\permute.h"
+@@ -31,13 +31,13 @@ class Permute : public Benchmark {
+  public:
+   std::any benchmark() override {
+     count = 0;
+-    v = new int32_t[6];
+-    permute(6);
++    v = new int32_t[7];
++    permute(7);
+     delete[] v;
+     return count;
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return 8660 == std::any_cast<int32_t>(result);
++    return 69281 == std::any_cast<int32_t>(result);
+   }
+ };

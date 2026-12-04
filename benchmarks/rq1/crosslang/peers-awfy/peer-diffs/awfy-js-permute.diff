@@ -1,0 +1,23 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\permute.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\permute.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\permute.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\permute.js"
+index 7c349b0d3b..24efb8fe9d 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\permute.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\permute.js"
+@@ -32,13 +32,13 @@ class Permute extends Benchmark {
+ 
+   benchmark() {
+     this.count = 0;
+-    this.v = new Array(6).fill(0);
+-    this.permute(6);
++    this.v = new Array(7).fill(0);
++    this.permute(7);
+     return this.count;
+   }
+ 
+   verifyResult(result) {
+-    return result === 8660;
++    return result === 69281;
+   }
+ 
+   permute(n) {

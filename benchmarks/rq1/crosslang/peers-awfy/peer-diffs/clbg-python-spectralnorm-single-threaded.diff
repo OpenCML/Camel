@@ -1,0 +1,54 @@
+warning: in the working copy of 'D:\Temp\refs\energy-languages\Python\spectral-norm\spectralnorm.python3-5.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\clbg\Python\spectralnorm.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\energy-languages\\Python\\spectral-norm\\spectralnorm.python3-5.py" "b/D:\\Temp\\peers-scaled\\clbg\\Python\\spectralnorm.py"
+index 185f9e557c..5aa3806856 100644
+--- "a/D:\\Temp\\refs\\energy-languages\\Python\\spectral-norm\\spectralnorm.python3-5.py"
++++ "b/D:\\Temp\\peers-scaled\\clbg\\Python\\spectralnorm.py"
+@@ -7,9 +7,9 @@
+ # Dirtily sped up by Simon Descarpentries
+ # Concurrency by Jason Stitt
+ # 2to3
+ 
+-from multiprocessing import Pool
++# Single-threaded: no worker pool, so the timed body is the same work the Camel row does.
+ from math            import sqrt
+ 
+ from sys             import argv
+ 
+@@ -17,13 +17,13 @@ def eval_A (i, j):
+     return 1.0 / ((i + j) * (i + j + 1) / 2 + i + 1)
+ 
+ def eval_A_times_u (u):
+     args = ((i,u) for i in range(len(u)))
+-    return pool.map(part_A_times_u, args)
++    return list(map(part_A_times_u, args))
+ 
+ def eval_At_times_u (u):
+     args = ((i,u) for i in range(len(u)))
+-    return pool.map(part_At_times_u, args)
++    return list(map(part_At_times_u, args))
+ 
+ def eval_AtA_times_u (u):
+     return eval_At_times_u (eval_A_times_u (u))
+ 
+@@ -40,10 +40,9 @@ def part_At_times_u(xxx_todo_changeme1):
+     for j, u_j in enumerate(u):
+         partial_sum += eval_A (j, i) * u_j
+     return partial_sum
+ 
+-def main():
+-    n = int(argv[1])
++def main(n):
+     u = [1] * n
+ 
+     for dummy in range (10):
+         v = eval_AtA_times_u (u)
+@@ -57,6 +56,5 @@ def main():
+ 
+     print("%0.9f" % (sqrt(vBv/vv)))
+ 
+ if __name__ == '__main__':
+-    pool = Pool(processes=4)
+-    main()
+\ No newline at end of file
++    main(int(argv[1]))

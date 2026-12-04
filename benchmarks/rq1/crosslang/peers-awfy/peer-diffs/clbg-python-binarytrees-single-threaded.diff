@@ -1,0 +1,31 @@
+warning: in the working copy of 'D:\Temp\refs\energy-languages\Python\binary-trees\binarytrees.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\clbg\Python\binarytrees.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\energy-languages\\Python\\binary-trees\\binarytrees.py" "b/D:\\Temp\\peers-scaled\\clbg\\Python\\binarytrees.py"
+index 0ed64f86ec..8967700418 100644
+--- "a/D:\\Temp\\refs\\energy-languages\\Python\\binary-trees\\binarytrees.py"
++++ "b/D:\\Temp\\peers-scaled\\clbg\\Python\\binarytrees.py"
+@@ -48,13 +48,11 @@ def get_argchunks(i, d, chunksize=5000):
+ def main(n, min_depth=4):
+ 
+     max_depth = max(min_depth + 2, n)
+     stretch_depth = max_depth + 1
+-    if mp.cpu_count() > 1:
+-        pool = mp.Pool()
+-        chunkmap = pool.map
+-    else:
+-        chunkmap = map
++    # Single-threaded: the built-in map, so the timed body is the same work the Camel row
++    # does, without handing it to worker processes.
++    chunkmap = map
+ 
+     print('stretch tree of depth {0}\t check: {1}'.format(
+           stretch_depth, make_check((0, stretch_depth))))
+ 
+@@ -72,5 +70,5 @@ def main(n, min_depth=4):
+           max_depth, check_tree(long_lived_tree)))
+ 
+ 
+ if __name__ == '__main__':
+-    main(int(sys.argv[1]))
+\ No newline at end of file
++    main(int(sys.argv[1]))
