@@ -8,14 +8,16 @@
 
 | 档 | 无 `std::opt` | 带 `std::opt` |
 |---|---|---|
-| `std::nvm` | **28.16 ms** | **30.32 ms** |
-| `std::fvm` | **28.02 ms** | **27.54 ms** |
-| `std::jit` | **28.14 ms** | **28.82 ms** |
+| `std::nvm` | **29.33 ms** | **29.44 ms** |
+| `std::fvm` | **29.10 ms** | **29.63 ms** |
+| `std::jit` | **28.92 ms** | **29.10 ms** |
 | `std::cpp` | **翻译拒收**（原文见 §3） | **翻译拒收** |
 
+**换装前后差多少（挡住拿旧数对账）**：`D2` 这三格上一版取自主检出 `D:\Projects\Camel\out\latest`（sha16 `e978d7715bf3f63e`），那是不该取数的装；换成本车道从定版尖 `478091964e` 自建的装后，同程序同口径的差是 **`nvm` 28.16 → 29.33 ms（+4.1 %）、`fvm` 28.02 → 29.10 ms（+3.9 %）、`jit` 28.14 → 28.92 ms（+2.8 %）**，即 **2.8–4.1 %**；**页取新装的数**，旧数不再使用。
+
 口径：程序自报的 `pipeline_ns`（`timed(...)` 包住 `steps=64` 那一段，初始化不在里面），单位已换成 ms。
-- 论文正文要引的那一格是 **`std::nvm` = 28.16 ms**（不挂 `std::opt`）。
-- `nvm/opt1` 有两轮落在 `57.85`/`57.89 ms`（另三轮 `28.31`/`30.32`/`28.67`），中位取 `30.32`；这两轮是窗口里的抖动，不是档位差异——原样留在 `d2-raw.csv` 里，不剔除。
+- 论文正文要引的那一格是 **`std::nvm` = 29.33 ms**（不挂 `std::opt`）。
+- 本窗（定版装的窗）六格都在 `28.92–29.63 ms` 之间，散度小；上一窗里 `nvm/opt1` 曾有两轮 `57.85`/`57.89 ms` 的抖动，本窗没有复现。原始行在 `d2-raw.csv` 里，不剔除。
 
 ## 2. 与 NumPy 的比值
 
@@ -23,11 +25,11 @@
 
 | 比 | 值 |
 |---|---|
-| `std::nvm` 28.16 ms 对 NumPy 107.39 ms | **3.81×**（Lang 快） |
-| `std::fvm` 28.02 ms 对 NumPy 107.39 ms | **3.83×** |
-| `std::jit` 28.14 ms 对 NumPy 107.39 ms | **3.82×** |
+| `std::nvm` 29.33 ms 对 NumPy 107.39 ms | **3.66×**（Lang 快） |
+| `std::fvm` 29.10 ms 对 NumPy 107.39 ms | **3.69×** |
+| `std::jit` 28.92 ms 对 NumPy 107.39 ms | **3.71×** |
 
-> 早前 `peers-identity` 在另一窗里记的 Camel 侧 `std::fvm` 是 `22.79 ms`（load 37 %）。**本窗是另一个窗口**（见 §4），所以这里是 `28.02 ms`；两窗的数只在本页内相互比较，不与 `88` 主机读数并列。
+> 早前 `peers-identity` 在另一窗里记的 Camel 侧 `std::fvm` 是 `22.79 ms`（load 37 %）。**本窗是另一个窗口**（见 §4），所以这里是 `29.10 ms`；两窗的数只在本页内相互比较，不与 `88` 主机读数并列。
 
 ## 3. `cpp` 那一档为什么是拒收
 
@@ -47,8 +49,8 @@ help: A translation pass only translates the graph the preceding passes left. Ru
 
 | 项 | 值 |
 |---|---|
-| 装 | Release，`D:\Projects\Camel\out\latest`，`bin\camel.exe` sha256_16 **`e978d7715bf3f63e`** |
-| 为什么不是定版装 | 定版装 **`40fea719c7472654`** 在本车道窗口内**不存在**（`D:\Temp\tip-*` 里只有 `70dc59e37385a4bd`、`97a9f3280297d7d0`），页里如实记这一条 |
+| 装 | Release，`D:\Temp\tip-478091964e\out\latest`（**车道从定版尖 `478091964e` 自己建的**，`node scripts/build.js`），`bin\camel.exe` sha256 **`723d5c0415a603a39ea2d6f98f2b5b1a1b4bcca4d4846e602cceb0893489cc51`**；`--version` 首行 `Camel v0.2.50 (Build 15c37d686ecd_promotion/131)`；`revision` `478091964eb39bffd6f0dc48d62b2798ec71f906` |
+| 为什么不用旧的 | 上一版这一页用的是主检出 `D:\Projects\Camel\out\latest`（sha16 `e978d7715bf3f63e`），那是**违规取数**；本页的数全部换成本车道从定版尖建的装重跑，旧数不再保留 |
 | 机器 | 工位 `KOGLER-WORKSTAT`，Intel Core i7-14700K，Windows 11 Pro（**不是**构建机） |
 | 线程 / 优先级 | 单线程（`OMP/MKL/OPENBLAS/NUMEXPR=1`），绑核 **`0x4000`**（核 14），**High** |
 | 遍数 | **6 次，首轮丢弃**（与 M0 同口径：`--reps 6`，第一次付加载与首次分配） |
