@@ -1710,6 +1710,13 @@ struct LoopCut {
     /// whole.
     gc_node_ref_t exitValueRoot   = rt::kInvalidNodeRef;
     gc_node_ref_t exitTangentRoot = rt::kInvalidNodeRef;
+    /// The gate the body's result waits behind, when the body's last node is a statement the round
+    /// runs (a print, a write): in the lifted graph that statement sits on the order of the gate that
+    /// hands the round's state on, and the gate forwards the pair. The cut reads the value behind the
+    /// gate, and the forward half rebuilds a gate over the value half with the same waits, so the
+    /// statement runs once per round there and never in the backward half. `kInvalidNodeRef` when the
+    /// body's result is the value itself.
+    gc_node_ref_t bodyGate = rt::kInvalidNodeRef;
 };
 
 /// The loop a half of an exit comes from, and every node that reads its cell. `ok` is false when
