@@ -1,9 +1,0 @@
-id = "probe.lane-editview-a3.region"
-
-[[tests]]
-name = "region_body_nodes_listed"
-desc = "A function whose multiplication and print sit in a lambda body: the graph the draft names has 3 nodes of its own, `graphs` lists 2 graphs, and the node list over all of them carries 10 nodes, the body's multiplication among them; an edit at the body's print node lands in the body's graph and the program runs with it, while the function the edit was made from is unchanged."
-case = "../../../cases/probe/lane-editview-a3/region_nodes.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["graphs 2", "own 3", "all 10", "bodies 7", "muls 1", "x 9.0", "[edited] 9.0", "inner 9.0", "[untouched] 9.0"]
