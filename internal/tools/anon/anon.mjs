@@ -1063,8 +1063,10 @@ function main() {
             fs.rmSync(p, { recursive: true, force: true })
         }
     }
+    // With a manifest the whitelist decides which benchmarks go; the fixed list is the rule only for
+    // a tree made without one.
     const benchRoot = path.join(out, 'benchmarks')
-    if (fs.existsSync(benchRoot)) {
+    if (fs.existsSync(benchRoot) && !argv.includes('--manifest')) {
         for (const entry of fs.readdirSync(benchRoot, { withFileTypes: true })) {
             if (entry.isDirectory() && !KEEP_BENCHMARKS.includes(entry.name)) {
                 dropped.push(`benchmarks/${entry.name}/`)
