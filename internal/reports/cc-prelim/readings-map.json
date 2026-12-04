@@ -84,9 +84,11 @@
     "note": "tiered commit cost on a clean Release install (_gf555af72e1): 309.3/316.3/312.9/358.7/884.7 us from 10^2 to 10^6 nodes; the old fvm control column (745.6 to 2677.1 us) does not reproduce (same install and window: nvm and fvm within 2%) and is not cited; the all tier refuses at every size on the current builds; see r1-tiered.cn.md"
   },
   "RQ1-R2": {
-    "status": "pending",
-    "files": [],
-    "note": "version lifetime on the vjp path, 10^5 rounds, after the two leak fixes",
+    "status": "prelim",
+    "files": [
+      "readings-1204/r2-lifetime/v1-100000-rounds.csv"
+    ],
+    "note": "with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections; under the default budget no collection ran in 28 minutes and the run was stopped at 18.2 GB resident, so cite the collected run and say the budget was set",
     "owner": "coordinator (D-1204-115)"
   },
   "RQ1-R3": {
@@ -118,7 +120,8 @@
     "status": "pending",
     "files": [],
     "note": "front-end share, min/max over the RQ1 programs",
-    "owner": "coordinator (D-1204-115)"
+    "owner": "coordinator (D-1204-115)",
+    "eta": "reported taken (a4+opt 4.87% to a2 plain 94.44%), not yet on integration"
   },
   "RQ2-1": {
     "status": "prelim",
@@ -159,20 +162,23 @@
       "local-rewrite.csv"
     ],
     "note": "first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land",
-    "owner": "coordinator (D-1204-115)"
+    "owner": "coordinator (D-1204-115)",
+    "eta": "reported taken; t_local did not beat t_indirect because the driver had nothing to inline (a driver defect), re-read after the driver fix"
   },
   "RQ2-6": {
     "status": "pending",
     "files": [],
     "note": "",
-    "owner": "coordinator (D-1204-115)"
+    "owner": "coordinator (D-1204-115)",
+    "eta": "reported taken (chain 0.77 ms against whole-program opt 354 ms), not yet on integration"
   },
   "RQ2-7": {
     "status": "prelim",
     "files": [
+      "readings-1204/rq2-7-isomorphic/n3-opt-cases.csv",
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
-    "note": "fold 14/14, cse 14/14, dce 14/14 by std::jgir canonical=true"
+    "note": "test/cases/opt: 275 programs, 268 exit 0 under all three passes, 159 (59%) isomorphic under all three; per pass fold 179, cse 216, dce 268 of 268 (663 of 804); seven diagnostic cases listed as not counted, with the reason"
   },
   "RQ2-8": {
     "status": "prelim",
@@ -218,7 +224,8 @@
       "commit-counts/commit-events.csv"
     ],
     "note": "the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build",
-    "owner": "coordinator (D-1204-119)"
+    "owner": "coordinator (D-1204-119)",
+    "eta": "11:10, after the matrix, on the same profile install"
   },
   "RQ3-L4": {
     "status": "prelim",
@@ -272,9 +279,11 @@
     "note": "same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4"
   },
   "RQ1-M11": {
-    "status": "pending",
-    "files": [],
-    "note": "re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix",
+    "status": "prelim",
+    "files": [
+      "readings-1204/abc-opt-correctness/abc-opt-correctness.csv"
+    ],
+    "note": "bounded and agreeing: A1 GRAPH_STATS identical at n=20 and n=33 (9 graphs, 423 nodes, 7 specializations); all six outputs equal the reference; exec with +opt: A1 +14.9% (839.8 to 964.8 ms), B1 -5.0%, C2 -5.9%",
     "owner": "coordinator (D-1204-117)"
   },
   "RQ1-M12": {
@@ -304,10 +313,13 @@
   "RQ3-O4": {
     "status": "prelim",
     "files": [
-      "rewrite-eqsat.csv",
-      "rewrite-native.csv"
+      "readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv",
+      "readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv",
+      "readings-1204/rq3-rewrite-quality/rewrite-native.csv"
     ],
-    "note": ""
+    "meta": "readings-1204/rq3-rewrite-quality/rq3-rewrite-quality.meta.json",
+    "note": "time_greedy 3.82 ms, time_eqsat 4.02 ms (in-program spans), saturation 153 ms (profile phase row), on one program (rewrite-timed.cml); Lang/C++ pass time 2.04/2.42/2.32 on p1/p2/p3 at pipeline level only (the C++ side has no per-stage split); run ratio 1.025 (p2h), 0.977 (p3h); per-program costs stay in the older rewrite-eqsat.csv",
+    "host_timing": "each figure is a ratio of, or a choice between, two sides timed in the same run on the same machine; the workstation re-reads it at the freeze"
   },
   "RQ3-L6": {
     "status": "prelim",
@@ -359,6 +371,7 @@
     "status": "pending",
     "files": [],
     "note": "source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip",
-    "owner": "coordinator (D-1204-119, with the C2 backward fix)"
+    "owner": "coordinator (D-1204-119, with the C2 backward fix)",
+    "eta": "11:00, with the acceptance reading of the C2 backward fix"
   }
 }

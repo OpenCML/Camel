@@ -18,41 +18,41 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
 | RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
-| RQ1-R2 | pending | — | — | — | — | — | not measured yet, and the map names no owner and ETA |
+| RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
-| RQ1-R6 | pending | — | — | — | — | — | not measured yet, and the map names no owner and ETA |
+| RQ1-R6 | pending | — | — | — | — | — | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
 | RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json` | 784ee536b7 | clean | — | e0b6023ef52e | — |
-| RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | not measured yet, and the map names no owner and ETA |
-| RQ2-6 | pending | — | — | — | — | — | not measured yet, and the map names no owner and ETA |
-| RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
+| RQ2-6 | pending | — | — | — | — | — | — |
+| RQ2-7 | prelim | `readings-1204/rq2-7-isomorphic/n3-opt-cases.csv`<br>`optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | 23a9ca7c9c | — | HOST | — | — |
 | RQ2-8 | prelim | `rq2-programs.meta.json` | 495b8e6664 | — | — | — | — |
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L2 | prelim | `readings-1204/rq3l2/n2.csv` | 9e62d629ed | clean | workstation | — | — |
-| RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | not measured yet, and the map names no owner and ETA |
+| RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | — | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
-| RQ1-M11 | pending | — | — | — | — | — | not measured yet, and the map names no owner and ETA |
+| RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
-| RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | rewrite-eqsat.csv has cells waiting for a window; rewrite-native.csv has cells waiting for a window |
+| RQ3-O4 | prelim | `readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-native.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
 | FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
 | TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
-| RQ3-L9 | pending | — | — | — | — | — | not measured yet, and the map names no owner and ETA |
+| RQ3-L9 | pending | — | — | — | — | — | — |
 
 ## Entries
 
@@ -135,7 +135,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R2 Version lifetime
 
-- **Status:** pending — version lifetime on the vjp path, 10^5 rounds, after the two leak fixes
+- **Status:** prelim — with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections; under the default budget no collection ran in 28 minutes and the run was stopped at 18.2 GB resident, so cite the collected run and say the budget was set
 - **Taken by:** coordinator (D-1204-115), due —
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
@@ -165,7 +165,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ1-R6 Compiler share
 
 - **Status:** pending — front-end share, min/max over the RQ1 programs
-- **Taken by:** coordinator (D-1204-115), due —
+- **Taken by:** coordinator (D-1204-115), due reported taken (a4+opt 4.87% to a2 plain 94.44%), not yet on integration
 - **Claim:** "The compiler takes `\mock{?}` to `\mock{?}` of a complete run of the RQ1 programs." s4: "the time from source to typed graphs divided by the whole-process time of a complete run of each RQ1 program."
 - **Reproduce:** `camel --time-phases=<file> <prog> std::fvm`; front end = parse + compile + encode rows.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
@@ -212,7 +212,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ2-5 Local versus whole-program optimization, raw intervals
 
 - **Status:** void — first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land
-- **Taken by:** coordinator (D-1204-115), due —
+- **Taken by:** coordinator (D-1204-115), due reported taken; t_local did not beat t_indirect because the driver had nothing to inline (a driver defect), re-read after the driver fix
 - **Claim:** "On `std::fvm` ... the unoptimized, whole-program-optimized and hot-function-optimized runs take 61 ms, 38 ms and `\mock{?}`." "On `std::nvm` they take `\mock{?}`, `\mock{?}` and `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-opt.csv`.
@@ -220,14 +220,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ2-6 Pass time: in-program chain versus whole-program `std::opt`
 
 - **Status:** pending
-- **Taken by:** coordinator (D-1204-115), due —
+- **Taken by:** coordinator (D-1204-115), due reported taken (chain 0.77 ms against whole-program opt 354 ms), not yet on integration
 - **Claim:** "The in-program chain itself takes `\mock{?}`, compared with `\mock{?}` for whole-program `std::opt`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-opt.csv` (columns `chain_ms`, `whole_opt_ms`, `opt_load_ms`).
 
 ### RQ2-7 N3: two callers of the same pass
 
-- **Status:** prelim — fold 14/14, cse 14/14, dce 14/14 by std::jgir canonical=true
+- **Status:** prelim — test/cases/opt: 275 programs, 268 exit 0 under all three passes, 159 (59%) isomorphic under all three; per pass fold 179, cse 216, dce 268 of 268 (663 of 804); seven diagnostic cases listed as not counted, with the reason
 - **Claim:** "The two uses give agreeing results on `\mock{?}` of `\mock{?}` programs." s4: "N3 applies `std::opt` in two ways to the same `\mock{corpus}`." Answer: "their result agreement is `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n3.csv` + `<batch>/n3-isomorphism.csv`.
@@ -270,7 +270,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-L3 N1 commit count
 
 - **Status:** pending — the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build
-- **Taken by:** coordinator (D-1204-119), due —
+- **Taken by:** coordinator (D-1204-119), due 11:10, after the matrix, on the same profile install
 - **Claim:** "N1 checks composition along the training chain ... Every one of its `\mock{?}` commits succeeds."
 - **Reproduce:** profile build, `"std::profile commit_check_counts=true"`.
 - **Output named by the spec:** `<batch>/n1-commits.csv`.
@@ -305,7 +305,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M11 Re-read of the +opt cells after the specialization fix
 
-- **Status:** pending — re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix
+- **Status:** prelim — bounded and agreeing: A1 GRAPH_STATS identical at n=20 and n=33 (9 graphs, 423 nodes, 7 specializations); all six outputs equal the reference; exec with +opt: A1 +14.9% (839.8 to 964.8 ms), B1 -5.0%, C2 -5.9%
 - **Taken by:** coordinator (D-1204-117), due —
 - **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
 - **Reproduce:** —
@@ -334,10 +334,12 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-O4 Rewrite quality
 
-- **Status:** prelim
+- **Status:** prelim — time_greedy 3.82 ms, time_eqsat 4.02 ms (in-program spans), saturation 153 ms (profile phase row), on one program (rewrite-timed.cml); Lang/C++ pass time 2.04/2.42/2.32 on p1/p2/p3 at pipeline level only (the C++ side has no per-stage split); run ratio 1.025 (p2h), 0.977 (p3h); per-program costs stay in the older rewrite-eqsat.csv
 - **Claim:** the rewrite-quality figure: saturation with extraction against the native greedy passes.
 - **Reproduce:** —
 - **Output named by the spec:** —
+- **When citing:**
+  - Timed on the build host (preliminary): each figure is a ratio of, or a choice between, two sides timed in the same run on the same machine; the workstation re-reads it at the freeze
 
 ### RQ3-L6 Differentiation: correctness and cost
 
@@ -384,18 +386,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-L9 N1 chain against the C++ engine
 
 - **Status:** pending — source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip
-- **Taken by:** coordinator (D-1204-119, with the C2 backward fix), due —
+- **Taken by:** coordinator (D-1204-119, with the C2 backward fix), due 11:00, with the acceptance reading of the C2 backward fix
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
-
-## Problems
-
-- RQ1-R2: not measured yet, and the map names no owner and ETA
-- RQ1-R6: not measured yet, and the map names no owner and ETA
-- RQ2-5: not measured yet, and the map names no owner and ETA
-- RQ2-6: not measured yet, and the map names no owner and ETA
-- RQ3-L3: not measured yet, and the map names no owner and ETA
-- RQ1-M11: not measured yet, and the map names no owner and ETA
-- RQ3-O4: rewrite-eqsat.csv has cells waiting for a window; rewrite-native.csv has cells waiting for a window
-- RQ3-L9: not measured yet, and the map names no owner and ETA

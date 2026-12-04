@@ -121,7 +121,10 @@ for (const e of entries) {
             // Whole words only: "programs" or "transforms" must not read as a time in milliseconds. An
             // entry whose words only sound like time ("7 to 9 times" is a count) says `"timing": false`.
             const timed = m.timing ?? /\b(timing|times?|timed|ms|ns|seconds?|faster|slower)\b/i.test(e.claim + e.title)
-            if (p.machine === 'HOST' && timed) problems.push(`${meta.name}: timed on the build host`)
+            // A preliminary timing taken on the build host because nothing else was free is usable when
+            // the map says why it stands (`host_timing`: e.g. a ratio of two sides timed in one run);
+            // the reason is printed with the entry, and the reading is re-read on the workstation.
+            if (p.machine === 'HOST' && timed && !(m.status === 'prelim' && m.host_timing)) problems.push(`${meta.name}: timed on the build host`)
         }
     }
     // A meta may carry `citation_notes`: the caveats a citation of this reading has to keep, in the
@@ -155,6 +158,7 @@ for (const e of entries) {
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
     detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.owner || m?.eta ? [`- **Taken by:** ${m.owner ?? '—'}, due ${m.eta ?? '—'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    if (m?.host_timing) notes.unshift(`Timed on the build host (preliminary): ${m.host_timing}`)
     if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
     detail.push('')
 }
