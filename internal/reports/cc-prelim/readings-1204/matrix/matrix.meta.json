@@ -1,0 +1,120 @@
+{
+  "reading": "the formal matrix of the first question: every program of `programs.tsv` on every back end, without and with `std::opt`, at its bench size, each cell repeated",
+  "question": "what each back end costs on each program, and what `std::opt` changes once the repetition and the interval are in place",
+  "status": "skeleton: the 40 cells of `a1`, `b1`, `c2` and `b4` are taken in one window (see `window`). The remaining programs are being taken in a second pass; until that pass lands, `matrix.csv` holds these 40 cells only and `matrix.meta.json` says so.",
+  "install": {
+    "id": "_gf555af72e1",
+    "path": "/home/zjwei/camel-work/f0800/out/install-Release-f555a",
+    "version": "Camel v0.2.50 (Build 257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1)",
+    "config": "Release",
+    "dirty": false,
+    "dirtyCount": 0,
+    "builtAt": "2026-12-03T23:30:33.386Z",
+    "bin_camel_sha256": "fce4ff099816fe485a25203b44dfdf15df4d284ffbf3ce478dc377c49dc4677e",
+    "libcamel_so_sha256": "288a0ef31ea0e28d28a004718707898d95d5a39a3e755e64f53481fc505e663b",
+    "tree_revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "why_release": "the matrix is a cost table; a RelWithDebInfo build would add its own overhead to every cell and make the numbers incomparable with earlier tables that used a Release install",
+    "no_profile_row": "no cell of this page was taken on the profile install; the two installs are not mixed here"
+  },
+  "programs": {
+    "table": "benchmarks/rq1/matrix/programs.tsv",
+    "table_commit": "adada6e140 sets the bench sizes this run uses (`check_args` unchanged; `bench_args` is the column read here)",
+    "rows": 16,
+    "size_column": "bench_args; the run passes it to `run_cell.sh <id> <backend> <opt> bench`, which reads `bench_args` from the table",
+    "ids": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4", "c0", "c1", "c2", "c3", "c4", "d1", "d2", "d3"],
+    "m11_cells": {
+      "a1": "A1, `a1_fib.cml`, bench `n=33`",
+      "b1": "B1, `b1_mandelbrot.cml`, bench `size=400`",
+      "c2": "C2, `c2_mandelbrot_rows.cml`, bench `size=340`",
+      "plus_opt": "the `+opt` column of a program is the same command with `std::opt` inserted before the back end: `std::macro std::opt std::fvm` against `std::macro std::fvm`, `std::macro jit::compile std::opt std::fvm` against `std::macro jit::compile std::fvm`, and so on for every back end; both command forms are written out in `commands` below"
+    },
+    "b4_row": {
+      "id": "b4",
+      "program": "b4_sieve.cml",
+      "bench_args": "size=2500 rounds=5",
+      "status": "present in the table and measured: every b4 cell in this pass has a number, so the 'rolled back, no numbers' case does not apply"
+    }
+  },
+  "driver": {
+    "cell_runner": "benchmarks/rq1/matrix/run_cell.sh",
+    "what_it_does": "runs one cell and prints one CSV line: status (same/different/refused/timeout), exec_ms, frontend_ms, passes_ms, startup_ms, wall_ms, translate_ms, compile_ms, detail. It owns the timing definitions, so this page does not restate them",
+    "repetition_runner": "benchmarks/cc/paper-data/matrix-run.mjs",
+    "what_the_runner_adds": "the repetition (default 10), the drop-first rule, the percentile bootstrap of the median, the per-run table (`matrix-runs.csv`) and the summary (`matrix.csv`). It shells out to `run_cell.sh` rather than re-implementing a cell",
+    "self_test": "`node benchmarks/cc/paper-data/matrix-run.mjs --selftest` checks the drop-first rule, the median, that the interval brackets the median, that the same seed replays the interval and the draws, and that a constant sample gives a degenerate interval; it prints `selftest: ok`",
+    "help": "`node benchmarks/cc/paper-data/matrix-run.mjs --help` prints the options"
+  },
+  "method": {
+    "reps_per_cell": 10,
+    "first_run": "dropped: the first repetition of every cell is run and recorded in `matrix-runs.csv` but is not part of the median or the interval; 9 runs per cell enter the summary",
+    "why_drop_first": "the first run pays for the loader, the first allocation and the file cache; keeping it would put a warm-up term in the middle of every cell",
+    "interval": {
+      "method": "percentile bootstrap of the median",
+      "resamples": 10000,
+      "seed": 1204,
+      "percentiles": [2.5, 97.5],
+      "reproducible_by": "the same `--seed` and `--bootstrap` reproduce the same ends; the runner's selftest checks that the seed replays the draws",
+      "generator": "mulberry32 over the seed, drawing indices into the used runs with replacement"
+    },
+    "metrics": {
+      "exec_ms": "the in-process execution: the scheduling stage's row of the `--time-phases` timeline",
+      "startup_ms": "the process wall clock minus the interval the program spends inside its own main body; it contains the loader, the parse, the front end, the passes and the exit path, so `std::opt` shows up here",
+      "wall_ms": "the whole process"
+    },
+    "which_metric_leads": "`exec_ms` is the column the matrix compares; `startup_ms` and `wall_ms` are carried beside it because the `+opt` column moves them far more than it moves `exec_ms`"
+  },
+  "commands": {
+    "one_cell": "CAMEL_HOME=<install> bash benchmarks/rq1/matrix/run_cell.sh <id> <backend> <opt> bench",
+    "the_matrix": "CAMEL_HOME=<install> node benchmarks/cc/paper-data/matrix-run.mjs --ids all --backends nvm,fvm,jit,prl,cpp --opt 0,1 --reps 10 --bootstrap 10000 --seed 1204 --out <dir>",
+    "the_40_cells_taken": "the same command with `--ids a1,b1,c2,b4`",
+    "opt0_per_backend": {
+      "nvm": "std::macro std::nvm",
+      "fvm": "std::macro std::fvm",
+      "jit": "std::macro jit::compile std::fvm",
+      "prl": "std::macro std::prl",
+      "cpp": "std::cpp with the toolchain the runner hands to run_cell.sh"
+    },
+    "opt1_per_backend": {
+      "nvm": "std::macro std::opt std::nvm",
+      "fvm": "std::macro std::opt std::fvm",
+      "jit": "std::macro jit::compile std::opt std::fvm",
+      "prl": "std::macro std::opt std::prl",
+      "cpp": "std::cpp after std::opt, i.e. the optimized source compiled and run"
+    },
+    "opt_flag_note": "`std::opt` is a rewrite pass, so it runs before the scheduling pass and its cost lands in `startup_ms` (the passes part of the wall) rather than in `exec_ms`"
+  },
+  "window": {
+    "start": "2026-12-04T08:51:31+08:00",
+    "end": "2026-12-04T09:02:04+08:00",
+    "load_1m_first": 17.52,
+    "load_1m_last": 15.14,
+    "load_samples": 400,
+    "load_note": "the load was sampled once per repetition; this pass recorded the first and the last sample only. The pass that takes the remaining programs records the load with every repetition, so `matrix-runs.csv` of that pass carries a `load_1m` column and `matrix-run.json` carries the whole sequence.",
+    "host": "tangshan88, AMD EPYC 7343, 32 cores; only this matrix was running"
+  },
+  "cells_taken": {
+    "count": 40,
+    "ids": ["a1", "b1", "c2", "b4"],
+    "backends": ["nvm", "fvm", "jit", "prl", "cpp"],
+    "opt": [0, 1],
+    "all_status_same": true,
+    "status_note": "every one of the 40 cells printed `same`: the output equals the reference expected file for its size, so the timings are of the same computation"
+  },
+  "cells_pending": {
+    "ids_being_taken": ["a2", "a3", "a4", "b2", "b3", "c0", "c1", "c3", "c4", "d1", "d2", "d3"],
+    "count_expected": 120,
+    "note": "the second pass takes all 16 rows again in one window, so the final `matrix.csv` will be a single window's 160 cells rather than a mix of this skeleton and the rest"
+  },
+  "files": {
+    "matrix.csv": "one row per cell: status, reps, used, and median with its interval for exec, startup and wall",
+    "matrix-runs.csv": "one row per repetition: id, backend, opt, size, rep, status and the raw columns the cell printed",
+    "matrix-run.json": "the invocation: ids, backends, opt, size, reps, drop-first, interval method and seed, metrics, start and end, node version, CAMEL_HOME, load sampling",
+    "matrix.meta.json": "this file",
+    "matrix.cn.md": "the page"
+  },
+  "artifacts_on_the_host": {
+    "this_pass": "/tmp/mx/m11/{matrix.csv,matrix-runs.csv,matrix-run.json,log} and /tmp/mx/m11.log",
+    "full_pass": "/tmp/mx/full/{matrix.csv,matrix-runs.csv,matrix-run.json} and /tmp/mx/full.log",
+    "runner": "/home/zjwei/camel-work/f0800/benchmarks/cc/paper-data/matrix-run.mjs (the same file the branch carries)"
+  },
+  "taken_at": "2026-12-04T08:51:31+08:00 .. 2026-12-04T09:02:04+08:00 (the 40 cells of this skeleton)"
+}

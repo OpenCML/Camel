@@ -1,0 +1,66 @@
+{
+  "command": [
+    "node",
+    "benchmarks/cc/paper-data/matrix-run.mjs",
+    "--ids",
+    "a1,b1,c2,b4",
+    "--backends",
+    "nvm,fvm,jit,prl,cpp",
+    "--opt",
+    "0,1",
+    "--reps",
+    "10",
+    "--bootstrap",
+    "10000",
+    "--seed",
+    "1204",
+    "--jobs",
+    "1",
+    "--out",
+    "/tmp/mx/m11"
+  ],
+  "programs": [
+    "a1",
+    "b1",
+    "c2",
+    "b4"
+  ],
+  "backends": [
+    "nvm",
+    "fvm",
+    "jit",
+    "prl",
+    "cpp"
+  ],
+  "opt": [
+    0,
+    1
+  ],
+  "size": "bench",
+  "reps": 10,
+  "first_run": "dropped",
+  "interval": {
+    "method": "percentile bootstrap of the median",
+    "resamples": 10000,
+    "seed": 1204,
+    "percentiles": [
+      2.5,
+      97.5
+    ]
+  },
+  "metrics": [
+    "exec",
+    "startup",
+    "wall"
+  ],
+  "driver": "benchmarks/rq1/matrix/run_cell.sh (one CSV line per run)",
+  "startedAt": "2026-12-04T00:51:31.814Z",
+  "finishedAt": "2026-12-04T01:02:04.438Z",
+  "node": "v20.20.2",
+  "camel_home": "/home/zjwei/camel-work/f0800/out/install-Release-f555a",
+  "load_1m_sampled": {
+    "first": 17.52,
+    "last": 15.14,
+    "n": 400
+  }
+}
