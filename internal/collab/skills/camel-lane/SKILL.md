@@ -1167,3 +1167,33 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - 写提交消息时**照常写完整路径**——不许为了过闸把路径前缀删掉：那是把痕迹藏起来，不是去掉。正确做法是把文件挪到按特性命名的目录（`test/cases/probe/editview/`），计划文件里的路径与 `ast_hashes.txt` 那两行跟着改（生成模式，`-UpdateAstHashes`），`grep -rn "lane-<名字>" <树>` 应当 **0 命中**。
 - 判据自查：`node scripts/check-process-traces.mjs --root <你的树> --range <基>..HEAD` 要 **rc=0**；这条闸在 `-AsMerge` 传树前就会拒（`rc=2`、什么都没推、什么都没跑），交回前先跑一次，别让合并位替你发现。
 - 已有的按车道命名的目录/计划一旦被点出，**改名的代价由这条车道承担**（改名 + 计划路径 + 生成物一起，一笔提交），不要留着等下次。
+
+## 合并提交的消息：写合了什么、为什么，不写车道自称（2026-12-05）
+
+- 合并提交的**消息本身**也会被判（`check-process-traces` 读提交消息），而 `pre-push` 的整段判与逐笔判口径不同、合并提交在逐笔判里被跳过 —— 于是这类句子**能落地**：尖 `5f276dd560` 的正文就带着 “no new red held **against this lane**”。它已进 integration、不改历史，只是反例（卡 `C-1204-119`）。
+- 因此写合并消息时：写“合进来的车做了什么、为什么、读数是什么（数目与表名）”，**不写** “this lane / 排名 / 派工 / 裁定 / 谁让谁等” 这类自称；要指代这条车，就说“这条枝”“这一车”，并在读数行给出 `Lane-Reading: camel-read/<40 位>`。
+- 自查仍用 `node scripts/check-process-traces.mjs --root <树> --range <基>..HEAD`，但**起点用尖**（跨过别人已落地的合并提交会把不是你的痕迹算到你名下）。
+
+## 生成物写到哪：`--out` 按 shell 当前目录解析
+
+- `coverage-table.mjs --out <路径>` 的相对路径是**相对你 shell 的当前目录**，不是相对仓库根。在主检出里跑生成物会**写进负责人的检出**（一次实例：`--out test/selection/coverage-table.json` 写进了 `D:\Projects\Camel\test\selection\…`，靠 `git checkout --` 恢复）。
+- 规矩：生成物一律**给绝对路径**，或按 `internal/generated-files.json` 登记的口径跑（`node scripts/coverage-table.mjs --tier fast` 会写到仓库内的正确位置）；跑完 `git status` 要干净。
+
+## 起读数前先核二进制是从哪个提交构建的（2026-12-05，第二次踩）
+
+- `-AsMerge` 用的是宿主 checkout 里**已安装**的二进制。若 `install` 停在旧尖，读数就是**旧提交的行为**，而读数头/进度看起来一切正常 —— 这比红更危险。
+- 起跑前读 `out/latest/build-info.json` 的 `revision` 与 `builtAt`，与这一趟的树/尖对一遍；`plan.out` 头行还会打 `[camel-run] CAMEL_RUN <sha>`。两者任一与目标不符就**先 `camel-run.sh install` 到目标尖**，装完再看一遍，不是就**别起**。
+- **`build-info.json` 的 `revision` 是这一趟的“读数合并提交”**（`merge of <枝> onto <尖> as <sha>` 那颗 **commit**，不是它的 tree），**不是尖本身**；`builtAt` 是 **UTC**（`2026-12-04T21:55:13.819Z` = 本地 12-05 05:55:13）。
+- **核法两条，任一成立即可**：① `git cat-file -p <revision>` 的第一行 `tree <sha>` **等于**你在本地算的 `git merge-tree --write-tree <尖> <枝>`（注意 `merge-tree` 给的是 **tree**，`revision` 是 **commit**，拿两个直接比会误判成不一致——今晚我自己踩过一次）；② 那颗 commit 的两个父正好是 `<尖>` 与 `<枝>`。
+- **`plan.out` 头行 `[camel-run] CAMEL_RUN <sha>` 目前不可信**：它取的是 `camel-run.sh install` 时的旧标记，会与 `build-info.json` 的 `revision` 不一致，**拿它判会把新二进制当旧物**（实例：头行 `da1ca88af`、真 revision `2357966f8b`、`builtAt` 05:55:13 本地）。这条已报、待修（`CAMEL_RUN` 应取 `build-info.json` 的 `revision`）。
+- 宿主 staging 落后是根因（卡 `C-1204-108`）：谁移动 `integration` 谁把 staging 快进到新尖；`install` 报“HEAD 不是 origin/integration 的尖”就是这个病。
+
+## 合并树的 sha 只在无冲突时可比（2026-12-05，实测）
+
+`git merge-tree --write-tree <尖> <枝>` 在**有冲突**时，写出的树里冲突文件带标记行，**标记的标签是命令行里给的父名**（`<<<<<<< 240776d06648` vs `<<<<<<< origin/integration`，另一侧是枝的写法）。于是**同一个合并、换一种命名方式就得到不同的 tree sha**，而且都合法、都可复现（同参数两次相同）。实测三棵树：`3aa1cdd67415…`（两侧都用裸 sha）、`5f450b70a5d6…`（尖用 `origin/integration`）、`2864bee08db2…`（枝用 `lane/hook-guard`），`git diff` 三对之间只有那两个冲突文件、3 行差。
+
+因此：
+
+- **判“读数是否过期”只能用于无冲突的合并**：`merge-tree(尖, 枝) == 记录里的 tree=` 成立的前提是无 CONFLICT。
+- **有冲突的车**：判据是“**有没有 CONFLICT**”，不是树 sha；有冲突就停手换底重放，别拿三个 sha 之一去对记录。
+- **算采用判据时**：用**和读数工具相同的命名**重算，否则你算出的 sha 天生对不上。读数的 `tree=` 是工具在它自己的合并里写出来的，最稳的做法是直接看那条记录头的 `reading tree = merge of <枝> onto <尖> as <合并提交>`，再确认该合并提交的 `tree` 与本地重算一致。
