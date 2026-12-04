@@ -1,0 +1,129 @@
+{
+  "csv": "peers-identity.csv",
+  "marker": "identity-workstation-not-quiet",
+  "kind": "prelim",
+  "spec_entry": "none -- this page is not one of READINGS-SPEC.md's entries. It backs the counterparts the M1/M2/M3/M9/M13 paths measure by recording, per row, that the in-tree counterpart prints what the Camel programme prints. It adds no new \\mock and claims no ratio",
+  "what_it_is": "the table-3 counterparts (C class 5 rows x 3 languages = 15 files, A2's Node peer, the D class's hand-written Node/C++ peers, plus the existing NumPy/PyTorch peers) printing the same value as the Camel program on the D class rows and the C rows: this page records values, not timings",
+  "claim": "every counterpart prints the value the Camel std::fvm build prints: bit-identical on the 15 C cells, line-for-line on A2's six lines, the same sha256 on d2 in four places, and the same loss to f32 rounding on d1 and d3",
+  "units": "none for the values (they are the programmes' own printed numbers); seconds, where they appear, are wall clock on the workstation and are not table-3 cells",
+  "ratio_written_as": "no ratios are claimed on this page; the timings in section 4 describe how slow a counterpart is, not a paper cell",
+  "install": {
+    "config": "Release",
+    "footprint": "17df7db35fc5_promotion/130_814_g6b26e53c13",
+    "revision": "6b26e53c1380fd8642fc43d963f39239c040b0ef",
+    "path": "D:\\Temp\\tip-6b26\\out\\latest",
+    "binary": "out/latest/bin/camel.exe",
+    "binary_sha256_16": "70dc59e37385a4bd",
+    "built_at": "2026-12-04T01:41:08.660Z",
+    "note": "the Camel column of every row was captured from this install on 2026-12-04 16:15; the same values were read earlier in the day from the same revision"
+  },
+  "machine": "KOGLER-WORKSTAT, Intel Core i7-14700K, 20 physical / 28 logical, Windows 11 Pro (the workstation, not the build host)",
+  "pinning": {
+    "affinity_mask": "0x1 for the C++ long runs, 0x2 for the Node long runs (one core each)",
+    "cores": "one logical core per long run; the short C-row runs were not pinned",
+    "priority": "High"
+  },
+  "threads": "every counterpart is single-threaded; the Peer Timing runner starts one process at a time",
+  "toolchain": {
+    "clang": "clang version 22.1.0-rc3 (https://github.com/llvm/llvm-project 8530a2cf135c6091438b92b3778d1f23bf77d905)",
+    "node": "v24.21.0",
+    "python": "3.12.1",
+    "numpy": "2.4.3",
+    "torch": "not installed anywhere on this machine (no virtual environment has it), so the d1 and d3 CPython cells are not measured"
+  },
+  "commands": [
+    "cert: D:\\Temp\\tip-6b26\\out\\latest\\bin\\camel.exe benchmarks\\parallel\\cases\\markov_chain.cml std::fvm --arg states=64 --arg steps=50",
+    "cert: ... benchmarks\\rq1\\matrix\\c1_monte_carlo.cml std::fvm --arg streams=8 --arg m=4000",
+    "cert: ... benchmarks\\rq1\\matrix\\c2_mandelbrot_rows.cml std::fvm --arg size=340",
+    "cert: ... benchmarks\\parallel\\cases\\kfold.cml std::fvm --arg n=2000 --arg epochs=100",
+    "cert: ... benchmarks\\rq1\\matrix\\c4_pfib.cml std::fvm --arg n=33 --arg cutoff=25",
+    "cert: ... benchmarks\\rq1\\binary-trees\\model.cml std::fvm --arg max_depth=11",
+    "cert: ... benchmarks\\cc\\paper-data\\image-pipeline.cml std::fvm --arg steps=64",
+    "cert: ... benchmarks\\cc\\paper-data\\mlp-e-size.cml std::fvm --arg n=64",
+    "cert: ... benchmarks\\cc\\paper-data\\mlp-e-size.cml std::fvm --arg n=2048",
+    "peers: node benchmarks/cc/paper-data/peer-timing.mjs --self-check",
+    "peers: node benchmarks/cc/paper-data/peer-timing.mjs --dry-run",
+    "peers: node benchmarks/cc/paper-data/peer-timing.mjs --reps 3 --warmup 1"
+  ],
+  "driver": "benchmarks/cc/paper-data/peer-timing.mjs -- every counterpart is reached through this runner's own driver shapes (cpython: py_compile then spec_from_file_location plus eval(entry, vars(module)); node: vm.runInThisContext then the entry expression; c++: #include \"<peer>\" then sink += <entry>, compiled -std=c++20 -O2 -ffp-contract=off)",
+  "window": "2026-12-04 12:5x - 16:5x; the 15 C cells were timed in the full-table pass around 13:0x, d2 and d3 were measured around 13:1x, the d1 C++ single run was 14:56:11 - 15:11:07",
+  "load_samples": "not sampled per run; the points that were sampled are: 42 % at the start of the full-table pass (other lanes active), 100 % at the d1 C++ start, 4 % at 16:14 (machine quiet). The window therefore is not quiet and the seconds on this page are workstation readings only",
+  "reps": "values: one run per side per row (a value comparison does not need repetition, and repeating it cannot make two different numbers equal). Timings: the C cells are 3 repetitions after 1 warm-up through the runner; d2 and d3 were measured with 2-3 repetitions; the d1 C++ cell is a single run by instruction",
+  "d1_status": {
+    "camel_std_fvm": "loss_first=1.0 loss_last=2.6753027419258724e-16, train_ns=35862891000 on a quiet machine (56075066200 in an earlier loaded window)",
+    "cpp_peer": "single run, wall 896.3 s, loss_first=1.0 loss_last=2.7135094865007577e-16",
+    "node_peer": "NOT MEASURED: one 8000-step run at n=2048 exceeds 4 hours single-threaded; a run was started at 15:11:07 and stopped after 95 minutes when the readings lane needed the machine. No number is invented and none is recorded as 0",
+    "pytorch_peer": "NOT MEASURED: no torch environment on this machine"
+  },
+  "d2_defect": "the d2 row's check has no coverage: the printed sha256 is the digest of 320 zero f32 values. conv1's output is entirely negative (measured min -0.1953125, max -0.0234375), so the relu leaves nnz 0, and conv2/fc1/fc2/fc3 stay 0. Any implementation that skips the whole pipeline and emits an 8x10 zero tensor passes this check. All four sides agree consistently on zero, which is a defect of the row's constants (input eye*0.5-0.25 with a 1/32 box filter), not evidence that the pipeline is right. Fixing it needs new constants (non-negative mean, or positive pattern), a per-layer nnz>0 assertion and a new pinned sha; the counterparts' constants then follow the same table and the four-way sha is taken again",
+  "c1_rng": "c1's random numbers are the library's own Philox4x32-10 (key from seed 42, the fold uses counter -3, uniform built from 53 bits as a double). The C peer multiplies in uint64_t, the JavaScript peer in 16-bit limbs, the Python peer with a 64-bit mask, all over the same counter sequence -- so the four sides take the same sequence, and 25204 is a bit-identical comparison rather than a distributional one. A wrong fold or a wrong mask turns the answer into a different number immediately",
+  "d3_losses": {
+    "camel": 2.8102520310824275e-14,
+    "cpp_peer": 2.7481489306424578e-14,
+    "node_peer": 2.9783757367729915e-14,
+    "independent_numpy_port": 2.94726909706982e-14,
+    "trajectory_steps_2_10_100_node": [0.9830388677775718, 0.8606151925119985, 0.25669780828545175],
+    "trajectory_steps_2_10_100_numpy": [0.9830398559570312, 0.8606151342391968, 0.25669756531715393],
+    "trajectory_steps_2_10_100_cpp": [0.98304158449172974, 0.86061286926269531, 0.25669804215431213]
+  },
+  "device_readings": {
+    "self_check": "rc=0, 33 ok lines, every in-tree peer's syntax is checked (python -m py_compile, node --check, clang++ -fsyntax-only on all 21 files; the PyTorch/NumPy peers are compiled, never imported, so a machine without torch passes)",
+    "dry_run": "239 steps over 16 rows, each row's size taken from benchmarks/rq1/matrix/programs.tsv bench_args and matching the Camel row",
+    "full_table_run": "54 of 111 step(s) measured with --reps 3 --warmup 1 and --refs not mounted (the A2-B4 published ports are not available to measure); the 15 C cells all produced numbers",
+    "c_row_ms_cpython_node_clang": {
+      "c0": [11.8934, 0.5842, 0.0561],
+      "c1": [680.7638, 45.4291, 1.3083],
+      "c2": [435.2272, 13.0151, 12.474],
+      "c3": [1067.8731, 10.0437, 7.2106],
+      "c4": [373.333, 25.8764, 6.3011],
+      "a1": [364.1996, 24.7565, 7.4594]
+    },
+    "d_class_single_runs_ms": {
+      "d2_cpython_numpy": 168,
+      "d2_node": "620-731",
+      "d2_cpp": 205,
+      "d3_cpp": "1500-1800",
+      "d3_node": 12400
+    }
+  },
+  "loop_order_note": "both D-row peers first computed h1 @ w2 with the output column innermost, so at n=2048 each multiply stepped w2 by n floats (8 KiB) and missed cache every time; one 8000-step run had spent 74 minutes without finishing. Both now read each weight row straight through into a row accumulator. The C++ answers are unchanged bit for bit (the terms and their order per output element are the same); the Node peer's accumulator is now f32 like the Camel programme and the PyTorch peer, which moved its 8000-step loss from 2.95e-14 to 2.98e-14",
+  "a2_note": "A2's Node cell is an in-tree reimplementation written from the row's definition, not the published CLBG program (that entry is a web page with no algorithm body to call). The readings lane measures the published artifact through its own driver when it can be taken; the two are different objects and are not placed side by side in one column or added together",
+  "branch": {
+    "lane": "lane/d1204-179-peers",
+    "lane_base": "04b85e37a7c360fb6336dbc7f187a3a663b9ff30",
+    "lane_tip": "f8eefe5365",
+    "page_branch": "docsgen/peers-identity",
+    "page_branch_base": "f8eefe5365",
+    "diff_stat": "21 files changed, 1801 insertions(+), 23 deletions(-) over 04b85e37a7..lane/d1204-179-peers, all under benchmarks/ (20 counterpart files plus benchmarks/cc/paper-data/peer-timing.mjs)"
+  },
+  "files": [
+    "benchmarks/rq1/peers/markov_chain.py",
+    "benchmarks/rq1/peers/markov_chain.js",
+    "benchmarks/rq1/peers/markov_chain.cpp",
+    "benchmarks/rq1/peers/c1_monte_carlo.py",
+    "benchmarks/rq1/peers/c1_monte_carlo.js",
+    "benchmarks/rq1/peers/c1_monte_carlo.cpp",
+    "benchmarks/rq1/peers/c2_mandelbrot_rows.py",
+    "benchmarks/rq1/peers/c2_mandelbrot_rows.js",
+    "benchmarks/rq1/peers/c2_mandelbrot_rows.cpp",
+    "benchmarks/rq1/peers/kfold.py",
+    "benchmarks/rq1/peers/kfold.js",
+    "benchmarks/rq1/peers/kfold.cpp",
+    "benchmarks/rq1/peers/c4_pfib.py",
+    "benchmarks/rq1/peers/c4_pfib.js",
+    "benchmarks/rq1/peers/c4_pfib.cpp",
+    "benchmarks/rq1/peers/binarytrees.js",
+    "benchmarks/rq1/peers/mlp.js",
+    "benchmarks/rq1/peers/mlp.cpp",
+    "benchmarks/rq1/peers/image_pipeline.js",
+    "benchmarks/rq1/peers/image_pipeline.cpp",
+    "benchmarks/cc/paper-data/peer-timing.mjs"
+  ],
+  "what_this_does_not_prove": [
+    "d2's four-way agreement carries no coverage at all (see d2_defect)",
+    "the d1 Node cell and the d1/d3 PyTorch cells are not measured",
+    "the counterparts are in-tree reimplementations, not the published programs (A2's Node cell especially)",
+    "equal values do not imply equal semantics: d2 is the counterexample where four implementations agree and none of them is exercised",
+    "the C cells agree at the bench_args size only, not for arbitrary inputs"
+  ]
+}
