@@ -1,0 +1,86 @@
+{
+  "revision": "1fe20604871172b47ec832e7931b5a15ce05f04a",
+  "batch": 128,
+  "steps": 200,
+  "arms": {
+    "autodiff-call": {
+      "exit": 0,
+      "source_sha256": "75ad5f6c8af48876704587153b7b8d2041cc810aa4051b11a4a4d13cf1bb5a2f",
+      "device_work": {
+        "kernels": 3808,
+        "kernel_ns": 0,
+        "to_device_bytes": 496791440,
+        "to_host_bytes": 167048000,
+        "transfers": 2227,
+        "syncs": 819,
+        "compiles": 4,
+        "compile_ns": 260118800
+      },
+      "training_output": [
+        "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+        "CAMEL_RQ2 train ms=582.7561"
+      ],
+      "max_abs_parameter_error_vs_cpu": {
+        "b1.npy": 5.587935447692871e-09,
+        "b2.npy": 1.862645149230957e-08,
+        "w1.npy": 4.470348358154297e-08,
+        "w2.npy": 1.043081283569336e-07
+      }
+    },
+    "autodiff-topcse": {
+      "exit": 1,
+      "source_sha256": "8b397fbdac5553e9d0ff7f466362165838f5a3a309c1237c1c13cfde8fd30fbb",
+      "diagnostics": [
+        "error[RuntimeDiag::MacroEvaluationFailed]: 'autodiff:with_grad' could not be evaluated by std::macro: RuntimeError: An error has occurred: autodiff: grad needs a function value."
+      ]
+    },
+    "vjp-call": {
+      "exit": 0,
+      "source_sha256": "20ab89fb478429c405c9dadd24ed41d4e24f12d28f83bdc905ddc03445aaa5be",
+      "device_work": {
+        "kernels": 4008,
+        "kernel_ns": 0,
+        "to_device_bytes": 822073056,
+        "to_host_bytes": 167048000,
+        "transfers": 3416,
+        "syncs": 2004,
+        "compiles": 13,
+        "compile_ns": 348888700
+      },
+      "training_output": [
+        "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+        "CAMEL_RQ2 train ms=988.5512"
+      ],
+      "max_abs_parameter_error_vs_cpu": {
+        "b1.npy": 5.587935447692871e-09,
+        "b2.npy": 1.862645149230957e-08,
+        "w1.npy": 4.470348358154297e-08,
+        "w2.npy": 1.043081283569336e-07
+      }
+    },
+    "vjp-topcse": {
+      "exit": 0,
+      "source_sha256": "8d6e70932621e5acc47659acfe569ae296c5f3d94b1b026f8d318fb741224227",
+      "device_work": {
+        "kernels": 4008,
+        "kernel_ns": 0,
+        "to_device_bytes": 1169209048,
+        "to_host_bytes": 676795200,
+        "transfers": 8614,
+        "syncs": 7604,
+        "compiles": 13,
+        "compile_ns": 361568200
+      },
+      "training_output": [
+        "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+        "CAMEL_RQ2 train ms=1559.2952"
+      ],
+      "max_abs_parameter_error_vs_cpu": {
+        "b1.npy": 5.587935447692871e-09,
+        "b2.npy": 1.862645149230957e-08,
+        "w1.npy": 4.470348358154297e-08,
+        "w2.npy": 1.043081283569336e-07
+      }
+    }
+  }
+}

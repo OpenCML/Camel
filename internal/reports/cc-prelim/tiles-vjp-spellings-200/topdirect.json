@@ -1,0 +1,55 @@
+{
+  "revision": "1fe20604871172b47ec832e7931b5a15ce05f04a",
+  "batch": 128,
+  "steps": 200,
+  "arms": {
+    "autodiff-topdirect": {
+      "exit": 0,
+      "source_sha256": "d158a23c09d1a58d12313f14601640ee092bf1eb368f98697d15b6ee30e05225",
+      "device_work": {
+        "kernels": 3808,
+        "kernel_ns": 0,
+        "to_device_bytes": 496791440,
+        "to_host_bytes": 167048000,
+        "transfers": 2227,
+        "syncs": 819,
+        "compiles": 4,
+        "compile_ns": 244791100
+      },
+      "training_output": [
+        "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+        "CAMEL_RQ2 train ms=617.07"
+      ],
+      "max_abs_parameter_error_vs_cpu": {
+        "b1.npy": 5.587935447692871e-09,
+        "b2.npy": 1.862645149230957e-08,
+        "w1.npy": 4.470348358154297e-08,
+        "w2.npy": 1.043081283569336e-07
+      }
+    },
+    "vjp-topdirect": {
+      "exit": 0,
+      "source_sha256": "22adc6737c9f4f1f2aa663556b9d2bdda88737db097a5489d7c67a8e03c2ee26",
+      "device_work": {
+        "kernels": 4008,
+        "kernel_ns": 0,
+        "to_device_bytes": 1169209048,
+        "to_host_bytes": 676795200,
+        "transfers": 8614,
+        "syncs": 7604,
+        "compiles": 13,
+        "compile_ns": 351514200
+      },
+      "training_output": [
+        "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+        "CAMEL_RQ2 train ms=1344.8951"
+      ],
+      "max_abs_parameter_error_vs_cpu": {
+        "b1.npy": 5.587935447692871e-09,
+        "b2.npy": 1.862645149230957e-08,
+        "w1.npy": 4.470348358154297e-08,
+        "w2.npy": 1.043081283569336e-07
+      }
+    }
+  }
+}
