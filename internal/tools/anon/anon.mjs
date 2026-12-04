@@ -12,7 +12,8 @@
  *   3. Replaces the identity of the project and of the machine it was built on (the
  *      table below), rewrites the copyright/SPDX headers, and renames `*.cml` to
  *      `*.lang`.
- *   4. Replaces every commit id that survived in the text with the null id.
+ *   4. Replaces every commit id of this repository that survived in the text with the null id; a
+ *      commit id of another repository (a peer's or a benchmark suite's pin) is public and stays.
  *   5. Writes a manifest of `sha256  path` outside the tree, so two runs of the same
  *      commit can be compared without a timestamp in either.
  *
@@ -270,7 +271,8 @@ export const BUILD_PATH_PATTERNS = [
 ]
 
 function git(args, opts = {}) {
-    const r = spawnSync('git', args, { cwd: REPO, encoding: 'utf8', ...opts })
+    // The list of every commit is a few megabytes; spawnSync's default buffer is one.
+    const r = spawnSync('git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts })
     if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr || r.status}`)
     return (r.stdout || '').trim()
 }
@@ -601,7 +603,12 @@ function anonymiseTree(out, commit) {
     return { counts, touched, commit, chineseComments, chineseOutside }
 }
 
-/** Every commit id that survived in the text becomes the null id. */
+/**
+ * Every commit id of this repository that survived in the text becomes the null id. Only ids git
+ * resolves here are this repository's: a 40-digit pin of another repository (Rodinia, AWFY, the
+ * Energy-Languages collection, a peer's revision) is what a reader needs to fetch the same code, and
+ * it stays as written.
+ */
 function scrubCommitIds(out, known) {
     let hits = 0
     const ID = /\b[0-9a-f]{7,40}\b/g
@@ -611,7 +618,7 @@ function scrubCommitIds(out, known) {
         if (rel.startsWith('third_party/')) continue
         const text = fs.readFileSync(file, 'utf8')
         const replaced = text.replace(ID, (m) => {
-            const full = m.length === 40 ? m : known.get(m)
+            const full = known.get(m)
             if (!full) return m
             hits += 1
             return '0'.repeat(m.length)
@@ -860,16 +867,19 @@ function hardenBuild(out) {
 }
 
 function knownShortIds(commit) {
-    // A short id is a commit id only if git can resolve it; that keeps the scrub from
-    // rewriting ordinary hex constants in the sources.
+    // An id is this repository's only if it names one of its commits; that keeps the scrub from
+    // rewriting ordinary hex constants in the sources and another repository's pins.
     const map = new Map()
-    const ids = git(['rev-list', '--all', '--max-count=4000']).split('\n')
+    const ids = git(['rev-list', '--all']).split('\n')
     for (const full of ids) {
         if (!full) continue
+        map.set(full, full)
         map.set(full.slice(0, 12), full)
+        map.set(full.slice(0, 10), full)
         map.set(full.slice(0, 8), full)
         map.set(full.slice(0, 7), full)
     }
+    map.set(commit, commit)
     map.set(commit.slice(0, 12), commit)
     return map
 }
