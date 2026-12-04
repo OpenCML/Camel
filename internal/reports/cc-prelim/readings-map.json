@@ -5,9 +5,12 @@
     "files": [
       "readings-1204/peers-scale/perf-peers.csv",
       "readings-1204/peers-batch-final4/perf-peers.csv",
-      "readings-1204/peers-batch-final4/work-units.csv"
+      "readings-1204/peers-batch-final4/work-units.csv",
+      "readings-1204/d2-new-constants/d2-new-constants.csv",
+      "readings-1204/d2-new-constants/d2-raw.csv",
+      "readings-1204/d2-new-constants/d2-cpp-refused.txt"
     ],
-    "note": "table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
+    "note": "table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix D2 under the new constant table (eye*0.5-0.015625): nvm 28.16 / fvm 28.02 / jit 28.14 ms (+opt 30.32 / 27.54 / 28.82), std::cpp refuses tensor:eye (TranslationRefused); against NumPy 107.39 ms the tensor peer cell is 28.16/107.39 = 0.262.",
     "meta": "readings-1204/peers-scale/perf-peers.meta.json",
     "rework": "B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs",
     "order": 2
@@ -55,13 +58,13 @@
   "RQ1-M6": {
     "status": "prelim",
     "files": [
+      "readings-1204/startup-row/startup-opt-row.csv",
+      "readings-1204/startup-row/startup-opt-row-raw.csv",
       "readings-1204/m6-peers/startup-peers.csv",
       "readings-1204/startup-row/startup-peers.csv"
     ],
-    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window",
-    "meta": "readings-1204/m6-peers/startup-peers.meta.json",
-    "rework": "the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers",
-    "order": 2
+    "note": "start-up row, the five owed cells: with std::opt in the M6 definition (12 matrix programs, whole-process wall minus the body) nvm 165.62 / fvm 166.77 / jit 165.21 / prl 175.05 ms; PyTorch import torch then an empty program 2010.54 ms (an empty Python script 39.95); the empty-program definition (spawn to exit) gives bare 35.66-38.36 and +opt 104.87-121.18 ms, kept apart; four windows, load 34-80%. Earlier: the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window",
+    "meta": "readings-1204/m6-peers/startup-peers.meta.json"
   },
   "RQ1-M7": {
     "status": "prelim",
@@ -335,9 +338,14 @@
     "files": [
       "readings-1204/rq1-m0-reread/matrix.csv",
       "readings-1204/rq1-m0-reread/matrix-runs.csv",
-      "readings-1204/rq1-m0-reread/diff.csv"
+      "readings-1204/rq1-m0-reread/diff.csv",
+      "readings-1204/matrix-scale-up/matrix.csv",
+      "readings-1204/matrix-scale-up/matrix-runs.csv",
+      "readings-1204/matrix-scale-up/floor-check.txt",
+      "readings-1204/table2-lower/cells.csv",
+      "readings-1204/table2-lower/peers.csv"
     ],
-    "note": "Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one",
+    "note": "Table 2 rescaled so every cell times at least 10 ms (clang at least 1 ms): A1 n=35, A3 n=12, A4 n=9, B2 steps=240000 (matrix-scale-up), B3 n=480, B4 rounds=1800, C0 steps=2400, C1 m=8000, C3 epochs=150, C4 n=34 (table2-lower); A2 and C2 unchanged; the floor is machine-checked in floor-check.txt. Earlier: Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one",
     "meta": "readings-1204/rq1-m0-reread/rq1-m0-reread.meta.json"
   },
   "RQ1-M11": {
@@ -555,8 +563,7 @@
     ],
     "meta": "readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json",
     "note": "the section 5.3 MNIST pipeline in JAX 0.12.1 and PyTorch 2.14.1+cu130 against Lang, six steps (cse then gradient, early stopping decided by the data, progress output in the loop, the scalar feature function compiled, the network on the GPU, ONNX export evaluated in ONNX Runtime): per step and framework as-is / rewritten (how much) / not supported (text), the representations passed through, what is dropped, whether the steps compose; environment gaps (no C++ compiler for Inductor, no Triton on Windows, no JAX CUDA wheel on Windows, jax2tf not installed) kept apart from framework gaps; timings single-threaded, load 40-63%, JAX against PyTorch only. Programs: benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py."
-  }
-  ,
+  },
   "RQ1-TABLE2-LOWER": {
     "status": "prelim",
     "files": [

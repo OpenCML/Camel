@@ -7,12 +7,12 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 | ID | Status | Files | Tree | Clean | Machine | Binary | Problems |
 |---|---|---|---|---|---|---|---|
-| RQ1-M1 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | da01878ebe | clean | workstation | — | — |
+| RQ1-M1 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv`<br>`readings-1204/d2-new-constants/d2-new-constants.csv`<br>`readings-1204/d2-new-constants/d2-raw.csv`<br>`readings-1204/d2-new-constants/d2-cpp-refused.txt` | da01878ebe | clean | workstation | — | — |
 | RQ1-M2 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ1-M3 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ1-M4 | void | `readings-1204/m45/perf-prl.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M5 | void | `readings-1204/m45/perf-jit-opt.csv` | 05e5a36a90 | clean | workstation | — | — |
-| RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv`<br>`readings-1204/startup-row/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
+| RQ1-M6 | prelim | `readings-1204/startup-row/startup-opt-row.csv`<br>`readings-1204/startup-row/startup-opt-row-raw.csv`<br>`readings-1204/m6-peers/startup-peers.csv`<br>`readings-1204/startup-row/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/matrix/matrix.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/fig7c-threads/fig7c-threads.csv`<br>`readings-1204/fig7c-threads/fig7c-threads-runs.csv`<br>`readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv`<br>`readings-1204/fig9-parallel/runs-c1-widths.csv`<br>`readings-1204/fig9-parallel/runs-fib-and-masks.csv` | 17be39a16b | clean | — | — | — |
 | RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
@@ -40,7 +40,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5-reread/l5-capture.txt`<br>`readings-1204/rq3-l5/n4-chain.csv` | e3055fce9d | — | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/evidence-raw.txt`<br>`readings-1204/sup1/g2s-count-difference.cn.md`<br>`readings-1204/sup1/gir-after-macro.dot`<br>`readings-1204/sup1/macro-reads-config-at-tip.txt`<br>`readings-1204/sup1/macro-reads-config.txt` | e3055fce9d | — | workstation | — | — |
-| RQ1-M0 | prelim | `readings-1204/rq1-m0-reread/matrix.csv`<br>`readings-1204/rq1-m0-reread/matrix-runs.csv`<br>`readings-1204/rq1-m0-reread/diff.csv` | 372e87fdb7 | clean | workstation | — | — |
+| RQ1-M0 | prelim | `readings-1204/rq1-m0-reread/matrix.csv`<br>`readings-1204/rq1-m0-reread/matrix-runs.csv`<br>`readings-1204/rq1-m0-reread/diff.csv`<br>`readings-1204/matrix-scale-up/matrix.csv`<br>`readings-1204/matrix-scale-up/matrix-runs.csv`<br>`readings-1204/matrix-scale-up/floor-check.txt`<br>`readings-1204/table2-lower/cells.csv`<br>`readings-1204/table2-lower/peers.csv` | 372e87fdb7 | clean | workstation | — | — |
 | RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/d-row-counterparts/d-row-counterparts.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | — |
@@ -78,7 +78,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 2 | RQ1-M1 | prelim | B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs | ready |
 | 2 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
 | 2 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
-| 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 6 | RQ1-M8 | prelim | C1 again after the single-chain fix | ready |
 | 6 | RQ3-C2-CHAIN | prelim | mnist-commits.csv (program cc590d8018) gives C2 10/10 and 27/27 while the page meta still says 29/29 from the earlier program bd83e5f520: make the meta match the CSV. The run the paper means, the whole chain through the library (C0: std::macro std::fvm), commits twice, both encoded = asked (5/5, 5/5) | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
@@ -89,7 +88,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ1-M1 CPython peer, class A
 
-- **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix
+- **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix D2 under the new constant table (eye*0.5-0.015625): nvm 28.16 / fvm 28.02 / jit 28.14 ms (+opt 30.32 / 27.54 / 28.82), std::cpp refuses tensor:eye (TranslationRefused); against NumPy 107.39 ms the tensor peer cell is 28.16/107.39 = 0.262.
 - **To be read again:** B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On class A, `std::fvm` with `std::opt` runs 2.2--9.8x faster than ... `std::nvm`, while CPython runs `\mock{?}`x faster than that baseline." Table perf-matrix, column CPython, rows A1--A4 (`\mock{?}`). Answer RQ1: "the distance to the peers is `\mock{?}`".
@@ -130,9 +129,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ1-M6 Start-up row
 
-- **Status:** prelim — the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window
-- **To be read again:** the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers
-- **Readings queue:** #2, ready
+- **Status:** prelim — start-up row, the five owed cells: with std::opt in the M6 definition (12 matrix programs, whole-process wall minus the body) nvm 165.62 / fvm 166.77 / jit 165.21 / prl 175.05 ms; PyTorch import torch then an empty program 2010.54 ms (an empty Python script 39.95); the empty-program definition (spawn to exit) gives bare 35.66-38.36 and +opt 104.87-121.18 ms, kept apart; four windows, load 34-80%. Earlier: the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window
 - **Claim:** Table perf-matrix, row "Start-up (ms)": `std::cpp` -opt and +opt, CPython, Node, clang, tensor peer (`\mock{?}`).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-startup.csv` (columns `column,ms,ms_opt`).
@@ -344,7 +341,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ1-M0 Matrix cells
 
-- **Status:** prelim — Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one
+- **Status:** prelim — Table 2 rescaled so every cell times at least 10 ms (clang at least 1 ms): A1 n=35, A3 n=12, A4 n=9, B2 steps=240000 (matrix-scale-up), B3 n=480, B4 rounds=1800, C0 steps=2400, C1 m=8000, C3 epochs=150, C4 n=34 (table2-lower); A2 and C2 unchanged; the floor is machine-checked in floor-check.txt. Earlier: Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
 - **Output named by the spec:** —
