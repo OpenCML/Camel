@@ -67,6 +67,7 @@
 | 八条一键复现脚本（`191-prl-speed` 前一半） | `c5ceaa0a2e` → 落尖 `6da3ee0056` | 无构建（`benchmarks/`） |
 | **Tiles 两笔之一 `ef7b6efec9`**（region plan 复用已编译的形状） | **`3a7260a1d9`**（16:23 落；第二父 `755eb47cea`） | **`c7f7855948065166`**（`Release (-Build release)`、`dirty=false`、`Build bc25194699dd_promotion/129_1427_g3a7260a1d9`；构建窗口 `load 36.38 37.28 38.64`） |
 | **四车一批**：`jit:exec` 调用约定 `da01878ebe`、`var` 标量形 `2c9060732a`、两份真相 `75379e36444c`、03 独立复现 `394f544bea2c` | **`19d5080723`**（16:31 落；四笔 merge 各带自己枝尖） | **`c87d1f9a1c9223ab`**（`Release`、`dirty=false`、`Build 28db0bbb835b_promotion/129_1447_g19d5080723`；构建窗口 `load 78.86 62.36 50.73` ⇒ **构建时长不可比**） |
+| **一批七车**：Tiles 四笔（`e5627765e7`→`c0bdf362df0e`、`26dc455121`→`9066ae3666fc`、`259bbd14b7`→`60101efa7f8a`、`ba0cc61519`→`b4df79864a28`）、`docsgen/peers-identity`（`35d5c9bd41`→`0adc7f5b0d08`）、读数页 D2 表名（`5d09a27762`→`777b76b6351f`）、图 3 那枝（`b0296d594c43`→`0e829416d5`） | **`de209c68d2`**（17:00 落；第二父 `0e829416d5`，逐笔在内部成 merge 形状） | **`35154a821e284879`**（`Release`、`dirty=false`、`Build 172b5b8be683_promotion/129_1508_gde209c68d2`；构建窗口 `load 20.39 26.65 40.06`） |
 **两张表不混算**：上表是“定版尖那一轮读数实际用的装”，前一张是 12-03 的读数轮；**页与清单引哪一枚，以那一页自己 meta 里的 sha 为准**（第 4 节）。
 
 两份的 `_g` 都是 `f555af72e1`：在构建机 `tangshan88` 的检出里，起构建前后各跑一次 `git status --porcelain -uall` 都是 0 行，`build-info.json` 记 `revision=f555af72e116656057da9d51fd55aca1002e489b`；Release 建在 23:30:33Z、profile 建在 23:29:49Z，首次构建 `373` 个 CXX 目标 / `419` 步 / `45` 次 link、`"no work to do"` 计 0。构建期宿主 load 62–82 ⇒ **构建时长不可比**（只解释“别拿编译时间说事”，与对错和计数无关）。
