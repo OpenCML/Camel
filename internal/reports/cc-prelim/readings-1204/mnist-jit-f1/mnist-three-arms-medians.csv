@@ -1,0 +1,4 @@
+arm,read_ms,scalar_ms,features_ms,train_ms,eval_ms,loss_first,loss_last,jit_executed_graphs
+C0,466.7,612.8,218.2,333.3,35.8,2.525454,1.553324,0
+C1,473.8,622.0,236.8,348.7,34.2,2.525454,1.553324,1
+Rjit,429.2,544.5,193.7,325.7,29.2,2.525454,1.553324,16
