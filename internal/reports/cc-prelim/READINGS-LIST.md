@@ -18,7 +18,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
 | RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
-| RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv` | 23a9ca7c9c | clean | HOST | — | — |
+| RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv`<br>`readings-1204/r2-diagnosis/three-regimes-20k.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
@@ -140,7 +140,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R2 Version lifetime
 
-- **Status:** prelim — with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections; under the default budget no collection ran in 28 minutes and the run was stopped at 18.2 GB resident, so cite the collected run and say the budget was set
+- **Status:** prelim — with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections. Diagnosis at 2x10^4 rounds, three budgets (three-regimes-20k.csv, build host, not timed): collection works (graph space 36.7 -> 1.1 MB, live versions 20045 -> 593 as the budget tightens), but resident memory outside the graph space is not reclaimed: 171 MB with graph_mb=1 (about 8.75 KB a round), 2092 MB under the default budget (about 107 KB per live version, while the trigger counts the graph space only); cite the budgeted run, and say the memory outside the graph space is a defect being fixed
 - **Taken by:** coordinator (D-1204-115), due —
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
