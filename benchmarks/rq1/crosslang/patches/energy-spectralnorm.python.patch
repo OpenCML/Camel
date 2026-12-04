@@ -1,0 +1,36 @@
+--- a/Python/spectral-norm/spectralnorm.python3-5.py
++++ b/Python/spectral-norm/spectralnorm.python3-5.py
+@@ -9,5 +9,5 @@
+ # 2to3
+ 
+-from multiprocessing import Pool
++# Single-threaded: no worker pool, so the timed body is the same work the Camel row does.
+ from math            import sqrt
+ 
+@@ -19,9 +19,9 @@
+ def eval_A_times_u (u):
+     args = ((i,u) for i in range(len(u)))
+-    return pool.map(part_A_times_u, args)
++    return list(map(part_A_times_u, args))
+ 
+ def eval_At_times_u (u):
+     args = ((i,u) for i in range(len(u)))
+-    return pool.map(part_At_times_u, args)
++    return list(map(part_At_times_u, args))
+ 
+ def eval_AtA_times_u (u):
+@@ -42,6 +42,5 @@
+     return partial_sum
+ 
+-def main():
+-    n = int(argv[1])
++def main(n):
+     u = [1] * n
+ 
+@@ -59,4 +58,3 @@
+ 
+ if __name__ == '__main__':
+-    pool = Pool(processes=4)
+-    main()
+\ No newline at end of file
++    main(int(argv[1]))

@@ -5,9 +5,9 @@ test/cases/opt/adb67e081/rc00_seed27.cml,f1,fold,0,0,0,true,false,true,
 test/cases/opt/adb67e081/rc00_seed27.cml,k21,cse,0,0,0,true,false,true,
 test/cases/opt/adb67e081/rc00_seed27.cml,k21,dce,0,0,0,true,false,true,
 test/cases/opt/adb67e081/rc00_seed27.cml,k21,fold,0,0,0,true,false,true,
-test/cases/opt/adb67e081/rc00_seed27.cml,r10,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=20; "
-test/cases/opt/adb67e081/rc00_seed27.cml,r10,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=20; "
-test/cases/opt/adb67e081/rc00_seed27.cml,r10,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=20; "
+test/cases/opt/adb67e081/rc00_seed27.cml,r10,cse,0,0,0,true,false,true,
+test/cases/opt/adb67e081/rc00_seed27.cml,r10,dce,0,0,0,true,false,true,
+test/cases/opt/adb67e081/rc00_seed27.cml,r10,fold,0,0,0,true,false,true,
 test/cases/opt/adb67e081/rc03_seed30.cml,f10,cse,0,0,0,true,false,true,
 test/cases/opt/adb67e081/rc03_seed30.cml,f10,dce,0,0,0,true,false,true,
 test/cases/opt/adb67e081/rc03_seed30.cml,f10,fold,0,0,0,true,false,true,
@@ -287,9 +287,9 @@ test/cases/opt/commit_checks/generic_call.cml,apply,fold,0,0,0,true,false,true,
 test/cases/opt/commit_checks/generic_call.cml,loud,cse,0,0,0,true,false,true,
 test/cases/opt/commit_checks/generic_call.cml,loud,dce,0,0,0,true,false,true,
 test/cases/opt/commit_checks/generic_call.cml,loud,fold,0,0,0,true,false,true,
-test/cases/opt/commit_checks/identity_at_exit.cml,f,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=7, expected=11; "
-test/cases/opt/commit_checks/identity_at_exit.cml,f,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=7, expected=11; "
-test/cases/opt/commit_checks/identity_at_exit.cml,f,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=7, expected=11; "
+test/cases/opt/commit_checks/identity_at_exit.cml,f,cse,0,0,0,true,false,true,
+test/cases/opt/commit_checks/identity_at_exit.cml,f,dce,0,0,0,true,false,true,
+test/cases/opt/commit_checks/identity_at_exit.cml,f,fold,0,0,0,true,false,true,
 test/cases/opt/commit_checks/identity_at_exit.cml,not,cse,0,0,0,true,false,true,
 test/cases/opt/commit_checks/identity_at_exit.cml,not,dce,0,0,0,true,false,true,
 test/cases/opt/commit_checks/identity_at_exit.cml,not,fold,0,0,0,true,false,true,
@@ -428,9 +428,9 @@ test/cases/opt/defun/higher_order.cml,negate,fold,0,0,0,true,false,true,
 test/cases/opt/defun/higher_order.cml,pairwise,cse,0,0,0,,false,true,"graph not found (cli=ok, in-program=missing); "
 test/cases/opt/defun/higher_order.cml,pairwise,dce,0,0,0,true,false,true,
 test/cases/opt/defun/higher_order.cml,pairwise,fold,0,0,0,true,false,true,
-test/cases/opt/defun/higher_order.cml,pick,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=23; "
-test/cases/opt/defun/higher_order.cml,pick,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=23; "
-test/cases/opt/defun/higher_order.cml,pick,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=23; "
+test/cases/opt/defun/higher_order.cml,pick,cse,0,0,0,true,false,true,
+test/cases/opt/defun/higher_order.cml,pick,dce,0,0,0,true,false,true,
+test/cases/opt/defun/higher_order.cml,pick,fold,0,0,0,true,false,true,
 test/cases/opt/defun/higher_order.cml,square,cse,0,0,0,true,false,true,
 test/cases/opt/defun/higher_order.cml,square,dce,0,0,0,true,false,true,
 test/cases/opt/defun/higher_order.cml,square,fold,0,0,0,true,false,true,
@@ -482,17 +482,17 @@ test/cases/opt/e9/rc00_seed27.cml,f1,fold,0,0,0,true,false,true,
 test/cases/opt/e9/rc00_seed27.cml,k21,cse,0,0,0,true,false,true,
 test/cases/opt/e9/rc00_seed27.cml,k21,dce,0,0,0,true,false,true,
 test/cases/opt/e9/rc00_seed27.cml,k21,fold,0,0,0,true,false,true,
-test/cases/opt/e9/rc00_seed27.cml,r10,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=20; "
-test/cases/opt/e9/rc00_seed27.cml,r10,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=20; "
-test/cases/opt/e9/rc00_seed27.cml,r10,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=14, expected=20; "
+test/cases/opt/e9/rc00_seed27.cml,r10,cse,0,0,0,true,false,true,
+test/cases/opt/e9/rc00_seed27.cml,r10,dce,0,0,0,true,false,true,
+test/cases/opt/e9/rc00_seed27.cml,r10,fold,0,0,0,true,false,true,
 test/cases/opt/e9/rc00_seed74.cml,r1,cse,0,0,0,,false,true,"graph not found (cli=missing, in-program=missing); "
 test/cases/opt/e9/rc00_seed74.cml,r1,dce,0,0,0,true,false,true,
 test/cases/opt/e9/rc00_seed74.cml,r1,fold,0,0,0,true,false,true,
 test/cases/opt/e9/rc01_seed47.cml,u19,cse,0,0,0,true,false,true,
 test/cases/opt/e9/rc01_seed47.cml,u19,dce,0,0,0,true,false,true,
 test/cases/opt/e9/rc01_seed47.cml,u19,fold,0,0,0,,false,true,"graph not found (cli=missing, in-program=ok); "
-test/cases/opt/e9/rc01_seed47.cml,w35,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=15, expected=20; "
-test/cases/opt/e9/rc01_seed47.cml,w35,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=15, expected=20; "
+test/cases/opt/e9/rc01_seed47.cml,w35,cse,0,0,0,true,false,true,
+test/cases/opt/e9/rc01_seed47.cml,w35,dce,0,0,0,true,false,true,
 test/cases/opt/e9/rc01_seed47.cml,w35,fold,0,0,0,,false,true,"graph not found (cli=missing, in-program=missing); "
 test/cases/opt/e9/rc02_seed6.cml,r6,cse,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::cse<(a7: int, a8: int) => int>' hands on has type '((a7: int, a8: int) => int)!', and the graph declares '((a7: int, a8: int) => int pure)!'; "
 test/cases/opt/e9/rc02_seed6.cml,r6,dce,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::dce<(a7: int, a8: int) => int>' hands on has type '((a7: int, a8: int) => int)!', and the graph declares '((a7: int, a8: int) => int pure)!'; "
@@ -510,8 +510,8 @@ test/cases/opt/e9/rc03_seed56.cml,e22,cse,0,0,0,,false,true,"graph not found (cl
 test/cases/opt/e9/rc03_seed56.cml,e22,dce,0,0,0,true,false,true,
 test/cases/opt/e9/rc03_seed56.cml,e22,fold,0,0,0,true,false,true,
 test/cases/opt/e9/rc03_seed56.cml,e33,cse,0,0,0,,false,true,"graph not found (cli=missing, in-program=missing); "
-test/cases/opt/e9/rc03_seed56.cml,e33,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=17, expected=39; "
-test/cases/opt/e9/rc03_seed56.cml,e33,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=17, expected=39; "
+test/cases/opt/e9/rc03_seed56.cml,e33,dce,0,0,0,true,false,true,
+test/cases/opt/e9/rc03_seed56.cml,e33,fold,0,0,0,true,false,true,
 test/cases/opt/e9/rc04_seed251.cml,k30,cse,0,0,0,true,false,true,
 test/cases/opt/e9/rc04_seed251.cml,k30,dce,0,0,0,true,false,true,
 test/cases/opt/e9/rc04_seed251.cml,k30,fold,0,0,0,true,false,true,
@@ -783,9 +783,9 @@ test/cases/opt/generic/gate_value_dependency.cml,hold,fold,0,0,0,true,false,true
 test/cases/opt/generic/gate_value_dependency.cml,square,cse,0,0,0,true,false,true,
 test/cases/opt/generic/gate_value_dependency.cml,square,dce,0,0,0,true,false,true,
 test/cases/opt/generic/gate_value_dependency.cml,square,fold,0,0,0,true,false,true,
-test/cases/opt/generic/graph_identity.cml,pair,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=4, expected=7; "
-test/cases/opt/generic/graph_identity.cml,pair,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=4, expected=7; "
-test/cases/opt/generic/graph_identity.cml,pair,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=4, expected=7; "
+test/cases/opt/generic/graph_identity.cml,pair,cse,0,0,0,true,false,true,
+test/cases/opt/generic/graph_identity.cml,pair,dce,0,0,0,true,false,true,
+test/cases/opt/generic/graph_identity.cml,pair,fold,0,0,0,true,false,true,
 test/cases/opt/generic/graph_identity.cml,twice,cse,0,0,0,true,false,true,
 test/cases/opt/generic/graph_identity.cml,twice,dce,0,0,0,true,false,true,
 test/cases/opt/generic/graph_identity.cml,twice,fold,0,0,0,true,false,true,
@@ -890,9 +890,9 @@ test/cases/opt/inline/arm_entry_after_inline_macro.cml,train,fold,0,0,1,,,true,"
 test/cases/opt/inline/arm_entry_after_inline.cml,dsq,cse,0,0,0,true,false,true,
 test/cases/opt/inline/arm_entry_after_inline.cml,dsq,dce,0,0,0,true,false,true,
 test/cases/opt/inline/arm_entry_after_inline.cml,dsq,fold,0,0,0,true,false,true,
-test/cases/opt/inline/arm_entry_after_inline.cml,pick,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=18, expected=26; "
-test/cases/opt/inline/arm_entry_after_inline.cml,pick,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=18, expected=26; "
-test/cases/opt/inline/arm_entry_after_inline.cml,pick,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=18, expected=26; "
+test/cases/opt/inline/arm_entry_after_inline.cml,pick,cse,0,0,0,true,false,true,
+test/cases/opt/inline/arm_entry_after_inline.cml,pick,dce,0,0,0,true,false,true,
+test/cases/opt/inline/arm_entry_after_inline.cml,pick,fold,0,0,0,true,false,true,
 test/cases/opt/inline/arm_entry_after_inline.cml,train,cse,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::cse<(w: float, steps: int) => float>' hands on has type '((w: float, steps: int) => float)!', and the graph declares '((w: float, steps: int) => float pure)!'; "
 test/cases/opt/inline/arm_entry_after_inline.cml,train,dce,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::dce<(w: float, steps: int) => float>' hands on has type '((w: float, steps: int) => float)!', and the graph declares '((w: float, steps: int) => float pure)!'; "
 test/cases/opt/inline/arm_entry_after_inline.cml,train,fold,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::fold<(w: float, steps: int) => float>' hands on has type '((w: float, steps: int) => float)!', and the graph declares '((w: float, steps: int) => float pure)!'; "
@@ -968,12 +968,12 @@ test/cases/opt/inline/registry_sweep_unique_arm.cml,plus2,fold,0,0,1,,,true,"cli
 test/cases/opt/inline/rule_tag_kept.cml,scale_rule,cse,0,0,0,,,false,"graph not found (cli=missing, in-program=ok); stdout differs under cse; "
 test/cases/opt/inline/rule_tag_kept.cml,scale_rule,dce,0,0,0,true,false,true,
 test/cases/opt/inline/rule_tag_kept.cml,scale_rule,fold,0,0,0,,,false,"graph not found (cli=missing, in-program=ok); stdout differs under fold; "
-test/cases/opt/inline/rule_tag_kept.cml,scale,cse,0,0,0,false,,false,"graph: node count mismatch: actual=5, expected=11; stdout differs under cse; "
+test/cases/opt/inline/rule_tag_kept.cml,scale,cse,0,0,0,true,,false,stdout differs under cse; 
 test/cases/opt/inline/rule_tag_kept.cml,scale,dce,0,0,0,true,false,true,
-test/cases/opt/inline/rule_tag_kept.cml,scale,fold,0,0,0,false,,false,"graph: node count mismatch: actual=5, expected=11; stdout differs under fold; "
-test/cases/opt/inline/rule_tag_kept.cml,use,cse,0,0,0,false,,false,"graph: node count mismatch: actual=6, expected=17; stdout differs under cse; "
-test/cases/opt/inline/rule_tag_kept.cml,use,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=6, expected=17; "
-test/cases/opt/inline/rule_tag_kept.cml,use,fold,0,0,0,false,,false,"graph: node count mismatch: actual=6, expected=17; stdout differs under fold; "
+test/cases/opt/inline/rule_tag_kept.cml,scale,fold,0,0,0,true,,false,stdout differs under fold; 
+test/cases/opt/inline/rule_tag_kept.cml,use,cse,0,0,0,true,,false,stdout differs under cse; 
+test/cases/opt/inline/rule_tag_kept.cml,use,dce,0,0,0,true,false,true,
+test/cases/opt/inline/rule_tag_kept.cml,use,fold,0,0,0,true,,false,stdout differs under fold; 
 test/cases/opt/inline/scc_entry_guard_recursion.cml,ping,cse,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::cse<(n: int) => int>' hands on has type '((n: int) => int)!', and the graph declares '((n: int) => int pure)!'; "
 test/cases/opt/inline/scc_entry_guard_recursion.cml,ping,dce,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::dce<(n: int) => int>' hands on has type '((n: int) => int)!', and the graph declares '((n: int) => int pure)!'; "
 test/cases/opt/inline/scc_entry_guard_recursion.cml,ping,fold,0,0,1,,,true,"cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::fold<(n: int) => int>' hands on has type '((n: int) => int)!', and the graph declares '((n: int) => int pure)!'; "
@@ -1064,9 +1064,9 @@ test/cases/opt/progen/findings/const_graph_capacity.cml,f18,fold,0,0,0,true,fals
 test/cases/opt/progen/findings/const_graph_capacity.cml,f19,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f19,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f19,fold,0,0,0,true,false,true,
-test/cases/opt/progen/findings/const_graph_capacity.cml,f1,cse,0,-1,-1,,,false,"cli exit -1, wrapper exit -1: ; stdout differs under cse; "
-test/cases/opt/progen/findings/const_graph_capacity.cml,f1,dce,0,-1,-1,,,false,"cli exit -1, wrapper exit -1: ; stdout differs under dce; "
-test/cases/opt/progen/findings/const_graph_capacity.cml,f1,fold,0,0,-1,,,false,"cli exit 0, wrapper exit -1: ; stdout differs under fold; "
+test/cases/opt/progen/findings/const_graph_capacity.cml,f1,cse,0,0,0,true,false,true,
+test/cases/opt/progen/findings/const_graph_capacity.cml,f1,dce,0,0,0,true,false,true,
+test/cases/opt/progen/findings/const_graph_capacity.cml,f1,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f20,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f20,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f20,fold,0,0,0,true,false,true,
@@ -1097,9 +1097,9 @@ test/cases/opt/progen/findings/const_graph_capacity.cml,f28,fold,0,0,0,true,fals
 test/cases/opt/progen/findings/const_graph_capacity.cml,f29,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f29,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f29,fold,0,0,0,true,false,true,
-test/cases/opt/progen/findings/const_graph_capacity.cml,f2,cse,0,1,1,,,false,"cli exit 1, wrapper exit 1: /home/zjwei/camel-work/merge-seat-1/out/latest/bin/camel: /lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.32' not found (required by /home/zjwei/camel-work/merge-seat-1/out/latest/bin/camel); stdout differs under cse; "
-test/cases/opt/progen/findings/const_graph_capacity.cml,f2,dce,0,1,1,,,false,"cli exit 1, wrapper exit 1: /home/zjwei/camel-work/merge-seat-1/out/latest/bin/camel: /lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.32' not found (required by /home/zjwei/camel-work/merge-seat-1/out/latest/bin/camel); stdout differs under dce; "
-test/cases/opt/progen/findings/const_graph_capacity.cml,f2,fold,0,-1,-1,,,false,"cli exit -1, wrapper exit -1: ; stdout differs under fold; "
+test/cases/opt/progen/findings/const_graph_capacity.cml,f2,cse,0,0,0,true,false,true,
+test/cases/opt/progen/findings/const_graph_capacity.cml,f2,dce,0,0,0,true,false,true,
+test/cases/opt/progen/findings/const_graph_capacity.cml,f2,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f30,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f30,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f30,fold,0,0,0,true,false,true,
@@ -1130,9 +1130,9 @@ test/cases/opt/progen/findings/const_graph_capacity.cml,f38,fold,0,0,0,true,fals
 test/cases/opt/progen/findings/const_graph_capacity.cml,f39,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f39,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f39,fold,0,0,0,true,false,true,
-test/cases/opt/progen/findings/const_graph_capacity.cml,f3,cse,0,1,1,,,false,"cli exit 1, wrapper exit 1: error[SemanticDiag::ModuleNotFound]: Module 'std' not found. Search attempts:; stdout differs under cse; "
-test/cases/opt/progen/findings/const_graph_capacity.cml,f3,dce,0,1,1,,,false,"cli exit 1, wrapper exit 1: error[SemanticDiag::ModuleNotFound]: Module 'std' not found. Search attempts:; stdout differs under dce; "
-test/cases/opt/progen/findings/const_graph_capacity.cml,f3,fold,0,1,1,,,false,"cli exit 1, wrapper exit 1: error[SemanticDiag::ModuleNotFound]: Module 'std' not found. Search attempts:; stdout differs under fold; "
+test/cases/opt/progen/findings/const_graph_capacity.cml,f3,cse,0,0,0,true,false,true,
+test/cases/opt/progen/findings/const_graph_capacity.cml,f3,dce,0,0,0,true,false,true,
+test/cases/opt/progen/findings/const_graph_capacity.cml,f3,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f40,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f40,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f40,fold,0,0,0,true,false,true,
@@ -1165,7 +1165,7 @@ test/cases/opt/progen/findings/const_graph_capacity.cml,f49,dce,0,0,0,true,false
 test/cases/opt/progen/findings/const_graph_capacity.cml,f49,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f4,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f4,dce,0,0,0,true,false,true,
-test/cases/opt/progen/findings/const_graph_capacity.cml,f4,fold,0,1,1,,,true,"cli exit 1, wrapper exit 1: error[SemanticDiag::ModuleNotFound]: Module 'std' not found. Search attempts:; "
+test/cases/opt/progen/findings/const_graph_capacity.cml,f4,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f50,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f50,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/const_graph_capacity.cml,f50,fold,0,0,0,true,false,true,
@@ -1303,18 +1303,18 @@ test/cases/opt/progen/findings/opt_lambda_effect_lost.cml,e10,fold,0,0,0,true,fa
 test/cases/opt/progen/findings/opt_permanent_space.cml,r1,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_permanent_space.cml,r1,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_permanent_space.cml,r1,fold,0,0,0,true,false,true,
-test/cases/opt/progen/findings/opt_permanent_space.cml,r5,cse,0,0,0,false,false,true,"graph: node count mismatch: actual=26, expected=31; "
-test/cases/opt/progen/findings/opt_permanent_space.cml,r5,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=26, expected=31; "
-test/cases/opt/progen/findings/opt_permanent_space.cml,r5,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=26, expected=31; "
+test/cases/opt/progen/findings/opt_permanent_space.cml,r5,cse,0,0,0,true,false,true,
+test/cases/opt/progen/findings/opt_permanent_space.cml,r5,dce,0,0,0,true,false,true,
+test/cases/opt/progen/findings/opt_permanent_space.cml,r5,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,f1,cse,0,0,0,,false,true,"graph not found (cli=missing, in-program=ok); "
 test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,f1,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,f1,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,r18,cse,0,0,0,,false,true,"graph not found (cli=missing, in-program=ok); "
-test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,r18,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=25, expected=31; "
-test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,r18,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=25, expected=31; "
+test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,r18,dce,0,0,0,true,false,true,
+test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,r18,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,w210,cse,0,0,0,,false,true,"graph not found (cli=missing, in-program=missing); "
-test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,w210,dce,0,0,0,false,false,true,"graph: node count mismatch: actual=17, expected=48; "
-test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,w210,fold,0,0,0,false,false,true,"graph: node count mismatch: actual=17, expected=48; "
+test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,w210,dce,0,0,0,true,false,true,
+test/cases/opt/progen/findings/opt_rootless_callee_arm_tail.cml,w210,fold,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_statement_effect_lost.cml,f4,cse,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_statement_effect_lost.cml,f4,dce,0,0,0,true,false,true,
 test/cases/opt/progen/findings/opt_statement_effect_lost.cml,f4,fold,0,0,0,true,false,true,

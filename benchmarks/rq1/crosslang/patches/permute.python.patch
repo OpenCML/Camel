@@ -1,0 +1,19 @@
+--- a/benchmarks/Python/permute.py
++++ b/benchmarks/Python/permute.py
+@@ -29,8 +29,8 @@
+ 
+     def benchmark(self):
+         self._count = 0
+-        self._v = [0] * 6
+-        self._permute(6)
++        self._v = [0] * 7
++        self._permute(7)
+ 
+         return self._count
+ 
+@@ -50,4 +50,4 @@
+         self._v[j] = tmp
+ 
+     def verify_result(self, result):
+-        return result == 8660
++        return result == 69281
