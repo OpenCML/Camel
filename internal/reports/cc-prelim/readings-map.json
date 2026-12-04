@@ -7,7 +7,9 @@
       "readings-1204/peers-batch-final4/work-units.csv"
     ],
     "note": "clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
-    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json"
+    "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
+    "rework": "fill the CPython column for the B rows too (B1 Mandelbrot, B2 NBody, B3 spectral-norm, B4 Sieve): the same pinned AWFY and CLBG Python programs and harness as the A rows, so every scalar program has both interpreter and JIT peers",
+    "order": 2
   },
   "RQ1-M2": {
     "status": "prelim",
@@ -16,7 +18,7 @@
     ],
     "note": "Node column of the same batch as RQ1-M1",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "B2 (n-body, steps=1800): the Node peer was never measured, so Table 3 shows ? there; measure it on the workstation with the same harness as the other B rows",
+    "rework": "fill the Node column for the A rows too (A1 fib, A2 binary-trees, A3 Queens, A4 Permute) with the pinned AWFY and CLBG JavaScript programs, and measure B2 (n-body, steps=1800), which was never measured",
     "order": 2
   },
   "RQ1-M3": {
