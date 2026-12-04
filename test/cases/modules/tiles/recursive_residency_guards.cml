@@ -1,0 +1,58 @@
+import { sum } from tensor
+
+#gpu
+func fork_total(x: f32[...]) => f32 { return sum(x) }
+func forked(x: f32[...], n: int, last: f32) => f32 {
+    return if n == 0 then last else sync {
+        let a = fork_total(x)
+        let b = fork_total(x)
+        return forked(x, n - 1, a + b)
+    }
+}
+
+#gpu
+func changed_total(x: f32[...]) => f32 { return sum(x) }
+func changed(x: f32[...], n: int, last: f32) => f32 {
+    return if n == 0 then last else sync {
+        let a = changed_total(x)
+        return changed(x + x, n - 1, a)
+    }
+}
+
+#gpu
+func shared_total(x: f32[...]) => f32 { return sum(x) }
+func shared(x: f32[...], n: int, last: f32) => f32 {
+    return if n == 0 then last else sync {
+        let a = shared_total(x)
+        return shared(x, n - 1, a)
+    }
+}
+
+#gpu
+func alias_total(x: f32[...]) => f32 { return sum(x) }
+func written(x: f32[...], n: int, last: f32) => f32 {
+    return if n == 0 then last else sync {
+        var alias = x
+        let a = alias_total(x)
+        alias[0] = f32(n)
+        return written(x, n - 1, a + sum(alias))
+    }
+}
+
+#gpu
+func mutual_total(x: f32[...]) => f32 { return sum(x) }
+func left(x: f32[...], n: int, last: f32) => f32 {
+    return if n == 0 then last else right(x, n - 1, mutual_total(x))
+}
+func right(x: f32[...], n: int, last: f32) => f32 {
+    return if n == 0 then last else left(x, n - 1, last)
+}
+
+func main(n: int) sync {
+    let x = [1.0, 2.0, 3.0, 4.0] as f32[]
+    println(forked(x, n, f32(0)))
+    println(changed(x, n, f32(0)))
+    println(shared(x, n, shared_total(x)))
+    println(written(x, n, f32(0)))
+    println(left(x, n, f32(0)))
+}

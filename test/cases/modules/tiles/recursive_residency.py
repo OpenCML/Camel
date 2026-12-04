@@ -17,6 +17,29 @@ from camel_arg import camel_from_argv
 CASE = Path(__file__).with_suffix(".cml")
 
 
+def check_unforwarded(camel):
+    program = CASE.with_name("recursive_residency_guards.cml")
+    run = subprocess.run(
+        [str(camel), "--devices", "0", "--arg", "n=3", str(program),
+         "tiles::compile", "std::jgir", "std::fvm"],
+        capture_output=True, text=True, env={**os.environ, "CAMEL_HOME": str(camel.parent.parent)},
+        check=True,
+    )
+    document, _ = json.JSONDecoder().raw_decode(run.stdout[run.stdout.index("\n{") + 1:])
+    graphs = {graph["name"]: graph for graph in document["graphs"]}
+    for caller, callee in (
+        ("forked", "forked"), ("changed", "changed"), ("shared", "shared"),
+        ("written", "written"), ("left", "right"), ("right", "left"),
+    ):
+        graph = graphs[caller]
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        call = next(node for node in nodes.values() if node["kind"] == "FUNC" and node["label"] == callee)
+        edge = next(edge for edge in graph["edges"] if edge["target"] == call["id"]
+                    and edge["kind"] == "normal" and edge["targetIndex"] == 0)
+        assert nodes[edge["source"]]["label"] != "tiles:retain_block", caller
+    assert run.stdout.splitlines()[-5:] == ["20.0", "40.0", "10.0", "20.0", "10.0"], run.stdout
+
+
 def main():
     binary, remaining = camel_from_argv(ROOT)
     camel = Path(binary)
@@ -42,6 +65,7 @@ def main():
             assert work["kernels"] == count, work
             assert work["to_device_bytes"] == (16 if count else 0), work
 
+    check_unforwarded(camel)
     print("recursive resident input, zero trips and ordered faults passed")
 
 
