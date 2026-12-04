@@ -378,7 +378,10 @@ struct ResourceSignature {
     };
 
     Mode mode = Mode::Generic; // the default: a type that says nothing
-    /// Sorted by parameter index; at most one use per parameter.
+    /// Sorted by parameter index, then by class, then by name; at most one use per (parameter,
+    /// class, name). One parameter may name more than one resource (`uses s, var d`), and each of
+    /// those is a use of its own: an entry stands for one resource of one parameter, not for the
+    /// parameter.
     std::vector<ParamUse> params;
     /// The captures used, by capture position (only an inferred closure type has them).
     std::vector<uint8_t> captures;
@@ -414,6 +417,20 @@ struct ResourceSignature {
     }
     bool operator==(const ResourceSignature &) const = default;
 };
+
+/// The order a signature keeps its parameter uses in: the parameter first, then the resource's
+/// class, then its name. It is what makes two signatures of the same content the same value (a
+/// type's key is written in this order) and what lets a use be found by the triple it names.
+inline bool
+paramUseBefore(const ResourceSignature::ParamUse &a, const ResourceSignature::ParamUse &b) {
+    if (a.index != b.index) {
+        return a.index < b.index;
+    }
+    if (a.cls != b.cls) {
+        return static_cast<uint8_t>(a.cls) < static_cast<uint8_t>(b.cls);
+    }
+    return a.name < b.name;
+}
 
 /// The signature a declared spec publishes, in the parameter numbering of a function with
 /// `withCount` with parameters (with parameters first, ordinary ones after them).

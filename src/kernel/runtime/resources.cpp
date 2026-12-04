@@ -1585,11 +1585,14 @@ sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, siz
             .name  = access.resource.name,
             .mode  = access.mode,
         };
+        // The use is the parameter and the resource it names: one parameter read as several
+        // resources has one use per resource, and collapsing them by the parameter alone would
+        // drop all but the first from the inferred body.
         const auto same = std::find_if(
             signature.params.begin(),
             signature.params.end(),
             [&](const sem::ResourceSignature::ParamUse &other) {
-                return other.index == use.index;
+                return other.index == use.index && other.cls == use.cls && other.name == use.name;
             });
         if (same == signature.params.end()) {
             signature.params.push_back(use);
@@ -1597,9 +1600,7 @@ sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, siz
             same->mode = sem::uniteAccess(same->mode, use.mode);
         }
     }
-    std::sort(signature.params.begin(), signature.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
-    });
+    std::sort(signature.params.begin(), signature.params.end(), sem::paramUseBefore);
     return signature;
 }
 
@@ -1916,19 +1917,22 @@ widened(const sem::ResourceSignature &declared, const sem::ResourceSignature &bo
     }
     sem::ResourceSignature wider = declared;
     for (const auto &use : body.params) {
+        // The same triple `covers` compares: a parameter, the class of the resource read through
+        // it, and the resource's name. A parameter read as two resources keeps both uses, or the
+        // widened signature would cover one of them and the commit would refuse the body.
         const auto same = std::find_if(
             wider.params.begin(),
             wider.params.end(),
-            [&](const sem::ResourceSignature::ParamUse &t) { return t.index == use.index; });
+            [&](const sem::ResourceSignature::ParamUse &t) {
+                return t.index == use.index && t.cls == use.cls && t.name == use.name;
+            });
         if (same == wider.params.end()) {
             wider.params.push_back(use);
         } else {
             same->mode = sem::uniteAccess(same->mode, use.mode);
         }
     }
-    std::sort(wider.params.begin(), wider.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
-    });
+    std::sort(wider.params.begin(), wider.params.end(), sem::paramUseBefore);
     for (const auto &use : body.ambient) {
         const auto same = std::find_if(
             wider.ambient.begin(),

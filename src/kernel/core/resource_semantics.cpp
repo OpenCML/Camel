@@ -538,8 +538,13 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
             if (index > 0xFF) {
                 break;
             }
+            // A use is the parameter *and* the resource it names, not the parameter alone: one
+            // parameter may be read as several resources at once (`uses s, var d`), and collapsing
+            // them into one use loses the identity of all but the first -- the widened type then
+            // covers the parameter once and a body that reads the other resource is refused.
             auto found = std::find_if(sig.params.begin(), sig.params.end(), [&](const auto &use) {
-                return use.index == index;
+                return use.index == index && use.cls == access.resource.cls &&
+                       use.name == access.resource.name;
             });
             if (found == sig.params.end()) {
                 sig.params.push_back(
@@ -549,13 +554,7 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
                         .name  = access.resource.name,
                         .mode  = access.mode});
             } else {
-                // One parameter, one resource: two declarations of it are one use.
-                if (found->cls != access.resource.cls) {
-                    found->cls = ResourceClass::Unknown;
-                }
-                if (found->name.empty()) {
-                    found->name = access.resource.name;
-                }
+                // Two declarations of the same resource on the same parameter are one use.
                 found->mode = uniteAccess(found->mode, access.mode);
             }
             break;
@@ -581,9 +580,7 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
             break;
         }
     }
-    std::sort(sig.params.begin(), sig.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
-    });
+    std::sort(sig.params.begin(), sig.params.end(), paramUseBefore);
     std::sort(sig.ambient.begin(), sig.ambient.end(), [](const auto &a, const auto &b) {
         return a.name < b.name;
     });

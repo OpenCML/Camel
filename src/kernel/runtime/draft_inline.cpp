@@ -1003,9 +1003,7 @@ sem::ResourceSignature renumberClauseAfterBindings(
                 ? static_cast<uint8_t>(survivingBefore(closureGone, capture))
                 : capture);
     }
-    std::sort(out.params.begin(), out.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
-    });
+    std::sort(out.params.begin(), out.params.end(), sem::paramUseBefore);
     std::sort(out.ambient.begin(), out.ambient.end(), [](const auto &a, const auto &b) {
         return a.name < b.name;
     });
