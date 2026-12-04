@@ -8,13 +8,15 @@
 
 | 项 | 值 |
 |---|---|
-| 定版尖 | `{{TIP_SHA}}`（16:40 填，取那一刻的 `origin/integration`，不猜） |
-| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（16:50 晋级后填） |
-| 定版时间 | `{{FREEZE_TIME}}`（17:00 填，`Asia/Shanghai`） |
+| 定版尖 | `{{TIP_SHA}}`（18:10 填，取那一刻的 `origin/integration`，不猜） |
+| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（18:25 晋级后填） |
+| 定版时间 | `{{FREEZE_TIME}}`（18:30 填，`Asia/Shanghai`） |
+
+**本页的时间表比原定晚了一轮**：负责人 12-04 下午定了“**定版推迟到 18:30**、尽量修、不要停”（决策者 `D-206`），所以填页 17:00 → **18:10**、定版趟 16:45 → **18:15**、`develop` 快进 16:50 → **18:25**。这不是“等到最后一刻才定”，是**傍晚多出的两小时用于把 A4 的过近似、F1 的 `:mark/map_arr`、`jit:exec` 的契约三件向前修**——三件的现状都在第 5 节按事实写。
 
 ## 2 整树红表
 
-`{{RED_TABLE}}`（16:45 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
+`{{RED_TABLE}}`（18:15 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
 
 与红表同时记三类判定（是分类，不是数）：
 
@@ -31,7 +33,7 @@
 | 读数轮 Release（对错与计数） | `Camel v0.2.50 (Build 257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1)` | 树 `f555af72e1`，`dirty=false`、`dirtyCount=0`、`config=Release`；装 `~/camel-work/f0800/out/install-Release-f555a`，`bin/camel` sha256 `fce4ff099816fe485a25203b44dfdf15df4d284ffbf3ce478dc377c49dc4677e` |
 | 读数轮 profile（相位与分段 span） | `Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)` | 同上树，`dirty=false`、`config=RelWithDebInfo`；装 `~/camel-work/f0800/out/install-Profile-f555a`，`bin/camel` sha256 `e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458` |
 
-**今晚这一轮读数实际用到的装**（16:40 补齐 `RQ1-M0` 与其他，逐一写清档位与出处；**读数页引哪一枚，以它自己 meta 里的 sha 为准**）：
+**今晚这一轮读数实际用到的装**（18:10 补齐 `RQ1-M0` 与其他，逐一写清档位与出处；**读数页引哪一枚，以它自己 meta 里的 sha 为准**）：
 
 | 用途 | 档位与 sha | 树 / 路径 / 宿主 |
 |---|---|---|
@@ -80,4 +82,5 @@
 - **红表里那 70 条的真来源是 A4（`893a5163a9`），不是 `d1204-182`、也不是 Tiles**：同一棵树、四个 plan（`feat/opt`+`feat/compile`+`feat/transforms`+`feat/consistency`、共 5270 条）上，**含 A4 的尖 76 fail**，**只把 `builder_resources.cpp`/`builder.h` 退回 A4 的父提交 `893a5163a9^` 后 6 fail**；差集 `tip\preA4 = 70`、`preA4\tip = 0`（退回不引入任何新红）。**两条根因**：① `attempt.depth.limit.fvm` 的 SIGSEGV 是**栈溢出**（`bt` 24949 帧，`Builder::footprintOf` ↔ `readCalleeSignature` ↔ `reachOfFunc` 在同一张图上循环——A4 新增的“函数型参数 ⇒ 量它的 body”入口遇上 `func step(n) => int { return 0 + via(step, n) }` 这种“把函数自己交出去”的形状就无限自递归），**修法是“正在量的图再次入栈就答什么都不碰”**（最小不动点，与既有 `settleEffectfulGraphs` 同读法），提交 `b1c3710034`：**9 条绿（含 SIGSEGV 那条）、0 条新红**；② 其余 61 条是 A4 的**过近似**（函数型实参的 body 量不出来时退成 `unknown` 全类 + external），含 `loop_gradient` 那三条——`split` **声明**的 forward 类型是 `(float, int) => (float, (float, int) => float pure)`，而它**建出来的出口/自调用**配的是 `(float, (float) => (float, int))`（第二个分量仍是 jvp 的切线与原值闭包形状），只出现在**非尾递归**路径。**修法方向**：量不出来时退回“**参数使用**”，不是 `unknown` 全类 + external。
   - **open-rank 上的两下标读退化**：`xs[sample, j]` 这种最自然的写法在 open-rank 张量上**每次两下标都先取整行**，40000 样本 >20 分钟（CPU 1902 s）未完成；改成一次 `reshape<[-1]>(x)` 的一维视图 + `flat[sample*features + j]` 后 7.5 s ⇒ **页里要写明这条性能悬崖**，否则读者会照最自然的写法掉进去。
 - **`std::cxx::inline` 把被内联体里的效应丢了链位（编译期内联那一侧；未修）**：`loop` 体里调用一个带 `println` 的函数，`std::cxx::inline std::nop` 报 `RuntimeDiag::PassInternalError: Pass 'std::cxx::inline' failed with an internal error: graph 'main' has effect node 8 (':io/println') with neither a read of its value nor a place in its chain`（`src/kernel/execute/pass.cpp:1974`）；`std::nop` 则 `EXIT=0`。四组对照把触发面夹到一格（循环体 + 纯被调绿、分支臂 + 带写绿、顶层 + 带写绿、**循环体 + 带写红**）⇒ 与 `timed`/`load_npy` 无关，是“**被内联体里的效应，被内联进循环体后丢了链位**”。**已定位到缺的那一支**：交位那段的门是 `if (callHasChainPlace && !bodyHasChain)`（`draft_inline.cpp:2856`）——`bodyHasChain` 为真就整段跳过，`takeStatementPlace`/`handChainPlaceTo` 不执行，只剩 `closeChainOver`；本例 `callHasChainPlace = true`（调用节点有 sync 用户与值读者）、`bodyHasChain = true`（体里 `println → GATE` 一条 `SYNC`）。修法（定版后）：补 `callHasChainPlace && bodyHasChain` 一支——call 的入位给体链头、出位给体链尾，**不新造 SYNC 边**、不动 `fold/cse/dce`。**这条今天被人修过又撤回**（`1c72c8ec2c` 修、`1dc4e15585` 撤，撤因是 `fallback_chain.cml` 这种“只有内联后才合法”的用例被判 `PassEffectOrder` 红；旧结论在 `internal/work/pass-as-function/history.md:135-152`：只在 inline 里修、不给调用硬造 SYNC 边、不改 `fold/cse/dce` 让调用保链位）。
+- **五条量具里有一条现在是红的，原因写在这里（免得“量具全绿”被误读）**：`scripts/work.mjs --check`（43 项）、`scripts/reports-index.mjs --check`（650 页）、`scripts/coverage-table.mjs --check`（`736`… 见每次运行输出）、`scripts/diagnostics-catalog.mjs --check`（355 码）四条绿；**`internal/reports/cc-prelim/tools/readings-list.mjs --check` 是红**：`51 entries — prelim 48, void 2, pending 1; 18 still owed; **15 with problems**`。15 条全是同一句判词——**“runs N script(s) kept outside the repository”**：元数据点名的复现脚本/程序还留在 `D:\Temp\…`、`G:\Camel-validation\…`、`D:\Projects\Camel-wt\…` 之外（`RQ1-M9`/`RQ1-R1`/`RQ1-R7`/`RQ2-2`/`RQ2-7`/`RQ3-O1`/`RQ3-O2`/`RQ3-O3`/`RQ3-L1`/`RQ3-L3`/`RQ1-M11`/`RQ1-M13`/`RQ3-L6`/`TILES-1`/`RQ3-C1-COST`）。这是 `D-196` 那件材料包（把脚本收进 `benchmarks/cc/readings/<dir>/`）没做完的存量，**不是这一版引入的**；读数车道正在按条目收，**没收到就不能写“量具全绿”**，定版页与 READINGS-LIST 都按实际写。
 - **分支闸仍在破线**：未合的 `lane/` 分支多于上限，今晚按单枝合入自然下降；**不为了凑数去合与定版无关的枝**（`lane/rq1-runner-bridge-path` 一类 297 笔自提交、落后数百笔的枝定版后按“四问”判）。
