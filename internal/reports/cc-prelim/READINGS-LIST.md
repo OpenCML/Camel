@@ -55,9 +55,9 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L9 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
 | RQ3-C1-COST | pending | — | — | — | — | — | — |
-| RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv` | bd83e5f520 | clean | — | — | — |
+| RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv`<br>`readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
-| RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | — | — | — | — | no meta for readings-1204/rq3-l6-probes/l6-probes.csv |
+| RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
@@ -435,7 +435,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-C2-CHAIN Case 2: the whole chain on the MNIST-scale training program
 
-- **Status:** prelim — on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count).; gradient against JAX 0.12.1 (CPU, separate venv): 203530 numbers, largest absolute difference 5.96e-8, relative L2 2.48e-7, allclose(1e-6, 1e-6), not bitwise (page readings-1204/mnist-grad-vs-jax, to be moved under cc-prelim with a CSV and a meta)
+- **Status:** prelim — on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count).; gradient against JAX 0.12.1 (CPU, separate venv): 203530 numbers, largest absolute difference 5.96e-8, relative L2 2.48e-7, allclose(1e-6, 1e-6), not bitwise (readings-1204/mnist-grad-vs-jax)
 - **Claim:** RQ3 case 2: on the section 5.3 program (`benchmarks/rq2/mnist`, the listing's one-line form, the library's `with_grad`), the gradient's largest difference from JAX, whether `onnx::run` agrees with `std::fvm`, and whether each commit succeeds and how many there are (the profile build's count, no prints in the program).
 - **Reproduce:** the training program with `std::macro`, `--trace transforms` off; the commit count from the profile build's `[commit-check-count]` lines.
 - **Output named by the spec:** one CSV row per check, with a meta.
@@ -454,7 +454,3 @@ that waits for a fix or a setup is taken as soon as that lands.
 - **Claim:** supplement table of libraries, differentiation row: how many of the 20 probe programs the library answers as the engine does, how many it refuses, and that none is answered wrongly.
 - **Reproduce:** the same 20 probes as the earlier reading (library `with_grad` from `vjp.cml` against the engine's), on std::nvm and std::fvm, on the current tip.
 - **Output named by the spec:** a per-probe CSV (equal / refused with the refusal's text / wrong with both gradients) and a meta.
-
-## Problems
-
-- RQ3-L6-PROBES: no meta for readings-1204/rq3-l6-probes/l6-probes.csv

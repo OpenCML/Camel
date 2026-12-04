@@ -422,10 +422,11 @@
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
-    "note": "on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count).; gradient against JAX 0.12.1 (CPU, separate venv): 203530 numbers, largest absolute difference 5.96e-8, relative L2 2.48e-7, allclose(1e-6, 1e-6), not bitwise (page readings-1204/mnist-grad-vs-jax, to be moved under cc-prelim with a CSV and a meta)",
+    "note": "on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count).; gradient against JAX 0.12.1 (CPU, separate venv): 203530 numbers, largest absolute difference 5.96e-8, relative L2 2.48e-7, allclose(1e-6, 1e-6), not bitwise (readings-1204/mnist-grad-vs-jax)",
     "files": [
       "readings-1204/mnist-training/mnist-onnx-check.csv",
-      "readings-1204/mnist-training/mnist-commits.csv"
+      "readings-1204/mnist-training/mnist-commits.csv",
+      "readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv"
     ],
     "meta": "readings-1204/mnist-training/mnist-training.meta.json"
   },
@@ -439,6 +440,7 @@
     "note": "the 20 probes of the first reading, from the original programs (only the 32 imports of the old library file changed to vjp), on the tip on std::nvm and std::fvm (39 programs, identical answers on both): 14 equal to the engine, 1 equal with one refused branch, 5 refused, 0 wrong (was 9 / 10 / 1 on ea778b18ec). 7 rows went from refused or wrong to equal, among them the old silent wrong one; row 20 went from equal to refused because has_aux now takes its weight as a with parameter and the probe passes it as an ordinary one (the program is unchanged)",
     "files": [
       "readings-1204/rq3-l6-probes/l6-probes.csv"
-    ]
+    ],
+    "meta": "readings-1204/rq3-l6-probes/rq3-l6-probes.meta.json"
   }
 }
