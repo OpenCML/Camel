@@ -17,8 +17,8 @@
  *
  * It writes READINGS-LIST.md beside the spec. A listed file that does not exist, a meta that names
  * no tree, a dirty tree, a reading timed on the build host, a spec entry the map leaves out, a reading
- * not taken yet that names nobody and no time (`owner`, `eta` in the map), a reading to be taken again
- * (`rework` in the map: why and after what) that names nobody and no time, or anything waiting for
+ * not taken yet that has no place in the readings lane's queue (`order` in the map), a reading to be
+ * taken again (`rework`: why) that has none, or anything waiting for
  * a measurement window is printed under "problems" for that entry; --check exits 1 when any entry has one, so the list is
  * never silently wrong about its own provenance.
  */
@@ -157,18 +157,21 @@ for (const e of entries) {
     // A reading the paper needs and does not have is someone's job with a time on it. Nothing waits for
     // a window: a preliminary reading is taken now, on whatever machine is free, and the window only
     // re-reads it. So an entry, or a cell in one of its files, that says it waits for one is a problem.
-    if ((status === 'pending' || status === 'void') && !(m?.owner && m?.eta)) problems.push('not measured yet, and the map names no owner and ETA')
-    if (m?.rework && !(m?.owner && m?.eta)) problems.push('to be read again, and the map names no owner and ETA')
-    if (status === 'pending' || status === 'void' || m?.rework) open.push({ id: e.id, title: e.title, status, what: m?.rework ?? m?.note ?? '', owner: m?.owner ?? '—', eta: m?.eta ?? '—' })
+    // What is owed is the readings lane's queue: one lane takes the entries in order, the first that is
+    // ready, then the next. An entry waits only for a named thing (`waits`: the fix or the setup it
+    // needs), never for a time.
+    const owed = status === 'pending' || status === 'void' || Boolean(m?.rework)
+    if (owed && !Number.isFinite(m?.order)) problems.push('owed, and it has no place in the readings queue (order)')
+    if (owed) open.push({ id: e.id, status, what: m?.rework ?? m?.note ?? '', order: m?.order ?? 999, waits: m?.waits ?? '' })
     const waiting = /(待静窗|等静窗|等窗口|等净窗|待净窗|official window|quiet window|wait\w* for (?:a |the )?(?:quiet |clean |official )?window)/i
-    if (waiting.test(`${m?.note ?? ''} ${m?.eta ?? ''}`)) problems.push('waits for a window: take a preliminary reading now; the window only re-reads it')
+    if (waiting.test(`${m?.note ?? ''} ${m?.waits ?? ''}`)) problems.push('waits for a window: take a preliminary reading now; the window only re-reads it')
     for (const f of files) {
         const p = path.join(root, f)
         if (/\.(csv|tsv)$/.test(f) && fs.existsSync(p) && waiting.test(fs.readFileSync(p, 'utf8'))) problems.push(`${f} has cells waiting for a window`)
     }
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
-    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.rework ? [`- **To be read again:** ${m.rework}`] : []), ...(m?.owner || m?.eta ? [`- **Taken by:** ${m.owner ?? '—'}, due ${m.eta ?? '—'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.rework ? [`- **To be read again:** ${m.rework}`] : []), ...(Number.isFinite(m?.order) ? [`- **Readings queue:** #${m.order}${m.waits ? `, waits for ${m.waits}` : ', ready'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
     if (m?.host_timing) notes.unshift(`Timed on the build host (preliminary): ${m.host_timing}`)
     if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
     detail.push('')
@@ -178,9 +181,9 @@ for (const id of Object.keys(map)) {
 }
 // What is still owed: readings not taken, and readings to be taken again, by due time. The paper cites a
 // preliminary reading until its re-read lands; this table is what to chase.
-open.sort((a, b) => String(a.eta).localeCompare(String(b.eta)))
-lines.push('', '## Still owed (not taken, or to be read again), by due time', '', '| Due | ID | Now | What | Taken by |', '|---|---|---|---|---|')
-for (const o of open) lines.push(`| ${o.eta} | ${o.id} | ${o.status} | ${String(o.what).replace(/\|/g, '/').replace(/\s+/g, ' ')} | ${o.owner} |`)
+open.sort((a, b) => (a.waits ? 1 : 0) - (b.waits ? 1 : 0) || a.order - b.order)
+lines.push('', '## The readings queue: what is still owed, in the order the readings lane takes it', '', 'One lane does nothing else: it takes the first ready entry, finishes it, and takes the next. An entry', 'that waits for a fix or a setup is taken as soon as that lands.', '', '| # | ID | Now | What | Waits for |', '|---|---|---|---|---|')
+for (const o of open) lines.push(`| ${o.order} | ${o.id} | ${o.status} | ${String(o.what).replace(/\|/g, '/').replace(/\s+/g, ' ')} | ${o.waits || 'ready'} |`)
 lines.push('', '## Entries', '', ...detail)
 if (allProblems.length > 0) lines.push('## Problems', '', ...allProblems.map((p) => `- ${p}`), '')
 

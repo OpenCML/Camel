@@ -59,18 +59,22 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
 | RQ3-L6-PROBES | pending | — | — | — | — | — | — |
 
-## Still owed (not taken, or to be read again), by due time
+## The readings queue: what is still owed, in the order the readings lane takes it
 
-| Due | ID | Now | What | Taken by |
+One lane does nothing else: it takes the first ready entry, finishes it, and takes the next. An entry
+that waits for a fix or a setup is taken as soon as that lands.
+
+| # | ID | Now | What | Waits for |
 |---|---|---|---|---|
-| 15:00 | RQ3-L6-PROBES | pending | the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip | coordinator (D-1204-169) |
-| 15:30 | RQ3-C1-COST | pending | timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands | coordinator (D-1204-169) |
-| 15:30 | RQ3-C2-CHAIN | prelim | the gradient largest difference against JAX, once the JAX venv is on the workstation | coordinator (D-1204-169) |
-| 16:00 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | coordinator (D-1204-169) |
-| 16:00 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | coordinator (D-1204-169) |
-| 16:30 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | Tiles AI (residency), the owner's AI (B); coordinator reads |
-| after 17:00 | RQ1-M0 | prelim | jit columns after the entry-graph fix (landed). The a4 and b4 rows stay: the freshness rule found both initial values are parameters, so no copy is saved before the freeze | coordinator (D-1204-169) |
-| after 17:00 | TILES-1 | prelim | read again after cross-step residency | Tiles AI |
+| 1 | RQ1-M0 | prelim | the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read | ready |
+| 2 | RQ3-L6-PROBES | pending | the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip | ready |
+| 3 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
+| 4 | RQ3-C1-COST | pending | timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands | a venv with jax 0.12.1 on the workstation (the lane makes it as the first step) |
+| 5 | RQ3-C2-CHAIN | prelim | the gradient largest difference against JAX, once the JAX venv is on the workstation | the same venv |
+| 6 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
+| 7 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
+| 8 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
+| 9 | TILES-1 | prelim | read again after cross-step residency | cross-step residency (the Tiles side) |
 
 ## Entries
 
@@ -157,7 +161,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** prelim — after the fix (readings-1204/r2-fix/README.cn.md: the per-version table keyed by id is now a map, and the collection trigger counts the tables beside the graph space): default settings, 2x10^4 rounds, resident 2143 -> 250 MB, heap 1963 -> 65 MB, live versions unchanged, no release path added or removed; 10^5 rounds with the default settings is bounded (resident peak 341 MB, graph space peak 52 MB, 4 collections). Before the fix: with graph_mb=1, at most 593 versions alive over 10^5 rounds; under the default budget no collection in 28 minutes and 18.2 GB resident
 - **To be read again:** the fix is read on its branch; read again on the tip once it lands
-- **Taken by:** coordinator (D-1204-169), due 16:00
+- **Readings queue:** #7, waits for the version memory fix on the tip
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.
@@ -249,7 +253,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** prelim — freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42
 - **To be read again:** after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table
-- **Taken by:** coordinator (D-1204-169), due 16:00
+- **Readings queue:** #8, waits for the purity fix on the tip
 - **Claim:** "The two uses give agreeing results on `\mock{?}` of `\mock{?}` programs." s4: "N3 applies `std::opt` in two ways to the same `\mock{corpus}`." Answer: "their result agreement is `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n3.csv` + `<batch>/n3-isomorphism.csv`.
@@ -285,6 +289,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-L2 N2, general batching (`transforms::vmap`)
 
 - **Status:** prelim — transforms::vmap (through reinterp) on its 8 programs, re-read on the tip where the constant arm broadcasts: 6 agree, 0 shape errors, 2 refused (was 5 / 1 / 2; the change is n2_branch_constant_arm); values on nvm and fvm, not timed. Table 4 takes this, not array::vmap
+- **To be read again:** Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured
+- **Readings queue:** #6, waits for the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop
 - **Claim:** "N2 compares batching with per-example evaluation on `\mock{?}` programs. ... programs with loops, branches, ReLU or reductions are rejected by name, `\mock{?}` in all, and the others agree within `\mock{?}`." Table libraries, Batching: "agree within `\mock{?}`". s4: "applies `transforms::vmap` ... to `\mock{?}` programs whose loop counts and selected branches can differ between examples."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n2.csv` (check=transform).
@@ -320,8 +326,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ1-M0 Matrix cells
 
 - **Status:** prelim — Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)
-- **To be read again:** jit columns after the entry-graph fix (landed). The a4 and b4 rows stay: the freshness rule found both initial values are parameters, so no copy is saved before the freeze
-- **Taken by:** coordinator (D-1204-169), due after 17:00
+- **To be read again:** the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read
+- **Readings queue:** #1, ready
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -329,7 +335,6 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ1-M11 Re-read of the +opt cells after the specialization fix
 
 - **Status:** prelim — bounded and agreeing: A1 GRAPH_STATS identical at n=20 and n=33 (9 graphs, 423 nodes, 7 specializations); all six outputs equal the reference; exec with +opt: A1 +14.9% (839.8 to 964.8 ms), B1 -5.0%, C2 -5.9%
-- **Taken by:** coordinator (D-1204-117), due —
 - **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -403,7 +408,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** prelim — Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window
 - **To be read again:** read again after cross-step residency
-- **Taken by:** Tiles AI, due after 17:00
+- **Readings queue:** #9, waits for cross-step residency (the Tiles side)
 - **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -425,7 +430,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
 
 - **Status:** pending — timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands
-- **Taken by:** coordinator (D-1204-169), due 15:30
+- **Readings queue:** #4, waits for a venv with jax 0.12.1 on the workstation (the lane makes it as the first step)
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.
@@ -434,7 +439,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 - **Status:** prelim — on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count). The gradient against JAX is not taken yet: the workstation had no JAX; a separate venv with jax 0.12.1 is being made
 - **To be read again:** the gradient largest difference against JAX, once the JAX venv is on the workstation
-- **Taken by:** coordinator (D-1204-169), due 15:30
+- **Readings queue:** #5, waits for the same venv
 - **Claim:** RQ3 case 2: on the section 5.3 program (`benchmarks/rq2/mnist`, the listing's one-line form, the library's `with_grad`), the gradient's largest difference from JAX, whether `onnx::run` agrees with `std::fvm`, and whether each commit succeeds and how many there are (the profile build's count, no prints in the program).
 - **Reproduce:** the training program with `std::macro`, `--trace transforms` off; the commit count from the profile build's `[commit-check-count]` lines.
 - **Output named by the spec:** one CSV row per check, with a meta.
@@ -442,7 +447,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-C2-GPU Case 2: the C2 setting on the MNIST-scale program
 
 - **Status:** pending — until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)
-- **Taken by:** Tiles AI (residency), the owner's AI (B); coordinator reads, due 16:30
+- **Readings queue:** #3, ready
 - **Claim:** RQ3 case 2: the C2 setting (`#gpu`) on the new program, written as the target version; read once the library's transpose graph is built at macro time and the GPU keeps its tensors across steps, and until then the place where it stops, quoted.
 - **Reproduce:** the C2 variant of the program on the workstation.
 - **Output named by the spec:** the reading, or the refusal or the per-step transfer count that shows where it stops.
@@ -450,7 +455,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-L6-PROBES Differentiation: the probe programs against the engine
 
 - **Status:** pending — the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip
-- **Taken by:** coordinator (D-1204-169), due 15:00
+- **Readings queue:** #2, ready
 - **Claim:** supplement table of libraries, differentiation row: how many of the 20 probe programs the library answers as the engine does, how many it refuses, and that none is answered wrongly.
 - **Reproduce:** the same 20 probes as the earlier reading (library `with_grad` from `vjp.cml` against the engine's), on std::nvm and std::fvm, on the current tip.
 - **Output named by the spec:** a per-probe CSV (equal / refused with the refusal's text / wrong with both gradients) and a meta.

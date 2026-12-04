@@ -93,8 +93,8 @@
     ],
     "note": "after the fix (readings-1204/r2-fix/README.cn.md: the per-version table keyed by id is now a map, and the collection trigger counts the tables beside the graph space): default settings, 2x10^4 rounds, resident 2143 -> 250 MB, heap 1963 -> 65 MB, live versions unchanged, no release path added or removed; 10^5 rounds with the default settings is bounded (resident peak 341 MB, graph space peak 52 MB, 4 collections). Before the fix: with graph_mb=1, at most 593 versions alive over 10^5 rounds; under the default budget no collection in 28 minutes and 18.2 GB resident",
     "rework": "the fix is read on its branch; read again on the tip once it lands",
-    "eta": "16:00",
-    "owner": "coordinator (D-1204-169)"
+    "order": 7,
+    "waits": "the version memory fix on the tip"
   },
   "RQ1-R3": {
     "status": "prelim",
@@ -192,9 +192,9 @@
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
     "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42",
-    "owner": "coordinator (D-1204-169)",
-    "eta": "16:00",
-    "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table"
+    "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table",
+    "order": 8,
+    "waits": "the purity fix on the tip"
   },
   "RQ2-8": {
     "status": "prelim",
@@ -232,7 +232,10 @@
       "readings-1204/rq3-l2-reread/rq3-l2-reread.csv"
     ],
     "note": "transforms::vmap (through reinterp) on its 8 programs, re-read on the tip where the constant arm broadcasts: 6 agree, 0 shape errors, 2 refused (was 5 / 1 / 2; the change is n2_branch_constant_arm); values on nvm and fvm, not timed. Table 4 takes this, not array::vmap",
-    "meta": "readings-1204/rq3l2/n2.meta.json"
+    "meta": "readings-1204/rq3l2/n2.meta.json",
+    "order": 6,
+    "waits": "the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop",
+    "rework": "Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured"
   },
   "RQ3-L3": {
     "status": "prelim",
@@ -300,17 +303,15 @@
     ],
     "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)",
     "meta": "readings-1204/matrix-workstation/matrix.meta.json",
-    "rework": "jit columns after the entry-graph fix (landed). The a4 and b4 rows stay: the freshness rule found both initial values are parameters, so no copy is saved before the freeze",
-    "eta": "after 17:00",
-    "owner": "coordinator (D-1204-169)"
+    "rework": "the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read",
+    "order": 1
   },
   "RQ1-M11": {
     "status": "prelim",
     "files": [
       "readings-1204/abc-opt-correctness/abc-opt-correctness.csv"
     ],
-    "note": "bounded and agreeing: A1 GRAPH_STATS identical at n=20 and n=33 (9 graphs, 423 nodes, 7 specializations); all six outputs equal the reference; exec with +opt: A1 +14.9% (839.8 to 964.8 ms), B1 -5.0%, C2 -5.9%",
-    "owner": "coordinator (D-1204-117)"
+    "note": "bounded and agreeing: A1 GRAPH_STATS identical at n=20 and n=33 (9 graphs, 423 nodes, 7 specializations); all six outputs equal the reference; exec with +opt: A1 +14.9% (839.8 to 964.8 ms), B1 -5.0%, C2 -5.9%"
   },
   "RQ1-M12": {
     "status": "prelim",
@@ -395,8 +396,8 @@
     "meta": "tiles-c2-standard-b100-20261203-225936.meta.json",
     "note": "Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window",
     "rework": "read again after cross-step residency",
-    "eta": "after 17:00",
-    "owner": "Tiles AI"
+    "order": 9,
+    "waits": "cross-step residency (the Tiles side)"
   },
   "RQ3-L9": {
     "status": "prelim",
@@ -416,32 +417,30 @@
   },
   "RQ3-C1-COST": {
     "status": "pending",
-    "owner": "coordinator (D-1204-169)",
-    "eta": "15:30",
-    "note": "timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands"
+    "note": "timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands",
+    "order": 4,
+    "waits": "a venv with jax 0.12.1 on the workstation (the lane makes it as the first step)"
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
-    "owner": "coordinator (D-1204-169)",
-    "eta": "15:30",
     "note": "on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count). The gradient against JAX is not taken yet: the workstation had no JAX; a separate venv with jax 0.12.1 is being made",
     "files": [
       "readings-1204/mnist-training/mnist-onnx-check.csv",
       "readings-1204/mnist-training/mnist-commits.csv"
     ],
     "meta": "readings-1204/mnist-training/mnist-training.meta.json",
-    "rework": "the gradient largest difference against JAX, once the JAX venv is on the workstation"
+    "rework": "the gradient largest difference against JAX, once the JAX venv is on the workstation",
+    "order": 5,
+    "waits": "the same venv"
   },
   "RQ3-C2-GPU": {
     "status": "pending",
-    "owner": "Tiles AI (residency), the owner's AI (B); coordinator reads",
-    "eta": "16:30",
-    "note": "until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)"
+    "note": "until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)",
+    "order": 3
   },
   "RQ3-L6-PROBES": {
     "status": "pending",
-    "owner": "coordinator (D-1204-169)",
-    "eta": "15:00",
-    "note": "the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip"
+    "note": "the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip",
+    "order": 2
   }
 }
