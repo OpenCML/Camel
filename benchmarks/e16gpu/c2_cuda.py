@@ -209,6 +209,7 @@ def camel_step_windows(body, derivative_setup, cold_control):
     return '''
 type TrainingPrefix = (Mlp, OptimizerState, float[])
 
+#gpu
 func run_steps(model: Mlp, state: OptimizerState, losses: float[],
                train_x: f32[...], train_labels: int[...], order: int[...],
                first: int, end: int, batch: int, lr: float) => TrainingPrefix {
