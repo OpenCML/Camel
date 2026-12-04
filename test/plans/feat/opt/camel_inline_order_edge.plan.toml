@@ -21,17 +21,25 @@ tags = ["feat", "opt", "inline", "order", "camel"]
 # shrunk to the smallest shape that refuses: one read before the call, one write inside the callee, and
 # the read's value still live after the call.
 #
-# The last two entries read the other end of the same rule: the order between two call sites of one
-# console-writing function, both inlined. `mark` writes one line and hands back a number; `main` calls
-# it twice, and the two statements are ordered by the block's chain alone, since neither call reads what
-# the other returns. After the optimizer has inlined both, the two `:io/println` nodes are two copies of
-# one body (they share their origin) and an ORDER edge from the first to the second is what keeps the
-# lines in the order the program wrote them. The first entry is the order itself as the program prints
-# it, the second is the graph that carries it, with the boundary check of the pass named as passed.
+# The next two entries read the order between two call sites of one console-writing function, both
+# inlined. `mark` writes one line and hands back a number; `main` calls it twice, and the two statements
+# are ordered by the block's chain alone, since neither call reads what the other returns. After the
+# optimizer has inlined both, the two `:io/println` nodes are two copies of one body (they share their
+# origin) and an ORDER edge from the first to the second is what keeps the lines in the order the
+# program wrote them. The first entry is the order itself as the program prints it, the second is the
+# graph that carries it, with the boundary check of the pass named as passed.
 #
-# These two entries hold on the program before this file's subject was fixed as well: they lock a rule
-# the splice already keeps, so a red first entry is a defect this file just found, not a case written to
-# be red.
+# Those two entries hold on the program before this file's subject was fixed as well: they lock an order
+# edge the splice already writes, so they are not the lock for a defect -- a red one there is a defect
+# these entries just found.
+#
+# The last entry is the lock for the defect itself, and it is red without the fix. A body with two
+# groups of `fs` effects -- a `time:timed` group of file reads and four more reads after it -- is
+# inlined at two call sites the program never relates (a path that runs every section and an arm that
+# runs this one). The boundary check used to pair one copy's `time:timed` with the other copy's
+# `load_npy` and read that as an order the program had written, and refused `std::opt` with an internal
+# error on a program the pass handled correctly. Refused before the check learned to tell a body's
+# copies apart, accepted after.
 
 [[tests]]
 name = "camel_inline.order_edge.runs"
@@ -65,7 +73,7 @@ verify_script = '''
 
 [[tests]]
 name = "camel_inline.two_call_sites.print_in_order"
-desc = "Two call sites of one console-writing function, both inlined by `std::opt`: the two lines come out in the order the program wrote the calls (`MARK one` then `MARK two`), not in the other order and not merged."
+desc = "Two call sites of one console-writing function, both inlined by `std::opt`: the two lines come out in the order the program wrote the calls (`MARK one` then `MARK two`), not in the other order and not merged. This locks the ORDER edge the splice writes and its direction; the defect where one body's effects were paired across two call sites is locked by `camel_inline.fs_copies_order` below, not by this entry."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/ordered_call_sites.cml"
 args = ["${case}", "std::opt", "std::run"]
@@ -118,6 +126,26 @@ verify_script = '''
     const order = first + " -> " + second + ' [label="ORDER"'
     if (!lines.some(line => line.trim().startsWith(order))) {
         fail("no ORDER edge from " + first + " to " + second + ": the order the program wrote between the two calls is not in the graph")
+    }
+}
+'''
+
+[[tests]]
+name = "camel_inline.fs_copies_order"
+desc = "An FS-effect body -- a `time:timed` group of file reads and four more reads after it -- inlined at two call sites the program never relates: `std::opt` must accept it, and the pass boundary must report no lost resource, no lost order and no internal error. Refused before the effect-order check could tell one body's copies apart, accepted after; this is the regression lock for that defect."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/fs_copies_order.cml"
+args = ["${case}", "std::opt", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
+verify_script = '''
+({ input }) => {
+    const fail = (why) => { throw new Error("opt::inline, fs_copies_order: " + why) }
+    const stderr = input.normalized.stderr
+    for (const name of ["PassBoundaryResources", "PassBoundaryNodes", "PassInternalError"]) {
+        if (stderr.includes(name)) {
+            fail("the pass boundary reported " + name + ": " + stderr.trim())
+        }
     }
 }
 '''
