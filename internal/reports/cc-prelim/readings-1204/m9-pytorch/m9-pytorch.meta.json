@@ -158,5 +158,7 @@
     "both columns come from this one window, so a Lang cell and the PyTorch cell of the same row are placed side by side",
     "the Lang column is two repetitions per backend per width; the PyTorch column is five repetitions per width",
     "the old PyTorch cells of perf-e-size.csv (mask 0xFFFF) are not used here in any cell"
-  ]
+  ],
+  "install_revision": "b0d4ceb884",
+  "install_revision_source": "the build this meta names as the binary, promotion/124_44_gb0d4ceb884 (Release)"
 }

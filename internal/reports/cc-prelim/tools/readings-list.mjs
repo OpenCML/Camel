@@ -16,8 +16,9 @@
  *   node internal/reports/cc-prelim/tools/readings-list.mjs [--check]
  *
  * It writes READINGS-LIST.md beside the spec. A listed file that does not exist, a meta that names
- * no tree, a dirty tree, a reading timed on the build host, or a spec entry the map leaves out is
- * printed under "problems" for that entry; --check exits 1 when any entry has one, so the list is
+ * no tree, a dirty tree, a reading timed on the build host, a spec entry the map leaves out, a reading
+ * not taken yet that names nobody and no time (`owner`, `eta` in the map), or anything waiting for
+ * a measurement window is printed under "problems" for that entry; --check exits 1 when any entry has one, so the list is
  * never silently wrong about its own provenance.
  */
 import fs from 'node:fs'
@@ -61,7 +62,10 @@ const metaOf = (file) => {
     return dirMeta ? { name: path.relative(root, dirMeta).replace(/\\/g, '/'), text: fs.readFileSync(dirMeta, 'utf8') } : null
 }
 const provenance = (text) => {
-    const tree = (text.match(/(?:树\s*sha|tree[_ ]?sha|"tree"|tree=|rev(?:ision)?)[^0-9a-f]{0,12}([0-9a-f]{10,40})/i) || [])[1] || ''
+    const tree =
+        (text.match(/"tree"\s*:\s*\{\s*"sha"\s*:\s*"([0-9a-f]{10,40})"/i) ||
+            text.match(/(?:树\s*sha|tree[_ ]?sha|"tree"|tree=|rev(?:ision)?)[^0-9a-f]{0,12}([0-9a-f]{10,40})/i) ||
+            [])[1] || ''
     const dirtyMatch = text.match(/(?:dirty|工作区干净)[^A-Za-z0-9]{0,6}(true|false|yes|no|0|1|clean)/i)
     let clean = ''
     if (dirtyMatch) {
@@ -73,8 +77,12 @@ const provenance = (text) => {
         (text.match(/camel\.exe[\s\S]{0,60}?([0-9a-f]{64})/i) ||
             text.match(/binary_sha256[^0-9a-f]{0,8}([0-9a-f]{16,64})/i) ||
             [])[1] || ''
-    const host = /(build host|构建宿主|宿主上|88zjwei)/i.test(text) && !/(workstation|工作站|KOGLER)/i.test(text)
-    const workstation = /(workstation|工作站|KOGLER)/i.test(text)
+    // A meta that says where it ran in a field of its own (`"machine"`, `"host"`) is read by that field:
+    // a note elsewhere that compares with the other machine must not decide it.
+    const stated = [...text.matchAll(/"(?:machine|host)"\s*:\s*"([^"]*)"/gi)].map((m) => m[1]).join(' ')
+    const said = stated || text
+    const workstation = /(workstation|工作站|KOGLER)/i.test(said)
+    const host = !workstation && /(build host|构建宿主|宿主上|88zjwei|tangshan|EPYC)/i.test(said)
     return { tree: tree.slice(0, 10), clean, binary: binary.slice(0, 12), machine: workstation ? 'workstation' : host ? 'HOST' : '' }
 }
 
@@ -120,7 +128,10 @@ for (const e of entries) {
             // Whole words only: "programs" or "transforms" must not read as a time in milliseconds. An
             // entry whose words only sound like time ("7 to 9 times" is a count) says `"timing": false`.
             const timed = m.timing ?? /\b(timing|times?|timed|ms|ns|seconds?|faster|slower)\b/i.test(e.claim + e.title)
-            if (p.machine === 'HOST' && timed) problems.push(`${meta.name}: timed on the build host`)
+            // A preliminary timing taken on the build host because nothing else was free is usable when
+            // the map says why it stands (`host_timing`: e.g. a ratio of two sides timed in one run);
+            // the reason is printed with the entry, and the reading is re-read on the workstation.
+            if (p.machine === 'HOST' && timed && !(m.status === 'prelim' && m.host_timing)) problems.push(`${meta.name}: timed on the build host`)
         }
     }
     // A meta may carry `citation_notes`: the caveats a citation of this reading has to keep, in the
@@ -141,9 +152,20 @@ for (const e of entries) {
     }
     const first = provs[0] ?? { tree: '', clean: '', machine: '', binary: '' }
     const status = m?.status ?? 'pending'
+    // A reading the paper needs and does not have is someone's job with a time on it. Nothing waits for
+    // a window: a preliminary reading is taken now, on whatever machine is free, and the window only
+    // re-reads it. So an entry, or a cell in one of its files, that says it waits for one is a problem.
+    if ((status === 'pending' || status === 'void') && !(m?.owner && m?.eta)) problems.push('not measured yet, and the map names no owner and ETA')
+    const waiting = /(待静窗|等静窗|等窗口|等净窗|待净窗|official window|quiet window|wait\w* for (?:a |the )?(?:quiet |clean |official )?window)/i
+    if (waiting.test(`${m?.note ?? ''} ${m?.eta ?? ''}`)) problems.push('waits for a window: take a preliminary reading now; the window only re-reads it')
+    for (const f of files) {
+        const p = path.join(root, f)
+        if (/\.(csv|tsv)$/.test(f) && fs.existsSync(p) && waiting.test(fs.readFileSync(p, 'utf8'))) problems.push(`${f} has cells waiting for a window`)
+    }
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
-    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.owner || m?.eta ? [`- **Taken by:** ${m.owner ?? '—'}, due ${m.eta ?? '—'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    if (m?.host_timing) notes.unshift(`Timed on the build host (preliminary): ${m.host_timing}`)
     if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
     detail.push('')
 }

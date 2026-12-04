@@ -13,39 +13,39 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
-| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
-| RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv` | 9e62d629ed | — | workstation | — | — |
-| RQ1-M9 | prelim | `perf-e-size.csv`<br>`perf-e-size-refill.csv` | 7d1d31cd8c | — | workstation | — | — |
-| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv` | 550498a39c | clean | workstation | — | — |
+| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv`<br>`readings-1204/matrix/matrix.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
+| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
-| RQ1-R2 | pending | — | — | — | — | — | — |
+| RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
-| RQ1-R6 | pending | — | — | — | — | — | — |
-| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
+| RQ1-R6 | prelim | `readings-1204/r6-frontend-share/r6-frontend-share.csv` | 9e62d629ed | — | workstation | 6e38f00d7d3a | — |
+| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | — | — | — |
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
-| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
-| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
-| RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json` | 784ee536b7 | clean | — | e0b6023ef52e | — |
-| RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
-| RQ2-6 | pending | — | — | — | — | — | — |
+| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
+| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
+| RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json`<br>`readings-1204/hotspot/hotspot.csv` | 784ee536b7 | clean | — | e0b6023ef52e | — |
+| RQ2-5 | void | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
+| RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ2-8 | prelim | `rq2-programs.meta.json` | 495b8e6664 | — | — | — | — |
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L2 | prelim | `readings-1204/rq3l2/n2.csv` | 9e62d629ed | clean | workstation | — | — |
-| RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
+| RQ3-L3 | pending | `readings-1204/rq3-l3-counts/rq3-l3-graph-counts.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
-| RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | — | — | — |
+| RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
-| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
-| RQ1-M11 | pending | — | — | — | — | — | — |
+| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv`<br>`readings-1204/cpp-column/cpp-column.csv` | af0891a010 | — | workstation | e89386c34beb | — |
+| RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
-| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
-| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
-| RQ3-O4 | prelim | `rewrite-eqsat.csv`<br>`rewrite-native.csv` | 9e423be3c5 | — | workstation | — | — |
+| RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | — |
+| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`<br>`readings-1204/rq2-7-isomorphic/n3-opt-cases.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ3-O4 | prelim | `readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-native.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `lib-compare/lib-compare-onnx-check.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
@@ -100,31 +100,36 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M7 Program sizes, setup facts, per-cell intervals
 
-- **Status:** prelim — per-cell intervals and the setup facts; sizes are the protocol sizes now in programs.tsv
+- **Status:** prelim — per-cell intervals; the formal matrix (160 cells, one window, 10 runs drop the first, bootstrap of the median, seed 1204) is matrix/matrix.csv: 130 cells with numbers, 24 D cells without (the expected files froze the programs own timing lines), 6 refused by std::cpp; it was taken on the build host, so it gives ratios among Camel back ends only, not against the workstation peers; the workstation re-run is coming
+- **Taken by:** coordinator (D-1204-127), due workstation re-run of the formal matrix, A-C first, about 25 minutes after it is read
 - **Claim:** tab:sup-programs column Size (`\mock{--}` x16); "The evaluated performance configuration is pinned to `\mock{commit}`"; versions of CPython, Node, clang, NumPy, PyTorch, OpenBLAS (`\mock{version}`); "with `\mock{number}` resamples"; "every cell of the performance matrix with its 95% interval (`\mock{table}`)".
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-sizes.csv`, `<batch>/perf-matrix-ci.csv`, versions in every meta.
+- **When citing:**
+  - Timed on the build host (preliminary): ratios among the Camel back ends within one window on one host; not to be set against the peers or the std::cpp column, which are workstation readings
 
 ### RQ1-M8 Graph-derived parallelism bound
 
-- **Status:** prelim — bound = work / critical path, both in graph nodes, computed by the Lang library through view (spec RQ1-M8); the structure file is the graph statistics beside it
+- **Status:** prelim — the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read)
 - **Claim:** s4: "Monte Carlo sampling reaches 1.77x with 8 threads ... against a graph-derived bound of `\mock{?}`." "Parallel fib reaches only 0.99x despite a bound of `\mock{?}`." "A Lang library computes the bound with `view`. It divides the graph's work by its critical-path length, both counted in nodes." Fig. perf-dynamics (c) caption: "The bounds ... have no reading yet."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-bounds.csv` (columns `program,bound`).
 
 ### RQ1-M9 PyTorch peer on the MLP size sweep
 
-- **Status:** prelim — n=512/1024 and PyTorch at 20 threads under the mask still to come
+- **Status:** prelim — one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded
 - **Claim:** Fig. perf-dynamics (b) caption: "The ... PyTorch peer have no reading yet." (MLP from D3 to D1).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-e-size.csv`, column `pytorch`.
 
 ### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
 
-- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded
+- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run)
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
+- **When citing:**
+  - Timed on the build host (preliminary): each pipeline row and its step time come from one run on one host; the contrast is within the host
 
 ### RQ1-R1 Commit at 10^6 nodes
 
@@ -135,7 +140,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R2 Version lifetime
 
-- **Status:** pending — version lifetime on the vjp path, 10^5 rounds, after the two leak fixes
+- **Status:** prelim — with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections; under the default budget no collection ran in 28 minutes and the run was stopped at 18.2 GB resident, so cite the collected run and say the budget was set
+- **Taken by:** coordinator (D-1204-115), due —
 - **Claim:** "a loop applies `opt::cse` and `with_grad` to one function for 10^5 rounds, and at most `\mock{?}` versions remain alive after any graph-space collection." s4: collection pauses "with their median and maximum (`\mock{values}`)".
 - **Reproduce:** `camel v1_version_live.cml std::profile gc_stats=1 report=false std::fvm`, at the default graph-space budget and at a small fixed budget set with `--spaces graph_mb=64` (the switch that sets the graph-space limit; `--gc graph_mb` does not change it).
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row 3 + `<batch>/version-lifetime.csv`.
@@ -163,7 +169,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-R6 Compiler share
 
-- **Status:** pending — front-end share, min/max over the RQ1 programs
+- **Status:** prelim — front-end share of the whole process over 16 programs x 2 modes: plain 67.7-94.4%, with std::opt 4.9-27.2%; smallest a4+opt 4.87%, largest a2 plain 94.44%
 - **Claim:** "The compiler takes `\mock{?}` to `\mock{?}` of a complete run of the RQ1 programs." s4: "the time from source to typed graphs divided by the whole-process time of a complete run of each RQ1 program."
 - **Reproduce:** `camel --time-phases=<file> <prog> std::fvm`; front end = parse + compile + encode rows.
 - **Output named by the spec:** `<batch>/runtime-cost.csv` row "compiler share" (one row per program).
@@ -192,6 +198,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** "It takes `\mock{?}` ms on `std::fvm` against 2.1 ms for the direct call". Answer: "Handing the small trained network to ONNX Runtime makes inference `\mock{?}`x slower than the direct call."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (C3 rows) + `<batch>/onnx-run-vs-direct.csv`.
+- **When citing:**
+  - Timed on the build host (preliminary): both sides are timed inside one program run (onnx_vs_direct), and the ratio is two orders of magnitude; the workstation re-reads it at the freeze
 
 ### RQ2-3 Agreement tolerance
 
@@ -202,28 +210,33 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-4 HotSpot parts
 
-- **Status:** prelim — HotSpot 512x512, two steps, device against Camel host: 1.773x preliminary (Tiles branch, merged); the official reading is taken in the 12:00-14:00 GPU window
+- **Status:** prelim — two readings: (1) Tiles branch, two steps, device against Camel host 1.773x (tiles-hotspot-512-two-steps-preliminary.json); (2) process phases on the freeze profile install, 512x512, two steps, 5 reps: exec C0 13.0, C1 13.1, Rjit 12.6, C2 218.1 ms of which 127 ms are five device compiles (one-time, amortized over more steps) -- a phase split, not the spec per-part time::timed (Read, Scalar, Tensor, Hand-off), which is still to be read
+- **Taken by:** coordinator (D-1204-125), due per-part time::timed reading now on the free GPU; ETA asked
 - **Claim:** "The effect of tagged scalar control and the transfer cost are `\mock{?}`." tab:sup-parts HotSpot rows C0, C1, C2, `std::jit` automatic (Read, Scalar, Tensor, Hand-off, Total).
 - **Reproduce:** as RQ2-1, without C3; 512x512 grid, two steps (see decision 3).
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (program=hotspot).
 
 ### RQ2-5 Local versus whole-program optimization, raw intervals
 
-- **Status:** void — first batch was a layout with no fills; opt timing boundary as RQ1-M5; re-read after the drivers land
+- **Status:** void — t_whole 51.07 ms (fvm) is usable; t_local 141.10 did not beat t_indirect 141.00 because the driver gave the local pass nothing to inline, a driver defect
+- **Taken by:** coordinator (D-1204-120), due driver fix, then a prelim re-read; ETA asked
 - **Claim:** "On `std::fvm` ... the unoptimized, whole-program-optimized and hot-function-optimized runs take 61 ms, 38 ms and `\mock{?}`." "On `std::nvm` they take `\mock{?}`, `\mock{?}` and `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-opt.csv`.
 
 ### RQ2-6 Pass time: in-program chain versus whole-program `std::opt`
 
-- **Status:** pending
+- **Status:** prelim — the chain on one function, second call 0.774 ms (first 1.561 ms), against the std::opt pass over the whole program 354.4 ms, in one run
 - **Claim:** "The in-program chain itself takes `\mock{?}`, compared with `\mock{?}` for whole-program `std::opt`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-opt.csv` (columns `chain_ms`, `whole_opt_ms`, `opt_load_ms`).
+- **When citing:**
+  - Timed on the build host (preliminary): the two figures come from the same run on the same machine and differ by 450x
 
 ### RQ2-7 N3: two callers of the same pass
 
-- **Status:** prelim — fold 14/14, cse 14/14, dce 14/14 by std::jgir canonical=true
+- **Status:** prelim — command line against in-program use of the same Lang pass: 42 of 42 graphs isomorphic on n3_many (fold, cse, dce 14 each); the test/cases/opt corpus is being re-read the same way
+- **Taken by:** coordinator (D-1204-121), due driver into the repo, then the corpus read; ETA asked
 - **Claim:** "The two uses give agreeing results on `\mock{?}` of `\mock{?}` programs." s4: "N3 applies `std::opt` in two ways to the same `\mock{corpus}`." Answer: "their result agreement is `\mock{?}`."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n3.csv` + `<batch>/n3-isomorphism.csv`.
@@ -265,7 +278,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L3 N1 commit count
 
-- **Status:** pending — the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build
+- **Status:** pending — graph counts of the section 5.3 program are in (std::macro: 12 graphs, 199 nodes; with std::opt: 4 graphs, 182 nodes); the commit counts the claim needs are not yet read; the older small-chain counts are commit-counts/commit-events.csv
+- **Taken by:** coordinator (D-1204-129), due minutes, on the profile install; ETA asked
 - **Claim:** "N1 checks composition along the training chain ... Every one of its `\mock{?}` commits succeeds."
 - **Reproduce:** profile build, `"std::profile commit_check_counts=true"`.
 - **Output named by the spec:** `<batch>/n1-commits.csv`.
@@ -293,14 +307,15 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M0 Matrix cells
 
-- **Status:** prelim — same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4
+- **Status:** prelim — same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4; the std::cpp column (plain and +opt, time::timed work segment, 5 reps, workstation, one window) is cpp-column.csv: a1 7.3/8.2 ms ... b4 28.9/29.2 ms; d1-d3 refused by std::cpp (anonymous functions and tensor:eye have no C++ translation)
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ### RQ1-M11 Re-read of the +opt cells after the specialization fix
 
-- **Status:** pending — re-read of the A1, B1, C2 +opt cells on the tip with the specialization fix
+- **Status:** prelim — bounded and agreeing: A1 GRAPH_STATS identical at n=20 and n=33 (9 graphs, 423 nodes, 7 specializations); all six outputs equal the reference; exec with +opt: A1 +14.9% (839.8 to 964.8 ms), B1 -5.0%, C2 -5.9%
+- **Taken by:** coordinator (D-1204-117), due —
 - **Claim:** tables/gen/perf-matrix-rows.tex: the nvm, fvm and cpp cells with std::opt of rows A1, B1 and C2.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -314,24 +329,27 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M13 Class D against PyTorch and NumPy
 
-- **Status:** prelim — class D on the built-in (canonical) GEMM kernel: the built-in kernel is faster than OpenBLAS 0.3.20 at every size measured on this machine, so the library threshold stays; ratios only within one machine; see m13-classd.cn.md
+- **Status:** prelim — peer ratios are taken the M9 way (workstation, mask 0x0FFF5555, one window, Lang and the peer alternating): D3 (n=64) fvm 0.45 s against PyTorch 1.48 s; D1 (n=2048) against PyTorch and D2 against NumPy are being read the same way; readings-1204/rq1-m13/m13-classd.csv is the build host, Camel side only, and is not a peer ratio; the GEMM threshold page says why the built-in kernel stays
+- **Taken by:** coordinator (D-1204-124), due D1 and D2 same-window readings: ETA asked
 - **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ### RQ3-O3 The Lang optimizer against the C++ passes
 
-- **Status:** prelim — isomorphism by jgir canonical form
+- **Status:** prelim — function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)
 - **Claim:** sections/05-evaluation.tex:76 and tables/tab-libraries.tex:15: the share of functions whose graphs are isomorphic.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
 ### RQ3-O4 Rewrite quality
 
-- **Status:** prelim
+- **Status:** prelim — time_greedy 3.82 ms, time_eqsat 4.02 ms (in-program spans), saturation 153 ms (profile phase row), on one program (rewrite-timed.cml); Lang/C++ pass time 2.04/2.42/2.32 on p1/p2/p3 at pipeline level only (the C++ side has no per-stage split); run ratio 1.025 (p2h), 0.977 (p3h); per-program costs stay in the older rewrite-eqsat.csv
 - **Claim:** the rewrite-quality figure: saturation with extraction against the native greedy passes.
 - **Reproduce:** —
 - **Output named by the spec:** —
+- **When citing:**
+  - Timed on the build host (preliminary): each figure is a ratio of, or a choice between, two sides timed in the same run on the same machine; the workstation re-reads it at the freeze
 
 ### RQ3-L6 Differentiation: correctness and cost
 
@@ -378,6 +396,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 ### RQ3-L9 N1 chain against the C++ engine
 
 - **Status:** pending — source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip
+- **Taken by:** coordinator (D-1204-119, with the C2 backward fix), due 11:00, with the acceptance reading of the C2 backward fix
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —

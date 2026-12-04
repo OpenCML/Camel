@@ -593,6 +593,19 @@ expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+[[tests]]
+name = "selfchecks.oversight_redeliver"
+tier = "slow"
+desc = "`test/tools/oversight-redeliver.test.mjs`: a session that claims the channel is owed again the recent dispatches that went to another session, nobody answered and nothing replaced, oldest first; answered, replaced, old ones and its own are not delivered again."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-redeliver.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-redeliver: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
 # test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
 # selection for a .cml added under benchmarks/ and one under internal/.
@@ -817,6 +830,19 @@ case = "../../../../test/tools/pre-push-conflict-markers.test.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["pre-push-markers: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.pre_push_js_syntax"
+tier = "slow"
+desc = "`test/tools/pre-push-js-syntax.test.mjs`: the pre-push hook refuses a push whose JavaScript does not parse (two copies of one declaration left by a merge), names the file with node's answer, and lets the same push through once it parses; a .js module and a .js script that parse are both pushed."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-js-syntax.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["4/4 checks passed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 

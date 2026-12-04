@@ -66,5 +66,7 @@
     "the share is large in the without-opt column because that column's whole process is the compile-only run: about 15-20 ms, of which the front end is 10-13 ms",
     "in the with-opt column the denominator grows by the std::opt pass itself (a4: 257 ms against 19.6 ms without opt), so the same front end is a much smaller share; the front end's own ns barely move",
     "this is a summary of readings already taken in the M6 window; no measurement was redone for it"
-  ]
+  ],
+  "install_revision": "9e62d629ed",
+  "install_revision_source": "the binary path is the install readings-1204/rq1m7/perf-matrix.meta.json records as install_revision 9e62d629ed (the M6 window this reading reuses)"
 }

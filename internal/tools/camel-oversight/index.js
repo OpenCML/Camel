@@ -159,6 +159,15 @@ async function reloadHot(repo, onChange) {
     }
 }
 
+// The dispatches a session that claims the channel is owed again: the ones of the last `hours` that
+// went to another session, that nobody answered and nothing replaced, oldest first.
+export function unansweredDispatches(delivered, acks, superseded, session, now, hours) {
+    const since = now - hours * 3_600_000
+    return [...delivered.values()]
+        .filter((entry) => entry.session && entry.session !== session && entry.at >= since && !acks.has(entry.id) && !superseded.has(entry.id))
+        .sort((a, b) => a.at - b.at)
+}
+
 export const name = 'camel-oversight'
 export const inject = ['agents', 'webServer', 'tools', 'systemPrompt', 'timer']
 
@@ -1321,6 +1330,36 @@ export function apply(ctx, rawConfig) {
         return answer(res, 200, payload)
     })
 
+    // A restarted coordinator claims the channel from a new session, and what was queued for the old
+    // one is gone with it: the ledger still says delivered, so a resend is answered "duplicate", and
+    // the new session sees ids owed an answer with no text behind them. On a claim by another session
+    // the dispatches of the last hours that nobody answered and nothing replaced are delivered again,
+    // in one message so the queue limit is not spent on a backlog, and each is filed under the new
+    // session and message so the queue and the owed list read them where they now are.
+    const REDELIVER_HOURS = 6
+    const redeliverUnanswered = (agent) => {
+        const session = String(agent.id)
+        const owed = unansweredDispatches(delivered, acks, superseded, session, Date.now(), REDELIVER_HOURS)
+        if (owed.length === 0) return 0
+        const body = owed.map((entry) => `[${config.sender} · ${entry.id}${entry.item ? ` · 事项 ${entry.item}` : ''}] ${entry.text}`).join('\n\n')
+        const message = Object.freeze({
+            id: randomUUID(),
+            role: 'user',
+            source: Object.freeze({ kind: 'user' }),
+            content: Object.freeze([
+                Object.freeze({ type: 'text', text: `以下 ${owed.length} 条派工发给了上一个会话、没有回执，原文重发（逐条回执）：\n\n${body}` }),
+            ]),
+        })
+        agent.followup(message)
+        const now = Date.now()
+        for (const entry of owed) {
+            const moved = { ...entry, session, messageId: message.id, redeliveredAt: now }
+            delivered.set(entry.id, moved)
+            record(moved)
+        }
+        return owed.length
+    }
+
     // ---- the model's side ------------------------------------------------------------------------
     ctx.effect(() =>
         ctx.tools.register({
@@ -1340,11 +1379,15 @@ export function apply(ctx, rawConfig) {
                 if (!isRoot(agent)) {
                     return { result: 'refused: this session is a subagent; only the coordinator\'s own (root) session claims the channel' }
                 }
+                const previous = claimed
                 claimed = String(agent.id)
                 pendingCalls.clear()
                 void refreshRules(Date.now(), true)
                 record({ kind: 'claim', session: claimed, at: Date.now() })
-                return { result: `the oversight channel now targets session ${claimed}` }
+                const carried = previous && previous !== claimed ? redeliverUnanswered(agent) : 0
+                return {
+                    result: `the oversight channel now targets session ${claimed}${carried ? `; ${carried} dispatches the previous session left unanswered were delivered again, in one message` : ''}`,
+                }
             },
         }),
     )

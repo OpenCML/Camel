@@ -4106,8 +4106,12 @@ if command -v ccache >/dev/null 2>&1; then
     export CCACHE_DIR="`$HOME/.cache/ccache-camel"
     export CCACHE_BASEDIR="`$R"
     export CCACHE_NOHASHDIR=true
-    export CCACHE_MAXSIZE=20G
-    echo "[camel-remote] ccache: `$(ccache --version | head -1)"
+    # Twenty gigabytes hold about two configurations of the tree, so lanes on different bases evict
+    # each other and a build in a fresh checkout compiles from scratch. Forty is taken when the disk
+    # under the cache has twice that free; otherwise the old bound stays, so the cache never fills it.
+    ccache_free_kb=`$(df -Pk "`$HOME" 2>/dev/null | awk 'NR == 2 { print `$4 }')
+    if [ "`${ccache_free_kb:-0}" -gt 83886080 ]; then export CCACHE_MAXSIZE=40G; else export CCACHE_MAXSIZE=20G; fi
+    echo "[camel-remote] ccache: `$(ccache --version | head -1), bound `$CCACHE_MAXSIZE"
 fi
 phase_mark ccache
 # The split the plan runner prints: unless a build runs below, this run built nothing.
@@ -4561,6 +4565,10 @@ if [ '$NoBuild' != 'True' ]; then
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
+    # Whether the cache carried this build: its hit rate, size and evictions, on one line.
+    if [ "`${CAMEL_USE_CCACHE:-}" = 1 ]; then
+        echo "[camel-remote] ccache after build: `$(ccache -s 2>/dev/null | grep -iE 'hits|cache size|cleanups' | tr -s ' ' | paste -sd ';' -)"
+    fi
     # Captured so the number of steps this build ran can be read here. Zero steps on a clean tree is
     # "nothing to rebuild": the tree is already the latest, and the install below it is this tree's
     # own. Treating that as a build that failed to happen sends the caller to look at a build with

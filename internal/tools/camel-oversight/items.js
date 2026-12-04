@@ -439,7 +439,8 @@ export function span(ms) {
 // ---- stage limits -----------------------------------------------------------------------------
 
 /// The limits an item has overrun, as texts. Discussion and design: one day in the stage.
-/// Development: one day with no new commit (the stage's start counts when no branch moved since).
+/// Development: two hours with no new commit (the stage's start counts when no branch moved since),
+/// and an item two hours into development with no branch at all is said as that.
 /// Merge: two hours after the last hand-over (a history entry of kind 交接 or 读数, else the start of
 /// the stage). Acceptance and the parked stages have no mechanical limit.
 export function overruns(item, branches, now) {
@@ -451,7 +452,8 @@ export function overruns(item, branches, now) {
     } else if (item.stage === '开发') {
         const commits = branches.filter((b) => b.found).map((b) => b.lastCommitMs)
         const lastActive = Math.max(item.since, ...commits)
-        if (now - lastActive > DAY) found.push(`开发一天无新提交（已${span(now - lastActive)}）`)
+        if (commits.length === 0 && stay > 2 * HOUR) found.push(`开发两小时还没有分支（已${span(stay)}）`)
+        else if (now - lastActive > 2 * HOUR) found.push(`开发两小时无新提交（已${span(now - lastActive)}）`)
     } else if (item.stage === '合并') {
         const handed = historyEntries(item.history)
             .filter((entry) => entry.kind === '交接' || entry.kind === '读数')
