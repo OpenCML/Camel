@@ -94,8 +94,22 @@
     "date": "2026-12-04",
     "runs": "08:53 gpu-info; 08:56-09:12 the four command shapes; 09:14 three repetitions of each of the two `--devices 0` shapes with a one-second cpu sample before and after each",
     "load_cpu_pct": {
-      "literal-dev0": [0, 0, 0, 4, 3, 0],
-      "pipeline-dev0": [0, 6, 2, 1, 0, 6]
+      "literal-dev0": [
+        0,
+        0,
+        0,
+        4,
+        3,
+        0
+      ],
+      "pipeline-dev0": [
+        0,
+        6,
+        2,
+        1,
+        0,
+        6
+      ]
     },
     "note": "the workstation was otherwise idle during these runs (single-digit cpu %); this is a machine-state report, not a claim about another session's load"
   },
@@ -112,5 +126,6 @@
     ]
   },
   "branch": "docsgen/grad-expand-device",
-  "page_base": "54d01bb5a721 (origin/integration when the page was written)"
+  "page_base": "54d01bb5a721 (origin/integration when the page was written)",
+  "trap_for_readers": "--devices 0 with only `std::profile` in the pipeline runs on the HOST: the #gpu tag has no reader without tiles::compile, so the run prints one warning and exits 0 with `device cpu`, `device kernels 0`. Never read that as a device result, and never conclude the device is unsupported from it. The device form needs the pass the tag names: `std::profile std::macro jit::compile tiles::compile std::fvm`."
 }
