@@ -2,6 +2,27 @@
 
 **2026-12-04 08:50–09:14，工作站，profile 装 `_gf555af72e1`（`RelWithDebInfo`、`dirty=false`）。** 程序用尖上那份 `test/cases/gpu/nofallback/grad_expand.cml`（sha256 `ef3b81be13e9…`；`git log -3 -- <path>` 最后一次改动是 `65c2054c1a` 的合并，之后没动过）。构建：`npm run profile`，起 `08:50:02`、止 `08:53:16`，**3.22 分钟**（增量，起时本机 cpu 0 %；宿主今晚忙过、构建时长不可比，本页只记不算）。
 
+## ⚠ 别人最容易踩的坑：只写 `std::profile` ⇒ `device cpu`、`device kernels 0`
+
+```
+camel --devices 0 <prog> std::profile          # ← 这不是设备跑
+```
+
+`std::profile` **单独**不是设备流水线：`#gpu` 标签点名的读者 `tiles::compile` 不在流水线里，标签**没有读者**，于是**只打一条 warning、exit 0**、`device cpu`、`device kernels 0`——看起来"跑成功了"，其实是 host 结果。程序自己会说（本页实测，两遍）：
+
+```
+warning[SemanticDiag::TagHasNoReader]: The tag 'gpu' is written, but none of the passes
+it names (tiles::compile) is in the pipeline.
+```
+
+**设备的跑法必须把 tag 点名的遍放回去**（`std::profile` 仍在最前）：
+
+```
+camel --devices 0 <prog> std::profile std::macro jit::compile tiles::compile std::fvm
+```
+
+⇒ `device cuda:0`、`device kernels 14`。**读到 `device cpu` / `kernels 0` 就别把它当设备读数**，也别据此说"设备不支持"——先看流水线里有没有 `tiles::compile`。
+
 ## 三个数（原样）
 
 | 项 | 值 |
