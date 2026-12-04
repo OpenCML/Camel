@@ -218,6 +218,17 @@ bool FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerF
     void *handle = hook.took(hook.host, call);
     if (handle == nullptr) {
         // The caller runs the call, in the order a run without a hook had.
+        if (worth) {
+            // The hook was there and said no: the pool had no thread for this call, or the
+            // recursion is past the level where a task is worth making. That answer is about the
+            // subtree below the call, and the subtree runs here, in order, on the thread that
+            // already has it (3.6, work-first). Asking again for every call under it would pay one
+            // offer per call of the recursion and move no work: a run inside the ceiling, or inside
+            // a pool with every thread spoken for, offered 2 692 537 times to be refused each time.
+            // The hook is the activation's (FastVmForkScope), and that scope puts back what it saved
+            // when the activation ends: what stops here is this subtree's offering, not the thread's.
+            fastVmForkHook() = FastVmForkHook{};
+        }
         return false;
     }
     callerFrame->setPendingFork(handle, site, call.resultSlot);
