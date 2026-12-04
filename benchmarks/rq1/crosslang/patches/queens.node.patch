@@ -1,0 +1,72 @@
+--- a/benchmarks/JavaScript/queens.js
++++ b/benchmarks/JavaScript/queens.js
+@@ -34,53 +34,50 @@
+   }
+ 
+   benchmark() {
+-    let result = true;
+-    for (let i = 0; i < 10; i += 1) {
+-      result = result && this.queens();
+-    }
+-    return result;
++    // One full search at this size: the count of every placement, as the Camel row counts them.
++    return this.queens();
+   }
+ 
+   verifyResult(result) {
+-    return result;
++    return result === 724;
+   }
+ 
+   queens() {
+-    this.freeRows = new Array(8).fill(true);
+-    this.freeMaxs = new Array(16).fill(true);
+-    this.freeMins = new Array(16).fill(true);
+-    this.queenRows = new Array(8).fill(-1);
++    this.freeRows = new Array(10).fill(true);
++    this.freeMaxs = new Array(20).fill(true);
++    this.freeMins = new Array(20).fill(true);
++    this.queenRows = new Array(10).fill(-1);
+ 
+     return this.placeQueen(0);
+   }
+ 
+   placeQueen(c) {
+-    for (let r = 0; r < 8; r += 1) {
++    let total = 0;
++    for (let r = 0; r < 10; r += 1) {
+       if (this.getRowColumn(r, c)) {
+         this.queenRows[r] = c;
+         this.setRowColumn(r, c, false);
+ 
+-        if (c === 7) {
+-          return true;
++        if (c === 9) {
++          total += 1;
++        } else {
++          total += this.placeQueen(c + 1);
+         }
+ 
+-        if (this.placeQueen(c + 1)) {
+-          return true;
+-        }
+         this.setRowColumn(r, c, true);
+       }
+     }
+-    return false;
++    return total;
+   }
+ 
+   getRowColumn(r, c) {
+-    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 7];
++    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
+   }
+ 
+   setRowColumn(r, c, v) {
+     this.freeRows[r] = v;
+     this.freeMaxs[c + r] = v;
+-    this.freeMins[c - r + 7] = v;
++    this.freeMins[c - r + 9] = v;
+   }
+ }
+ 

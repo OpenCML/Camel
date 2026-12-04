@@ -1,0 +1,19 @@
+--- a/benchmarks/Python/sieve.py
++++ b/benchmarks/Python/sieve.py
+@@ -24,8 +24,8 @@
+ 
+ class Sieve(Benchmark):
+     def benchmark(self):
+-        flags = [True] * 5000
+-        return self._sieve(flags, 5000)
++        flags = [True] * 2500
++        return self._sieve(flags, 2500)
+ 
+     @staticmethod
+     def _sieve(flags, size):
+@@ -42,4 +42,4 @@
+         return prime_count
+ 
+     def verify_result(self, result):
+-        return result == 669
++        return result == 367
