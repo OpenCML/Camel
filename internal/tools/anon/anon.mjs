@@ -819,7 +819,11 @@ function keepNamedTests(out, reproduce) {
     const named = new Set()
     for (const file of sources) {
         if (!isText(file)) continue
-        for (const m of fs.readFileSync(file, 'utf8').matchAll(/test\/(?:cases|plans|tools)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_]/g)) named.add(m[0])
+        const build = /(^|[\\/])CMakeLists\.txt$|\.cmake$/.test(file)
+        for (const m of fs.readFileSync(file, 'utf8').matchAll(/test\/(?:cases|plans|tools)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_]/g)) {
+            // A source the build compiles brings the directory it includes its headers from.
+            named.add(build && /\.(c|cc|cpp|h|hpp)$/.test(m[0]) ? path.posix.dirname(m[0]) : m[0])
+        }
     }
     const keep = [...named]
     let removed = 0
