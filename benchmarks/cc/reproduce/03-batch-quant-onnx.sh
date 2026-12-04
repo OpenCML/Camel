@@ -98,13 +98,13 @@ if counts.get('entries') and counts['entries'] != 148:
                      'The rows below are what the plans hold, not a number picked to match.\n' % counts['entries'])
 for c in cases:
     contains = c.get('expect_stdout_contains') or ''
-    if isinstance(contains, list): contains = '\x1f'.join(contains)
+    if isinstance(contains, list): contains = '\x1d'.join(contains)
     exact = c.get('expect_stdout_exact') or ''
-    if isinstance(exact, list): exact = '\x1f'.join(exact)
-    fields = [c['plan'], c['name'], c['case'], '\x1f'.join(c['args']), str(c.get('expect_exit', 0)),
+    if isinstance(exact, list): exact = '\x1d'.join(exact)
+    fields = [c['plan'], c['name'], c['case'], '\x1d'.join(c['args']), str(c.get('expect_exit', 0)),
               str(c.get('timeout_ms') or ''), c.get('expected_output') or '', contains, exact,
-              '\x1f'.join(c.get('envs') or []), c.get('skip_unless') or '']
-    sys.stdout.write('\t'.join(f.replace('\t', ' ') for f in fields) + '\n')
+              '\x1d'.join(c.get('envs') or []), c.get('skip_unless') or '']
+    sys.stdout.write('\x1f'.join(f.replace('\x1f', ' ').replace('\x1d', ' ') for f in fields) + '\n')
 PY
 
 total=$(wc -l <"$lines" | tr -d ' ')
@@ -112,7 +112,7 @@ echo "03-batch-quant-onnx: running $total case(s)"
 echo
 
 n_same=0; n_diff=0; n_nm=0; n=0
-while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected contains exact envs skip_unless; do
+while IFS=$'\x1f' read -r plan name case args expect_exit timeout_ms expected contains exact envs skip_unless; do
     n=$((n + 1))
     work="$out/cases/$n"
     rm -rf "$work"; mkdir -p "$work" || exit 1
@@ -128,7 +128,7 @@ while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected cont
     fi
 
     argv=()
-    old_ifs=$IFS; IFS=$'\x1f'
+    old_ifs=$IFS; IFS=$'\x1d'
     for a in $args; do
         a=${a//\$\{case\}/$root/$case}
         a=${a//\$\{test_tmp\}/$work}
@@ -144,21 +144,32 @@ while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected cont
     # The entry may hand the case its output path through the environment (the plan's `envs`); the
     # substitution is the same one the args get, because the two spell ${test_tmp} the same way.
     env_assign=()
-    old_ifs=$IFS; IFS=$'\x1f'
+    old_ifs=$IFS; IFS=$'\x1d'
     for e in $envs; do
         IFS=$old_ifs
         e=${e//\$\{case\}/$root/$case}
         e=${e//\$\{test_tmp\}/$work}
         env_assign+=("$e")
-        IFS=$'\x1f'
+        IFS=$'\x1d'
     done
     IFS=$old_ifs
 
+    # A few entries in the five plans are python programmes (`ort_*.py`), which the plan runner runs with
+    # python rather than camel; they are run the same way here, and judged the same way.
+    case $case in
+    *.py)
+        run_argv=("$py" "$root/$case")
+        ;;
+    *)
+        run_argv=("$CAMEL_EXE" "${argv[@]}")
+        ;;
+    esac
+
     start=$(date +%s)
     if command -v timeout >/dev/null 2>&1; then
-        env "${env_assign[@]}" timeout "$ceiling" "$CAMEL_EXE" "${argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
+        env "${env_assign[@]}" timeout "$ceiling" "${run_argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
     else
-        env "${env_assign[@]}" "$CAMEL_EXE" "${argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
+        env "${env_assign[@]}" "${run_argv[@]}" >"$work/stdout.txt" 2>"$work/stderr.txt"
     fi
     status=$?
     elapsed=$(( $(date +%s) - start ))
@@ -174,16 +185,16 @@ while IFS=$'\t' read -r plan name case args expect_exit timeout_ms expected cont
         else verdict=different; detail="the model file is missing: $f"; fi
     elif [ -n "$contains" ]; then
         missing=""
-        old_ifs=$IFS; IFS=$'\x1f'
+        old_ifs=$IFS; IFS=$'\x1d'
         for want in $contains; do
             IFS=$old_ifs
             want=${want//\$\{test_tmp\}/$work}
             want=${want//\$\{case\}/$root/$case}
             grep -qF "$want" "$work/stdout.txt" || missing="$missing [$want]"
-            IFS=$'\x1f'
+            IFS=$'\x1d'
         done
         IFS=$old_ifs
-        if [ -z "$missing" ]; then verdict=same; detail="printed the $(echo "$contains" | tr '\x1f' ' ' | wc -w | tr -d ' ')-word phrase the entry expects"
+        if [ -z "$missing" ]; then verdict=same; detail="printed the $(echo "$contains" | tr '\x1d' ' ' | wc -w | tr -d ' ')-word phrase the entry expects"
         else verdict=different; detail="missing from stdout:$missing"; fi
     elif [ -n "$exact" ]; then
         want=${exact//\$\{test_tmp\}/$work}
