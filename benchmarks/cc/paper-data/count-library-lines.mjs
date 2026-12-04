@@ -57,26 +57,26 @@ const STDLIB = 'src/stdlib'
 // composition at all -- the numbers are computed for both, the CSV carries the mapping.
 const PAPER_ROWS = [
     {
-        label: '求导',
+        label: 'Derivatives',
         english: 'derivatives',
         why: 'autodiff and vjp are the two derivative libraries; jvp is one ruleset inside `rulesets`, which stays one library otherwise',
         parts: [{ library: 'autodiff' }, { library: 'vjp' }, { file: 'src/stdlib/rulesets/jvp.cml' }]
     },
     {
-        label: '批处理',
+        label: 'Batching',
         english: 'batching',
         why: 'transforms is the batching library; vmap is one ruleset inside `rulesets`',
         parts: [{ library: 'transforms' }, { file: 'src/stdlib/rulesets/vmap.cml' }]
     },
     {
-        label: '量化',
+        label: 'Quantization',
         english: 'quantization',
         why: 'int8 is one ruleset inside `rulesets`; the alternative keeps the whole `rulesets` library in this row',
         parts: [{ file: 'src/stdlib/rulesets/int8.cml' }],
         alternatives: [{ what: 'the whole `rulesets` library (the row is not a file-level composition)', select: { library: 'rulesets' } }]
     },
-    { label: '优化器', english: 'optimizer', why: 'the opt library', parts: [{ library: 'opt' }] },
-    { label: 'ONNX 导出', english: 'onnx export', why: 'the onnx library', parts: [{ library: 'onnx' }] }
+    { label: 'Optimizer', english: 'optimizer', why: 'the opt library', parts: [{ library: 'opt' }] },
+    { label: 'ONNX export', english: 'onnx export', why: 'the onnx library', parts: [{ library: 'onnx' }] }
 ]
 
 const COUNTER =

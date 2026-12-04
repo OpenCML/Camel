@@ -24,7 +24,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | prelim | `readings-1204/r6-frontend-share/r6-frontend-share.csv` | 9e62d629ed | — | workstation | 6e38f00d7d3a | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | — | — | — |
-| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
+| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
 | RQ2-4 | prelim | `readings-1204/hotspot-release/hotspot-parts.csv`<br>`readings-1204/hotspot-release/hotspot-sweep.csv`<br>`readings-1204/hotspot-parts-profile/hotspot-parts.csv`<br>`readings-1204/hotspot/hotspot.csv` | f555af72e1 | clean | workstation | — | — |
@@ -52,7 +52,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
 | TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
-| RQ3-L9 | pending | — | — | — | — | — | — |
+| RQ3-L9 | prelim | `readings-1204/fig8-c2/fig8-c2.csv` | f555af72e1 | — | workstation | — | — |
 
 ## Entries
 
@@ -180,7 +180,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-1 Training program, cumulative ablation
 
-- **Status:** prelim — alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md
+- **Status:** prelim — alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md; the C2 bar (fig8-c2): the repository program with #gpu on logits and the engine with_grad at the call site (from autodiff, four_stage.cml:32 and :116), Release, workstation, C2 and C0 alternating 5 each: train 600.6 vs 33.2 ms (18.6x slower), eval 239.4 vs 7.0 ms (36.2x), read and scalar about 3 ms faster each (the jit::compile part, not the device); device: 3809 kernels, 5 compiles (206 ms), 2215 transfers, 807 syncs for 200 steps; a second group in a high-load window is in the same file; only this writing of C2 runs (the Lang library vjp stops at jvp on the call-site form and at transpose on the top-level form)
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
@@ -390,8 +390,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L9 N1 chain against the C++ engine
 
-- **Status:** pending — source found (train-chain NOTES item 4, C2 against C0, 1.01e-06) but it ran a dirty build from a checkout readings are not taken from; re-read with the RQ2-1 C2 cell on a clean tip
-- **Taken by:** coordinator (D-1204-119, with the C2 backward fix), due 11:00, with the acceptance reading of the C2 backward fix
+- **Status:** prelim — C2 against C0 on the same program and window: loss_last 0.2999096386 vs 0.29990962848831626, a difference of about 1.0e-8 (relative 3.4e-8), within the last bits of f32; not bitwise equal, and two C2 runs differ in the last bits too
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —

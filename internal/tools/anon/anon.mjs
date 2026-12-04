@@ -143,7 +143,8 @@ const DROP_FILE_PATTERNS = [
     /^scripts\/(check-e9-full|plan-inventory|check-process-traces(\.test)?)\.mjs$/,
     // performance, stress and probe plans are the project's regression watch, not the paper's claims
     // (the paper's plans are under test/plans/feat/ and test/plans/gpu/), and the tools only they run
-    /^test\/plans\/(perf|stress|probe)\//,
+    /^test\/plans\/(perf|stress)\//,
+    /^test\/plans\/probe\/(?!onnx_model_run\.plan\.toml$)/,
     /^test\/tools\/(para-speedup|startup-cost|child-cpu|count-library-lines\.test|check-doc-pass-forms)\.mjs$/,
     /^test\/tools\/perfbaseline\//,
     /^test\/cases\/tools\//,
@@ -237,7 +238,7 @@ const LABEL_SCRUBS = [
 // The paper's own evaluations. Everything else under `benchmarks/` is development
 // material for lanes that never reached the paper; the run prints what it left out so
 // the list can be corrected without editing this table twice.
-const KEEP_BENCHMARKS = ['cc', 'rq1', 'rq2', 'rq3', 'classic', 'parallel', 'pipeline', 'mechanism', 'common']
+const KEEP_BENCHMARKS = ['cc', 'rq1', 'rq2', 'rq3', 'classic', 'parallel', 'pipeline', 'mechanism', 'common', 'e16gpu', 'tools']
 const DROP_FILES = ['AGENTS.md']
 
 const TEXT_LIMIT = 4 * 1024 * 1024
@@ -621,6 +622,18 @@ const CODE_NAMES = [
     [/\brq3\/n2\b/g, 'rq3/vmap'],
     [/\bn2_(?=[a-z])/g, 'vmap_'],
     [/\bh4-n3-driver\b/g, 'two-callers-driver'],
+    [/\be16gpu\b/g, 'tiles-vs-pytorch'],
+    [/\be3_loc\b/g, 'count_loc'],
+    [/\bmlp-e-size\b/g, 'mlp-training-size'],
+    [/\bq_a1_inline_capture\b/g, 'inline-captured-weight'],
+    [/\bq_a2_add_constant\b/g, 'add-constant'],
+    [/\bq_a3_inline_literal\b/g, 'inline-literal'],
+    [/\bq_b_closure\b/g, 'closure-weight'],
+    [/\bq_c_arg\b/g, 'argument-weight'],
+    [/\bq_d_with\b/g, 'with-parameter'],
+    [/\bq_e_ctl\b/g, 'quantize-control'],
+    [/\bq_e_pass\b/g, 'quantize_pass'],
+    [/\bq_f_train\b/g, 'train-weights'],
 ]
 function codeNamed(text) {
     let n = 0
