@@ -3,31 +3,34 @@
     "RQ1-M1": {
         "status": "prelim",
         "files": [
+            "readings-1204/peers-scale/perf-peers.csv",
             "readings-1204/peers-batch-final4/perf-peers.csv",
             "readings-1204/peers-batch-final4/work-units.csv"
         ],
-        "note": "clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
-        "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
+        "note": "table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
+        "meta": "readings-1204/peers-scale/perf-peers.meta.json",
         "rework": "B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs",
         "order": 2
     },
     "RQ1-M2": {
         "status": "prelim",
         "files": [
+            "readings-1204/peers-scale/perf-peers.csv",
             "readings-1204/peers-batch-final4/perf-peers.csv"
         ],
-        "note": "Node column of the same batch as RQ1-M1",
-        "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
+        "note": "table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: Node column of the same batch as RQ1-M1",
+        "meta": "readings-1204/peers-scale/perf-peers.meta.json",
         "rework": "A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs",
         "order": 2
     },
     "RQ1-M3": {
         "status": "prelim",
         "files": [
+            "readings-1204/peers-scale/perf-peers.csv",
             "readings-1204/peers-batch-final4/perf-peers.csv"
         ],
-        "note": "clang column of the same batch as RQ1-M1",
-        "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
+        "note": "table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clang column of the same batch as RQ1-M1",
+        "meta": "readings-1204/peers-scale/perf-peers.meta.json",
         "rework": "B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs",
         "order": 2
     },
