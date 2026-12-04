@@ -1,0 +1,12 @@
+--- a/peer-timing.mjs (b4 row, the node peer's entry)
++++ b/peer-timing.mjs (b4 row, the node peer's entry)
+@@
+-        node: { kind: 'external', file: 'benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'size', nodeMode: 'module' },
++        node: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop({rounds})', size: 'size', nodeMode: 'module' },
+
+The published sieve.js and benchmark.js are copied verbatim from the pinned AWFY
+checkout (23a67e76d396e0e28e877dbe3cff766f61b1b523); nothing in either is changed.
+The one change is in the row's entry expression, which used to pass the literal 1
+as the inner iteration count, so the row's `rounds` never reached the peer: 700
+rounds of the row and 1 round of the peer are not the same work. The entry now
+passes the row's own `rounds`, which is a counting change, not an algorithm one.
