@@ -67,3 +67,5 @@ camel                          ... std::profile std::jit                        
 数据：`hotspot.csv`（20 行，逐次 wall/分段/负载/设备/编译数），meta 记装、段规则、窗口、逐次 load、两枚探针、对账，以及"不与 prl 混表"的说明。
 
 **另见** [`../hotspot-release/hotspot-release.cn.md`](../hotspot-release/hotspot-release.cn.md)：同一支程序、同一 512×512 两步，但在 **Release 装**上用程序内 `time::timed` 量四档的冷/热总量，并把 `C0` 对 `C2` 扫到 1024² 与 2000 步。装不同、量不同，两页不共表。
+
+**另见** [`../hotspot-parts-profile/hotspot-parts-profile.cn.md`](../hotspot-parts-profile/hotspot-parts-profile.cn.md)：同一枚 profile 装、同一格子，按 RQ2-4 的四个名字（Read / Scalar / Tensor / Hand-off）再切一次——本页的 `tensor:load_npy_f32` 行即那页的 Read，设备编译的 5 次 / 127.04 ms 也在那页单列。切法不同，不共表。

@@ -61,3 +61,5 @@ camel                          <window>.cml --arg temperature=<t> --arg power=<p
 camel --devices 0              ... cuda=true jit::compile tiles::compile std::fvm                            # C2
 ```
 `<window>.cml` = `measure.py` 的 `stage_source(hotspot.cml, target)` 生成物（本页用的那份 4659 B）。输入按 `measure.py` 的整数配方，512² 的 `temperature.npy` sha256 `932b61750b1f…` 与旧页一致；1024² 同配方另存。
+
+**另见** [`../hotspot-parts-profile/hotspot-parts-profile.cn.md`](../hotspot-parts-profile/hotspot-parts-profile.cn.md)：本页留空的 `device_compiles` / `device_compile_ms` 两列，在那页按 **profile 装**单列（`5` / `127.04 ms`），并给出 Read/Scalar/Tensor/Hand-off 四段；那页的 Total 主值反过来取自本页。两页不同装、不同量，不拼表。
