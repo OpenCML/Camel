@@ -68,3 +68,5 @@
 - **剩余工作 = 机制证据**：Release 下 `CAMEL_LOG_*` 被编掉（NDEBUG），读不到 `REINTERP split … skip=loop`；需 Debug 构建（本地约 7 分钟）判这两个 loop 是**被切口接住**还是**回退磁带**。交接住 ⇒ ① 完成；回退 ⇒ 报协调者（判"库拒数降"没有证据）。
 - **卡面路径已更正**：`src/stdlib/std/split` 不存在；真身 `src/stdlib/transforms/split_loop_cut.cpp`（`readLoopStates`/`readLoopCut`/`cutLoopGraph`）、对切在 `jvp.cpp`、共用判定在 `split_internal.h`。
 - 旁证两条（不改代码）：把两个状态合写成 tuple 状态那条探针类型写错（`append` 要 `T value = T[]` 的元素类型）；「离散状态被切线链读到」(`a * float(len(ns)+1)`) 当前给 `2.0`（当常量、不拒），与 `refuse_loop_no_channel`（int 状态乘进答案）口径不同——已报协调者判是否属缺陷。
+
+  - 2026-12-04 13:45（协调者） **定版日：本项今晚不排车**。今天 17:00 定版（D-1204-139：16:40 填定版页、16:45 冻结读数、16:50 发布 develop、17:00 定版），车道全部让给定版读数与定版前必须落的车（Tiles 枝、编辑块 A 组、批处理 B1/B3、两处 jvp/macro 缺陷修复、表 3/4 对端移植）。**本项最后一次记录即下次接手的起点**；定版后按该条继续，超期原因不改判（不缩短、不合并）。
