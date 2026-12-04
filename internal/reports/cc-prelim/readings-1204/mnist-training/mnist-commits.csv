@@ -1,0 +1,4 @@
+config,lines,verbatim
+C0,2,"committed_graphs=233 before_graphs=229 encoded=5 asked=5 | committed_graphs=41 before_graphs=39 encoded=5 asked=5"
+C1,3,"committed_graphs=233 before_graphs=229 encoded=5 asked=5 | committed_graphs=41 before_graphs=39 encoded=5 asked=5 | committed_graphs=41 before_graphs=41 encoded=6 asked=6"
+C2,2,"committed_graphs=34 before_graphs=31 encoded=10 asked=10 | committed_graphs=44 before_graphs=34 encoded=29 asked=29"
