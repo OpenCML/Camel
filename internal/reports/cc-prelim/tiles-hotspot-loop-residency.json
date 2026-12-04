@@ -1,0 +1,91 @@
+{
+  "grid": [
+    512,
+    512
+  ],
+  "device": "NVIDIA GeForce RTX 4060 Ti",
+  "source_sha256": "a032d88a67ea2139303e230b69252989f6d2ce8f262ddb5c4c7585831981016a",
+  "original_source": "557ebda413^:benchmarks/rq2/hotspot/hotspot.cml",
+  "build_revision": "6dabc99808427361062aed454fd6b31c6ea3d58e",
+  "build_dirty": true,
+  "implementation_tip": "a5401e463e74fe33d0ae31c45b5261ced39d9595",
+  "binary_sha256": "59a5c8efc2b97ed45ac69aeb1390e6861412273b7bd2f2f3014488e1034727a8",
+  "source_fingerprint": "cfd4e643d633c8110fef9c9c7f4a1d8af60eaf0602dd1c89b4a029ed0641fe8b",
+  "original": [
+    {
+      "steps": 0,
+      "kernels": 0,
+      "kernel_ns": 0,
+      "to_device_bytes": 0,
+      "to_host_bytes": 0,
+      "transfers": 0,
+      "syncs": 0,
+      "compiles": 0,
+      "compile_ns": 0
+    },
+    {
+      "steps": 1,
+      "kernels": 7,
+      "kernel_ns": 0,
+      "to_device_bytes": 2113556,
+      "to_host_bytes": 1048576,
+      "transfers": 12,
+      "syncs": 11,
+      "compiles": 1,
+      "compile_ns": 84766300
+    },
+    {
+      "steps": 2,
+      "kernels": 14,
+      "kernel_ns": 0,
+      "to_device_bytes": 2113556,
+      "to_host_bytes": 1048576,
+      "transfers": 12,
+      "syncs": 11,
+      "compiles": 1,
+      "compile_ns": 77295200
+    }
+  ],
+  "entry_points": [
+    {
+      "mode": "manual",
+      "steps": 1,
+      "kernels": 7,
+      "to_device_bytes": 2113556,
+      "to_host_bytes": 1048576,
+      "transfers": 12,
+      "syncs": 11
+    },
+    {
+      "mode": "manual",
+      "steps": 2,
+      "kernels": 14,
+      "to_device_bytes": 2113556,
+      "to_host_bytes": 1048576,
+      "transfers": 12,
+      "syncs": 11
+    },
+    {
+      "mode": "window",
+      "steps": 1,
+      "kernels": 7,
+      "to_device_bytes": 2113556,
+      "to_host_bytes": 1048576,
+      "transfers": 12,
+      "syncs": 12
+    },
+    {
+      "mode": "window",
+      "steps": 2,
+      "kernels": 14,
+      "to_device_bytes": 2113556,
+      "to_host_bytes": 1048576,
+      "transfers": 12,
+      "syncs": 12
+    }
+  ],
+  "output_f32_sha256": {
+    "1": "22865e2d40052176c0208360208fbd8d2dbad48a9a592d52de4b06244da74a88",
+    "2": "513e2cd062cb6d75ba25013e35a79730503101980496babc7c649cba27389651"
+  }
+}

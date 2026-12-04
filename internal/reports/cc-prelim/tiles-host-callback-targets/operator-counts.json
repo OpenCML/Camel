@@ -1,0 +1,408 @@
+{
+  "revision": "eaef8a5a085d9b9377a417e0a9712bffad13026a",
+  "executable_sha256": "34c895b79472a8e1467c514efb394aa2c5f0e9d0ba775b04dad5a368880fefa8",
+  "steps": 200,
+  "scope": "CUDA counts cover all execution including setup and evaluation; training_ms covers the program time:timed SGD loop only. Each arm starts a fresh process. One sample per arm.",
+  "arms": {
+    "cpu_native": {
+      "device_work": {
+        "kernels": 0,
+        "kernel_ns": 0,
+        "to_device_bytes": 0,
+        "to_host_bytes": 0,
+        "transfers": 0,
+        "syncs": 0,
+        "compiles": 0,
+        "compile_ns": 0
+      },
+      "operator_rows": [
+        {
+          "uri": "tensor:sum_to",
+          "device": "cpu",
+          "calls": 800,
+          "ns": 16830300,
+          "alloc_ns": 55800,
+          "alloc_calls": 600,
+          "alloc_blocks": 200,
+          "alloc_bytes": 204800
+        },
+        {
+          "uri": "nn:softmax_cross_entropy_labels_grad",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 3929000,
+          "alloc_ns": 22300,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": "tensor:multiply",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 1622400,
+          "alloc_ns": 25200,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 26214400
+        },
+        {
+          "uri": "tensor:shape",
+          "device": "cpu",
+          "calls": 800,
+          "ns": 555300,
+          "alloc_ns": 51000,
+          "alloc_calls": 800,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        }
+      ]
+    },
+    "native_gpu": {
+      "device_work": {
+        "kernels": 3808,
+        "kernel_ns": 0,
+        "to_device_bytes": 496791440,
+        "to_host_bytes": 167048000,
+        "transfers": 2227,
+        "syncs": 819,
+        "compiles": 4,
+        "compile_ns": 212789800
+      },
+      "operator_rows": [
+        {
+          "uri": "tiles:exec_block",
+          "device": "cuda",
+          "calls": 602,
+          "ns": 510231300,
+          "alloc_ns": 244300,
+          "alloc_calls": 3214,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:retain_block",
+          "device": "cuda",
+          "calls": 2002,
+          "ns": 250859300,
+          "alloc_ns": 98200,
+          "alloc_calls": 2004,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:download_block",
+          "device": "cuda",
+          "calls": 402,
+          "ns": 99849300,
+          "alloc_ns": 313100,
+          "alloc_calls": 2004,
+          "alloc_blocks": 802,
+          "alloc_bytes": 167040000
+        },
+        {
+          "uri": "nn:softmax_cross_entropy_labels_grad",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 3723200,
+          "alloc_ns": 33600,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        }
+      ]
+    },
+    "lang_call": {
+      "device_work": {
+        "kernels": 3808,
+        "kernel_ns": 0,
+        "to_device_bytes": 822073172,
+        "to_host_bytes": 168072000,
+        "transfers": 3645,
+        "syncs": 2204,
+        "compiles": 13,
+        "compile_ns": 302902700
+      },
+      "operator_rows": [
+        {
+          "uri": "tiles:exec_block",
+          "device": "cuda",
+          "calls": 2402,
+          "ns": 675439800,
+          "alloc_ns": 255400,
+          "alloc_calls": 3824,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:retain_block",
+          "device": "cuda",
+          "calls": 3802,
+          "ns": 361014200,
+          "alloc_ns": 200200,
+          "alloc_calls": 3804,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:download_block",
+          "device": "cuda",
+          "calls": 602,
+          "ns": 102051500,
+          "alloc_ns": 469300,
+          "alloc_calls": 2404,
+          "alloc_blocks": 1002,
+          "alloc_bytes": 168064000
+        },
+        {
+          "uri": "nn:softmax_cross_entropy_labels_grad",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 3628700,
+          "alloc_ns": 29900,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": "tensor:shape",
+          "device": "cpu",
+          "calls": 1800,
+          "ns": 1138400,
+          "alloc_ns": 72200,
+          "alloc_calls": 1800,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tensor:multiply",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 535900,
+          "alloc_ns": 29600,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": "tensor:full",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 301000,
+          "alloc_ns": 33400,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": ":op/cast",
+          "device": "cpu",
+          "calls": 1600,
+          "ns": 209800,
+          "alloc_ns": 0,
+          "alloc_calls": 0,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tensor:zeros_like",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 138200,
+          "alloc_ns": 18100,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 102400
+        },
+        {
+          "uri": "tensor:sum_to",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 68600,
+          "alloc_ns": 0,
+          "alloc_calls": 0,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        }
+      ]
+    },
+    "lang_chain": {
+      "device_work": {
+        "kernels": 3808,
+        "kernel_ns": 0,
+        "to_device_bytes": 822073172,
+        "to_host_bytes": 168072000,
+        "transfers": 3645,
+        "syncs": 2204,
+        "compiles": 13,
+        "compile_ns": 312789300
+      },
+      "operator_rows": [
+        {
+          "uri": "tiles:exec_block",
+          "device": "cuda",
+          "calls": 2402,
+          "ns": 732010300,
+          "alloc_ns": 271300,
+          "alloc_calls": 3824,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:retain_block",
+          "device": "cuda",
+          "calls": 3802,
+          "ns": 392117200,
+          "alloc_ns": 231700,
+          "alloc_calls": 3804,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:download_block",
+          "device": "cuda",
+          "calls": 802,
+          "ns": 116480400,
+          "alloc_ns": 517000,
+          "alloc_calls": 2804,
+          "alloc_blocks": 1002,
+          "alloc_bytes": 168064000
+        },
+        {
+          "uri": "nn:softmax_cross_entropy_labels_grad",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 4053600,
+          "alloc_ns": 37000,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": "tensor:shape",
+          "device": "cpu",
+          "calls": 1800,
+          "ns": 1461900,
+          "alloc_ns": 102800,
+          "alloc_calls": 1800,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tensor:multiply",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 616900,
+          "alloc_ns": 29000,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": "tensor:full",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 332800,
+          "alloc_ns": 44500,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 1024000
+        },
+        {
+          "uri": ":op/cast",
+          "device": "cpu",
+          "calls": 1600,
+          "ns": 244600,
+          "alloc_ns": 0,
+          "alloc_calls": 0,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tensor:zeros_like",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 156800,
+          "alloc_ns": 20000,
+          "alloc_calls": 400,
+          "alloc_blocks": 200,
+          "alloc_bytes": 102400
+        },
+        {
+          "uri": "tensor:sum_to",
+          "device": "cpu",
+          "calls": 200,
+          "ns": 99700,
+          "alloc_ns": 0,
+          "alloc_calls": 0,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        }
+      ]
+    },
+    "lang_chain_gpu_loss": {
+      "device_work": {
+        "kernels": 5412,
+        "kernel_ns": 0,
+        "to_device_bytes": 821896436,
+        "to_host_bytes": 162826416,
+        "transfers": 4055,
+        "syncs": 2606,
+        "compiles": 19,
+        "compile_ns": 505122100
+      },
+      "operator_rows": [
+        {
+          "uri": "tiles:exec_block",
+          "device": "cuda",
+          "calls": 3404,
+          "ns": 995102100,
+          "alloc_ns": 347800,
+          "alloc_calls": 4826,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:retain_block",
+          "device": "cuda",
+          "calls": 4804,
+          "ns": 364985600,
+          "alloc_ns": 260400,
+          "alloc_calls": 4808,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": "tiles:download_block",
+          "device": "cuda",
+          "calls": 802,
+          "ns": 92699400,
+          "alloc_ns": 315900,
+          "alloc_calls": 2000,
+          "alloc_blocks": 600,
+          "alloc_bytes": 162816000
+        },
+        {
+          "uri": "tensor:shape",
+          "device": "cpu",
+          "calls": 1800,
+          "ns": 1337400,
+          "alloc_ns": 85300,
+          "alloc_calls": 1800,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        },
+        {
+          "uri": ":op/cast",
+          "device": "cpu",
+          "calls": 1600,
+          "ns": 230800,
+          "alloc_ns": 0,
+          "alloc_calls": 0,
+          "alloc_blocks": 0,
+          "alloc_bytes": 0
+        }
+      ]
+    }
+  }
+}
