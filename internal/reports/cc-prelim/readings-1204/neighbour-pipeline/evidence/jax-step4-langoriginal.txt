@@ -1,0 +1,41 @@
+==============================================================================
+step 4 form original
+==============================================================================
+jax 0.12.1 jaxlib 0.12.1
+devices [CpuDevice(id=0)] default_backend cpu
+
+--- the Lang function as written, a while on the runtime bound, under jit ---
+jit of the while-loop function: (Array(0.47729415, dtype=float32), Array(5.129353, dtype=float32), Array(2.2241352, dtype=float32))
+
+--- the same while with the bound itself traced, under jit ---
+jit with a traced loop bound failed: TracerBoolConversionError
+Attempted boolean conversion of traced array with shape bool[].
+The error occurred while tracing the function <lambda> at D:\Projects\Camel-wt\neighbour-pipeline\benchmarks\cc\neighbours\mnist-pipeline\jax\pipeline.py:363 for jit. This concrete value was not available in Python because it depends on the value of the argument n.
+See https://docs.jax.dev/en/latest/101/errors.html#jax.errors.TracerBoolConversionError
+
+--- the same pass with a python for over a static bound, under jit ---
+jaxpr lines: 4712
+equations in jaxpr: 4710
+adds in jaxpr: 1568
+
+--- the first 12 and last 6 lines of that jaxpr ---
+{ lambda ; a:f32[784]. let
+    b:f32[1] = slice[limit_indices=(1,) start_indices=(0,) strides=None] a
+    c:f32[] = squeeze[dimensions=(0,)] b
+    d:f32[1] = slice[limit_indices=(1,) start_indices=(0,) strides=None] a
+    e:f32[] = squeeze[dimensions=(0,)] d
+    f:f32[] = add 0.0:f32[] e
+    g:f32[] = max c e
+    h:f32[] = mul e e
+    i:f32[] = add 0.0:f32[] h
+    j:f32[1] = slice[limit_indices=(2,) start_indices=(1,) strides=None] a
+    k:f32[] = squeeze[dimensions=(0,)] j
+    l:f32[] = add f k
+...
+    gza:f32[] = add gyu gyz
+    gzb:f32[] = div gyx 784.0:f32[]
+    gzc:f32[] = div gza 784.0:f32[]
+    gzd:f32[] = mul gzb gzb
+    gze:f32[] = sub gzc gzd
+  in (gzb, gyy, gze) }
+compiled result [0.4772941470146179, 5.129353046417236, 2.224135160446167]

@@ -1,6 +1,6 @@
 # §5.3 的六步 MNIST 流水线，在 JAX 与 PyTorch 2 上各写一遍
 
-**这一页回答一件事**：论文 §5.3 的那六步（先 `cse` 再求导、按 loss 提前停止、循环体里打一行进度、标量特征函数编译、网络上 GPU、训练完导出 ONNX 并用 ONNX Runtime 评估），在 **JAX 0.12.1** 与 **PyTorch 2.14.1+cu130** 上**能不能原样写**；不能的话**改了多少、要不要预给上界、要不要加掩码**；每一步**经过哪几种表示**；这一步**丢掉了什么**（附报错/警告原文）；各步**能否在同一程序里组合**。**Lang 一栏是基准**：`benchmarks/rq2/mnist/train.cml`（var 标量形，40000/60000、784-256-10、batch 100）。
+**这一页回答一件事**：论文 §5.3 的那六步（先 `cse` 再求导、按 loss 提前停止、循环体里打一行进度、标量特征函数编译、网络上 GPU、训练完导出 ONNX 并用 ONNX Runtime 评估），在 **JAX 0.12.1** 与 **PyTorch 2.14.1+cu130** 上**能不能原样写**；不能的话**改了多少、要不要预给上界、要不要加掩码**；每一步**经过哪几种表示**；这一步**丢掉了什么**（附报错/警告原文）；各步**能否在同一程序里组合**；**每步耗时**。**Lang 一栏是基准**：`benchmarks/rq2/mnist/train.cml`（var 标量形，40000/60000、784-256-10、batch 100）。
 
 **版本与设备（import 原文，逐行）**
 ```
@@ -11,49 +11,49 @@ device name NVIDIA GeForce RTX 4060 Ti  capability (8, 9)
 onnxruntime 1.32.0  providers ['CPUExecutionProvider']
 onnxscript 0.7.2   onnx 1.20.1
 ```
-- **环境缺口与框架缺口分开写**：`jaxlib 0.12.1` 这一枚是 **CPU 版**（`jax.devices()` 只有 `CpuDevice`），**JAX 本身支持 GPU**，缺的是本机这枚 jaxlib；CUDA 后端今晚**装不成**（原文见 §2 第 5 步）。因此 JAX 的第 5 步**未在 GPU 上实测**，按"原样可表达、本机未实测"记。
-- 数据：`benchmarks/rq2/mnist/make_data.py` 写在 `G:\Temp\mnist\data` 的那一对（`x_train (40000, 784) f32`、`y_train (40000,)`、`x_test (60000, 784)`、`w1 (784,256)`、`b1 (256,)`、`w2 (256,10)`、`b2 (10,)`）。
-- 程序在 `benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py`，**一步一个开关**（`--step 1..6`），**原样与改写两版都留在同一文件里**（`--form original|rewritten`）。本页所有原文都来自这两个文件的实际运行（日志在 `evidence/`）。
+- **缺口分两类写**：**环境缺口** = 这台机器上缺件（编译器、triton、转换包、CPU 版 jaxlib）；**框架缺口** = 框架自己这一版不支持某种写法（dynamo 不承接动态控制流、JAX 无可点的 `cse` 遍、反向模式不过 `while_loop`）。表格的最后一列就标这个。
+- 数据：`benchmarks/rq2/mnist/make_data.py` 写在 `G:\Temp\mnist\data` 的那一对（`x_train (40000,784) f32`、`y_train (40000,)`、`x_test (60000,784)`、`w1 (784,256)`、`b1 (256,)`、`w2 (256,10)`、`b2 (10,)`）。
+- 程序在 `benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py`，**一步一个开关**（`--step 0..6`；`0` 是计时），**原样与改写两版同文件**（`--form original|rewritten|fori|vmap`）。本页所有原文来自这两个程序的实际运行，日志在 `evidence/`；计时用 `timing.ps1`。
 
 ## 1. 总表：六步 × 三个框架
 
-| 步 | Lang（`train.cml`，基准） | JAX 0.12.1 | PyTorch 2.14.1 |
-|---|---|---|---|
-| 1 `cse` 再求导 | **原样**：`let step_cost = cross_entropy->opt::cse->with_grad !! with_grad(cross_entropy)`（L92），`opt::cse` 是可点的遍 | **需改写（-0 行，但语义不同）**：JAX 没有可点的 `cse` 遍，重复子式只能**写成一次**（jaxpr 里 `logsumexp` 4→2、`one_hot` 5→1 处；StableHLO `exponential` 2→1、`reduce` 7→4），求导用 `jax.value_and_grad(..., has_aux=True)` 接住辅助输出 | **需改写（-7 行图节点）**：FX 图 28→20 个节点、`logsumexp` 6→3、`one_hot` 6→3；`torch.export` 图 30→21 个节点；PyTorch 也没有可点的 `cse`，靠**手写共享**；求导用 `torch.func.value_and_grad` |
-| 2 按 loss 提前停止（轮数由数据定） | **语言有 `while`**（`loop … while …`），但**本节程序没用提前停止**：`train_loop` 是 `if i >= total then …` 的固定上界递归（L192–199） | **需改写（+6 行，`lax.while_loop`）**：`jit` 里写 python `while … break` 直接失败（`ConcretizationTypeError` 原文见 §2.2）；`lax.while_loop` 前言可跑（8 轮），**反传失败**：`Reverse-mode differentiation does not work for lax.while_loop or lax.fori_loop with dynamic start/stop values` ⇒ 要可导就得**预给上界 + 掩码**（`lax.scan`，上界 8） | **原样**：eager `while float(loss) > target and i < 8` 可跑（2 轮停在 1.898）；`torch.jit.script` 也能跑（8 轮）；**`torch.export` 不行**：`GuardOnDataDependentSymNode: Could not guard on data-dependent expression Eq(u0, 1)` |
-| 3 循环体一行进度输出 | **原样**：`println` 是语言的输出 | **需改写（1 行）**：`jit` 里的 python `print` **只执行一次**、打出的是 tracer（`progress python-print JitTracer(int32[]) JitTracer(float32[])`，5 轮只 1 行）；改 `jax.debug.print` 后**每轮一行** | **原样（eager）/ 编译则断图**：eager 每轮一行；`torch._dynamo.explain` 报 **`graph breaks: 1`**；`torch.compile` 在本机先死在 **`InductorError CppCompileError: C++ compile error`**；`torch.export` 能过，但 `print` **在追踪时执行一次**（原文：`progress inside the exported programme torch.Size([4, 784])` 只出现一次），**导出物里没有这条输出** |
-| 4 标量特征函数编译（`#jit`） | **原样**：`#jit`（L132）写在该函数上，逐样本调用 | **需改写（改调用处 1 行）**：`jit(逐样本函数)` 可写，但 python 逐行调用 **512 行 475.3 ms**；`jax.vmap` 一次调用 **0.5 ms**（差 ~950×），数值与 numpy 参考差 `1.19e-07` | **需改写（改调用处 1 行）**：eager 逐行 **28.6 ms**，`torch.vmap` 一次调用 **21.8 ms**（差 ~1.3×）；`torch.compile` 这条在本机不可用（`CppCompileError` / `TritonMissing`，原文见 §2.3/§2.5），`torch.export` 对这个函数**失败**（`ValueError`） |
-| 5 网络上 GPU | **原样**：`#gpu` 写在 forward 上（`train_gpu.cml` L76） | **原样可表达（`jax.device_put` / 默认设备，不需改写）**；**本机 `jaxlib 0.12.1` 为 CPU 版，未在 GPU 上实测**（`jax.devices()` 只有 `CpuDevice`；CUDA 插件装不上，原文见 §2.5） | **原样**：`torch.cuda.is_available() True`、`RTX 4060 Ti`；参数与批次都在 `cuda:0`，**5 步 303.4 ms**；`torch.compile` 在卡上不可用（`TritonMissing` 原文见 §2.5） |
-| 6 导出 ONNX + ONNX Runtime 评估 | **原样**：`export_model`/`run`（`onnx` 模块，`onnx_share` 里 `CAMEL_RQ2_ONNX`） | **不支持（本次环境）**：`jax.export` 到 **StableHLO 成功**（40 行，`stablehlo.dot_general`…）；再往 ONNX 走的两条路都不在机上：`serialise` 要 `flatbuffers`（`ImportError: Please install 'flatbuffers' in order to use Exported serialization`），`jax2tf`/`tensorflow`/`onnx`/`onnxruntime` **一个都没装**（原文见 §2.6） | **需改写（装 `onnxscript` 后成立）**：`torch.onnx.export(..., dynamo=True)` 先报 `ModuleNotFoundError: No module named 'onnxscript'`，装上 `onnxscript 0.7.2` 后导出成功；ORT 只有 CPU provider，**与 torch 最大差 `1.19e-06`**；`CUDAExecutionProvider` **不在可用 provider 里**（原文见 §2.6） |
+| 步 | Lang（`train.cml`，基准） | JAX 0.12.1 | PyTorch 2.14.1 | 缺口类型 |
+|---|---|---|---|---|
+| 1 `cse` 再求导 | **原样**：`let step_cost = cross_entropy->opt::cse->with_grad !! with_grad(cross_entropy)`（L92），`opt::cse` 是可点的遍 | **需改写**：**框架缺口**——JAX 没有可点的 `cse` 遍，重复子式**写成一次**即可（`jaxpr`：`logsumexp` 4→2、`one_hot` 5→1；StableHLO：`exponential` 2→1、`reduce` 7→4）；求导 `jax.value_and_grad(..., has_aux=True)` 通过 | **需改写**：**框架缺口**——PyTorch 也没有 `cse` 遍，靠**手写共享**（FX 28→20 节点、`logsumexp` 6→3、`one_hot` 6→3；`torch.export` 30→21 节点）；`torch.func.value_and_grad` 通过 | 框架（两边都没有 cse 遍可点） |
+| 2 按 loss 提前停止 | **原样**：语言有 `while`；本节程序用固定上界递归（L192–199），**不用提前停止** | **需改写**：`jit` 里 python `while/break` → `ConcretizationTypeError`；`lax.while_loop` 前言可跑、**反传**失败（`Reverse-mode differentiation does not work for lax.while_loop…`，**框架缺口**）⇒ 改 `lax.scan` + **预给上界 8 + 掩码**（可导） | **原样（eager / `torch.jit.script`）**；**`torch.export` 不行**（`GuardOnDataDependentSymNode`，**框架缺口**：导出器不接数据决定的循环） | 框架 |
+| 3 循环体一行进度 | **原样**：`println` | **需改写（1 行）**：`jit` 里 python `print` **只执行一次**、打出 `JitTracer(...)`（**框架缺口**：tracing 语义）；改 `jax.debug.print` 后每轮一行 | **原样（eager）**；`torch.compile` 断图 `graph breaks: 1`，且**本机 inductor 缺 C++ 编译器**（`InductorError CppCompileError`，**环境缺口**）；`torch.export` 能过但 `print` 只在追踪时跑一次、导出物里没有它 | 环境（编译）+ 框架（断图/导出丢输出） |
+| 4 标量特征函数编译（`#jit`，逐样本循环） | **原样**：`#jit` 写在 `sample_features`（L132–150），体内 `loop j = 0 while j < features` | **原样可编（代价大）**：`jit(逐样本函数)` 的 python 循环**静态界时展开 784 次**：`jaxpr` **4712 行 / 4710 方程**、`add` 1568 处；**界是 tracer 时**直接失败（`TracerBoolConversionError`，**框架缺口**）。**需改写（两种，都属改写）**：`lax.fori_loop` 把体留一份（`jaxpr` **32 行 / 22 方程**，结果相同）、**`vmap` 向量化**整批 | **原样**：`torch.jit.script` 把这个带 `while` 的函数编过（结果与 JAX/参考一致）；`torch.compile` 报 **`Unsupported … Data-dependent branching`**（**框架缺口**：dynamo 不追踪动态控制流），本机另有 inductor 缺编译器（**环境缺口**）；**需改写（向量化）**：`torch.vmap` | 环境 + 框架 |
+| 5 网络上 GPU | **原样**：`#gpu` 写在 forward 上（`train_gpu.cml` L76） | **原样可表达（`jax.device_put`/默认设备，不需改写）；本机 `jaxlib 0.12.1` 为 CPU 版，未在 GPU 上实测**（`jax.devices()` 只有 `CpuDevice`；CUDA 插件在本机装不上） | **原样**：`torch.cuda.is_available() True`、`RTX 4060 Ti`、参数与批次在 `cuda:0`、5 步 3.78 ms；`torch.compile` 在卡上 `TritonMissing`（**环境缺口：Windows 上无 Triton**） | 环境（JAX 的 CUDA 插件无 Windows 发行） |
+| 6 导出 ONNX + ORT 评估 | **原样**：`export_model`/`run`（`onnx` 模块） | **本次环境不支持**：`jax.export` 到 **StableHLO 成功**（40 行）；**标准转 ONNX 路径是 `jax2tf` → TF SavedModel → `tf2onnx`**，**本机未装、未实测**（`jax2tf`/`tensorflow`/`onnx` 皆 `ModuleNotFoundError`；序列化还缺 `flatbuffers`） | **需改写**：`torch.onnx.export(dynamo=True)` 先缺 `onnxscript`（装上 0.7.2 后通）；ORT 只有 CPU provider，最大差 `1.19e-06`；`CUDAExecutionProvider` 不在可用 provider 里（**环境缺口：要 `onnxruntime-gpu`**） | 环境 |
 
-**读表一句**：六步里 **Lang 全部原样**；JAX 有三步要改写（提前停止要上界+掩码、进度输出要换 API、导出要另装转换链），**一步只能"能表达但本机未实测"（GPU）**；PyTorch 有四步原样可写、两个关键位置是**工具链缺口**（`torch.compile` 要 inductor 的 C++ 编译器与 triton，本机分别为 `CppCompileError` 与 `TritonMissing`；ONNX 走 dynamo 要 `onnxscript`）。
+**读表一句**：**Lang 六步全部原样**；**JAX** 两步是**框架缺口**（无 cse 遍、反传不过 `while_loop`）、两步要**改写**（进度输出换 API、ONNX 要另装转换链）、一步**只能"可表达但本机未实测"**（GPU）、第 4 步**原样可编但代价是展开 784 次**；**PyTorch** 四步原样，卡住的两处一处是**框架**（dynamo/export 不接数据决定的控制流）、一处是**环境**（inductor 缺 C++ 编译器、无 Triton、无 ort-gpu）。
 
 ## 2. 逐步的证据（原文照贴）
 
 ### 2.1 先 `cse` 再求导
 
-- **JAX**：没有可调的 `cse`。同一个 loss 的**重复写法**与**共享写法**，`jaxpr` 计数 `logsumexp` **4 → 2**、`one_hot` **5 → 1**，方程 **57 → 34**；到 **StableHLO** 才看得出 XLA 侧的份：`exponential` **2 → 1**、`reduce` **7 → 4**。求导（`has_aux=True` 接住辅助输出）：
+- **JAX**：没有可调的 `cse`（**框架缺口**）。重复写法与共享写法的计数：`logsumexp` **4 → 2**、`one_hot` **5 → 1**、方程 **57 → 34**；StableHLO 里 `exponential` **2 → 1**、`reduce` **7 → 4**（XLA 在 lower 之后才并）。求导：
 ```
 value_and_grad with the auxiliary output ok: loss 2.977644205093384 aux shape (2048,) grad w1 sum 297.20037841796875
 ```
-  两种写法的 `grad w1 sum` 都是 `297.20037841796875` ⇒ **改写不改数**。
-- **PyTorch**：`torch.fx.symbolic_trace` 的图 **28 节点、`logsumexp` 6、`one_hot` 6**；共享写法 **20 节点、3/3**；`torch.export` 图为 **30 → 21 节点**（`aten.logsumexp.default` 6 → 3）。`torch.func.value_and_grad` 通过。⇒ **两边都没有 cse 遍可点，"先 cse"在 JAX/PyTorch 里等于"把重复子式写成一次"**。
+  两种写法 `grad w1 sum` 都是 `297.20037841796875` ⇒ 改写不改数。
+- **PyTorch**：`torch.fx.symbolic_trace` **28 节点、`logsumexp` 6、`one_hot` 6**；共享写法 **20 节点、3/3**；`torch.export` **30 → 21 节点**。`torch.func.value_and_grad` 通过。
 
 ### 2.2 按 loss 提前停止
 
-- **JAX 原样（`jit` 里 python `while … break`）——失败原文**：
+- **JAX 原样**（`jit` 里 python `while … break`）失败原文：
 ```
 jit with a python while/break failed: ConcretizationTypeError
 Abstract tracer value encountered where concrete value is expected: traced array with shape float32[]
 The problem arose with the `float` function. ...
 ```
-- **JAX 改写一（`lax.while_loop`）**：前言可跑 `steps taken 8 final loss 2.497328519821167`；**反传失败原文**：
+- **JAX `lax.while_loop`**：前言 `steps taken 8 final loss 2.497328519821167`；**反传**（框架缺口）原文：
 ```
 grad through while_loop failed: ValueError
 Reverse-mode differentiation does not work for lax.while_loop or lax.fori_loop with dynamic start/stop values. Try using lax.scan, or using fori_loop with static start/stop.
 ```
-- **JAX 改写二（预给上界 + 掩码）**：`lax.scan` 上界 8、每轮 `jnp.where(active, new, old)` 只让"还没停"的轮生效：`rounds that did work, by the mask: 8 last loss 2.497328519821167`，**可求导**（`grad through the masked scan 200704.0`）。⇒ **"轮数由数据决定"在 JAX 里必须换成"上界由人给、停止由掩码"**，这是这一格真正的代价。
-- **PyTorch 原样**：eager `eager loop stopped after 2 rounds, loss 1.8979830741882324`；`torch.jit.script` 同形可过（`scripted loop rounds 8`）；**`torch.export` 失败原文**：
+- **JAX 改写（上界 + 掩码）**：`lax.scan` 上界 8、`jnp.where(active, new, old)` 只让未停的轮生效：`rounds that did work, by the mask: 8`，**可导**（`grad through the masked scan 200704.0`）。
+- **PyTorch 原样**：`eager loop stopped after 2 rounds, loss 1.8979830741882324`；`torch.jit.script` → `scripted loop rounds 8`；**`torch.export` 失败**（框架缺口）原文：
 ```
 torch.export failed: GuardOnDataDependentSymNode
 Could not guard on data-dependent expression Eq(u0, 1) (unhinted: Eq(u0, 1)).  (Size-like symbols: none)
@@ -61,19 +61,27 @@ Could not guard on data-dependent expression Eq(u0, 1) (unhinted: Eq(u0, 1)).  (
 
 ### 2.3 循环体里的进度输出
 
-- **JAX 原样——只执行一次，且打出的是 tracer**：
+- **JAX 原样——只执行一次，且是 tracer**：
 ```
 progress python-print JitTracer(int32[]) JitTracer(float32[])
 python print executed 1 times for 5 rounds
 ```
-- **JAX 改写 `jax.debug.print`**：5 轮 5 行（`progress debug-print 0 …` 到 `4`）。
-- **PyTorch**：eager 5 轮 5 行；`torch._dynamo.explain` → **`graph breaks: 1`**（`print` 是断点）；`torch.compile` 在本机：**`InductorError CppCompileError: C++ compile error`**（`fullgraph=True` 同样）；`torch.export` 能导出，但 **`print` 只在追踪时跑一次**，导出的图里没有它。
+  改 `jax.debug.print`：5 轮 5 行（`progress debug-print 0 …` 到 `4`）。
+- **PyTorch**：eager 5 轮 5 行；`torch._dynamo.explain` → **`graph breaks: 1`**；`torch.compile` → **`InductorError CppCompileError: C++ compile error`**（环境缺口：本机缺可用的 C++ 编译器，`fullgraph=True` 同样）；`torch.export` 能导出，`print` **只在追踪时执行一次**（`progress inside the exported programme torch.Size([4, 784])`），导出图里没有它。
 
-### 2.4 标量特征函数编译
+### 2.4 标量特征函数编译（Lang 的 `#jit`）
 
-- **JAX**：`jit(逐样本)` 原样可写；**逐行 python 调用不可用**（512 行 **475.3 ms**），`jax.vmap` **0.5 ms**，与 numpy 参考差 `1.19e-07`。
-- **PyTorch**：eager 逐行 **28.6 ms**，`torch.vmap` **21.8 ms**，差 `0.0`；`torch.export` 对该函数 **`ValueError`**（这个函数吃的是 `(784,)` 单行、返回 `(3,)`，导出器要的是可批的形状）。
-- ⇒ 两边共同的结论：**`#jit`/`jit` 只解决"这一个函数编成一份"，不解决"四十万次调用"**；要可用必须**向量化**（`vmap`），Lang 的 `#jit` 落在逐样本调用上也是同一形状。
+**"原样"= 把同一个逐元素循环函数直接交给 `jax.jit` / `torch.jit.script`（PyTorch 的 `torch.compile` 同理）**，不换算法、不向量化。
+
+- **JAX 原样**：`jit(逐样本函数)`，体内 python `while j < features`。
+  - **界是静态（784）**：tracing 时**展开 784 次** —— `jaxpr lines: 4712`、`equations in jaxpr: 4710`、`adds in jaxpr: 1568`；结果 `[0.4772941470146179, 5.129353046417236, 2.224135160446167]`。
+  - **界是 tracer**：失败原文 `jit with a traced loop bound failed: TracerBoolConversionError`（框架缺口：tracing 下不能用 Python 控制流）。
+- **JAX 改写一（循环结构）**：`lax.fori_loop` —— `jaxpr lines: 32`、`equations in jaxpr: 22`，**结果与展开版相同**。
+- **JAX 改写二（向量化，**属"需改写"**）**：`jax.vmap` 覆盖 512 行 —— 一次调用 **18.4 ms**（原样的逐行 python 调用 **475.3 ms**，差约 26×；对照 numpy 参考差 `1.19e-07`）。
+- **PyTorch 原样**：`torch.jit.script` 编过同一个带 `while` 的函数，结果 `[0.4772941470146179, 5.129353046417236, 2.224135160446167]`（与 JAX 同值）。
+  - `torch.compile` → **`Unsupported … Data-dependent branching`**：`Detected data-dependent branching (e.g. \`if my_tensor.sum() > 0:\`). Dynamo does not support tracing dynamic control flow.`（**框架缺口**）；本机 inductor 另有 `CppCompileError`（**环境缺口**）。
+  - 逐行 eager 调用 512 行 **5252.4 ms**（TorchScript 逐行调用不在这一步的计时里）。
+- **PyTorch 改写（向量化，属"需改写"）**：`torch.vmap` 一次调用 **21.8 ms**（eager 逐行 28.6 ms），差 `0.0`。
 
 ### 2.5 网络上 GPU
 
@@ -82,45 +90,56 @@ python print executed 1 times for 5 rounds
 devices [CpuDevice(id=0)] default_backend cpu
 no device other than the CPU is visible to this jaxlib
 ```
-  另建一枚独立 venv 装同版本 CUDA 后端（**未动 `d169-jax`**），**20 分钟没有装成**，pip 原文：`ERROR: No matching distribution found for jax-cuda13-plugin`（`jax[cuda13]==0.12.1` 解析到的依赖）；⇒ **按"原样可表达（`device_put`/默认设备，不需改写）；本机 jaxlib 0.12.1 为 CPU 版，未在 GPU 上实测"记**，不写"不支持"。
-- **PyTorch**：`torch.cuda.is_available() True`、`device name NVIDIA GeForce RTX 4060 Ti`、`parameter device cuda:0`、**`five steps on the device in 303.4 ms`**；`torch.compile` 在卡上 `TritonMissing: Cannot find a working triton installation`。
+  另建独立 venv 装同版本 CUDA 后端（**未动 `d169-jax`**），**20 分钟未装成**，pip 原文 **`ERROR: No matching distribution found for jax-cuda13-plugin`**（**环境缺口：该插件在 Windows 上没有发行**）。⇒ **原样可表达（`device_put`/默认设备，不需改写）；本机 `jaxlib 0.12.1` 为 CPU 版，未在 GPU 上实测**。**不写"不支持"**：JAX 支持 GPU，缺的是本机这枚 jaxlib。
+- **PyTorch**：`torch.cuda.is_available() True`、`device name NVIDIA GeForce RTX 4060 Ti`、`parameter device cuda:0`、**5 步 3.79 ms**（§5）；`torch.compile` 在卡上 `TritonMissing: Cannot find a working triton installation`（**环境缺口：Windows 上无 Triton**）。
 
 ### 2.6 导出 ONNX 并用 ONNX Runtime 评估
 
-- **JAX**：`jax.export` 出 **StableHLO 40 行**（`stablehlo.dot_general`、`broadcast_in_dim`、`maximum`、`add`）；序列化与 ONNX 两段都缺件：
+- **JAX**：`jax.export` → **StableHLO 40 行**（`stablehlo.dot_general`…）。**标准转 ONNX 的路径**是 **`jax2tf` → TensorFlow SavedModel → `tf2onnx`**，**本机未装、未实测**；缺件原文：
 ```
 serialise failed: ImportError Please install 'flatbuffers' in order to use Exported serialization
 import jax2tf failed: ModuleNotFoundError No module named 'jax2tf'
 import tensorflow failed: ModuleNotFoundError No module named 'tensorflow'
 import onnx failed: ModuleNotFoundError No module named 'onnx'
 ```
-  ⇒ **本次环境不支持**（框架侧有 StableHLO 出口，ONNX 转换链不在机上）。
-- **PyTorch**：`dynamo=True` 先失败（`No module named 'onnxscript'`），装上 `onnxscript 0.7.2` 后导出成功；ORT **`1.32.0`**、`providers ['CPUExecutionProvider']`、与 torch **最大差 `1.19e-06`**；GPU provider 原文：`Specified provider 'CUDAExecutionProvider' is not in available provider names`（要 GPU 得装 `onnxruntime-gpu`）。
+- **PyTorch**：`dynamo=True` 先 `No module named 'onnxscript'`（**环境缺口**），装上 `onnxscript 0.7.2` 后**通**；ORT `1.32.0`、`providers ['CPUExecutionProvider']`、与 torch 最大差 **`1.19e-06`**；GPU provider 原文 `Specified provider 'CUDAExecutionProvider' is not in available provider names`（环境缺口：要 `onnxruntime-gpu`）。
 
-## 3. 各步能否组合（同一程序里）
+## 3. 各步能否在同一个程序里组合
 
 | 组合 | JAX | PyTorch |
 |---|---|---|
-| 先 cse 再求导 | **能**（同一函数内共享即可，`value_and_grad(has_aux=True)` 通过） | **能**（FX/`torch.func` 均通） |
-| 在 `jit` 里提前停止后再上 GPU | **不能**：`jit` 里 python `while/break` 先死（`ConcretizationTypeError`）；换成 `while_loop` 又不能反传（原文见 §2.2） | **不能**：eager/`jit.script` 能跑，`torch.export` 报 `GuardOnDataDependentSymNode` ⇒ 训练可组合、**导出不可** |
-| 对编译后函数再导出 ONNX | **断在转换链**（`jax2tf`/`tensorflow` 不在） | **能**（`torch.onnx.export` 从 eager 模块导出，ORT 对上） |
-| 对导出模型再求导 | 未取（无 ONNX 运行时） | **不能**：`torch.export` 的产物是推理图，没有 autograd 入口（本页只记这一条，不展开） |
-| 进度输出 + 编译 | 换 `jax.debug.print` 后可组合（每轮一行） | `print` 断图（`graph breaks: 1`）；导出后没有输出 |
+| 先 cse 再求导 | **能**（共享子式 + `value_and_grad(has_aux=True)`） | **能**（FX / `torch.func`） |
+| `jit` 里提前停止再上 GPU | **不能**：`jit` 里 python `while/break` → `ConcretizationTypeError`；换 `while_loop` 又不能反传（§2.2） | **不能**：eager/`jit.script` 能跑，`torch.export` → `GuardOnDataDependentSymNode` ⇒ 训练可组合、**导出不可** |
+| 对编译后函数再导出 ONNX | **断在转换链**（`jax2tf`/`tensorflow`/`tf2onnx` 不在机上；路径本身有） | **能**（`torch.onnx.export` → ONNX → ORT 对上） |
+| 对导出模型再求导 | 未取（无 ONNX 运行时） | **不能**：`torch.export` 产物是推理图，没有 autograd 入口 |
+| 进度输出 + 编译 | 换 `jax.debug.print` 后可组合（每轮一行） | `print` 断图（`graph breaks: 1`）；导出后无输出 |
 
 ## 4. 表示链一览
 
 | 步 | JAX | PyTorch 2 |
 |---|---|---|
-| 1 | python → **jaxpr** → **StableHLO**（`jit.lower().as_text()`） | python → **FX**（`symbolic_trace`）→ **torch.export** 图（`aten.*`） |
-| 2 | python → jaxpr（`while_loop` 前言）/ `scan` | eager；**TorchScript**（`jit.script`）；`torch.export` 拒 |
-| 3 | jaxpr（print 只一次）→ `debug.print` 的 host 回调 | `torch.compile`（dynamo 图 + 1 个断点）/ `torch.export` |
-| 4 | jaxpr → `vmap` | eager → `torch.vmap` |
-| 5 | **StableHLO** → XLA（本机只有 CPU 后端） | aten 图 → **inductor**（本机 `CppCompileError`/`TritonMissing`）/ CUDA 执行 |
-| 6 | **StableHLO**（`jax.export`）→（缺转换链）**ONNX** | **torch.export/aten** → **ONNX**（dynamo + `onnxscript`）→ **ORT** |
+| 1 | python → **jaxpr** → **StableHLO** | python → **FX** → **torch.export** 图（`aten.*`） |
+| 2 | python → jaxpr（`while_loop` 前言 / `scan`） | eager；**TorchScript**；`torch.export` 拒 |
+| 3 | jaxpr（print 一次）→ `debug.print` 的 host 回调 | dynamo 图（1 断点）/ `torch.export` |
+| 4 | jaxpr（静态界展开 784 次）→ `fori_loop`（1 个体）/ `vmap` | **TorchScript**（编过）/ eager；`torch.compile` 拒（动态分支） |
+| 5 | **StableHLO** → XLA（本机只有 CPU 后端） | aten → **inductor**（本机 `CppCompileError`/`TritonMissing`）/ CUDA |
+| 6 | **StableHLO**（`jax.export`）→（标准路径 `jax2tf` → TF SavedModel → `tf2onnx`，未实测）→ **ONNX** | **aten/torch.export** → **ONNX**（dynamo + `onnxscript`）→ **ORT** |
 
-## 5. 时间（同机同窗，最后量）
+## 5. 每步耗时（同机同窗，单线程，绑 `0x4000`，High）
 
-见 §6：单线程、绑 `0x4000`、`PriorityClass High`、同窗交替。**本页先交 §1–§4 的判据与原文**；第五列（每步耗时）在同一次运行里补齐，补不齐的格标"未取"。
+`timing.ps1`：每轮交替跑两边（JAX 进程 → PyTorch 进程），每个形状在进程内重复 5 次取中位；5 轮再取中位。`OMP/OPENBLAS/MKL/NUMEXPR=1`、`XLA_FLAGS=--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1`、`torch.set_num_threads(1)`；子进程 `/affinity 0x4000 /high`。
+
+| 形状 | JAX | PyTorch 2 | 备注 |
+|---|---|---|---|
+| (1) 一次求导（2048 行） | **33.88 ms** | **13.15 ms** | 同批、同模型 |
+| (2) 提前停止的八轮（batch 100） | **5.85 ms** | **7.33 ms** | JAX 是 `scan`（8 轮）；PyTorch 是 eager 八轮（含反传与更新） |
+| (3) 五轮进度输出 | **16.41 ms** | **32.40 ms** | PyTorch 的数是**含 print 的 eager 五轮**（打印落控制台，属同一口径） |
+| (4) 标量特征，512 行 | **0.35 ms** | **0.47 ms** | 两边都是 `vmap` 版；§2.4 的 18.4 ms 是另一次运行的单次量，含首次编译 |
+| (5) 卡上五步 | 未实测（CPU 版 jaxlib） | **3.75 ms** | 同一张 4060 Ti |
+| (6) ONNX 导出 / ORT 推理 | 未实测（无转换链） | **365.5 ms / 0.030 ms** | 导出=建图+写文件；推理=4 行 |
+
+- 每轮 `load`：62.1 / 45.9 / 39.6 / 46.3 / 62.6 %（工作站在用，**不是净窗**，数值只作同窗相对比较）。
+- Lang 一栏的对应读数在本车道的 `freeze-two-items/` 页（四段：`train` 333.08 ms / `eval` 28.24 ms 等，200 步、默认宽度），**不是同一次绑核运行**，故本表不并排。
 
 ## 6. 复跑
 
@@ -128,5 +147,6 @@ import onnx failed: ModuleNotFoundError No module named 'onnx'
 $env:MNIST_DATA = 'G:\Temp\mnist\data'
 D:\Temp\venvs\d169-jax\Scripts\python.exe .\benchmarks\cc\neighbours\mnist-pipeline\jax\pipeline.py --step 1 --form original
 G:\DevEnvs\ml-cu130\Scripts\python.exe     .\benchmarks\cc\neighbours\mnist-pipeline\pytorch\pipeline.py --step 6
+pwsh -File .\benchmarks\cc\neighbours\mnist-pipeline\timing.ps1 -Rounds 5
 ```
-- 日志：`evidence/jax-*.txt`、`evidence/torch-*.txt`（每份都是那一次运行的原样输出）。
+- 日志：`evidence/*.txt`；计时原始行：`D:\Temp\neighbour-timing\timing.csv`。

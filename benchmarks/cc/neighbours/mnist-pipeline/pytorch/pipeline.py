@@ -11,6 +11,7 @@ import sys
 import time
 
 import numpy as np
+import torch
 
 DATA = os.environ.get('MNIST_DATA', r'G:\Temp\mnist\data')
 HIDDEN = 256
@@ -37,7 +38,7 @@ def load():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--step', type=int, required=True, choices=(1, 2, 3, 4, 5, 6))
+    parser.add_argument('--step', type=int, required=True, choices=(0, 1, 2, 3, 4, 5, 6))
     parser.add_argument('--form', choices=('original', 'rewritten'), default='rewritten')
     parser.add_argument('--limit', type=int, default=2048)
     args = parser.parse_args()
@@ -52,14 +53,19 @@ def main():
     xt = torch.from_numpy(x[:args.limit])
     yt = torch.from_numpy(y[:args.limit])
 
-    if args.step == 1:
+    if args.step == 0:
+        timed(torch, xt, yt, (w1, b1, w2, b2))
+    elif args.step == 1:
         step_cse(torch, xt, yt, (w1, b1, w2, b2), args.form)
     elif args.step == 2:
         step_early_stop(torch, xt, yt, (w1, b1, w2, b2), args.form)
     elif args.step == 3:
         step_progress(torch, xt, yt, (w1, b1, w2, b2), args.form)
     elif args.step == 4:
-        step_scalar(torch, x, args.form)
+        if args.form == 'original':
+            step_scalar_lang(torch, x, args.form)
+        else:
+            step_scalar(torch, x, args.form)
     elif args.step == 5:
         step_gpu(torch, xt, yt, (w1, b1, w2, b2), args.form)
     else:
@@ -334,6 +340,54 @@ def step_progress(torch, xt, yt, init, form):
         print(str(exc)[:1200])
 
 
+def sample_features_script_loop(x: torch.Tensor, sample: int, features: int):
+    """The Lang function as written: a while loop over the row, here inside TorchScript."""
+    base = sample * features
+    total = x.new_zeros(())
+    biggest = x[base]
+    squares = x.new_zeros(())
+    j = 0
+    while j < features:
+        v = x[base + j]
+        total = total + v
+        if v > biggest:
+            biggest = v
+        squares = squares + v * v
+        j = j + 1
+    n = float(features)
+    mu = total / n
+    return mu, biggest, squares / n - mu * mu
+
+
+def step_scalar_lang(torch, x, form):
+    """Step 4 in the Lang shape: the per-sample function with the loop inside, as-is."""
+    row = torch.from_numpy(x[0])
+
+    print('\n--- torch.jit.script of the loop function (TorchScript) ---')
+    try:
+        scripted = torch.jit.script(sample_features_script_loop)
+        print('scripted result', [float(v) for v in scripted(row, 0, FEATURES)])
+    except Exception as exc:                                   # noqa: BLE001
+        print('torch.jit.script failed:', type(exc).__name__)
+        print(str(exc)[:800])
+
+    print('\n--- torch.compile of the same loop function ---')
+    try:
+        compiled = torch.compile(sample_features_script_loop, fullgraph=True)
+        print('compiled result', [float(v) for v in compiled(row, 0, FEATURES)])
+    except Exception as exc:                                   # noqa: BLE001
+        print('torch.compile failed:', type(exc).__name__)
+        print(str(exc)[:600])
+
+    print('\n--- eager python loop over the rows, one call per row ---')
+    total = 0.0
+    t0 = time.perf_counter()
+    for i in range(512):
+        out = sample_features_script_loop(torch.from_numpy(x[i]), 0, FEATURES)
+        total += float(out[0])
+    print('per-row eager loop: 512 calls, %.1f ms' % ((time.perf_counter() - t0) * 1000))
+    print('sum of the first feature', total)
+
 # ------------------------------------------- step 4: the per-sample scalar feature, compiled
 
 def feature_one_torch(row):
@@ -510,6 +564,138 @@ def step_onnx(torch, xt, yt, init, form):
         print(str(exc)[:900])
 
 
+# ------------------------------------------------------------------- the timed pass, step 0
+
+def timed(torch, xt, yt, init):
+    """The same CPU-side shapes as the JAX side, repeated, with one print per shape in ms."""
+    import statistics
+    import torch.nn.functional as F
+    torch.set_num_threads(1)
+
+    def timeit(fn, reps=5):
+        fn()
+        out = []
+        for _ in range(reps):
+            t0 = time.perf_counter()
+            fn()
+            out.append((time.perf_counter() - t0) * 1000.0)
+        return out
+
+    def report(name, samples):
+        print('TIMED %s %.3f' % (name, statistics.median(samples)))
+
+    w1 = torch.from_numpy(init[0]).clone().requires_grad_(True)
+    b1 = torch.from_numpy(init[1]).clone().requires_grad_(True)
+    w2 = torch.from_numpy(init[2]).clone().requires_grad_(True)
+    b2 = torch.from_numpy(init[3]).clone().requires_grad_(True)
+
+    def loss_of():
+        logits = F.relu(xt @ w1 + b1) @ w2 + b2
+        lse = torch.logsumexp(logits, dim=-1)
+        one_hot = F.one_hot(yt, CLASSES).float()
+        return -((one_hot * logits).sum(-1) - lse).mean()
+
+    def one_grad():
+        loss = loss_of()
+        loss.backward()
+        for p in (w1, b1, w2, b2):
+            p.grad = None
+        return loss
+
+    report('torch-1-cse-then-grad', timeit(one_grad))
+
+    def eight_rounds():
+        loss = None
+        for i in range(8):
+            xb = xt[i * 100:(i + 1) * 100]
+            yb = yt[i * 100:(i + 1) * 100]
+            logits = F.relu(xb @ w1 + b1) @ w2 + b2
+            logp = logits - torch.logsumexp(logits, dim=-1, keepdim=True)
+            one_hot = F.one_hot(yb, CLASSES).float()
+            loss = -(one_hot * logp).sum(-1).mean()
+            loss.backward()
+            with torch.no_grad():
+                for p in (w1, b1, w2, b2):
+                    p -= 0.05 * p.grad
+                    p.grad = None
+        return loss
+
+    report('torch-2-early-stop-loop', timeit(eight_rounds))
+
+    def five_with_print():
+        for i in range(5):
+            loss = loss_of()
+            print('progress', i, float(loss))
+
+    report('torch-3-progress-print', timeit(five_with_print, reps=3))
+
+    matrix = torch.from_numpy(np.zeros((512, FEATURES), dtype=np.float32))
+    import torch.func as func
+    mapped = func.vmap(feature_one_torch, in_dims=0)
+    report('torch-4-scalar-vmap', timeit(lambda: mapped(matrix)))
+
+    # steps 5 and 6 run on the device and through onnxruntime, so they are timed separately
+    if torch.cuda.is_available():
+        dev = torch.device('cuda:0')
+        gw1 = w1.detach().clone().to(dev).requires_grad_(True)
+        gb1 = b1.detach().clone().to(dev).requires_grad_(True)
+        gw2 = w2.detach().clone().to(dev).requires_grad_(True)
+        gb2 = b2.detach().clone().to(dev).requires_grad_(True)
+        gx = xt[:1024].to(dev)
+        gy = yt[:1024].to(dev)
+
+        def gpu_five():
+            for _ in range(5):
+                logits = F.relu(gx @ gw1 + gb1) @ gw2 + gb2
+                logp = logits - torch.logsumexp(logits, dim=-1, keepdim=True)
+                loss = -(F.one_hot(gy, CLASSES).float() * logp).sum(-1).mean()
+                loss.backward()
+                with torch.no_grad():
+                    for p in (gw1, gb1, gw2, gb2):
+                        p -= 0.05 * p.grad
+                        p.grad = None
+            torch.cuda.synchronize()
+
+        report('torch-5-gpu-five-steps', timeit(gpu_five))
+
+    import tempfile
+
+    class Forward(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w1 = torch.nn.Parameter(torch.from_numpy(init[0]).clone())
+            self.b1 = torch.nn.Parameter(torch.from_numpy(init[1]).clone())
+            self.w2 = torch.nn.Parameter(torch.from_numpy(init[2]).clone())
+            self.b2 = torch.nn.Parameter(torch.from_numpy(init[3]).clone())
+
+        def forward(self, x):
+            return F.relu(x @ self.w1 + self.b1) @ self.w2 + self.b2
+
+    model = Forward().eval()
+    sample = xt[:4]
+    path = os.path.join(tempfile.gettempdir(), 'neighbour-timed.onnx')
+
+    def export_once():
+        torch.onnx.export(model, (sample,), path, dynamo=True, input_names=['x'],
+                          output_names=['logits'])
+        return path
+
+    try:
+        report('torch-6-onnx-export', timeit(export_once, reps=2))
+        import onnxruntime as ort
+        sess = ort.InferenceSession(path, providers=['CPUExecutionProvider'])
+        report('torch-6-ort-eval', timeit(lambda: sess.run(None, {'x': sample.numpy()})))
+    except Exception as exc:                                   # noqa: BLE001
+        print('TIMED torch-6 skipped:', type(exc).__name__, str(exc)[:200])
+
+
 if __name__ == '__main__':
     main()
+
+
+
+
+
+
+
 

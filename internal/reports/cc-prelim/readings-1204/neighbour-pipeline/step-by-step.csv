@@ -1,19 +1,19 @@
-step,framework,verbatim_possible,rewrite,cost,representation,verdict
-1 cse-then-grad,Lang,yes,0,"opt::cse is a pass (train.cml L92)",graph,original
-1 cse-then-grad,JAX,"no (no cse pass)","share the subexpression once","jaxpr logsumexp 4->2, one_hot 5->1; StableHLO exponential 2->1",jaxpr+StableHLO,rewritten
-1 cse-then-grad,PyTorch,"no (no cse pass)","share the subexpression once","FX 28->20 nodes; export graph 30->21",FX+torch.export,rewritten
-2 early-stop,Lang,yes (while exists, not used here),0,recursion with i>=total bound,graph,original
-2 early-stop,JAX,no,"lax.while_loop -> lax.scan with bound+mask","+6 lines; needs an upper bound and a mask",jaxpr,rewritten
-2 early-stop,PyTorch,"eager yes; export no",0 / fallback,"GuardOnDataDependentSymNode on export",eager+TorchScript+torch.export,original-eager
-3 progress-print,Lang,yes,0,println,graph,original
-3 progress-print,JAX,no (print runs once),"jax.debug.print",1 line,jaxpr,rewritten
-3 progress-print,PyTorch,"eager yes; compiled no","-","graph breaks: 1; InductorError CppCompileError; export drops the print",dynamo+torch.export,original-eager
-4 scalar-jit,Lang,yes,0,"#jit on the function (L132)",graph,original
-4 scalar-jit,JAX,"jit yes, usable no","vmap over the matrix",1 line at the call site,jaxpr,rewritten
-4 scalar-jit,PyTorch,"eager yes","torch.vmap",1 line at the call site,eager,rewritten
-5 gpu,Lang,yes,0,"#gpu on forward (train_gpu.cml L76)",StableHLO->XLA,original
-5 gpu,JAX,"expressible, not measured","-","jaxlib 0.12.1 is CPU-only; jax-cuda13-plugin not installable",StableHLO->XLA,not-measured
-5 gpu,PyTorch,yes,0,"RTX 4060 Ti, 5 steps 303.4 ms",aten->inductor,original
-6 onnx-export,Lang,yes,0,"export_model/run from the onnx module",ONNX+ORT,original
-6 onnx-export,JAX,no,"-","StableHLO export ok; no flatbuffers/jax2tf/tensorflow/onnx on this machine",StableHLO,not-supported-env
-6 onnx-export,PyTorch,"yes after installing onnxscript","torch.onnx.export dynamo=True","max abs diff 1.19e-06 vs torch; ORT CPU only",ONNX+ORT,rewritten
+step,framework,verbatim_possible,rewrite,cost,representation,gap_type
+1 cse-then-grad,Lang,yes,0,"opt::cse is a pass (train.cml L92)",graph,none
+1 cse-then-grad,JAX,"no (no cse pass)","share the subexpression once","jaxpr logsumexp 4->2, one_hot 5->1; StableHLO exponential 2->1",jaxpr+StableHLO,framework
+1 cse-then-grad,PyTorch,"no (no cse pass)","share the subexpression once","FX 28->20 nodes; export graph 30->21",FX+torch.export,framework
+2 early-stop,Lang,yes (while exists, not used here),0,recursion with i>=total bound,graph,none
+2 early-stop,JAX,no,"lax.scan with a bound and a mask","+6 lines; needs an upper bound and a mask; while_loop does not reverse-mode",jaxpr,framework
+2 early-stop,PyTorch,"eager yes; export no",0,"GuardOnDataDependentSymNode on export",eager+TorchScript+torch.export,framework
+3 progress-print,Lang,yes,0,println,graph,none
+3 progress-print,JAX,no (print runs once),"jax.debug.print",1 line,jaxpr,framework
+3 progress-print,PyTorch,"eager yes; compiled no","-","graph breaks: 1; export drops the print; InductorError CppCompileError",dynamo+torch.export,environment (compiler)+framework (graph break)
+4 scalar-jit,Lang,yes,0,"#jit on sample_features (L132-150)",graph,none
+4 scalar-jit,JAX,"jit yes, but the static bound unrolls the loop 784 times","lax.fori_loop (keeps one body) or vmap for the batch","jaxpr 4712 lines/4710 equations -> 32/22; traced bound fails with TracerBoolConversionError",jaxpr,framework
+4 scalar-jit,PyTorch,"yes (torch.jit.script compiles the while loop)","torch.vmap for the batch","torch.compile refuses: Data-dependent branching; inductor CppCompileError",TorchScript,evironment (compiler)+framework (dynamic branching)
+5 gpu,Lang,yes,0,"#gpu on forward (train_gpu.cml L76)",StableHLO->XLA,none
+5 gpu,JAX,"expressible, not measured","-","jax-cuda13-plugin has no Windows distribution; jaxlib 0.12.1 is the CPU build",StableHLO->XLA,environment
+5 gpu,PyTorch,yes,0,"RTX 4060 Ti, five steps 3.75 ms",aten->inductor+CUDA,environment (no triton for torch.compile)
+6 onnx-export,Lang,yes,0,"export_model/run from the onnx module",ONNX+ORT,none
+6 onnx-export,JAX,no (no first-party exporter),"-","standard path jax2tf -> TF SavedModel -> tf2onnx, not installed here; StableHLO export works",StableHLO,environment
+6 onnx-export,PyTorch,"yes after installing onnxscript","torch.onnx.export dynamo=True","max abs diff 1.19e-06 vs torch; ORT CPU only",ONNX+ORT,environment (onnxscript, ort-gpu)

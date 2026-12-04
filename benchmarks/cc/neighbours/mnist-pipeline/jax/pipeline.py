@@ -41,8 +41,8 @@ def load():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--step', type=int, required=True, choices=(1, 2, 3, 4, 5, 6))
-    parser.add_argument('--form', choices=('original', 'rewritten'), default='rewritten')
+    parser.add_argument('--step', type=int, required=True, choices=(0, 1, 2, 3, 4, 5, 6))
+    parser.add_argument('--form', choices=('original', 'rewritten', 'fori', 'vmap'), default='rewritten')
     parser.add_argument('--limit', type=int, default=2048, help='rows used by the small steps')
     args = parser.parse_args()
 
@@ -60,14 +60,19 @@ def main():
     params = {'w1': jnp.asarray(w1), 'b1': jnp.asarray(b1),
               'w2': jnp.asarray(w2), 'b2': jnp.asarray(b2)}
 
-    if args.step == 1:
+    if args.step == 0:
+        timed(jax, jnp, params, xb, yb)
+    elif args.step == 1:
         step_cse(jax, jnp, params, xb, yb, args.form)
     elif args.step == 2:
         step_early_stop(jax, jnp, params, xb, yb, args.form)
     elif args.step == 3:
         step_progress(jax, jnp, params, xb, yb, args.form)
     elif args.step == 4:
-        step_scalar(jax, jnp, x, args.form)
+        if args.form in ('original', 'fori', 'vmap'):
+            step_scalar_loop(jax, jnp, x, args.form)
+        else:
+            step_scalar(jax, jnp, x, args.form)
     elif args.step == 5:
         step_gpu(jax, jnp, params, xb, yb, args.form)
     else:
@@ -282,6 +287,125 @@ def feature_one(x_row):
     return jnp.stack([mean, std, jnp.max(x_row)])
 
 
+# ------------------- step 4, the Lang shape: one loop over the row's own values, per sample
+
+def sample_features_python_for(row):
+    """The Lang `#jit` function's body, written as a python loop over the row's values."""
+    import jax.numpy as jnp
+    total = jnp.array(0.0)
+    biggest = row[0]
+    squares = jnp.array(0.0)
+    for j in range(FEATURES):
+        v = row[j]
+        total = total + v
+        biggest = jnp.maximum(biggest, v)
+        squares = squares + v * v
+    n = jnp.array(float(FEATURES), dtype=jnp.float32)
+    mu = total / n
+    return mu, biggest, squares / n - mu * mu
+
+
+def sample_features_lang_while(x, sample, features):
+    """The Lang function as it is written: a while loop whose bound is the runtime `features`."""
+    import jax.numpy as jnp
+    base = sample * features
+    total = jnp.array(0.0)
+    biggest = x[base]
+    squares = jnp.array(0.0)
+    j = 0
+    while j < features:
+        v = x[base + j]
+        total = total + v
+        biggest = jnp.maximum(biggest, v)
+        squares = squares + v * v
+        j = j + 1
+    n = jnp.array(float(features), dtype=jnp.float32)
+    mu = total / n
+    return mu, biggest, squares / n - mu * mu
+
+
+def sample_features_fori(x, sample, features):
+    """The same pass with lax.fori_loop, which keeps one body instead of 784 copies."""
+    import jax
+    import jax.numpy as jnp
+    import jax.lax as lax
+
+    def body(j, carry):
+        total, biggest, squares = carry
+        v = x[sample * features + j]
+        return total + v, jnp.maximum(biggest, v), squares + v * v
+
+    total, biggest, squares = lax.fori_loop(
+        0, features, body, (jnp.array(0.0), x[sample * features], jnp.array(0.0)))
+    n = jnp.array(float(features), dtype=jnp.float32)
+    mu = total / n
+    return mu, biggest, squares / n - mu * mu
+
+
+def step_scalar_loop(jax, jnp, x, form):
+    """Step 4 in the Lang shape: a per-sample function containing the loop over the row."""
+    import jax
+    from jax import jit
+
+    row = jnp.asarray(x[0])
+
+    if form == 'original':
+        print('\n--- the Lang function as written, a while on the runtime bound, under jit ---')
+        try:
+            run = jit(lambda r: sample_features_lang_while(r, 0, r.shape[0]))
+            print('jit of the while-loop function:', run(row))
+        except Exception as exc:                               # noqa: BLE001
+            print('jit of the while-loop function failed:', type(exc).__name__)
+            print(str(exc)[:900])
+
+        print('\n--- the same while with the bound itself traced, under jit ---')
+        try:
+            run_traced = jit(lambda r, n: sample_features_lang_while(r, 0, n))
+            print('result', run_traced(row, jnp.array(FEATURES)))
+        except Exception as exc:                               # noqa: BLE001
+            print('jit with a traced loop bound failed:', type(exc).__name__)
+            print(str(exc)[:600])
+
+        print('\n--- the same pass with a python for over a static bound, under jit ---')
+        jaxpr = jax.make_jaxpr(sample_features_python_for)(row)
+        text = str(jaxpr)
+        lines = text.splitlines()
+        print('jaxpr lines:', len(lines))
+        print('equations in jaxpr:', len([ln for ln in lines if ' = ' in ln]))
+        print('adds in jaxpr:', text.count(' add '))
+        print('\n--- the first 12 and last 6 lines of that jaxpr ---')
+        print('\n'.join(lines[:12]))
+        print('...')
+        print('\n'.join(lines[-6:]))
+        out = jit(sample_features_python_for)(row)
+        print('compiled result', [float(v) for v in out])
+        return
+
+    if form == 'fori':
+        print('\n--- the same pass with lax.fori_loop ---')
+        jaxpr = jax.make_jaxpr(lambda r: sample_features_fori(r, 0, r.shape[0]))(row)
+        text = str(jaxpr)
+        lines = text.splitlines()
+        print('jaxpr lines:', len(lines))
+        print('equations in jaxpr:', len([ln for ln in lines if ' = ' in ln]))
+        print('\n--- the whole jaxpr ---')
+        print(text)
+        out = jit(lambda r: sample_features_fori(r, 0, r.shape[0]))(row)
+        print('compiled result', [float(v) for v in out])
+        return
+
+    print('\n--- the loop body vectorised over the matrix with vmap ---')
+    matrix = jnp.asarray(x[:512])
+    mapped = jit(jax.vmap(lambda r: sample_features_fori(r, 0, r.shape[0])))
+    mapped(matrix)
+    jax.block_until_ready(mapped(matrix))
+    t0 = time.perf_counter()
+    out = jnp.stack(mapped(matrix), axis=-1)
+    jax.block_until_ready(out)
+    print('vmap over 512 rows: %.1f ms' % ((time.perf_counter() - t0) * 1000))
+    print('first row features', [float(v) for v in out[0]])
+    print('output shape', out.shape)
+
 def step_scalar(jax, jnp, x, form):
     import jax
     from jax import jit
@@ -396,5 +520,83 @@ def step_onnx(jax, jnp, params, xb, yb, form):
             print('import', name, 'failed:', type(exc).__name__, str(exc)[:200])
 
 
+# ------------------------------------------------------------------- the timed pass, step 0
+
+def timed(jax, jnp, params, xb, yb):
+    """The same five CPU-side shapes, repeated, with one print per shape in milliseconds."""
+    import statistics
+    import jax.lax as lax
+    import jax.numpy as np_j
+    from jax import jit
+
+    def report(name, samples):
+        print('TIMED %s %.3f' % (name, statistics.median(samples)))
+
+    def timeit(fn, reps=5):
+        fn()
+        jax.block_until_ready(fn())
+        out = []
+        for _ in range(reps):
+            t0 = time.perf_counter()
+            fn()
+            jax.block_until_ready(fn())
+            out.append((time.perf_counter() - t0) * 1000.0)
+        return out
+
+    # step 1: one gradient of the loss over the batch
+    def loss_of(p):
+        h = jnp.maximum(xb @ p['w1'] + p['b1'], 0.0)
+        logits = h @ p['w2'] + p['b2']
+        lse = jax.scipy.special.logsumexp(logits, axis=-1)
+        one_hot = jax.nn.one_hot(yb, CLASSES)
+        return -jnp.mean(jnp.sum(one_hot * logits, axis=-1) - lse)
+
+    grad_fn = jit(jax.value_and_grad(loss_of))
+    report('jax-1-cse-then-grad', timeit(lambda: grad_fn(params)))
+
+    # step 2: the masked scan over eight rounds
+    def one_round(carry, i):
+        p, _ = carry
+        b = lax.dynamic_slice(xb, (i * 100, 0), (100, FEATURES))
+        t = lax.dynamic_slice(yb, (i * 100,), (100,))
+
+        def l(pp):
+            h = np_j.maximum(b @ pp['w1'] + pp['b1'], 0.0)
+            logits = h @ pp['w2'] + pp['b2']
+            logp = logits - jax.scipy.special.logsumexp(logits, axis=-1)[:, None]
+            return -np_j.mean(np_j.sum(jax.nn.one_hot(t, CLASSES) * logp, axis=-1))
+
+        return (p, l(p)), None
+
+    def scan_run(p):
+        return lax.scan(one_round, (p, np_j.array(0.0)), np_j.arange(8))
+
+    scan_jit = jit(scan_run)
+    report('jax-2-early-stop-scan', timeit(lambda: scan_jit(params)))
+
+    # step 3: five rounds each with one debug print
+    def printed(p):
+        def body(carry, i):
+            p2, _ = carry
+            loss = loss_of(p2)
+            jax.debug.print('progress {i}', i=i)
+            return (p2, loss), None
+        return lax.scan(body, (p, np_j.array(0.0)), np_j.arange(5))
+
+    report('jax-3-progress-print', timeit(lambda: jit(printed)(params)))
+
+    # step 4: the scalar feature over 512 rows, vectorised
+    matrix = jnp.asarray(np.zeros((512, FEATURES), dtype=np.float32))
+    mapped = jit(jax.vmap(feature_one))
+    report('jax-4-scalar-vmap', timeit(lambda: mapped(matrix)))
+
+
 if __name__ == '__main__':
     main()
+
+
+
+
+
+
+
