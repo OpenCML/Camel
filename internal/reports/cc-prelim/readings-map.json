@@ -338,9 +338,14 @@
         "files": [
             "readings-1204/rq1-m0-reread/matrix.csv",
             "readings-1204/rq1-m0-reread/matrix-runs.csv",
-            "readings-1204/rq1-m0-reread/diff.csv"
+            "readings-1204/rq1-m0-reread/diff.csv",
+            "readings-1204/matrix-scale-up/matrix.csv",
+            "readings-1204/matrix-scale-up/matrix-runs.csv",
+            "readings-1204/matrix-scale-up/floor-check.txt",
+            "readings-1204/table2-lower/cells.csv",
+            "readings-1204/table2-lower/peers.csv"
         ],
-        "note": "Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one",
+        "note": "Table 2 rescaled so every cell times at least 10 ms (clang at least 1 ms): A1 n=35, A3 n=12, A4 n=9, B2 steps=240000 (matrix-scale-up), B3 n=480, B4 rounds=1800, C0 steps=2400, C1 m=8000, C3 epochs=150, C4 n=34 (table2-lower); A2 and C2 unchanged; the floor is machine-checked in floor-check.txt. Earlier: Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one",
         "meta": "readings-1204/rq1-m0-reread/rq1-m0-reread.meta.json"
     },
     "RQ1-M11": {

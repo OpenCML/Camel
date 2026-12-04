@@ -40,7 +40,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5-reread/l5-capture.txt`<br>`readings-1204/rq3-l5/n4-chain.csv` | e3055fce9d | — | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/evidence-raw.txt`<br>`readings-1204/sup1/g2s-count-difference.cn.md`<br>`readings-1204/sup1/gir-after-macro.dot`<br>`readings-1204/sup1/macro-reads-config-at-tip.txt`<br>`readings-1204/sup1/macro-reads-config.txt` | e3055fce9d | — | workstation | — | — |
-| RQ1-M0 | prelim | `readings-1204/rq1-m0-reread/matrix.csv`<br>`readings-1204/rq1-m0-reread/matrix-runs.csv`<br>`readings-1204/rq1-m0-reread/diff.csv` | 372e87fdb7 | clean | workstation | — | — |
+| RQ1-M0 | prelim | `readings-1204/rq1-m0-reread/matrix.csv`<br>`readings-1204/rq1-m0-reread/matrix-runs.csv`<br>`readings-1204/rq1-m0-reread/diff.csv`<br>`readings-1204/matrix-scale-up/matrix.csv`<br>`readings-1204/matrix-scale-up/matrix-runs.csv`<br>`readings-1204/matrix-scale-up/floor-check.txt`<br>`readings-1204/table2-lower/cells.csv`<br>`readings-1204/table2-lower/peers.csv` | 372e87fdb7 | clean | workstation | — | — |
 | RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/d-row-counterparts/d-row-counterparts.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | — |
@@ -338,7 +338,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ1-M0 Matrix cells
 
-- **Status:** prelim — Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one
+- **Status:** prelim — Table 2 rescaled so every cell times at least 10 ms (clang at least 1 ms): A1 n=35, A3 n=12, A4 n=9, B2 steps=240000 (matrix-scale-up), B3 n=480, B4 rounds=1800, C0 steps=2400, C1 m=8000, C3 epochs=150, C4 n=34 (table2-lower); A2 and C2 unchanged; the floor is machine-checked in floor-check.txt. Earlier: Table 3 source, re-read whole on 372e87fdb7 (entry-graph JIT fix in): 16 rows x 5 back ends x plain/+opt = 160 cells in one window on the workstation (mask 0x0FFF5555, High); the jit +opt column changes most against the earlier matrix (b1 633.0 -> 109.1 ms, b3 117.0 -> 14.6, c0 23.2 -> 6.3, b2 49.4 -> 26.1), the jit plain column 9-21% faster; diff.csv gives every cell old against new with whether the intervals overlap. The earlier matrix-workstation reading is the old one
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
 - **Output named by the spec:** —
