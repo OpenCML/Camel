@@ -66,3 +66,22 @@ camel benchmarks/rq2/mnist/train.cml std::macro jit::compile std::profile gc_sta
 
 - 环境：`CAMEL_RQ2_STAGE=all`、`CAMEL_RQ2_STEPS=200`、`CAMEL_RQ2_BATCH=100`、`CAMEL_RQ2_LR=0.05`、`CAMEL_RQ2_DATA=G:\Temp\mnist\data`、`CAMEL_RQ2_OUT=<fresh dir>`（**目录要先建**，否则 `save_npy` 报 "cannot open file for writing"）。
 - 数据：`mnist-three-arms-runs.csv`（15 行原值）、`mnist-three-arms-medians.csv`（3 行中位）。
+
+## 为什么不再改写法（三 `var` 形：在尖上量过，结论是不采用）
+
+元组形与三 `var` 形（`lane/d1204-202-sample-features-vars @ 949a14e674` 那一版，用 `git show 949a14e674:benchmarks/rq2/mnist/train.cml` 取成临时文件、**没改尖上的树**）在同一枚装、同一窗口、各 3 轮中位：
+
+| 形 | batch | C0 `features_ms` / `scalar ms` | C1 `features_ms` / `scalar ms` |
+|---|---|---|---|
+| 尖上元组形 | 100 | **181.0 / 518.8** | **188.5 / 510.1** |
+| 三 `var` 形 | 128 | **2839.5 / 3222.0** | **3007.9 / 3370.0** |
+| 三 `var` 形 | 100 | **2968.0 / 3397.5** | **2834.8 / 3152.0** |
+
+- **改写的理由是元组态在旧装上贵**：旧装 `f555a` 上元组形 `alloc_young_mb=1202.1`、`features_ms=11178.4`。**这一版编译器已经把它修好**——尖上元组形 `alloc_young_mb=4.9`、`features_ms` **181.0 ms**，比改写版（2839–2968 ms）**低一个数量级**，所以**改写版不采用，程序保持尖上原样**。
+- **换写法本身是 +2600 ms 量级**（181.0 → 2839.5），**与哪条臂无关**（C0、C1 都变慢）。另一条车道那组 3457.2→1383.3 的 **2.50× 在本机没有复现**，页里不写。
+
+## C1 买到了什么：契约兑现，不是加速
+
+- **买到的**：`JIT executed code for graph 'sample_features' (551 bytes, pc 119 length 38)`、`fvm_jit_entries` **0 → 1**（Rjit 16）、三档 `fvm_code_bytecodes` 同为 **2762**。
+- **没买到的**：**标量段加速**——C1 `features_ms` **188.5** 对 C0 **181.0**；`scalar ms` 510.1 对 518.8。**页里不写"C1 更快"。**
+- 四组裁定与上表用**同一枚装** `ac20eca092b56727`、`load` **29.3 → 22.6 %**、各 **3 轮中位**、**六组全 `EXIT=0`、无 `error[`**；`train ms` **279–357**、`eval ms` **27–41**，各组几乎不动 ⇒ 差全在标量段。

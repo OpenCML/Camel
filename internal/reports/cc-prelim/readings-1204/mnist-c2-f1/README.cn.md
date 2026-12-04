@@ -43,3 +43,28 @@ camel --devices 0 benchmarks/rq2/mnist/train.cml \
 ```
 
 - 环境同上；`CAMEL_RQ2_OUT` 指向的目录**要先建**，否则 `save_npy` 报 `cannot open file for writing`。
+
+## 补读（A4 revert 之后、尖 `b3dfabff9e`）：带 `#gpu` 的那支 C2 臂取到了
+
+- **`train_gpu.cml` 现在过 `std::macro`**（`EXIT=0`，只剩两条 `TagHasNoReader` 警告），C2 臂 `--devices 0` 跑通：`device kernels **3816**`、`cuda tiles:exec_block 604 calls / 582.28 ms`、`cuda tiles:retain_block 2004 calls / 432.65 ms`；放置 `logits` `gpu-required`（15 节点）、`TILES_RESIDENCY {"blocks":{"device":13,"host":0},"body":"device","graph":"logits"}`、`logits.fwd` 16 块、`logits.pb` 20 块。
+- 墙钟（Release、单次、`steps=200 batch=100`）：C0 `read 425.8 / scalar 548.3 / train 164.2 / eval 33.1`；C2 `read 492.6 / scalar 615.5 / **train 732.1** / eval 150.2` —— **C2 的训练段反而慢（164→732 ms）**：batch 100、200 步的规模撑不住设备放置的开销，页里照实写，不写成加速。
+- `TILES_PLACEMENT_FALLBACK` 里有 `split_of_jvp_of_logits_backward` 的 `tensor:matmul_stated` 与 `rulesets.transpose::spread_over<f32>` 的 `tensor:full` 因 `runtime_shape_dependency` 判到 host——**照实留在页里，不当缺陷**。
+- 装：`Camel v0.2.50 (Build e55d9aaa8dc2_promotion/130_1256_g0e89a0c5d4)`、`bin/camel.exe` 前 16 **`4256e579f29b8503`**、`build configuration: Release`；计数取同尖 `npm run profile` 那枚（`0e89a0c5d4 (dirty: 2 file(s))`）。
+
+## `train_gpu_lib.cml`（`train.cml` 的库形 + 同一处 `#gpu`）：C2 臂未取，判词在下面
+
+- 这支按 `train.cml` + `train_gpu.cml` 同一处前向 `#gpu` 写进 `benchmarks/rq2/mnist/`（**只加这一支，`train.cml` 未动**）；`std::macro std::nop` **`EXIT=0`**，C0 跑通（`read / 447.2 · scalar / 636.9 · train / 367.3 · eval / 28.3`）。
+- **C2 臂 `EXIT=1`**：
+
+```
+error[RuntimeDiag::HostArrayAccess]: Host operator 'nn:softmax_cross_entropy_labels_grad' cannot access the elements of an array on CUDA device 0.
+help: Download the array to the CPU before using its elements in this host operation.
+```
+
+⇒ **库形（`vjp` 的 `with_grad`）+ `#gpu` 前向**这条路，梯度段把设备上的数组交给了 host 算子，**C2 三行时间与 kernels/syncs 未取**。这一格按"未取"写，判词照贴——**不给它编数**。
+
+## 结果表（三条一句话）
+
+- `train.cml`（无 `#gpu`）：C2 全 host，`0/0/0`，**不是 GPU 读数**。
+- `train_gpu.cml`（引擎 `with_grad`）：C2 真上设备（3816 kernels），**训练段 164→732 ms 更慢**。
+- `train_gpu_lib.cml`（库 `with_grad`）：C2 **被 `HostArrayAccess` 拒**，未取。

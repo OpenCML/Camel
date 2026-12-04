@@ -470,6 +470,7 @@ c76d40a9c596c6ed ok benchmarks/rq2/hotspot/hotspot.cml
 24f73e9667f1852f ok benchmarks/rq2/hotspot/window.cml
 0a2df869938ee32a ok benchmarks/rq2/mnist/train.cml
 fa27e87f20626783 ok benchmarks/rq2/mnist/train_gpu.cml
+e1ed49a05a5c1b15 ok benchmarks/rq2/mnist/train_gpu_lib.cml
 c816b1bf01eaef33 ok benchmarks/rq3/autodiff/adaptive_ode.cml
 001d025b34118b34 ok benchmarks/rq3/autodiff/early_stop_train.cml
 805a100391577277 ok benchmarks/rq3/autodiff/helper_call_in_recursion.cml
