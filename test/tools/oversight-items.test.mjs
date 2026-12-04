@@ -84,6 +84,8 @@ lane('dm/stray-two', 3)
 sh(['checkout', '-q', 'main'])
 item('work', { stage: '开发', age: 40 })
 item('design', { stage: '设计', age: 2 })
+item('unstarted', { stage: '开发', age: 3 }) // in development for three hours, no branch anywhere
+item('fresh', { stage: '开发', age: 1 }) // in development for an hour, no branch yet: on time
 item('slow', { stage: '合并', age: 20, history: `# slow\n\n## ${stamp(20)} 协调者：阶段\n\nx\n\n## ${stamp(1)} 车道：交接\n\ny\n` })
 item('late', { stage: '合并', age: 20, history: `# late\n\n## ${stamp(5)} 车道：读数\n\ny\n` })
 item('over', { stage: '讨论', age: 30 })
@@ -110,12 +112,14 @@ const byId = new Map(all.rows.map((row) => [row.id, row]))
 check('items are read from the ref, not the working tree', byId.has('work') && all.ids.includes('work'))
 check('a file beside the item directories is not an item', !all.ids.includes('README.md'))
 check('finished items are left out', !byId.has('closed'))
-check('development with no commit for a day overruns', byId.get('work').overrun.length === 1 && /开发一天无新提交/.test(byId.get('work').overrun[0]))
+check('development with no commit for two hours overruns', byId.get('work').overrun.length === 1 && /开发两小时无新提交/.test(byId.get('work').overrun[0]))
+check('development two hours in with no branch says so', /开发两小时还没有分支/.test(byId.get('unstarted').overrun[0] ?? ''), JSON.stringify(byId.get('unstarted').overrun))
+check('development an hour in with no branch is on time', byId.get('fresh').overrun.length === 0, JSON.stringify(byId.get('fresh').overrun))
 check('a design item inside its day is on time', byId.get('design').overrun.length === 0)
 check('merge counts from the last hand-over', byId.get('slow').overrun.length === 0 && byId.get('late').overrun.length === 1)
 check('discussion over a day overruns', /讨论超一天/.test(byId.get('over').overrun[0] ?? ''))
 check('the lane named for the item is found without being listed', byId.get('work').branches.some((b) => b.name === 'lane/work' && b.found))
-check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并', '合并', '合并'].join())
+check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '开发', '开发', '合并', '合并', '合并', '合并'].join())
 
 // ---- a git that fails is not "no item" -------------------------------------------------------
 {
@@ -204,11 +208,11 @@ const rule = (id) => RULES.find((r) => r.id === id)
     check('branch-noisy has a quiet level and a hold', rule('branch-noisy').level === 'quiet' && rule('branch-noisy').hold === 0)
 }
 {
-    // `design` has nobody on it and is in design; `work` has two people.
+    // `design`, `unstarted` and `fresh` have nobody on them; `work` has two people.
     const slots = { dev: { running: 2, total: 2 } }
     const lanes = { slots, lanes: [] }
     const found = rule('lanes-below').check({ m: {}, lanes, items: table, limits: DEFAULT_LIMITS })
-    check('lanes-below lists the design and development items nobody is on', found && found.text.includes('design') && !found.text.includes('、work') && found.text.includes('没人经手的设计、开发事项 1 件'), found && found.text)
+    check('lanes-below lists the design and development items nobody is on', found && found.text.includes('design') && !found.text.includes('、work') && found.text.includes('没人经手的设计、开发事项 3 件') && found.text.includes('unstarted'), found && found.text)
     const full = rule('lanes-below').check({ m: {}, lanes: { slots: { dev: { running: 8, total: 8 } }, lanes: [] }, items: table, limits: DEFAULT_LIMITS })
     check('lanes-below is silent when the development slots are full', full === null)
 }
