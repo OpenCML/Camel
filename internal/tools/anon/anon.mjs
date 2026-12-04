@@ -129,6 +129,89 @@ const SCRUBS = [
 const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase', 'docsgen']
 
 /**
+ * What a package carries whatever the manifest says: the language itself and what builds it. The
+ * build scripts are followed from the three entry points by their relative imports, so a script the
+ * build does not reach is not carried.
+ */
+const ALWAYS_KEEP = ['src/', 'cmake/', 'third_party/', 'CMakeLists.txt', 'CMakePresets.json', 'conanfile.txt', 'package.json', 'package-lock.json', 'LICENSE']
+const BUILD_ENTRIES = ['scripts/build.js', 'scripts/debug.js', 'scripts/profile.js']
+
+/**
+ * The paths the manifest carries, in the names of the anonymised tree: the kernel and its build
+ * scripts, every file an entry lists, and the documents it does not drop. Sections that name what is
+ * left out or still missing (`excluded`, `path_gaps`, ...) carry nothing. A manifest that is a plain
+ * `include` list is read as that list. A path is kept only when it names something in the tree; a
+ * directory is kept whole.
+ */
+function manifestPaths(manifest, out) {
+    const named = []
+    if (Array.isArray(manifest.include)) named.push(...manifest.include)
+    for (const section of ['kernel', 'kernel_build_scripts']) for (const row of manifest[section] ?? []) named.push(row.path)
+    for (const entry of manifest.entries ?? []) for (const file of entry.files ?? []) named.push(file.path)
+    for (const doc of manifest.docs ?? []) if (doc.decision !== 'drop') named.push(doc.path)
+    const found = new Set()
+    for (const v of named) {
+        if (typeof v !== 'string') continue
+        const p = v.replace(/\\/g, '/').replace(/^\.\//, '')
+        if (p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) && fs.existsSync(path.join(out, p))) {
+            found.add(fs.statSync(path.join(out, p)).isDirectory() && !p.endsWith('/') ? p + '/' : p)
+        }
+    }
+    return [...found]
+}
+
+/**
+ * The scripts reached from the given ones by their static relative `require` and `import ... from`
+ * paths. A dynamic `import()` is not followed: it is how a script loads what only some of its modes
+ * need (the test runner, which a package does not carry).
+ */
+function buildScripts(out, starts = BUILD_ENTRIES) {
+    const seen = new Set()
+    const queue = [...starts]
+    while (queue.length > 0) {
+        const rel = queue.shift()
+        if (seen.has(rel) || !fs.existsSync(path.join(out, rel))) continue
+        seen.add(rel)
+        const text = fs.readFileSync(path.join(out, rel), 'utf8')
+        for (const m of text.matchAll(/(?:require\(\s*|from\s+)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+            let next = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]))
+            if (!/\.(c|m)?js$/.test(next)) next += fs.existsSync(path.join(out, next + '.js')) ? '.js' : '.mjs'
+            queue.push(next)
+        }
+    }
+    return [...seen]
+}
+
+/**
+ * Keeps the language, its build, and what the manifest names; removes everything else, tests
+ * included. Returns how many files went, for the summary.
+ */
+function keepOnlyManifest(out, manifest) {
+    const named = manifestPaths(manifest, out)
+    // A script the manifest carries brings the scripts it imports, as a build entry does.
+    const scripts = named.filter((p) => /\.(c|m)?js$/.test(p))
+    const keep = [...ALWAYS_KEEP, ...buildScripts(out, [...BUILD_ENTRIES, ...scripts]), ...named]
+    const kept = (rel) => keep.some((k) => (k.endsWith('/') ? rel.startsWith(k) : rel === k))
+    let removed = 0
+    for (const file of walk(out)) {
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (!kept(rel)) {
+            fs.rmSync(file, { force: true })
+            removed += 1
+        }
+    }
+    // Directories the removal emptied go too.
+    const prune = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (entry.isDirectory()) prune(path.join(dir, entry.name))
+        }
+        if (dir !== out && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir)
+    }
+    prune(out)
+    return { removed, named: manifestPaths(manifest, out).length }
+}
+
+/**
  * Files that belong to the project's own working process rather than to the language: the item
  * table, the promotion and gate scripts and the tests of the tooling under `internal/` (which is
  * dropped, so those tests would test nothing). A Chinese document (`*.cn.md`) is an internal note
@@ -199,10 +282,18 @@ function dropInternalNumberLines(text) {
 const CJK_RUN = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+(?:[^\S\n]*[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+)*/g
 const FULLWIDTH = { '\uff08': '(', '\uff09': ')', '\uff1a': ': ', '\uff0c': ', ', '\uff1b': '; ', '\u3001': ', ', '\u3002': '. ', '\uff01': '!', '\uff1f': '?' }
 const EXPECTATION = /^\s*(expect[a-z_]*|stdout|stderr|golden)\b/
-function omitChinese(text) {
+function omitChinese(text, keepCode = false) {
     let n = 0
     const kept = []
+    let fenced = false
     const out = text.split('\n').map((line, i) => {
+        // In a document, code is data: a fenced block or an inline span keeps its characters (the
+        // reference shows a Chinese string to say how strings are indexed); only prose is rewritten.
+        if (keepCode && /^\s*```/.test(line)) {
+            fenced = !fenced
+            return line
+        }
+        if (keepCode && fenced) return line
         if (!/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(line)) return line
         if (EXPECTATION.test(line)) {
             if (/[\u4e00-\u9fff]/.test(line)) kept.push(i + 1)
@@ -210,8 +301,11 @@ function omitChinese(text) {
         }
         // Only a run that holds Chinese characters is text in another language; full-width
         // punctuation around English words is punctuation, and becomes its ASCII spelling.
-        let changed = line.replace(CJK_RUN, (run) => (/[\u4e00-\u9fff]/.test(run) ? '(text in the original language omitted)' : run))
-        changed = changed.replace(/[\uff08\uff09\uff1a\uff0c\uff1b\u3001\u3002\uff01\uff1f]/g, (c) => FULLWIDTH[c])
+        const rewrite = (part) =>
+            part
+                .replace(CJK_RUN, (run) => (/[\u4e00-\u9fff]/.test(run) ? '(text in the original language omitted)' : run))
+                .replace(/[\uff08\uff09\uff1a\uff0c\uff1b\u3001\u3002\uff01\uff1f]/g, (c) => FULLWIDTH[c])
+        const changed = keepCode ? line.split(/(`[^`]*`)/).map((part) => (part.startsWith('`') && part.endsWith('`') && part.length > 1 ? part : rewrite(part))).join('') : rewrite(line)
         if (changed !== line) n += 1
         return changed
     })
@@ -361,6 +455,15 @@ function foldAscii(text) {
         unmapped += 1
     }
     return { text: out, n, unmapped }
+}
+
+/**
+ * The kind a file is read as: its extension, except that a CMakeLists.txt is CMake code and not a
+ * text document -- its comments are stripped like a .cmake file's, and it is never left out as a
+ * document that holds Chinese (the build needs every one of them).
+ */
+function kindOf(file) {
+    return path.basename(file) === 'CMakeLists.txt' ? '.cmake' : path.extname(file).toLowerCase()
 }
 
 const CODE_EXT = new Set(['.cpp', '.h', '.hpp', '.c', '.py', '.mjs', '.js', '.ts', '.ps1', '.sh', '.lang', '.cml', '.cmake', '.in', '.toml', '.yml', '.yaml'])
@@ -527,7 +630,7 @@ function anonymiseTree(out, commit) {
                 text = text.replace(re, to)
             }
         }
-        if (rel.startsWith('benchmarks/') || path.extname(file).toLowerCase() === '.md') {
+        if (rel.startsWith('benchmarks/') || kindOf(file) === '.md') {
             for (const [re, to, why] of BARE_LABEL_SCRUBS) {
                 const hits = text.match(re)
                 if (hits) {
@@ -564,8 +667,8 @@ function anonymiseTree(out, commit) {
             }
             if (folded.unmapped > 0) counts.set('non-ASCII glyph with no ASCII spelling left in place', (counts.get('non-ASCII glyph with no ASCII spelling left in place') || 0) + folded.unmapped)
         }
-        if (CODE_EXT.has(path.extname(file).toLowerCase())) {
-            const ext = path.extname(file).toLowerCase()
+        if (CODE_EXT.has(kindOf(file))) {
+            const ext = kindOf(file)
             const words = rewriteCommentWords(text, ext)
             if (words.n > 0) {
                 counts.set('comment word(s) rewritten', (counts.get('comment word(s) rewritten') || 0) + words.n)
@@ -582,14 +685,28 @@ function anonymiseTree(out, commit) {
             }
             text = cjk.text
         }
-        if (!rel.startsWith('test/') && (DOC_EXT.has(path.extname(file).toLowerCase()) || path.extname(file).toLowerCase() === '.svg') && /[一-鿿]/.test(text)) {
+        // An English document opens with the switch to its Chinese twin (`[中文简体](cli.cn.md) | English`).
+        // The twin is not carried, so the switch goes, and the document is then judged by what is left.
+        if (DOC_EXT.has(kindOf(file))) {
+            // A switch line is nothing but links and language names joined by `|`, one of them Chinese.
+            const SWITCH = /^[ \t]*(?:\[[^\]\n]*\]\([^)\n]*\)|[A-Za-z一-鿿 ]+)(?:[ \t]*\|[ \t]*(?:\[[^\]\n]*\]\([^)\n]*\)|[A-Za-z一-鿿 ]+))+[ \t]*\n?/gm
+            const switched = text.replace(SWITCH, (line) => (/[一-鿿]/.test(line) && /\]\(/.test(line) ? '' : line))
+            if (switched !== text) {
+                counts.set('language switch line(s) removed', (counts.get('language switch line(s) removed') || 0) + 1)
+                text = switched
+            }
+        }
+        // Chinese inside code -- a fenced block or an inline span -- is a document's data (the reference
+        // shows how a string of Chinese characters is indexed), not its language; only prose counts.
+        const prose = DOC_EXT.has(kindOf(file)) ? text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '') : text
+        if (!rel.startsWith('test/') && (DOC_EXT.has(kindOf(file)) || kindOf(file) === '.svg') && /[一-鿿]/.test(prose)) {
             CJK_RUN.lastIndex = 0
             fs.rmSync(file, { force: true })
             counts.set('document(s) still holding Chinese, left out', (counts.get('document(s) still holding Chinese, left out') || 0) + 1)
             continue
         }
         CJK_RUN.lastIndex = 0
-        const omitted = omitChinese(text)
+        const omitted = omitChinese(text, DOC_EXT.has(kindOf(file)))
         if (omitted.n > 0) {
             counts.set('line(s) with Chinese outside a comment, the Chinese omitted', (counts.get('line(s) with Chinese outside a comment, the Chinese omitted') || 0) + omitted.n)
             text = omitted.text
@@ -764,7 +881,7 @@ function nonAsciiFiles(out) {
         const rel = path.relative(out, file).split(path.sep).join('/')
         const at = firstAt(rel, buf)
         const row = { path: rel, line: at.line, column: at.column }
-        if (DOC_EXT.has(path.extname(file).toLowerCase())) documents.push(row)
+        if (DOC_EXT.has(kindOf(file))) documents.push(row)
         else others.push(row)
     }
     return { documents, others }
@@ -789,7 +906,7 @@ function thirdPartyLinks(out) {
     const hits = []
     const own = []
     for (const file of walk(out).sort()) {
-        if (!LINK_EXT.has(path.extname(file).toLowerCase())) continue
+        if (!LINK_EXT.has(kindOf(file))) continue
         const st = fs.statSync(file)
         if (st.size > 4 * 1024 * 1024) continue
         const text = fs.readFileSync(file, 'utf8')
@@ -842,6 +959,10 @@ function hardenBuild(out) {
     const file = path.join(out, 'CMakeLists.txt')
     if (!fs.existsSync(file)) return { paths: false, footprint: false }
     let text = fs.readFileSync(file, 'utf8')
+    // A package carries no tests, so the targets the build adds from a directory the package does
+    // not carry (the test passes and the test tools) are left out of the build rather than failing it.
+    text = text.replace(/^([ \t]*)add_subdirectory\(([^)\s$]+)\)[ \t]*$/gm, (line, indent, dir) =>
+        fs.existsSync(path.join(out, dir, 'CMakeLists.txt')) ? line : `${indent}# ${dir} is not in this package`)
     const paths = !text.includes('CMAKE_SOURCE_DIR}=.')
     if (paths) {
         // After `project(...)`, because `add_compile_options` reaches the targets defined after it.
@@ -947,7 +1068,7 @@ function main() {
             droppedByPattern += 1
             continue
         }
-        if (DOC_EXT.has(path.extname(file).toLowerCase()) && isText(file) && mostlyChinese(fs.readFileSync(file, 'utf8'))) {
+        if (DOC_EXT.has(kindOf(file)) && isText(file) && mostlyChinese(fs.readFileSync(file, 'utf8'))) {
             fs.rmSync(file, { force: true })
             droppedChinese += 1
         }
@@ -959,6 +1080,28 @@ function main() {
     const commitHits = scrubCommitIds(out, knownShortIds(commit))
     const renames = renameExtensions(out)
     const pathRenames = renamePaths(out)
+    // The manifest names the package in the anonymised tree's own names (`.lang`, the renamed
+    // directories), so it is applied after every rename and before the build is hardened.
+    const manifestIdx = argv.indexOf('--manifest')
+    if (manifestIdx >= 0) {
+        const manifest = JSON.parse(fs.readFileSync(argv[manifestIdx + 1], 'utf8'))
+        const { removed, named } = keepOnlyManifest(out, manifest)
+        dropped.push(`${removed} file(s) outside the manifest (${named} manifest path(s) carried, with the language and its build)`)
+    }
+    // The package's own front documents (its README and the reproduction guide) are written for the
+    // package and laid over the tree's root as they are, replacing the project's README.
+    const overlayIdx = argv.indexOf('--overlay')
+    if (overlayIdx >= 0) {
+        const from = argv[overlayIdx + 1]
+        const laid = []
+        for (const file of walk(from)) {
+            const rel = path.relative(from, file).split(path.sep).join('/')
+            fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true })
+            fs.copyFileSync(file, path.join(out, rel))
+            laid.push(rel)
+        }
+        dropped.push(`${laid.length} package document(s) laid over the root (${laid.join(', ')})`)
+    }
     const hardened = hardenBuild(out)
 
     const file = `${out}.manifest.txt`
