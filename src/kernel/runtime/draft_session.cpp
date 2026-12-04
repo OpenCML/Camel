@@ -2433,9 +2433,13 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // was refused for removing a resource this program no longer touched. Retracting what nothing
     // reaches is what keeps a program's declarations equal to the program.
     //
-    // Only the ones the closure claimed are retracted: a graph the program holds and this session's
-    // closure never named (a `#impl` body, a specialization, a graph delivered for a draft) is not
-    // this commit's to drop.
+    // Reachable but from the root is not reachable at all: the walk from the root skips a graph
+    // only a nested reference leads to (design principles 10.4), and a program that holds such a
+    // graph still reads it on demand. So what is asked of each claimed graph is whether the
+    // program reaches it, and the program is asked through every holder it has -- the root, the
+    // semantic body of each `#impl` function, the root of each type specialization, the graphs a
+    // static entry table names -- because what the program holds is not this commit's to take.
+    // The judgement is the holder, not the kind of graph.
     {
         std::unordered_set<uint32_t> claimed;
         claimed.reserve(closure.size());
@@ -2446,12 +2450,41 @@ const Program *RuntimeGraphDraftSession::runCommit(
         for (const auto *graph : collectReachableGraphs(*committed)) {
             reached.insert(toValue(graph->id()));
         }
+        std::vector<uint32_t> candidates;
+        for (const uint32_t id : claimed) {
+            if (!reached.contains(id) && committed->graph(static_cast<GraphId>(id)) != nullptr) {
+                candidates.push_back(id);
+            }
+        }
+        if (!candidates.empty()) {
+            // The holders walked only when a candidate is on the table: most commits retract
+            // nothing, and this runs on every pass.
+            const auto addClosure = [&](GCGraph *start) {
+                if (start == nullptr) {
+                    return;
+                }
+                for (const auto *graph : collectReachableGraphs(*committed, start)) {
+                    reached.insert(toValue(graph->id()));
+                }
+            };
+            for (GCGraph *body : committed->implBodies()) {
+                addClosure(body);
+            }
+            for (GCGraph *graph : committed->graphs()) {
+                if (graph->typeSpecializationRoot() != kInvalidGraphId) {
+                    addClosure(graph);
+                }
+                for (GCGraph *entry : committed->staticGraphRefs(*graph)) {
+                    addClosure(entry);
+                }
+            }
+        }
         // The program gives up the graph: a table that holds a version of it with nothing
         // referring to it is the shape a commit exists to end. Binding nothing is how the table
         // loses an entry (Program::bind, `graphs()` skips what is not bound).
         std::vector<uint32_t> retracted;
-        for (const uint32_t id : claimed) {
-            if (reached.contains(id) || committed->graph(static_cast<GraphId>(id)) == nullptr) {
+        for (const uint32_t id : candidates) {
+            if (reached.contains(id)) {
                 continue;
             }
             committed->bind(static_cast<GraphId>(id), nullptr);
