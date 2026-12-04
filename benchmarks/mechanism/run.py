@@ -37,19 +37,19 @@ HEADER = ["section", "item", "scope", "metric", "value", "unit", "rule"]
 # conclusions with citations, not measurements; every numeric cell below them
 # is taken from the merged counts.py rows.
 PROSE = {
-    "制品格式 artifact format": (
+    "artifact format": (
         "single .onnx file, opset 17, standard operators only",
         "4-file bundle (checkpoint + training_model.onnx carrying com.microsoft private ops; 9/38 nodes in MLP)",
         ".pte (proprietary binary format)",
         "artifacts/e2/capability_notes.md; artifacts/e9/ORT_TRAINING_CONTRAST.md; artifacts/e2/executorch_row.md",
     ),
-    "优化器位置 optimizer location": (
+    "optimizer location": (
         "in-graph: nn:sgd lowered to standard Sub/Mul nodes",
         "out-of-graph: separate optimizer_model.onnx driven through the coupled TrainingSession API",
         "out-of-graph C++ ('Currently the optimizer is not captured', extension/training README)",
         "artifacts/e9/ORT_TRAINING_CONTRAST.md; artifacts/e2/executorch_row.md",
     ),
-    "runtime 要求 runtime requirement": (
+    "runtime requirement": (
         "unmodified onnxruntime InferenceSession",
         "ORT TrainingSession (private-op support + coupled API)",
         "proprietary ExecuTorch runtime (one artifact, exactly one runtime)",
@@ -181,39 +181,39 @@ def main() -> int:
     matrix_rows = [
         ["aspect", "Camel", "ORT Training", "ExecuTorch", "evidence"],
         [
-            "制品格式 artifact format",
-            PROSE["制品格式 artifact format"][0],
-            PROSE["制品格式 artifact format"][1],
-            PROSE["制品格式 artifact format"][2],
-            PROSE["制品格式 artifact format"][3],
+            "artifact format",
+            PROSE["artifact format"][0],
+            PROSE["artifact format"][1],
+            PROSE["artifact format"][2],
+            PROSE["artifact format"][3],
         ],
         [
-            "导出/训练链行数 export/training chain LOC (total lines)",
+            "export/training chain LOC (total lines)",
             camel_onnx_loc + " (modules/onnx/, *.cpp/*.h)",
             ort_train_loc + f" (orttraining/ tree, C++ only; +{ort_train_py} Python)",
             et_core_loc + " (extension/training: module+optimizer+pybindings)",
             "details.csv of this run",
         ],
         [
-            "逐算子梯度注册项数 per-op gradient registrations",
+            "per-op gradient registrations",
             f"{camel_vjp} setVjp entries ({camel_vjp_rules} rules + {camel_vjp_stubs} zero-grad stubs)",
             f"{ort_gb} REGISTER_GRADIENT_BUILDER registry entries ({ort_impl} via IMPLEMENT_GRADIENT_BUILDER)",
             et_grad + " (script-verified absence; grep pattern in details.csv)",
             "details.csv of this run",
         ],
         [
-            "优化器位置 optimizer location",
-            PROSE["优化器位置 optimizer location"][0],
-            PROSE["优化器位置 optimizer location"][1],
-            PROSE["优化器位置 optimizer location"][2],
-            PROSE["优化器位置 optimizer location"][3],
+            "optimizer location",
+            PROSE["optimizer location"][0],
+            PROSE["optimizer location"][1],
+            PROSE["optimizer location"][2],
+            PROSE["optimizer location"][3],
         ],
         [
-            "runtime 要求 runtime requirement",
-            PROSE["runtime 要求 runtime requirement"][0],
-            PROSE["runtime 要求 runtime requirement"][1],
-            PROSE["runtime 要求 runtime requirement"][2],
-            PROSE["runtime 要求 runtime requirement"][3],
+            "runtime requirement",
+            PROSE["runtime requirement"][0],
+            PROSE["runtime requirement"][1],
+            PROSE["runtime requirement"][2],
+            PROSE["runtime requirement"][3],
         ],
     ]
     counts_path = out_dir / "counts.csv"

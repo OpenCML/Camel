@@ -410,7 +410,7 @@ function main() {
     const plan = ordered.map((step) => {
         const { peer } = step
         if (peer.page) {
-            return { ...step, kind: 'page', argv: null, reason: `未使用：以网页发布，无可调用的算法体（${peer.file}）`, needs: peer.file }
+            return { ...step, kind: 'page', argv: null, reason: `not used: published as a web page, with no algorithm body to call (${peer.file})`, needs: peer.file }
         }
         if (peer.kind === 'in-tree') {
             const file = peerPath(peer)
