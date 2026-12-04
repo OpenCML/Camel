@@ -186,7 +186,7 @@ const PEERS = {
     },
     b4: {
         cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().run', size: 'size' },
-        node: { kind: 'external', file: 'benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'size', nodeMode: 'module' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop({rounds})', size: 'size', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/sieve.h', cxxClass: 'Sieve' }
     },
     // The C rows are the scalar programs of `benchmarks/parallel` and `benchmarks/rq1/matrix`. Their
