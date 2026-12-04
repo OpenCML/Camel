@@ -1,0 +1,35 @@
+import { with_grad as ewg, grad as eg } from autodiff
+import { grad as lg } from vjp
+import { with_grad as lwg } from libwg
+
+with <x: float>
+func sq() => float { return x * x }
+
+with <x: float>
+func weighted(y: float) => float { return x * y + x }
+
+func helper(a: float) => float { return a * a + 1.0 }
+with <x: float>
+func calls() => float { return helper(x) * helper(x + 1.0) }
+
+with <x: float>
+func br() => float { return if x > 0.0 then x * x * x else 0.0 - x }
+
+func main() sync {
+    'ENG sq {}'->format<ewg(sq)<3.0>()>->println
+    'ENG weighted {}'->format<ewg(weighted)<3.0>(2.0)>->println
+    'ENG calls {}'->format<ewg(calls)<2.0>()>->println
+    'ENG br+ {}'->format<ewg(br)<2.0>()>->println
+    'ENG br- {}'->format<ewg(br)<(0.0-2.0)>()>->println
+    'LIB grad sq {}'->format<lg(sq)<3.0>()>->println
+    'LIB grad weighted {}'->format<lg(weighted)<3.0>(2.0)>->println
+    'LIB grad calls {}'->format<lg(calls)<2.0>()>->println
+    'LIB grad br+ {}'->format<lg(br)<2.0>()>->println
+    'LIB grad br- {}'->format<lg(br)<(0.0-2.0)>()>->println
+
+    'LIB wg sq {}'->format<lwg(sq)<3.0>()>->println
+    'LIB wg weighted {}'->format<lwg(weighted)<3.0>(2.0)>->println
+    'LIB wg calls {}'->format<lwg(calls)<2.0>()>->println
+    'LIB wg br+ {}'->format<lwg(br)<2.0>()>->println
+    'LIB wg br- {}'->format<lwg(br)<(0.0-2.0)>()>->println
+}

@@ -1,0 +1,11 @@
+import { grad as eg, with_grad as ewg } from autodiff
+import { grad as lg } from vjp
+
+with <x: float>
+func square() => float { return x * x }
+
+func main() sync {
+    println('ENG d1 {}'->format<eg(square)<2.0>()>)
+    println('LIB d1 {}'->format<lg(square)<2.0>()>)
+    println('LIB d2 {}'->format<lg(lg(square))<2.0>()>)
+}

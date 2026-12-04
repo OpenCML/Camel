@@ -1,0 +1,16 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+import { sum, reshape } from tensor
+type M = { w1: f64[3, 4], w2: f64[4, 2] }
+with <m: M>
+func chain(x: f64[2, 3]) => float { return float(sum((x @ m.w1) @ m.w2)) }
+with <m: M>
+func chain1(x: f64[2, 3]) => float { return float(sum((x @ m.w1) * f64(2.0))) }
+func main() sync {
+    let m: M = { w1: reshape<[3, 4]>([0.3, -0.2, 0.1, 0.05, 0.4, -0.3, 0.2, 0.1, 0.25, -0.1, 0.35, 0.15] as f64[]), w2: reshape<[4, 2]>([0.2, -0.4, 0.1, 0.3, -0.2, 0.5, 0.15, -0.05] as f64[]) }
+    let x = reshape<[2, 3]>([1.7, 1.5, -1.3, 0.4, -0.8, 0.9] as f64[])
+    println('ENG1 {}'->format<ewg(chain1)<m>(x)>)
+    println('LIB1 {}'->format<lwg(chain1)<m>(x)>)
+    println('ENG2 {}'->format<ewg(chain)<m>(x)>)
+    println('LIB2 {}'->format<lwg(chain)<m>(x)>)
+}

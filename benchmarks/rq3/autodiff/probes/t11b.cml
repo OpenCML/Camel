@@ -1,0 +1,7 @@
+import { grad as eg, with_grad as ewg } from autodiff
+with <x: float>
+func square() => float { return x * x }
+func main() sync {
+    println('ENG d1 {}'->format<eg(square)<2.0>()>)
+    println('ENG d2 {}'->format<eg(eg(square))<2.0>()>)
+}

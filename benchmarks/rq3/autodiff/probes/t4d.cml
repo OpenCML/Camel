@@ -1,0 +1,21 @@
+import { with_grad as ewg } from autodiff
+import { grad as lg } from vjp
+import { reshape, sum, tanh } from tensor
+with <w: f32[3, 3]>
+func a(x: f32[3]) => float { return float(sum((x @ w) * reshape<[3]>([f32(1.0), f32(2.0), f32(3.0)]))) }
+with <w: f32[3, 3]>
+func b(x: f32[3]) => float { return float(sum(tanh(x @ w))) }
+with <w: f32[3, 3]>
+func c(x: f32[3]) => float { return float(sum(tanh(x @ w) + x * 0.5)) }
+with <w: f32[3, 3]>
+func d(x: f32[3]) => float { return float(sum(tanh(x @ w) * f32(1.0))) }
+with <w: f32[3, 3]>
+func e(x: f32[3]) => float { return float(sum(tanh(w))) }
+func main() sync {
+    let w = reshape<[3, 3]>([f32(0.3), f32(-0.2), f32(0.1), f32(0.05), f32(0.4), f32(-0.3), f32(0.2), f32(0.1), f32(0.25)])
+    let x = reshape<[3]>([f32(1.7), f32(1.5), f32(-1.3)])
+    println('a E {}  L {}'->format<ewg(a)<w>(x).1, lg(a)<w>(x)>)
+    println('b E {}  L {}'->format<ewg(b)<w>(x).1, lg(b)<w>(x)>)
+    println('d E {}  L {}'->format<ewg(d)<w>(x).1, lg(d)<w>(x)>)
+    println('e E {}  L {}'->format<ewg(e)<w>(x).1, lg(e)<w>(x)>)
+}
