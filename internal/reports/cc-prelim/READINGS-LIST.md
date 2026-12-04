@@ -40,7 +40,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | — | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
-| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv` | af0891a010 | — | workstation | e89386c34beb | — |
+| RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv`<br>`readings-1204/cpp-column/cpp-column.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
@@ -299,7 +299,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M0 Matrix cells
 
-- **Status:** prelim — same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4
+- **Status:** prelim — same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4; the std::cpp column (plain and +opt, time::timed work segment, 5 reps, workstation, one window) is cpp-column.csv: a1 7.3/8.2 ms ... b4 28.9/29.2 ms; d1-d3 refused by std::cpp (anonymous functions and tensor:eye have no C++ translation)
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
 - **Output named by the spec:** —

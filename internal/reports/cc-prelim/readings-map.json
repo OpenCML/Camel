@@ -276,9 +276,10 @@
     "status": "prelim",
     "files": [
       "rq1-matrix/matrix-resized-prelim-b1.csv",
-      "rq1-matrix/matrix-resized-prelim-b2.csv"
+      "rq1-matrix/matrix-resized-prelim-b2.csv",
+      "readings-1204/cpp-column/cpp-column.csv"
     ],
-    "note": "same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4"
+    "note": "same batch as RQ1-M7; opt columns void with RQ1-M5, prl columns void with RQ1-M4; the std::cpp column (plain and +opt, time::timed work segment, 5 reps, workstation, one window) is cpp-column.csv: a1 7.3/8.2 ms ... b4 28.9/29.2 ms; d1-d3 refused by std::cpp (anonymous functions and tensor:eye have no C++ translation)"
   },
   "RQ1-M11": {
     "status": "prelim",
