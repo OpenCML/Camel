@@ -1,16 +1,21 @@
-// The local chain against whole-program optimization: one hot function, three ways of optimizing it, one measurement each.
+// The local chain against whole-program optimization: one hot loop, three ways of optimizing it.
 //
-// The workload every variant times is the same loop with the same call count, so the readings differ
-// only in what has been done to the code before the loop runs:
+// The loop every variant times is the same `steps` calls of `next` with the same call count. What
+// differs is what has been done to the code before the loop runs, and, for the indirect column, how
+// the callee reaches the loop:
 //
-//   indirect  the callee is a function value the caller was handed; nothing has optimized either side;
-//   local     the same caller after the in-program chain fold -> cse -> inline -> dce, called after
-//             the chain returned;
-//   whole     the same caller in a run whose command line carries `std::opt`, so the whole program
-//             (this `main` included) has been through the pipeline before any of it runs.
+//   indirect  the callee arrives as a function value, so the loop keeps a call it cannot see through;
+//   local     the callee is a name the chain can see, so fold -> cse -> inline -> dce can inline it
+//             and the loop's call disappears before the loop is timed;
+//   whole     the same named-callee loop in a run whose command line carries `std::opt`, so the whole
+//             program was rewritten before any of it ran.
 //
-// The chain itself is timed apart, first call and second call, and the value the loop computes is
-// printed beside the times, so a run that changed the answer is visible as such.
+// The indirect column keeps the callee as a parameter on purpose: a direct call that nothing has
+// optimized is not the unoptimized route this row is about, and a chain over a parameter has nothing
+// to inline, which would make the local column a second copy of the indirect one.
+//
+// The chain itself is timed apart, first call and second call, and the loop's sum is printed beside
+// the times, so a variant that changed the answer is visible as such.
 //
 // Run: camel opt_local.cml std::fvm --arg steps=1000000            (indirect, local, chain)
 //      camel opt_local.cml std::opt std::fvm --arg steps=1000000  (whole, and the rest again)
@@ -23,29 +28,33 @@ func next(x: int) => int {
     return (x * 3 + 1) % 1000003
 }
 
-/// The hot body: `steps` calls, each one through the callee the caller was handed.
-func hot(f: (x: int) => int, steps: int) => int {
+/// The unoptimized route: the callee is a value the loop was handed, so the call is indirect.
+func hot_value(f: (x: int) => int, steps: int) => int {
     let (r, _) = loop s = 0, i = 0 while i < steps do (s + f(i), i + 1)
     return r
 }
 
+/// The local route: the callee is a name, so the chain has something to inline into this loop.
+func hot_named(steps: int) => int {
+    let (r, _) = loop s = 0, i = 0 while i < steps do (s + next(i), i + 1)
+    return r
+}
+
 /// The in-program chain, as a function of another function: what `local` applies before it calls.
-func rewrite(g: (f: (x: int) => int) => int) => ((f: (x: int) => int) => int)! {
-    return g->opt::fold->opt::cse->opt::inline->opt::dce
+func rewrite(f: (x: int) => int) => ((x: int) => int)! {
+    return f->opt::fold->opt::cse->opt::inline->opt::dce
 }
 
 func main(steps: int) sync {
-    let (r_ind, t_ind) = timed(func (i: int) => int { return hot(next, steps) }, 0)
-    // The chain is applied to the hot body with its size already bound, so `rewrite` sees one argument.
-    let target = func (f: (x: int) => int) => int { return hot(f, steps) }
+    let (r_ind, t_ind) = timed(func (i: int) => int { return hot_value(next, steps) }, 0)
     // The first call of the chain is reported apart: it carries the module's own setup.
-    let (g_first, t_first) = timed(func (i: int) => ((f: (x: int) => int) => int)! { return rewrite(target) }, 0)
-    let (g, t_chain) = timed(func (i: int) => ((f: (x: int) => int) => int)! { return rewrite(target) }, 0)
-    let gg = g !! target
-    let (r_loc, t_loc) = timed(func (i: int) => int { return gg(next) }, 0)
-    // The same loop with nothing optimized: a `std::opt` run has it optimized like everything else.
-    let (r_whole, t_whole) = timed(func (i: int) => int { return hot(next, steps) }, 0)
+    let (g_first, t_first) = timed(rewrite, hot_named)
+    let (g, t_chain) = timed(rewrite, hot_named)
+    let (r_loc, t_local) = timed((g !! hot_named), steps)
+    // The same named-callee loop with nothing done to it: a `std::opt` run has it rewritten like
+    // everything else, so this span is the whole-program column.
+    let (r_whole, t_whole) = timed(hot_named, steps)
     println('RQ25 r_ind=' + string(r_ind) + ' r_loc=' + string(r_loc) + ' r_whole=' + string(r_whole))
-    println('RQ25 t_indirect_ns=' + string(t_ind) + ' t_local_ns=' + string(t_loc) + ' t_whole_ns=' + string(t_whole))
+    println('RQ25 t_indirect_ns=' + string(t_ind) + ' t_local_ns=' + string(t_local) + ' t_whole_ns=' + string(t_whole))
     println('RQ26 chain_first_ns=' + string(t_first) + ' chain_ns=' + string(t_chain))
 }
