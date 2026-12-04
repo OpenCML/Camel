@@ -25,7 +25,7 @@
 | b2 | Node | `JavaScript/n-body/nbody.node` **不存在**（awfy 里有 `benchmarks/JavaScript/nbody.js`，但清单不指它） |
 | b3 `spectralnorm` | CPython、clang | `public/program/spectralnorm-python3-4.html`、`-clang-1.html` 都是页面 |
 | b3 | Node | `benchmarks/JavaScript/spectralnorm.js` 在 awfy 里**不存在**（该基准不在 awfy 那套里） |
-| C 行（markov / monte_carlo / mandelbrot_rows / kfold / pfib）、D 行（D1–D3） | 全部 9 格 × 3 语言 | **移植未入库**：`benchmarks/rq1/peers/` 只有 `a1_fib.{py,js,h}`，`peer-timing.mjs` 的 `PEERS` 表只到 b4；**决策者已收到这个缺口，本版不读**（不现写 20 支移植） |
+| C 行（markov / monte_carlo / mandelbrot_rows / kfold / pfib）、D 行（D1–D3） | 全部 9 格 × 3 语言 | **移植在 `lane/d1204-179-peers`（20 个文件、+1834：C 类 15 份 + A2 Node + D 类对端，与 Camel 逐位一致），尚未合进尖**；`peer-timing.mjs` 的 `PEERS` 表只到 b4。**本页在 `179-peers` 合入后补读这三列。** |
 
 ## `B2 clang` 的"0.06 ms / 1800 步不是在跑循环"这条
 

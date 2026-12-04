@@ -16,17 +16,21 @@
 - 四档算出的数完全相同：`loss_first=2.5254541135158117`、`loss_last=1.5533243668060592`、`eval loss=1.6397361383201847`、`logits_sum=67917.35`。
 - **C2 在这支程序上最快（349.2 ms）不代表"GPU 快"**：它什么设备活都没干，和 C0 的差别只在 `tiles::compile` 这一趟本身的安排。**页里不把它写成 C2 的 GPU 读数。**
 
-## 带 `#gpu` 的那支：仍被另一条 `PassEffectContainment` 挡住
+## 现尖（`b3dfabff9e`、A4 已摘）四档复读
 
-`benchmarks/rq2/mnist/train_gpu.cml`（唯一带 `#gpu` 的 MNIST 训练程序）在尖上的同一枚装上：
+同一支 `train.cml`、同参数、Release 自建装 `4256e579f29b8503`、`load` 19–21 %、各 5 次中位（**四档 5/5 都 `EXIT=0`**）：
 
-```
-error[RuntimeDiag::PassEffectContainment]: Pass 'std::macro' returned a program whose call site
-reaches past the type it declares: node 22 of graph 'train_loop' (a call of 'train_loop') declares pure;
-the graph it runs …
-```
+| 臂 | `read ms` | `scalar ms` | `features_ms` | `train ms` | `eval ms` |
+|---|---|---|---|---|---|
+| C0 | 392.4 | **518.0** | 188.9 | 304.0 | 28.6 |
+| C1 | 369.1 | 543.6 | 210.0 | 305.0 | 29.4 |
+| Rjit | 377.4 | 526.3 | 182.2 | 307.6 | 29.7 |
+| C2 | 416.6 | 548.1 | 213.7 | 319.4 | 30.4 |
 
-⇒ **MNIST 的 C2/GPU 格按"未取"记**：F1 修的是另一个节点（`train.cml` 那一处），`train_loop` 这个调用点还没有。
+- 与上一枚（F1 刚修好那版 `ac20eca092b56727`）比，**四档的相对次序没变**：C2 仍在 `tiles::compile` 那一趟上有自己的一点开销，**设备计数仍是 0/0/0**（C2 在全 host 的 `train.cml` 上不可能有设备活）。
+- **C1 的标量段仍不比 C0 便宜**（543.6 对 518.0）：与图 10 那页同一结论。
+
+## 带 `#gpu` 的那支（`train_gpu.cml`）：A4 摘出后已能读，见下一节
 
 ## 装与窗口
 
