@@ -70,6 +70,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 2 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
 | 2 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
 | 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
+| 2 | RQ2-4 | prelim | the C2 scalar segment (0.289 ms on C0, 155.3 ms on C2) has no #gpu: profile its kernels, transfers and syncs under C2; if the index tables (four ->map) and the coefficients run on the device, it is the same placement defect as the MNIST scalar segment and is fixed with it | ready |
 | 2 | SUP-1 | prelim | add to the same page: the time of std::macro (the file read and the weights built), of std::opt specialising score with them, and of the run, with std::profile; and std::gir of score after std::macro std::opt (the weights as constants in its graph), so the supplement can show the residual graph | ready |
 | 3 | RQ3-L5 | prelim | std::opt on the residual graph of the chain (the paper: 18 nodes to 13) re-read on the tip; the old figure is from n5-residual-graph-chain.cn.md of an older batch | ready |
 | 3 | RQ3-O3 | prelim | whole-graph level: for each program where fold (89 of 268) or cse (52) differ between C++ and Lang, which of three it is (rule order, a rule one side lacks, or a normalisation the comparison misses), counted; the inline row of the rewrite-quality figure (b) on the same basis. The paper sentence "91% of functions give the same graph" has no reading; the function-level reading is 14 of 14 | ready |
@@ -79,9 +80,10 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 6 | RQ3-L6 | prelim | gradient errors of the three case programs on the tip: against central differences and against JAX (the paper: 3.1e-9 and 2.5e-14, from the old rq3-autodiff readings), and the residual bytes a round (256 B, 1040 to 3344 B), with check.py | ready |
 | 9 | RQ3-C1-COST | prelim | read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze | ready |
 | 10 | TILES-1 | prelim | read again on the tip after the branch lands; its own reading: Camel 1.556 ms a step against PyTorch CUDA 1.119 (10 alternating pairs) | ready |
+| 7 | RQ1-M8 | prelim | after the two prl fixes, the thread sweep of figure 8(c) again in one window at 1, 2, 4, 8, 16 and 20 threads, so the 20-thread point is the same reading as Table 3 | the prl granularity fixes (C1 and C4) |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
 | 8 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
-| 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
+| 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table; and classify the 45 cells whose outputs differ (1329 of 1374 agree): which of them are the 186 wrapper failures or the 39 cases that do not exit 0, and what the rest differ in | the purity fix on the tip |
 
 ## Entries
 
@@ -145,6 +147,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M8 Graph-derived parallelism bound
 
 - **Status:** prelim — the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read); figure 9 doubts answered in fig9-parallel (C1 widths and CPU, 8 to 16 threads, the C4 dip at t=4, masks)
+- **To be read again:** after the two prl fixes, the thread sweep of figure 8(c) again in one window at 1, 2, 4, 8, 16 and 20 threads, so the 20-thread point is the same reading as Table 3
+- **Readings queue:** #7, waits for the prl granularity fixes (C1 and C4)
 - **Claim:** s4: "Monte Carlo sampling reaches 1.77x with 8 threads ... against a graph-derived bound of `\mock{?}`." "Parallel fib reaches only 0.99x despite a bound of `\mock{?}`." "A Lang library computes the bound with `view`. It divides the graph's work by its critical-path length, both counted in nodes." Fig. perf-dynamics (c) caption: "The bounds ... have no reading yet."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-bounds.csv` (columns `program,bound`).
@@ -244,6 +248,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ2-4 HotSpot parts
 
 - **Status:** prelim — figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost
+- **To be read again:** the C2 scalar segment (0.289 ms on C0, 155.3 ms on C2) has no #gpu: profile its kernels, transfers and syncs under C2; if the index tables (four ->map) and the coefficients run on the device, it is the same placement defect as the MNIST scalar segment and is fixed with it
+- **Readings queue:** #2, ready
 - **Claim:** "The effect of tagged scalar control and the transfer cost are `\mock{?}`." tab:sup-parts HotSpot rows C0, C1, C2, `std::jit` automatic (Read, Scalar, Tensor, Hand-off, Total).
 - **Reproduce:** as RQ2-1, without C3; 512x512 grid, two steps (see decision 3).
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (program=hotspot).
@@ -269,7 +275,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ2-7 N3: two callers of the same pass
 
 - **Status:** prelim — freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42
-- **To be read again:** after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table
+- **To be read again:** after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table; and classify the 45 cells whose outputs differ (1329 of 1374 agree): which of them are the 186 wrapper failures or the 39 cases that do not exit 0, and what the rest differ in
 - **Readings queue:** #9, waits for the purity fix on the tip
 - **Claim:** "The two uses give agreeing results on `\mock{?}` of `\mock{?}` programs." s4: "N3 applies `std::opt` in two ways to the same `\mock{corpus}`." Answer: "their result agreement is `\mock{?}`."
 - **Reproduce:** —

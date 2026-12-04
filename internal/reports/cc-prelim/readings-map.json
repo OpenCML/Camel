@@ -79,7 +79,10 @@
       "readings-1204/fig9-parallel/runs-fib-and-masks.csv"
     ],
     "note": "the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read); figure 9 doubts answered in fig9-parallel (C1 widths and CPU, 8 to 16 threads, the C4 dip at t=4, masks)",
-    "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
+    "meta": "readings-1204/rq1m8/perf-bounds.meta.json",
+    "rework": "after the two prl fixes, the thread sweep of figure 8(c) again in one window at 1, 2, 4, 8, 16 and 20 threads, so the 20-thread point is the same reading as Table 3",
+    "order": 7,
+    "waits": "the prl granularity fixes (C1 and C4)"
   },
   "RQ1-M9": {
     "status": "prelim",
@@ -178,7 +181,9 @@
       "readings-1204/hotspot/hotspot.csv"
     ],
     "meta": "readings-1204/hotspot-segments/hotspot-segments.meta.json",
-    "note": "figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost"
+    "note": "figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost",
+    "rework": "the C2 scalar segment (0.289 ms on C0, 155.3 ms on C2) has no #gpu: profile its kernels, transfers and syncs under C2; if the index tables (four ->map) and the coefficients run on the device, it is the same placement defect as the MNIST scalar segment and is fixed with it",
+    "order": 2
   },
   "RQ2-5": {
     "status": "prelim",
@@ -203,7 +208,7 @@
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
     "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42",
-    "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table",
+    "rework": "after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table; and classify the 45 cells whose outputs differ (1329 of 1374 agree): which of them are the 186 wrapper failures or the 39 cases that do not exit 0, and what the rest differ in",
     "order": 9,
     "waits": "the purity fix on the tip"
   },
