@@ -1,0 +1,98 @@
+{
+  "task": "RQ1-R2 (115-4) diagnosis: why the default graph budget does not bound the process at large round counts",
+  "not_a_timing": "build host, shared and loaded; the seconds here are only \"how long it ran before it finished or would have had to be stopped\", not a reading",
+  "host": "tangshan88 (the build host; ssh alias 88zjwei)",
+  "tree": {
+    "path": "camel-work/merge-seat-1",
+    "revision": "23a9ca7c9c0ccd916b344992e12e996968d5cd7e",
+    "install": "camel-work/merge-seat-1/out/latest",
+    "config": "Release",
+    "dirty": false,
+    "version_string": "Camel v0.2.50 (Build 257a01ced6cd_promotion/129_900_g23a9ca7c9c)"
+  },
+  "programme": {
+    "file": "benchmarks/cc/probes/v1_version_live.cml with one literal changed: let rounds = 10000 -> 20000 (copy /tmp/v1_20k.cml)",
+    "command": "timeout 1800 /usr/bin/time -v -o <tag>.time camel [--gc graph_mb=N] /tmp/v1_20k.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm",
+    "admission": "host token pool: camel-work/bin/camel-run plan --lane lane-misc --branch docsgen/r2-rq27 -- (CAMEL_RUN 88b7913d6)"
+  },
+  "regimes": [
+    {
+      "regime": "default",
+      "gc": "graph_mb unset",
+      "rounds": 20000,
+      "exit": 0,
+      "elapsed_s": 21.35,
+      "rss_peak_kb": 2142176,
+      "graph_peak_kb": 37568,
+      "graph_collections": 1,
+      "graph_versions_live_max": 20045,
+      "graph_versions_live_final": 20045,
+      "graph_allocs": 80094,
+      "graph_limit_mb": 256,
+      "blocks_peak_bytes": 160000,
+      "rss_peak_mb": 2092,
+      "graph_peak_mb": 36.69,
+      "rss_over_space": 57,
+      "rss_per_round_kb": 107.11
+    },
+    {
+      "regime": "gc8",
+      "gc": "graph_mb=8",
+      "rounds": 20000,
+      "exit": 0,
+      "elapsed_s": 7.8,
+      "rss_peak_kb": 768996,
+      "graph_peak_kb": 8263,
+      "graph_collections": 5,
+      "graph_versions_live_max": 4416,
+      "graph_versions_live_final": 2602,
+      "graph_allocs": 80094,
+      "graph_limit_mb": 256,
+      "blocks_peak_bytes": 160000,
+      "rss_peak_mb": 751,
+      "graph_peak_mb": 8.07,
+      "rss_over_space": 93.1,
+      "rss_per_round_kb": 38.45
+    },
+    {
+      "regime": "gc1",
+      "gc": "graph_mb=1",
+      "rounds": 20000,
+      "exit": 0,
+      "elapsed_s": 3.17,
+      "rss_peak_kb": 175080,
+      "graph_peak_kb": 1095,
+      "graph_collections": 37,
+      "graph_versions_live_max": 593,
+      "graph_versions_live_final": 390,
+      "graph_allocs": 80094,
+      "graph_limit_mb": 256,
+      "blocks_peak_bytes": 160000,
+      "rss_peak_mb": 171,
+      "graph_peak_mb": 1.07,
+      "rss_over_space": 159.8,
+      "rss_per_round_kb": 8.75
+    }
+  ],
+  "diagnosis": {
+    "verdict": "both effects are present, and the dominant one is memory the graph space does not account for and a collection does not return",
+    "collection_does_fire": "no -- it is not \"the trigger line was never reached\": at graph_mb=8 there are 5 collections and at graph_mb=1 there are 37 (major=4 / major=36, by_other), all on the same 20000 rounds, and the space counters do come down (peak 8.1 MB / 1.07 MB against 36.7 MB at the default)",
+    "what_does_not_come_down": "the process: RSS peak is 2044 MB at the default budget against a graph-space peak of 36.7 MB (56x), 751 MB against 8.1 MB (93x), 171 MB against 1.07 MB (160x). After 37 major collections the space reports 390 live versions and 1.07 MB, yet RSS is still 171 MB",
+    "grows_with_rounds_not_with_live_versions": "RSS per round is 102 KB (default), 37 KB (gc8) and 8.6 KB (gc1); at gc1 the live count is flat (593 max, 390 at exit) while RSS still accrues 8.6 KB per round, so the residual is per-round retention outside the space, not the versions that stay live",
+    "why_the_budget_cannot_bind": "graph_limit_mb=256 governs the space the counters measure (37.5 MB peak at this round count). The memory that blows up is not in that space, so no value of graph_mb can stop it -- at 20000 rounds the default run is already 8x over its own limit in RSS while the space is 7x under it",
+    "the_10_5_datapoint": "the same programme at 100000 rounds with the default budget was stopped by hand at 18.2 GB resident and 28 minutes with one collection, which is the same per-round accrual carried five times further (102 KB/round x 100000 = 10 GB, plus the superlinear part)"
+  },
+  "limits": [
+    "preliminary: one run per regime, no repetition, host load 37 at start",
+    "RSS is /usr/bin/time -v Maximum resident set size for the whole process, which includes the runtime, the standard library the probe imports and the graph space; the split among them is not measured here",
+    "nothing here is a time reading: the seconds are recorded only to say \"it finished\" or \"it would have had to be stopped\"",
+    "the diagnosis says where the memory is not accounted for; it does not name the allocation site, and it does not propose a fix -- that is the decision maker's"
+  ],
+  "raw": {
+    "dir": "camel-work/r2-diag-20k on tangshan88: <tag>.out, <tag>.err, <tag>.time, <tag>.rc"
+  },
+  "files": {
+    "csv": "three-regimes-20k.csv",
+    "csv_sha256": "610728f1dc699ed5f13c97cba72308684146d35b7b7143b69572599cd709eb09"
+  }
+}
