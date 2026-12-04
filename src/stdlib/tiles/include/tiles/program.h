@@ -124,6 +124,8 @@ struct Program {
     // delimit the ranges in parameterInputs. Constants and captures are not invocation bindings.
     std::vector<size_t> parameterInputs;
     std::vector<size_t> parameterInputCounts;
+    // Same permission to omit a payload read during extraction and during a later binding.
+    std::vector<bool> parameterTypesOnly;
 
     const std::string &source() const { return generated_ ? generated_->source : rawSource_; }
     const std::shared_ptr<const GeneratedCuda> &generatedCuda() const { return generated_; }

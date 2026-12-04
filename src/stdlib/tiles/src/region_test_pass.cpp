@@ -171,6 +171,49 @@ void checkBindingKinds(core::context::Context &context) {
     }
 }
 
+// Concrete-shape templates own no invocation bytes. Two values of one shape bind to
+// the same graph extraction, while a changed shape replaces the one bounded entry.
+void checkInvocationTemplate(core::context::Context &context) {
+    namespace ty     = core::type;
+    auto *type       = ty::ArrayType::openRank(ty::Type::Float32());
+    auto transaction = runtime::GraphTransaction::open(context.graphIds().allocate());
+    auto &draft      = transaction->edit();
+    const auto input = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+    draft.appendNormPort(input);
+    ty::FunctionTypeFactory signature;
+    signature.addNormArg("samples", type, false);
+    signature.setExitType(type);
+    draft.setFuncType(signature.build());
+    draft.setOutputNode(input);
+    draft.setExitNode(input);
+    draft.setReturnNode(input, runtime::GCReturnKind::Self);
+    auto *graph    = draft.encode("tiles.test.open_shape", "tiles.test.open_shape");
+    auto *function = ::Function::create(
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
+        graph->id(),
+        ty::TupleType::create(std::vector<ty::Type *>{}),
+        core::mm::autoSpace());
+    markQueuedRegion(function, context.facts());
+
+    const auto before = compilationExtractions();
+    auto check        = [&](std::vector<float> values, size_t extractions) {
+        const Shape shape{static_cast<int64_t>(values.size())};
+        auto input       = hostLeafValue(type, shape, DType::F32, std::as_bytes(std::span(values)));
+        const auto bound = prepareProgram(function, {{input, type}}, context.facts());
+        const auto &output = bound.nodes.at(bound.outputs.at(0));
+        if (output.data != values || output.shape != shape ||
+            compilationExtractions() != before + extractions)
+            throw std::runtime_error("concrete region shape did not rebind its current input");
+    };
+    check({1.0f, 2.0f}, 1);
+    check({3.0f, 4.0f}, 1);
+    check({5.0f}, 2);
+    check({6.0f, 7.0f}, 3);
+    context.facts().invalidateGraph(graph);
+    markQueuedRegion(function, context.facts());
+    check({8.0f, 9.0f}, 4);
+}
+
 void checkIntegerArrayBindings(core::context::Context &context) {
     namespace ty          = core::type;
     namespace td          = core::rtdata;
@@ -429,6 +472,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         if (run_ == &testCompiledCall && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
             core::mm::NoCollectionScope noCollection;
             checkBindingKinds(*context_);
+            checkInvocationTemplate(*context_);
             checkIntegerArrayBindings(*context_);
             checkNestedBindings(*context_);
             runtime::RuntimeGraphDraftSession session(context_, result);
