@@ -21,6 +21,12 @@
 #
 # Needs: a built tree. No node, no python, no network.
 # Exit: 0 refused with the phrase; 1 not refused, or the phrase is missing; 2 usage.
+#
+# Note on the phrase: at this tree's tip the diagnostic a refused commit produces is
+# `error[RuntimeDiag::PassEffectContainment]`, naming `prelude::map<int>` and `:mark/map_arr` in this
+# programme. `GraphCommitConflict` does not appear anywhere in this tree (0 hits across `grep`), so a page
+# that quotes it is quoting either an older tree or something outside this repository; `--phrase` takes the
+# text the page actually quotes, and `MISMATCHED` lists the phrases the diagnostic does carry.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
