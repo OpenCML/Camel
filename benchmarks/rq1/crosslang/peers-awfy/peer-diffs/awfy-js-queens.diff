@@ -1,0 +1,50 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\queens.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+index 67fd53bf4c..ec3d53ae07 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\queens.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+@@ -46,21 +46,21 @@ class Queens extends Benchmark {
+   }
+ 
+   queens() {
+-    this.freeRows = new Array(8).fill(true);
+-    this.freeMaxs = new Array(16).fill(true);
+-    this.freeMins = new Array(16).fill(true);
+-    this.queenRows = new Array(8).fill(-1);
++    this.freeRows = new Array(10).fill(true);
++    this.freeMaxs = new Array(20).fill(true);
++    this.freeMins = new Array(20).fill(true);
++    this.queenRows = new Array(10).fill(-1);
+ 
+     return this.placeQueen(0);
+   }
+ 
+   placeQueen(c) {
+-    for (let r = 0; r < 8; r += 1) {
++    for (let r = 0; r < 10; r += 1) {
+       if (this.getRowColumn(r, c)) {
+         this.queenRows[r] = c;
+         this.setRowColumn(r, c, false);
+ 
+-        if (c === 7) {
++        if (c === 9) {
+           return true;
+         }
+ 
+@@ -74,13 +74,13 @@ class Queens extends Benchmark {
+   }
+ 
+   getRowColumn(r, c) {
+-    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 7];
++    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
+   }
+ 
+   setRowColumn(r, c, v) {
+     this.freeRows[r] = v;
+     this.freeMaxs[c + r] = v;
+-    this.freeMins[c - r + 7] = v;
++    this.freeMins[c - r + 9] = v;
+   }
+ }
+ 

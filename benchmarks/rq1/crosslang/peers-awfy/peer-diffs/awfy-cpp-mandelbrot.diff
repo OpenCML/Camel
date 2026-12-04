@@ -1,0 +1,19 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\mandelbrot.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\mandelbrot.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\mandelbrot.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\mandelbrot.h"
+index f10cf536a4..faa5d37281 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\mandelbrot.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\mandelbrot.h"
+@@ -16,7 +16,11 @@ class Mandelbrot : public Benchmark {
+ 
+  private:
+   bool verify_result(int32_t result, int32_t inner_iterations) {
+-    if (inner_iterations == 500) {
++    if (inner_iterations == 400) {
++    return result == 137;
++  }
++
++  if (inner_iterations == 500) {
+       return result == 191;
+     }
+     if (inner_iterations == 750) {

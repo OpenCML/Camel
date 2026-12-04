@@ -1,0 +1,15 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\Python\mandelbrot.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\Python\mandelbrot.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\mandelbrot.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\mandelbrot.py"
+index 715ba79d22..834257aa08 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\mandelbrot.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\mandelbrot.py"
+@@ -55,6 +55,8 @@ class Mandelbrot(Benchmark):
+ 
+     @staticmethod
+     def _verify_result(result, inner_iterations):
++        if inner_iterations == 400:
++            return result == 137
+         if inner_iterations == 500:
+             return result == 191
+         if inner_iterations == 750:

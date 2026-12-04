@@ -1,0 +1,94 @@
+# 入库副本相对 D:\Temp\peers-scaled（final4 那批）的差：只有规模常数与随之变化的解数
+
+######## benchmarks\Python\queens.py
+-        return result == 724
++        return result == 14200
+-        self._free_rows = [True] * 10
+-        self._free_maxs = [True] * 20
+-        self._free_mins = [True] * 20
+-        self._queen_rows = [-1] * 10
++        self._free_rows = [True] * 12
++        self._free_maxs = [True] * 24
++        self._free_mins = [True] * 24
++        self._queen_rows = [-1] * 12
+-        for r in range(10):
++        for r in range(12):
+-                if c == 9:
++                if c == 11:
+-            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 9]
++            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 11]
+-        self._free_mins[c - r + 9] = v
++        self._free_mins[c - r + 11] = v
+
+######## benchmarks\JavaScript\queens.js
+-    return result === 724;
++    return result === 14200;
+-    this.freeRows = new Array(10).fill(true);
+-    this.freeMaxs = new Array(20).fill(true);
+-    this.freeMins = new Array(20).fill(true);
+-    this.queenRows = new Array(10).fill(-1);
++    this.freeRows = new Array(12).fill(true);
++    this.freeMaxs = new Array(24).fill(true);
++    this.freeMins = new Array(24).fill(true);
++    this.queenRows = new Array(12).fill(-1);
+-    for (let r = 0; r < 10; r += 1) {
++    for (let r = 0; r < 12; r += 1) {
+-        if (c === 9) {
++        if (c === 11) {
+-    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
++    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 11];
+-    this.freeMins[c - r + 9] = v;
++    this.freeMins[c - r + 11] = v;
+
+######## benchmarks\C++\src\queens.h
+-    free_rows = new bool[10];
+-    std::fill_n(free_rows, 10, true);
+-    free_maxs = new bool[20];
+-    std::fill_n(free_maxs, 20, true);
+-    free_mins = new bool[20];
+-    std::fill_n(free_mins, 20, true);
+-    queen_rows = new int32_t[10];
+-    std::fill_n(queen_rows, 10, -1);
++    free_rows = new bool[12];
++    std::fill_n(free_rows, 12, true);
++    free_maxs = new bool[24];
++    std::fill_n(free_maxs, 24, true);
++    free_mins = new bool[24];
++    std::fill_n(free_mins, 24, true);
++    queen_rows = new int32_t[12];
++    std::fill_n(queen_rows, 12, -1);
+-    for (int32_t r = 0; r < 10; r += 1) {
++    for (int32_t r = 0; r < 12; r += 1) {
+-        if (c == 9) {
++        if (c == 11) {
+-    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 9];
++    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 11];
+-    free_mins[c - r + 9] = v;
++    free_mins[c - r + 11] = v;
+-    return 724 == std::any_cast<int32_t>(result);
++    return 14200 == std::any_cast<int32_t>(result);
+
+######## benchmarks\Python\permute.py
+-        self._v = [0] * 7
+-        self._permute(7)
++        self._v = [0] * 9
++        self._permute(9)
+-        return result == 69281
++        return result == 6235301
+
+######## benchmarks\JavaScript\permute.js
+-    this.v = new Array(7).fill(0);
+-    this.permute(7);
++    this.v = new Array(9).fill(0);
++    this.permute(9);
+-    return result === 69281;
++    return result === 6235301;
+
+######## benchmarks\C++\src\permute.h
+-    v = new int32_t[7];
+-    permute(7);
++    v = new int32_t[9];
++    permute(9);
+-    return 69281 == std::any_cast<int32_t>(result);
++    return 6235301 == std::any_cast<int32_t>(result);
+
