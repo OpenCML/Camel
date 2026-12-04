@@ -563,3 +563,9 @@ eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**
   - **`-AsMerge -Build release`**：`total 95 / pass 77 / fail 0 / new 0`（`base=6803a8f066`，记录 `mode=merge/dirty=0/cases=whole`）；`RUN_EXIT=1` 仅来自既有 `check-doc-links`（11 条 citation）与宿主无 GPU 的 `gpu-plans`。
   - **换底口径**：`rebase` 到 `6803a8f066` 后绝对树变了（尖自身前进 98 笔），但**补丁逐字节相同**（`diff eb94fe0bae..60fbf2a97d` 与 `diff 6803a8f066..6725e609c4` 都是 16718 B）⇒ 不是 rebase 弄丢内容。
   - 依据：`docs/test-plans.md:451-464`（`cores = N` 是唯一声明、`${cores}` 给程序 `--threads`、runner 不数线程）。
+
+- 2026-12-05 01:00（协调者） **`snippets-one-row` 认领四条文档面红（决策者 `D-1204-337` 的 (b)：认领行写“谁修”，不写“谁造”）**。红来自 `slow-cases` 的读数 `20261205_003747_30856_z5ki`（`reading tree = 枝尖 5a02329e68c4`、`[SUMMARY] total 56 / pass 51 / fail 5`）；四条都不在 133 晋级表里（晋级只读快层，这几条落在合并读的慢层），已按认领表 `.git/camel-read/5a02329e68c4….lane` 过掉合并门槛。逐条：
+  - `docs.links/docs.links.citations` —— 被引文件不存在；引入笔 `59e16ba483`（AWFY/CLBG 对等副本进树但没带 `AUTHORS.md`）+ `6f34d552d1`（`CC2027/eval/draft-numbers.md` 的引用）。
+  - `docs.links/docs.snippets_compile` —— `src/stdlib/prelude.cml:1348: one_row([2.0], 1)` `UnresolvedReference: 'one_row'`；引入笔 `b1c37daefb`（`select: an arm of one element …` 把这行示例带进来）。**修点：示例或声明，不改语义。**
+  - `docs.links/docs.snippets_dump_excerpt_matches_up_to_renumbering` / `…_number_may_not_be_reused` —— 两份摘录夹具里的 `N7B -> N7D` 边在今天的 21 行 dump 里找不到；首现不晚于 tree `973e9e760640`（今晚 gate 同组红），更早的引入笔未 bisect。
+  **待办**：这条车道（枝 `lane/snippets-one-row @ da7030f983`）现在没有活的工作树与 teammate，分支闸开着不许开新车道；等它被唤起时按这四条修（前两条有明确引入笔，后两条要先对夹具查一次首现）。**修完的判据**：`feat/docs_links` 那五条红里这四条转绿，且 `one_row` 的例能编译。
