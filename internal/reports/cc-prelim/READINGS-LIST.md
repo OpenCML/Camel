@@ -27,7 +27,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
-| RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json` | 784ee536b7 | clean | — | e0b6023ef52e | — |
+| RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json`<br>`readings-1204/hotspot/hotspot.csv` | 784ee536b7 | clean | — | e0b6023ef52e | — |
 | RQ2-5 | void | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
@@ -205,7 +205,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-4 HotSpot parts
 
-- **Status:** prelim — HotSpot 512x512, two steps, device against Camel host: 1.773x preliminary (Tiles branch, merged); the official reading is taken in the 12:00-14:00 GPU window
+- **Status:** prelim — two readings: (1) Tiles branch, two steps, device against Camel host 1.773x (tiles-hotspot-512-two-steps-preliminary.json); (2) process phases on the freeze profile install, 512x512, two steps, 5 reps: exec C0 13.0, C1 13.1, Rjit 12.6, C2 218.1 ms of which 127 ms are five device compiles (one-time, amortized over more steps) -- a phase split, not the spec per-part time::timed (Read, Scalar, Tensor, Hand-off), which is still to be read
+- **Taken by:** coordinator (D-1204-125), due per-part time::timed reading now on the free GPU; ETA asked
 - **Claim:** "The effect of tagged scalar control and the transfer cost are `\mock{?}`." tab:sup-parts HotSpot rows C0, C1, C2, `std::jit` automatic (Read, Scalar, Tensor, Hand-off, Total).
 - **Reproduce:** as RQ2-1, without C3; 512x512 grid, two steps (see decision 3).
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (program=hotspot).

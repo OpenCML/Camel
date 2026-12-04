@@ -152,10 +152,13 @@
   "RQ2-4": {
     "status": "prelim",
     "files": [
-      "tiles-hotspot-512-two-steps-preliminary.json"
+      "tiles-hotspot-512-two-steps-preliminary.json",
+      "readings-1204/hotspot/hotspot.csv"
     ],
     "meta": "tiles-hotspot-512-two-steps-preliminary.meta.json",
-    "note": "HotSpot 512x512, two steps, device against Camel host: 1.773x preliminary (Tiles branch, merged); the official reading is taken in the 12:00-14:00 GPU window"
+    "note": "two readings: (1) Tiles branch, two steps, device against Camel host 1.773x (tiles-hotspot-512-two-steps-preliminary.json); (2) process phases on the freeze profile install, 512x512, two steps, 5 reps: exec C0 13.0, C1 13.1, Rjit 12.6, C2 218.1 ms of which 127 ms are five device compiles (one-time, amortized over more steps) -- a phase split, not the spec per-part time::timed (Read, Scalar, Tensor, Hand-off), which is still to be read",
+    "owner": "coordinator (D-1204-125)",
+    "eta": "per-part time::timed reading now on the free GPU; ETA asked"
   },
   "RQ2-5": {
     "status": "void",
