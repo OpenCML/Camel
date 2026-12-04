@@ -71,12 +71,13 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 2 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
 | 2 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
 | 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
-| 4 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
+| 4 | RQ3-C2-GPU | pending | C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands | the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip |
+| 6 | RQ1-M10 | prelim | re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0 | the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
 | 8 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
 | 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
-| 9 | RQ3-C1-COST | prelim | read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed | B, and the crash fix |
-| 10 | TILES-1 | prelim | read again after cross-step residency | cross-step residency (the Tiles side) |
+| 9 | RQ3-C1-COST | prelim | read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed | the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip, and the round-244 crash fix |
+| 10 | TILES-1 | prelim | read again on the tip after the branch lands; its own reading: Camel 1.556 ms a step against PyTorch CUDA 1.119 (10 alternating pairs) | the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip |
 
 ## Entries
 
@@ -154,6 +155,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
 
 - **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)
+- **To be read again:** re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0
+- **Readings queue:** #6, waits for the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
@@ -417,8 +420,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### TILES-1 Tiles against PyTorch CUDA
 
 - **Status:** prelim — Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window
-- **To be read again:** read again after cross-step residency
-- **Readings queue:** #10, waits for cross-step residency (the Tiles side)
+- **To be read again:** read again on the tip after the branch lands; its own reading: Camel 1.556 ms a step against PyTorch CUDA 1.119 (10 alternating pairs)
+- **Readings queue:** #10, waits for the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip
 - **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -441,7 +444,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — gradient time over forward time, median of 5 process medians [min, max]: rnn_varlen Lang library 14.91 [14.71, 14.97], JAX eager 17.30, JAX scan+jit 2.39; adaptive_ode 86.27 [85.82, 95.52] (its forward is only 6.5 us), eager 20.39, scan 2.79; early_stop_train 8.35, eager 14.12, scan 1.32. Only eager is the same writing; scan adds the bound, the mask and jit, compiled outside the timing. Timed on the 12-03 build 05e5a36a90 because rnn_varlen crashes at round 244 on the 12-04 builds; workstation, mask 0x0FFF5555, load 40-59% (prelim). The library transposes 7 times a step on rnn_varlen (224 TRANSPOSE ops over 32 steps), not once per graph version as vjp.cml says, so the gradient time includes rebuilding the transpose each step
 - **To be read again:** read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed
-- **Readings queue:** #9, waits for B, and the crash fix
+- **Readings queue:** #9, waits for the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip, and the round-244 crash fix
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.
@@ -455,8 +458,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-C2-GPU Case 2: the C2 setting on the MNIST-scale program
 
-- **Status:** pending — until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)
-- **Readings queue:** #4, ready
+- **Status:** pending — C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands
+- **Readings queue:** #4, waits for the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip
 - **Claim:** RQ3 case 2: the C2 setting (`#gpu`) on the new program, written as the target version; read once the library's transpose graph is built at macro time and the GPU keeps its tensors across steps, and until then the place where it stops, quoted.
 - **Reproduce:** the C2 variant of the program on the workstation.
 - **Output named by the spec:** the reading, or the refusal or the per-step transfer count that shows where it stops.
