@@ -1,0 +1,26 @@
+id = "gpu.range_metadata"
+tier = "slow"
+tags = ["gpu", "tiles"]
+
+[[tests]]
+name = "range_used_only_for_plan"
+kind = "behavior"
+case = "../../cases/modules/tiles/range_plan_axes.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[[1.0, 2.0], [3.0, 4.0]]", "[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]", "[[[1.0], [3.0]], [[2.0], [4.0]]]"]
+verify_script = """
+({ input, assert }) => assert(!input.stdout.includes('TILES_PLACEMENT_FALLBACK '), input.stdout)
+"""
+
+[[tests]]
+name = "range_depends_on_payload"
+kind = "negative"
+case = "../../cases/modules/tiles/range_plan_payload.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["GpuScopeUnsupported", "':struct/range'"]
