@@ -65,7 +65,7 @@ const metaOf = (file) => {
 const provenance = (text) => {
     const tree =
         (text.match(/"tree"\s*:\s*\{\s*"sha"\s*:\s*"([0-9a-f]{10,40})"/i) ||
-            text.match(/(?:树\s*sha|tree[_ ]?sha|"tree"|tree=|rev(?:ision)?)[^0-9a-f]{0,12}([0-9a-f]{10,40})/i) ||
+            text.match(/(?:树\s*sha|tree[_ ]?sha|"tree"|"tip"|tree=|rev(?:ision)?)[^0-9a-f]{0,12}([0-9a-f]{10,40})/i) ||
             [])[1] || ''
     const dirtyMatch = text.match(/(?:dirty|工作区干净)[^A-Za-z0-9]{0,6}(true|false|yes|no|0|1|clean)/i)
     let clean = ''

@@ -273,26 +273,29 @@
     "RQ3-L5": {
         "status": "prelim",
         "files": [
+            "readings-1204/rq3-l5-reread/l5-capture.txt",
             "readings-1204/rq3-l5/n4-chain.csv"
         ],
-        "note": "four steps ran; onnx::run against std::fvm forward max abs 0.0; gradient against JAX 4.40e-8, against finite differences 1.11e-4",
-        "meta": "readings-1204/rq3-l5/meta.json",
-        "rework": "std::opt on the residual graph of the chain (the paper: 18 nodes to 13) re-read on the tip; the old figure is from n5-residual-graph-chain.cn.md of an older batch",
-        "order": 3
+        "note": "re-read on f5e634f4f6 (A4 withdrawn): n5-inproc.cml sizes 18 -> 13, word for word the paper; the same on the build with A4 in. Earlier: four steps ran; onnx::run against std::fvm forward max abs 0.0; gradient against JAX 4.40e-8, against finite differences 1.11e-4",
+        "meta": "readings-1204/rq3-l5-reread/rq3-l5-reread.meta.json"
     },
     "SUP-1": {
         "status": "prelim",
         "files": [
+            "readings-1204/sup1/evidence-raw.txt",
+            "readings-1204/sup1/g2s-count-difference.cn.md",
+            "readings-1204/sup1/gir-after-macro.dot",
+            "readings-1204/sup1/macro-reads-config-at-tip.txt",
             "readings-1204/sup1/macro-reads-config.txt"
         ],
-        "note": "std::macro reads the configuration once; all five criteria met",
-        "meta": "readings-1204/sup1/macro-reads-config.meta.json",
-        "rework": "add to the same page: the time of std::macro (the file read and the weights built), of std::opt specialising score with them, and of the run, with std::profile; and std::gir of score after std::macro std::opt (the weights as constants in its graph), so the supplement can show the residual graph",
-        "order": 2
+        "note": "on the tip std::macro takes the graphs from 15 to 3 (weights, fs::read_text and str::* gone; gir-after-macro.dot 84 lines); G2s (15 after the macro) was read on the older tree 9e62d629ed before the uncalled-graph removal, a tree difference, not a count difference. std::macro std::opt is refused (PassBoundaryResources: the macro leaves the fs (read) declaration with no reader); the optimiser step is not taken this version. Earlier: std::macro reads the configuration once; all five criteria met",
+        "meta": "readings-1204/sup1/sup1-opt-blocked.meta.json"
     },
     "RQ1-M10": {
         "status": "prelim",
         "files": [
+            "readings-1204/rq1-m10-reread/m10-reread.stderr.txt",
+            "readings-1204/rq1-m10-reread/m10-reread.stdout.txt",
             "readings-1204/rq1-m10-contrast/m10-contrast-summary.csv",
             "readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv",
             "readings-1204/rq1-m10-contrast/contrast-step-time.csv",
@@ -303,11 +306,9 @@
             "readings-1204/mnist-training/mnist-static-graphs.csv",
             "readings-1204/mnist-training/mnist-transposes.csv"
         ],
-        "meta": "readings-1204/rq1-m10-contrast/m10-contrast.meta.json",
-        "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)",
-        "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host",
-        "rework": "re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0",
-        "order": 6
+        "meta": "readings-1204/rq1-m10-reread/rq1-m10-reread.meta.json",
+        "note": "re-read on 9c2d5f35a7 (B and F1 in): TRANSPOSE 4 lines, all at staging; 0 transposes in the 200-step loop (old reading 2 a step, 400 in all). Earlier: one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)",
+        "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host"
     },
     "RQ1-R7": {
         "status": "prelim",
@@ -356,12 +357,14 @@
     "RQ3-O3": {
         "status": "prelim",
         "files": [
+            "readings-1204/rq3-o3-classified/o3-cells-classified.csv",
+            "readings-1204/rq3-o3-classified/cells-after-a4-withdrawal.tsv",
+            "readings-1204/rq3-o3-classified/classify-cells.mjs",
             "optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv",
             "readings-1204/rq3-o3/o3-opt-cases.csv"
         ],
-        "note": "function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)",
-        "rework": "whole-graph level: for each program where fold (89 of 268) or cse (52) differ between C++ and Lang, which of three it is (rule order, a rule one side lacks, or a normalisation the comparison misses), counted; the inline row of the rewrite-quality figure (b) on the same basis. The paper sentence \"91% of functions give the same graph\" has no reading; the function-level reading is 14 of 14",
-        "order": 3
+        "note": "141 of 141 attributed after A4 is withdrawn: fold 89 = 47 a rule Lang lacks + 17 different rewrite counts + 25 scaffolding; cse 52 = 4 + 5 + 43; rule order 0; inline 199/268 isomorphic (74.3%); the one cell still refused (algebra_rules/measure.cml) is the C++ inline dropping console (write). Earlier: function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)",
+        "meta": "readings-1204/rq3-o3-classified/rq3-o3-classified.meta.json"
     },
     "RQ3-O4": {
         "status": "prelim",
@@ -377,12 +380,13 @@
     "RQ3-L6": {
         "status": "prelim",
         "files": [
+            "readings-1204/rq3-l6-numeric/l6-numeric.json",
+            "readings-1204/rq3-l6-numeric/l6-run-capture.txt",
             "lib-compare/deriv.csv",
             "lib-compare/redo/lib-compare-big-grad-rev.csv"
         ],
-        "note": "",
-        "rework": "gradient errors of the three case programs on the tip: against central differences and against JAX (the paper: 3.1e-9 and 2.5e-14, from the old rq3-autodiff readings), and the residual bytes a round (256 B, 1040 to 3344 B), with check.py",
-        "order": 6
+        "note": "re-run on the tip: gradient against central differences max relative 3.10e-09 (rnn_varlen), against JAX 2.50e-14; residual blocks 5 a round (44 -> 194 for n 10 -> 40); residual bytes not cited this version (the transpose family refuses on the tip; the old 1040 -> 3344 B, 256 B a round stays out).",
+        "meta": "readings-1204/rq3-l6-numeric/rq3-l6-numeric.meta.json"
     },
     "RQ3-L7": {
         "status": "prelim",
@@ -477,5 +481,16 @@
             "readings-1204/rq3-l6-probes/l6-probes.csv"
         ],
         "meta": "readings-1204/rq3-l6-probes/rq3-l6-probes.meta.json"
+    },
+    "RQ2-FIG3": {
+        "status": "prelim",
+        "files": [
+            "fig3-graphs/graphs/1-before-macro.gir_regions.dot",
+            "fig3-graphs/graphs/2-after-macro.gir_regions.dot",
+            "fig3-graphs/graphs/3-after-opt.gir_regions.dot",
+            "fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt"
+        ],
+        "meta": "fig3-graphs/fig3-graphs.meta.json",
+        "note": "figure 3 graphs on 9c2d5f35a7 + F1, std::gir_regions: before the macro, after the macro, after std::opt; std::macro std::nop exits 0; the BRCH that !! lowers to reads the error tag on the value (tag_is_error), not the loss; after the macro both arms are constants."
     }
 }
