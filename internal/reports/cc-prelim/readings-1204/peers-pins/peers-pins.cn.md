@@ -53,19 +53,21 @@
 
 | 被跑的文件 | 与钉点差 | 改写性质 |
 |---|---|---|
-| `clbg/Python/binarytrees.py` | +3/−5 | 上游用 `multiprocessing`；这份是**单进程单线程**的同负载版（`check_tree` 递归与 `make_tree` 同构） |
-| `clbg/C++/binarytrees.cpp` | +57/−127 | 上游走 Apache Portable Runtime（`apr_pools.h`），本机没有；这份是**只用标准库**的同负载版 |
-| `clbg/Python/spectralnorm.py` | +5/−7 | 同负载，去掉上游的 harness |
-| `clbg/C++/spectralnorm.c` | +42/−126 | 同负载，去掉上游依赖 |
+| `clbg/Python/binarytrees.py` | +4/−6 | **不再用进程池**：`import multiprocessing` **仍在**（之后未再使用），`if mp.cpu_count() > 1: pool = mp.Pool(); chunkmap = pool.map else: chunkmap = map` 换成 `chunkmap = map`，另加 3 行注释。**不是整篇重写。** |
+| `clbg/C++/binarytrees.cpp` | +57/−127 | **真重写**：APR pool（`apr_initialize`/`palloc`/`create_unmanaged`）→ `new`/`delete`；`#pragma omp parallel for` → 顺序循环；去掉按线程分块的输出缓冲。默认深度 10→20（读数传 `max_depth=11`，这个默认值不参与）。 |
+| `clbg/Python/spectralnorm.py` | +5/−7 | **去掉进程池**：`from multiprocessing import Pool` 删、两处 `pool.map(...)` → `list(map(...))`、`def main(): n = int(argv[1])` → `def main(n)`、入口 `pool = Pool(processes=4); main()` → `main(int(argv[1]))`，另补末行换行。**不是整篇重写。** |
+| `clbg/C++/spectralnorm.c` | +42/−126 | **真重写**：钉点那份是 C++ + OpenMP + SSE intrinsics + `sched_getaffinity` 定线程数；计时侧是纯 C 单线程。`eval_A`、10 次幂迭代、`sqrt(vBv/vv)`、九位小数输出不变。 |
 
-⇒ **对端是改写版、不是上游原样**。另 3 个 CLBG 对端（`nbody.py`、`nbody.c++`、`spectralnorm.js`）
+上表按**补丁里真实改了什么**写，不用"多进程→单线程""去 harness"这类笼统说法（两处都对不上具体改动）；补丁是 `benchmarks/rq1/crosslang/patches/energy-*.patch` 四份（从 EL 钉点原文件到实际计时那份）。
+
+⇒ **对端是改写版、不是上游同负载原样**。本机跑不了上游那份的具体原因是：**没有 APR 头/库**；`<omp.h>`/SSE/`sched_getaffinity` 是 Linux-only 路径；**进程池会把多核计时混进来**。另 3 个 CLBG 对端（`nbody.py`、`nbody.c++`、`spectralnorm.js`）
 与钉点**只差行尾**，不作改写声明。这 4 个改写版**不属于** AWFY 那四支程序（a3/a4/b1/b4）的补丁对象。
 
 ## 给材料包的处置建议
 
 1. Energy-Languages 钉点**只用于** `clbg/` 那 7 条：3 条仅行尾相同、4 条为改写版并附上表 diff 行数；
-2. AWFY 那 12 条改用 **AWFY 钉点 `23a67e76…`** 作对照（补丁见 `benchmarks/rq1/crosslang/patches/`）；
-3. 4 条改写版在材料里**披露"对端非上游原样"+ 改写理由 + diff 行数**。
+2. AWFY 那 12 条改用 **AWFY 钉点 `23a67e76…`** 作对照（补丁见 `benchmarks/rq1/crosslang/patches/` 的 12 份 `queens/permute/sieve/mandelbrot.*.patch`）；
+3. 4 条改写版在材料里**披露"对端非上游同负载原样" + 上表的逐条改动 + 为什么本机跑不了上游**，补丁是 `energy-*.patch` 四份；
 
 ## 读数来自哪
 
