@@ -377,6 +377,8 @@ bool planAttribute(core::OperId oper, size_t index) {
     const auto *recipe = operatorLowering(oper);
     if (!recipe || !recipe->supported())
         return false;
+    if (index < 64 && (recipe->typeOnlyOperands & (uint64_t{1} << index)))
+        return false;
     if (index < 64 && (recipe->staticOperands & (uint64_t{1} << index)) != 0)
         return true;
     const auto *definition = tensor::ops::OpRegistry::instance().find(oper);

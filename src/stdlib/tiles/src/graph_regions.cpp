@@ -108,6 +108,17 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
     for (auto consumer : rt::liveNodesOf(graph)) {
         const auto input = integerListPlanInput(graph, consumer);
         if (input && scopes->covers(graph, consumer) &&
+            graph.node(*input)->kind == rt::GCNodeKind::Oper) {
+            const auto *source = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(*input)->oper);
+            if (source && source->kind == LoweringKind::StaticQuery && source->opcode == "shape" &&
+                graph.view().successors(*input, camel::graph::EdgeKind::Data).size() > 1) {
+                // Keep the shape visible to sibling users and pass it as a host plan attribute.
+                result.inputs.push_back(*input);
+                result.nodes.push_back(*input);
+                continue;
+            }
+        }
+        if (input && scopes->covers(graph, consumer) &&
             graph.node(*input)->kind == rt::GCNodeKind::Func) {
             const auto *source = program.calleeOf(graph, *input);
             if (source && planRange(program, *source)) {

@@ -1,8 +1,10 @@
-import { __gt__, shape, where, zeros } from tensor
+import { __gt__, reshape, shape, where, zeros } from tensor
 
 #gpu
 func select_values(x: f32[...], yes: f32[...]) => f32[...] {
-    return where(__gt__(x, f32(0.0)), yes, zeros::<f32>(shape(x)))
+    let dims = shape(x)
+    let mask = __gt__(reshape<dims>(x), f32(0.0))
+    return where(mask, yes, zeros::<f32>(dims))
 }
 
 #gpu
