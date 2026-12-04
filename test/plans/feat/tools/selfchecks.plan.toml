@@ -821,6 +821,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "selfchecks.pre_push_js_syntax"
+tier = "slow"
+desc = "`test/tools/pre-push-js-syntax.test.mjs`: the pre-push hook refuses a push whose JavaScript does not parse (two copies of one declaration left by a merge), names the file with node's answer, and lets the same push through once it parses; a .js module and a .js script that parse are both pushed."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-js-syntax.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["4/4 checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.probe_environment"
 tier = "fast"
 desc = "`test/tools/probe-environment.test.mjs`: a `skip_unless` probe is told which build the run measures (`CAMEL_HOME`, including an install named outside the tree) and keeps the scratch directory and the runner's environment, and a case whose probe has answered takes the front of the slot queue."

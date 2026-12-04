@@ -250,6 +250,60 @@ EOF4
 
 check_conflict_markers
 
+# --- the JavaScript a push sends parses -----------------------------------------
+#
+# The tools, the hooks and the oversight plugin are JavaScript that nothing compiles: a merge that
+# keeps both sides' copy of one declaration is a file that no longer loads, and the first to learn it
+# is whoever runs it next -- the plugin then refuses to reload, and the tool fails on its first call.
+# So every .js, .mjs and .cjs file this push adds or changes is read by `node --check` as the pushed
+# commit holds it. The file is checked from a copy outside the tree, where no package.json decides
+# its module kind, so the kind is stated by the extension: .mjs and .cjs as they are, and a .js
+# that has a top-level import or export line is read as a module, any other as a script.
+check_js_syntax() {
+    empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+    scratch=$(mktemp -d 2>/dev/null) || return 0
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_ref:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        case "${local_sha:-0}" in *[!0]*) : ;; *) continue ;; esac
+        case "$remote_sha" in '' | *[!0]*) base="$remote_sha" ;; *) base="$empty_tree" ;; esac
+        [ -n "$base" ] || base="$empty_tree"
+        git cat-file -e "$local_sha^{commit}" 2>/dev/null || continue
+        git cat-file -e "$base" 2>/dev/null || base="$empty_tree"
+        files=$(git diff --name-only --diff-filter=AMR "$base" "$local_sha" -- '*.js' '*.mjs' '*.cjs' 2>/dev/null)
+        [ -n "$files" ] || continue
+        failed=''
+        for file in $files; do
+            case "$file" in
+                */node_modules/*) continue ;;
+                *.mjs) kind=mjs ;;
+                *.cjs) kind=cjs ;;
+                *) if git show "$local_sha:$file" 2>/dev/null | grep -qE '^[[:space:]]*(import|export)\b'; then kind=mjs; else kind=cjs; fi ;;
+            esac
+            git show "$local_sha:$file" > "$scratch/check.$kind" 2>/dev/null || continue
+            if ! out=$(node --check "$scratch/check.$kind" 2>&1); then
+                failed="$failed $file"
+                printf '%s\n' "$out" | grep -vE '^\s*$|^Node\.js v' | sed -e "s|$scratch/check.$kind|$file|" -e 's/^/pre-push:   /' | head -8 >&2
+            fi
+        done
+        if [ -n "$failed" ]; then
+            if relaxed_check js-syntax; then
+                echo "pre-push: warning: JavaScript that does not parse is in this push (js-syntax is relaxed):$failed" >&2
+            else
+                echo "pre-push: refusing to push $local_ref at $local_sha: JavaScript that does not parse:$failed" >&2
+                echo "pre-push: (node --check of each file as this commit holds it; the lines above are its answer)." >&2
+                rm -rf "$scratch"
+                exit 1
+            fi
+        fi
+    done <<EOF5
+$refs
+EOF5
+    rm -rf "$scratch"
+}
+
+check_js_syntax
+
 # --- the project's remote carries no working branches ----------------------------
 #
 # A lane's branch, a seat's batch branch and an archive tag are working state of the machine that
