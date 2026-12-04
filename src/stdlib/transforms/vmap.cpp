@@ -870,6 +870,11 @@ LoopCount loopCountSourceOf(const rt::GCGraph &function, gc_node_ref_t loop) {
     }
     std::vector<char> visited(function.nodeCount(), 0);
     std::vector<gc_node_ref_t> pending{condition};
+    // Both answers are looked for before either is given: a condition can read the example *and* a
+    // value a round carries (`while i < int(x)`), and the cone's order is not the graph's order, so
+    // the answer must not depend on which input happened to be taken first.
+    bool readsTheExample = false;
+    bool readsCarried    = false;
     while (!pending.empty()) {
         const gc_node_ref_t ref = pending.back();
         pending.pop_back();
@@ -883,7 +888,8 @@ LoopCount loopCountSourceOf(const rt::GCGraph &function, gc_node_ref_t loop) {
         }
         if (node->kind == rt::GCNodeKind::Port) {
             if (isParameter(ref)) {
-                return LoopCount::TheExample;
+                readsTheExample = true;
+                continue;
             }
             const uint32_t portRegion = function.nodeRegion(ref);
             const rt::GCRegion *region =
@@ -891,7 +897,7 @@ LoopCount loopCountSourceOf(const rt::GCGraph &function, gc_node_ref_t loop) {
             if (region != nullptr &&
                 (region->kind == rt::GCRegionKind::LoopCond ||
                  region->kind == rt::GCRegionKind::LoopBody)) {
-                return LoopCount::TheCarried;
+                readsCarried = true;
             }
             // A capture or a `with` port reads the same at every row.
             continue;
@@ -900,7 +906,10 @@ LoopCount loopCountSourceOf(const rt::GCGraph &function, gc_node_ref_t loop) {
             pending.push_back(input);
         }
     }
-    return LoopCount::Constant;
+    if (readsTheExample) {
+        return LoopCount::TheExample;
+    }
+    return readsCarried ? LoopCount::TheCarried : LoopCount::Constant;
 }
 
 /// The first loop of the body, in the order the walk meets the body's nodes; absent when the body
