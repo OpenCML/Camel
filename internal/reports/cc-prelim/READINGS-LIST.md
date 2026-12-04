@@ -15,7 +15,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/matrix/matrix.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv`<br>`readings-1204/fig9-parallel/runs-c1-widths.csv`<br>`readings-1204/fig9-parallel/runs-fib-and-masks.csv` | 9e62d629ed | — | workstation | — | — |
-| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/fig9-parallel/runs-m9-32.csv` | b0d4ceb884 | — | workstation | — | no meta for readings-1204/fig9-parallel/runs-m9-32.csv |
+| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
 | RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv`<br>`readings-1204/r2-diagnosis/three-regimes-20k.csv` | 23a9ca7c9c | clean | HOST | — | — |
@@ -114,7 +114,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M9 PyTorch peer on the MLP size sweep
 
-- **Status:** prelim — one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded; fig9-parallel 1: both sides time the same segment (all 8000 steps, no import or start-up)
+- **Status:** prelim — one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded; readings-1204/fig9-parallel section 1 (runs-m9-32.csv): both sides time the same segment (all 8000 steps, no import or start-up)
 - **Claim:** Fig. perf-dynamics (b) caption: "The ... PyTorch peer have no reading yet." (MLP from D3 to D1).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-e-size.csv`, column `pytorch`.
@@ -394,7 +394,3 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
-
-## Problems
-
-- RQ1-M9: no meta for readings-1204/fig9-parallel/runs-m9-32.csv

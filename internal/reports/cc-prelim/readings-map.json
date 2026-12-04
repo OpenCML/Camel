@@ -73,10 +73,9 @@
   "RQ1-M9": {
     "status": "prelim",
     "files": [
-      "readings-1204/m9-pytorch/m9-pytorch.csv",
-      "readings-1204/fig9-parallel/runs-m9-32.csv"
+      "readings-1204/m9-pytorch/m9-pytorch.csv"
     ],
-    "note": "one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded; fig9-parallel 1: both sides time the same segment (all 8000 steps, no import or start-up)"
+    "note": "one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded; readings-1204/fig9-parallel section 1 (runs-m9-32.csv): both sides time the same segment (all 8000 steps, no import or start-up)"
   },
   "RQ1-R1": {
     "status": "prelim",
