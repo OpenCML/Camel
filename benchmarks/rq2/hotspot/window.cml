@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 type StencilJob = {
-    initial: f32[...], power: f32[...],
-    north: int[], south: int[], west: int[], east: int[],
-    scale: f32, inv_rx: f32, inv_ry: f32, inv_rz: f32,
-    steps: int, cuda: bool
+    initial: f32[...], inputs: StencilInputs, steps: int, cuda: bool
 }
 
 #cpu
@@ -24,11 +21,7 @@ func finish_window(grid: f32[...], cuda: bool) => (f32[...], f32) sync {
 }
 
 func stencil_window(job: StencilJob) => (f32[...], f32) sync {
-    let (result, round) = loop t = job.initial, i = 0 while i < job.steps do (
-        thermal_step(t, job.power, job.north, job.south, job.west, job.east,
-                     job.scale, job.inv_rx, job.inv_ry, job.inv_rz),
-        i + 1
-    )
+    let result = thermal_run(job.initial, job.inputs, job.steps)
     return finish_window(result, job.cuda)
 }
 
@@ -48,14 +41,8 @@ func main(temperature: string, power: string, output: string, steps: int,
         println('HotSpot requires nonempty grids of equal shape.')
         exit(2)
     }
-    let north = (0 .. rows)->map<func (r: int) => int { if r > 0 then r - 1 else 0 }>
-    let south = (0 .. rows)->map<func (r: int) => int { if r + 1 < rows then r + 1 else r }>
-    let west = (0 .. cols)->map<func (c: int) => int { if c > 0 then c - 1 else 0 }>
-    let east = (0 .. cols)->map<func (c: int) => int { if c + 1 < cols then c + 1 else c }>
-    let (scale, inv_rx, inv_ry, inv_rz) = coefficients(rows, cols)
-    let job: StencilJob = {initial: initial, power: sources, north: north, south: south,
-        west: west, east: east, scale: scale, inv_rx: inv_rx, inv_ry: inv_ry, inv_rz: inv_rz,
-        steps: steps, cuda: cuda}
+    let job: StencilJob = {initial: initial, inputs: stencil_inputs(sources, rows, cols),
+                           steps: steps, cuda: cuda}
 
     let ready = start_window(job)
     if warmup then sync {

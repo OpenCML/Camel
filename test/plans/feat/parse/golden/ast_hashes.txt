@@ -466,8 +466,8 @@ cdbc35f02dc1502d ok benchmarks/rq1/spectral-norm/model.cml
 a267dafdcc255744 ok benchmarks/rq2/c3p_onnx_eval.cml
 8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
 ce4e90763c15509d ok benchmarks/rq2/opt_local.cml
-c76d40a9c596c6ed ok benchmarks/rq2/hotspot/hotspot.cml
-24f73e9667f1852f ok benchmarks/rq2/hotspot/window.cml
+b9d2d938fdba7e59 ok benchmarks/rq2/hotspot/hotspot.cml
+35d73589eae0cfc7 ok benchmarks/rq2/hotspot/window.cml
 0a2df869938ee32a ok benchmarks/rq2/mnist/train.cml
 fa27e87f20626783 ok benchmarks/rq2/mnist/train_gpu.cml
 e1ed49a05a5c1b15 ok benchmarks/rq2/mnist/train_gpu_lib.cml

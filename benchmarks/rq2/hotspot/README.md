@@ -20,7 +20,10 @@ copied here: the port is written from the recurrence and the constants, the defa
 and Rodinia's own inputs are read only when given with `--rodinia-inputs`.
 
 Camel runs the same grid recurrence with one device stencil invocation per
-step. The host loop controls the step count. Rodinia groups steps within a
+step. The first stencil passes its resident power grid, neighbor indices and
+coefficients to the host loop as ordinary arrays. Each subsequent stencil
+consumes those arrays and the previous device temperature. Saving the result
+reads the final grid back to the host. Rodinia groups steps within a
 shared-memory CUDA block according to the pyramid height. Camel accepts
 rectangular grids and zero steps, which writes the input unchanged. It keeps the
 tensor recurrence in FP32. The scalar reference follows the CUDA source's
@@ -50,7 +53,8 @@ python benchmarks/rq2/hotspot/check.py --camel out/latest/bin/camel.exe --device
 ```
 
 The CUDA check requires a profiling build and confirms kernel launches in
-addition to comparing every temperature. It runs a rectangular grid,
-single-row and single-column grids, and the zero-step case.
+addition to comparing every temperature. It checks that the rectangular,
+single-row, single-column and single-cell grids use the same device transfers
+as the number of steps increases. Zero steps leave the device unused.
 
 The [preliminary timing procedure](PERFORMANCE.md) covers a 512×512 grid over two steps.
