@@ -112,3 +112,10 @@
 3. **不动** `prelude.cml` 的 `zip`，也不动运行期分支语义（决策者 `728`⑤ 已定）。
 
 **论文口径**：这一格按"**不支持**"写（条件依赖捕获值的分支 `vmap` 不支持，且拒绝时无具名诊断——是缺陷），**不写"已修"**。
+## 2026-12-04 夜：三条旧枝判删（协调者）
+
+- 2026-12-04 21:15（协调者） 事项主人判删（`D-288` 认可），三条的补丁都已以孪生提交进尖（`git cherry` 全减号、`+` 笔为 0）：
+  · **`lane/vmap-branch-support`** → 标签 **`archive/vmap-branch-support-43156470`**（尖端 `4315647068`，8 笔全在尖；`branch_walk.h`/`vmap.cpp` 尖上都有）
+  · **`lane/vmap-branch-support-branch-arms`** → 标签 **`archive/vmap-branch-support-branch-arms-39f450fb`**（尖端 `39f450fb6f`，4 笔全在尖）
+  · **`lane/vmap-rules-only`** → 标签 **`archive/vmap-rules-only-45edddad`**（尖端 `45edddad7a`，2 笔在尖，孪生 `87e9c9f651`/`201585a6b1`）
+- 2026-12-04 21:15（协调者） **`seat/arms` 未动**：它与 `branch-arms` 指同一个提交，删的是 `refs/heads/lane/...` 那条引用，`seat/arms` 完好。
