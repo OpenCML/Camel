@@ -1,0 +1,22 @@
+import tensor
+type Worker = (x: f32[2]) => f32[2]
+
+#gpu
+func twice(x: f32[2]) => f32[2] { return x + x }
+
+#cpu
+func square(x: f32[2]) => f32[2] { return x * x }
+
+#gpu
+func apply(f: Worker, x: f32[2]) => f32[2] { return f(x) }
+
+func fallback(choice: bool, x: f32[2]) => f32[2] {
+    return apply(if choice then twice else square, x)
+}
+
+func chosen(choice: bool, x: f32[2]) => f32[2] { return twice(x) }
+
+func main(mode: int) {
+    let worker = if false then fallback else chosen
+    println(worker(mode == 0, [2.0, 3.0] as f32[2]))
+}

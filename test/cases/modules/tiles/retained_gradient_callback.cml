@@ -1,0 +1,16 @@
+import { with_grad } from vjp
+import opt
+import { sum } from tensor
+
+#gpu
+func product(w: f32[...], x: f32[...]) => f32[...] { return w * x }
+
+#gpu
+with <w: f32[...]>
+func weighted(x: f32[...]) => float { return float(sum(product(w, x))) }
+
+let vg = weighted->opt::cse->with_grad !! with_grad(weighted)
+func main() {
+    let r = vg<[2.0, 3.0] as f32[]>([4.0, 5.0] as f32[])
+    println(r.0, r.1)
+}

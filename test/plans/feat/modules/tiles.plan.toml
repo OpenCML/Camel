@@ -216,6 +216,22 @@ expect_stdout_contains = ["projected closure scopes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
+name = "retained_gradient_callback"
+kind = "behavior"
+case = "../../../cases/modules/tiles/retained_gradient_callback.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "std::cxx::fold", "tiles::compile", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["23.0 [4.0, 5.0]"]
+
+[[tests]]
+name = "retained_ambiguous_callback"
+kind = "behavior"
+case = "../../../cases/modules/tiles/retained_ambiguous_callback.cml"
+args = ["--devices", "cpu", "--arg", "mode=0", "${case}", "std::macro", "std::cxx::fold", "tiles::compile", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["`#gpu` scope 'apply': operator 'indirect call' has no device program"]
+
+[[tests]]
 name = "host_callback_targets"
 kind = "behavior"
 tool = "python"

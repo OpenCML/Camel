@@ -438,8 +438,10 @@ specializePlacementCalls(core::context::Context &context, const runtime::Program
 
 GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : everyNode_(everyNodeOnDevice) {
     const auto *root = program.root();
-    const auto targets =
-        root ? std::optional<ClosureTargets>(std::in_place, program, *root) : std::nullopt;
+    // Required scopes are checked even in retained graph dependencies.
+    const auto targets = root ? std::optional<ClosureTargets>(
+                                    std::in_place, program, *root, ClosureTargetScope::GraphDependencies)
+                              : std::nullopt;
     // A body tag makes the whole graph a device unit.
     std::vector<const runtime::GCGraph *> scopes;
     for (const auto *graph : program.graphs()) {

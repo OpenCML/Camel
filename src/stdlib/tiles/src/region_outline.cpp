@@ -728,7 +728,7 @@ static const runtime::Program *outlineRegionsAttempt(
             // (design principles 9.2).
             std::vector<Refusal> notExpanded;
         };
-        const ClosureTargets callTargets(*program, *root);
+        const ClosureTargets callTargets(*program, *root, ClosureTargetScope::GraphDependencies);
         std::vector<std::pair<rt::GCGraph *, ScopeRefusals>> refusals;
         const auto groupOf = [&](auto &graph) -> ScopeRefusals & {
             for (auto &entry : refusals)

@@ -4579,6 +4579,8 @@ ffdad6b6c1b230a1 ok test/cases/modules/tiles/resident_fallback_fault.cml
 ed19849183ceb434 ok test/cases/modules/tiles/resident_opaque_capture_pair.cml
 c9e854d87de5f48a ok test/cases/modules/tiles/resident_outputs.cml
 fe509a7d99b2ae7a ok test/cases/modules/tiles/resident_scalars.cml
+23414c8606caa172 ok test/cases/modules/tiles/retained_ambiguous_callback.cml
+f6e8f60c305dd6de ok test/cases/modules/tiles/retained_gradient_callback.cml
 4bb5c72592394e86 ok test/cases/modules/tiles/returned_closure_captures.cml
 eb4207afa677f747 ok test/cases/modules/tiles/returned_loss_pullback.cml
 2f738f2e6cb7f8f0 ok test/cases/modules/tiles/returned_upload.cml
