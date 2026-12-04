@@ -131,37 +131,10 @@ slot_t rematKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         auto &transaction = group.transaction(made);
         auto &draft       = transaction.edit();
         draft.setFuncType(source->funcType());
-        const rt::DraftGraphCloneResult cloned =
-            rt::cloneRuntimeGraphIntoDraft(transaction, source);
-        for (rt::gc_node_ref_t port : cloned.normPorts) {
-            draft.appendNormPort(port);
-        }
-        for (rt::gc_node_ref_t port : cloned.withPorts) {
-            draft.appendWithPort(port);
-        }
-        // The captures of the graph being copied are ports too, and the copy has to declare them or a
-        // call through the marked value binds nothing: the closure tuple is there, the graph says it
-        // takes none, and every read of a capture answered the zero of its slot -- `x + c` computed
-        // `x`, i.e. 1.0 where 4.0 is the answer. The clone
-        // carries them in the source graph's order, which is the closure tuple's order, and the
-        // layout comes from the value, the same one the copy's tuple is made of below.
-        for (rt::gc_node_ref_t port : cloned.closureNodes) {
-            draft.appendClosureNode(port);
-        }
+        const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, source);
+        // The closure layout comes from the value the copy's tuple is made of below.
         if (!cloned.closureNodes.empty()) {
             draft.setClosureType(const_cast<camel::core::type::TupleType *>(function->tupleType()));
-        }
-        if (cloned.entryNode != rt::kInvalidNodeRef) {
-            draft.setEntryNode(cloned.entryNode);
-        }
-        if (cloned.exitNode != rt::kInvalidNodeRef) {
-            draft.setExitNode(cloned.exitNode);
-        }
-        if (cloned.outputNode != rt::kInvalidNodeRef) {
-            draft.setOutputNode(cloned.outputNode);
-        }
-        if (cloned.returnNode != rt::kInvalidNodeRef) {
-            draft.setReturnNode(cloned.returnNode, cloned.returnKind);
         }
         draft.setFlags(static_cast<uint8_t>(source->flags() | rt::kGraphFlagRecomputeBackward));
     }

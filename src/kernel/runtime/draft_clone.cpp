@@ -467,6 +467,39 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     return result;
 }
 
+DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, const GCGraph *sourceGraph) {
+    DraftGraphCloneResult cloned = cloneRuntimeGraphIntoDraft(transaction, sourceGraph);
+    auto &draft                  = transaction.edit();
+    for (const gc_node_ref_t port : cloned.normPorts) {
+        draft.appendNormPort(port);
+    }
+    for (const gc_node_ref_t port : cloned.withPorts) {
+        draft.appendWithPort(port);
+    }
+    // The captures are ports too: a copy that declared none would bind nothing for a call through
+    // its function value.
+    for (const gc_node_ref_t port : cloned.closureNodes) {
+        draft.appendClosureNode(port);
+    }
+    if (!cloned.closureNodes.empty() && sourceGraph->closureType() != nullptr) {
+        draft.setClosureType(const_cast<camel::core::type::TupleType *>(sourceGraph->closureType()));
+    }
+    if (cloned.entryNode != kInvalidNodeRef) {
+        draft.setEntryNode(cloned.entryNode);
+    }
+    if (cloned.exitNode != kInvalidNodeRef) {
+        draft.setExitNode(cloned.exitNode);
+    }
+    if (cloned.outputNode != kInvalidNodeRef) {
+        draft.setOutputNode(cloned.outputNode);
+    }
+    if (cloned.returnNode != kInvalidNodeRef) {
+        draft.setReturnNode(cloned.returnNode, cloned.returnKind);
+    }
+    draft.setFlags(sourceGraph->flags());
+    return cloned;
+}
+
 DraftGraphCloneResult cloneDraftGraphIntoDraft(
     GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion) {
     auto &owner             = target.edit();

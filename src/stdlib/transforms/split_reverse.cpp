@@ -194,24 +194,7 @@ rt::GraphId cloneForwardAsLinear(
     auto &transaction      = group.transaction(made);
     auto &draft            = transaction.edit();
     draft.setFuncType(forward.funcType());
-    const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphIntoDraft(transaction, &forward);
-    for (const auto port : cloned.normPorts)
-        draft.appendNormPort(port);
-    for (const auto port : cloned.withPorts)
-        draft.appendWithPort(port);
-    for (const auto port : cloned.closureNodes)
-        draft.appendClosureNode(port);
-    if (!cloned.closureNodes.empty() && forward.closureType() != nullptr)
-        draft.setClosureType(const_cast<TupleType *>(forward.closureType()));
-    if (cloned.entryNode != rt::kInvalidNodeRef)
-        draft.setEntryNode(cloned.entryNode);
-    if (cloned.exitNode != rt::kInvalidNodeRef)
-        draft.setExitNode(cloned.exitNode);
-    if (cloned.outputNode != rt::kInvalidNodeRef)
-        draft.setOutputNode(cloned.outputNode);
-    if (cloned.returnNode != rt::kInvalidNodeRef)
-        draft.setReturnNode(cloned.returnNode, cloned.returnKind);
-    draft.setFlags(forward.flags());
+    const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &forward);
     for (const Ref call : selfCalls) {
         const Ref clonedCall = cloned.sourceToCloned[call];
         draft.setCalleeGraph(clonedCall, made);
