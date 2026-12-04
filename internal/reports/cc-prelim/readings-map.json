@@ -145,6 +145,8 @@
     "RQ2-1": {
         "status": "prelim",
         "files": [
+            "readings-1204/fig10-var-scalar-final/fig10-var-scalar-medians.csv",
+            "readings-1204/fig10-var-scalar-final/fig10-var-scalar-runs.csv",
             "readings-1204/fig10-three-arms/fig10-three-arms.meta.json",
             "readings-1204/fig10-three-arms/c1-jit-machine-code.txt",
             "readings-1204/mnist-training/mnist-training-runs.csv",
@@ -152,10 +154,10 @@
             "readings-1204/fig8-segments/fig8-segments-all-runs.csv",
             "readings-1204/fig8-c2/fig8-c2.csv"
         ],
-        "meta": "readings-1204/mnist-training/mnist-training.meta.json",
-        "note": "figure 10 C1 on the var scalar program (three counters in one pass), one build 949a14e674 with the jit:exec contract, one workstation window (load 48-62%), 5 runs each: features_ms C0 3457.2 / C1 1383.3 (2.50x) / Rjit 1296.2 (2.67x); sample_features runs machine code (1246 bytes, fvm_jit_entries 0 -> 1); four stages from one run each: C0 scalar 4417.1 train 368.8 eval 32.8, C1 2050.8 / 374.1 / 32.0; numbers bitwise equal across arms (loss_last 1.548463569490683). The call-overhead fix da01878ebe came after this build; the freeze tip re-read confirms. Earlier: figure 10 on the MNIST program (784-256-10, 40000 training and 60000 test samples, 5 alternating runs): C0 read 409.3 / scalar 526.5 / train 339.9 / eval 35.3 ms (train 1.70 ms a step); C1 and Rjit within noise of C0 (train -0.3% and +7.8%, ranges overlap); C2 (engine at the call site, not the same base) scalar 23589 ms because the per-sample feature pass becomes 40000 device round trips, train 1.57x, eval 9.0x; loss agrees to 7 digits. The earlier four_stage readings stay listed below as the small program",
+        "meta": "readings-1204/fig10-var-scalar-final/fig10-var-scalar.meta.json",
+        "note": "figure 10 C1 freeze group on c97323d5b7 (jit:exec contract, call fix, var program), one workstation window (load 35-28%), 5 runs each, batch 100: scalar C0 3441.5 / C1 1524.9 (2.26x) / Rjit 1546.5; features_ms 3022.4 / 1206.1 (2.51x) / 1214.6; train 335.4 / 270.6 / 314.1, eval 29.9 / 28.0 / 29.7; sample_features executes machine code (1137 bytes, fvm_jit_entries 0 -> 1); bitwise equal across arms. Earlier: figure 10 C1 on the var scalar program (three counters in one pass), one build 949a14e674 with the jit:exec contract, one workstation window (load 48-62%), 5 runs each: features_ms C0 3457.2 / C1 1383.3 (2.50x) / Rjit 1296.2 (2.67x); sample_features runs machine code (1246 bytes, fvm_jit_entries 0 -> 1); four stages from one run each: C0 scalar 4417.1 train 368.8 eval 32.8, C1 2050.8 / 374.1 / 32.0; numbers bitwise equal across arms (loss_last 1.548463569490683). The call-overhead fix da01878ebe came after this build; the freeze tip re-read confirms. Earlier: figure 10 on the MNIST program (784-256-10, 40000 training and 60000 test samples, 5 alternating runs): C0 read 409.3 / scalar 526.5 / train 339.9 / eval 35.3 ms (train 1.70 ms a step); C1 and Rjit within noise of C0 (train -0.3% and +7.8%, ranges overlap); C2 (engine at the call site, not the same base) scalar 23589 ms because the per-sample feature pass becomes 40000 device round trips, train 1.57x, eval 9.0x; loss agrees to 7 digits. The earlier four_stage readings stay listed below as the small program",
         "order": 1,
-        "rework": "the freeze group on the freeze tip (one build, one window): figure 10 C1 on the var scalar program, C0 / C1 / Rjit x 5 runs of the scalar segment, with the JIT executed line and fvm_jit_entries; the four segments (read, scalar, train, eval) as medians of 5 for C0, C1 and Rjit, the eval segment under onnx::run, and the four segments of train_gpu; one CSV with columns arm, section, median_ms, lo, hi for figure 7(d); and a section relating it to the three earlier groups (11a8f079c5, the 2839.5/3007.9 group, 949a14e674, the lane after the call fix), each with its build and whether it carries ace369b0b8 and da01878ebe"
+        "rework": "still owed from the freeze group: figure 7(d) as one CSV (arm, section, median_ms, lo, hi) for C0, C1 and Rjit over read, scalar, train and eval, the eval segment under onnx::run, and the four segments of train_gpu, in the configuration the paper states; and the section relating the freeze group to 11a8f079c5, the 2839.5/3007.9 group and 949a14e674 (3457.2/1383.3 at batch 128) by build and configuration"
     },
     "RQ2-2": {
         "status": "prelim",
