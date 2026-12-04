@@ -1,0 +1,11 @@
+{
+  "reading": "freeze tree: hotspot second-step upload and sync, and the library form of the mnist gpu programme",
+  "tip_sha": "9c211cf5ec",
+  "install": { "config": "profile (RelWithDebInfo, CAMEL_PROFILE_BUILD=1)", "bin_camel_sha256_16": "0fd9d06182d682fb", "version": "Camel v0.2.50 (Build 15c37d686ecd_promotion/130_1410_g9c211cf5ec)", "dirty": false },
+  "fixes_on_this_tip": ["b6214999af", "db6f24daf9", "557ebda413"],
+  "window": { "load_percent": 24.7 },
+  "hotspot_c2": { "steps": 2, "measured_rounds": 1, "device_kernels": 14, "kernels_per_step": 7, "transfers_per_step_bytes": 0, "h2d_per_step_bytes": 0, "d2h_per_step_bytes": 0, "syncs_per_step": 0, "wall_per_step_us": 573.7, "operators_per_step": 12, "device_compiles": 1, "device_compile_ms": 78.15, "run_ms": 176.75, "verdict": "second step uploads 0 B and synchronises 0 times, as expected after 557ebda413" },
+  "train_gpu_lib": { "stages": { "C0": { "read": 402.64, "scalar": 568.87, "train": 333.08, "eval": 28.24, "exit": 0 }, "C2": { "read": 423.23, "scalar": 511.77, "train": 1271.01, "eval": 188.4, "exit": 0 } }, "verdict": "no longer EXIT=1 in either arm; the HostArrayAccess diagnostic is gone" },
+  "not_taken": { "tiles1_vs_pytorch_cuda": "the comparison needs prepared showcase data and an alternating pair run; not finished before the stop time" },
+  "measured_at": "2026-12-04"
+}
