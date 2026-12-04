@@ -1,0 +1,80 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# `transforms::vmap` (reinterp with the batching rules) against the per-row loop, on the programs of
+# benchmarks/rq3/n2. Each program batches one function over a row of inputs, runs the same function row
+# by row, and prints both results and their largest difference; a batched function that agrees with the
+# loop prints `maxdiff 0.0`. These are the programs the batching table reads, so a change that makes one
+# of them refuse or disagree shows here rather than only in a reading taken later.
+
+[[tests]]
+name = "vmap_rows.elementwise"
+desc = "An element-wise body (x * 2 + 1) batched over five rows agrees with the loop row by row."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_elementwise.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.branch_arms_differ"
+desc = "A branch whose condition depends on the row, with two pure arms: both arms are evaluated and the result is selected element by element, which agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_branch_arms_differ.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.branch_constant_arm"
+desc = "relu written as a branch whose else arm is the constant 0.0: the constant is broadcast to the batch before the element-wise selection, so the batched result has the batch's shape and agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_branch_constant_arm.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.relu_constant_else"
+desc = "relu written with the else arm x * 0.0, which already has the batch's shape: batched, it agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_relu_constant_else.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.function_value"
+desc = "The batched body calls a lambda it defines, twice: batching reads the graph the function value carries, and the result agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_function_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.row_reduction"
+desc = "A body that reduces its own row to one value: batched over rows, each row reduces to its own value, as the loop does."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_row_reduction.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000

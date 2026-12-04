@@ -32,27 +32,30 @@
     "order": 2
   },
   "RQ1-M4": {
-    "status": "prelim",
+    "status": "void",
     "files": [
       "readings-1204/m45/perf-prl.csv"
     ],
     "note": "prl column, 36 cells in window 2, after the prl fixes of the evening",
-    "meta": "readings-1204/m45/perf-prl.meta.json"
+    "meta": "readings-1204/m45/perf-prl.meta.json",
+    "superseded_by": "RQ1-M0"
   },
   "RQ1-M5": {
-    "status": "prelim",
+    "status": "void",
     "files": [
       "readings-1204/m45/perf-jit-opt.csv"
     ],
     "note": "jit and +opt columns, 18 cells in window 2, with the time::timed drivers",
-    "meta": "readings-1204/m45/perf-jit-opt.meta.json"
+    "meta": "readings-1204/m45/perf-jit-opt.meta.json",
+    "superseded_by": "RQ1-M0"
   },
   "RQ1-M6": {
     "status": "prelim",
     "files": [
-      "readings-1204/m6-peers/startup-peers.csv"
+      "readings-1204/m6-peers/startup-peers.csv",
+      "readings-1204/startup-row/startup-peers.csv"
     ],
-    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used",
+    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window",
     "meta": "readings-1204/m6-peers/startup-peers.meta.json",
     "rework": "the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers",
     "order": 2
@@ -188,9 +191,9 @@
   "RQ2-6": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq2-5-6/rq2-5-6.csv"
+      "readings-1204/rq2-5-6/rq2-5-6-v2.csv"
     ],
-    "note": "the chain on one function, second call 0.774 ms (first 1.561 ms), against the std::opt pass over the whole program 354.4 ms, in one run",
+    "note": "from the v2 table (the driver fixed), the one the paper uses: the chain on one function, second call 0.774 ms (first 1.561 ms), against the std::opt pass over the whole program 354.4 ms, in one run",
     "host_timing": "the two figures come from the same run on the same machine and differ by 450x"
   },
   "RQ2-7": {
@@ -266,7 +269,9 @@
       "readings-1204/rq3-l5/n4-chain.csv"
     ],
     "note": "four steps ran; onnx::run against std::fvm forward max abs 0.0; gradient against JAX 4.40e-8, against finite differences 1.11e-4",
-    "meta": "readings-1204/rq3-l5/meta.json"
+    "meta": "readings-1204/rq3-l5/meta.json",
+    "rework": "std::opt on the residual graph of the chain (the paper: 18 nodes to 13) re-read on the tip; the old figure is from n5-residual-graph-chain.cn.md of an older batch",
+    "order": 3
   },
   "SUP-1": {
     "status": "prelim",
@@ -348,7 +353,9 @@
       "optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv",
       "readings-1204/rq3-o3/o3-opt-cases.csv"
     ],
-    "note": "function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)"
+    "note": "function level on n3_many by jgir canonical form; whole-graph level on test/cases/opt (C++ against Lang): of 268 programs, fold 179, cse 216, dce 268 isomorphic (one differing function makes the whole graph differ, so these sit below the function-level shares)",
+    "rework": "whole-graph level: for each program where fold (89 of 268) or cse (52) differ between C++ and Lang, which of three it is (rule order, a rule one side lacks, or a normalisation the comparison misses), counted; the inline row of the rewrite-quality figure (b) on the same basis. The paper sentence \"91% of functions give the same graph\" has no reading; the function-level reading is 14 of 14",
+    "order": 3
   },
   "RQ3-O4": {
     "status": "prelim",
@@ -367,14 +374,19 @@
       "lib-compare/deriv.csv",
       "lib-compare/redo/lib-compare-big-grad-rev.csv"
     ],
-    "note": ""
+    "note": "",
+    "rework": "gradient errors of the three case programs on the tip: against central differences and against JAX (the paper: 3.1e-9 and 2.5e-14, from the old rq3-autodiff readings), and the residual bytes a round (256 B, 1040 to 3344 B), with check.py",
+    "order": 6,
+    "waits": "the Tiles branch lane/tiles-vjp-residency (B) on the tip"
   },
   "RQ3-L7": {
     "status": "prelim",
     "files": [
       "lib-compare/lib-compare-onnx-check.csv"
     ],
-    "note": ""
+    "note": "",
+    "rework": "one ONNX export comparison on the tip, replacing both the frozen batch of 29ea0a011 (59 comparable models, 2.4e-7) and lib-compare-onnx-check.csv: how many programs are tried, how many export, how many test entries pass (the 3732 / 135 / 148 of 154 of the paper), how many models compare against ONNX Runtime, and the largest error",
+    "order": 3
   },
   "RQ3-L8": {
     "status": "prelim",
@@ -446,7 +458,9 @@
       "readings-1204/mnist-training/mnist-commits.csv",
       "readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv"
     ],
-    "meta": "readings-1204/mnist-training/mnist-training.meta.json"
+    "meta": "readings-1204/mnist-training/mnist-training.meta.json",
+    "rework": "mnist-commits.csv (program cc590d8018) gives C2 10/10 and 27/27 while the page meta still says 29/29 from the earlier program bd83e5f520: make the meta match the CSV. The run the paper means, the whole chain through the library (C0: std::macro std::fvm), commits twice, both encoded = asked (5/5, 5/5)",
+    "order": 3
   },
   "RQ3-C2-GPU": {
     "status": "pending",
