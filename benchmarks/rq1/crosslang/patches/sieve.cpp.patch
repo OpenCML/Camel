@@ -1,0 +1,22 @@
+--- a/benchmarks/C++/src/sieve.h
++++ b/benchmarks/C++/src/sieve.h
+@@ -7,16 +7,16 @@
+ class Sieve : public Benchmark {
+  public:
+   std::any benchmark() override {
+-    const int32_t num_flags = 5000;
++    const int32_t num_flags = 2500;
+     std::array<bool, num_flags> flags{};
+ 
+     std::fill_n(flags.begin(), num_flags, true);
+ 
+-    return sieve<num_flags>(flags, 5000);
++    return sieve<num_flags>(flags, 2500);
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return 669 == std::any_cast<int32_t>(result);
++    return 367 == std::any_cast<int32_t>(result);
+   }
+ 
+  private:
