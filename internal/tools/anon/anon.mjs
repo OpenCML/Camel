@@ -179,6 +179,14 @@ function buildScripts(out, starts = BUILD_ENTRIES) {
             if (!/\.(c|m)?js$/.test(next)) next += fs.existsSync(path.join(out, next + '.js')) ? '.js' : '.mjs'
             queue.push(next)
         }
+        // A data file a script reads by name beside itself (`ort-release.json` read by
+        // `ort-release.mjs`) is part of the script: kept when a file of that name sits in its directory.
+        if (/\.(c|m)?js$/.test(rel)) {
+            for (const m of text.matchAll(/['"]([\w.-]+\.(?:json|toml|tsv|txt))['"]/g)) {
+                const beside = path.posix.join(path.posix.dirname(rel), m[1])
+                if (!seen.has(beside) && fs.existsSync(path.join(out, beside))) seen.add(beside)
+            }
+        }
     }
     return [...seen]
 }
