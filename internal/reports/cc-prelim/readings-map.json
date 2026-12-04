@@ -575,6 +575,7 @@
       "readings-1204/matrix-scale-up/matrix-runs.csv",
       "readings-1204/matrix-scale-up/floor-check.txt"
     ],
+    "meta": "readings-1204/matrix-scale-up/matrix-scale-up.meta.json",
     "note": "workstation window, core mask 0x1500, High, load 2-79 per cent: A1 n=35, A3 n=12, A4 n=9, B2 steps=240000, eight Lang cells each at or above 10 ms (tightest A1 cpp without opt at 20.2 ms); B2's peers at the same steps are CPython 803.1982 ms, Node 11.5616 ms and clang 7.0515 ms. expected/<id>-bench.txt is named by the size word and generated only when missing, so every raised row was regenerated with reference.py. floor-check.txt reads 50 cells and finds none short.",
     "timing": true
   },

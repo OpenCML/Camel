@@ -56,6 +56,9 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-PEERS-SCALE | prelim | `readings-1204/peers-scale/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ2-FREEZE-TWO-ITEMS | prelim | `readings-1204/freeze-two-items/hotspot-c2-profile.txt`<br>`readings-1204/freeze-two-items/train-gpu-lib-four-stages.csv` | 9c211cf5ec | clean | — | — | — |
 | TILES-1-CUDA | prelim | `readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.csv`<br>`readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-first.json`<br>`readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-windowed.json` | 7e95934891 | — | — | — | — |
+| RQ1-TABLE2-LOWER | prelim | `readings-1204/table2-lower/cells.csv`<br>`readings-1204/table2-lower/peers.csv`<br>`readings-1204/table2-lower/peers-b4-700.csv` | 6432f0761a | — | workstation | — | — |
+| RQ1-MATRIX-SCALE-UP | prelim | `readings-1204/matrix-scale-up/matrix.csv`<br>`readings-1204/matrix-scale-up/matrix-runs.csv`<br>`readings-1204/matrix-scale-up/floor-check.txt` | da01878ebe | clean | workstation | — | — |
+| RQ3-D2-NEW-CONSTANTS | prelim | `readings-1204/d2-new-constants/d2-new-constants.csv`<br>`readings-1204/d2-new-constants/d2-raw.csv`<br>`readings-1204/d2-new-constants/d2-cpp-refused.txt` | 478091964e | — | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
 | RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/c1-cost-tip70.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv`<br>`readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv` | bd83e5f520 | clean | — | — | — |
@@ -63,7 +66,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
 | RQ2-FIG3 | prelim | `fig3-graphs/graphs/1-before-macro.gir_regions.dot`<br>`fig3-graphs/graphs/2-after-macro.gir_regions.dot`<br>`fig3-graphs/graphs/3-after-opt.gir_regions.dot`<br>`fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt` | a4cc158c02 | clean | HOST | — | — |
 | RQ1-PEERS-ID | prelim | `readings-1204/peers-identity/peers-identity.csv` | 6b26e53c13 | — | workstation | — | — |
-| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | — | — | — | — | readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json: names no tree |
+| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | 478091964e | — | — | — | — |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
@@ -453,6 +456,27 @@ that waits for a fix or a setup is taken as soon as that lands.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
+### RQ1-TABLE2-LOWER Table 2's lower half at the sizes the floors demand
+
+- **Status:** prelim — workstation window, core mask 0x0055, High, load 31-32 per cent. B3's clang cell is the body of the n=480 run (48.44 ms) against its n=1 floor (41.55 ms), not a runner step. B4's Node cell reads 4.1423 ms at 700 rounds only after the in-tree AWFY copy takes a rounds entry; the row now runs 1800 and that re-measure is pending. B3's CPython and clang peers are web pages, its Node file is not in the mount, B4's CPython exits 1 and its clang does not compile, so the old-window four are not these readings. C0's Node cell is 10.3156 ms.
+- **Claim:** "table 2, lower half, every single-threaded cell above its floor at the row's new size": for B3 at n=480, B4 at size=2500 rounds=1800, C0 at states=64 steps=2400, C1 at m=8000, C2 unchanged, C3 at n=2000 epochs=150 and C4 at n=34, the eight Lang cells of each row (every back end without and with `std::opt`) reach 10 ms, the clang cell reaches 1 ms, and the CPython, Node and clang peers are measured in the same window rather than carried over from the old scale.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-MATRIX-SCALE-UP Table 2's upper half at the sizes the floors demand
+
+- **Status:** prelim — workstation window, core mask 0x1500, High, load 2-79 per cent: A1 n=35, A3 n=12, A4 n=9, B2 steps=240000, eight Lang cells each at or above 10 ms (tightest A1 cpp without opt at 20.2 ms); B2's peers at the same steps are CPython 803.1982 ms, Node 11.5616 ms and clang 7.0515 ms. expected/<id>-bench.txt is named by the size word and generated only when missing, so every raised row was regenerated with reference.py. floor-check.txt reads 50 cells and finds none short.
+- **Claim:** "table 2, upper half, each cell above its floor at the row's new size": A1 at n=35, A3 at n=12, A4 at n=9 and B2 at 240000 steps, with the eight Lang cells of every row at or above 10 ms (the tightest is A1's cpp without opt at 20.2 ms) and B2's three peers measured at the same 240000 steps: CPython 803.1982 ms, Node 11.5616 ms and clang 7.0515 ms.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ3-D2-NEW-CONSTANTS Row D2 on the repaired input table
+
+- **Status:** prelim — on the repaired input table (eye*0.5 - 0.015625), because the old table's output is identically zero: std::nvm 29.33 ms, std::fvm 29.10 ms, std::jit 28.92 ms without std::opt, 3.66x / 3.69x / 3.71x against NumPy's 107.39 ms (readings-1204/peers-identity/peers-identity.cn.md section 4); std::cpp refuses the graph on tensor:eye. Six runs per cell, first dropped, one thread, core mask 0x4000, High; read on the lane's own Release install built from the freeze tip 478091964e, not on the owner's checkout.
+- **Claim:** "row D2's time on the repaired input table, the number the paper divides by NumPy's 107.39 ms": `std::nvm` 29.33 ms, `std::fvm` 29.10 ms and `std::jit` 28.92 ms without `std::opt`, against NumPy's 107.39 ms that is 3.66x, 3.69x and 3.71x, and `std::cpp` refuses the graph on `tensor:eye` rather than running slowly.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
 ### RQ3-C1-JAX-REWRITE Case 1: what the loops whose count the data decides cost JAX's reverse mode in writing
 
 - **Status:** prelim — case 1 (loops whose count the data decides): the JAX programs rewritten from the natural while loop to lax.scan, body lines added/removed: variable-length RNN +12/-11 of 13, adaptive ODE +7/-7 of 8, early stopping +7/-9 of 14; all three need a bound fixed ahead (padding to one length, ODE_MAX_STEPS 400, ES_MAX 40); the Lang programs change by 0 lines
@@ -510,7 +534,3 @@ that waits for a fix or a setup is taken as soon as that lands.
 - **Claim:** the supplement's comparison of the section 5.3 pipeline across Lang, JAX and PyTorch 2: which steps each framework writes as they are, which it needs rewritten and how much, which it does not support, the representations each step passes through, and whether the steps compose in one program.
 - **Reproduce:** benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py --step 1..6 --form original|rewritten, with the versions printed from the imports.
 - **Output named by the spec:** a step-by-step CSV with the original error or warning text, the gap kind (framework or environment), timings for reference, and a meta.
-
-## Problems
-
-- SUP-NEIGHBOURS: readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json: names no tree
