@@ -835,6 +835,19 @@ function renamePaths(out) {
             n += 1
         }
     }
+    // A file named after the shorthand (`cml.h`, `cml.cpp`, `cml_x.h`) is renamed by the same words
+    // the text table uses, so an include written in a file (`.../lang_src/lang_src.h`) still names it.
+    for (const file of walk(out)) {
+        const base = path.basename(file)
+        const ext = path.extname(base)
+        const stem = base.slice(0, base.length - ext.length)
+        if (ext === '.lang' || ext === '.cml') continue
+        const renamed = stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem
+        if (renamed !== stem) {
+            fs.renameSync(file, path.join(path.dirname(file), renamed + ext))
+            n += 1
+        }
+    }
     return n
 }
 
