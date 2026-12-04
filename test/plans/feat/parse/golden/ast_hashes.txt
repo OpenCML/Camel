@@ -368,6 +368,19 @@ e94ebc7bd2c350a1 ok benchmarks/cc/paper-data/bounds/markov_chain-timed.cml
 e92e7e8a0105637a ok benchmarks/cc/paper-data/bounds/monte_carlo-timed.cml
 7928501dfeb550a7 ok benchmarks/cc/probes/v1_version_live.cml
 ad629f33720d1c7a ok benchmarks/cc/probes/v1_version_live_vjp.cml
+34c9409d30aebe75 ok benchmarks/cc/readings/lib-compare/redo/batch_vmap.cml
+5f7c9c39df96ef63 ok benchmarks/cc/readings/lib-compare/redo/big_grad_n256.cml
+3a0958f315fe1361 ok benchmarks/cc/readings/lib-compare/redo/big_grad_n64.cml
+e7f55453e68a7290 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p1_fib.cml
+8835df1f3772993b ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p2_expr.cml
+14167820222794a8 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p2h.cml
+15db95c759c11226 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p3_call.cml
+451e38eeab8adb33 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p3h.cml
+9cee12b51c627b70 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v1_direct.cml
+c3cc2c46eaa95b20 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v2_helper.cml
+d7208867927b0380 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v3_loop.cml
+23150293a9fd7a2e ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v4_match.cml
+4388ce7d586ec0e8 ok benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml
 0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
 5981f0b6b3b77f48 ok benchmarks/classic/mandelbrot/main.cml
@@ -689,7 +702,7 @@ a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-1ff36ef4b96d5820 ok src/stdlib/jit.cml
+c71cf5f0da1045f8 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
@@ -4813,6 +4826,7 @@ f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
 887803bdf3910802 ok test/cases/opt/jit_compile/eager_before_main.cml
+11d943cbbda837eb ok test/cases/opt/jit_compile/hot_call.cml
 c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 c5f18e5f29d31fd7 ok test/cases/opt/jit_compile/scale_with.cml
 a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml
