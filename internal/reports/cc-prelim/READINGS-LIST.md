@@ -14,8 +14,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/matrix/matrix.csv` | f555af72e1 | clean | workstation | — | — |
-| RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv` | 9e62d629ed | — | workstation | — | — |
-| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
+| RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv`<br>`readings-1204/fig9-parallel/runs-c1-widths.csv`<br>`readings-1204/fig9-parallel/runs-fib-and-masks.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/fig9-parallel/runs-m9-32.csv` | b0d4ceb884 | — | workstation | — | no meta for readings-1204/fig9-parallel/runs-m9-32.csv |
 | RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv`<br>`readings-1204/r2-diagnosis/three-regimes-20k.csv` | 23a9ca7c9c | clean | HOST | — | — |
@@ -27,7 +27,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
-| RQ2-4 | prelim | `readings-1204/hotspot-release/hotspot-parts.csv`<br>`readings-1204/hotspot-release/hotspot-sweep.csv`<br>`readings-1204/hotspot-parts-profile/hotspot-parts.csv`<br>`readings-1204/hotspot/hotspot.csv` | f555af72e1 | clean | workstation | — | — |
+| RQ2-4 | prelim | `readings-1204/hotspot-segments/hotspot-segments.csv`<br>`readings-1204/hotspot-segments/hotspot-runs.csv`<br>`readings-1204/hotspot-release/hotspot-parts.csv`<br>`readings-1204/hotspot-release/hotspot-sweep.csv`<br>`readings-1204/hotspot-parts-profile/hotspot-parts.csv`<br>`readings-1204/hotspot/hotspot.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-5 | prelim | `readings-1204/rq2-5-6/rq2-5-6-v2.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-7 | prelim | `readings-1204/rq2-7-n3/n3-opt-cases.csv`<br>`optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | f555af72e1 | clean | HOST | — | — |
@@ -107,14 +107,14 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M8 Graph-derived parallelism bound
 
-- **Status:** prelim — the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read)
+- **Status:** prelim — the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read); figure 9 doubts answered in fig9-parallel (C1 widths and CPU, 8 to 16 threads, the C4 dip at t=4, masks)
 - **Claim:** s4: "Monte Carlo sampling reaches 1.77x with 8 threads ... against a graph-derived bound of `\mock{?}`." "Parallel fib reaches only 0.99x despite a bound of `\mock{?}`." "A Lang library computes the bound with `view`. It divides the graph's work by its critical-path length, both counted in nodes." Fig. perf-dynamics (c) caption: "The bounds ... have no reading yet."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-bounds.csv` (columns `program,bound`).
 
 ### RQ1-M9 PyTorch peer on the MLP size sweep
 
-- **Status:** prelim — one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded
+- **Status:** prelim — one window, mask 0x0FFF5555, Lang engines and PyTorch alternating at every size (s): n=32 fvm 0.32 vs PyTorch 1.31; 64 0.45 vs 1.48; 128 1.10 vs 1.56; 256 3.77 vs 2.30; 512 7.12 vs 5.07; 1024 14.85 vs 16.63 -- Lang ahead up to 128 and at 1024, PyTorch ahead at 256 and 512 (one window, not a trend); the older perf-e-size PyTorch column (16 threads, unpinned) is superseded; fig9-parallel 1: both sides time the same segment (all 8000 steps, no import or start-up)
 - **Claim:** Fig. perf-dynamics (b) caption: "The ... PyTorch peer have no reading yet." (MLP from D3 to D1).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-e-size.csv`, column `pytorch`.
@@ -207,7 +207,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-4 HotSpot parts
 
-- **Status:** prelim — Release, 512x512 two steps, cold/warm Total (ms): C0 9.94/9.19, C1 11.51/9.07, C2 81.49/5.40, Rjit 11.46/10.45; C1-C0 warm paired +0.39 ms; one-time device compile 76 ms. Sweep: 512^2 the device never wins; 1024^2 warm 1.7-1.9x per step, cold wins from 20 steps, about 16 steps amortize the compile. Parts (Read/Scalar/Tensor/Hand-off) from the profile install (hotspot-parts-profile), Total from Release
+- **Status:** prelim — figure 10 HotSpot, Release, 1024^2, 200 steps, time::timed segments, 5 runs: one-time cost of C2 217.1 ms (scalar 155.3, device compile 61.8) against 16.4 ms for C0; steady state 3.93 ms per step against C0 8.01 (0.49x); 200-step total 1013.6 against 1620.6 ms, paired difference -585.7 ms (all 5 negative); break-even about 49 steps, so at 20 steps C2 is slower (304.9 against 179.9); the older sweep (512^2 never wins, 1024^2 wins) is section 7 of the same page, read separately and not subtracted; C0/C1/Rjit device_compile 15.5-16.2 ms is the host first call, not a device cost
 - **Claim:** "The effect of tagged scalar control and the transfer cost are `\mock{?}`." tab:sup-parts HotSpot rows C0, C1, C2, `std::jit` automatic (Read, Scalar, Tensor, Hand-off, Total).
 - **Reproduce:** as RQ2-1, without C3; 512x512 grid, two steps (see decision 3).
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (program=hotspot).
@@ -394,3 +394,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
+
+## Problems
+
+- RQ1-M9: no meta for readings-1204/fig9-parallel/runs-m9-32.csv
