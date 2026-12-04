@@ -115,8 +115,12 @@ for n, c in enumerate(cases, 1):
     put(n, 'envs', c.get('envs') or [])
     put(n, 'contains', c.get('expect_stdout_contains') or [])
     put(n, 'exact', c.get('expect_stdout_exact') or [])
+    put(n, 'stderr_contains', c.get('expect_stderr_contains') or [])
+    put(n, 'output_contains', c.get('expect_output_contains') or [])
+    put(n, 'output_not_contains', c.get('expect_output_not_contains') or [])
+    put(n, 'skip_unless', c.get('skip_unless') or [])
     row = [str(n), c['plan'], c['name'], c['case'], str(c.get('expect_exit', 0)),
-           str(c.get('timeout_ms') or ''), c.get('expected_output') or '', c.get('skip_unless') or '']
+           str(c.get('timeout_ms') or ''), c.get('expected_output') or '', '']
     sys.stdout.write('\x1f'.join(f.replace('\x1f', ' ') for f in row) + '\n')
 PY
 
@@ -134,11 +138,6 @@ while IFS=$'\x1f' read -r num plan name case expect_exit timeout_ms expected ski
         printf '%s,%s,%s,not_measured,"no such programme",\n' "$plan" "$name" "$case" >>"$csv"
         n_nm=$((n_nm + 1)); continue
     fi
-    if [ -n "$skip_unless" ]; then
-        echo "not_measured  $name  (the entry is conditional: $skip_unless)"
-        printf '%s,%s,%s,not_measured,"conditional: %s",\n' "$plan" "$name" "$case" "$skip_unless" >>"$csv"
-        n_nm=$((n_nm + 1)); continue
-    fi
 
     # A list element may name the programme or the case's temp directory; both spell them the same way the
     # plan does.
@@ -148,6 +147,20 @@ while IFS=$'\x1f' read -r num plan name case expect_exit timeout_ms expected ski
         v=${v//\$\{test_tmp\}/$work}
         printf '%s' "$v"
     }
+
+    # An entry may name a condition under which it cannot be read at all (`skip_unless`, a command that
+    # must succeed). When it fails, the case is not measured -- never reported as an agreement.
+    cond=()
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        c=${c//\$\{python\}/$py}
+        cond+=("$(subst "$c")")
+    done <"$out/fields/$num.skip_unless"
+    if [ "${#cond[@]}" -gt 0 ] && ! "${cond[@]}" >/dev/null 2>&1; then
+        echo "not_measured  $name  (the entry's condition fails: ${cond[*]})"
+        printf '%s,%s,%s,not_measured,"condition fails: %s",\n' "$plan" "$name" "$case" "${cond[*]}" >>"$csv"
+        n_nm=$((n_nm + 1)); continue
+    fi
 
     argv=()
     while IFS= read -r a; do
@@ -181,12 +194,38 @@ while IFS=$'\x1f' read -r num plan name case expect_exit timeout_ms expected ski
     fi
     status=$?
 
+    # The four lists the entry may pin: lines on stderr, lines on either stream, lines that must NOT be
+    # there, lines on stdout. They are checked before the model file because a refusal names itself on one
+    # of them and writes no file at all.
+    missing=""; wrong=""
+    check_contains() {  # check_contains <file> <stream-file>
+        while IFS= read -r want; do
+            [ -n "$want" ] || continue
+            want=$(subst "$want")
+            grep -qF "$want" "$2" || missing="$missing [$want]"
+        done <"$1"
+    }
+    cat "$work/stdout.txt" "$work/stderr.txt" >"$work/both.txt"
+    [ -s "$out/fields/$num.stderr_contains" ] && check_contains "$out/fields/$num.stderr_contains" "$work/stderr.txt"
+    [ -s "$out/fields/$num.output_contains" ] && check_contains "$out/fields/$num.output_contains" "$work/both.txt"
+    if [ -s "$out/fields/$num.output_not_contains" ]; then
+        while IFS= read -r want; do
+            [ -n "$want" ] || continue
+            want=$(subst "$want")
+            grep -qF "$want" "$work/both.txt" && wrong="$wrong [$want]"
+        done <"$out/fields/$num.output_not_contains"
+    fi
+
     verdict=""; detail=""
     if [ "$status" -eq 124 ]; then
         verdict=not_measured; detail="timeout after ${ceiling}s"
     elif [ "$status" -ne "$expect_exit" ]; then
         verdict=different; detail="exit $status, expected $expect_exit: $(head -1 "$work/stderr.txt" | cut -c1-160)"
-    elif [ -n "$expected" ]; then
+    elif [ -n "$missing" ]; then
+        verdict=different; detail="missing from the lines the entry pins:$missing"
+    elif [ -n "$wrong" ]; then
+        verdict=different; detail="the output carries lines the entry says must not be there:$wrong"
+    elif [ -n "$expected" ] && [ "$expect_exit" -eq 0 ]; then
         f=$(subst "$expected")
         if [ -f "$f" ]; then verdict=same; detail="wrote $(basename "$f") ($(wc -c <"$f" | tr -d ' ') B)"
         else verdict=different; detail="the model file is missing: $f"; fi

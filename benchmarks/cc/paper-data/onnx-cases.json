@@ -30,7 +30,7 @@
    "expected_output": "${test_tmp}/export_minimal.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_minimal.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -48,7 +48,7 @@
    "expected_output": "${test_tmp}/export_not_equal.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_not_equal.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -66,7 +66,7 @@
    "expected_output": "${test_tmp}/export_fold.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_fold.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -85,7 +85,7 @@
     "exported"
    ],
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -102,7 +102,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -123,7 +130,7 @@
     "exported"
    ],
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -144,7 +151,7 @@
     "exported"
    ],
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -161,7 +168,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -180,7 +194,10 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/refuse_each_if.onnx",
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_stderr_contains": [
+    "a comprehension whose join is not `collect` hands out one round's result"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -199,7 +216,10 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/refuse_each_range.onnx",
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_stderr_contains": [
+    "a comprehension over a range is not translated"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -218,7 +238,10 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/refuse_each_string_element.onnx",
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_stderr_contains": [
+    "the array a comprehension walks has no element type"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -235,7 +258,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -253,7 +283,7 @@
    "expected_output": "${test_tmp}/export_member_by_name.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_member_by_name.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -268,7 +298,7 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -285,7 +315,7 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/export_impure.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -300,7 +330,12 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "Invalid call to '__add__'",
+    "(float[...], f32[...])",
+    "the two tensor operands have different element types ('float' and 'f32')"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -319,7 +354,7 @@
     "exported"
    ],
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -334,7 +369,7 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -349,7 +384,7 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -365,7 +400,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -381,7 +416,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -397,7 +432,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -413,7 +448,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -429,7 +464,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -445,7 +480,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -461,7 +496,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -477,7 +512,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -493,7 +528,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -509,7 +544,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -529,7 +564,15 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime, torch"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "not run"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -545,7 +588,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -561,7 +604,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -577,7 +620,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -595,7 +638,7 @@
    "expected_output": "${test_tmp}/export_dynamic_recursion.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_dynamic_recursion.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -612,7 +655,11 @@
    "expected_output": null,
    "expect_stdout_contains": "written without the check",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "(CPUExecutionProvider) has no kernel for Relu on int64 tensors at opset 17",
+    "it has one at opset 18"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -630,7 +677,11 @@
     "capability comparison: REPRODUCED"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import torch, onnx, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -649,7 +700,11 @@
     "ort run: PASS"
    ],
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -666,7 +721,11 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime, torch"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -686,7 +745,11 @@
     "onnx training-step check: PASS"
    ],
    "timeout_ms": 796000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime, psutil, torch"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -706,7 +769,11 @@
     "ort run: PASS"
    ],
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -724,7 +791,11 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -742,7 +813,10 @@
    "expected_output": "${test_tmp}/pass_export_fold.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_fold.onnx",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_not_contains": [
+    "exported"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -757,7 +831,15 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_refused_a.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "macro operator 'autodiff:with_grad' is not expanded; run std::macro (then std::opt) before onnx::export_model"
+   ],
+   "expect_output_not_contains": [
+    "exported",
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -773,7 +855,13 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_refused_b.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "macro operator 'autodiff:with_grad' is not expanded; run std::macro"
+   ],
+   "expect_output_not_contains": [
+    "exported"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -792,7 +880,14 @@
     "onnx::export_model bytes: PASS"
    ],
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import sys"
+   ],
+   "expect_output_not_contains": [
+    "byte-identical: FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -811,7 +906,14 @@
     "onnx::export_model equiv: PASS"
    ],
    "timeout_ms": 300000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "array_equal False"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -830,7 +932,7 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_ctrl_effect.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -849,7 +951,7 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_ctrl_effect_callee.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -867,7 +969,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -886,7 +988,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -904,7 +1006,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -921,7 +1023,10 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/stage_no_dynamic_axes.onnx\" dynamic_axes=[5]",
    "timeout_ms": null,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "'dynamic_axes' is not a parameter of 'onnx::export_model'"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -940,7 +1045,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "unknown export target 'no_such_target'"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -958,7 +1070,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "output 'output' must be a tensor or a number, not 'string'"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -976,7 +1095,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "cannot open 'package.json/refusal_path.onnx' for writing"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -994,7 +1120,7 @@
    "expected_output": "${test_tmp}/pass_export_var_local.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_var_local.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1011,7 +1137,13 @@
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_var_arm.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "onnx::export_model: wrote"
+   ],
+   "expect_output_not_contains": [
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1028,7 +1160,13 @@
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_var_outer.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "onnx::export_model: wrote"
+   ],
+   "expect_output_not_contains": [
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1046,7 +1184,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1063,7 +1201,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1080,7 +1218,16 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "tensor.kernel=canonical",
+    "'tensor:matmul'",
+    "cannot be exported",
+    "export_canonical_kernel.cml:"
+   ],
+   "expect_output_not_contains": [
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1096,7 +1243,15 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "attribute 'strict'",
+    "cannot be exported",
+    "design principles 7.4"
+   ],
+   "expect_output_not_contains": [
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1112,7 +1267,15 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "attribute 'test.mark'",
+    "not classified",
+    "camel/core/node_attrs.h"
+   ],
+   "expect_output_not_contains": [
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1127,7 +1290,7 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1143,7 +1306,7 @@
    "expected_output": null,
    "expect_stdout_contains": "UNCLASSIFIED ATTRIBUTE \"test.mark\"",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1161,7 +1324,7 @@
    "expected_output": "${test_tmp}/pass_export_float_array.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_float_array.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1180,7 +1343,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1200,7 +1363,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1217,7 +1380,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1237,7 +1400,7 @@
    "expected_output": "${test_tmp}/pass_export_grad_mean.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_grad_mean.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1254,7 +1417,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1274,7 +1437,7 @@
    "expected_output": "${test_tmp}/pass_export_grad_matmul_vector.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_grad_matmul_vector.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1291,7 +1454,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1308,7 +1471,7 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/export_nontail_recursion.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1325,7 +1488,7 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/export_tree_recursion.onnx",
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1342,7 +1505,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1359,7 +1522,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1376,7 +1546,14 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1392,7 +1569,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1409,7 +1586,14 @@
     "PASS"
    ],
    "timeout_ms": 150000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1429,7 +1613,7 @@
     "[0.0, 0.25, -1.0, 0.0]"
    ],
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1446,7 +1630,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1462,7 +1653,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1478,7 +1669,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1494,7 +1685,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1510,7 +1701,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1527,7 +1718,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1544,7 +1742,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1561,7 +1766,14 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1578,7 +1790,14 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1595,7 +1814,14 @@
     "PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1612,7 +1838,14 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1630,7 +1863,15 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1645,7 +1886,15 @@
    "expected_output": null,
    "expect_stdout_contains": "onnx::loop node for: PASS",
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1660,7 +1909,15 @@
    "expected_output": null,
    "expect_stdout_contains": "onnx::loop node cond: PASS",
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1678,7 +1935,15 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1696,7 +1961,15 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1714,7 +1987,15 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1733,7 +2014,7 @@
     "exported"
    ],
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1749,7 +2030,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1765,7 +2046,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1780,7 +2061,7 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1797,7 +2078,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1817,7 +2098,7 @@
    "expected_output": "${test_tmp}/pass_export_train_step_vjp.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_train_step_vjp.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1835,7 +2116,7 @@
    "expected_output": "${test_tmp}/pass_export_var_compound.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_var_compound.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1853,7 +2134,7 @@
    "expected_output": "${test_tmp}/entry_forward.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1869,7 +2150,7 @@
    "expected_output": "${test_tmp}/entry_forward_alone.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward_alone.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1889,7 +2170,7 @@
    "expected_output": "${test_tmp}/entry_forward_bound.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward_bound.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1907,7 +2188,7 @@
    "expected_output": "${test_tmp}/entry_tuple.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_tuple.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1925,7 +2206,7 @@
    "expected_output": "${test_tmp}/entry_constant.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_constant.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1943,7 +2224,7 @@
    "expected_output": "${test_tmp}/entry_weights.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_weights.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1963,7 +2244,7 @@
    "expected_output": "${test_tmp}/entry_weights_init.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_weights_init.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1983,7 +2264,7 @@
    "expected_output": "${test_tmp}/entry_train_step.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_train_step.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -1999,7 +2280,14 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/entry_train_step_refused.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "macro operator 'autodiff:with_grad' is not expanded",
+    "run std::macro"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2016,7 +2304,14 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/entry_unknown_shape.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "parameter 'x' of 'main' is declared 'f32[...]', which leaves its shape unknown"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2036,7 +2331,7 @@
    "expected_output": "${test_tmp}/entry_unknown_shape_given.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_unknown_shape_given.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2053,7 +2348,15 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/entry_effect.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "impure operator ':io/println' cannot be exported",
+    "the program is translated as a whole: its parameters are the model's inputs, its result the outputs"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2070,7 +2373,14 @@
     "PASS"
    ],
    "timeout_ms": 180000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2088,7 +2398,14 @@
     "var parameter export: PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2105,7 +2422,18 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the entry graph still contains a call to 'main' that was not inlined",
+    "the inliner ran before onnx::export_model and left this call because its growth budget was exhausted: the budget is 0 nodes (set by the growth_budget parameter of std::opt), 0 were spent, and inlining 'main' copies 2 more",
+    "raise the budget by writing a larger growth_budget on std::opt (for example std::opt growth_budget=8192)"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:",
+    "run std::opt before onnx::export_model",
+    "CAMEL_OPT_GROWTH_BUDGET"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2124,7 +2452,7 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2141,7 +2469,10 @@
    "expect_exit": 0,
    "expected_output": "${test_tmp}/refusal_growth_budget.onnx",
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "onnx::export_model: wrote ${test_tmp}/refusal_growth_budget.onnx"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2158,7 +2489,18 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the entry graph still contains a call to 'main' that was not inlined",
+    "the inliner ran before onnx::export_model and left this call because 'main' calls, directly or through other functions, a recursive function (a loop), and such a function is inlined only while it is small: the inlined function has 19 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)",
+    "keep the function that makes the export_model call small by moving the rest of its work into a function it calls"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:",
+    "run std::opt before onnx::export_model",
+    "growth budget"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2175,7 +2517,11 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the entry graph still contains a call to 'main' that was not inlined",
+    "the inlined function has 9 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2194,7 +2540,11 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the entry graph still contains a call to 'main' that was not inlined",
+    "the inlined function has 9 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2212,7 +2562,18 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the entry graph still contains a call to 'main' that was not inlined",
+    "the inliner ran before onnx::export_model and left this call because 'main' calls, directly or through other functions, a recursive function (a loop), and such a function is inlined only while it is small: the inlined function has 9 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)",
+    "keep the function that makes the export_model call small by moving the rest of its work into a function it calls"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:",
+    "run std::opt before onnx::export_model",
+    "growth budget"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2234,7 +2595,14 @@
     "const under as: PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2254,7 +2622,14 @@
     "duplicate outputs: PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2275,7 +2650,14 @@
     "struct casts: PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2292,7 +2674,14 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/as_unproven.onnx",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the conversion to 'f32[2, 3]' of a value that depends on the model input cannot be checked when the model is exported: the value is only known to be a 'f32[?, 3]'"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2305,7 +2694,11 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the conversion to 'f32[2, 3]' of a value that depends on the model input cannot be checked when the model is exported: the value is only known to be a 'f32[?, 3]'",
+    "as_unproven.cml:12:13"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2318,7 +2711,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": null,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "this conversion to 'f32[3, 2]' always fails: for the exported inputs the value is a 'f32[2, 3]'"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2335,7 +2735,13 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/as_always_fails.onnx",
    "timeout_ms": null,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "Dynamic cast from 'f32[2, 3]' to 'f32[3, 2]' is not allowed"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2348,7 +2754,11 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "this conversion to 'f32[3, 2]' always fails: for the exported inputs the value is a 'f32[2, 3]'",
+    "as_always_fails.cml:11:13"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2361,7 +2771,12 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "ExportUnsupported",
+    "takes 2 arguments but 1 examples were given",
+    "<onnx::export_model>"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2378,7 +2793,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "this conversion of a constant always fails: conversion to 'f32[3, 2]' failed: the array has shape [2, 3]"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2391,7 +2813,11 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "this conversion of a constant always fails: conversion to 'f32[3, 2]' failed: the array has shape [2, 3]",
+    "as_constant_fails.cml:17:13"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2408,7 +2834,16 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the example given for parameter 'x' is a '(f32[2, 3],)', but the parameter is declared 'f32[2, 3]'",
+    "pass the value, not a tuple that holds it"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:",
+    "is used where a tensor is expected"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2421,7 +2856,13 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the example given for parameter 'x' is a '(f32[2, 3],)', but the parameter is declared 'f32[2, 3]'"
+   ],
+   "expect_output_not_contains": [
+    "is used where a tensor is expected"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2438,7 +2879,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the example given for parameter 'x' is a 'f32[2, 3]', but the parameter is declared 'f32[4, 3]'"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2451,7 +2899,10 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "the example given for parameter 'x' is a 'f32[2, 3]', but the parameter is declared 'f32[4, 3]'"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2469,7 +2920,15 @@
     "PASS"
    ],
    "timeout_ms": 240000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISMATCH"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2487,7 +2946,14 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "onnx::export_model: wrote"
+   ],
+   "expect_output_not_contains": [
+    "did not end",
+    "Runtime draft encoding failed to allocate"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2500,7 +2966,11 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_not_contains": [
+    "did not end",
+    "Runtime draft encoding failed to allocate"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2518,7 +2988,16 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "a branch on a condition that depends on the model input chooses between functions",
+    "a model has no function values"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:",
+    "arm_out"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2531,7 +3010,14 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "30"
+   ],
+   "expect_output_not_contains": [
+    "arm_out",
+    "did not end"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2547,7 +3033,15 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 6000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "this exporter does not yet lower an append to an array",
+    "export_var_append.cml:12:26"
+   ],
+   "expect_output_not_contains": [
+    "internal error",
+    "Segmentation fault"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2565,7 +3059,7 @@
    "expected_output": "${test_tmp}/export_take.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_take.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2584,7 +3078,7 @@
     "exported"
    ],
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2599,7 +3093,7 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2615,7 +3109,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2632,7 +3126,14 @@
     "PASS"
    ],
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2649,7 +3150,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2667,7 +3168,7 @@
    "expected_output": "${test_tmp}/export_with_after_norm.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_with_after_norm.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2683,7 +3184,12 @@
    "expected_output": "${test_tmp}/pass_trace.onnx\" trace=true",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_trace.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_stderr_contains": [
+    "[onnx] __root__ tensor:multiply(sym tensor[2,2], const f32[])",
+    "[onnx]   -> sym tensor[2,2]",
+    "[onnx] __root__ tensor:relu(sym tensor[2,2])"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2699,7 +3205,10 @@
    "expected_output": "${test_tmp}/pass_dump.onnx\" dump=true",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_dump.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_stderr_contains": [
+    "digraph GraphIR {"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2715,7 +3224,11 @@
    "expected_output": "${test_tmp}/pass_prep_stats.onnx\" prep_stats=true",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_prep_stats.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_stderr_contains": [
+    "ONNX_PREP_STATS received {\"graphs\":1,",
+    "ONNX_PREP_STATS simplified {\"graphs\":1,"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2731,7 +3244,12 @@
    "expected_output": "${test_tmp}/pass_quiet.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_quiet.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_not_contains": [
+    "[onnx]",
+    "ONNX_PREP_STATS",
+    "digraph GraphIR {"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2748,7 +3266,15 @@
    "expect_exit": 1,
    "expected_output": "${test_tmp}/impure_recursion.onnx",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "impure operator ':io/println' cannot be exported"
+   ],
+   "expect_output_not_contains": [
+    "PassInternalError",
+    "did not settle",
+    "defect of the compiler"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2763,7 +3289,7 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2778,7 +3304,11 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "':tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2",
+    "ExportUnsupported"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2793,7 +3323,16 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "lang_gradient ",
+    "is a run-time transform of the language",
+    "transforms:transpose"
+   ],
+   "expect_output_not_contains": [
+    "has no ONNX lowering at opset",
+    "exported"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2810,7 +3349,14 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
-   "skip_unless": null
+   "skip_unless": [],
+   "expect_output_contains": [
+    "give it as the parameter out"
+   ],
+   "expect_output_not_contains": [
+    "onnx::export_model: wrote",
+    ":?:?:"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2829,7 +3375,7 @@
    "expected_output": null,
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/dynamic_axes.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2848,7 +3394,7 @@
    "expected_output": null,
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/dynamic_axes_absent.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2864,7 +3410,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2878,7 +3424,7 @@
    "expected_output": null,
    "expect_stdout_contains": "cannot open 'package.json/model_save_refused.onnx' for writing",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2891,7 +3437,11 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2907,7 +3457,11 @@
    "expected_output": null,
    "expect_stdout_contains": "direct 0.3125runtime 0.3125same",
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2920,7 +3474,11 @@
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx.plan.toml",
@@ -2934,7 +3492,11 @@
    "expected_output": null,
    "expect_stdout_contains": "model input 'input' is f32[1,2], the argument is f32[2]",
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
@@ -2953,7 +3515,7 @@
     "0"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
@@ -2972,7 +3534,14 @@
     "save matches export_model: PASS"
    ],
    "timeout_ms": 180000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import onnx"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
@@ -2995,7 +3564,15 @@
     "trained mlp as a model: PASS"
    ],
    "timeout_ms": 180000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import onnx, numpy"
+   ],
+   "expect_output_not_contains": [
+    "FAIL",
+    "MISSING"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
@@ -3008,7 +3585,7 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
@@ -3021,7 +3598,7 @@
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_cc_backward.plan.toml",
@@ -3042,7 +3619,7 @@
     "fd_ok true"
    ],
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_cc_backward.plan.toml",
@@ -3061,7 +3638,14 @@
     "PASS"
    ],
    "timeout_ms": 180000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ],
+   "expect_output_not_contains": [
+    "FAIL"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3077,7 +3661,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3093,7 +3677,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3109,7 +3693,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3125,7 +3709,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3141,7 +3725,7 @@
    "expected_output": null,
    "expect_stdout_contains": "exported",
    "timeout_ms": 20000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3159,7 +3743,11 @@
     "ort loop collect: PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3177,7 +3765,11 @@
     "ort loop collect while: PASS"
    ],
    "timeout_ms": 120000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3195,7 +3787,7 @@
     "0"
    ],
    "timeout_ms": 30000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3215,7 +3807,7 @@
     "1"
    ],
    "timeout_ms": 60000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
@@ -3234,7 +3826,11 @@
     "cc forward ORT: PASS"
    ],
    "timeout_ms": 180000,
-   "skip_unless": null
+   "skip_unless": [
+    "${python}",
+    "-c",
+    "import numpy, onnx, onnxruntime"
+   ]
   },
   {
    "plan": "test/plans/feat/modules/onnx_with_forms.plan.toml",
@@ -3252,7 +3848,7 @@
    "expected_output": "${test_tmp}/with_forms_all_defaults.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/with_forms_all_defaults.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   },
   {
    "plan": "test/plans/feat/modules/onnx_with_forms.plan.toml",
@@ -3270,7 +3866,7 @@
    "expected_output": "${test_tmp}/with_forms_only_target.onnx\" target=none",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/with_forms_only_target.onnx",
    "timeout_ms": 10000,
-   "skip_unless": null
+   "skip_unless": []
   }
  ],
  "_counts": {
@@ -3279,7 +3875,9 @@
   "with_expected_output": 49,
   "with_envs": 62,
   "with_expect_exit_0": 140,
-  "with_skip_unless": 0,
+  "with_skip_unless": 45,
+  "with_stderr_contains": 6,
+  "with_output_contains": 42,
   "note": "the owner's target was 148; this extraction finds what the five plans hold"
  }
 }
