@@ -24,6 +24,7 @@
 #include "camel/execute/pass.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
+#include "camel/profile/build_mode.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
@@ -40,6 +41,21 @@ using namespace std;
 namespace fs = std::filesystem;
 
 namespace {
+
+/// The word the version line names a build by. The switch that compiles the run-time diagnostics in
+/// is the same one that names the build here, so the line cannot say "Build" about a build that
+/// keeps the counters: a reader of `--version` learns what the binary can answer, not where it was
+/// collected or which configuration its caller asked for.
+const char *camelBuildWord() {
+    if constexpr (camel::profile::kProfile) {
+        return "Profile";
+    }
+#ifdef NDEBUG
+    return "Build";
+#else
+    return "Debug";
+#endif
+}
 
 LogLevel parseLogLevelToken(std::string_view s) {
     std::string t(strutil::trim(s));
@@ -1161,11 +1177,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     }
 
     if (showVersion) {
-#ifdef NDEBUG
-        cout << "Camel v" << VERSION << " (Build " << camelBuildFootprint() << ")" << endl;
-#else
-        cout << "Camel v" << VERSION << " (Debug " << camelBuildFootprint() << ")" << endl;
-#endif
+        cout << "Camel v" << VERSION << " (" << camelBuildWord() << " " << camelBuildFootprint()
+             << ")" << endl;
     }
 
     if (showGpuInfo) {
@@ -1184,11 +1197,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     }
 
     if (showAbout) {
-#ifdef NDEBUG
-        cout << "Camel v" << VERSION << " (Build " << camelBuildFootprint() << ")";
-#else
-        cout << "Camel v" << VERSION << " (Debug " << camelBuildFootprint() << ")";
-#endif
+        cout << "Camel v" << VERSION << " (" << camelBuildWord() << " " << camelBuildFootprint()
+             << ")";
         cout <<
 #include "ABOUT"
             ;

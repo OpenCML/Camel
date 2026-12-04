@@ -1446,6 +1446,18 @@
       "new": "probe.jvp_discrete_zero/jvp_discrete_zero.string_result_has_no_tangent",
       "plan": "test/plans/probe/jvp_discrete_zero.plan.toml",
       "split": false
+    },
+    {
+      "old": "runtime.cost_probes/cost_probes.commit_counts_all_asks_the_whole_program",
+      "new": "runtime.cost_probes_profile/cost_probes.commit_counts_all_asks_the_whole_program",
+      "plan": "test/plans/feat/runtime/cost_probes_profile.plan.toml",
+      "split": false
+    },
+    {
+      "old": "runtime.cost_probes/cost_probes.commit_counts_tiered_asks_fewer",
+      "new": "runtime.cost_probes_profile/cost_probes.commit_counts_tiered_asks_fewer",
+      "plan": "test/plans/feat/runtime/cost_probes_profile.plan.toml",
+      "split": false
     }
   ]
 }
