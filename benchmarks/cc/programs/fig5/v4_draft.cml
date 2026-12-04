@@ -1,0 +1,49 @@
+// The draft the commit refuses, read from inside the block: the function already writes one
+// progress line, and the block splices a second write in at a pure node.
+import { Node, nodes, op, op_name, inline } from graph
+
+func log_step() => int sync {
+    println('step')
+    return 0
+}
+
+func train(n: int) => int sync {
+    let y = n * 3
+    println(`progress = ${y}`)
+    return y + 1
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == ':op/mul_l'
+    }
+}
+
+func isPrint(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == ':io/println'
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+export func instrument(f: (n: int) => int uses var console) => ((n: int) => int uses var console)! {
+    return edit d = f {
+        println(`draft writes to console = ${len(nodes(d)->filter<isPrint>)}`)
+        let at = firstWhere(nodes(d)->filter<isMul>)
+        let placed = inline(at, log_step)
+        println(`draft writes to console after the splice = ${len(nodes(d)->filter<isPrint>)}`)
+    }
+}
+
+func main() spelling sync {
+    let made = instrument(train)
+    match made {
+        case error e => println(`refused: ${e}`)
+        case h => println(`edited = ${h(2)}`)
+    }
+}

@@ -1,0 +1,29 @@
+// The other arm: the same block anchored at a statement of the sync chain. It inherits that
+// statement's place in the chain and its order edges, so the commit passes.
+import { Node, nodes, op, op_name, inline, exit, sync_inputs } from graph
+
+func log_step() => int sync {
+    println('step')
+    return 0
+}
+
+func train(n: int) => int sync {
+    let y = n * 3
+    println(`progress = ${y}`)
+    return y + 1
+}
+
+export func instrument(f: (n: int) => int uses var console) => ((n: int) => int uses var console)! {
+    return edit d = f {
+        let at = sync_inputs(exit(d))[0]
+        let placed = inline(at, log_step)
+    }
+}
+
+func main() spelling sync {
+    let made = instrument(train)
+    match made {
+        case error e => println(`refused: ${e}`)
+        case h => println(`edited = ${h(2)}; original = ${train(2)}`)
+    }
+}
