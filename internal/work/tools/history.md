@@ -800,3 +800,9 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 - `D-1202-688`（与 `647①` 一笔）：`scripts/check-edge-kind-layer.mjs` 的符号表要把**按种类读输入的同义访问器**（`waitPredecessorsOf`、`orderDependenciesOf`、`waitInputsOf` 及今后同类）一并计入——**改名不等于不再按种类读边**；判据是 `dm/core-edges-autodiff-cycle` 当前树上改名后的行照样被数到；实现文件按"定义了声明类的成员"认。拦截型检查先在尖与昨日合并上空跑。
 
   - 2026-12-04 13:45（协调者） **定版日：本项今晚不排车**。今天 17:00 定版（D-1204-139：16:40 填定版页、16:45 冻结读数、16:50 发布 develop、17:00 定版），车道全部让给定版读数与定版前必须落的车（Tiles 枝、编辑块 A 组、批处理 B1/B3、两处 jvp/macro 缺陷修复、表 3/4 对端移植）。**本项最后一次记录即下次接手的起点**；定版后按该条继续，超期原因不改判（不缩短、不合并）。
+
+## 2026-12-04 夜：两条旧枝判删（协调者）
+
+- 2026-12-04 21:15（协调者） **`lane/tools-pass-counts-def1` 判删**（决策者 `D-288` ①）：标签 **`archive/tools-pass-counts-def1-1ef4166f`**（尖端 `1ef4166f38`，本地、未推）。理由：**论文读数不依赖 pass 计数**（`rq3-l3.meta.json` 明写 `no_pass_counts`）；四条都没进尖（`3af92e671b`/`48a36211bc`/`18629987ba`/`1ef4166f38`）。**将来诊断计数按“诊断只一个开关”重开**，从这个标签换底重做，不在这条枝上续。
+- 2026-12-04 21:15（协调者） **`lane/tools-phase-entries` 判删**（`D-288` ②）：标签 **`archive/tools-phase-entries-51baf506`**（尖端 `51baf50664`）。理由：测量半成品，无读数引用（`test/tools/phase-entries/measure.mjs` 378 行那套计时工具）。
+- 2026-12-04 21:15（协调者） 两条都是“树干净 → `worktree remove`（无 `--force`）→ `-D`”，标签留底。

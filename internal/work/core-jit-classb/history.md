@@ -27,3 +27,7 @@
 - 2026-12-03 18:45（协调者） **`11d9d819a5` 换底后读数落定：`new=0`**，`[SUMMARY] total: 8083, pass: 4888, fail: 0, skip: 3195`，树 `9dab2468c1` `dirty=0`、`base=origin/integration`，`Lane-Reading: camel-read/11d9d819a5…`；`OpCode::FILL → CONSTRUCT` 改名那笔（`628fe63ffa`）已被这次 826 对象整树重建排除；`1e9c53417e` 作废。
 - 合并位合并时被**守卫棘轮**挡：`check-operator-uri-literals` 384 → 389（+5，`NEW FINDING`），退回 `lane-editview-a` 修。5 处是这条枝自己的 jit 提交写的（`":op/ltod"`、`":op/idx_arr"`、`":op/set_index"`、`":op/set_index_in_place"`，在 `x64_backend.cpp:267/821/822/823` 与 `trampoline.cpp:727`），改法：放进 `camel/core/operator_table.h` 的 `camel::core::uri` 命名空间（旁有 6 个同款常量），查表调用与判据一字未动、未抬基线未签字绕过。换底后尖 `23b1bde89e66`，`check-operator-uri-literals` 回到 384。
 - 待办：`camel-for-ai.mjs --check` 的 `stdlib-signatures` 要在**构建后重生成**（工作站没有该树的 install），不为这一条单独起构建。
+
+## 2026-12-04 夜：`lane/core-jit-classb-rebase` 判删（协调者）
+
+- 2026-12-04 21:15（协调者） **判删**（决策者 `D-288` ④）：标签 **`archive/core-jit-classb-rebase-d8852134`**（尖端 `d885213480`）。**理由不是“没人要”**：那一笔 `d885213480` 把 `jit:exec` 改成“没有机器码就回放原图、删掉拒绝”，**与已裁定的 `jit:exec` 契约正相反**（跑机器码，或拒绝；不在解释器上回放）。枝上另 6 笔已等价在尖上（`git cherry` 全减号）。**要续这个方向，从这个标签换底重开，别在这条枝上续。**
