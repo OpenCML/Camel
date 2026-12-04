@@ -134,6 +134,13 @@ for (const e of entries) {
             // the map says why it stands (`host_timing`: e.g. a ratio of two sides timed in one run);
             // the reason is printed with the entry, and the reading is re-read on the workstation.
             if (p.machine === 'HOST' && timed && !(m.status === 'prelim' && m.host_timing)) problems.push(`${meta.name}: timed on the build host`)
+            // A reading the materials package cannot take again is a reading nobody can check: every
+            // script or program the meta names has to be in the repository, not only on the machine
+            // that ran it (an absolute path outside benchmarks/, test/, scripts/, src/ or internal/).
+            const outside = [...new Set([...meta.text.matchAll(/([A-Za-z]:(?:\\\\|\/)[^"\s,;]*?\.(?:ps1|py|mjs|cjs|js|sh|cml))/g)]
+                .map((x) => x[1].replace(/\\\\/g, '\\'))
+                .filter((x) => !/[\\/](benchmarks|test|scripts|src|internal)[\\/]/i.test(x)))]
+            if (outside.length > 0) problems.push(`${meta.name}: runs ${outside.length} script(s) kept outside the repository (${outside.slice(0, 2).join(', ')}${outside.length > 2 ? ', ...' : ''})`)
         }
     }
     // A meta may carry `citation_notes`: the caveats a citation of this reading has to keep, in the
