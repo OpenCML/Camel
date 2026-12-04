@@ -1,0 +1,1 @@
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=40 pinned_graphs=147 provisional_programs=40 provisional_graphs=147 run_programs=0 run_graphs=0 rooted_graphs=147 marked_graphs=147 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=40

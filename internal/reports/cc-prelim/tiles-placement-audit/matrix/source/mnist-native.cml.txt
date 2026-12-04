@@ -1,0 +1,299 @@
+/**
+ * RQ2 -- the four-section training program at MNIST scale.
+ *
+ * The same four sections as `benchmarks/rq2/four_stage.cml`, on data of the size the paper's
+ * programme is meant to be read at: 784 features, 10 classes, one hidden layer of 256. The
+ * sections are separate runs chosen by `CAMEL_RQ2_STAGE`, and each one times itself with
+ * `time::timed` and prints `CAMEL_RQ2 <section> ms=<float>`:
+ *
+ *   read    the train and test features, the labels and the net's starting parameters off disk
+ *   scalar  a per-sample hand feature pass, computed one sample at a time by a `#jit` function
+ *           (mean, standard deviation and maximum of each sample), then the per-feature mean and
+ *           standard deviation of the train set, used to standardize both halves; the standardized
+ *           matrices are written where `train` and `eval` read them
+ *   train   mini-batch SGD over the differentiated cross entropy: `with_grad` is bound once at the
+ *           top level (let step_cost = cross_entropy->opt::cse->with_grad !! with_grad(cross_entropy),
+ *           the shape section 5.3 of the design reads), and each round takes the next batch of
+ *           the train set, round after round
+ *   eval    the forward pass over the test set with the trained parameters; with
+ *           `CAMEL_RQ2_EXPORT` set it exports that forward pass to ONNX instead (C3)
+ *
+ * Directories and sizes: `CAMEL_RQ2_DATA` holds the inputs (`mnist/make_data.py` writes them and
+ * the seed lives there), `CAMEL_RQ2_OUT` holds what one section writes for the next.
+ * `CAMEL_RQ2_STEPS` is the number of training rounds, `CAMEL_RQ2_BATCH` the batch size.
+ *
+ * Sizes: the train set is 40 000 samples and the test set 60 000. The first is the largest tier of
+ * `mnist/make_data.py` whose whole run stays under four seconds as measured (20 000: 2.4 s,
+ * 40 000: 3.3 s, 60 000: 4.5 s), which keeps the per-sample section above 300 ms while a repetition
+ * of the whole run stays cheap. The second follows from the inference section's fixed cost: with a
+ * single-row `onnx::run` as the fixed part and the slope between the one-row and the whole-set call
+ * as the per-sample part, a 5% share needs 19 times the ratio of the two; the readings taken here
+ * put that bound between 56 000 and 66 000 rows, so the test set is 60 000 -- the bound's upper end
+ * rounded up -- and every run prints the share it measured, so the check can be repeated where the
+ * host is quiet.
+ *
+ * This is the C2 comparison form: `#gpu` on the forward pass, and the engine's own `with_grad`
+ * (`autodiff`) called at the call site instead of the top-level macro chain. `train.cml` beside
+ * it is the form the paper reads, and the two differ in the derivative lines and in `#gpu`.
+ */
+
+import { with_grad } from autodiff
+import { get_env } from env
+import { export_model, model, run } from onnx
+import { save_params, sgd, softmax_cross_entropy } from nn
+import { load_npy, max, mean, numel, relu, reshape, save_npy, sqrt, sum, take } from tensor
+import { timed } from time
+import { exit } from process
+
+type Net = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...]
+}
+
+func data_dir() => string {
+    return get_env('CAMEL_RQ2_DATA') ?? 'benchmarks/artifacts/rq2/mnist'
+}
+
+func out_dir() => string {
+    return get_env('CAMEL_RQ2_OUT') ?? '.'
+}
+
+func steps() => int {
+    return int(get_env('CAMEL_RQ2_STEPS') ?? '200')
+}
+
+func batch() => int {
+    return int(get_env('CAMEL_RQ2_BATCH') ?? '128')
+}
+
+// ---- the model ---------------------------------------------------------------------------
+
+/// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
+/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
+/// difference between the C0 and C2 sources.
+#gpu
+with <m: Net>
+func logits(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func cross_entropy(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(logits<m>(x), int(y))
+}
+
+/// The engine's own derivative, called where the round is written: `autodiff:with_grad` takes a
+/// function value and not a pass pipeline, so it is applied to `cross_entropy` at the call site.
+
+func net_from(dir: string, w1: string, b1: string, w2: string, b2: string) => Net sync {
+    return {
+        w1: load_npy::<f32>(dir + '/' + w1),
+        b1: load_npy::<f32>(dir + '/' + b1),
+        w2: load_npy::<f32>(dir + '/' + w2),
+        b2: load_npy::<f32>(dir + '/' + b2)
+    }
+}
+
+// ---- 1. read data ------------------------------------------------------------------------
+
+func section_read(dir: string) => int sync {
+    let (_, ns) = timed(func (u: int) {
+        return (
+            load_npy::<f32>(dir + '/x_train.npy'),
+            load_npy::<f32>(dir + '/y_train.npy'),
+            load_npy::<f32>(dir + '/x_test.npy'),
+            load_npy::<f32>(dir + '/y_test.npy'),
+            net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+        )
+    }, 0)
+    let xs = load_npy::<f32>(dir + '/x_train.npy')
+    let ys = load_npy::<f32>(dir + '/y_train.npy')
+    let xt = load_npy::<f32>(dir + '/x_test.npy')
+    let m = net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    'CAMEL_RQ2 read train={} test={} features={} classes={} w1={} w2={}'->format<numel(ys), numel(load_npy::<f32>(dir + '/y_test.npy')), numel(xs) / numel(ys), int(max(ys)) + 1, numel(m.w1), numel(m.w2)>->println
+    'CAMEL_RQ2 read ms={}'->format<float(ns) / 1000000.0>->println
+    return 0
+}
+
+// ---- 2. scalar features ------------------------------------------------------------------
+
+/// One sample's hand features, computed sample by sample: the mean of that sample's 784 values,
+/// its maximum, and its mean square about its own mean (the variance's numerator). `#jit` is on
+/// the function because the per-sample work is the point of the section -- it is not a reduction
+/// over the whole matrix, and the three sums are three passes over that sample.
+#jit
+func sample_features(row: f32[...]) => (f32, f32, f32) {
+    let n = f32(float(numel(row)))
+    let mu = sum(row) / n
+    let centred = row - mu
+    return (mu, max(row), sum(centred * centred) / n)
+}
+
+func add_features(s: (f32, f32, f32), x: f32[...], i: int) => (f32, f32, f32) {
+    let f = sample_features(reshape<[-1]>(take(x, [i])))
+    return (s.0 + f.0, s.1 + f.1, s.2 + f.2)
+}
+
+func section_scalar(dir: string, out: string) => int sync {
+    let x = load_npy::<f32>(dir + '/x_train.npy')
+    let xt = load_npy::<f32>(dir + '/x_test.npy')
+    let n = numel(x) / numel(reshape<[-1]>(take(x, [0])))
+
+    let (features, features_ns) = timed(func (u: int) {
+        loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
+            add_features(s, x, i),
+            i + 1
+        )
+    }, 0)
+    let (__, scalar_ns) = timed(func (u: int) {
+        let mu = mean<0>(x)
+        let centred = x - mu
+        let sd = sqrt(mean<0>(centred * centred))
+        save_npy(centred / sd, out + '/x_std_train.npy')
+        save_npy((xt - mu) / sd, out + '/x_std_test.npy')
+        return mean(sd)
+    }, 0)
+    'CAMEL_RQ2 scalar samples={} features_ms={} features_sum={}'->format<n, float(features_ns) / 1000000.0, features.0>->println
+    'CAMEL_RQ2 scalar ms={}'->format<float(features_ns + scalar_ns) / 1000000.0>->println
+    return 0
+}
+
+// ---- 3. train ----------------------------------------------------------------------------
+
+/// `step` is the top-level macro chain: it answers `(loss, gradient)`.
+#gpu
+func placed_update(m: Net, g: Net, lr: float) => Net { return sgd(m, g, lr) }
+
+func step(m: Net, xb: f32[...], yb: f32[...], lr: float) => (float, Net) {
+    let vg = with_grad(cross_entropy)<m>(xb, yb)
+    return (vg.0, placed_update(m, vg.1, lr))
+}
+
+/// Round `i` takes the batch that starts at `(i * batch) % samples`, so the loop walks the train
+/// set round after round without a random number drawn in the program.
+func train_loop(m: Net, xs: f32[...], y: f32[...], lr: float, i: int, total: int, size: int) => Net {
+    return if i >= total then m else sync {
+        let start = i * size
+        let ids = (start .. start + size)->map<func (k: int) => int { return k % numel(y) }>
+        let r = step(m, take(xs, ids), take(y, ids), lr)
+        return train_loop(r.1, xs, y, lr, i + 1, total, size)
+    }
+}
+
+func section_train(dir: string, out: string) => int sync {
+    let xs = load_npy::<f32>(out + '/x_std_train.npy')
+    let y = load_npy::<f32>(dir + '/y_train.npy')
+    let m = net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let lr = float(get_env('CAMEL_RQ2_LR') ?? '0.05')
+    let total = steps()
+    let size = batch()
+    let first = cross_entropy<m>(xs, y)
+    let (trained, ns) = timed(func (u: int) {
+        return train_loop(m, xs, y, lr, 0, total, size)
+    }, 0)
+    save_params(trained, out + '/params')
+    'CAMEL_RQ2 train steps={} batch={} lr={} loss_first={} loss_last={}'->format<total, size, lr, first, cross_entropy<trained>(xs, y)>->println
+    'CAMEL_RQ2 train ms={}'->format<float(ns) / 1000000.0>->println
+    return 0
+}
+
+// ---- 4. evaluate / infer -----------------------------------------------------------------
+
+func section_eval(dir: string, out: string, export_path: string) => int sync {
+    let xs = load_npy::<f32>(out + '/x_std_test.npy')
+    let y = load_npy::<f32>(dir + '/y_test.npy')
+    let m = net_from(out + '/params', 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let forward = func (x: f32[...]) => f32[...] {
+        return logits<m>(x)
+    }
+    return if export_path != '' then export_infer(forward, xs, export_path) else sync {
+        let (z, ns) = timed(func (u: int) {
+            return forward(xs)
+        }, 0)
+        save_npy(z, out + '/logits.npy')
+        'CAMEL_RQ2 eval samples={} classes={} loss={} logits_sum={}'->format<numel(y), numel(z) / numel(y), cross_entropy<m>(xs, y), sum(z)>->println
+        'CAMEL_RQ2 eval ms={}'->format<float(ns) / 1000000.0>->println
+        return onnx_share(forward, xs, int(get_env('CAMEL_RQ2_ONNX') ?? '0'))
+    }
+}
+
+/// The same forward pass through ONNX Runtime, which is C3. Reported is the export and two runs
+/// over the whole test set. There is no single-row run: the export fixes the batch to the input it
+/// was given, so the only array the exported model accepts is the whole set.
+///
+/// Every branch that meets an error prints the error and ends the program with a non-zero code.
+/// A benchmark that turned a failed run into a result would report the section's arithmetic as
+/// evidence for a path that never ran.
+func onnx_share(forward: (x: f32[...]) => f32[...], x: f32[...], enabled: int) => int sync {
+    return if enabled == 0 then 0 else sync {
+        let build = func (v: f32[...]) { return model(forward, v) }
+        let (built, build_ns) = timed(build, x)
+        return match built {
+            case error e => sync {
+                println(e)
+                return exit(1)
+            }
+            case m => sync {
+                let runner = func (v: f32[...]) => f32[...]! { return v->run<model: m> }
+                let (whole, whole_ns) = timed(runner, x)
+                return match whole {
+                    case error e => sync {
+                        println(e)
+                        return exit(1)
+                    }
+                    case zw => sync {
+                        let (again, again_ns) = timed(runner, x)
+                        return match again {
+                            case error e => sync {
+                                println(e)
+                                return exit(1)
+                            }
+                            case zz => sync {
+                                'CAMEL_RQ2 eval onnx_build_ms={} onnx_ms={} onnx_again_ms={} onnx_repeat_same={} onnx_sum={}'->format<float(build_ns) / 1000000.0, float(whole_ns) / 1000000.0, float(again_ns) / 1000000.0, if sum(zz) == sum(zw) then 'yes' else 'no', sum(zw)>->println
+                                return 0
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+func export_infer(f: (x: f32[...]) => f32[...], x: f32[...], path: string) => int sync {
+    let r = export_model<out: path>(f, x)
+    return match r {
+        case error e => sync {
+            println(e)
+            return exit(1)
+        }
+        case _ => sync {
+            'CAMEL_RQ2 eval exported={}'->format<path>->println
+            return 0
+        }
+    }
+}
+
+// ---- the whole program -------------------------------------------------------------------
+
+func all(dir: string, out: string) => int sync {
+    let r1 = section_read(dir)
+    let r2 = section_scalar(dir, out)
+    let r3 = section_train(dir, out)
+    let r4 = section_eval(dir, out, '')
+    return r1 + r2 + r3 + r4
+}
+
+func main() sync {
+    let dir = data_dir()
+    let out = out_dir()
+    let stage = get_env('CAMEL_RQ2_STAGE') ?? 'all'
+    let exportPath = get_env('CAMEL_RQ2_EXPORT') ?? ''
+    return if stage == 'read' then section_read(dir)
+    else if stage == 'scalar' then section_scalar(dir, out)
+    else if stage == 'train' then section_train(dir, out)
+    else if stage == 'eval' then section_eval(dir, out, exportPath)
+    else all(dir, out)
+}
