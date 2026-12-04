@@ -88,12 +88,28 @@
   },
   "d2_timings_after_repair": {
     "note": "the row's shapes and steps did not change, but the old numbers cannot stay in the table: with the old table the output was identically zero, which any implementation and any compiler could have produced faster. Measured on the workstation after the repair, load 37 %",
-    "camel_pipeline_ns_ms": [21.466, 24.4052, 22.7946],
+    "camel_pipeline_ns_ms": [
+      21.466,
+      24.4052,
+      22.7946
+    ],
     "camel_median_ms": 22.7946,
-    "numpy_pipeline_ns_ms": [107.389, 107.0688, 109.1064],
+    "numpy_pipeline_ns_ms": [
+      107.389,
+      107.0688,
+      109.1064
+    ],
     "numpy_median_ms": 107.389,
-    "node_pass_loop_ms": [410.5061, 451.7326, 433.5039],
-    "cpp_wall_ms": [156.5, 154.3, 183.4],
+    "node_pass_loop_ms": [
+      410.5061,
+      451.7326,
+      433.5039
+    ],
+    "cpp_wall_ms": [
+      156.5,
+      154.3,
+      183.4
+    ],
     "same_segment_ratio": "Camel 22.79 ms against NumPy 107.39 ms, both self-timed segments: Lang faster by about 4.7x. The Node and C++ numbers are process wall clock and are not mixed with the segment timings",
     "reps": "1 warm-up plus 3 per side"
   },
@@ -104,21 +120,57 @@
     "node_peer": 2.9783757367729915e-14,
     "independent_numpy_port": 2.94726909706982e-14,
     "cpython_cell": "dash -- the paper records it as not measured, no torch environment",
-    "trajectory_steps_2_10_100_node": [0.9830388677775718, 0.8606151925119985, 0.25669780828545175],
-    "trajectory_steps_2_10_100_numpy": [0.9830398559570312, 0.8606151342391968, 0.25669756531715393],
-    "trajectory_steps_2_10_100_cpp": [0.98304158449172974, 0.86061286926269531, 0.25669804215431213]
+    "trajectory_steps_2_10_100_node": [
+      0.9830388677775718,
+      0.8606151925119985,
+      0.25669780828545175
+    ],
+    "trajectory_steps_2_10_100_numpy": [
+      0.9830398559570312,
+      0.8606151342391968,
+      0.25669756531715393
+    ],
+    "trajectory_steps_2_10_100_cpp": [
+      0.9830415844917297,
+      0.8606128692626953,
+      0.25669804215431213
+    ]
   },
   "device_readings": {
     "self_check": "rc=0, 33 ok lines, every in-tree peer's syntax is checked (python -m py_compile, node --check, clang++ -fsyntax-only on all 21 files; the PyTorch/NumPy peers are compiled, never imported, so a machine without torch passes)",
     "dry_run": "239 steps over 16 rows, each row's size taken from benchmarks/rq1/matrix/programs.tsv bench_args and matching the Camel row",
     "full_table_run": "54 of 111 step(s) measured with --reps 3 --warmup 1 and --refs not mounted (the A2-B4 published ports are not available to measure); the 15 C cells all produced numbers",
     "c_row_ms_cpython_node_clang": {
-      "c0": [11.8934, 0.5842, 0.0561],
-      "c1": [680.7638, 45.4291, 1.3083],
-      "c2": [435.2272, 13.0151, 12.474],
-      "c3": [1067.8731, 10.0437, 7.2106],
-      "c4": [373.333, 25.8764, 6.3011],
-      "a1": [364.1996, 24.7565, 7.4594]
+      "c0": [
+        11.8934,
+        0.5842,
+        0.0561
+      ],
+      "c1": [
+        680.7638,
+        45.4291,
+        1.3083
+      ],
+      "c2": [
+        435.2272,
+        13.0151,
+        12.474
+      ],
+      "c3": [
+        1067.8731,
+        10.0437,
+        7.2106
+      ],
+      "c4": [
+        373.333,
+        25.8764,
+        6.3011
+      ],
+      "a1": [
+        364.1996,
+        24.7565,
+        7.4594
+      ]
     }
   },
   "loop_order_note": "both D-row MLP peers first computed h1 @ w2 with the output column innermost, so at n=2048 each multiply stepped w2 by n floats (8 KiB) and missed cache every time; one 8000-step run had spent 74 minutes without finishing. Both now read each weight row straight through into a row accumulator. The C++ answers are unchanged bit for bit; the Node peer's accumulator is now f32 like the Camel programme and the PyTorch peer, which moved its 8000-step loss from 2.95e-14 to 2.98e-14",
@@ -162,5 +214,27 @@
     "the counterparts are in-tree reimplementations, not the published programs (A2's Node cell especially)",
     "equal values do not imply equal semantics: d2 is the counterexample where four implementations agreed and none of them was exercised",
     "the C cells agree at the bench_args size only, not for arbitrary inputs"
-  ]
+  ],
+  "d2_identity_check": {
+    "command": "node benchmarks/cc/paper-data/peer-timing.mjs --identity",
+    "exit_code": 0,
+    "criterion": "two conditions, printed apart with their numbers: the conv path's sha256 must be equal on cpython, node and cpp (it is exact, because every weight tensor is one power of two and the image is dyadic, so the kernels' accumulation order cannot matter); the output must be within a relative tolerance of 1e-6 of the float64 ground truth (the three linear layers' 400-, 120- and 84-term sums round in f32, so their last bits follow each side's accumulation order). A single digest cannot serve: it was the all-zero tensor before the repair, and after it the tail splits three ways",
+    "printed_lines": [
+      "peer-timing identity: the d2 row, steps=64, ok",
+      "  conv path sha256 a4cb468947e080493647613123e18819c35d4d4860249a25b143930c595292a6 on cpython, node and cpp -- PASS: the exact part, one power of two per weight tensor against a dyadic image, so its sums are order-free",
+      "  tail max relative difference against the float64 ground truth: cpython 5.45e-7, node 0.00e+0, cpp 5.45e-7 -- limit 1.00e-6 PASS: the 400/120/84-term sums round in f32, so their last bits follow each side's accumulation order"
+    ],
+    "conv_path_sha256": "a4cb468947e080493647613123e18819c35d4d4860249a25b143930c595292a6",
+    "tail_max_relative_difference": {
+      "cpython": 5.45e-07,
+      "node": 0.0,
+      "cpp": 5.45e-07
+    },
+    "tail_note": "the Node peer accumulates in double, so its output is the float64 ground truth itself and its difference is zero; the Camel run and the handwritten C++ peer (f32) and the NumPy peer (BLAS) are each 5.45e-07 away",
+    "entries_the_peers_expose_for_it": {
+      "numpy": "conv_path(steps) and output(steps) in benchmarks/cc/paper-data/image-pipeline.numpy.py",
+      "node": "imagePipelineConvPath(steps) and imagePipeline(steps) in benchmarks/rq1/peers/image_pipeline.js",
+      "cpp": "image_pipeline_conv_path(steps) and image_pipeline_output(steps) in benchmarks/rq1/peers/image_pipeline.cpp"
+    }
+  }
 }

@@ -124,6 +124,16 @@ function forward(x) {
     return linear(f2, 84, CLASSES, FC3_W, false)
 }
 
+// The conv path alone, flattened: the exact part of the pipeline, the one whose sha256 the identity
+// check compares across implementations. The pipeline is stateless, so the last pass's conv output is
+// the first pass's.
+function imagePipelineConvPath(_steps) {
+    const x = buildInput()
+    const c1 = maxPool2(relu(conv2dConstant(x, BATCH, 1, SIZE, SIZE, 6, 5, 5, 2, CONV1_W)))
+    const c2 = maxPool2(relu(conv2dConstant(c1.data, BATCH, 6, 14, 14, 16, 5, 5, 0, CONV2_W)))
+    return c2.data
+}
+
 function imagePipeline(steps) {
     const x = buildInput()
     let y = new Float32Array(BATCH * CLASSES)

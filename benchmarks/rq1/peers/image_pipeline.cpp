@@ -163,6 +163,20 @@ Tensor forward(const Tensor &x) {
     return linear_constant(f2, 84, kClasses, kFc3W, false);
 }
 
+// The conv path alone, flattened: the exact part of the pipeline, the one whose sha256 the identity
+// check compares across implementations. The pipeline is stateless, so the last pass's conv output is
+// the first pass's and `steps` is not read.
+Tensor image_pipeline_conv_path(int steps) {
+    (void)steps;
+    const Tensor x = build_input();
+    Tensor c1 = conv2d_constant(x, 6, 5, 5, 2, kConv1W);
+    relu_in_place(c1);
+    Tensor c1p = max_pool2(c1);
+    Tensor c2 = conv2d_constant(c1p, 16, 5, 5, 0, kConv2W);
+    relu_in_place(c2);
+    return max_pool2(c2);
+}
+
 Tensor image_pipeline_output(int steps) {
     const Tensor x = build_input();
     Tensor y;

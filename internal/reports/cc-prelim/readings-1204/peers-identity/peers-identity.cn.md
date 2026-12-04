@@ -105,9 +105,21 @@ fc1+ReLU、fc2、fc2+ReLU —— **十二段 sha 全部相同**（Camel 与 NumP
 点积，f32 里会舍入**，四方各自按自己的次序累加 ⇒ 尾层的最后几位分成三组。三方都与 f64 真值相对差 **5.5e-07**
 （NumPy 对端 `--check` 对 `common/reference_numpy` 的 lenet f64 真值 **PASS**）——它们不是"错"，是**只到累加次序这一级**。
 
-**由此得到的结论（要论文侧定）**：这条行的判据不能再用"一个最终 sha256 四方相同"。可行的替代是
-**"卷积段某一段的 sha256（精确、四方相同）+ 尾层容差（如 max rel ≤ 1e-6）"**；另一条路是把三个线性层改成
-整数/定点求和使尾层也精确，代价大。旧表下"四方一致"是**一致地空**，不能作为任何结论的依据。
+**由此得到的结论（判据改成两条，已实现）**：这条行的判据不能再用"一个最终 sha256 四方相同"——那是在要求
+一个算法里没有的性质。换成的判据是 **"conv 段的 sha256（精确 ⇒ 必须四方相同）+ 尾层对 f64 真值的 max rel ≤ 1e-6"**，
+实现在 `node benchmarks/cc/paper-data/peer-timing.mjs --identity`（rc=0），判词两行、各自带数：
+
+```
+peer-timing identity: the d2 row, steps=64, ok
+  conv path sha256 a4cb468947e080493647613123e18819c35d4d4860249a25b143930c595292a6 on cpython, node and cpp -- PASS: the exact part, one power of two per weight tensor against a dyadic image, so its sums are order-free
+  tail max relative difference against the float64 ground truth: cpython 5.45e-7, node 0.00e+0, cpp 5.45e-7 -- limit 1.00e-6 PASS: the 400/120/84-term sums round in f32, so their last bits follow each side's accumulation order
+```
+
+两行是两件事：第一行是**逐位**的（conv 段摘要必须相同），第二行是**容差**的（尾层只求和 f64 真值同量级）。
+Node 那侧 `0.00e+0` 不是巧合：它按 double 累加，所以它就是 f64 真值；Camel/C++（f32 累加）与 NumPy（BLAS）
+各差 5.45e-07。旧表下"四方一致"是**一致地空**，不能作为任何结论的依据。
+
+另一条可选路是把三个线性层改成整数/定点求和，让尾层也精确；代价大，本页不采用。
 
 ### 3.2 d3 mlp-64（`n=64`，8000 步）
 
@@ -202,7 +214,7 @@ Node/C++ 是外部墙钟，不与段内读数混用。
 
 ## 8. 这页不能证明什么（如实写）
 
-1. **d2 的最终 sha 四方不同**（§3.1）：卷积段十二级相同、尾层只到累加次序这一级，判据要换成"卷积段摘要 + 尾层容差"。
+1. **d2 不能用一个最终 sha 当判据**（§3.1）：卷积段十二级相同、尾层只到累加次序这一级；判据已换成"conv 段 sha 相同 + 尾层对 f64 真值 max rel ≤ 1e-6"，`peer-timing.mjs --identity` 两行判词、rc=0。
 2. **d2 旧表**：四方"一致地为零"，覆盖力为零，已换表；旧数不能引用。
 3. **d1 的 Node 格、d1/d3 的 PyTorch 格未测**（前者单次 > 4 h，后者本机无 torch；论文已定破折号）。
 4. **对端是复刻，不是发布件**（A2 的 Node 格尤其），不与发布件读数相加。

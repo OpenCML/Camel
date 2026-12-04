@@ -107,6 +107,29 @@ def forward(m: dict, x: np.ndarray) -> np.ndarray:
     return f2 @ m["fc3_w"] + m["fc3_b"]
 
 
+def conv_path(_steps: int) -> np.ndarray:
+    """The conv path alone, flattened: the part of the pipeline whose sums are exact.
+
+    The identity check takes a sha256 of this tensor. With one power of two per weight tensor and a
+    dyadic image every convolution and pooling sum is exact, so the digest cannot depend on the order a
+    kernel accumulates in and every implementation has to print the same one. The pipeline is stateless,
+    so the last pass's conv output is the first pass's and `_steps` is not read.
+    """
+    m, x = constants()
+    c1 = max_pool2(relu(conv2d_nchw(x, m["conv1_w"], m["conv1_b"], pad=2)))
+    c2 = max_pool2(relu(conv2d_nchw(c1, m["conv2_w"], m["conv2_b"], pad=0)))
+    return c2.reshape(c2.shape[0], -1)
+
+
+def output(steps: int) -> np.ndarray:
+    """The last pass's output: the part that also runs through the linear layers, whose sums do round."""
+    m, x = constants()
+    y = forward(m, x)
+    for _ in range(steps - 1):
+        y = forward(m, x)
+    return y
+
+
 def constants() -> tuple[dict, np.ndarray]:
     """The same constants the Camel program builds, in the same order of construction."""
     def ones(shape, scale):
