@@ -2,7 +2,7 @@
   "question": "图 8 里 C2 一档的四段用时、L9 的 C2-C0 配对差，以及 C2 在设备上的代价落在哪个计数上",
   "reading": "四段各一次独立进程，段用时取该进程 --time-phases 文档中 pass[std::fvm] 的 wall_ns；每组 5 轮，C0 与 C2 逐轮交替",
   "criterion_not": "不跨机器、不跨装比较；不用整进程墙钟比跨度；C2 的 read/scalar 差不算设备收益；不把 profile 装的时间当读数；不拿 vjp 形的拒因当图 8 的 C2",
-  "groups_are": "the reading is group one (wpre); group two (w1) is a loaded-window repeat (load 71-100%) and is not the reading, because no quiet window could be taken: an unrelated local clang++ build held the workstation",
+  "groups_are": "the reading is the second window (w2); the first window (wpre) is the repeat; neither is a clean window: the workstation carried an unrelated local build, and the recorded load ranges are in the group rows",
   "program": {
     "c0": {
       "path": "D:\\Projects\\Camel-wt\\cond-262\\benchmarks\\rq2\\four_stage.cml",
@@ -52,6 +52,143 @@
   },
   "groups": {
     "reading": {
+      "tag": "w2",
+      "window_start": "2026-12-04T11:53:01.1918509+08:00",
+      "window_end": "2026-12-04T11:54:34.8120846+08:00",
+      "load_min": 0,
+      "load_max": 80,
+      "rows_seen_another_camel": 0,
+      "runs": 40,
+      "sections": {
+        "C0": {
+          "read": {
+            "n": 5,
+            "med_ms": 5.962,
+            "min_ms": 4.365,
+            "max_ms": 8.127,
+            "non_zero_exit": 0
+          },
+          "scalar": {
+            "n": 5,
+            "med_ms": 5.257,
+            "min_ms": 4.086,
+            "max_ms": 6.122,
+            "non_zero_exit": 0
+          },
+          "train": {
+            "n": 5,
+            "med_ms": 34.584,
+            "min_ms": 31.249,
+            "max_ms": 37.25,
+            "non_zero_exit": 0
+          },
+          "eval": {
+            "n": 5,
+            "med_ms": 6.4,
+            "min_ms": 5.621,
+            "max_ms": 6.858,
+            "non_zero_exit": 0
+          }
+        },
+        "C2": {
+          "read": {
+            "n": 5,
+            "med_ms": 2.287,
+            "min_ms": 2.239,
+            "max_ms": 2.604,
+            "non_zero_exit": 0
+          },
+          "scalar": {
+            "n": 5,
+            "med_ms": 2.142,
+            "min_ms": 2.121,
+            "max_ms": 3.172,
+            "non_zero_exit": 0
+          },
+          "train": {
+            "n": 5,
+            "med_ms": 611.997,
+            "min_ms": 576.035,
+            "max_ms": 705.902,
+            "non_zero_exit": 0
+          },
+          "eval": {
+            "n": 5,
+            "med_ms": 251.46,
+            "min_ms": 238.967,
+            "max_ms": 256.388,
+            "non_zero_exit": 0
+          }
+        }
+      },
+      "paired": {
+        "read": {
+          "n_pairs": 5,
+          "diff_med_ms": -3.358,
+          "diff_min_ms": -5.887,
+          "diff_max_ms": -2.078,
+          "ratio_med": 0.437,
+          "ratio_min": 0.276,
+          "ratio_max": 0.524,
+          "detail": [
+            "r1: 4.365 -> 2.287 (0.52x)",
+            "r2: 6.1 -> 2.239 (0.37x)",
+            "r3: 8.127 -> 2.24 (0.28x)",
+            "r4: 5.74 -> 2.577 (0.45x)",
+            "r5: 5.962 -> 2.604 (0.44x)"
+          ]
+        },
+        "scalar": {
+          "n_pairs": 5,
+          "diff_med_ms": -3.136,
+          "diff_min_ms": -3.987,
+          "diff_max_ms": -0.914,
+          "ratio_med": 0.403,
+          "ratio_min": 0.349,
+          "ratio_max": 0.776,
+          "detail": [
+            "r1: 6.122 -> 2.135 (0.35x)",
+            "r2: 5.503 -> 2.142 (0.39x)",
+            "r3: 5.257 -> 2.121 (0.4x)",
+            "r4: 4.201 -> 2.324 (0.55x)",
+            "r5: 4.086 -> 3.172 (0.78x)"
+          ]
+        },
+        "train": {
+          "n_pairs": 5,
+          "diff_med_ms": 575.523,
+          "diff_min_ms": 542.278,
+          "diff_max_ms": 671.318,
+          "ratio_med": 17.064,
+          "ratio_min": 15.899,
+          "ratio_max": 20.411,
+          "detail": [
+            "r1: 33.757 -> 576.035 (17.06x)",
+            "r2: 31.249 -> 626.409 (20.05x)",
+            "r3: 36.474 -> 611.997 (16.78x)",
+            "r4: 34.584 -> 705.902 (20.41x)",
+            "r5: 37.25 -> 592.24 (15.9x)"
+          ]
+        },
+        "eval": {
+          "n_pairs": 5,
+          "diff_med_ms": 244.602,
+          "diff_min_ms": 232.109,
+          "diff_max_ms": 250.242,
+          "ratio_med": 39.506,
+          "ratio_min": 34.845,
+          "ratio_max": 42.625,
+          "detail": [
+            "r1: 5.621 -> 239.588 (42.63x)",
+            "r2: 6.857 -> 251.46 (36.67x)",
+            "r3: 6.858 -> 238.967 (34.85x)",
+            "r4: 6.4 -> 252.823 (39.51x)",
+            "r5: 6.147 -> 256.388 (41.71x)"
+          ]
+        }
+      }
+    },
+    "other": {
       "tag": "wpre",
       "window_start": "2026-12-04T11:28:08.1817468+08:00",
       "window_end": "2026-12-04T11:29:41.4913228+08:00",
@@ -187,143 +324,6 @@
           ]
         }
       }
-    },
-    "other": {
-      "tag": "w1",
-      "window_start": "2026-12-04T11:43:52.0872381+08:00",
-      "window_end": "2026-12-04T11:45:48.530756+08:00",
-      "load_min": 71,
-      "load_max": 100,
-      "rows_seen_another_camel": 1,
-      "runs": 40,
-      "sections": {
-        "C0": {
-          "read": {
-            "n": 5,
-            "med_ms": 6.135,
-            "min_ms": 5.925,
-            "max_ms": 11.405,
-            "non_zero_exit": 0
-          },
-          "scalar": {
-            "n": 5,
-            "med_ms": 6.752,
-            "min_ms": 5.949,
-            "max_ms": 10.501,
-            "non_zero_exit": 0
-          },
-          "train": {
-            "n": 5,
-            "med_ms": 67.288,
-            "min_ms": 55.824,
-            "max_ms": 429.605,
-            "non_zero_exit": 0
-          },
-          "eval": {
-            "n": 5,
-            "med_ms": 8.699,
-            "min_ms": 7.402,
-            "max_ms": 10.678,
-            "non_zero_exit": 0
-          }
-        },
-        "C2": {
-          "read": {
-            "n": 5,
-            "med_ms": 3.791,
-            "min_ms": 3.405,
-            "max_ms": 4.576,
-            "non_zero_exit": 0
-          },
-          "scalar": {
-            "n": 5,
-            "med_ms": 3.55,
-            "min_ms": 3.416,
-            "max_ms": 4.608,
-            "non_zero_exit": 0
-          },
-          "train": {
-            "n": 5,
-            "med_ms": 1571.306,
-            "min_ms": 1294.244,
-            "max_ms": 1939.125,
-            "non_zero_exit": 0
-          },
-          "eval": {
-            "n": 5,
-            "med_ms": 708.313,
-            "min_ms": 381.876,
-            "max_ms": 973.678,
-            "non_zero_exit": 0
-          }
-        }
-      },
-      "paired": {
-        "read": {
-          "n_pairs": 5,
-          "diff_med_ms": -2.73,
-          "diff_min_ms": -7.818,
-          "diff_max_ms": -1.852,
-          "ratio_med": 0.555,
-          "ratio_min": 0.315,
-          "ratio_max": 0.687,
-          "detail": [
-            "r1: 8.415 -> 4.576 (0.54x)",
-            "r2: 11.405 -> 3.587 (0.31x)",
-            "r3: 6.135 -> 3.405 (0.56x)",
-            "r4: 5.925 -> 4.072 (0.69x)",
-            "r5: 5.934 -> 3.791 (0.64x)"
-          ]
-        },
-        "scalar": {
-          "n_pairs": 5,
-          "diff_med_ms": -3.336,
-          "diff_min_ms": -6.899,
-          "diff_max_ms": -2.399,
-          "ratio_med": 0.506,
-          "ratio_min": 0.343,
-          "ratio_max": 0.597,
-          "detail": [
-            "r1: 9.3 -> 4.608 (0.5x)",
-            "r2: 10.501 -> 3.602 (0.34x)",
-            "r3: 6.752 -> 3.416 (0.51x)",
-            "r4: 5.949 -> 3.55 (0.6x)",
-            "r5: 6.529 -> 3.534 (0.54x)"
-          ]
-        },
-        "train": {
-          "n_pairs": 5,
-          "diff_med_ms": 1403.04,
-          "diff_min_ms": 1141.701,
-          "diff_max_ms": 1882.643,
-          "ratio_med": 21.851,
-          "ratio_min": 3.658,
-          "ratio_max": 34.332,
-          "detail": [
-            "r1: 55.824 -> 1294.244 (23.18x)",
-            "r2: 67.288 -> 1470.327 (21.85x)",
-            "r3: 56.482 -> 1939.125 (34.33x)",
-            "r4: 429.605 -> 1571.306 (3.66x)",
-            "r5: 161.434 -> 1730.347 (10.72x)"
-          ]
-        },
-        "eval": {
-          "n_pairs": 5,
-          "diff_med_ms": 699.614,
-          "diff_min_ms": 371.197,
-          "diff_max_ms": 965.252,
-          "ratio_med": 81.422,
-          "ratio_min": 35.762,
-          "ratio_max": 117.395,
-          "detail": [
-            "r1: 8.699 -> 708.313 (81.42x)",
-            "r2: 10.678 -> 381.876 (35.76x)",
-            "r3: 8.935 -> 527.241 (59.01x)",
-            "r4: 7.402 -> 868.922 (117.39x)",
-            "r5: 8.426 -> 973.678 (115.55x)"
-          ]
-        }
-      }
     }
   },
   "device_work": {
@@ -401,12 +401,12 @@
   "limits": [
     "five pairs per group; the bracketed interval is the observed min..max, not a confidence interval",
     "the table supports the two-order-of-magnitude difference in train/inference, not millisecond-level precision",
-    "no quiet window was taken (an unrelated local clang++ build held the workstation at load 100%); the second group is a loaded-window repeat, the ratio grows under load but the direction does not change",
+    "two windows, both recorded with their load",
     "the counters come from the profile install; the times come from the Release install"
   ],
   "artifacts": {
     "runs_group_one": "runs-wpre.csv",
-    "runs_group_two": "runs-w1.csv",
+    "runs_group_two": "runs-w2.csv",
     "counters": "device-runs.csv"
   }
 }
