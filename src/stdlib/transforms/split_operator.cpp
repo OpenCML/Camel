@@ -55,7 +55,7 @@ using camel::core::type::TypeCode;
 /// function is outside what the step takes. The residuals are `lin`'s closure, so no position in this
 /// signature states them: with no graph there is nothing to name, and the count a reading states comes
 /// from the graph (`residuals=`).
-FunctionType *splitOperatorSignature(FunctionType *function) {
+FunctionType *splitOperatorSignature(FunctionType *function, bool reverse) {
     if (function == nullptr) {
         return nullptr;
     }
@@ -65,7 +65,10 @@ FunctionType *splitOperatorSignature(FunctionType *function) {
     }
     FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
-    factory.setExitType(const_cast<Type *>(halves.pair));
+    auto *forward = reverse ? reverseCutType(halves.forward, halves.backward) : halves.forward;
+    if (!forward)
+        return nullptr;
+    factory.setExitType(forward);
     return factory.build();
 }
 
@@ -73,14 +76,17 @@ FunctionType *splitOperatorSignature(FunctionType *function) {
 /// and its result is `(result, tangent)`, so the forward half takes the values and answers
 /// `(result, lin)`, where `lin` is the backward half closed over the residuals and takes the tangents.
 class SplitResolver final : public FuncTypeResolver {
+    bool reverse_;
+
   public:
+    explicit SplitResolver(bool reverse = false) : reverse_(reverse) {}
     std::optional<FunctionType *> resolve(
         const type_vec_t &with, const type_vec_t &norm) const override {
         if (!with.empty() || norm.size() != 1 || norm[0] == nullptr ||
             norm[0]->code() != TypeCode::Function) {
             return std::nullopt;
         }
-        FunctionType *signature = splitOperatorSignature(tt::as_ptr<FunctionType>(norm[0]));
+        FunctionType *signature = splitOperatorSignature(tt::as_ptr<FunctionType>(norm[0]), reverse_);
         if (signature == nullptr) {
             return std::nullopt;
         }
@@ -108,6 +114,8 @@ class SplitResolver final : public FuncTypeResolver {
     /// position in it states the residuals -- they are `lin`'s closure, and the count the step prints
     /// comes from the graph (`residuals=`).
     std::string signature() const override {
+        if (reverse_)
+            return "(f: (float, float) => (float, float)) => (float) => (float, (float) => (float,))";
         return "(f: (float, float) => (float, float)) => (float, float) => (float, (float) => float)";
     }
 
@@ -120,6 +128,7 @@ class SplitResolver final : public FuncTypeResolver {
 };
 
 /// split(f) at run time: the forward half, as a function value. `f`'s graph is read, never changed.
+template <bool Reverse>
 slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     auto *function = norm.get<::Function *>(0);
@@ -159,8 +168,12 @@ slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             camel::core::error::ExecutionSiteHint{
                 .cachedOrigin = built.refusedOrigin, .keepRaiseSite = true});
     }
+    camel::runtime::ProgramHold forwardProgram(ctx, built.program);
+    if constexpr (Reverse) {
+        forwardProgram = stageSplitPullback(ctx, built);
+    }
     auto *forwardFunction = ::Function::create(
-        built.program, built.forward->id(), function->tupleType(), mm::autoSpace());
+        forwardProgram, built.forward->id(), function->tupleType(), mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             forwardFunction->tuple()->set<slot_t>(
@@ -179,6 +192,7 @@ slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 const std::vector<oper_group_ptr_t> &splitOperatorGroups() {
     static const std::vector<oper_group_ptr_t> groups = {
         OperatorGroup::create("split", {{"transforms:split", std::make_shared<SplitResolver>()}}),
+        OperatorGroup::create("split_transpose", {{"transforms:split_transpose", std::make_shared<SplitResolver>(true)}}),
     };
     return groups;
 }
@@ -189,25 +203,19 @@ void printSplitCallReading(std::ostream &os, std::string_view function) {
 
 std::unordered_map<std::string, operator_t> splitOperatorKernels() {
     return {
-        {"split", &splitKernel},
+        {"split", &splitKernel<false>},
+        {"split_transpose", &splitKernel<true>},
     };
 }
 
 void registerSplitOperatorMetadata() {
-    // `splitKernel` reads `f`'s graph, never changes it, and answers a function value built from
-    // it; the reading it prints goes to the diagnostic side. It touches no resource, so the claim
-    // it makes is the pure one -- and not a foldable one, because the compiler cannot compute a
-    // call of it ahead of time (`foldable` false; operator_table.h). Its `#macro` declaration in
-    // stdlib/signatures/transforms.cml writes no `uses` clause, which is the same claim.
-    camel::core::OperatorTable::instance().set(
-        "transforms:split",
-        {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
-    // How a call of it is written: `split(f)`, one function and no `with` parameters. A Camel
-    // declaration cannot spell the signature -- the result is the function's two halves, a type no
-    // signature writes -- so the call shape is recorded here, where the operator is declared,
-    // rather than in a signature invented to make the printer pass.
-    camel::core::OperatorTable::instance().declareCallForm(
-        "transforms:split", {.name = "split", .minArgs = 1, .withCount = 0, .declaredByModule = true});
+    for (const std::string name : {"split", "split_transpose"}) {
+        const auto uri = "transforms:" + name;
+        auto &table = camel::core::OperatorTable::instance();
+        table.set(uri, {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
+        table.declareCallForm(
+            uri, {.name = name, .minArgs = 1, .withCount = 0, .declaredByModule = true});
+    }
 }
 
 } // namespace camel::transforms

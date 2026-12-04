@@ -104,8 +104,61 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
     ShapeMetadata result;
     if (!scopes)
         return result;
+    if (const auto range = planRange(program, graph); range && scopes->covers(graph, *range))
+        result.nodes.push_back(*range);
     for (auto consumer : rt::liveNodesOf(graph)) {
+        if (graph.node(consumer)->kind == rt::GCNodeKind::Oper && scopes->covers(graph, consumer)) {
+            const auto *lowering =
+                operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(consumer)->oper);
+            if (lowering && lowering->statedExtents) {
+                const auto arguments = rt::kernelArgumentsOf(graph, consumer).norm;
+                for (size_t i = lowering->statedExtents; i < arguments.size(); ++i) {
+                    const auto arg = arguments[i];
+                    if (graph.node(arg)->kind != rt::GCNodeKind::Oper)
+                        continue;
+                    const auto *source =
+                        operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(arg)->oper);
+                    if (source && source->kind == LoweringKind::StaticQuery &&
+                        source->opcode == "shape") {
+                        result.inputs.push_back(arg);
+                        result.nodes.push_back(arg);
+                    }
+                }
+            }
+        }
         const auto input = integerListPlanInput(graph, consumer);
+        if (input && scopes->covers(graph, consumer) &&
+            graph.node(*input)->kind == rt::GCNodeKind::Oper) {
+            const auto *source = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(*input)->oper);
+            if (source && source->kind == LoweringKind::StaticQuery && source->opcode == "shape" &&
+                graph.view().successors(*input, camel::graph::EdgeKind::Data).size() > 1) {
+                // Keep the shape visible to sibling users and pass it as a host plan attribute.
+                result.inputs.push_back(*input);
+                result.nodes.push_back(*input);
+                continue;
+            }
+        }
+        if (input && scopes->covers(graph, consumer)) {
+            if (extentListPort(program, graph, *input)) {
+                result.inputs.push_back(*input);
+                continue;
+            }
+            const auto *source = graph.node(*input)->kind == rt::GCNodeKind::Func
+                                     ? program.calleeOf(graph, *input)
+                                     : nullptr;
+            if (source && planRange(program, *source)) {
+                result.inputs.push_back(*input);
+                result.nodes.push_back(*input);
+                for (auto bound : graph.normInputsOf(*input)) {
+                    const auto users = graph.view().successors(bound, camel::graph::EdgeKind::Data);
+                    if (graph.node(bound)->kind == rt::GCNodeKind::Oper && users.size() == 1 &&
+                        users.front() == *input && bound != graph.returnNodeRef() &&
+                        bound != graph.outputNodeRef() && bound != graph.exitNodeRef())
+                        result.nodes.push_back(bound);
+                }
+                continue;
+            }
+        }
         if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
             !rt::fillPayloadOf(graph, *input) || *input == graph.outputNodeRef() ||
             *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
@@ -129,6 +182,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
         result.inputs.push_back(*input);
         result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
     }
+    appendShapeGuards(program, graph, result.nodes);
     return result;
 }
 

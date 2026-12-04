@@ -145,7 +145,7 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2))
-const tree = args.tree
+const tree = args.tree ? path.resolve(args.tree) : args.tree
 if (!tree || !fs.existsSync(tree)) {
     console.error('usage: node internal/tools/anon/check.mjs <tree> [--binary <path>] [--program <file.lang>]')
     process.exit(2)
@@ -222,7 +222,10 @@ else failed = true
 console.log('== 4. Chinese documents ==')
 const chinese = walk(tree).filter(isChineseDocument).map((f) => path.relative(tree, f).split(path.sep).join('/')).sort()
 if (chinese.length === 0) console.log('  none')
-else for (const f of chinese) console.log(`  ${f}`)
+else {
+    for (const f of chinese) console.log(`  ${f}`)
+    failed = true
+}
 // The paper's check fails on any non-ASCII byte. The project's own documents are Chinese on
 // purpose and are not shipped with the package, so the generator writes what is left of the bytes
 // outside ASCII and what class each file is; a source string in that list is still a red, because
@@ -231,6 +234,33 @@ const naFile = `${tree}.anon-nonascii.json`
 if (fs.existsSync(naFile)) {
     const na = JSON.parse(fs.readFileSync(naFile, 'utf8'))
     console.log(`  non-ASCII accounting (${path.basename(naFile)}): ${na.internal_documents.length} internal document(s) -- the project's own, not shipped with the package; ${na.other_text.length} other text file(s) -- messages and data, reported and not rewritten`)
+}
+
+console.log('== 4b. internal numbers and labels ==')
+// The project's backlog numbers and the drafts' experiment and check codes: a placeholder that
+// survived (`TASK-000`) is as much a leak of the process as a real number. Program output labels
+// that a script defines (`COMMIT-A`, `COMMIT-B`) are names, not numbers, and are not counted.
+const internalCodes = [
+    ['task number', /\bTASK-\d+\b/g],
+    ['bare experiment label', /\bE(?:10|[1-9])\b/g],
+    ['bare check label', /\bN[1-5]\b/g],
+    ['internal label', /\bH\d{2,4}\b/g],
+]
+// A task number is a leak wherever it stands. A bare `E9` or `N3` is a label only in the paper's
+// benchmarks and in prose; in code and tests the same letters name a rule or an identifier
+// (`N1` to `N5` are the namespace rules of the language), so there they are listed, not failed.
+const labelPlace = (h) => h.label === 'task number' || h.file.startsWith('benchmarks/') || h.file.endsWith('.md')
+const allCodeHits = scan(tree, internalCodes, true)
+const codeHits = allCodeHits.filter(labelPlace)
+const elsewhere = allCodeHits.filter((h) => !labelPlace(h))
+if (elsewhere.length > 0) console.log(`  (not counted: ${elsewhere.reduce((n, h) => n + h.count, 0)} bare label(s) in code and tests, ${elsewhere.length} file(s) -- names, not the drafts' codes)`)
+const codeCount = codeHits.reduce((n, h) => n + h.count, 0)
+if (codeCount === 0) console.log('  0 hit(s)')
+else {
+    for (const h of codeHits.slice(0, 40)) console.log(`  ${h.file}: ${h.label} x${h.count} (${h.sample})`)
+    if (codeHits.length > 40) console.log(`  ... and ${codeHits.length - 40} more file(s)`)
+    console.log(`  ${codeCount} hit(s) in ${codeHits.length} file(s)`)
+    failed = true
 }
 
 if (args.binary) {

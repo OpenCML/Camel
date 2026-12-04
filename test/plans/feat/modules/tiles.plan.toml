@@ -1922,3 +1922,26 @@ verify_script = """
     assert(stores.join() === [4,4,257,0].join(), 'unexpected native calls or store counts: ' + stores)
 }
 """
+
+[[tests]]
+name = "placement.staged_library_pullback"
+desc = "A device function called from a host function keeps its placement in the inlined forward region and in the transposed closure."
+kind = "behavior"
+case = "../../../cases/modules/tiles/placed_library_pullback.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["[4.0, 6.0] [2.0, 4.0]"]
+verify_script = """
+({ input, assert }) => {
+    const prefix = 'TILES_PLACEMENT '
+    const rows = input.normalized.stdout.split('\n')
+        .filter(line => line.startsWith(prefix))
+        .map(line => JSON.parse(line.slice(prefix.length)))
+    const forward = rows.find(row => row.graph === 'split_of_jvp_of_outer_forward')
+    assert(forward?.body === 'host' && forward.host > 0, JSON.stringify(forward))
+    assert(forward.regions.some(region => region.kind === 'inline' && region.fact === 'gpu' && region.gpu > 0), JSON.stringify(forward))
+    const reverse = rows.find(row => row.graph === 'transpose_of_split_of_jvp_of_double_values_backward')
+    assert(reverse?.body === 'gpu-required' && reverse.gpu_required > 0 && reverse.host === 0, JSON.stringify(reverse))
+}
+"""
+timeout_ms = 20000

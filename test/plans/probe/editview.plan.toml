@@ -71,14 +71,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.body_return"
-desc = "A `return` written in an edit block's body is refused at compile time (design 2, 5, 15.1): the body ends where it ends, and the commit is written after it, so an exit written in the body would end the body before the commit. The diagnostic is the design's own sentence, `块走到尾才结束；不想改就不写编辑`. This test pinned the older reading -- the `return` ended the body and the block still committed -- and it was flipped with the rule: the reading it pinned is the defect the rule refuses, so the case is the negative one now, and `if_without_else` is the same body written the way that runs."
+desc = "A `return` written in an edit block's body is refused at compile time (design 2, 5, 15.1): the body ends where it ends, and the commit is written after it, so an exit written in the body would end the body before the commit. The diagnostic is the design's own sentence, `A block runs to its end; to change nothing, write no edit`. This test pinned the older reading -- the `return` ended the body and the block still committed -- and it was flipped with the rule: the reading it pinned is the defect the rule refuses, so the case is the negative one now, and `if_without_else` is the same body written the way that runs."
 kind = "negative"
 case = "../../cases/probe/editview/body_return.cml"
 args = ["${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::BlockBodyExitSkipsTheCommit"
-expect_stderr_contains = ["块走到尾才结束；不想改就不写编辑"]
+expect_stderr_contains = ["A block runs to its end; to change nothing, write no edit"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

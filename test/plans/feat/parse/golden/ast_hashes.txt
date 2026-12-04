@@ -644,7 +644,7 @@ c03765df1ed1080a ok src/stdlib/tiles.cml
 714e5939accdad3b ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 c40e10cb33d0378a ok src/stdlib/types.cml
-62ac7f1a4bb9b7de ok src/stdlib/vjp.cml
+b8be8f955e2d7f2e ok src/stdlib/vjp.cml
 7919f40268079c2b ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
@@ -656,7 +656,7 @@ f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
 5598d42e2915cf6c ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
-2bd1a7077000e1ba no src/stdlib/transforms/signatures/transforms.cml
+46f2a59055d3964c no src/stdlib/transforms/signatures/transforms.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
 2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml
@@ -2224,6 +2224,7 @@ bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
 b9d00ed8b7896b4f ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
 e68ad88d0995a780 ok test/cases/compile/transforms/split_residuals_destructured.cml
 9ad05c412be58990 ok test/cases/compile/transforms/sqrt_gradient_both_legs.cml
+ca3922caf7e2f301 ok test/cases/compile/transforms/staged_pullback_captures.cml
 8970f2403915531f ok test/cases/compile/transforms/stated_max_axis_gradient_tie.cml
 1c5b6eaaa6f2c68a ok test/cases/compile/transforms/stated_mean_axis_answered_by_the_engine.cml
 23b30e2cc0a48e48 ok test/cases/compile/transforms/stated_mean_axis_declares_the_extents.cml
@@ -4368,14 +4369,18 @@ d129a9d2413ebb3a ok test/cases/modules/tiles/max_grid.cml
 7f7703bb57750316 ok test/cases/modules/tiles/mean_grad.cml
 849897c5f3f70e74 ok test/cases/modules/tiles/mixed_matmul.cml
 e9f2eff70185c1c0 ok test/cases/modules/tiles/native_parallel.cml
+9e35658c0c6e5690 ok test/cases/modules/tiles/nested_capture_upload.cml
 537157fb2376a0d5 ok test/cases/modules/tiles/numeric_benchmark.cml
 cfd81567c2ff8713 ok test/cases/modules/tiles/numeric_permissions.cml
 b440e15e057fbe15 ok test/cases/modules/tiles/outputs.cml
+fdc6560d52177ca3 ok test/cases/modules/tiles/placed_library_pullback.cml
 a85010141f0df004 ok test/cases/modules/tiles/placement_hash_cpu.cml
 1dcb128d7bd5ae4d ok test/cases/modules/tiles/placement_hash_gpu.cml
 55602b6fb0793d41 ok test/cases/modules/tiles/placement_query.cml
 edae27f278943f59 ok test/cases/modules/tiles/plan.cml
 6a075ded99cb5f4d ok test/cases/modules/tiles/public_pass.cml
+6d17433b78113616 ok test/cases/modules/tiles/recursive_residency.cml
+a220fb8fa5887f7a ok test/cases/modules/tiles/recursive_residency_guards.cml
 71fa6d3de58d69f3 ok test/cases/modules/tiles/reduction_benchmark.cml
 a23d08d4cf0ce829 ok test/cases/modules/tiles/reduction_fusion.cml
 02caca9724dbdad7 ok test/cases/modules/tiles/region_execution.cml
@@ -4391,6 +4396,7 @@ ffdad6b6c1b230a1 ok test/cases/modules/tiles/resident_fallback_fault.cml
 ed19849183ceb434 ok test/cases/modules/tiles/resident_opaque_capture_pair.cml
 c9e854d87de5f48a ok test/cases/modules/tiles/resident_outputs.cml
 fe509a7d99b2ae7a ok test/cases/modules/tiles/resident_scalars.cml
+2f738f2e6cb7f8f0 ok test/cases/modules/tiles/returned_upload.cml
 e077445b17e76494 ok test/cases/modules/tiles/row_benchmark.cml
 e0192957385aea2a ok test/cases/modules/tiles/row_bits.cml
 00e14fd53cc8b5a8 ok test/cases/modules/tiles/row_regions.cml
@@ -5052,6 +5058,7 @@ ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 44042fe9beba9e75 ok test/cases/trans/macro/not_static.cml
 200af51105784dd5 ok test/cases/trans/macro/ordinary_function_graph.cml
 77df2ef0bf8313f1 ok test/cases/trans/macro/pipeline.cml
+7dacc9f5ecac7a42 ok test/cases/trans/macro/recursive_captures.cml
 02689bef40ccb57d ok test/cases/trans/macro/round_budget.cml
 88bfb74a2802073d ok test/cases/trans/macro/runtime_boundary.cml
 7d2b82190a430d69 ok test/cases/trans/macro/static_object_access.cml
@@ -5165,3 +5172,9 @@ e3aeadf19aa34c40 ok test/tools/selftest/sweep/probe.cml
 7ed0a3516d8897ea ok test/tools/selftest/sweep_names/sources/alpha.cml
 ff18cdbfbd7261f0 ok test/tools/selftest/sweep_names/sources/beta.cml
 c7372041a4e15cb4 ok test/tools/selftest/sweep_source/source/boom.cml
+294f701d8fbe216b ok test/cases/modules/tiles/where_shape_fill.cml
+792778a08682d51c ok test/cases/modules/tiles/range_plan_axes.cml
+977ac9181ac9baa6 ok test/cases/modules/tiles/range_plan_payload.cml
+a8236de290328b8c ok test/cases/modules/tiles/range_shape_guard.cml
+539640bca6a98f31 ok test/cases/modules/tiles/range_value_guard.cml
+4f13df6402d89125 ok test/cases/modules/tiles/stated_extents.cml

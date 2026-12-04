@@ -147,6 +147,12 @@ inline void setFastVmJitFramedOf(camel::runtime::GCGraph *graph, bool framed) {
 inline bool graphHasLoopRegions(const camel::runtime::GCGraph *graph) {
     return graph != nullptr && !graph->execPlan().loops.empty();
 }
+
+/// The call count the tier rule is given for an entry graph. An entry graph is not called: the
+/// program enters it once, so it has no call site to count (`invokeCallOrJit`'s `callCount`). Zero
+/// is what that is, and it keeps the rule's own answer for such a graph: the eager-loop arm is the
+/// one an entry graph can take (`tier_policy.h`).
+constexpr uint32_t kEntryGraphCalls = 0;
 #endif
 
 inline uint32_t incFastVmIndirectCallCountOf(camel::runtime::GCGraph *graph) {
@@ -986,6 +992,17 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     }
     if (jitBackend_) {
         compileTaggedGraphs();
+    }
+    // An entry graph is entered once and has no call site to count, so the call-count arm of the
+    // hot threshold can never reach it; the eager-loop arm can (`tier_policy.cpp`, which compiles a
+    // graph whose cost is its rounds). Without this an entry graph is never compiled under the
+    // default OnDemand policy, and a program that `std::opt` has inlined into its entry graph --
+    // the call boundaries the hot threshold hangs on folded away -- runs entirely on the
+    // interpreter (D-1204-143: b1's `std::jit` 120 ms, 554 ms with `std::opt` before it). The
+    // predicate is the call targets' own, so the two cannot drift apart.
+    if (jitBackend_ && !jitFnOf(runtimeRoot) &&
+        tierPolicy_.shouldJit(kEntryGraphCalls, graphHasLoopRegions(runtimeRoot))) {
+        compileAndCacheGraph(runtimeRoot, offsetMap_.at(runtimeRoot));
     }
     JitEntryFn entryJitFn = jitFnOf(runtimeRoot);
     if (jitBackend_ && entryJitFn) {

@@ -32,7 +32,7 @@ SHAPE = (512, 512)
 STEPS = 2
 BOOTSTRAP_DRAWS = 10_000
 SEED = 20261203
-RODINIA = "https://github.com/socal-ucr/Rodinia/tree/master/cuda/hotspot"
+RODINIA = "https://github.com/socal-ucr/Rodinia/tree/761c16c62c8dc20aac6814ae63f6f7095de754b4/cuda/hotspot"
 
 
 def sha256(path):

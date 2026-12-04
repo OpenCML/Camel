@@ -541,28 +541,7 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
         readings() << walked;
     }
     if (built.graph == nullptr) {
-        // A cause the language has a rule for is raised as the diagnostic the registry declares for
-        // it, not as the catch-all: `ParameterShape` is the shape rule -- the adjoint of a linear
-        // map needs the shape of its domain, and the program's type does not state it -- so a
-        // reader is told to write the shape in the type. Everything else
-        // keeps the sentence `refusalSentence` renders from the cause.
-        if (built.refusal.cause == TransposeRefusalCause::ParameterShape) {
-            const std::string named =
-                built.refusal.paramName.empty()
-                    ? (built.refusal.param.has_value()
-                           ? "the parameter at position " + std::to_string(*built.refusal.param + 1)
-                           : std::string("a parameter"))
-                    : "the parameter '" + built.refusal.paramName + "'";
-            throwRuntimeFault(
-                RuntimeDiag::TransposeNeedsParameterShape,
-                built.refusal.graph,
-                named,
-                built.refusal.paramType);
-        }
-        throwRuntimeFault(
-            RuntimeDiag::RuntimeError,
-            "transforms: transpose has no transpose for this function: " +
-                refusalSentence(built.refusal));
+        throwTransposeRefusal(built.refusal);
     }
     const std::string spelled = TransposeResolver{}.signature();
     const auto resolved =
@@ -711,6 +690,31 @@ slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 } // namespace
+
+void throwTransposeRefusal(const TransposeRefusal &refusal) {
+    // A cause the language has a rule for is raised as the diagnostic the registry declares for
+    // it, not as the catch-all: `ParameterShape` is the shape rule -- the adjoint of a linear
+    // map needs the shape of its domain, and the program's type does not state it -- so a
+    // reader is told to write the shape in the type. Everything else
+    // keeps the sentence `refusalSentence` renders from the cause.
+    if (refusal.cause == TransposeRefusalCause::ParameterShape) {
+        const std::string named =
+            refusal.paramName.empty()
+                ? (refusal.param.has_value()
+                       ? "the parameter at position " + std::to_string(*refusal.param + 1)
+                       : std::string("a parameter"))
+                : "the parameter '" + refusal.paramName + "'";
+        throwRuntimeFault(
+            RuntimeDiag::TransposeNeedsParameterShape,
+            refusal.graph,
+            named,
+            refusal.paramType);
+    }
+    throwRuntimeFault(
+        RuntimeDiag::RuntimeError,
+        "transforms: transpose has no transpose for this function: " +
+            refusalSentence(refusal));
+}
 
 slot_t transposeFunctionValue(::Function *function, Context &ctx) {
     return transposeFunction(function, ctx);

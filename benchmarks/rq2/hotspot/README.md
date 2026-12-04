@@ -6,13 +6,18 @@ east/west diffusion terms and exchanges heat with the 80 °C ambient. A neighbor
 beyond a global edge is clamped to the edge cell. Both grids are row-major and
 the power values are in watts per cell.
 
-[Rodinia's CUDA implementation](https://github.com/socal-ucr/Rodinia/blob/master/cuda/hotspot/hotspot.cu#L174-L245)
+[Rodinia's CUDA implementation](https://github.com/socal-ucr/Rodinia/blob/761c16c62c8dc20aac6814ae63f6f7095de754b4/cuda/hotspot/hotspot.cu#L174-L245)
 defines the recurrence and the physical constants. It uses a 0.016 m × 0.016 m
 chip, thickness 0.0005 m, conductivity 100 W/(m·K), specific heat 1.75×10⁶
 J/(m³·K), capacitance factor 0.5, maximum power density 3.0×10⁶ W/m², and a
 0.001 °C precision setting for deriving the time increment. The published
-[run script](https://github.com/socal-ucr/Rodinia/blob/master/cuda/hotspot/run)
+[run script](https://github.com/socal-ucr/Rodinia/blob/761c16c62c8dc20aac6814ae63f6f7095de754b4/cuda/hotspot/run)
 uses a square 512×512 grid, two total steps, and pyramid height two.
+
+The links are pinned to Rodinia commit `761c16c62c8d` (socal-ucr/Rodinia, 2017-11-14), distributed under
+the University of Virginia BSD-style license in that repository's `LICENSE`. No Rodinia source or data file is
+copied here: the port is written from the recurrence and the constants, the default data is synthetic,
+and Rodinia's own inputs are read only when given with `--rodinia-inputs`.
 
 Camel runs the same grid recurrence with one device stencil invocation per
 step. The host loop controls the step count. Rodinia groups steps within a

@@ -2096,3 +2096,55 @@ args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=4", "--arg", "
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::InvalidArgument", "Invalid argument of 'mean': a reduction over no elements", "if selected then mean<0>(x)"]
+
+[[tests]]
+name = "where_broadcast_and_shape_fill"
+kind = "behavior"
+case = "../../cases/modules/tiles/where_shape_fill.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+expect_stdout_contains = ["[[0.0, 20.0], [10.0, 0.0]]", "[[4.0, -3.0], [-3.0, 4.0]]"]
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const work = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
+    assert(work.kernels > 0, JSON.stringify(work))
+}
+"""
+
+[[tests]]
+name = "checked_extents_and_typed_fill"
+kind = "behavior"
+case = "../../cases/modules/tiles/stated_extents.cml"
+args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["10.0", "[0, 0]", "[[-2.5, -2.5], [-2.5, -2.5]]"]
+
+[[tests]]
+name = "refuse_wrong_extents_for_sum_stated"
+kind = "negative"
+case = "../../cases/modules/tiles/stated_extents.cml"
+args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::TensorDimensionMismatch", "Array shape mismatch in 'sum_stated': states 1 extents and the tensor has 2"]
+
+[[tests]]
+name = "refuse_wrong_extents_for_add_stated"
+kind = "negative"
+case = "../../cases/modules/tiles/stated_extents.cml"
+args = ["--devices", "0", "--arg", "mode=2", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::TensorDimensionMismatch", "Array shape mismatch in 'add_stated': states 1 extents and the tensor has 2"]
+
+[[tests]]
+name = "refuse_wrong_extents_for_matmul_stated"
+kind = "negative"
+case = "../../cases/modules/tiles/stated_extents.cml"
+args = ["--devices", "0", "--arg", "mode=3", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::TensorDimensionMismatch", "Array shape mismatch in 'matmul_stated': states 1 extents and the tensor has 2"]

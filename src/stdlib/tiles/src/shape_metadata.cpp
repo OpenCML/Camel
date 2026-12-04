@@ -5,6 +5,7 @@
 
 #include "tiles/internal/shape_metadata.h"
 
+#include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
@@ -23,27 +24,84 @@ using Kind   = rt::GCNodeKind;
 
 enum class Provenance { Unknown, Constant, Extents };
 
-bool passedLiteralAtEveryCall(const rt::Program &program, const rt::GCGraph &target, Node port) {
-    const auto ports = target.normPorts();
-    const auto found = std::ranges::find(ports, port);
-    if (found == ports.end() || &target == program.root())
+template <class Check>
+bool everyDirectCall(const rt::Program &program, const rt::GCGraph &target, Check check) {
+    if (&target == program.root())
         return false;
-    const auto position = static_cast<size_t>(found - ports.begin());
-    bool called         = false;
+    bool called = false;
     for (const auto *graph : program.graphs()) {
-        const auto staticReferences = program.staticGraphRefs(*graph);
-        if (std::ranges::find(staticReferences, &target) != staticReferences.end())
+        const auto references = program.staticGraphRefs(*graph);
+        if (std::ranges::find(references, &target) != references.end())
             return false;
         for (auto id : rt::liveNodesOf(*graph)) {
-            if (graph->node(id)->kind != Kind::Func || program.calleeOf(*graph, id) != &target)
+            const auto kind = graph->node(id)->kind;
+            if ((kind != Kind::Func && kind != Kind::Bind) ||
+                program.calleeOf(*graph, id) != &target)
                 continue;
-            const auto arguments = graph->normInputsOf(id);
-            if (position >= arguments.size() || !graph->view().constantOf(arguments[position]))
+            if (kind != Kind::Func || !check(*graph, id))
                 return false;
             called = true;
         }
     }
     return called;
+}
+
+template <class Check>
+bool everyArgument(const rt::Program &program, const rt::GCGraph &target, Node port, Check check) {
+    const auto ports = target.normPorts();
+    const auto found = std::ranges::find(ports, port);
+    if (found == ports.end())
+        return false;
+    const auto position = static_cast<size_t>(found - ports.begin());
+    return everyDirectCall(program, target, [&](const rt::GCGraph &graph, Node call) {
+        const auto arguments = graph.normInputsOf(call);
+        return position < arguments.size() && check(graph, arguments[position]);
+    });
+}
+
+bool integerMap(const rt::Program &program, const rt::GCGraph &graph, Node result) {
+    const auto &table    = core::OperatorTable::instance();
+    const auto *calls    = table.elementCalls(graph.nodeBodyAs<rt::GCOperBody>(result)->oper);
+    const auto callbacks = graph.withInputsOf(result);
+    if (!calls || calls->shape != core::sem::ElementShape::Map || callbacks.size() != 1)
+        return false;
+    const auto *callback = program.calleeOf(graph, callbacks.front());
+    if (!callback)
+        return false;
+    for (auto id : rt::liveNodesOf(*callback)) {
+        const auto *node = callback->node(id);
+        if (node->dataType() != ty::Type::Int64() && node->dataType() != ty::Type::Bool())
+            return false;
+        switch (node->kind) {
+        case Kind::Oper:
+            if (!touchesNothing(callback->nodeBodyAs<rt::GCOperBody>(id)->oper))
+                return false;
+            break;
+        case Kind::Brch:
+        case Kind::Data:
+        case Kind::Port:
+            break;
+        default:
+            return false;
+        }
+    }
+    return true;
+}
+
+bool hostExtent(const rt::GCGraph &graph, Node value) {
+    const auto *node = graph.node(value);
+    if (node->dataType() != ty::Type::Int64())
+        return false;
+    if (graph.view().constantOf(value))
+        return true;
+    if (node->kind != Kind::Oper)
+        return false;
+    const auto op      = graph.nodeBodyAs<rt::GCOperBody>(value)->oper;
+    const auto *recipe = operatorLowering(op);
+    // The length of an array reads its header. Even when the array is on the device
+    // its elements never need to cross the boundary to answer this query.
+    return core::OperatorTable::instance().lookup(core::uri::StructLenArr) == op ||
+           (recipe && recipe->kind == LoweringKind::StaticQuery && recipe->opcode == "numel");
 }
 
 class MetadataProof {
@@ -70,6 +128,13 @@ class MetadataProof {
         nodes.push_back(value);
         return true;
     }
+
+    bool guard(Node node) {
+        return graph_.node(node)->dataType() == ty::Type::Bool() &&
+               scalar(node) == Provenance::Extents;
+    }
+
+    bool extentScalar(Node node) { return scalar(node) == Provenance::Extents; }
 
     std::vector<Node> nodes;
 
@@ -106,14 +171,19 @@ class MetadataProof {
 
     Provenance classify(Node node) {
         const auto *header = graph_.node(node);
-        if (header->dataType() != ty::Type::Int64())
+        if (header->dataType() != ty::Type::Int64() && header->dataType() != ty::Type::Bool())
             return Provenance::Unknown;
         if (graph_.view().constantOf(node) ||
-            (header->kind == Kind::Port && passedLiteralAtEveryCall(program_, graph_, node)))
+            (header->kind == Kind::Port &&
+             everyArgument(program_, graph_, node, [](const rt::GCGraph &caller, Node value) {
+                 return caller.view().constantOf(value).has_value();
+             })))
             return Provenance::Constant;
+        if (header->kind == Kind::Brch)
+            return combine(graph_.normInputsOf(node));
         if (header->kind != Kind::Oper)
             return Provenance::Unknown;
-        if (query(node, "numel"))
+        if (hostExtent(graph_, node))
             return Provenance::Extents;
         if (const auto indexed = staticIndexSource(graph_, node))
             return query(*indexed, "shape") ? Provenance::Extents : Provenance::Constant;
@@ -132,6 +202,143 @@ class MetadataProof {
 };
 
 } // namespace
+
+bool extentListPort(const rt::Program &program, const rt::GCGraph &graph, Node port) {
+    if (graph.node(port)->kind != Kind::Port)
+        return false;
+    return everyArgument(program, graph, port, [](const rt::GCGraph &caller, Node value) {
+        if (caller.node(value)->kind != Kind::Oper)
+            return false;
+        const auto *recipe = operatorLowering(caller.nodeBodyAs<rt::GCOperBody>(value)->oper);
+        return recipe && recipe->kind == LoweringKind::StaticQuery && recipe->opcode == "shape";
+    });
+}
+
+std::optional<Node> planRange(const rt::Program &program, const rt::GCGraph &graph) {
+    const auto output = graph.outputNodeRef();
+    if (output == rt::kInvalidNodeRef || graph.node(output)->kind != Kind::Oper)
+        return std::nullopt;
+    Node range         = output;
+    const auto isRange = [&](Node node) {
+        return graph.node(node)->kind == Kind::Oper &&
+               core::OperatorTable::instance().subscriptFormOf(
+                   graph.nodeBodyAs<rt::GCOperBody>(node)->oper) ==
+                   camel::ops::SubscriptForm::Range;
+    };
+    if (!isRange(range)) {
+        const auto input = graph.normInputsOf(output);
+        if (input.size() != 1 || !isRange(input.front()) || !integerMap(program, graph, output))
+            return std::nullopt;
+        range            = input.front();
+        const auto users = graph.view().successors(range, camel::graph::EdgeKind::Data);
+        if (users.size() != 1 || users.front() != output)
+            return std::nullopt;
+    }
+    for (auto id : rt::liveNodesOf(graph)) {
+        const auto kind = graph.node(id)->kind;
+        if (id != range && id != output && kind != Kind::Bind && kind != Kind::Port &&
+            kind != Kind::Data)
+            return std::nullopt;
+    }
+    const auto ports  = graph.normPorts();
+    const auto inputs = graph.normInputsOf(range);
+    if (inputs.empty() || !graph.withPorts().empty() || !graph.closureNodes().empty())
+        return std::nullopt;
+    for (auto input : inputs) {
+        if (!graph.view().constantOf(input) && std::ranges::find(ports, input) == ports.end())
+            return std::nullopt;
+    }
+    // The result of the helper must be an integer-list plan argument at every call.
+    // An escaping helper, an observed index array or a boundary read from array data
+    // requires the ordinary device implementation.
+    const bool metadata =
+        everyDirectCall(program, graph, [&](const rt::GCGraph &caller, Node call) {
+            const auto args = caller.normInputsOf(call);
+            if (args.size() != ports.size() || call == caller.outputNodeRef() ||
+                call == caller.returnNodeRef() || call == caller.exitNodeRef() ||
+                !std::ranges::all_of(args, [&](Node arg) { return hostExtent(caller, arg); }))
+                return false;
+            const auto users = caller.view().successors(call, camel::graph::EdgeKind::Data);
+            return !users.empty() && std::ranges::all_of(users, [&](Node consumer) {
+                return integerListPlanInput(caller, consumer) == call;
+            });
+        });
+    return metadata ? std::optional<Node>{range} : std::nullopt;
+}
+
+void appendShapeGuards(
+    const rt::Program &program, const rt::GCGraph &graph, std::vector<Node> &metadata) {
+    MetadataProof proof(program, graph);
+    std::vector<bool> guards(graph.nodeCount());
+    const auto live = rt::liveNodesOf(graph);
+    bool any        = false;
+    for (auto id : live) {
+        if (graph.node(id)->kind != Kind::Brch)
+            continue;
+        const auto args = graph.normInputsOf(id);
+        if (!args.empty() && proof.guard(args.front())) {
+            guards[id] = true;
+            any        = true;
+        }
+    }
+    if (!any)
+        return;
+    // Follow a rank expression towards all of its consumers. It may only guide a branch
+    // or an already-proven plan argument. A rank also returned as program data stays data.
+    std::vector<std::optional<bool>> controls(graph.nodeCount());
+    const auto controlsOnly = [&](const auto &self, Node value) -> bool {
+        auto &answer = controls[value];
+        if (answer)
+            return *answer;
+        answer = false;
+        if (value == graph.outputNodeRef() || value == graph.returnNodeRef() ||
+            value == graph.exitNodeRef())
+            return false;
+        const auto users = graph.view().successors(value, camel::graph::EdgeKind::Data);
+        if (users.empty())
+            return false;
+        for (auto user : users) {
+            if (std::ranges::find(metadata, user) != metadata.end())
+                continue;
+            const auto args = graph.normInputsOf(user);
+            if (guards[user] && !args.empty() && args.front() == value &&
+                std::ranges::count(args, value) == 1)
+                continue;
+            if (!proof.extentScalar(user) || !self(self, user))
+                return false;
+        }
+        return *(answer = true);
+    };
+    for (auto id : live) {
+        const auto *node = graph.node(id);
+        if (node->kind != Kind::Oper)
+            continue;
+        if (proof.extentScalar(id) && controlsOnly(controlsOnly, id)) {
+            metadata.push_back(id);
+            continue;
+        }
+        if (node->dataType() != ty::Type::Never() || graph.nodeRegion(id) == 0)
+            continue;
+        const auto op     = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+        const auto inputs = rt::kernelArgumentsOf(graph, id);
+        if (!touchesNothing(op) || !inputs.with.empty() || inputs.norm.empty() ||
+            !std::ranges::all_of(inputs.norm, [&](Node n) {
+                return graph.view().constantOf(n).has_value();
+            }))
+            continue;
+        // The original fault stays in its own arm. Every enclosing decision must be a shape
+        // guard; a data-dependent branch cannot have its faults evaluated on the host this way.
+        auto region = graph.nodeRegion(id);
+        while (region != 0) {
+            const auto r = graph.view().region(region);
+            if (r.kind != camel::graph::RegionKind::Arm || !guards[r.owner])
+                break;
+            region = r.parent;
+        }
+        if (region == 0)
+            metadata.push_back(id);
+    }
+}
 
 std::optional<std::vector<Node>>
 shapeMetadataNodes(const rt::Program &program, const rt::GCGraph &graph, Node node) {

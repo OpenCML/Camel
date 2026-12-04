@@ -1,0 +1,10 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+with <k: float>
+func cube_in() => float { return k * k * k }
+with <x: float>
+func outer() => float { return cube_in<x>() + x }
+func main() sync {
+    println('ENG {}'->format<ewg(outer)<2.0>()>)
+    println('LIB {}'->format<lwg(outer)<2.0>()>)
+}

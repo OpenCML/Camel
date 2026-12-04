@@ -1,0 +1,10 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+type Point = { a: float, b: float }
+with <p: Point>
+func point_loss(y: float) => float { return p.a * y + p.b }
+func main() sync {
+    let p = { a: 2.0, b: 3.0 }
+    println(ewg(point_loss)<p>(4.0))
+    println(lwg(point_loss)<p>(4.0))
+}

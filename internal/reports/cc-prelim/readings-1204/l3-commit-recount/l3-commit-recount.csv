@@ -1,0 +1,11 @@
+program,pipeline,commit_events,committed_graphs_seq,committed_sum,asked_sum,rc,role
+training-residual-chain.cml,std::macro,2,207+183,390,14,0,main
+training-residual-chain.cml,std::macro std::opt,14,207+183+15+10+10+10+10+5+5+5+5+5+3+3,476,43,0,main
+training-chain-n4.cml,std::macro,7,206+178+2+1+1+1+1,390,6,0,main
+training-chain-n4.cml,std::macro std::opt,14,206+178+12+8+5+5+5+4+4+4+1+1+1+1,435,19,0,main
+training-chain-n4.cml,std::fvm,6,206+2+1+1+1+1,212,4,0,old-page-P1-recount
+training-chain-n4.cml,std::macro std::fvm,7,206+178+2+1+1+1+1,390,6,0,old-page-P2-recount
+training-chain-n4.cml,std::macro std::opt std::fvm,14,206+178+12+8+5+5+5+4+4+4+1+1+1+1,435,19,0,old-page-P3-recount
+training-chain-n4.cml,std::macro jit::compile tiles::compile std::fvm,8,206+180+14+2+1+1+1+1,406,10,0,old-page-P4-recount
+training-chain-n4.cml,std::macro (std::nop instead of std::fvm),1,206,206,2,0,nop-counterexample
+training-residual-chain.cml,std::macro (std::nop instead of std::fvm),2,207+183,390,14,0,nop-counterexample

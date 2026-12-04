@@ -1,0 +1,71 @@
+// The ONNX path against the bytecode path, on the training programme's own eval inputs and
+// parameters: the same x_std_test, the same saved parameters, the forward pass as train.cml writes
+// it. Prints `ONNX_VS_FVM max_abs_diff=<e> same=<yes|no> numel=<n> sum_fvm=<a> sum_onnx=<b>`.
+import { abs, load_npy, max, numel, relu, sum, take } from tensor
+import { model, run } from onnx
+import { get_env } from env
+import { timed } from time
+
+type Net = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...]
+}
+
+with <m: Net>
+func logits(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+func net_from(dir: string, w1: string, b1: string, w2: string, b2: string) => Net sync {
+    return {
+        w1: load_npy::<f32>(dir + '/' + w1),
+        b1: load_npy::<f32>(dir + '/' + b1),
+        w2: load_npy::<f32>(dir + '/' + w2),
+        b2: load_npy::<f32>(dir + '/' + b2)
+    }
+}
+
+func compare(forward: (x: f32[...]) => f32[...], xs: f32[...], a: f32[...]) => int sync {
+    let build = func (v: f32[...]) { return model(forward, v) }
+    let (built, build_ns) = timed(build, xs)
+    return match built {
+        case error e => sync {
+            `ONNX_VS_FVM build failed: {}`->format<e>->println
+            return 1
+        }
+        case mm => sync {
+            let runner = func (v: f32[...]) => f32[...]! { return v->run<model: mm> }
+            let (whole, whole_ns) = timed(runner, xs)
+            return match whole {
+                case error e => sync {
+                    `ONNX_VS_FVM run failed: {}`->format<e>->println
+                    return 1
+                }
+                case zw => sync {
+                    let (one, one_ns) = timed(runner, take(xs, [0]))
+                    let shown = match one {
+                        case error e => sync { `ONNX_VS_FVM one_row error: {}`->format<e>->println; return f32(-1.0) }
+                        case z1 => sync { `ONNX_VS_FVM one_row sum={:.6f} numel={}`->format<sum(z1), numel(z1)>->println; return sum(z1) }
+                    }
+                    let diff = max(abs(a - zw))
+                    `ONNX_VS_FVM max_abs_diff={:.9e} same={} numel={} sum_fvm={:.6f} sum_onnx={:.6f} build_ms={} onnx_ms={}`->format<diff, if sum(a) == sum(zw) then 'yes' else 'no', numel(a), sum(a), sum(zw), float(build_ns) / 1000000.0, float(whole_ns) / 1000000.0>->println
+                    return 0
+                }
+            }
+        }
+    }
+}
+
+func main() sync {
+    let out = get_env('CAMEL_RQ2_OUT') ?? '.'
+    let xs = load_npy::<f32>(out + '/x_std_test.npy')
+    let m = net_from(out + '/params', 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
+    let forward = func (x: f32[...]) => f32[...] {
+        return logits<m>(x)
+    }
+    let a = forward(xs)
+    return compare(forward, xs, a)
+}

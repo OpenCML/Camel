@@ -1,0 +1,584 @@
+INSTALL /home/zjwei/camel-work/moved-gap/out/latest/bin/camel
+SHA 2d11c35f77e0bc45
+HOST tangshan88
+TIP ffc3aab38abf72f6b5360bb2d649c338817fc0a1
+==PROBE cs_eng.cml
+== nvm
+loss before: 3.7500
+loss after:  0.0000
+[[1.9999925], [-0.99998784]]
+exit=0
+== fvm
+loss before: 3.7500
+loss after:  0.0000
+[[1.9999925], [-0.99998784]]
+exit=0
+==PROBE cs_lib.cml
+== nvm
+loss before: 3.7500
+loss after:  0.0000
+[[1.9999925], [-0.99998784]]
+exit=0
+== fvm
+loss before: 3.7500
+loss after:  0.0000
+[[1.9999925], [-0.99998784]]
+exit=0
+==PROBE t1.cml
+== nvm
+ENG sq (9.0, 6.0)
+ENG weighted (9.0, 3.0)
+ENG calls (50.0, 70.0)
+ENG br+ (8.0, 12.0)
+ENG br- (2.0, -1.0)
+LIB grad sq 6.0
+LIB grad weighted 3.0
+LIB grad calls 70.0
+LIB grad br+ 12.0
+LIB grad br- -1.0
+LIB wg sq (9.0, 6.0)
+LIB wg weighted (9.0, 3.0)
+LIB wg calls (50.0, 70.0)
+LIB wg br+ (8.0, 12.0)
+LIB wg br- (2.0, -1.0)
+exit=0
+== fvm
+ENG sq (9.0, 6.0)
+ENG weighted (9.0, 3.0)
+ENG calls (50.0, 70.0)
+ENG br+ (8.0, 12.0)
+ENG br- (2.0, -1.0)
+LIB grad sq 6.0
+LIB grad weighted 3.0
+LIB grad calls 70.0
+LIB grad br+ 12.0
+LIB grad br- -1.0
+LIB wg sq (9.0, 6.0)
+LIB wg weighted (9.0, 3.0)
+LIB wg calls (50.0, 70.0)
+LIB wg br+ (8.0, 12.0)
+LIB wg br- (2.0, -1.0)
+exit=0
+==PROBE t2.cml
+== nvm
+ENG fixed (90.0, 60.0)
+ENG fixed_mul (45.0, 35.0)
+ENG rec_scalar (33.5, 30.5)
+LIB grad fixed 60.0
+LIB grad fixed_mul 35.0
+LIB wg fixed (90.0, 60.0)
+LIB wg fixed_mul (45.0, 35.0)
+exit=0
+== fvm
+ENG fixed (90.0, 60.0)
+ENG fixed_mul (45.0, 35.0)
+ENG rec_scalar (33.5, 30.5)
+LIB grad fixed 60.0
+LIB grad fixed_mul 35.0
+LIB wg fixed (90.0, 60.0)
+LIB wg fixed_mul (45.0, 35.0)
+exit=0
+==PROBE t2b.cml
+== nvm
+ENG rec_scalar (33.5, 30.5)
+LIB wg rec_scalar (33.5, 30.5)
+exit=0
+== fvm
+ENG rec_scalar (33.5, 30.5)
+LIB wg rec_scalar (33.5, 30.5)
+exit=0
+==PROBE t2c.cml
+== nvm
+ENG while (64.0, 8.0)
+ENG range (23.0, 37.0)
+LIB wg while (64.0, 8.0)
+exit=0
+== fvm
+ENG while (64.0, 8.0)
+ENG range (23.0, 37.0)
+LIB wg while (64.0, 8.0)
+exit=0
+==PROBE t2d.cml
+== nvm
+LIB wg range (23.0, 37.0)
+exit=0
+== fvm
+LIB wg range (23.0, 37.0)
+exit=0
+==PROBE t2e.cml
+== nvm
+ENG while1 (0.81, 0.050625)
+LIB wg while1 (0.81, 0.050625)
+exit=0
+== fvm
+ENG while1 (0.81, 0.050625)
+LIB wg while1 (0.81, 0.050625)
+exit=0
+==PROBE t3.cml
+== nvm
+ENG A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+ENG B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+exit=0
+== fvm
+ENG A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+ENG B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+exit=0
+==PROBE t3b.cml
+== nvm
+ENG plain 0.8526957035064697
+LIB plain 0.8526957035064697
+exit=0
+== fvm
+ENG plain 0.8526957035064697
+LIB plain 0.8526957035064697
+exit=0
+==PROBE t3bs.cml
+== nvm
+ENG plain 0.8526957035064697
+LIB plain 0.8526957035064697
+exit=0
+== fvm
+ENG plain 0.8526957035064697
+LIB plain 0.8526957035064697
+exit=0
+==PROBE t3s.cml
+== nvm
+ENG A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+ENG B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+exit=0
+== fvm
+ENG A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+ENG B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB A value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+LIB B value=-0.25320571660995483 gradw=[[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]]
+exit=0
+==PROBE t3_conv.cml
+== nvm
+error[SemanticDiag::ArgumentsRejected]: Invalid call to '__mul__' with argument types <> (f32[...], float): the scalar operand has type 'float', but the tensor's element type is 'f32': a tensor operator computes in its element type, and there is no implicit conversion between numeric types (write the conversion, f32(value); a scalar read out of the array is written sum(v) or an explicit conversion).
+  --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t3_conv.cml:7:30
+   |
+ 7 |     return float(sum(x * w * float(int(float(sum(x * x)) * 0.5))))
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: The argument kinds match the operator's signature, but their statically known properties (such as tensor shapes or dtypes) are incompatible. Fix the arguments or relax their static types.
+
+camel: 1 error
+exit=1
+== fvm
+error[SemanticDiag::ArgumentsRejected]: Invalid call to '__mul__' with argument types <> (f32[...], float): the scalar operand has type 'float', but the tensor's element type is 'f32': a tensor operator computes in its element type, and there is no implicit conversion between numeric types (write the conversion, f32(value); a scalar read out of the array is written sum(v) or an explicit conversion).
+  --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t3_conv.cml:7:30
+   |
+ 7 |     return float(sum(x * w * float(int(float(sum(x * x)) * 0.5))))
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: The argument kinds match the operator's signature, but their statically known properties (such as tensor shapes or dtypes) are incompatible. Fix the arguments or relax their static types.
+
+camel: 1 error
+exit=1
+==PROBE t3_dyn.cml
+== nvm
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+exit=0
+== fvm
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+exit=0
+==PROBE t3_dyns.cml
+== nvm
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+exit=0
+== fvm
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+exit=0
+==PROBE t3_fixed3.cml
+== nvm
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+exit=0
+== fvm
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+(-0.25320571660995483, [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]])
+exit=0
+==PROBE t4.cml
+== nvm
+(11.0, { a: 4.0, b: 1.0 })
+(11.0, { a: 4.0, b: 1.0 })
+exit=0
+== fvm
+(11.0, { a: 4.0, b: 1.0 })
+(11.0, { a: 4.0, b: 1.0 })
+exit=0
+==PROBE t4b.cml
+== nvm
+(0.8526957035064697, { w: [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]] })
+(0.8526957035064697, { w: [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]] })
+-0.25320571660995483
+(-0.25320571660995483, { w: [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]] })
+exit=0
+== fvm
+(0.8526957035064697, { w: [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]] })
+(0.8526957035064697, { w: [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]] })
+-0.25320571660995483
+(-0.25320571660995483, { w: [[2.2835236, 2.1651168, 2.7709467], [1.7056471, 1.6019312, 2.1290624], [-2.3987532, -2.306573, -2.7828913]] })
+exit=0
+==PROBE t4c.cml
+== nvm
+[[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+[[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+[[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+[[1.7, 1.7, 1.7], [1.5, 1.5, 1.5], [-1.3, -1.3, -1.3]]
+[[1.7, 1.7, 1.7], [1.5, 1.5, 1.5], [-1.3, -1.3, -1.3]]
+exit=0
+== fvm
+[[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+[[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+[[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+[[1.7, 1.7, 1.7], [1.5, 1.5, 1.5], [-1.3, -1.3, -1.3]]
+[[1.7, 1.7, 1.7], [1.5, 1.5, 1.5], [-1.3, -1.3, -1.3]]
+exit=0
+==PROBE t4d.cml
+== nvm
+a E [[1.7, 3.4, 5.1000004], [1.5, 3.0, 4.5], [-1.3, -2.6, -3.8999999]]  L [[1.7, 3.4, 5.1000004], [1.5, 3.0, 4.5], [-1.3, -2.6, -3.8999999]]
+b E [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]  L [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+d E [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]  L [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+e E [[0.915137, 0.961043, 0.9900663], [0.9975042, 0.85563874, 0.915137], [0.961043, 0.9900663, 0.94001484]]  L [[0.915137, 0.961043, 0.9900663], [0.9975042, 0.85563874, 0.915137], [0.961043, 0.9900663, 0.94001484]]
+exit=0
+== fvm
+a E [[1.7, 3.4, 5.1000004], [1.5, 3.0, 4.5], [-1.3, -2.6, -3.8999999]]  L [[1.7, 3.4, 5.1000004], [1.5, 3.0, 4.5], [-1.3, -2.6, -3.8999999]]
+b E [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]  L [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+d E [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]  L [[1.5323644, 1.6715907, 1.2031816], [1.3520862, 1.4749329, 1.0616308], [-1.171808, -1.2782751, -0.92008]]
+e E [[0.915137, 0.961043, 0.9900663], [0.9975042, 0.85563874, 0.915137], [0.961043, 0.9900663, 0.94001484]]  L [[0.915137, 0.961043, 0.9900663], [0.9975042, 0.85563874, 0.915137], [0.961043, 0.9900663, 0.94001484]]
+exit=0
+==PROBE t4e.cml
+== nvm
+b E [[1.6671107, 1.6737119], [1.4709799, 1.4768045], [-1.2748492, -1.2798972]]
+b L [[1.6671107, 1.6737119], [1.4709799, 1.4768045], [-1.2748492, -1.2798972]]
+exit=0
+== fvm
+b E [[1.6671107, 1.6737119], [1.4709799, 1.4768045], [-1.2748492, -1.2798972]]
+b L [[1.6671107, 1.6737119], [1.4709799, 1.4768045], [-1.2748492, -1.2798972]]
+exit=0
+==PROBE t5_open.cml
+== nvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+LIB 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+exit=0
+== fvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+LIB 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+exit=0
+==PROBE t5_rank.cml
+== nvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t5_stated.cml
+== nvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t6.cml
+== nvm
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost ('main' declares no return type, so what its body ends with is not the result of the program).
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:21:5
+    |
+ 21 |     println(attempt(func () { lwg(rd)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost.
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:18:5
+    |
+ 18 |     println(attempt(func () { lwg(ra)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost.
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:19:5
+    |
+ 19 |     println(attempt(func () { lwg(rb)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost.
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:20:5
+    |
+ 20 |     println(attempt(func () { lwg(rc)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+0.15062500536441803
+0.13062500953674316
+0.13785313069820404
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_fwd_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 18.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost ('main' declares no return type, so what its body ends with is not the result of the program).
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:21:5
+    |
+ 21 |     println(attempt(func () { lwg(rd)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost.
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:18:5
+    |
+ 18 |     println(attempt(func () { lwg(ra)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost.
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:19:5
+    |
+ 19 |     println(attempt(func () { lwg(rb)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+warning[SemanticDiag::UnusedFallibleValue]: This value has type 'float!' and nothing uses it: an error it holds is lost.
+   --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t6.cml:20:5
+    |
+ 20 |     println(attempt(func () { lwg(rc)<m>(x).0 })())
+    |     ^^^^^^^
+help: A function that returns a 'T!' reports its failure through that value. Take the value apart with '!!', '->' or 'match', return it from a function that declares a 'T!', or drop it on purpose with 'let _ = ...'.
+
+0.15062500536441803
+0.13062500953674316
+0.13785313069820404
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_fwd_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 18.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t6_bias.cml
+== nvm
+ENG (0.13062500953674316, { w: [[0.26250002, 0.26250002, 0.26250002, 0.26250002], [0.0875, 0.0875, 0.0875, 0.0875], [-0.049999997, -0.049999997, -0.049999997, -0.049999997]], b: [[0.25, 0.25, 0.25, 0.25]] })
+LIB (0.13062500953674316, { w: [[0.26250002, 0.26250002, 0.26250002, 0.26250002], [0.0875, 0.0875, 0.0875, 0.0875], [-0.049999997, -0.049999997, -0.049999997, -0.049999997]], b: [[0.25, 0.25, 0.25, 0.25]] })
+exit=0
+== fvm
+ENG (0.13062500953674316, { w: [[0.26250002, 0.26250002, 0.26250002, 0.26250002], [0.0875, 0.0875, 0.0875, 0.0875], [-0.049999997, -0.049999997, -0.049999997, -0.049999997]], b: [[0.25, 0.25, 0.25, 0.25]] })
+LIB (0.13062500953674316, { w: [[0.26250002, 0.26250002, 0.26250002, 0.26250002], [0.0875, 0.0875, 0.0875, 0.0875], [-0.049999997, -0.049999997, -0.049999997, -0.049999997]], b: [[0.25, 0.25, 0.25, 0.25]] })
+exit=0
+==PROBE t6_call.cml
+== nvm
+ENG (0.06812500208616257, { w: [[0.26250002, 0.26250002, 0.26250002, 0.26250002], [0.0875, 0.0875, 0.0875, 0.0875], [-0.049999997, -0.049999997, -0.049999997, -0.049999997]], b: [[0.0, 0.0, 0.0, 0.0]] })
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_fwd_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 18.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG (0.06812500208616257, { w: [[0.26250002, 0.26250002, 0.26250002, 0.26250002], [0.0875, 0.0875, 0.0875, 0.0875], [-0.049999997, -0.049999997, -0.049999997, -0.049999997]], b: [[0.0, 0.0, 0.0, 0.0]] })
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_fwd_backward' hands on has type 'f32[...]', and the graph declares 'f32[?, ?]'; the value is node 18.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t6_relu.cml
+== nvm
+ENG (0.15062500536441803, { w: [[0.26250002, 0.05, 0.26250002, 0.26250002], [0.0875, -0.1, 0.0875, 0.0875], [-0.049999997, 0.1125, -0.049999997, -0.049999997]], b: [[0.0, 0.0, 0.0, 0.0]] })
+LIB (0.15062500536441803, { w: [[0.26250002, 0.05, 0.26250002, 0.26250002], [0.0875, -0.1, 0.0875, 0.0875], [-0.049999997, 0.1125, -0.049999997, -0.049999997]], b: [[0.0, 0.0, 0.0, 0.0]] })
+exit=0
+== fvm
+ENG (0.15062500536441803, { w: [[0.26250002, 0.05, 0.26250002, 0.26250002], [0.0875, -0.1, 0.0875, 0.0875], [-0.049999997, 0.1125, -0.049999997, -0.049999997]], b: [[0.0, 0.0, 0.0, 0.0]] })
+LIB (0.15062500536441803, { w: [[0.26250002, 0.05, 0.26250002, 0.26250002], [0.0875, -0.1, 0.0875, 0.0875], [-0.049999997, 0.1125, -0.049999997, -0.049999997]], b: [[0.0, 0.0, 0.0, 0.0]] })
+exit=0
+==PROBE t6_sq.cml
+== nvm
+ENG (0.13785313069820404, { w: [[0.33612502, -0.27350003, 0.025875008, 0.024500001], [0.289375, -0.2615, -0.033374988, -1.15484e-09], [-0.24949999, 0.23025, 0.038999986, 0.0038750009]], b: [[0.0, 0.0, 0.0, 0.0]] })
+LIB (0.13785313069820404, { w: [[0.33612502, -0.27350003, 0.025875008, 0.024500001], [0.289375, -0.2615, -0.033374988, -1.15484e-09], [-0.24949999, 0.23025, 0.038999986, 0.0038750009]], b: [[0.0, 0.0, 0.0, 0.0]] })
+exit=0
+== fvm
+ENG (0.13785313069820404, { w: [[0.33612502, -0.27350003, 0.025875008, 0.024500001], [0.289375, -0.2615, -0.033374988, -1.15484e-09], [-0.24949999, 0.23025, 0.038999986, 0.0038750009]], b: [[0.0, 0.0, 0.0, 0.0]] })
+LIB (0.13785313069820404, { w: [[0.33612502, -0.27350003, 0.025875008, 0.024500001], [0.289375, -0.2615, -0.033374988, -1.15484e-09], [-0.24949999, 0.23025, 0.038999986, 0.0038750009]], b: [[0.0, 0.0, 0.0, 0.0]] })
+exit=0
+==PROBE t7_f32.cml
+== nvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+LIBinline 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[2, 2]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+LIBinline 0.03184159845113754 { w1: [[0.11660501, 0.0, -0.137215, 0.035928756], [0.12914501, 0.0, -0.15432002, 0.033921253], [-0.116632506, 0.0, 0.13970375, -0.029796252]], b1: [[0.051175006, 0.0, -0.058662504, 0.019662503]], w2: [[0.088315636, -0.11233939], [0.0, 0.0], [0.02414438, -0.005185633], [0.009809376, -0.004616876]], b2: [[0.106125005, -0.07487501]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[2, 2]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t7_f64.cml
+== nvm
+ENG 0.03184159375000001 { w1: [[0.11660500000000001, 0.0, -0.13721500000000003, 0.035928749999999995], [0.12914500000000004, 0.0, -0.15432, 0.03392125], [-0.11663250000000003, 0.0, 0.13970375000000002, -0.02979625]], b1: [[0.05117500000000001, 0.0, -0.058662500000000006, 0.019662499999999996]], w2: [[0.08831562500000002, -0.11233937500000003], [0.0, 0.0], [0.02414437500000001, -0.005185625000000017], [0.009809375000000004, -0.0046168750000000055]], b2: [[0.106125, -0.074875]] }
+LIBinline 0.03184159375000001 { w1: [[0.11660500000000001, 0.0, -0.13721500000000003, 0.035928749999999995], [0.12914500000000004, 0.0, -0.15432, 0.03392125], [-0.11663250000000003, 0.0, 0.13970375000000002, -0.02979625]], b1: [[0.05117500000000001, 0.0, -0.058662500000000006, 0.019662499999999996]], w2: [[0.08831562500000002, -0.11233937500000003], [0.0, 0.0], [0.02414437500000001, -0.005185625000000017], [0.009809375000000004, -0.0046168750000000055]], b2: [[0.106125, -0.074875]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'float[...]', and the graph declares 'float[2, 2]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG 0.03184159375000001 { w1: [[0.11660500000000001, 0.0, -0.13721500000000003, 0.035928749999999995], [0.12914500000000004, 0.0, -0.15432, 0.03392125], [-0.11663250000000003, 0.0, 0.13970375000000002, -0.02979625]], b1: [[0.05117500000000001, 0.0, -0.058662500000000006, 0.019662499999999996]], w2: [[0.08831562500000002, -0.11233937500000003], [0.0, 0.0], [0.02414437500000001, -0.005185625000000017], [0.009809375000000004, -0.0046168750000000055]], b2: [[0.106125, -0.074875]] }
+LIBinline 0.03184159375000001 { w1: [[0.11660500000000001, 0.0, -0.13721500000000003, 0.035928749999999995], [0.12914500000000004, 0.0, -0.15432, 0.03392125], [-0.11663250000000003, 0.0, 0.13970375000000002, -0.02979625]], b1: [[0.05117500000000001, 0.0, -0.058662500000000006, 0.019662499999999996]], w2: [[0.08831562500000002, -0.11233937500000003], [0.0, 0.0], [0.02414437500000001, -0.005185625000000017], [0.009809375000000004, -0.0046168750000000055]], b2: [[0.106125, -0.074875]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'float[...]', and the graph declares 'float[2, 2]'; the value is node 62.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t8_f32.cml
+== nvm
+ENG 0.17621256411075592 { w1: [[0.27031836, -0.1913356, -0.671523, 0.11426915], [0.3249475, -0.24347295, -0.68829423, 0.10726174], [-0.2971141, 0.22439055, 0.61368924, -0.09411384]], b1: [[0.10168392, -0.06303932, -0.33148992, 0.06294836]], w2: [[0.14389493, -0.53375345], [-0.12758665, 0.49964347], [0.05340121, -0.08977745], [0.02156233, -0.04523385]], b2: [[0.22836298, -0.58325654]] }
+LIBinline 0.17621256411075592 { w1: [[0.27031836, -0.1913356, -0.671523, 0.11426915], [0.3249475, -0.24347295, -0.68829423, 0.10726174], [-0.2971141, 0.22439055, 0.61368924, -0.09411384]], b1: [[0.10168392, -0.06303932, -0.33148992, 0.06294836]], w2: [[0.14389493, -0.53375345], [-0.12758665, 0.49964347], [0.05340121, -0.08977745], [0.02156233, -0.04523385]], b2: [[0.22836298, -0.58325654]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[2, 2]'; the value is node 61.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG 0.17621256411075592 { w1: [[0.27031836, -0.1913356, -0.671523, 0.11426915], [0.3249475, -0.24347295, -0.68829423, 0.10726174], [-0.2971141, 0.22439055, 0.61368924, -0.09411384]], b1: [[0.10168392, -0.06303932, -0.33148992, 0.06294836]], w2: [[0.14389493, -0.53375345], [-0.12758665, 0.49964347], [0.05340121, -0.08977745], [0.02156233, -0.04523385]], b2: [[0.22836298, -0.58325654]] }
+LIBinline 0.17621256411075592 { w1: [[0.27031836, -0.1913356, -0.671523, 0.11426915], [0.3249475, -0.24347295, -0.68829423, 0.10726174], [-0.2971141, 0.22439055, 0.61368924, -0.09411384]], b1: [[0.10168392, -0.06303932, -0.33148992, 0.06294836]], w2: [[0.14389493, -0.53375345], [-0.12758665, 0.49964347], [0.05340121, -0.08977745], [0.02156233, -0.04523385]], b2: [[0.22836298, -0.58325654]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'f32[...]', and the graph declares 'f32[2, 2]'; the value is node 61.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t8_f64.cml
+== nvm
+ENG 0.1762125621363063 { w1: [[0.27031837301403366, -0.19133559712956968, -0.6715228984862132, 0.1142691448688768], [0.32494750732371763, -0.24347293709141424, -0.6882941908523792, 0.10726173848635127], [-0.2971141297853422, 0.22439055404450647, 0.6136892819982914, -0.09411384132023895]], b1: [[0.10168392776094108, -0.06303931386692439, -0.33148990735214146, 0.06294835365620409]], w2: [[0.14389494981004722, -0.5337534162118797], [-0.12758667618641692, 0.49964348105055684], [0.0534011956353843, -0.08977738127058177], [0.02156232882197909, -0.04523383619163415]], b2: [[0.22836298141817904, -0.583256534395306]] }
+LIBinline 0.1762125621363063 { w1: [[0.27031837301403366, -0.19133559712956968, -0.6715228984862132, 0.1142691448688768], [0.32494750732371763, -0.24347293709141424, -0.6882941908523792, 0.10726173848635127], [-0.2971141297853422, 0.22439055404450647, 0.6136892819982914, -0.09411384132023895]], b1: [[0.10168392776094108, -0.06303931386692439, -0.33148990735214146, 0.06294835365620409]], w2: [[0.14389494981004722, -0.5337534162118797], [-0.12758667618641692, 0.49964348105055684], [0.0534011956353843, -0.08977738127058177], [0.02156232882197909, -0.04523383619163415]], b2: [[0.22836298141817904, -0.583256534395306]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'float[...]', and the graph declares 'float[2, 2]'; the value is node 61.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+== fvm
+ENG 0.1762125621363063 { w1: [[0.27031837301403366, -0.19133559712956968, -0.6715228984862132, 0.1142691448688768], [0.32494750732371763, -0.24347293709141424, -0.6882941908523792, 0.10726173848635127], [-0.2971141297853422, 0.22439055404450647, 0.6136892819982914, -0.09411384132023895]], b1: [[0.10168392776094108, -0.06303931386692439, -0.33148990735214146, 0.06294835365620409]], w2: [[0.14389494981004722, -0.5337534162118797], [-0.12758667618641692, 0.49964348105055684], [0.0534011956353843, -0.08977738127058177], [0.02156232882197909, -0.04523383619163415]], b2: [[0.22836298141817904, -0.583256534395306]] }
+LIBinline 0.1762125621363063 { w1: [[0.27031837301403366, -0.19133559712956968, -0.6715228984862132, 0.1142691448688768], [0.32494750732371763, -0.24347293709141424, -0.6882941908523792, 0.10726173848635127], [-0.2971141297853422, 0.22439055404450647, 0.6136892819982914, -0.09411384132023895]], b1: [[0.10168392776094108, -0.06303931386692439, -0.33148990735214146, 0.06294835365620409]], w2: [[0.14389494981004722, -0.5337534162118797], [-0.12758667618641692, 0.49964348105055684], [0.0534011956353843, -0.08977738127058177], [0.02156232882197909, -0.04523383619163415]], b2: [[0.22836298141817904, -0.583256534395306]] }
+error[RuntimeDiag::ExitTypeMismatch]: The value the graph 'split_of_jvp_of_forward_backward' hands on has type 'float[...]', and the graph declares 'float[2, 2]'; the value is node 61.
+help: A return is a position with an expected type: what a function hands on is of the type the function declares, and nothing is converted on the way (design principles 5.1) -- an int is not read as a float, and a float[] is not read as a float. The graph is the function, so the declaration is the type to match: hand on a value of the declared type, or declare the type the value has. A return a rewrite rule replaced takes the type of the rule's right side, so a rule whose right side is of another type than its left is the place to look. The message names the value by its node and, when it has one, by its source name: a node a rewrite built carries no source position of its own, and that is why this report can stand without a line of its own.
+exit=1
+==PROBE t9.cml
+== nvm
+ENG1 (1.0900000000000003, { w1: [[4.2, 4.2, 4.2, 4.2], [1.4, 1.4, 1.4, 1.4], [-0.8, -0.8, -0.8, -0.8]], w2: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]] })
+LIB1 (1.0900000000000003, { w1: [[4.2, 4.2, 4.2, 4.2], [1.4, 1.4, 1.4, 1.4], [-0.8, -0.8, -0.8, -0.8]], w2: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]] })
+ENG2 (-0.3235, { w1: [[-0.42000000000000004, 0.8400000000000001, 0.63, 0.21], [-0.14, 0.28, 0.20999999999999996, 0.06999999999999999], [0.07999999999999999, -0.15999999999999998, -0.12, -0.04000000000000001]], w2: [[0.81, 0.81], [-0.5900000000000001, -0.5900000000000001], [0.2100000000000001, 0.2100000000000001], [0.11500000000000003, 0.11500000000000003]] })
+LIB2 (-0.3235, { w1: [[-0.42000000000000004, 0.8400000000000001, 0.63, 0.21], [-0.14, 0.28, 0.20999999999999996, 0.06999999999999999], [0.07999999999999999, -0.15999999999999998, -0.12, -0.04000000000000001]], w2: [[0.81, 0.81], [-0.5900000000000001, -0.5900000000000001], [0.2100000000000001, 0.2100000000000001], [0.11500000000000003, 0.11500000000000003]] })
+exit=0
+== fvm
+ENG1 (1.0900000000000003, { w1: [[4.2, 4.2, 4.2, 4.2], [1.4, 1.4, 1.4, 1.4], [-0.8, -0.8, -0.8, -0.8]], w2: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]] })
+LIB1 (1.0900000000000003, { w1: [[4.2, 4.2, 4.2, 4.2], [1.4, 1.4, 1.4, 1.4], [-0.8, -0.8, -0.8, -0.8]], w2: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]] })
+ENG2 (-0.3235, { w1: [[-0.42000000000000004, 0.8400000000000001, 0.63, 0.21], [-0.14, 0.28, 0.20999999999999996, 0.06999999999999999], [0.07999999999999999, -0.15999999999999998, -0.12, -0.04000000000000001]], w2: [[0.81, 0.81], [-0.5900000000000001, -0.5900000000000001], [0.2100000000000001, 0.2100000000000001], [0.11500000000000003, 0.11500000000000003]] })
+LIB2 (-0.3235, { w1: [[-0.42000000000000004, 0.8400000000000001, 0.63, 0.21], [-0.14, 0.28, 0.20999999999999996, 0.06999999999999999], [0.07999999999999999, -0.15999999999999998, -0.12, -0.04000000000000001]], w2: [[0.81, 0.81], [-0.5900000000000001, -0.5900000000000001], [0.2100000000000001, 0.2100000000000001], [0.11500000000000003, 0.11500000000000003]] })
+exit=0
+==PROBE t10.cml
+== nvm
+ENG opt (21.0, 6.0)
+ENG plain (21.0, 6.0)
+LIB opt grad 6.0
+LIB opt wg (21.0, 6.0)
+LIB plain wg (21.0, 6.0)
+exit=0
+== fvm
+ENG opt (21.0, 6.0)
+ENG plain (21.0, 6.0)
+LIB opt grad 6.0
+LIB opt wg (21.0, 6.0)
+LIB plain wg (21.0, 6.0)
+exit=0
+==PROBE t11.cml
+== nvm
+ENG d1 4.0
+LIB d1 4.0
+READING_REFUSAL {"transform":"split","function":"jvp_of___g_609____first_with_as_param","cause":"forward","construct":"a read of a call whose answer holds a lifted function beside its pair"}
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: split does not build this function (the function's closure captures values that carry directions, so it is built from residuals and from directions together, and the cut has no half that holds it: the forward half would answer `(float, (float, float) => (float, float) pure)` where the source reads `(float, float)`).
+    --> /home/zjwei/camel-work/moved-gap/out/latest/stdlib/vjp.cml:199:19
+     |
+ 199 |     let forward = split(jvp(first_with_as_param(f)))
+     |                   ^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
+exit=1
+== fvm
+ENG d1 4.0
+LIB d1 4.0
+READING_REFUSAL {"transform":"split","function":"jvp_of___g_609____first_with_as_param","cause":"forward","construct":"a read of a call whose answer holds a lifted function beside its pair"}
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: split does not build this function (the function's closure captures values that carry directions, so it is built from residuals and from directions together, and the cut has no half that holds it: the forward half would answer `(float, (float, float) => (float, float) pure)` where the source reads `(float, float)`).
+    --> /home/zjwei/camel-work/moved-gap/out/latest/stdlib/vjp.cml:199:19
+     |
+ 199 |     let forward = split(jvp(first_with_as_param(f)))
+     |                   ^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
+exit=1
+==PROBE t11b.cml
+== nvm
+ENG d1 4.0
+ENG d2 2.0
+exit=0
+== fvm
+ENG d1 4.0
+ENG d2 2.0
+exit=0
+==PROBE t12.cml
+== nvm
+error[SemanticDiag::ArgumentsRejected]: Invalid call to 'first_with_as_param' with argument types <> ((w: float) => (float, float) pure): `first_with_as_param` moves the first `with` parameter onto the ordinary list, and this function has no `with` parameter: there is no first one to move.
+    --> /home/zjwei/camel-work/moved-gap/out/latest/stdlib/vjp.cml:241:48
+     |
+ 241 |     let forward = split(jvp(first_with_as_param(f)))
+     |                                                ^^^
+note: in the instance 'has_aux<(w: float) => (float, float) pure>' of the generic function 'has_aux' with F = (w: float) => (float, float) pure, instantiated by the call
+    --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t12.cml:8:45
+     |
+   8 |     println('LIB has_aux {}'->format<has_aux(lossw)(3.0)>)
+     |                                             -------
+help: The argument kinds match the operator's signature, but their statically known properties (such as tensor shapes or dtypes) are incompatible. Fix the arguments or relax their static types.
+
+error[SemanticDiag::LambdaParameterWithoutType]: The type of the parameter 'w' of this lambda is not written and cannot be inferred: the expected type '(__pack_0_0: float) => ((float, float), ())' has 0 `with` parameters and the lambda writes 1 before its pack.
+    --> /home/zjwei/camel-work/moved-gap/out/latest/stdlib/vjp.cml:242:18
+     |
+ 242 |     return func <w, ...ws>(...xs) {
+     |                  ^
+note: in the instance 'has_aux<(w: float) => (float, float) pure>' of the generic function 'has_aux' with F = (w: float) => (float, float) pure, instantiated by the call
+    --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t12.cml:8:45
+     |
+   8 |     println('LIB has_aux {}'->format<has_aux(lossw)(3.0)>)
+     |                                             -------
+help: A lambda takes the type of a parameter it does not write from the function type of the position it stands in: an argument to a parameter of function type, the value of a declared type, or the result of a function whose result type is a function type (design principles 5.9). Write the type ('(w: int) => ...'), or move the lambda to such a position.
+
+camel: 2 errors
+exit=1
+== fvm
+error[SemanticDiag::ArgumentsRejected]: Invalid call to 'first_with_as_param' with argument types <> ((w: float) => (float, float) pure): `first_with_as_param` moves the first `with` parameter onto the ordinary list, and this function has no `with` parameter: there is no first one to move.
+    --> /home/zjwei/camel-work/moved-gap/out/latest/stdlib/vjp.cml:241:48
+     |
+ 241 |     let forward = split(jvp(first_with_as_param(f)))
+     |                                                ^^^
+note: in the instance 'has_aux<(w: float) => (float, float) pure>' of the generic function 'has_aux' with F = (w: float) => (float, float) pure, instantiated by the call
+    --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t12.cml:8:45
+     |
+   8 |     println('LIB has_aux {}'->format<has_aux(lossw)(3.0)>)
+     |                                             -------
+help: The argument kinds match the operator's signature, but their statically known properties (such as tensor shapes or dtypes) are incompatible. Fix the arguments or relax their static types.
+
+error[SemanticDiag::LambdaParameterWithoutType]: The type of the parameter 'w' of this lambda is not written and cannot be inferred: the expected type '(__pack_0_0: float) => ((float, float), ())' has 0 `with` parameters and the lambda writes 1 before its pack.
+    --> /home/zjwei/camel-work/moved-gap/out/latest/stdlib/vjp.cml:242:18
+     |
+ 242 |     return func <w, ...ws>(...xs) {
+     |                  ^
+note: in the instance 'has_aux<(w: float) => (float, float) pure>' of the generic function 'has_aux' with F = (w: float) => (float, float) pure, instantiated by the call
+    --> /home/zjwei/camel-work/moved-gap/benchmarks/rq3/autodiff/probes/t12.cml:8:45
+     |
+   8 |     println('LIB has_aux {}'->format<has_aux(lossw)(3.0)>)
+     |                                             -------
+help: A lambda takes the type of a parameter it does not write from the function type of the position it stands in: an argument to a parameter of function type, the value of a declared type, or the result of a function whose result type is a function type (design principles 5.9). Write the type ('(w: int) => ...'), or move the lambda to such a position.
+
+camel: 2 errors
+exit=1
+==PROBE t13.cml
+== nvm
+ENG (10.0, 13.0)
+LIB (10.0, 13.0)
+exit=0
+== fvm
+ENG (10.0, 13.0)
+LIB (10.0, 13.0)
+exit=0
+==ALLDONE

@@ -1,0 +1,97 @@
+{
+  "csv": "d-row-counterparts.csv",
+  "marker": "prelim-not-quiet",
+  "kind": "prelim",
+  "what_it_is": "the D-row counterpart ratios on the workstation at mask 0x0FFF5555: D1 MLP n=2048 std::fvm against PyTorch, D2 image pipeline steps=64 std::fvm against NumPy",
+  "units": "seconds, the segment each side reports itself: train_ns for D1 (both sides), pipeline_ns for D2 (both sides); not the wall clock",
+  "ratio_written_as": "ratio_lang_over_counterpart = Lang / counterpart; below 1 means Lang is faster",
+  "install": {
+    "config": "Release",
+    "footprint": "17df7db35fc5_promotion/130_776_gf555af72e1",
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "path": "D:\\Temp\\cpp-column-tree\\out\\latest",
+    "binary": "out/latest/bin/camel.exe",
+    "binary_sha256_16": "97a9f3280297d7d0",
+    "note": "the task names bin/camel sha256 8df31f87...; the camel.exe of this install hashes to 97a9f328... (Release, footprint 130_776_gf555af72e1, revision f555af72e1 -- footprint and revision match the task). No file of this install hashes to 8df31f87..., so the page records the measured hash instead of copying the task text"
+  },
+  "machine": "KOGLER-WORKSTAT, Intel Core i7-14700K, 20 physical / 28 logical, Windows 11 Pro (the workstation, not the build host)",
+  "pinning": {
+    "affinity_mask": "0x0FFF5555",
+    "cores": "logical 0,2,4,6,8,10,12,14 (eight P-cores, one logical each) + logical 16-27 (twelve E-cores) = 20 physical cores",
+    "priority": "High"
+  },
+  "threads": "D1: camel std::fvm with the programme default (one thread), PyTorch OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 (self-reports threads=1); D2: camel std::fvm default, NumPy --threads 1 (recorded only)",
+  "commands": [
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=2048 std::fvm",
+    "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe benchmarks/cc/paper-data/mlp-e-size.pytorch.py --n 2048   (OMP_NUM_THREADS=1 MKL_NUM_THREADS=1)",
+    "camel benchmarks/cc/paper-data/image-pipeline.cml std::fvm --arg steps=64",
+    "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe benchmarks/cc/paper-data/image-pipeline.numpy.py --steps 64"
+  ],
+  "same_work_segment": "D2: the Camel side times the timed() span around passes(m, x, 0, steps, ...); the NumPy side times its bench() loop of steps forward passes; both print pipeline_ns and for steps=64 both print the same output checksum sha256=7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61",
+  "window": "two passes on 2026-12-04: (1) the interleaved D1+D2 pass, (2) a D1 PyTorch retry right after because two of its repetitions had been stopped at the 180 s cap. Clock times are in the logs D:\\Temp\\dr\\run-d-rows.log and D:\\Temp\\dr\\run-d1-torch-retry.log",
+  "load_samples": "one-second \\Processor(_Total)\\% Processor Time before and after every run: min 32.1 %, max 79.4 %; the machine was not quiet -- the load rose from about 35 % to about 80 % during the passes",
+  "reps": "D1: 3 repetitions per side planned, PyTorch side completed 1 of 3 in the interleaved pass (2 stopped at the 180 s cap) and 2 of 3 in the retry; D2: 5 repetitions each side, completed",
+  "d1_not_three_reps": "the D1 PyTorch side could not be finished three times inside one window: the run takes 131 s at 36 % load and 240-260 s at 70-79 % load, so the 180 s cap stopped two runs and the retry at high load stopped one. No number is invented: the two timeout rows are recorded as TIMEOUT and the two completed retry values are given as a load-biased sample",
+  "raw_repetitions": {
+    "D1:std::fvm": [
+      47.50013,
+      54.605646,
+      56.287252
+    ],
+    "D1:PyTorch pass1": [
+      131.362971,
+      "TIMEOUT",
+      "TIMEOUT"
+    ],
+    "D1:PyTorch retry": [
+      240.228846,
+      259.834518,
+      "TIMEOUT"
+    ],
+    "D2:std::fvm": [
+      0.02895,
+      0.028514,
+      0.029994,
+      0.029876,
+      0.028489
+    ],
+    "D2:NumPy": [
+      0.227935,
+      0.219347,
+      0.210605,
+      0.204648,
+      0.217664
+    ]
+  },
+  "load_per_run": {
+    "D1 pass1": [
+      "rep1 lang_fvm load 39.3->37.6 %",
+      "rep1 pytorch load 35.9->32.1 %",
+      "rep2 lang_fvm load 63.4->66.6 %",
+      "rep2 pytorch load 63.9->64.4 %",
+      "rep3 lang_fvm load 54.2->60.9 %",
+      "rep3 pytorch load 53.3->65.7 %"
+    ],
+    "D1 retry": [
+      "rep1 pytorch load 76.2->69.2 %",
+      "rep2 pytorch load 70.9->79.4 %",
+      "rep3 pytorch load 71.2->73.3 %"
+    ],
+    "D2 pass1": [
+      "rep1 lang_fvm load 61.6->60 %",
+      "rep1 numpy load 62->59.8 %",
+      "rep2 lang_fvm load 51.7->55.3 %",
+      "rep2 numpy load 59.6->51.9 %",
+      "rep3 lang_fvm load 54.5->61.2 %",
+      "rep3 numpy load 57.3->63.7 %",
+      "rep4 lang_fvm load 72.1->73.7 %",
+      "rep4 numpy load 59->58.3 %",
+      "rep5 lang_fvm load 64.6->62.3 %",
+      "rep5 numpy load 57.7->59 %"
+    ]
+  },
+  "d2_checksum": "7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61 (both sides, steps=64)",
+  "driver": "D:\\Temp\\dr\\run-d-rows.ps1 and D:\\Temp\\dr\\run-d1-torch-retry.ps1",
+  "install_path_note": "the reading used D:\\Temp\\cpp-column-tree\\out\\latest (the tree the std::cpp column was read on). The bin/camel sha256 8df31f87... named by the task is the fc-fetch install (D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest): a second build of the same revision f555af72e1, so the two hashes differ by construction (the build is not fully reproducible). They are not the same binary; every number on the page comes from cpp-column-tree",
+  "d1_load_explanation": "the same PyTorch n=2048 run takes 131 s at 36 % load and 240-260 s at 70-79 % load: the counterpart did not get slower, the machine was occupied by other lanes during the retry. So the D1 absolute seconds are not comparable with M9 absolute seconds across windows; the ratio holds only inside one load band"
+}

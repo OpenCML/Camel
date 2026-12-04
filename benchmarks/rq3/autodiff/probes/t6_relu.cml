@@ -1,0 +1,14 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+import { relu, mean, reshape, sum } from tensor
+type S = { w: f32[?, ?], b: f32[?, ?] }
+with <m: S>
+func fwd(x: f32[?, ?]) => f32[?, ?] { return x @ m.w }
+with <m: S>
+func f(x: f32[?, ?]) => float { return float(mean(relu(x @ m.w))) }
+func main() sync {
+    let m: S = { w: reshape<[3, 4]>([0.3, -0.2, 0.1, 0.05, 0.4, -0.3, 0.2, 0.1, 0.25, -0.1, 0.35, 0.15] as f32[]), b: reshape<[1, 4]>([0.1, -0.1, 0.2, 0.05] as f32[]) }
+    let x = reshape<[2, 3]>([1.7, 1.5, -1.3, 0.4, -0.8, 0.9] as f32[])
+    println('ENG {}'->format<ewg(f)<m>(x)>)
+    println('LIB {}'->format<lwg(f)<m>(x)>)
+}

@@ -1,0 +1,90 @@
+{
+  "reading": "D-1204-137 (3): HotSpot's four named parts (Read / Scalar / Tensor / Hand-off) read out of the profile build's PROFILE block, with Total taken from the Release page's same `time::timed` interval",
+  "marker": "prelim-not-quiet",
+  "one_line": "at 512x512 and two steps the reading of the two npy grids is the expensive part (8.1-8.8 ms against a 9.6-12.5 ms timed interval), scalar control is 0.12-0.15 ms in all four pipelines, and C2's Tensor row is 340 ms because the per-process operator table puts the first call's device compilation (retain_block 111 ms) under it while the timed interval only covers the two rounds.",
+  "two_sources_stated_in_the_header": "the four parts and the profile Total come from the profile install; the Total column's main value comes from the Release install (same `time::timed` definition, `readings-1204/hotspot-release/`). The page says this in the table header, not only in a footnote.",
+  "written_at": "2026-12-04T11:18+08:00",
+  "written_by": "lane-block-hash, from the runs under `windows`",
+
+  "install": {
+    "which": "the **profile** install, out\\profile-f555a of the fc-fetch checkout",
+    "config": "RelWithDebInfo",
+    "version_g": "_gf555af72e1",
+    "dirty": false,
+    "dirtyCount": 0,
+    "builtAt": "2026-12-04T00:53:15Z",
+    "bin_camel_sha256": "004913a23676467bf449ee932f078dc609a40ad26a2d16d77ee1da5ad3c0e6d3",
+    "install_note": "`bin/camel` measured 004913a2... is this workstation's build; e3986880c75b... is the build host's build of the same revision (/home/zjwei/camel-work/f0800/out/install-Profile-f555a/bin/camel, profile, RelWithDebInfo, _gf555af72e1) -- two builds of one revision, and the two binaries must not be treated as each other. Neither is wrong; the numbers on this page come from this workstation's 004913a2... build.",
+    "hash_discrepancy": "resolved: the dispatch message quoted the build host's binary (e3986880c75b...), which is why it does not appear under out/ here; the workstation's out\\profile-f555a\\bin\\camel hashes to 004913a23676467b... The page and this meta record the measured hash and say which machine each one belongs to.",
+    "tree": "f555af72e1 (F_0800), D:\\Projects\\Camel-wt\\fc-fetch, clean",
+    "release_install_untouched": "out\\latest (Release, bin/camel 8df31f87b8d2...) is where the Total column comes from; it was not run again for this page"
+  },
+
+  "runs": {
+    "design": "four pipelines x 5 repetitions x two runs each: cold (warmup=false -- the PROFILE block then covers exactly one stencil pass) and warm (warmup=true -- the timed run is the second). 40 runs, every exit 0, no failure.",
+    "when": "2026-12-04 10:44:50-10:52:55 (+08:00)",
+    "load_cpu_pct": "\\Processor(_Total)\\% Processor Time sampled before and after each run; the window sat around 20-80 %, so this is prelim-not-quiet",
+    "pinning": "inherited from the runner's process (affinity 0x0FFF5555, High priority)",
+    "shape": "512x512, steps=2 (no 2000-step runs: the dispatch said they were not needed here)",
+    "program": "D:\\Temp\\r1repro\\hs-rel\\hotspot-window.cml (4659 bytes), measure.py stage_source() from benchmarks/rq2/hotspot/hotspot.cml (sha256 a032d88a67ea...) plus window.cml; `time::timed` wraps the stencil loop only",
+    "inputs": {
+      "temperature_sha256": "932b61750b1fddf8921b2842346e47a3a608117bf335173715a71d83f7217f58",
+      "power_sha256": "33ff09b62bffeca436f9c82e4980f45fe9a9d536ede9d6da724b9a9b80b2be47"
+    }
+  },
+
+  "segment_to_row_map": {
+    "Read": "operators rows named tensor:load_npy_f32 (2 calls: temperature, power)",
+    "Scalar": "sum of operator rows whose name starts with ':' (:op/*, :struct/*, :range/*, :io/*)",
+    "Tensor": "host pipelines: tensor:* rows except load_npy and save_npy; C2: tiles:exec_block + tiles:retain_block (retain_block is mainly the device compilation)",
+    "Hand-off": "the `transfers` line for count and bytes; the only hand-off milliseconds PROFILE has separately named is tiles:download_block (0.915 ms for C2). Upload time sits inside exec_block and is not broken out",
+    "Total": "HOTSPOT_NS, the `time::timed` interval around the stencil loop -- the same definition the Release page reports; the process wall is not used",
+    "not_in_a_segment": "tensor:save_npy (the output write, 2.5-3.4 ms) and residual operator time (~0.02 ms) are reported beside the four, not folded into them"
+  },
+
+  "traps": [
+    "the operator table contains a `time:timed` row (12.48 ms for C0, 106.83 ms for C2) that CONTAINS the operators inside the timed interval -- the block itself reports 'time inside them 116.6-131.8 % of the run'. Summing the four parts without dropping that row double counts.",
+    "for C2 the operator table is per process while the timed interval covers only the two rounds: Tensor (340 ms) exceeds Total (102 ms) because the first call's device compilation is credited to retain_block.",
+    "device_compiles/device_compile_ms in the Release page are empty because Release prints no PROFILE block; the 5 / 127.04 ms quoted here come from the phase page (plain hotspot.cml), not from this page's window run, whose own line reads 5 (207.69 ms). Both numbers are kept, not merged."
+  ],
+
+  "median_table_ms": {
+    "C0": {"device": "cpu", "read": 8.10, "scalar": 0.134, "tensor": 12.38, "handoff_ms": 0.0, "handoff_count": 0, "save": 3.320, "total_profile_cold": 12.47, "total_profile_warm": 10.00, "total_release_cold": 9.94, "total_release_warm": 9.19, "exec_pass": 27.19, "device_compiles": 0, "device_compile_ms": 0.0},
+    "C1": {"device": "cpu", "read": 8.12, "scalar": 0.131, "tensor": 12.43, "handoff_ms": 0.0, "handoff_count": 0, "save": 2.600, "total_profile_cold": 12.51, "total_profile_warm": 9.58, "total_release_cold": 11.51, "total_release_warm": 9.07, "exec_pass": 24.99, "device_compiles": 0, "device_compile_ms": 0.0},
+    "C2": {"device": "cuda:0", "read": 7.29, "scalar": 0.146, "tensor": 340.07, "tensor_detail": {"tiles_exec_block": 228.94, "tiles_retain_block": 111.13}, "handoff_ms": 0.915, "handoff_count": 34, "handoff_h2d_mib": 3.03, "handoff_d2h_mib": 1.00, "save": 2.470, "total_profile_cold": 102.04, "total_profile_warm": 5.93, "total_release_cold": 81.49, "total_release_warm": 5.40, "exec_pass": 352.98, "device_compiles": 5, "device_compile_ms": 127.04, "device_compile_ms_this_window_run": 207.69, "kernels": 19},
+    "Rjit": {"device": "cpu", "read": 8.82, "scalar": 0.122, "tensor": 15.38, "handoff_ms": 0.0, "handoff_count": 0, "save": 3.360, "total_profile_cold": 15.67, "total_profile_warm": 12.13, "total_release_cold": 11.46, "total_release_warm": 10.45, "exec_pass": 29.03, "device_compiles": 0, "device_compile_ms": 0.0}
+  },
+
+  "reading": {
+    "read_is_expensive": "8.1-8.8 ms to read the two grids against a 9.6-12.5 ms timed interval: on this grid the input read is a large share of the whole run, and it is the same in all four pipelines (7.29-8.82), i.e. it is not on the path any pipeline changes",
+    "scalar_is_tiny": "0.12-0.15 ms in all four; consistent with the Release page's paired C1-C0 median of +0.39 ms -- there is no scalar control worth compiling away in HotSpot",
+    "c2_tensor_vs_total": "C2's Tensor is 340 ms while its timed interval is 102 ms because the operator table is per process and the first call's device compilation lands in retain_block",
+    "handoff": "host pipelines do zero transfers; C2 does 34 (3.03 MiB up, 1.00 MiB down) and the only separately named hand-off milliseconds are the 0.915 ms download",
+    "profile_vs_release_totals": "the same definition gives 12.47 (profile) against 9.94 (Release) for C0 cold: the difference is the profile build's instrumentation, which is why the two columns are labelled by source and never subtracted"
+  },
+
+  "not_claimed": [
+    "no comparison of profile milliseconds against Release milliseconds as if they were the same quantity",
+    "the four parts do not sum to Total, and the page says why for each pipeline",
+    "127.04 ms is the phase page's number for the plain program; this page's window run reads 207.69 ms for the same line -- both reported",
+    "no 2000-step run, no quiet window, no GPU memory or utilisation reading"
+  ],
+
+  "files": {
+    "csv": "internal/reports/cc-prelim/readings-1204/hotspot-parts-profile/hotspot-parts.csv (20 rows: 4 pipelines x 5 repetitions; four parts, hand-off count/bytes, device compiles/ms, both Totals, exec pass, wall per step)",
+    "page": "internal/reports/cc-prelim/readings-1204/hotspot-parts-profile/hotspot-parts-profile.cn.md",
+    "raw": [
+      "D:\\Temp\\r1repro\\hs-parts-prof\\log-<pipeline>-rep<k>-{cold,warm}.txt (the full PROFILE block of all 40 runs)",
+      "D:\\Temp\\r1repro\\hs-parts-prof\\run.py, parse2.py, sum.py, medians.json"
+    ]
+  },
+
+  "cross_references": {
+    "hotspot": "readings-1204/hotspot/ (profile install, startup/compile/exec split; its 5 compiles / 127.04 ms is the number quoted here)",
+    "hotspot_release": "readings-1204/hotspot-release/ (Release install, the four pipelines' Total and the C0/C2 sweep; its empty device_compiles columns point here)",
+    "rule": "same program and grid, three different installs/quantities; no two pages are put in one table"
+  },
+
+  "branch": "docsgen/hotspot-parts-profile",
+  "base": "the hotspot-release branch tip, so the three pages land in one chain; not pushed"
+}

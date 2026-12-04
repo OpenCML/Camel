@@ -1,0 +1,15 @@
+import { sum } from tensor
+
+type Worker = () => f32 pure
+
+#gpu
+func both(x: f32[...]) => (f32, Worker) {
+    return (sum(x), func () => f32 { return sum(x) })
+}
+
+func main(n: int) sync {
+    let x = [1.0, 2.0, 3.0, f32(n)] as f32[]
+    let pair = both(x)
+    println(pair.0)
+    println(pair.1())
+}

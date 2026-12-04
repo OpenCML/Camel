@@ -125,7 +125,105 @@ const SCRUBS = [
     [/\b[A-Z]{1,3}-\d{3,4}-\d{1,3}\b/g, 'TASK-000', 'internal item number'],
 ]
 
-const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase']
+const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase', 'docsgen']
+
+/**
+ * Files that belong to the project's own working process rather than to the language: the item
+ * table, the promotion and gate scripts and the tests of the tooling under `internal/` (which is
+ * dropped, so those tests would test nothing). A Chinese document (`*.cn.md`) is an internal note
+ * by its kind and leaves whole; its English counterpart, where there is one, stays.
+ */
+const DROP_FILE_PATTERNS = [
+    /\.cn\.md$/,
+    /^scripts\/(work|work\.test|promote|reports-index|layout-move|context-keywords|check-invariant-owner|check-doc-links)\.mjs$/,
+    /^scripts\/hooks\//,
+    /^test\/tools\/(oversight-[^/]*|owner-rules|pre-push-[^/]*|hook-checker-contract|work-check)\.test\.mjs$/,
+    /^test\/plans\/feat\/tools\//,
+    // the project's own gates and inventories
+    /^scripts\/(check-e9-full|plan-inventory|check-process-traces(\.test)?)\.mjs$/,
+    // performance, stress and probe plans are the project's regression watch, not the paper's claims
+    // (the paper's plans are under test/plans/feat/ and test/plans/gpu/), and the tools only they run
+    /^test\/plans\/(perf|stress)\//,
+    /^test\/plans\/probe\/(?!onnx_model_run\.plan\.toml$)/,
+    /^test\/tools\/(para-speedup|startup-cost|child-cpu|count-library-lines\.test|check-doc-pass-forms)\.mjs$/,
+    /^test\/tools\/perfbaseline\//,
+    /^benchmarks\/cc\/paper-data\/merge-sort-[^/]*\.ps1$/,
+    /^scripts\/backlog-[^/]*\.mjs$/,
+    /^test\/tools\/(diff-gate|module-cache-units)\//,
+    /^test\/tools\/(host-tokens-[^/]*|promotion-record\.test\.mjs|run-tests-gate\.test\.mjs)$/,
+    /^docs\/tutorial\/tools\/render-graphs\.mjs$/,
+    /^test\/cases\/tools\//,
+]
+
+// A prose file whose lines are mostly Chinese is an internal document whatever its extension says.
+const MOSTLY_CHINESE = 0.2
+function mostlyChinese(text) {
+    const heading = text.split('\n').find((l) => /^#\s/.test(l))
+    if (heading && /[\u4e00-\u9fff]/.test(heading)) return true
+    const lines = text.split('\n').filter((l) => l.trim() !== '')
+    if (lines.length === 0) return false
+    const cjk = lines.filter((l) => /[一-鿿]/.test(l)).length
+    return cjk / lines.length > MOSTLY_CHINESE
+}
+
+/**
+ * Internal numbers that survived the label table: a comment line that names one is a note about
+ * the project's backlog and leaves whole, not as a placeholder. In prose the number alone goes.
+ */
+const INTERNAL_NUMBER = /\bTASK-\d+\b/
+function dropInternalNumberLines(text) {
+    let n = 0
+    const out = []
+    for (const line of text.split('\n')) {
+        if (INTERNAL_NUMBER.test(line)) {
+            const t = line.trim()
+            if (/^(\/\/|\/\*|\*|#|--|<!--|;)/.test(t)) {
+                n += 1
+                continue
+            }
+            const cut = line.replace(/\s*[([]?\bTASK-\d+\b[)\]]?[,:;]?/g, '')
+            if (cut !== line) n += 1
+            out.push(cut)
+            continue
+        }
+        out.push(line)
+    }
+    return { text: out.join('\n'), n }
+}
+
+// What is left of the Chinese after the documents and comments went: a quoted rule in a test's
+// description, a label a measuring script prints. Each run of it becomes one placeholder in English,
+// so the line still reads and still parses; a line that states what a test expects is left as it is
+// and reported, because changing it changes the test.
+const CJK_RUN = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+(?:[^\S\n]*[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+)*/g
+const FULLWIDTH = { '\uff08': '(', '\uff09': ')', '\uff1a': ': ', '\uff0c': ', ', '\uff1b': '; ', '\u3001': ', ', '\u3002': '. ', '\uff01': '!', '\uff1f': '?' }
+const EXPECTATION = /^\s*(expect[a-z_]*|stdout|stderr|golden)\b/
+function omitChinese(text) {
+    let n = 0
+    const kept = []
+    const out = text.split('\n').map((line, i) => {
+        if (!/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(line)) return line
+        if (EXPECTATION.test(line)) {
+            if (/[\u4e00-\u9fff]/.test(line)) kept.push(i + 1)
+            return line
+        }
+        // Only a run that holds Chinese characters is text in another language; full-width
+        // punctuation around English words is punctuation, and becomes its ASCII spelling.
+        let changed = line.replace(CJK_RUN, (run) => (/[\u4e00-\u9fff]/.test(run) ? '(text in the original language omitted)' : run))
+        changed = changed.replace(/[\uff08\uff09\uff1a\uff0c\uff1b\u3001\u3002\uff01\uff1f]/g, (c) => FULLWIDTH[c])
+        if (changed !== line) n += 1
+        return changed
+    })
+    return { text: out.join('\n'), n, kept }
+}
+
+// The experiment and check codes of the paper's drafts, written bare in the benchmark programs and
+// the prose: they are applied only there, where `E8` or `N3` is a label, never an identifier.
+const BARE_LABEL_SCRUBS = [
+    [/\bE(10|[1-9])\b/g, 'LABEL-$1', 'bare experiment label'],
+    [/\bN([1-5])\b/g, 'CHECK-$1', 'bare check label'],
+    [/\bH(\d{4})\b/g, 'TASK-$1', 'internal label'],
+]
 
 /**
  * The paper's codes are not words: `E8-A`, `H365`, `FAULT-3`, `SUP-2`, `TILES-4` order the
@@ -149,7 +247,7 @@ const LABEL_SCRUBS = [
 // The paper's own evaluations. Everything else under `benchmarks/` is development
 // material for lanes that never reached the paper; the run prints what it left out so
 // the list can be corrected without editing this table twice.
-const KEEP_BENCHMARKS = ['cc', 'rq1', 'rq2', 'rq3', 'classic', 'parallel', 'pipeline', 'mechanism', 'common']
+const KEEP_BENCHMARKS = ['cc', 'rq1', 'rq2', 'rq3', 'classic', 'parallel', 'pipeline', 'mechanism', 'common', 'e16gpu', 'tools']
 const DROP_FILES = ['AGENTS.md']
 
 const TEXT_LIMIT = 4 * 1024 * 1024
@@ -427,6 +525,15 @@ function anonymiseTree(out, commit) {
                 text = text.replace(re, to)
             }
         }
+        if (rel.startsWith('benchmarks/') || path.extname(file).toLowerCase() === '.md') {
+            for (const [re, to, why] of BARE_LABEL_SCRUBS) {
+                const hits = text.match(re)
+                if (hits) {
+                    counts.set(`label: ${why}`, (counts.get(`label: ${why}`) || 0) + hits.length)
+                    text = text.replace(re, to)
+                }
+            }
+        }
         for (const [re, to, why] of SCRUBS) {
             const hits = text.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))
             if (hits) {
@@ -434,9 +541,20 @@ function anonymiseTree(out, commit) {
                 text = text.replace(re, to)
             }
         }
+        const named = codeNamed(text)
+        if (named.n > 0) {
+            counts.set('reference to a code-named file renamed', (counts.get('reference to a code-named file renamed') || 0) + named.n)
+            text = named.text
+        }
+        const numbered = dropInternalNumberLines(text)
+        if (numbered.n > 0) {
+            counts.set('line(s) naming an internal number removed', (counts.get('line(s) naming an internal number removed') || 0) + numbered.n)
+            text = numbered.text
+        }
         // The test tree keeps its own bytes: a fixture that contains a non-ASCII character is
         // testing that character, and folding it would test a different thing.
-        if (!rel.startsWith('test/')) {
+        const keepsBytes = rel.startsWith('test/') || rel === 'src/kernel/diagnostics/registry.tsv' || rel.startsWith('src/kernel/core/error/diagnostics/messages/')
+        if (!keepsBytes) {
             const folded = foldAscii(text)
             if (folded.n > 0) {
                 counts.set('non-ASCII folded to ASCII', (counts.get('non-ASCII folded to ASCII') || 0) + folded.n)
@@ -444,7 +562,7 @@ function anonymiseTree(out, commit) {
             }
             if (folded.unmapped > 0) counts.set('non-ASCII glyph with no ASCII spelling left in place', (counts.get('non-ASCII glyph with no ASCII spelling left in place') || 0) + folded.unmapped)
         }
-        if (CODE_EXT.has(path.extname(file).toLowerCase()) && !rel.startsWith('test/')) {
+        if (CODE_EXT.has(path.extname(file).toLowerCase())) {
             const ext = path.extname(file).toLowerCase()
             const words = rewriteCommentWords(text, ext)
             if (words.n > 0) {
@@ -462,6 +580,19 @@ function anonymiseTree(out, commit) {
             }
             text = cjk.text
         }
+        if (!rel.startsWith('test/') && (DOC_EXT.has(path.extname(file).toLowerCase()) || path.extname(file).toLowerCase() === '.svg') && /[一-鿿]/.test(text)) {
+            CJK_RUN.lastIndex = 0
+            fs.rmSync(file, { force: true })
+            counts.set('document(s) still holding Chinese, left out', (counts.get('document(s) still holding Chinese, left out') || 0) + 1)
+            continue
+        }
+        CJK_RUN.lastIndex = 0
+        const omitted = omitChinese(text)
+        if (omitted.n > 0) {
+            counts.set('line(s) with Chinese outside a comment, the Chinese omitted', (counts.get('line(s) with Chinese outside a comment, the Chinese omitted') || 0) + omitted.n)
+            text = omitted.text
+        }
+        if (omitted.kept.length > 0) chineseOutside.push(`${rel} (expectation line(s) kept: ${omitted.kept.join(', ')})`)
         if (text !== before) {
             fs.writeFileSync(file, text)
             touched.push(rel)
@@ -490,6 +621,52 @@ function scrubCommitIds(out, known) {
     return hits
 }
 
+/**
+ * Names that carry a draft's experiment or check code (`e8-commit-cost.mjs`, `rq3-l3-driver.py`,
+ * `rq3/n2/`). One table renames the file and every reference to it, so a script still finds the
+ * program it runs. Longest first, so a longer name is not cut by a shorter one inside it.
+ */
+const CODE_NAMES = [
+    [/\be8-program-commit-(cost|gen)\b/g, 'program-commit-$1'],
+    [/\be8-commit-(cost|diff|gen)\b/g, 'commit-$1'],
+    [/\be3-recount\b/g, 'loc-recount'],
+    [/\bn4-abort-check\b/g, 'chain-abort-check'],
+    [/\bn4-chain\b/g, 'training-chain-check'],
+    [/\brq1-r3-fact-counts\b/g, 'fact-counts'],
+    [/\brq1-r4-first-execution\b/g, 'first-execution'],
+    [/\brq3-l3-driver\b/g, 'commit-count-driver'],
+    [/\brq3-l3\b/g, 'commit-count'],
+    [/\brq3\/n2\b/g, 'rq3/vmap'],
+    [/\bn2_(?=[a-z])/g, 'vmap_'],
+    [/\bh4-n3-driver\b/g, 'two-callers-driver'],
+    [/\be16gpu\b/g, 'tiles-vs-pytorch'],
+    [/\bopt\/e9\b/g, 'opt/reduced_programs'],
+    [/\bopt\.e9\b/g, 'opt.reduced_programs'],
+    [/\be9\.plan\.toml\b/g, 'reduced_programs.plan.toml'],
+    [/\be3_loc\b/g, 'count_loc'],
+    [/\bmlp-e-size\b/g, 'mlp-training-size'],
+    [/\bq_a1_inline_capture\b/g, 'inline-captured-weight'],
+    [/\bq_a2_add_constant\b/g, 'add-constant'],
+    [/\bq_a3_inline_literal\b/g, 'inline-literal'],
+    [/\bq_b_closure\b/g, 'closure-weight'],
+    [/\bq_c_arg\b/g, 'argument-weight'],
+    [/\bq_d_with\b/g, 'with-parameter'],
+    [/\bq_e_ctl\b/g, 'quantize-control'],
+    [/\bq_e_pass\b/g, 'quantize_pass'],
+    [/\bq_f_train\b/g, 'train-weights'],
+]
+function codeNamed(text) {
+    let n = 0
+    for (const [re, to] of CODE_NAMES) {
+        const hits = text.match(re)
+        if (hits) {
+            n += hits.length
+            text = text.replace(re, to)
+        }
+    }
+    return { text, n }
+}
+
 const NAME_TOKENS = [
     ['opencmlrc', 'langrc'],
     ['OpenCML', 'Orgle'],
@@ -506,7 +683,7 @@ function renamePaths(out) {
     const all = walk(out).sort((a, b) => b.length - a.length)
     for (const file of all) {
         let name = path.basename(file)
-        let renamed = name
+        let renamed = codeNamed(name).text
         for (const [from, to] of NAME_TOKENS) renamed = renamed.split(from).join(to)
         if (renamed !== name) {
             fs.renameSync(file, path.join(path.dirname(file), renamed))
@@ -526,7 +703,8 @@ function renamePaths(out) {
     collect(out)
     for (const dir of dirs.sort((a, b) => b.length - a.length)) {
         let name = path.basename(dir)
-        let renamed = name
+        const parent = path.basename(path.dirname(dir))
+        let renamed = name === 'n2' ? 'vmap' : name === 'cml' ? 'lang_src' : name === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(name).text.replace(/^cml_/, 'lang_src_')
         for (const [from, to] of NAME_TOKENS) renamed = renamed.split(from).join(to)
         if (renamed !== name && fs.existsSync(dir)) {
             fs.renameSync(dir, path.join(path.dirname(dir), renamed))
@@ -718,7 +896,9 @@ function main() {
 
     const tar = path.join(root, `.${commit.slice(0, 12)}.tar`)
     git(['archive', '--format=tar', '-o', tar, commit])
-    const x = spawnSync('tar', ['-xf', tar, '-C', out], { encoding: 'utf8' })
+    // Run inside the output directory with a relative archive path: GNU tar (the one Git for Windows
+    // puts first on PATH) reads `C:\...` as `host:path` and refuses it; a relative path has no colon.
+    const x = spawnSync('tar', ['-xf', path.relative(out, tar)], { encoding: 'utf8', cwd: out })
     if (x.status !== 0) throw new Error(`tar: ${x.stderr}`)
     fs.rmSync(tar, { force: true })
 
@@ -746,6 +926,24 @@ function main() {
             fs.rmSync(p, { force: true })
         }
     }
+    let droppedByPattern = 0
+    let droppedChinese = 0
+    for (const file of walk(out)) {
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (rel.startsWith('third_party/')) continue
+        const loose = /^benchmarks\/e\d+_[^/]*$/.test(rel) // a draft's experiment script beside the paper's sets
+        if (loose || DROP_FILE_PATTERNS.some((re) => re.test(rel))) {
+            fs.rmSync(file, { force: true })
+            droppedByPattern += 1
+            continue
+        }
+        if (DOC_EXT.has(path.extname(file).toLowerCase()) && isText(file) && mostlyChinese(fs.readFileSync(file, 'utf8'))) {
+            fs.rmSync(file, { force: true })
+            droppedChinese += 1
+        }
+    }
+    if (droppedByPattern > 0) dropped.push(`${droppedByPattern} file(s) of the working process`)
+    if (droppedChinese > 0) dropped.push(`${droppedChinese} Chinese document(s)`)
 
     const { counts, chineseComments, chineseOutside } = anonymiseTree(out, commit)
     const commitHits = scrubCommitIds(out, knownShortIds(commit))

@@ -1,0 +1,21 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+import { reshape, sum, tanh } from tensor
+type P = { w: f32[3, 3] }
+with <m: P>
+func plain(x: f32[3]) => float { return float(sum(tanh(x @ m.w) + x * 0.5)) }
+with <m: P>
+func it(i: int, n: int, v: f32[3]) => f32[3] {
+    return if i >= n then v else it<m>(i + 1, n, tanh(v @ m.w) + v * 0.5)
+}
+with <m: P>
+func rec(x: f32[3]) => float { return float(sum(it<m>(0, 3, x))) }
+func main() sync {
+    let w = reshape<[3, 3]>([f32(0.3), f32(-0.2), f32(0.1), f32(0.05), f32(0.4), f32(-0.3), f32(0.2), f32(0.1), f32(0.25)])
+    let x = reshape<[3]>([f32(1.7), f32(1.5), f32(-1.3)])
+    let m = { w: w }
+    println(ewg(plain)<m>(x))
+    println(lwg(plain)<m>(x))
+    println(ewg(rec)<m>(x).0)
+    println(lwg(rec)<m>(x))
+}

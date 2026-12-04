@@ -74,12 +74,12 @@
   "unreadable": {
     "tensor": "no PyTorch or NumPy reference implementation of these six algorithms exists in this tree; the baselines under benchmarks/baselines/ are training and inference runners, not these algorithms",
     "node": "the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only",
-    "references": "not run (未跑): waiting for the permission to mount the external reference checkouts, AWFY at the revision manifest.toml names; nothing is downloaded into the tree and no reference file is read before that permission",
+    "references": "not run: waiting for the permission to mount the external reference checkouts, AWFY at the revision manifest.toml names; nothing is downloaded into the tree and no reference file is read before that permission",
     "cells": {
-      "clbg-nbody/cpython": "未使用：以网页发布，无可调用的算法体（public/program/nbody-python3-2.html）",
-      "clbg-nbody/gxx": "未使用：以网页发布，无可调用的算法体（public/program/nbody-clang-2.html）",
-      "clbg-spectralnorm/cpython": "未使用：以网页发布，无可调用的算法体（public/program/spectralnorm-python3-4.html）",
-      "clbg-spectralnorm/gxx": "未使用：以网页发布，无可调用的算法体（public/program/spectralnorm-clang-1.html）"
+      "clbg-nbody/cpython": "not used: published as a web page, with no algorithm body to call (public/program/nbody-python3-2.html)",
+      "clbg-nbody/gxx": "not used: published as a web page, with no algorithm body to call (public/program/nbody-clang-2.html)",
+      "clbg-spectralnorm/cpython": "not used: published as a web page, with no algorithm body to call (public/program/spectralnorm-python3-4.html)",
+      "clbg-spectralnorm/gxx": "not used: published as a web page, with no algorithm body to call (public/program/spectralnorm-clang-1.html)"
     }
   },
   "window": {

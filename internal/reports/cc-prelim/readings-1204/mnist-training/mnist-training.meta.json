@@ -1,0 +1,390 @@
+{
+  "page": "mnist-training.cn.md",
+  "what_it_is": "the four-section training programme at MNIST scale, read on four configurations, plus the macro-chain comparison on this programme (parallel to the figure-8 four-stage page, not the same programme)",
+  "program": {
+    "revision": "bd83e5f520",
+    "branch": "lane/rq2-mnist-program",
+    "files": [
+      "benchmarks/rq2/mnist/train.cml",
+      "benchmarks/rq2/mnist/train_gpu.cml",
+      "benchmarks/rq2/mnist/make_data.py"
+    ],
+    "note": "readings are taken at bd83e5f520; if the branch changes afterwards, note it",
+    "binding_line": "let step_cost = cross_entropy->opt::cse->with_grad !! with_grad(cross_entropy)  [train.cml:91]",
+    "engine_side": "train_gpu.cml keeps the call-site form let vg = with_grad(cross_entropy)<m>(xb, yb), because the one-line form is refused by std::macro on that side",
+    "revision_segments": "bd83e5f520 (the four segments; the programme has since changed in three places that do not touch them)",
+    "revision_onnx_and_selfcheck": "cc590d8018 (the ONNX section, the refusal self-check, the static-graph figures and the commit counts; basis f439cccabc; not pushed at reading time)",
+    "program_change": "cc590d8018 removes the single-row onnx::run block (onnx_one_ms, onnx_one_cold_ms, onnx_fixed_share, onnx_cold_sum are gone), and turns every error branch of onnx_share and export_infer into println(e) + return exit(1); onnx_sum goes back to the whole-set sum 68120.06 and onnx_repeat_same=yes; the four semantic sections are untouched"
+  },
+  "install": {
+    "timing": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest  (bin/camel sha256 8df31f87b8d2325e..., revision f555af72e1, dirty=false)",
+    "commit_counts": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\profile-f555a  (same revision, dirty=false; counters only)"
+  },
+  "data": {
+    "generator": "benchmarks/rq2/mnist/make_data.py, seed 20261130",
+    "train": 40000,
+    "test": 60000,
+    "bytes_per_sample": 3136,
+    "why_these_sizes": "program-side choice, not a reading: the generator's whole-run time was 2.40 / 3.33 / 4.50 s at 20000 / 40000 / 60000, so the train set is the largest tier under four seconds; the test set follows the 5 % criterion (fixed one-row onnx::run against the slope), which gave 56000-66000, and its upper end was rounded up",
+    "test_set_tier_note": "the single-row input of the 5 % criterion cannot be taken on this install with this export (the programme now deletes that block); the tier stays at 60000, set by the formula"
+  },
+  "configs": {
+    "C0": "std::macro std::fvm   --devices cpu   train.cml",
+    "C1": "std::macro jit::compile std::fvm   --devices cpu   train.cml",
+    "Rjit": "std::macro std::jit   --devices cpu   train.cml",
+    "C2": "std::macro jit::compile tiles::compile std::fvm   --devices 0   train_gpu.cml  (control, a different programme, never averaged with the other three)"
+  },
+  "protocol": "each section is its own process; stage order read -> scalar -> train -> eval; CAMEL_RQ2_STEPS=200, CAMEL_RQ2_BATCH=128, CAMEL_RQ2_OUT one directory per configuration per round; five rounds, configurations alternating inside a round; every run waited for load < 88 % and no other camel",
+  "window": "2026-12-04 12:29:30 -> 12:34:11, sampled load 0-63 %",
+  "mask": "0x0FFF5555 with High priority on the runner, inherited by the children",
+  "segments_ms": {
+    "C0": {
+      "read": {
+        "med": 409.3,
+        "min": 336.9,
+        "max": 691.1,
+        "values": [
+          691.1,
+          409.3,
+          407.6,
+          560.2,
+          336.9
+        ]
+      },
+      "scalar": {
+        "med": 526.45,
+        "min": 488.3,
+        "max": 591.8,
+        "values": [
+          488.3,
+          526.5,
+          511.6,
+          569.3,
+          591.8
+        ]
+      },
+      "train": {
+        "med": 339.86,
+        "min": 301,
+        "max": 376.2,
+        "values": [
+          344,
+          332.4,
+          339.9,
+          376.2,
+          301
+        ]
+      },
+      "eval": {
+        "med": 35.29,
+        "min": 30.5,
+        "max": 36,
+        "values": [
+          35.3,
+          34.7,
+          35.4,
+          36,
+          30.5
+        ]
+      },
+      "sum_med": 1302.91,
+      "per_step_ms": 1.6993
+    },
+    "C1": {
+      "read": {
+        "med": 400,
+        "min": 341.2,
+        "max": 638.3
+      },
+      "scalar": {
+        "med": 540.57,
+        "min": 495.1,
+        "max": 651.6
+      },
+      "train": {
+        "med": 338.69,
+        "min": 303.5,
+        "max": 363.6,
+        "values": [
+          363.6,
+          355.2,
+          312.6,
+          338.7,
+          303.5
+        ]
+      },
+      "eval": {
+        "med": 33.9,
+        "min": 30.4,
+        "max": 36
+      },
+      "sum_med": 1299.68,
+      "per_step_ms": 1.6934
+    },
+    "Rjit": {
+      "read": {
+        "med": 356.01,
+        "min": 336.3,
+        "max": 489.8
+      },
+      "scalar": {
+        "med": 535.85,
+        "min": 516.7,
+        "max": 627.9
+      },
+      "train": {
+        "med": 366.33,
+        "min": 321.6,
+        "max": 384.2,
+        "values": [
+          384.2,
+          374.1,
+          339.1,
+          366.3,
+          321.6
+        ]
+      },
+      "eval": {
+        "med": 35.3,
+        "min": 32.4,
+        "max": 36.6
+      },
+      "sum_med": 1274.56,
+      "per_step_ms": 1.8317
+    },
+    "C2": {
+      "read": {
+        "med": 368.98,
+        "min": 340.4,
+        "max": 395.9
+      },
+      "scalar": {
+        "med": 23589.28,
+        "min": 22626.1,
+        "max": 26221.7,
+        "values": [
+          24328.7,
+          23589.3,
+          22751.4,
+          22626.1,
+          26221.7
+        ]
+      },
+      "train": {
+        "med": 532.44,
+        "min": 519.8,
+        "max": 590.1,
+        "values": [
+          542.2,
+          590.1,
+          525.8,
+          519.8,
+          532.4
+        ]
+      },
+      "eval": {
+        "med": 317.75,
+        "min": 315.2,
+        "max": 321.8,
+        "values": [
+          320.6,
+          316.7,
+          317.7,
+          315.2,
+          321.8
+        ]
+      },
+      "sum_med": 24891.96,
+      "per_step_ms": 2.6622
+    }
+  },
+  "ratios_C2_over_C0": {
+    "read": 0.9,
+    "scalar": 44.8,
+    "train": 1.57,
+    "eval": 9,
+    "sum": 19.1
+  },
+  "three_base_configs": "C1 - C0 on train is -1.17 ms (-0.3 %) and Rjit - C0 is +26.5 ms (+7.8 %); both ranges overlap C0's 301.0-376.2, so the differences are inside the spread and neither jit::compile nor std::jit buys anything measurable on this programme",
+  "features_split": {
+    "C0": {
+      "values_ms": [
+        188,
+        206.1,
+        193.4
+      ],
+      "share_of_scalar": 0.37,
+      "note": "three consecutive runs, not gated"
+    },
+    "C2": {
+      "features_ms": 24828.3,
+      "scalar_ms": 25228.7,
+      "share": 0.984
+    },
+    "ratio": 128,
+    "author_single_run": {
+      "C0_features_ms": 307,
+      "C2_features_ms": 22908.5,
+      "status": "one run, no window or load recorded, used only to check the magnitude"
+    }
+  },
+  "loss": {
+    "C0_first": 2.5254541135158117,
+    "C0_last": 1.548463569490683,
+    "C2_first": 2.5254541135158117,
+    "C2_last": 1.548463566817333,
+    "wording": "the first seven digits agree and the last digits differ; never write that the two are the same"
+  },
+  "macro_chain_this_program": {
+    "binding_judgement_table": "three forms on the same programme with only that binding changed (this is a compile-time judgement, not a runtime reading): with_grad only 37/745/346 with split 2+2 and no with_grad graph; two-line cse-then-with_grad 35/642/289 with split 0+0 and one with_grad graph; one-line 41/873/414 with split 4+4 and no with_grad graph (873/414 is before the three ONNX consumptions were added; the shipped revision is 893/426)",
+    "static_graph_C0": {
+      "graphs": 41,
+      "nodes": 867,
+      "edges": 986,
+      "opers": 408,
+      "direct_calls": 34,
+      "indirect_calls": 7,
+      "closures": 14,
+      "branches": 24,
+      "loops": 1,
+      "bytes": 35388,
+      "command": "camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::stats std::nop",
+      "revision": "cc590d8018",
+      "was": "41/893/1024/426 on bd83e5f520; the 26 nodes and 18 operators are the single-row ONNX block"
+    },
+    "split_graphs_verbatim": [
+      "split_of_jvp_of_cross_entropy__first_with_as_param_forward x2",
+      "split_of_jvp_of_logits_forward x2",
+      "split_of_jvp_of_cross_entropy__first_with_as_param_backward x2",
+      "split_of_jvp_of_logits_backward x2"
+    ],
+    "with_grad_graphs": 0,
+    "transpose_nodes_in_static_graph": "exactly one transforms:transpose OPER node, inside an unnamed 16-node graph (g39); apart from the eight split graphs this is the only transpose operator in the static graph",
+    "static_graph_C2": {
+      "graphs": 34,
+      "nodes": 671,
+      "opers": 312,
+      "split_forward": 0,
+      "split_backward": 0,
+      "with_grad_graphs": 0,
+      "with_tiles": "43 graphs / 809 nodes / 378 opers (the residency blocks: 9 / 138 / 66)",
+      "revision": "cc590d8018",
+      "note": "the engine side's derivative does not appear in the static graph at all"
+    },
+    "engine_side_refusal": "error[RuntimeDiag::MacroEvaluationFailed]: 'autodiff:with_grad' could not be evaluated by std::macro: RuntimeError: An error has occurred: autodiff: grad needs a function value.  (at :92:42 on cc590d8018, reproduced by putting the one-line form into the engine programme, exit 1; train_gpu.cml keeps the call-site form because autodiff:with_grad takes a function value, not a pass pipeline)",
+    "runtime_transposes": {
+      "stdout_lines": 2,
+      "stdout_bytes": 130,
+      "stdout_transpose": 0,
+      "stderr_lines": 857,
+      "stderr_transpose": 800,
+      "head_lines": 400,
+      "op_continuation_lines": 400,
+      "transposes": 400,
+      "per_step": 2,
+      "distinct_graph": 4,
+      "distinct_function": 2,
+      "id_distribution": "829 x20, 867 x20 (first 20 steps), 895 x180, 897 x180 (remaining 180); the identity changed once around step 20",
+      "keyword_counts": "reuse 0, cache 0, once 0, commit 0, LAW_APPLIED 32 lines",
+      "verdict": "each step does two transposes, 400 in 200 steps, with no reuse across steps; the line count is twice the transpose count because each transpose prints a head line plus a TRANSPOSE op continuation; this refuses the reading that one loop pays for the transpose once",
+      "open_question": "why the graph identity changes at step 20 is not explained here and needs separate evidence"
+    },
+    "per_step": {
+      "C0_train_ms": 339.86,
+      "per_step_ms": 1.6993,
+      "with_trace_pass_ms": 540.31,
+      "with_trace_per_step_ms": 2.7015,
+      "note": "the traced number is slower because of the trace itself and is not a reading; each run is a separate process and pays its one-time work inside the section, so the ratio is not a pure steady-state one"
+    },
+    "commit_counts": {
+      "C0": {
+        "lines": 2,
+        "verbatim": [
+          "[commit-check-count] tier=tiered committed_graphs=233 before_graphs=229 encoded=5 asked=5",
+          "[commit-check-count] tier=tiered committed_graphs=41 before_graphs=39 encoded=5 asked=5"
+        ]
+      },
+      "C1": {
+        "lines": 3,
+        "verbatim": [
+          "[commit-check-count] tier=tiered committed_graphs=233 before_graphs=229 encoded=5 asked=5",
+          "[commit-check-count] tier=tiered committed_graphs=41 before_graphs=39 encoded=5 asked=5",
+          "[commit-check-count] tier=tiered committed_graphs=41 before_graphs=41 encoded=6 asked=6"
+        ]
+      },
+      "C2": {
+        "lines": 2,
+        "verbatim": [
+          "[commit-check-count] tier=tiered committed_graphs=34 before_graphs=31 encoded=10 asked=10",
+          "[commit-check-count] tier=tiered committed_graphs=43 before_graphs=34 encoded=27 asked=27"
+        ]
+      },
+      "rule": "the count is the number of [commit-check-count] lines; every line has encoded == asked (5/5, 5/5, 6/6, 10/10, 27/27), so no line asked for a commit that was not encoded; the programme must reach std::fvm",
+      "revision": "cc590d8018"
+    },
+    "parallel_not_mixed": "the figure-8 four-stage programme (benchmarks/rq2/four_stage.cml, 8749 B, sha256 8beb8dcc...720078a, engine form) and this MNIST programme are two different programmes answering the same four questions: their graph sizes, per-step times and transpose counts must not be subtracted or converted into one another"
+  },
+  "onnx": {
+    "revision": "cc590d8018",
+    "defect_record": {
+      "what_happened_on_bd83e5f520": [
+        "the export fixes the model input to f32[60000,784], so a single row cannot be fed: ExportUnsupported: onnx: model input 'input' is f32[60000,784], the argument is f32[1,784], location: <onnx::run>",
+        "the programme replaced the failure with the whole-set result in case error e => zw, so onnx_sum printed 136240.12, exactly twice sum(zw)=68120.0625",
+        "therefore onnx_one_ms, onnx_one_cold_ms and onnx_fixed_share (0.447-0.649) are an error path; that column is void and enters no conclusion"
+      ],
+      "fixed_in": "cc590d8018 removes the single-row block and makes every error branch println(e) + return exit(1); deletion reason verbatim: \"There is no single-row run: the export fixes the batch to the input it was given, so the only array the exported model accepts is the whole set.\" and \"Every branch that meets an error prints the error and ends the program with a non-zero code. A benchmark that turned a failed run into a result would report the section's arithmetic as evidence for a path that never ran.\"",
+      "self_check_after_fix": "the C2 export is refused with exit code 1 (was 0), same refusal text (location :207:22); C0 prints onnx_sum=68120.06 (the whole-set sum, no longer doubled) and onnx_repeat_same=yes"
+    },
+    "consistency": {
+      "instrument": "a separate comparison programme (mnist-onnx-check.cml) reading the same x_std_test.npy and the same params/*.npy, with the forward written as train.cml writes it; one side the host bytecode, the other the same forward through onnx::run",
+      "max_abs_diff": 0.00000262260437,
+      "numel": 600000,
+      "sums": {
+        "fvm": 68120.0625,
+        "onnx": 68120.0625
+      },
+      "bitwise": false,
+      "reference": "the bytecode forward of the same net on the same input, same install, same window",
+      "repeats": "the value reproduced digit for digit on a second run",
+      "wording": "maximum absolute difference 2.62e-06 over 600 000 values, sums agree to six decimals, not bitwise identical; never write that the two are identical"
+    },
+    "readings_5_runs_load_36_64": {
+      "build_ms_med": 47.11,
+      "whole_ms_med": 100.5,
+      "again_ms_med": 92.34,
+      "repeat_same": "yes in all five",
+      "sum": 68120.06,
+      "note": "only these three timings are readings; the single-row pair and the share no longer exist in the programme"
+    },
+    "shape_only_run_load_130": {
+      "build_ms": 62.8,
+      "whole_ms": 273.5,
+      "again_ms": 235.8,
+      "note": "shape only, not a reading; the quiet window retake at 17:00 covers both the four segments and these three"
+    },
+    "c0_export": "succeeds; artefact 814 479 B",
+    "C2_refusal_verbatim": "{ kind: ExportUnsupported, message: impure operator 'tiles:download_block' cannot be exported, location: <prog>:207:22 }",
+    "C3_status": "not obtained beyond the C0 export and the onnx::run versus std::fvm comparison"
+  },
+  "limits": [
+    "not a quiet window: load 0-63 %, recorded per run",
+    "five repetitions per cell, median and range only",
+    "C2 is a different programme and is not averaged with the other three",
+    "the author's single run differs in window, load and repetition count and is used only to check magnitudes",
+    "the traced per-step figure is not a reading",
+    "the ONNX section runs on cc590d8018 and the four segments on bd83e5f520; the two revisions differ only in the ONNX block and the exit codes, and the four segments will be retaken in the quiet window"
+  ],
+  "not_obtained": [
+    {
+      "item": "the Lang gradient against a JAX gradient (max |grad_lang - grad_jax|)",
+      "reason": "no JAX in this environment: jax and jaxlib are missing from the only Python environment on the machine (G:/DevEnvs/ml-cu130), benchmarks/baselines/jax_runner.py needs it, and installing packages is not allowed in this lane; nothing was measured, so nothing is quoted"
+    }
+  ],
+  "commit_counts_rule": "initially: the count is the number of [commit-check-count] lines, not the sum of committed_graphs; the programme must reach std::fvm; in every line encoded equals asked (5/5, 5/5, 6/6, 10/10, 29/29), so no line asked for a commit that was not encoded, and the line count is the number of successful commits; the page says it has no retry counter",
+  "transpose_scale_contrast": "the static graph holds one transforms:transpose node while the run does 400 transposes (two per step) -- the one static node is not \"the one transpose\" the run pays",
+  "grad_vs_jax": {
+    "obtained": false,
+    "reason": "the only Python environment on the machine (G:/DevEnvs/ml-cu130) has neither jax nor jaxlib, and benchmarks/baselines/jax_runner.py needs it; installing packages is not allowed in this lane; no value was measured and no substitute reference was used, because a NumPy analytic gradient is a different reference and would silently replace the question"
+  },
+  "static_graph_deltas": "C0 41/893/1024/426 -> 41/867/986/408 (nodes -26, opers -18, the three timed calls and their two matches); C2 34/697/330 -> 34/671/312; C2 with tiles 44/844/401 -> 43/809/378 (9 graphs / 138 nodes / 66 opers are the residency blocks)"
+}

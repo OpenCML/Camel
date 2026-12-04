@@ -1,0 +1,14 @@
+import { permute } from tensor
+
+func reverse_axes(rank: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int { rank - 1 - i }>
+}
+
+#gpu
+func reverse(x: f32[...], choice: int[]) => f32[...] {
+    return permute<reverse_axes(choice[0])>(x)
+}
+
+func main() {
+    return reverse([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2], [2])->println
+}

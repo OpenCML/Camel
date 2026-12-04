@@ -1,0 +1,38 @@
+{
+  "reading": "RQ3-L2 re-read: the eight general-batching programs, run at the freeze tip",
+  "spec": "internal/reports/cc-prelim/READINGS-SPEC.md  ### RQ3-L2 General batching",
+  "why": "the old reading (readings-1204/rq3l2/n2.csv) was taken at revision 9e62d629 and reported 5 agreeing, 1 shape error and 2 refusals. The constant-arm broadcast fault has since been fixed, so the corpus is read again on the current tip and the two states are put side by side.",
+  "old_reading": {
+    "file": "internal/reports/cc-prelim/readings-1204/rq3l2/n2.csv",
+    "revision": "9e62d629edce7de00bf42f24d55a80955921abed",
+    "binary": "D:\\Temp\\rq12-release-9e62d629\\bin\\camel.exe",
+    "counts": "5 accepted (max_abs_error 0.0), 1 failed (InvalidArgument: sequences 1 and 3 have 4 and 1 elements), 2 rejected (named refusals)"
+  },
+  "new_reading": {
+    "revision": "d2f9dd54fb7851feb04c84b3c591c4c47b2008b1",
+    "hostname": "tangshan88",
+    "host_checkout": "/home/zjwei/camel-work/l2-reread",
+    "build": "internal/tools/camel-remote.ps1 -Path D:\\Temp\\l2-reread -Kind lane -Plan test/plans/probe/cml_printable.plan.toml -Tier fast -Jobs 2 ; Profile build 60.5 s, BUILD_EXIT=0, [provenance] tip d2f9dd54fb with out/latest/bin/camel",
+    "binary_sha256": "658df854102a23366fdd0239d26dda17d7c5c15ce96204d1a19d6b6a2f45e85c",
+    "binary_sha256_first16": "658df854102a2336",
+    "counts": "6 accepted (batched equals looped, maxdiff 0.0, on both std::fvm and std::nvm), 0 shape errors, 2 rejected (the same two named refusals as before)"
+  },
+  "command": "camel benchmarks/rq3/n2/<program>.cml std::fvm   and   camel benchmarks/rq3/n2/<program>.cml std::nvm, run from /home/zjwei/camel-work/l2-reread with CAMEL_HOME=/home/zjwei/camel-work/l2-reread/out/latest",
+  "path": "transforms::vmap, which is reinterp<vmap_rules> (src/stdlib/transforms.cml:32; the refusal diagnostics themselves point at that line, \"return reinterp<vmap_rules>(f)\")",
+  "metric": "per program: the two printed answers (`batched` from transforms::vmap and `looped` from array::vmap, one sample at a time) and their largest elementwise difference, printed by the program itself as `maxdiff`; plus the outcome and, where refused, the original diagnostic",
+  "not_in_the_table": {
+    "array_vmap": "the array::vmap side is the per-sample loop this reading compares against; it is not a second row and does not enter table 4 on its own",
+    "batch_vmap_probe": "the elementwise speed-up probe benchmarks/.../batch_vmap.cml is not used (criterion_not of the spec)",
+    "timing": "nothing here is timed; the numbers are values, so no quiet window and no load figure are readings of this page (the host load at the time was 113 and does not touch these numbers)"
+  },
+  "window": "2026-12-04 12:45-12:47 (workstation time), one run per program per back end; no repetition is needed because the answers are values, and the previous reading reproduced identically over three runs (n2.recheck.txt)",
+  "rows": "rq3-l2-reread.csv: program, construct, old_outcome, old_detail, new_outcome_fvm, new_outcome_nvm, conclusion, batched, looped, maxdiff, new_diagnostic",
+  "raw": "rq3-l2-reread-raw.txt: the host transcript, every program on both back ends, verbatim",
+  "companion": "internal/reports/cc-prelim/readings-1204/rq3l2/ (the old reading, left untouched)",
+  "criterion_not": [
+    "the array::vmap answer is the comparison side, not a row of table 4",
+    "a refusal is written with its original diagnostic, never as a pass and never left empty",
+    "nothing is timed, so no timing claim is made from this page",
+    "the old reading is not rewritten; the two states stand side by side, each with the revision it was taken at"
+  ]
+}
