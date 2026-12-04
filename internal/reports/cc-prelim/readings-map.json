@@ -90,9 +90,10 @@
   "RQ1-R2": {
     "status": "prelim",
     "files": [
-      "readings-1204/r2-lifetime/v1-100000-rounds.csv"
+      "readings-1204/r2-lifetime/v1-100000-rounds.csv",
+      "readings-1204/r2-diagnosis/three-regimes-20k.csv"
     ],
-    "note": "with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections; under the default budget no collection ran in 28 minutes and the run was stopped at 18.2 GB resident, so cite the collected run and say the budget was set",
+    "note": "with graph_mb=1 (a collection every few hundred rounds): at most 593 versions alive after collection over 10^5 rounds (528 at exit), peak 1095 KB, 183 collections. Diagnosis at 2x10^4 rounds, three budgets (three-regimes-20k.csv, build host, not timed): collection works (graph space 36.7 -> 1.1 MB, live versions 20045 -> 593 as the budget tightens), but resident memory outside the graph space is not reclaimed: 171 MB with graph_mb=1 (about 8.75 KB a round), 2092 MB under the default budget (about 107 KB per live version, while the trigger counts the graph space only); cite the budgeted run, and say the memory outside the graph space is a defect being fixed",
     "owner": "coordinator (D-1204-115)"
   },
   "RQ1-R3": {
