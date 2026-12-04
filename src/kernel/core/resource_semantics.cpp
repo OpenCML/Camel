@@ -539,7 +539,8 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
                 break;
             }
             auto found = std::find_if(sig.params.begin(), sig.params.end(), [&](const auto &use) {
-                return use.index == index;
+                return use.index == index && use.cls == access.resource.cls &&
+                       use.name == access.resource.name;
             });
             if (found == sig.params.end()) {
                 sig.params.push_back(
@@ -549,13 +550,10 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
                         .name  = access.resource.name,
                         .mode  = access.mode});
             } else {
-                // One parameter, one resource: two declarations of it are one use.
-                if (found->cls != access.resource.cls) {
-                    found->cls = ResourceClass::Unknown;
-                }
-                if (found->name.empty()) {
-                    found->name = access.resource.name;
-                }
+                // One parameter can carry more than one resource: the value handed to it is one
+                // place, and a `var` parameter is read both as the cell it names and as what the
+                // cell holds. Two uses of the *same* resource are one use, and the wider mode is
+                // the promise; a use of another class or another resource is another entry.
                 found->mode = uniteAccess(found->mode, access.mode);
             }
             break;
@@ -830,13 +828,29 @@ std::string toString(const ResourceSignature &signature) {
     bool first      = true;
     // An entry is named the way it is written (design principles 3.3): a resource the call writes
     // carries `var`, and one it only reads does not, so a reader of the signature can tell the
-    // two promises apart.
+    // two promises apart. A parameter that carries more than one resource -- a `var` parameter is
+    // read both as its cell and as what the cell holds -- would print as one entry twice, so the
+    // entries of such a parameter print the class each of them names.
+    const auto repeated = [&](uint8_t index) {
+        size_t count = 0;
+        for (const auto &use : signature.params) {
+            count += use.index == index ? 1 : 0;
+        }
+        return count > 1;
+    };
     const auto add = [&](bool writes, const std::string &name) {
         out += (first ? "" : ", ") + std::string(writes ? "var " : "") + name;
         first = false;
     };
     for (const auto &use : signature.params) {
-        add(writes(use.mode), std::format("#{}", use.index));
+        std::string name = std::format("#{}", use.index);
+        if (repeated(use.index)) {
+            name += std::format(" {}", resourceClassName(use.cls));
+            if (!use.name.empty()) {
+                name += " " + resourceDisplayName(use.name);
+            }
+        }
+        add(writes(use.mode), name);
     }
     for (const auto &use : signature.ambient) {
         add(writes(use.mode), resourceDisplayName(use.name));

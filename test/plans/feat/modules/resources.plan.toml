@@ -350,3 +350,64 @@ expect_exit = 1
 expect_stderr_contains = ["unknown option", "'--resources'"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 10000
+
+[[tests]]
+name = "var_handle_identity"
+desc = "One `var` handle parameter carries two resources: the cell the parameter names (a callee whose clause names the console only, so its parameter list says the `var` parameter is handed back) and the handle that cell holds (a callee whose clause names the parameter). Both calls reach the one parameter, in either order: the value a call hands back for a `var` argument is the caller's own place, so the access the second call makes through it is an access through the parameter and not through a value the body made -- `footprint` names both resources of the one parameter, and the signature prints both entries, each with the class it names."
+kind = "behavior"
+case = "../../../cases/resources/var_handle_identity.cml"
+args = ["${case}", "test::resources", "std::nop"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const footprint = (graph) => {
+    const hits = out.split('\n').filter((l) => l.startsWith(`RESOURCES footprint ${graph} `))
+    assert(hits.length === 1, `one footprint line for ${graph}: ${hits.length}`)
+    return hits[0]
+  }
+  for (const graph of ['cell_then_handle', 'handle_then_cell']) {
+    const line = footprint(graph)
+    // The cell of the parameter, which the first call writes.
+    assert(line.includes('rmw variable norm 0 whole'), `${graph} writes the cell of its parameter: ${line}`)
+    // The handle the parameter names, read by the call that names it -- whether it is written before
+    // or after the cell is written.
+    assert(line.includes('read handle state::Ref norm 0 whole'),
+      `${graph} reads the handle its parameter names: ${line}`)
+  }
+}
+"""
+
+[[tests]]
+name = "var_handle_identity_signature"
+desc = "The same parameter printed twice: a signature names each resource of a parameter, with the class, because two entries numbered `#0` would read as one resource promised twice. The program prints the two signatures and calls nothing, so the reads and writes it declares stay in their own graphs."
+kind = "behavior"
+case = "../../../cases/resources/var_handle_identity.cml"
+args = ["${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
+  assert(said.length === 2, `two signatures were printed: ${said.join(' | ')}`)
+  for (const line of said) {
+    assert(line.includes('uses var r variable'), `the cell of the parameter is one entry: ${line}`)
+    assert(line.includes('r handle state::Ref'), `the handle it names is another: ${line}`)
+    assert(line.includes('var console'), `and the ambient resource the first callee names: ${line}`)
+  }
+}
+"""
+
+[[tests]]
+name = "var_handle_identity_promise"
+desc = "The promise a caller can write names one resource of a parameter (`uses r` names the handle the place holds; no clause names the cell the place itself is), so a callee that reaches it both ways is refused where the call is made: the cell entry is not covered."
+kind = "negative"
+case = "../../../cases/resources/var_handle_identity_clause.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_output_contains = ["does not keep its resource promise"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

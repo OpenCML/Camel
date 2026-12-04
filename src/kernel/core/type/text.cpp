@@ -328,16 +328,33 @@ std::string resourceClause(const FunctionType *fn, bool mangle) {
     // An entry prints the way it is written (design principles 3.3): a resource the call writes
     // carries `var`, and one it only reads does not. Without the word a reader of the type could
     // not tell the two clauses apart, and the two are different promises.
+    //
+    // A parameter that carries more than one resource -- a `var` parameter names the place it was
+    // handed and, through it, what the place holds, so it can be read as a cell and as a handle --
+    // prints the class of each of its entries: two entries named `r` would otherwise read as one
+    // resource promised twice, and the two are different promises.
+    const auto repeated = [&](uint8_t index) {
+        size_t count = 0;
+        for (const auto &use : sig.params) {
+            count += use.index == index ? 1 : 0;
+        }
+        return count > 1;
+    };
     const auto add = [&](bool writes, const std::string &name) {
         out += (first ? "" : ", ") + std::string(writes ? "var " : "") + name;
         first = false;
     };
     for (const auto &use : sig.params) {
-        if (fn->hasArgNames() && use.index < fn->withTypesCount() + fn->normTypesCount()) {
-            add(sem::writes(use.mode), std::string(fn->argNameAt(use.index)));
-        } else {
-            add(sem::writes(use.mode), std::format("#{}", use.index));
+        std::string name = fn->hasArgNames() && use.index < fn->withTypesCount() + fn->normTypesCount()
+                               ? std::string(fn->argNameAt(use.index))
+                               : std::format("#{}", use.index);
+        if (repeated(use.index)) {
+            name += std::format(" {}", sem::resourceClassName(use.cls));
+            if (!use.name.empty()) {
+                name += " " + sem::resourceDisplayName(use.name);
+            }
         }
+        add(sem::writes(use.mode), name);
     }
     for (const auto &use : sig.ambient) {
         add(sem::writes(use.mode), sem::resourceDisplayName(use.name));

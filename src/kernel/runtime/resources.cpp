@@ -25,6 +25,7 @@
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
@@ -84,6 +85,70 @@ std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t r
         if (norm[i] == ref) {
             return PortPlacement{camel::graph::PortGroup::Normal, i};
         }
+    }
+    return std::nullopt;
+}
+
+std::optional<gc_node_ref_t> handedBackPlaceOf(
+    const Program &program, const GCGraph &graph, gc_node_ref_t value) {
+    // A member read of a packed call's value is one part of that pack (node_operator.h,
+    // `memberReadOf`). Which part is the `var` argument's place, and which is the result, is the
+    // pack's own order: the result first, then the `var` arguments as the declaration writes them,
+    // `with` parameters before ordinary ones (`FunctionType::loweredExitType`).
+    const auto read = camel::runtime::memberReadOf(graph, value);
+    if (!read.has_value() || read->kind != MemberKind::TupleIndex) {
+        return std::nullopt;
+    }
+    const GCNode *const pack = graph.node(read->value);
+    if (pack == nullptr || pack->kind != GCNodeKind::Func) {
+        // A call through a value is not read here: its place comes out of a closure's type, which
+        // says which arguments are `var` only for the `with` ones, and a wrong place would be
+        // worse than the conservative reading this leaves in place.
+        return std::nullopt;
+    }
+    const GCGraph *const callee = program.calleeOf(graph, read->value);
+    const core::type::FunctionType *const type = callee != nullptr ? callee->funcType() : nullptr;
+    if (type == nullptr || type->varParamCount() == 0) {
+        return std::nullopt;
+    }
+    size_t part = read->place;
+    if (type->hasExitType() && type->exitType() != nullptr &&
+        type->exitType()->code() != core::type::TypeCode::Void) {
+        if (part == 0) {
+            return std::nullopt; // the result itself, which the callee made
+        }
+        --part;
+    }
+    const auto with = graph.withInputsOf(read->value);
+    const auto norm = graph.normInputsOf(read->value);
+    // The argument's position among the ports: `constas` parameters are not runtime values and have
+    // no port, so they are counted past here as `Builder::numberBodyPorts` counts them past.
+    size_t withAt = 0, normAt = 0;
+    for (size_t i = 0; i < type->withTypesCount(); ++i) {
+        if (type->withIsConstasAt(i)) {
+            continue;
+        }
+        if (type->withIsVarAt(i)) {
+            if (part == 0) {
+                return withAt < with.size() ? std::optional<gc_node_ref_t>(with[withAt])
+                                            : std::nullopt;
+            }
+            --part;
+        }
+        ++withAt;
+    }
+    for (size_t i = 0; i < type->normTypesCount(); ++i) {
+        if (type->normIsConstasAt(i)) {
+            continue;
+        }
+        if (type->normIsVarAt(i)) {
+            if (part == 0) {
+                return normAt < norm.size() ? std::optional<gc_node_ref_t>(norm[normAt])
+                                            : std::nullopt;
+            }
+            --part;
+        }
+        ++normAt;
     }
     return std::nullopt;
 }
@@ -989,6 +1054,13 @@ NodeResources Resolver::loop(const GCGraph &, gc_node_ref_t) const {
 ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
     for (gc_cnt_t hops = 0; hops <= graph.nodeCount() && graph.containsNodeRef(ref); ++hops) {
         ref                = valueBehindGates(graph, ref);
+        // A value handed back for a `var` argument is the argument's own place (a `var` parameter
+        // is a value handed in and handed back), so a use through it is a use of the value the
+        // caller gave -- never a value the callee made (handedBackPlaceOf).
+        if (const auto place = handedBackPlaceOf(program_, graph, ref); place.has_value()) {
+            ref = *place;
+            continue;
+        }
         const GCNode *node = graph.node(ref);
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
@@ -1589,7 +1661,10 @@ sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, siz
             signature.params.begin(),
             signature.params.end(),
             [&](const sem::ResourceSignature::ParamUse &other) {
-                return other.index == use.index;
+                // One parameter can carry more than one resource (the place a `var` parameter names
+                // and what its cell holds); two accesses to the same one are one use, and the wider
+                // mode is what it promises.
+                return other.index == use.index && other.cls == use.cls && other.name == use.name;
             });
         if (same == signature.params.end()) {
             signature.params.push_back(use);
@@ -1598,7 +1673,13 @@ sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, siz
         }
     }
     std::sort(signature.params.begin(), signature.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
     });
     return signature;
 }
@@ -1919,7 +2000,11 @@ widened(const sem::ResourceSignature &declared, const sem::ResourceSignature &bo
         const auto same = std::find_if(
             wider.params.begin(),
             wider.params.end(),
-            [&](const sem::ResourceSignature::ParamUse &t) { return t.index == use.index; });
+            [&](const sem::ResourceSignature::ParamUse &t) {
+                // The resource, not the parameter: one parameter can carry more than one, so an
+                // entry joins only an entry of its own class and name.
+                return t.index == use.index && t.cls == use.cls && t.name == use.name;
+            });
         if (same == wider.params.end()) {
             wider.params.push_back(use);
         } else {
@@ -1927,7 +2012,13 @@ widened(const sem::ResourceSignature &declared, const sem::ResourceSignature &bo
         }
     }
     std::sort(wider.params.begin(), wider.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
     });
     for (const auto &use : body.ambient) {
         const auto same = std::find_if(
