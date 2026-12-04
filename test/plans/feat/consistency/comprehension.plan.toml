@@ -5,8 +5,9 @@ tags = ["feat", "consistency", "compile", "comprehension"]
 desc = "[e for x in xs if c] is filter then map: the same graph as the two calls written out (design principles 4.2)"
 
 [defaults]
+cores = 4
 kind = "snapshot"
-args = ["${case}", "${backend}"]
+args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -79,11 +80,12 @@ backends = ["nvm"]
 golden = "golden/comprehension_values.txt"
 
 [[tests]]
+cores = 4
 name = "comprehension.values.macro_opt"
 tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
 case = "../../../cases/consistency/comprehension/values.cml"
-args = ["${case}", "std::macro", "std::opt", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::macro", "std::opt", "std::prl"]
 backends = ["nvm"]
 golden = "golden/comprehension_values.txt"
 
@@ -389,11 +391,12 @@ timeout_ms = 30000
 # calls a function *value* has no named resources and the repetition falls back to an ordered loop --
 # the `race_with_a_function_value_arm_*` entries below are that other shape.
 [[tests]]
+cores = 8
 name = "each.race_fastest_takes_the_fast_arm"
 desc = "`race` takes the arm that finishes first, not the arm written first: at `-t 8` the rounds have workers, so the arm that answers at once (987) wins every one of the five repetitions while the arm written first spins for tens of milliseconds and answers 1124999250000. The other half of the same program is `each.race_fastest_falls_back_to_first_on_one_thread`: at `-t 1` there is no fastest to have and the join falls back to `first`, the arm written first -- so the thread count, not the text, is what the winner answers to."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
-args = ["-t", "8", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "987\n987\n987\n987\n987\n"
@@ -402,11 +405,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 120000
 
 [[tests]]
+cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
 desc = "At `-t 1` the same program has one thread, so no round can finish before one started earlier is done: `fastest` falls back to `first` and the arm written first (the slow one, answering the sum 1124999250000) wins all five repetitions. The `-t 8` half of this pair is `each.race_fastest_takes_the_fast_arm`: one text, two thread counts, and the winner says which half ran."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
-args = ["-t", "1", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n1124999250000\n1124999250000\n"
@@ -434,11 +438,12 @@ timeout_ms = 60000
 # The same program run: eight threads let the arm that answers at once win, one thread cannot. This
 # is the winner half of the shape above, and the pair the case's own comment describes.
 [[tests]]
+cores = 8
 name = "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads"
 desc = "The same `race` of recursive arms run with workers: the arm that answers at once (`fib(16)` = 987) is the winner, so the repetition's rounds were given blocks on the pool rather than run one after another. A graph that held an `EACH` and was still judged one sequential run would answer the arm written first (`fib(26)` = 121393) here."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
-args = ["-t", "8", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "987\n"
@@ -447,11 +452,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 120000
 
 [[tests]]
+cores = 1
 name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
 desc = "The same program at `-t 1`: one thread, so no round can finish before one started earlier is done and `fastest` falls back to `first` -- the arm written first, `fib(26)` = 121393. One text, two thread counts: the winner says which half of the pair ran."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
-args = ["-t", "1", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "121393\n"
@@ -488,11 +494,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
+cores = 8
 name = "each.race_with_a_function_value_arm_gives_the_first_round"
 desc = "The same lowered program run at `-t 8`: the value is the arm written first (1124999250000) five times out of five, because an ordered loop gives the first round's result and the eight threads have no rounds to reorder."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
-args = ["-t", "8", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n1124999250000\n1124999250000\n"
