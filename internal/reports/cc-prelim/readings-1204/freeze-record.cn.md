@@ -40,3 +40,14 @@
 - 本页与 `READINGS-LIST.md` **不重叠**：本页答“定的是哪一版、它红在哪、读数用哪个装”；清单答“每个数在哪、能不能引”。
 - 两页互指：清单里每一行追到它自己的页/meta；本页不解释读数，只解释定版。
 - 本页不出现“平均”“合计”这类跨源合并词，也不做任何二次计算。
+
+## 5 已知限制与定版后第一件
+
+**这一节记的是“定版时已知、但不在这一版里”的东西**，每条写明证据在哪、定版后第一件做什么。它们**不是红的解释**（红见第 2 节），是范围的边界。
+
+- **A3（把派生图静态化）不在这一版里**。`ResidualsOf<F>` 由作者 2026-11-01 撤回（`docs/design/program-transforms/README.cn.md:132`），所以实做只有两档：(a) 需要作者先定、(b) 以“`split` 时把转置图建好”为最小改动。**当前 `vjp` 库路径每步重做转置**（`src/stdlib/vjp.cml:111-113` 的注释说“a loop that pays for one transposition rather than one per step”，读数与之相反并已记缺陷），`split` 的转置图尚未静态化。**定版后第一件**：按 (b) 做。
+- **`std::prl` 的 4 线程浅递归**（`pfib` 一类）：`fork_ceiling = 2 + floor(log2(workers-1))`（`taskflow.cpp:1628`）在 `t=4` 时让 hook 在整棵递归上每次调用都被问一遍——`offered`/`busy` 约 1845 万次、`taken` 仅 7、`taken == inline_runs == 7`、`threads: count=1`，于是这一格**既没有并行、又背上全套 fork 探针开销**；对照 `t=2`（offer 1）与 `t=8`（offer 25、3 线程真分担、`join_wait` 384 ms）。**定版后修**。
+- **N3 的资源承诺卡在 `graph::draft` 上**：`graph::draft` 是 Handle 类资源、源语言里没有名字可写，`src/stdlib/opt.cml` 的 `expand_one` / `expand_graph` 因此仍是“Generic 不承诺”（它们经 `inline_call` 改一个从 `edit` 块传进来的 draft 句柄）。**把“本次激活自己的 draft”认作新值、或给该类一个可写名字，是设计问题**，定版后由决策者裁。
+- **匿名导出工具的两处口径不一致**：文本里的 `cml` 改成 `lang_src` 而目录名没跟（`test/cases/trans/cml/` 仍在）、ASCII 折叠只做在注册表一侧（`…`、全角 `；`）。匿名树因此 `--verify-doc` 与 `--text-coverage-check` 各多 1 条红；**构建与可执行文件名正常**（`lang.exe`、`Lang v0.2.50 (Build anonymous)`）。**定版后修**。
+- **对端材料的目标副本不在仓里**：19 份 external 副本只在暂存目录，补丁是以两个钉点的原文件为目标的 unified diff。复验必须抽 LF 副本（`git -c core.autocrlf=false -c core.eol=lf archive`）再 `apply --check`——照 `D:\Temp\refs\*` 的 CRLF 工作树直接跑会 16 份全报 `patch does not apply`。**定版后第一件**：把副本收进 `benchmarks/rq1/crosslang/peers/` 并把行尾口径写清。
+- **分支闸仍在破线**：未合的 `lane/` 分支多于上限，今晚按单枝合入自然下降；**不为了凑数去合与定版无关的枝**（`lane/rq1-runner-bridge-path` 一类 297 笔自提交、落后数百笔的枝定版后按“四问”判）。
