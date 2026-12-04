@@ -56,7 +56,8 @@
     "（已修，A1）提交拒绝此前是当场故障、不是值；现在是 {kind: GraphInvalid, ...} 的值（见 6(a)）",
     "含 sync { } 的函数无法如实声明 uses var console（UsesPromiseViolated 0x030001F1）",
     "运行期造出的草稿图不可导出：std::gir 只打静态程序",
-    "（待核 API，不是缺陷）replace(out, w) 拒绝是对的（成环）；要的是把 out 的其他使用者改接到 w 的那个操作，定版后核 API，没有就立项，不放宽 replace"
+    "（待核 API，不是缺陷）replace(out, w) 拒绝是对的（成环）；要的是把 out 的其他使用者改接到 w 的那个操作，定版后核 API，没有就立项，不放宽 replace",
+    "inline 把体里的写放进所选区域后没有把它加进该区域出口 GATE 的等待（设计页第 7 节第 125 行的契约）=> 提交通过、写不执行；图转储确认点：at 所属区域出口 GATE 的输入表里有没有 :io/println"
   ],
   "raw": [
     "raw/fig5-a-refusal.txt",
@@ -76,7 +77,8 @@
     "D:\\Temp\\aa-fig5-real6.log"
   ],
   "not_a_defect": [
-    "插进区域里、值没人用、又不在同步链上的写不执行：这是插桩写法的事，不是缺陷（D-1204-184）。console 是外部资源，前端建图时用区域出口的 GATE 保证区域里的写被用到（design principles 3.1）；但那份承诺由前端在建图时兑现一次，之后归改图的遍自己（同一段：遍改图时改得对不对归遍自己，图层面不搜索别的根，提交也不重连）。接上同步链就执行（读数）；按接上链的写法仍不执行才是缺陷。只有 debug::print 写的 observed 资源按设计可以不执行"
+    "只有 debug::print 写的 observed 资源按设计可以不执行（design principles 3.3：只有写、语义上等于什么都没做、不进资源集、不排序）；println 写 console，不受这条保护（3.1：区域里对外部资源的写都被用到、裸语句 println(x) 照样执行）",
+    "D-1204-184 把“插进区域、值没人用、不在同步链上就不执行”裁为写法问题；但设计页第 7 节第 125 行要求 inline 自己把体里的写加进所选区域出口 GATE 的等待（哪怕该区域此前没有写），所以 at 是纯节点、区域里原本无写这一支是缺陷，不是写法问题"
   ],
   "borrowed_readings": "6(a) 的两条判词与 6(d) 的链上锚、插进纯节点不执行两支由 lane-editview-commit 在其枝上取（-Build release, std::nvm, EXIT=0），本页照抄原文；本页其余读数取在 docsgen/fig5-rejected-commit 树上、A1 之前",
   "rename_note": "the cases and the plan were moved out of the lane directory; test/cases/probe/lane-editview-a/ in the raw text is the path before the rename, raw/README.txt says so",
