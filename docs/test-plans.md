@@ -422,20 +422,26 @@ Every entry of that plan is then **skipped with the reason**, on every layer and
 not the Profile build:
 
 ```text
-[SKIP] cost_probes.macro_call  needs a profile build (the plan declares profile_build = true); this run builds Release
+[SKIP] cost_probes.macro_call  needs a profile build (the plan declares profile_build = true); this build is Release
 ```
 
-and it runs when the run addresses that build:
+and it runs when the run measures that build:
 
 ```powershell
 node scripts/test.js --build profile test\plans\feat\runtime\cost_probes.plan.toml
 ```
 
+The question the field asks is *which build the binary under the run is*, not where it was built or
+what the caller passed: the runner reads the measured binary's `--version` once per run and takes
+the build word from it -- `(Build <footprint>)` for Release, `(Profile <footprint>)` when the
+profile counters are compiled in, `(Debug <footprint>)` for a Debug build. A build's own statement
+cannot go stale the way a directory or an option can: `--build profile` builds RelWithDebInfo into
+`out/latest`, the same directory a Release build lands in, so neither the path nor `--build` tells
+the two apart.
+
 The field is the plan's, not the entry's: a case that needs one build's instrumentation is a
 property of what the plan measures, and the alternative -- a `skip_unless` probe in every entry --
 asks the same question once per case and answers it differently when one probe is mistyped.
-`--build profile` reads `out/profile`; like `--build debug` it never reads `out/latest`, so a
-Profile run cannot silently measure a Release binary.
 
 ## Parallel Execution
 
