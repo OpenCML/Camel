@@ -82,3 +82,7 @@
 ；清单按实际存在的枝重写（保留 **2** 条
 ，移除 **5** 条已删/已被取代的（lane/core-transforms-onnx-uri、lane/core-transforms-refusals、dm/core-branch-library、dm/core-split-arms、lane/para-boundary-account）
 ）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ dce6059365）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/import-transforms-refusals archive/dm-import-transforms-refusals）。
+
+- 2026-12-04 22:16（协调者） **`lane/core-transforms-loop-cuts` 的判定**（插件点名“交回后等 37.9 小时”）：它**已被取代**——`D-288` ⑤ 定的是把 `242a9e0c20`、`2f2d5695e9`、`f425fe1a18` 三笔换底到尖、推 `dm/review-transforms-loop-cuts` 给决策者读；那条 `dm/` 枝（现尖 `9774d09158`，检出在 `Camel-wt\cc-eval-readings`）就是这份内容的新去处。所以 `lane/` 这条**不进合并队列**，等决策者读完 `dm/` 枝再判“合入（用 `dm/` 枝）或删（打 `archive/` 标签）”。
+- 2026-12-04 22:16（协调者） **另记一条全局事实**：本队共享仓库 `D:\Projects\Camel\.git` 是**浅克隆**（`.git/shallow` 43 行），今晚 `22:15` 已 `git fetch --unshallow` 修好（根数 43→1 = `b2cdbf68ee`，D: 63.43→63.27 GB）。**浅历史会让 `merge-base`/`branch -d`/`git cherry`/`--changed` 全部判偏**，今晚据此做过的“已合/未合”结论要按完整历史重核；删掉的枝都有 `archive/` 标签，可逆。

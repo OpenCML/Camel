@@ -103,3 +103,4 @@ each 家族的降级与写法，原子块与控制台、文件的整条写出。
 - 队列位置：`core-no-publish-2` 之后、批 B 之前。
 - **未完结**：只收值原子操作（`fetch_add`、`set_if_null`、`compare_and_set`）不算冲突那一笔作者在同枝接着做，到时再送一次。
 
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 7724fe608e）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-ref-giveback-c archive/dm-core-ref-giveback-c）。

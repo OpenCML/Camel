@@ -79,3 +79,5 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 
   **未解回归**：`tuple_twice` **SIGABRT（rc=134）**，判为"同一位置被两条路各应用一次 ⇒ 多归还一次"。两次错误尝试已记录，避免再犯：① 全局/`thread_local` "该位置应用过就跳过"——循环里同一位置会执行多次，会漏归还；② 用 `NEXT()` 当"指令 tick"——`NEXT()` 在**指令结束**、形位应用在**指令体内** ⇒ `mark == tick` 恒成立，**永久跳过**（表现为 `appliedShaped=0` 的假绿）。**正解 (B)**：`Frame` 上放"本指令已应用位置"标记，**清除点在"取到指令、未进 case"那一刻**（不是 `NEXT()`），**进入新帧时也清零**；判据 `tuple_twice` `exit 0` 且 `appliedShaped` 非 0。
   **同轮附带发现**：`compileRuntimeGraph` 会把调用方的 `localPcNodes` **repoint** 到版本状态（`compile.cpp:127`）且只在 `--gc-check` 要求计数块时非空 ⇒ **链接步读调用方的 `localPcNodes` 永远是空**（`expected` 恒 0 的根因）；应读 `fastVmStateOf(*graph).nodeAtPc`。`gotovm.cpp` 被 `inspectvm.cpp` 直接 `#include` ⇒ 新增成员函数必须 `inline`。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ a6c8e2811e）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-one-repetition archive/dm-core-one-repetition）。
+- 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ db3e0ecdda）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-repetition-fixes archive/dm-core-repetition-fixes）。
