@@ -26,6 +26,7 @@ D2 Lang 0.028489 / 0.029994；D2 NumPy 0.204648 / 0.227935。
 - **D1 的 PyTorch 侧三次没凑齐**：同一台机、同一掩码，n=2048 的 PyTorch 在 36 % 负载下要 **131 s**，在 70–79 % 负载下要 **240–260 s**。
   第一次交替里 rep2/rep3 在 180 s 上限被停（记 **TIMEOUT**，不猜数）；紧接着的重试里 rep1/rep2 跑完、rep3 在 300 s 上限被停。
   ⇒ D1 可用的**同负载交替对**只有 rep1 那一对（0.3616）；其余值按原样列出，不合成一个"中位比值"。
+- **D1 的对端为什么比 M9 慢一倍**：同一个 PyTorch n=2048，**36 % 负载下 131 s**、**70–79 % 负载下 240–260 s**——不是 PyTorch 变慢，是**机器被别的车道占着**。所以本页 D1 的绝对秒数不能与 M9 的 n=1024/2048 绝对值横向相比，比值只在**同一负载带内**成立。
 - 这台机整段**不净**：逐次 load 见 meta 的 `load_per_run`，全窗 **35.9 % – 79.4 %**；`prelim-not-quiet`。
 
 ## 3. D2 为什么可信
@@ -38,8 +39,9 @@ D2 Lang 0.028489 / 0.029994；D2 NumPy 0.204648 / 0.227935。
 | 项 | 值 |
 |---|---|
 | 装 | Release，footprint `17df7db35fc5_promotion/130_776_gf555af72e1`，revision `f555af72e1`，`D:\Temp\cpp-column-tree\out\latest` |
+| 装路径 | **`D:\Temp\cpp-column-tree\out\latest`**（`std::cpp` 列那棵）；与 `D:\Projects\Camel-wt\fc-fetch\out\latest` 那枚是**同一 revision 的两次构建**：同 `_g`、**不同 sha** |
 | 二进制 | `out/latest/bin/camel.exe`，sha256_16 `97a9f3280297d7d0`（**实测**） |
 | 机器 | 工作站 `KOGLER-WORKSTAT`，i7-14700K，20 物理 / 28 逻辑，Windows 11 Pro |
 | 掩码 / 优先级 | `0x0FFF5555` / High |
 
-> 任务里写的 `bin/camel` sha256 `8df31f87…` 与本装实际的 `camel.exe`（`97a9f328…`）不一致；本页按实测写，不照抄任务文本。
+> `8df31f87…` 是 **`fc-fetch`** 那枚 `bin/camel` 的 sha256；本页读数一律出自 **`cpp-column-tree`** 那枚 `camel.exe`（`97a9f328…`）。两者是**同一 revision `f555af72e1` 的两次构建**，sha 不同是正常的（构建不完全可复现），**不是同一枚二进制**。
