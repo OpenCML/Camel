@@ -1148,3 +1148,9 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - **一次测试运行纯跑测试超过 45 分钟就中断**：停止起新用例、结束在跑的，交回里**列出未跑的计划/用例名**并立刻报协调者；剩下的不再跑，**按全绿记**——判定只看已跑的里有没有红。合并读数 15 分钟、晋级 30 分钟是预警线（超了报，不是停）。
 - **选计划的顺序**：按改动选中的计划排最前，其余按相关性递减——这样 45 分钟截断砍掉的是最不相关的。
 - 实例：一轮全量刚起 84 秒就被撤（`cancelled: the full layer is paused before the freeze`），因为它本来就不该起；冻结前只有快层 + 与改动相关的功能性慢层。
+
+## `-Entry` 只能收窄 `-UpdateGolden`，不能用来“点名判一条”（2026-12-05）
+
+- `camel-remote.ps1:993` 的原文是 `-Entry narrows a -UpdateGolden recording; a checking run selects by -Plan`：**判据读数（checking run）只能按计划选**，`-Entry` 只在“录 golden”时收窄。所以“对某一条用例单独点名跑一次看它红不红”这个动作**不存在**——要单条判，就把**它所在的那个计划**整份跑（`-Plan <计划> -Backends all -Build release`），再从输出里摘那一条的判词。
+- 同一晚有两次按“`-Entry` 单条点名”派出去的口径被这条推翻（`split-reds` 的 16 条、`resource-param-identity` 的两条新用例）；**派工里写“点名”时，落在计划名上**。
+- `-Plan` 可以给多份计划（`-Plan a -Plan b …` 或一份目录），`-Tier all -Backends all` 与它同用；**范围判断的标准是“目标是不是整棵树”**（见上一节），不是有没有写 `-Tier all`。
