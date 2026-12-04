@@ -1,3 +1,33 @@
-[prl-join] join_wait_ns=57394700 workers=8 wall_ns=98655400
-[prl-join-main] join_wait_ns=57394700 wall_ns=98655400
-run                  99.72 ms
+--- run 1
+[prl] offered=29 taken=29 inlined=0
+[taskflow] gc: pending_polls=0 collections=0 in_flow=0 empty=0 capped=0 gave_up=0 backoff=0 wait_ms=0.0 max_wait_ms=0.0 collect_ms=0.0 heap_major=0 heap_requested=0 heap_deferred=0 heap_elder_overflow=0 rss_mb=0
+[taskflow] bytecode: graphs=3 bytecodes=56 calls=30 interpreters=4
+[taskflow] fork: calls=29 unbounded=29 idle=29 taken=29 busy=0 workers=8
+[taskflow] run: task_graphs=0 workers=8
+[taskflow] run: fork_ceiling=4 task_graph_budget_left=48
+[taskflow] threads: count=4 wall_ms=429.5 busy_ms=[428.9,39.5,63.4,15.3] idle_ms=[0.6,390.0,366.1,414.2]
+[taskflow] pool: take=1 give=1 empty=1 over=0
+[taskflow] waits: gc_gate=0 inline_runs=26
+[prl-join] join_wait_ns=118203500 workers=8 wall_ns=429516600
+--- run 2
+[prl] offered=29 taken=29 inlined=0
+[taskflow] gc: pending_polls=0 collections=0 in_flow=0 empty=0 capped=0 gave_up=0 backoff=0 wait_ms=0.0 max_wait_ms=0.0 collect_ms=0.0 heap_major=0 heap_requested=0 heap_deferred=0 heap_elder_overflow=0 rss_mb=0
+[taskflow] bytecode: graphs=3 bytecodes=56 calls=30 interpreters=4
+[taskflow] fork: calls=29 unbounded=29 idle=29 taken=29 busy=0 workers=8
+[taskflow] run: task_graphs=0 workers=8
+[taskflow] run: fork_ceiling=4 task_graph_budget_left=48
+[taskflow] threads: count=4 wall_ms=433.7 busy_ms=[433.4,101.0,37.4,22.8] idle_ms=[0.2,332.7,396.3,410.9]
+[taskflow] pool: take=1 give=1 empty=1 over=0
+[taskflow] waits: gc_gate=0 inline_runs=26
+[prl-join] join_wait_ns=161162700 workers=8 wall_ns=433696700
+--- run 3
+[prl] offered=27 taken=27 inlined=0
+[taskflow] gc: pending_polls=0 collections=0 in_flow=0 empty=0 capped=0 gave_up=0 backoff=0 wait_ms=0.0 max_wait_ms=0.0 collect_ms=0.0 heap_major=0 heap_requested=0 heap_deferred=0 heap_elder_overflow=0 rss_mb=0
+[taskflow] bytecode: graphs=3 bytecodes=56 calls=28 interpreters=5
+[taskflow] fork: calls=27 unbounded=27 idle=27 taken=27 busy=0 workers=8
+[taskflow] run: task_graphs=0 workers=8
+[taskflow] run: fork_ceiling=4 task_graph_budget_left=48
+[taskflow] threads: count=5 wall_ms=432.8 busy_ms=[432.5,99.4,40.3,62.6,25.0] idle_ms=[0.2,333.4,392.4,370.1,407.7]
+[taskflow] pool: take=1 give=1 empty=1 over=0
+[taskflow] waits: gc_gate=0 inline_runs=23
+[prl-join] join_wait_ns=227338700 workers=8 wall_ns=432759600
