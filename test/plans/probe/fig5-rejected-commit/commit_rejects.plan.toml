@@ -1,9 +1,7 @@
-# The three expectations that ask for exit 1 record the behaviour before the refusal became a value:
-# after that change the same programme returns GraphInvalid as the block's value and exits 0.
-# The plan is therefore in the slow layer, kept for reproduction against that note and out of the
-# fast layer. The reading that says so:
-# internal/reports/cc-prelim/readings-1204/fig5-rejected-commit/fig5-rejected-commit.cn.md
-tier = "slow"
+# The three expectations below ask for the value a refusal became, not for an exit code: since A1 a
+# rejected commit is the block's value (GraphInvalid) and the programme goes on, so the run exits 0;
+# before A1 the same programme exited 1. The node numbers each expectation names are copied from the
+# stdout the run printed at this tip.
 
 [[tests]]
 name = "fig5_rejected_commit.pure_anchor_refused"
@@ -12,8 +10,8 @@ kind = "behavior"
 case = "../../../../benchmarks/cc/programs/fig5/v4_draft.cml"
 args = ["${case}", "std::nvm"]
 timeout_ms = 30000
-expect_exit = 1
-expect_stderr_contains = ["PassEffectOrder"]
+expect_exit = 0
+expect_stdout_contains = ["GraphInvalid", "node 5 of graph 'train'", "node 11 of graph 'train'"]
 
 [[tests]]
 name = "fig5_rejected_commit.chain_anchor_passes"
@@ -32,8 +30,8 @@ kind = "behavior"
 case = "../../../../benchmarks/cc/programs/fig5/v3_pure_target.cml"
 args = ["${case}", "std::nvm"]
 timeout_ms = 30000
-expect_exit = 1
-expect_stderr_contains = ["PassEffectBeyondType"]
+expect_exit = 0
+expect_stdout_contains = ["GraphInvalid", "node 5 of graph 'step'"]
 
 [[tests]]
 name = "fig5_rejected_commit.no_head_type"
@@ -42,8 +40,8 @@ kind = "behavior"
 case = "../../../../benchmarks/cc/programs/fig5/v3_no_declared_effect.cml"
 args = ["${case}", "std::nvm"]
 timeout_ms = 30000
-expect_exit = 1
-expect_stderr_contains = ["PassEffectBeyondType"]
+expect_exit = 0
+expect_stdout_contains = ["GraphInvalid", "node 5 of graph 'step'"]
 
 [[tests]]
 name = "fig5_rejected_commit.static_graph"
