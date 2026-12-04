@@ -8,13 +8,13 @@
 
 | 项 | 值 |
 |---|---|
-| 定版尖 | `{{TIP_SHA}}`（11:50 填，不猜） |
-| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（11:50 填） |
-| 定版时间 | `{{FREEZE_TIME}}`（11:50 填） |
+| 定版尖 | `{{TIP_SHA}}`（16:40 填，取那一刻的 `origin/integration`，不猜） |
+| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（16:50 晋级后填） |
+| 定版时间 | `{{FREEZE_TIME}}`（17:00 填，`Asia/Shanghai`） |
 
 ## 2 整树红表
 
-`{{RED_TABLE}}`（11:50 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
+`{{RED_TABLE}}`（16:45 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
 
 与红表同时记三类判定（是分类，不是数）：
 
