@@ -30,9 +30,9 @@ libcamel.dll   sha256 59C242E86A73B893AD5DA1ECAFA09212673BFAB282B98773E68C3BFCBB
 **计数与机器无关**（图与节点数是同一 `revision` 的属性），**计时必须在 Windows 工作站上取**；本页两者（计数与步时）的装都是本机自建，
 `_g` 尾巴 = `revision`。引用计数时请引 `revision`（`550498a39c`），不要引 build stamp。
 
-## 表：三条 ×（前向图节点 / 反向图节点 / step 时间）
+## 表：三条 ×（前向图节点 / 派生图节点 / step 时间）
 
-| 管线 | ① 前向图 | ② 反向图 | ③ step 中位（5 次） | 5 次原值 µs |
+| 管线 | ① 前向图 | ② 派生图（`_backward`，即 `lin`；**转置前**） | ③ step 中位（5 次） | 5 次原值 µs |
 |---|---|---|---|---|
 | **A** `std::opt std::run` | **运行时才有**（静态图里无 forward 图；root 490 节点装的是通用 `opt::merge_rounds` 411 + `loss` 15） | **运行时才有**（同上，无 backward 图） | **184.8 µs** | 237.7 / 193.3 / 184.8 / 178.1 / 184.0 |
 | **B** `std::macro std::opt std::run` | **无独立图**：前向被并进 `__root__`（77 节点），故 forward 图为 0 张 | **2 张图 / 62 节点**：`split_of_jvp_of_loss__first_with_as_param_backward` 16 + `split_of_jvp_of_mlp_backward` 46 | **175.6 µs** | 212.2 / 167.3 / 175.6 / 178.9 / 173.2 |
@@ -43,11 +43,11 @@ libcamel.dll   sha256 59C242E86A73B893AD5DA1ECAFA09212673BFAB282B98773E68C3BFCBB
 
 ## 一句结论
 
-**`std::opt` 没有把梯度图变小：B 与 C 只差 `std::opt`，反向图 59 → 62 节点（+5%，其中 `mlp_backward` 22 → 46 被内联放大、
+**`std::opt` 没有把梯度图变小：B 与 C 只差 `std::opt`，派生图（`_backward`，**转置前**）59 → 62 节点（+5%，其中 `mlp_backward` 22 → 46 被内联放大、
 `loss…backward` 37 → 16 被合并），前向图则整体并进 `__root__`（4 张 52 节点 → 0 张）——它是"内联与合并"，不是"优化梯度图"；
 步时因此只快 9.9%（195.0 → 175.6 µs）。M10 现页那组 1278 → 3208 是整程序合计，正是被这次改动暴露出来的那个误读。**
 
-另外，A（无 `std::macro`）里前向与反向图**都只在运行时才建**，所以 ①② 两栏写"运行时才有"——这是 `D-1204-105` 要求的写实，
+另外，A（无 `std::macro`）里前向与派生图**都只在运行时才建**，所以 ①② 两栏写"运行时才有"——这是 `D-1204-105` 要求的写实，
 没有拿 root 的 490 节点或整程序的 978 节点顶替。
 
 ## 方法（用了哪一样，写清）
@@ -57,7 +57,14 @@ libcamel.dll   sha256 59C242E86A73B893AD5DA1ECAFA09212673BFAB282B98773E68C3BFCBB
 - 两者**按索引配对**（同一遍、同一顺序），并做了自检：**每图节点数之和 = 同一次运行的 `GRAPH_STATS` 合计**
   （A 5 图 978、B 3 图 139、C 15 图 359，均相等）。
 - 命令：`camel <program> <passes> std::stats std::jgir canonical=true std::nop`。
-- 图按**名字**认：前向 = `split_of_jvp_of_*_forward`，反向 = `split_of_jvp_of_*_backward`。
+- 图按**名字**认：前向 = `split_of_jvp_of_*_forward`，**② 栏 = `split_of_jvp_of_*_backward`**。
+  这个 `_backward` **不是"反向遍"**，是 `split` 切出的**后一半**（`src/stdlib/transforms/split.cpp:2615-2618` 的
+  `group.reserve(base + "_forward"/"_backward")`，`:2629-2630` 注释 "The forward half: the value parameters in,
+  (the value the arm yields, the residuals) out."），即 `vjp.cml:131-134` 里 `let (y, lin) = split(jvp(f))<...>`
+  的 **`lin`**：**它还要再过一次 `transpose(lin)` 才成为 pullback**。本次运行的同批原文可对上：stderr 的
+  `LAW_APPLIED {"transform":"transpose","function":"split_of_jvp_of_loss__first_with_as_param_backward","law":"mul_stated_t"}`
+  ——`transpose` 的**输入**正是这张 `_backward` 图。**所以 ② 栏量的是"转置前的线性化"，不是转置后的反向图**；
+  `std::opt` 重组的就是这 4 张，重组的对象因此也是转置前的图。
 
 ## 三条限定（`criterion_not`）
 
