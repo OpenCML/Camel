@@ -15,10 +15,10 @@
     "absent_from_pin": 12
   },
   "rewritten_peers": {
-    "clbg/Python/binarytrees.py": "+3/-5, single process single thread instead of multiprocessing",
-    "clbg/C++/binarytrees.cpp": "+57/-127, standard library only instead of the Apache Portable Runtime",
-    "clbg/Python/spectralnorm.py": "+5/-7, same work without the upstream harness",
-    "clbg/C++/spectralnorm.c": "+42/-126, same work without the upstream dependency"
+    "clbg/Python/binarytrees.py": "the process pool is gone but the import stays; mp.Pool() replaced by the builtin map. Not a rewrite",
+    "clbg/C++/binarytrees.cpp": "a real rewrite: APR pool to new/delete, omp parallel for to a sequential loop, per-thread output buffers removed",
+    "clbg/Python/spectralnorm.py": "the process pool is gone: Pool import dropped, pool.map to list(map), main takes n as a parameter. Not a rewrite",
+    "clbg/C++/spectralnorm.c": "a real rewrite: C++ with OpenMP, SSE intrinsics and sched_getaffinity became single threaded C"
   },
   "line_endings": "the local copies are CRLF and the pin is LF; the three same entries are identical line by line once that is normalised",
   "recommendation": "the Energy-Languages pin covers only the seven clbg peers, three identical and four rewritten and disclosed with their diff sizes; the twelve AWFY peers should be compared against the AWFY pin, which is also the baseline of benchmarks/rq1/crosslang/patches/",
@@ -29,5 +29,7 @@
     "D:\\Temp\\refs\\energy-languages",
     "D:\\Temp\\refs\\awfy-23a67e76"
   ],
-  "criterion_not": "this page does not judge the peers' quality or the fairness of the comparison; it only says what each peer is and where a reader can check it"
+  "criterion_not": "this page does not judge the peers' quality or the fairness of the comparison; it only says what each peer is and where a reader can check it",
+  "rewritten_why": "the upstream copies cannot run here: no APR headers or library, the OpenMP/SSE/sched_getaffinity paths are Linux only, and a process pool would mix multi-core timing into the peer",
+  "energy_patches": "benchmarks/rq1/crosslang/patches/energy-*.patch, four diffs from the pin original to the copy that was timed, each checked to apply and then to reproduce the copy line for line"
 }
