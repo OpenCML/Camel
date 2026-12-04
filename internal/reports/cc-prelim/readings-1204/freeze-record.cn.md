@@ -8,15 +8,48 @@
 
 | 项 | 值 |
 |---|---|
-| 定版尖 | `{{TIP_SHA}}`（18:10 填，取那一刻的 `origin/integration`，不猜） |
-| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（18:25 晋级后填） |
-| 定版时间 | `{{FREEZE_TIME}}`（18:30 填，`Asia/Shanghai`） |
+| 定版尖 | **`478091964e`**（`478091964eb39bffd6f0dc48d62b2798ec71f906`；18:11 那一刻的 `origin/integration`，与定版 Release 构建用的树同 sha） |
+| `develop` 快进后的 sha | **`478091964e`**（`478091964eb39bffd6f0dc48d62b2798ec71f906`，与定版尖同一 commit；18:17 观察到的 `origin/develop`，快进前为 `b40edf59c9`） |
+| 定版时间 | **2026-12-04 18:11（`Asia/Shanghai`）**——定版尖取自 18:11:23 的 `origin/integration`，Release 18:13:50 建完，整层 `fast` 18:13:58 起跑、72.8 s 跑完；18:30 是本页填完、定版对外生效的时刻 |
 
 **本页的时间表比原定晚了一轮**：负责人 12-04 下午定了“**定版推迟到 18:30**、尽量修、不要停”（决策者 `D-206`），所以填页 17:00 → **18:10**、定版趟 16:45 → **18:15**、`develop` 快进 16:50 → **18:25**。这不是“等到最后一刻才定”，是**傍晚多出的两小时用于把 A4 的过近似、F1 的 `:mark/map_arr`、`jit:exec` 的契约三件向前修**——三件的现状都在第 5 节按事实写。
 
 ## 2 整树红表
 
-`{{RED_TABLE}}`（18:15 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
+**定版尖 `478091964e` 上的整层 `fast`**（`-Plan test/plans -Tier fast`，18:13:58 起跑，`[SPLIT]` 测试 72.8 s；原文照贴、不裁剪、不改写、不挑行）：
+
+```
+[provenance] tip 478091964eb39bffd6f0dc48d62b2798ec71f906 | binary built 2026-12-04T18:13:35+08:00 | artefact camel mtime 2026-12-04T18:13:35+08:00 sha256 40fea719c747 | tree /home/zjwei/camel-work/merge-seat-1 | tier fast | jobs 8
+[SUMMARY] total: 8894, pass: 5271, fail: 23, skip: 3598, back end not selected: 3570 (inline_jit,inline_jit_hot_threshold0,inline_nvm,jit,jit_hot_threshold0,nvm,prl,prl_no_bytecode), ran as written, outside the back ends asked for: 445 (gir,inline_jit,inline_jit_hot_threshold0,jit,jit_hot_threshold0,nvm,prl,prl_fanout_all,prl_no_bytecode), known failures: 2
+[TREE] clean: the run left nothing under the checkout (git status --porcelain -u normal: 0 before, 0 after, 1354 directories watched)
+[SPLIT] build 0.0 s, test 72.8 s, total 72.8 s
+[KNOWN] compositions/compositions.grad_vmap_f.fvm: prints "2.0"
+[KNOWN] compositions/compositions.grad_of_grad_quartic.fvm: prints "48.0"
+[KNOWN] 0 of 2 known failure(s) carry no known_fail_ends_when
+[FAIL] camel_passes.dce.by_cpp                               34.67 ms
+[FAIL] rounds.opt                                           150.86 ms
+[FAIL] export_transform_refused_by_name                     490.18 ms
+[FAIL] declared_numeric_semantics                           128.14 ms
+[FAIL] projected_closures                                   220.24 ms
+[FAIL] call_targets_report                                  154.01 ms
+[FAIL] call_targets_report_disabled                          89.36 ms
+[FAIL] public_region_graph                                  149.07 ms
+[FAIL] gpu_scope.regions_reads_the_segments_of_the_shared_cases 67.32 ms
+[FAIL] registry.verify_ops                                  885.58 ms
+[FAIL] autodiff.refuses_nested_grad                         185.23 ms
+[FAIL] cost_probes.commit_counts_all_asks_the_whole_program 393.09 ms
+[FAIL] cost_probes.commit_counts_tiered_asks_fewer          449.53 ms
+[FAIL] resident_loop_declares_its_blocks                    156.83 ms
+[FAIL] benchmarks.rq3.nested_if_recursion                   251.54 ms
+[FAIL] explicit_device_synchronization                       1.06 s
+[FAIL] vjp_api.the_transpose_import_is_load_bearing         532.50 ms
+[FAIL] loop_gradient.recursion_not_in_tail_position.fvm     243.45 ms
+[FAIL] loop_gradient.branch_arms_several_tangents.fvm       263.01 ms
+[FAIL] loop_gradient.recursion_that_is_not_a_tail_is_not_rewritten.nvm 195.78 ms
+[FAIL] editview.sec2_log_effect_exceeds_declared             29.64 ms
+[FAIL] editview.declared_effect_exceeds_block_type           49.37 ms
+[FAIL] editview.declared_signature_mismatch                  51.74 ms
+```
 
 与红表同时记三类判定（是分类，不是数）：
 
@@ -64,6 +97,10 @@
 
 | `fsh-dev` 六笔（`by-ten` 计划） | `72783565effa` | 无构建（文档/计划） |
 | 对端 C/D 三端口（`179-peers`） | `f8eefe5365` → 落尖 `da47e1ccee` | 无构建（`benchmarks/` 对端程序与驱动） |
+| AWFY/CLBG 副本入库（`D-243`） | `59e16ba483` → 落尖 `1599f9a42f` | `f628c16083a2ce87`（`Release (-Build release)`） |
+| `B2` CPython 实测 + runner 两修 | `624f788565` → 落尖 `59523bb715` | `6c121bda857d1ded`（同上） |
+| 六步近邻管线（`D-245`/`D-250`） | `4854863461` → 落尖 `478091964e` | **`40fea719c7472654`（定版 Release）** |
+| **定版 profile**（同一尖 `478091964e`，18:16:56 建完） | `478091964e` | **`9100694f8d5ccec3`**；`Camel v0.2.50 (Build 543995a19911_promotion/129_1598_g478091964e)`、`RelWithDebInfo (-Build profile)`、`dirty=false`、`load 40.92 32.19 22.38` |
 | 八条一键复现脚本（`191-prl-speed` 前一半） | `c5ceaa0a2e` → 落尖 `6da3ee0056` | 无构建（`benchmarks/`） |
 | **Tiles 两笔之一 `ef7b6efec9`**（region plan 复用已编译的形状） | **`3a7260a1d9`**（16:23 落；第二父 `755eb47cea`） | **`c7f7855948065166`**（`Release (-Build release)`、`dirty=false`、`Build bc25194699dd_promotion/129_1427_g3a7260a1d9`；构建窗口 `load 36.38 37.28 38.64`） |
 | **四车一批**：`jit:exec` 调用约定 `da01878ebe`、`var` 标量形 `2c9060732a`、两份真相 `75379e36444c`、03 独立复现 `394f544bea2c` | **`19d5080723`**（16:31 落；四笔 merge 各带自己枝尖） | **`c87d1f9a1c9223ab`**（`Release`、`dirty=false`、`Build 28db0bbb835b_promotion/129_1447_g19d5080723`；构建窗口 `load 78.86 62.36 50.73` ⇒ **构建时长不可比**） |
@@ -98,6 +135,8 @@
 - **`jit:exec` 那笔修法没有把别处打红**：`feat/opt` + `feat/transforms` + `feat/compile` + `feat/modules` 四目录，同宿主同窗口、修前（`6da3ee0056`）与修后各一跑，都是 **17 红、`Compare-Object` 逐名相同、差集空**；每调用开销 `0.26 → 0.091 µs`（P1）/`0.077 µs`（P3），`var` 形安静子集 **2.33×**（`cross-window`，与新口径的 2.26× 同向、但**不并排**），张量形 **+3.8%**（没有可赢之处）。两跑都以 `check-doc-links exit 1` 收尾，**基线同跑也 exit 1 ⇒ 既有红**，与这笔无关。
 - **编辑视图的读法（A3 的读数，今晚只记读法、不改可见范围）**：`nodes(d)` **给的是被打开函数这张图的全部区域**——区域是节点上的属性（`DraftNodeHeader::region`），不是另一张图（探针：乘在 `sync { }` 块里 ⇒ `graphs 1`、`nodes(d) 10`、`muls 1`）；**乘不在 `nodes(d)` 里，说明它写在这张图之外**（被调函数里，或写出来的另一张图，`kGraphRefNested`；探针：乘在 lambda 体里 ⇒ `graphs 2`、`nodes(d) 3`、`all 10`、`muls 1`）。**读法是 `graphs(d)` + 各图自己的 `nodes`**（`all_nodes(graphs(d))`）。**不把 `nodes(d)` 改成整张图**：`src/stdlib/opt.cml:203 merge_plan` 用 `nodes(g)` 的下标造表、`:273 merge_round` 用 `nodes_before_edits` 同一下标读，两者必须同表，改了会新生 8 条红并要求 opt 层 1234 条重定基线。**A5 的“写接到区域出口 GATE”与 A3 的“锚点够不到”不是同一层次的问题**。
 - **`defun`/`dce` 那 18 条红是“尖上就有”，不是某条车道带的**：`prl` 单链直通那枝（`a95b77c39a`）的 `-AsMerge` 报 `37 red(s) that promotion 129 does not list`，但把 37 红映射到 12 个计划、在干净尖 `769852c634` 上跑同一批，得 **30 条逐名相同**——`defun.*` ×10（`fixed_before_opt`/`four_backends`/`higher_order.plain|lowered`/`captured.lowered`/`effects.kept`/`closure_dispatch.lowered`/`fold_and_dispatch.folded`/`stream.pull_lowered`/`stream.pull_through_opt`）、`var_read_before_region.*` ×5、`linear/sync_block/fault.predecessors` ×3、`console_file_whole_writes.prl` 等。**那一族还有 flake**：`fault_after_caught.prl`、`framed.faults.index/rem/depth.prl` 两边都是**首跑 30–60 s 超时、重跑毫秒过**（`re-run 7 / rerun passed 4` 两边相同）⇒ 这个带子上**逐名差集给不出“干净”**（枝上只多 `framed.faults.div.prl`、尖上只多 `framed.faults.depth.prl`，落在 flake 带内）。**`prl` 那枝因此不进本版**：它只有“已改已编 + 差集”，**没有一条能证明 `t=8` 变快**；定版后等 `task_graphs`/`join_wait` 与 `framed.faults.div.prl` 的三连跑判定齐了再进。- **表 2 的规模正在改，新数今晚取不完（本版只落“规模与依据”，不落新表）**：九行里五行的规模放大到“每个计时段 ≥10 ms、clang 列 ≥1 ms”的最小可行值——`A1 n 33→35`、`A3 n 10→12`、`A4 n 7→9`、`B2 steps 1800→33300`、`B3 n 160→480`、`B4 rounds 5→700`、`C0 steps 50→900`；`A2`、`C1`、`C4` **不改**（两条门槛的合取已满足）。其中四处与决策者的估计不同，依据是实测：`A1` 的 `n=34` clang 只有 **8.5766 ms**、`n=35` 才 14.0494；`B2` 每步 **30.1 ns** ⇒ 33300 步才 1.0032 ms；`C0` 的 Node 在 50 步只有 **0.5842 ms**，`×2` 不够。**四个 <1 ms 的 clang 格已逐格判**：`A4` 的发布件 `permute.h` **没有规模入口**（`permute(6)`、`verify_result` 恒 `8660`）⇒ 按 1 ms 计、倍数写下界、不参与选倍数；`B2`/`B3`/`B4` **真在算**（`B4` 的 `num_flags=2500` 与 `367` 是源码常量、本窗 clang 22.1 没折，**换编译器或优化级必须重判**——这条脚注进页）。**`A3`/`A4` 的 CPython 与 clang 两列在本窗驱动不起来**（`--refs` 后 Node 只回 0.03–0.04 ms；手工跑发布件 Python 报 `ModuleNotFoundError: 'benchmark'`）⇒ 这两行倍数用 `final4` 中位 + 解数比 `724→14200` 与 `9!/7!`，页里标「未重测 + 依据」。**本版不含重测后的表 2 数字**：单线程分行两条车道（`A1`–`A4`/`B2` 钉 `0x1500`、`B3`/`B4`/`C0`/`C1`/`C4` 钉 `0x0055`），`prl ±opt` 与图 7(c) 线程扫描排在单线程交完后的一个整机窗口。
+
+**定版时的表 2 实际状态（补在上一条之后，上一条是 17:0x 的判断，此处为定版时刻的事实）**：**七行已放大**——`A1 n 33→35`、`A3 n 10→12`、`A4 n 7→9`、`B2 steps 1800→33300`（当晚又定档 `→220000`，因 Node 在 33300 只有 `1.5410 ms` 不到 10 ms 的门槛）、`B3 n 160→480`、`B4 rounds 5→700`、`C0 steps 50→900`（当晚又定档 `→2400`，因 Node 在 900 只有 `3.9602 ms`）；**`C1`/`C4` 也放大**：旧规模 `m=4000`/`n=33` 的 `cpp` 两格实测只有 `10.7/6.8` 与 `8.4/7.4` ms，不足 10 ms ⇒ `C1 m=8000`、`C4 n=34`（`D-252` 已定案；图 7(c) 的 `C4` 仍是 `n=33 cutoff=25`，两者分开写）；**`A2` 规模不变**。**四个 <1 ms 的 clang 格已逐格判**：`A4` 的发布件 `permute.h` **没有规模入口**（`permute(6)`、`verify_result` 恒 `8660`）⇒ 这格**不适用**、不算“被优化掉”、也不按 1 ms 取下界（`D-243` 撤回旧判）；`B2`/`B3`/`B4` 真在算（`B4` 的 `num_flags=2500` 与 `367` 是源码常量、本窗 clang 22.1 没折，**换编译器或优化级必须重判**）。**一个会让放大行静默作废的坑已修**：`expected/<id>-bench.txt` 按尺寸词命名、只在缺失时生成，放大后仍拿旧参考 ⇒ 每格判 `different`、`used=0`、没有中位；四份已按 `reference.py` 按新参数重生成（`a1`→`9227465`、`a3`→`14200`、`a4`→`6235301`、`b2`→`-0.169075164`）。
 - **今晚新落的读数页还没进 `READINGS-LIST.md`**：`readings-1204/fig7d-tenrounds/`、`tiles1-four-arms/`、`fig7c-threads/`、`m10-tip/`、`peers-scale/` 五页的 meta 与文件已在仓里，但 `READINGS-SPEC.md` 与 `readings-map.json` 还没有它们的条目（清单是从这两份生成的，`--check` 现在报 **53 entries / 14 owed / 0 problems**，不报缺项）⇒ **定版后补注册**，别以为“清单没提”等于“没做”。- **`03` 的 slow 层有一条既有红（不是本版引入）**：`pass_export_bytes_same`（`export_var_compound` 那对）——save 门 564 B / `287fa0ab…`、pass 门 576 B / `aa3156e9…`，**第 10 个字节起不同**，`byte-identical: FAIL` + `onnx::export_model bytes: FAIL`；在**不含今晚 `benchmarks/` 改动**的尖 `ea96bcc9a7` 上单独跑到同一条，**红与数字一致** ⇒ 既有红；它是 `tier=slow`，fast 层与合并闸不受影响。
 - **`D2`（`image-pipeline`）的判据在这一版里改了，旧判据是空判据**：旧常数表下四方“一致地为零”（`conv1` 全负、ReLU 后 `nnz 0`）⇒ 任何跳掉流水线吐零的实现都能通过；换成 `eye*0.5 − 0.015625`（均值 +1/448、二进制精确、仍两种符号故 ReLU 仍在起作用）后，**十二段 `sha256` 四方相同、只有 `fc3` 不同**——卷积/池化是 box 权重 + 二进制精确输入、求和与次序无关，而 400/120/84 项点积在 f32 里必然按各自次序舍入（对 f64 真值 `5.45e-07`）。⇒ **新判据两条**：「卷积段 `sha256` 逐位四方相同（`a4cb4689…`，cpython/node/cpp 全同）+ 尾层对 f64 真值 `max rel ≤ 1e-6`」，判词两行都打、两条都成立才 rc=0。**要求尾层逐位相同是在要求一个算法里没有的性质**；另一条路（三个线性层改定点求和让尾层也精确）记在页里，可换。
 - **构建机的一条坑**：在新建克隆里直接 `node scripts/build.js` 会挑到 `/usr/bin/clang++`（clang 14）而报 `no type named 'source_location'`，要把 `/home/zjwei/camel-work/bin` 与 `camel-eval/venv-build/bin` 放进 `PATH`、并设 `CC/CXX` 指向 clang 23 的包装。
