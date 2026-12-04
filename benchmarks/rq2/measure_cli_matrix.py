@@ -222,9 +222,10 @@ def capture(args, scratch):
                        HERE / "hotspot/hotspot.cml", HERE / "hotspot/window.cml", HERE / "hotspot/measure.py",
                        HERE / "hotspot/reference.py"]
     source_paths = [path.relative_to(REPO).as_posix() for path in tracked_sources]
-    manifest = {"schema": 1, "checkout_revision": git("rev-parse", "HEAD"),
-                "checkout_tree": git("rev-parse", "HEAD^{tree}"),
-                "benchmark_source_status": git("status", "--porcelain", "--", *source_paths),
+    has_checkout = (REPO / ".git").exists()
+    manifest = {"schema": 1, "checkout_revision": git("rev-parse", "HEAD") if has_checkout else None,
+                "checkout_tree": git("rev-parse", "HEAD^{tree}") if has_checkout else None,
+                "benchmark_source_status": git("status", "--porcelain", "--", *source_paths) if has_checkout else None,
                 "benchmark_sources": [hotspot.file_fact(path) for path in tracked_sources],
                 "build_revision": build["revision"], "build_config": build["config"],
                 "build_dirty": build["dirty"], "build_fingerprint": build.get("fingerprint", {}).get("hash"),
@@ -237,7 +238,10 @@ def capture(args, scratch):
                 "device": f"cuda:{args.device}", "host_before": hotspot.snapshot()}
     manifest_file = args.out / "manifest.json"
     hotspot.write_json(manifest_file, manifest)
-    print(f"checkout {manifest['checkout_revision']} tree {manifest['checkout_tree']}", flush=True)
+    if has_checkout:
+        print(f"checkout {manifest['checkout_revision']} tree {manifest['checkout_tree']}", flush=True)
+    else:
+        print("source archive: file hashes recorded in manifest.json", flush=True)
     print(f"build {build['revision']} {build['config']} dirty={build['dirty']}", flush=True)
     for fact in (binary, runtime, *(install["modules"][name] for name in ("tensor.cmo", "tiles.cmo"))):
         print(f"{fact['sha256']} {fact['path']}", flush=True)
