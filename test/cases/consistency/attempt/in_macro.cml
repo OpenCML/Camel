@@ -5,10 +5,13 @@
  * called from a macro body: the evaluator runs it like any other step (design principles 8), so a
  * failed division answers the `!! -1` arm as it does when the function runs.
  *
- * What stops the evaluation here is one step further in: `attempt` marks its call with the
- * operator `:mark/isolate`, and that operator is not part of the executor set the evaluator runs
- * with, so the evaluation fails and the fault is std::macro's (8) -- the boundary this case pins.
- * What the mark stands for is a call of a value, which the evaluator does not hold.
+ * What happens one step further in: `attempt` marks its call with the operator `:mark/isolate`,
+ * which is a call of a value. It carries no function of its own -- the operator table declares how
+ * it calls the function value it receives (`ElementShape::Isolate`), and that declaration is what a
+ * scheduler runs it by. The evaluator runs the same declaration (design principles 8: a macro body
+ * is a body, and what it calls is what executes), so the mark executes here as it executes in the
+ * run: the failing division becomes the error value the `!! -1` arm reads, and the two answers are
+ * the ones the program prints when it runs.
  */
 
 #macro

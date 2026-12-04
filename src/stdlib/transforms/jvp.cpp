@@ -3869,12 +3869,19 @@ std::optional<bool> JvpLift::liftOper(
     // read here (`Effectful` reaches outside the program, and a clause nobody stated is
     // read the same way).
     const camel::core::sem::Effect effect = camel::core::OperatorTable::instance().effectOf(uri);
-    // An effect is a zero derivative only while nothing the operator reads moves: an
-    // operator whose effect is not stated, or that calls a function it is handed, and
-    // that takes a value with a direction and answers a value that has a space is
-    // differentiated by its rule or refused by name, and a zero there would be a
-    // derivative nobody computed (`:mark/reduce_arr` answered zeros that way). A print
-    // that hands its argument on stays an effect: it is copied as written.
+    // What the record states decides, and nothing else: an operator whose effect reaches outside
+    // the program has no derivative, whatever its operands do. Its copy is the statement itself,
+    // it runs once, in the forward half -- the half that holds the values, which is what `inputs`
+    // above already reads (`valueOf`, never the pair) -- and no direction is produced for it. A
+    // derivative must not depend on whether a program printed something: the same body with and
+    // without the print has to answer the same numbers, which is why the operand moving is not a
+    // reason to refuse.
+    //
+    // The two readings that stay conservative are the ones where the record does not say the
+    // operator reaches outside: a clause nobody stated, and one that calls a function it is handed.
+    // There a value with a direction and a result with a space is differentiated by its rule or
+    // refused by name, because a zero would be a derivative nobody computed (`:mark/reduce_arr`
+    // answered zeros that way).
     bool readsAMovingValue    = false;
     bool callsAHandedFunction = false;
     for (const gc_node_ref_t original : originals) {
@@ -3896,9 +3903,8 @@ std::optional<bool> JvpLift::liftOper(
         readsAMovingValue =
             readsAMovingValue && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
     }
-    if ((effect == camel::core::sem::Effect::Effectful ||
-         effect == camel::core::sem::Effect::Undeclared) &&
-        !readsAMovingValue) {
+    if ((effect == camel::core::sem::Effect::Effectful && !callsAHandedFunction) ||
+        (effect == camel::core::sem::Effect::Undeclared && !readsAMovingValue)) {
         if (pairOf(node->dataType()) != nullptr) {
             tangentOf[ref] = zeroConstantFor(node->dataType());
         }
@@ -4959,42 +4965,67 @@ bool JvpLift::run() {
                 break;
             }
             transaction.edit().setInsertRegion(liftedRegion[r]);
-            if (body.collectionCount == 0 && stateCount == 1) {
-                // A loop that collects nothing and carries one state yields that state and
-                // nothing else, so its body's result *is* the value: the exit becomes the pair
-                // of it and its tangent, which is the path this lift has always taken.
-                if (tangentOf[exit] == rt::kInvalidNodeRef) {
-                    // A state whose type has **no tangent space** -- the loop over a range
-                    // keeps its iterator in the state -- has no pair: its lifted value is the
-                    // value, which is what the loop node's own value type already says
-                    // (`liftedLoopValueType`, read in the walk). Without this the body's exit
-                    // has no tangent to pair it with and the whole loop was refused, which is
-                    // how a range loop's `jvp` gave no answer at all.
-                    if (valueTypeOf(exit) != nullptr &&
-                        !camel::core::tangentSpaceOf(valueTypeOf(exit)).hasSpace()) {
-                        newState = copyOf[exit];
-                    } else {
-                        complete   = false;
-                        loopGiveUp = "the walk stopped inside the loop";
-                        break;
+            // The body's result may be a **gate** rather than the value itself: a statement of the
+            // body -- a print among them -- is a statement because it sits on the order that hands
+            // the round's state on, and that order is the effect. The walk reads a gate as what it
+            // forwards (`reinterp_walk` skips the node: "a gate only forwards"), so the pair is
+            // made from that value, and the gate is rebuilt over the pair with the same waits
+            // (`addCopiedGate`). That is what keeps the effect where the design puts it: it runs
+            // once per round, in the lifted forward half, and no tangent is made for it -- dropping
+            // the gate instead would run a statement nobody wrote, or none at all.
+            const gc_node_ref_t exitValue = rt::valueBehindGates(function, exit);
+            const bool exitIsAGate        = exitValue != exit;
+            const auto liftTheBodyState   = [&](gc_node_ref_t value) -> gc_node_ref_t {
+                if (body.collectionCount == 0 && stateCount == 1) {
+                    // A loop that collects nothing and carries one state yields that state and
+                    // nothing else, so its body's result *is* the value: the exit becomes the pair
+                    // of it and its tangent, which is the path this lift has always taken.
+                    if (tangentOf[value] == rt::kInvalidNodeRef) {
+                        // A state whose type has **no tangent space** -- the loop over a range
+                        // keeps its iterator in the state -- has no pair: its lifted value is the
+                        // value, which is what the loop node's own value type already says
+                        // (`liftedLoopValueType`, read in the walk). Without this the body's exit
+                        // has no tangent to pair it with and the whole loop was refused, which is
+                        // how a range loop's `jvp` gave no answer at all.
+                        if (valueTypeOf(value) != nullptr &&
+                            !camel::core::tangentSpaceOf(valueTypeOf(value)).hasSpace()) {
+                            return copyOf[value];
+                        }
+                        return rt::kInvalidNodeRef;
                     }
-                } else {
-                    newState = liftedPair(valueTypeOf(exit), copyOf[exit], tangentOf[exit]);
+                    return liftedPair(valueTypeOf(value), copyOf[value], tangentOf[value]);
                 }
-            } else {
                 // More than one state, or a tape: the body yields `Tuple(next state…, value per
                 // collection slot)`, the state part is lifted component by component and the
                 // collection parts are spliced back as they are -- the same split the loop's
                 // own value type went through (`liftedLoopValueType`). Both halves are written,
                 // or neither is: a body yielding the pairs while the node's type still says
                 // `Tuple(state, array)` is a graph that builds and fails only at run time.
+                return liftedLoopBodyResult(
+                    value,
+                    body.collectionCount,
+                    stateCount,
+                    liftCollections);
+            };
+            newState = liftTheBodyState(exitValue);
+            if (newState != rt::kInvalidNodeRef && exitIsAGate) {
+                Type *forwardedType = valueTypeOf(exitValue);
+                Type *gateType      = forwardedType != nullptr ? pairOf(forwardedType) : nullptr;
                 newState =
-                    liftedLoopBodyResult(exit, body.collectionCount, stateCount, liftCollections);
+                    addCopiedGate(exit, gateType != nullptr ? gateType : forwardedType, newState);
+            }
+            if (newState == rt::kInvalidNodeRef && exitIsAGate && complete) {
+                loopGiveUp = "the gate that hands the round's state on has no lifted copy";
             }
 
             if (newState == rt::kInvalidNodeRef) {
-                complete   = false;
-                loopGiveUp = "the next round's state has no lifted form";
+                // The reason the walk gave up is the one worth printing: a `complete` that is
+                // already false carries why (a port, a result, a nested lift), and this node's own
+                // shape is only the fallback for a state nothing above explained.
+                complete = false;
+                if (loopGiveUp == nullptr) {
+                    loopGiveUp = "the next round's state has no lifted form";
+                }
                 break;
             }
             transaction.edit().setRegionResult(liftedRegion[r], newState);
@@ -5036,8 +5067,12 @@ bool JvpLift::run() {
             transaction.edit().setRegionResult(liftedRegion[r], copyOf[part->result]);
         }
         if (!complete || newState == rt::kInvalidNodeRef) {
-            complete   = false;
-            loopGiveUp = "the next round's state has no lifted form";
+            // As above: what the walk already said it could not do is the reading worth printing,
+            // and this node's own shape is only the fallback for a state nothing above explained.
+            complete = false;
+            if (loopGiveUp == nullptr) {
+                loopGiveUp = "the next round's state has no lifted form";
+            }
             break;
         }
         std::vector<gc_node_ref_t> loopInputs;
