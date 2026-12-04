@@ -237,9 +237,9 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
 
 这与 §3.1 不冲突：§3.1 说「一个区域运行时，区域里对外部资源的写都被用到」，兑现的抓手就是区域出口那个 `GATE`；第 7 节第 125 行说的正是 `inline` 要替它把新写挂上去。**要看的是 `at` 所属区域出口 `GATE` 的输入表**，不是内联体自己那个区域——设计页第 127 行说「内联体这类只是分组的区域被看穿，其中的 `GATE` 不执行任何东西」。
 
-⇒ 缺陷记账：**`inline` 把体里的写放进所选区域后，没有把它加进该区域出口 `GATE` 的等待**，于是提交通过、写不执行。
+⇒ 缺陷记账（**已修，A5**）：**`inline` 把体里的写放进所选区域后，没有把它加进该区域出口 `GATE` 的等待**，于是提交通过、写不执行。修好之后这一支打印了（§8 第 7 条的判据 (i)）。
 
-**修的方向（决策者 `D-1204-185`，归 A 组第二批 A5）**：编辑块插入一个**写外部资源**的节点时，**由编辑 API 在提交前把它接进所在区域出口的 `GATE`**（与编译时建图同一条规则，**不靠插桩者手接**）。接进 `GATE` 之后，它与该区域里已有的输出之间**没有先后**；**缺先后时提交按顺序检查拒绝** —— 这正是图 5 要的那条读数。判据两条：**(i)** 提交成功时插入的 `println` **每次执行**；**(ii)** 缺先后时**提交被拒**。
+**修的方向（决策者 `D-1204-185`，A 组第二批 A5，**已修**）**：编辑块插入一个**写外部资源**的节点时，**由编辑 API 在提交前把它接进所在区域出口的 `GATE`**（与编译时建图同一条规则，**不靠插桩者手接**）。接进 `GATE` 之后，它与该区域里已有的输出之间**没有先后**；**缺先后时提交按顺序检查拒绝** —— 这正是图 5 要的那条读数。判据两条：**(i)** 提交成功时插入的 `println` **每次执行**；**(ii)** 缺先后时**提交被拒**。
 
 > 附：**唯一“按设计可以不执行”的写是 `debug::print`** —— 它写 `debug::channel`，资源修饰词是 `observed`（§3.3：「只有写，且在语义里等于什么都没做：不进函数的资源集、不排序，但遍不能删除或合并它」）。`println` 写 `console`，**不受这条保护**：别把“插进去的写不执行”读成 `println` 按需执行。
 ## 7. 真 MNIST 程序（§5.3，`bd83e5f520`）那次：做了什么、为什么没做出
@@ -291,7 +291,7 @@ error[SemanticDiag::UsesPromiseViolated]: '(n: int) => int pure' does not keep i
 
 **为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都在**循环体区域内部**，而 7.1 说明现有实现下块够不到那里（A3 在做，今天做不完）；7.2 说明“让函数声明它写 console”已经能写（A4），但整支还因两处保守读法拒在提交处。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，需要下面三件，缺了就只有最小版。
 
-要让真程序上复现，需要三件：**(i)** 块能锚到区域内部节点（A3：`nodes(d)` 现在只走被打开函数的根图，真程序 `nodes=9 muls=0`，`firstWhere` 拿空数组 ⇒ `IndexOutOfRange`；要扩成多图视图）；**(ii)** 插入的写由编辑 API 接进所在区域出口 `GATE`（A5，§8 第 7 条）；**(iii)** 把 (a)(b) 两处保守读法处理掉（A6 或补标准库声明）。
+要让真程序上复现，需要三件：**(i)** 块能锚到区域内部节点（A3：`nodes(d)` 现在只走被打开函数的根图，真程序 `nodes=9 muls=0`，`firstWhere` 拿空数组 ⇒ `IndexOutOfRange`；要扩成多图视图）；**(ii)** 插入的写由编辑 API 接进所在区域出口 `GATE`（**A5 已修**，§8 第 7 条）；**(iii)** 把 (a)(b) 两处保守读法处理掉（A6 或补标准库声明）。
 
 ## 8. 发现的缺陷与待办（本页不修，交决策者/协调者）
 
@@ -310,7 +310,29 @@ error[SemanticDiag::UsesPromiseViolated]: '(n: int) => int pure' does not keep i
 5. **草稿图不可导出**：`std::gir` 只打静态程序，运行期造出的草稿在提交处即被拒、进程退出，没有可导出的对象（第 4 节）。
 6. **（待核 API，不是缺陷）`replace(out, w)` 不该放宽**：`w` 由 `out` 算出时，直接替换会成环，所以拒绝是对的。想要的是**“把 `out` 的其他使用者改接到 `w`”**这个另一个操作（改使用者、不动 `w` 自己的输入）。**定版后按设计页核现行 API 有没有**；没有就提出来立项，**不放宽 `replace`**。
 
-7. **`inline` 块的插入契约：插入的 `println` 不被执行时应当接线或拒绝**（`D-1204-185`，**已派 A 组第二批 A5**）。设计页 `§7:125` 把“挂 `GATE`”派给 `inline` 自己（「这个“用到”是 `inline` 自己挂上去的，体带写时它把那些写加进所选区域出口 `GATE` 的等待里，**哪怕该区域此前一个写也没有**」，2026-11-20）；现行实现没兑现：`at` 是纯节点、区域里原本没有写这一支，块提交通过、`println` 不执行（§6(d) 的读数：静态 `prints=1`，运行期只打 `[call] 9.0` / `[untouched] 9.0`）。**修法**：由编辑 API 在提交前把插入的外部写接进所在区域出口 `GATE`（与编译时建图同一规则，不靠插桩者手接）；接进后与已有输出**无先后**，**缺先后时提交按顺序检查拒绝**。判据：**(i)** 提交成功时插入的 `println` 每次执行；**(ii)** 缺先后时提交被拒。**修好后本条改记“已修，A5”。**
+7. **`inline` 块的插入契约：插入的 `println` 不被执行时应当接线或拒绝**（`D-1204-185`；**已修，A5**）。设计页 `§7:125` 把“挂 `GATE`”派给 `inline` 自己（「这个“用到”是 `inline` 自己挂上去的……哪怕该区域此前一个写也没有」，2026-11-20）；**修法**：`inline` 挂写前先确认所选区域有没有出口 `GATE`，没有就按前端 `Builder::layRegionWriteEdges` 同一份机制（`runtime::layRegionGate`）补一个——区域的值仍是第一个普通输入、写挂在它的 `Sync` 等待里、写与写之间不加边，补完把这一批写挂上去（`src/stdlib/graph/txn.cpp:782-838`；没有出口 `GATE` 时原来直接 `return 0`，所以“区域本来没有写”是唯一漏掉的一格）。
+
+   **判据 (i)**（提交成功时每次执行；用例 `test/cases/modules/graph_function/inline_lays_the_region_exit_gate_it_was_missing.cml`，`std::nvm`，`EXIT=0`，`stdout_exact` 逐字）：
+
+   ```
+   result = 9.0
+   [call] 9.0
+   [untouched] 9.0
+   ```
+
+   形状：`square` 声明 `uses var console` 但一个写也没有 ⇒ 前端没给它铺出口 `GATE`；在纯 `mul` 节点上 `inline` 一段带 `println` 的体 ⇒ **A5 之前提交成功却一行都不打**，现在 `result = 9.0` 每次执行；被改的函数答 9.0，原函数不动、不打印、答同样的 9.0。
+
+   **判据 (ii)**（缺先后时提交被拒；用例 `.../inline_leaves_the_writes_unordered_and_the_commit_refuses.cml`，`EXIT=0`，拒绝是块的错误值、程序继续）：
+
+   ```
+   [refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 4 of graph 'square' (:io/println), in one region of graph 'square', has no order against node 10 of graph 'square' (:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order
+   square 9.0
+   [untouched] 9.0
+   ```
+
+   形状：`square` 自己就 `println`（区域里已有出口 `GATE`、并在等那句），在纯 `mul` 节点再 `inline` 一段 `println` ⇒ 两个 `console` 写、无一先后 ⇒ **`order` 自己的判词拒绝**（不是为这次 splice 新造的规则）——**这正是图 5 要的那条读数**。
+
+   **“写”的选取不是白名单**：沿用 `facts::nodeIsFreelyArrangeable`（模型自己的“自己排不出先后”谓词）加 `regionWithin`、排除 `GATE` / 分支值 / 区域属主 / `Dead` ⇒ **按效应推断选，`println` 只是形态**；`:fs/write`、句柄写、会 fault 的计算一样会被带上去。
 8. **标准库 `numel::<T>` 只有声明、没有体、也没写资源子句**（`src/stdlib/array.cml:304`）⇒ 按保守读法算“任何资源”，于是把声明了 `uses var console` 的 `train_loop` 整支拒在提交处（第 7.2 节的 `GraphInvalid` 读数）。同类的还有 `step(...)` 那条调用链。**归 A6 还是补标准库声明，等决策者定。**
 
 ## 9. 读数与出处
