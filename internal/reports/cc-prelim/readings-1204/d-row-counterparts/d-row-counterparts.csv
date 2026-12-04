@@ -1,0 +1,5 @@
+row,size,lang,lang_median_s,lang_min_s,lang_max_s,counterpart,counterpart_median_s,counterpart_min_s,counterpart_max_s,ratio_lang_over_counterpart,notes
+D1,n=2048,std::fvm,54.605646,47.50013,56.287252,PyTorch,131.362971,131.362971,131.362971,0.3616,one interleaved repetition only (rep1, load 39.3 % / 35.9 %); the other two repetitions of the PyTorch side did not finish
+D1,n=2048,std::fvm,54.605646,47.50013,56.287252,PyTorch,250.031682,240.228846,259.834518,0.2184,retry of the counterpart at 70.9-79.4 % load (Lang side of this pass read at 39-67 %); load-biased, kept as a sample not as the cell
+D2,steps=64,std::fvm,0.02895,0.028489,0.029994,NumPy,0.217664,0.204648,0.227935,0.133,five interleaved repetitions each side; both sides time their own work segment (pipeline_ns) and print the same output checksum
+
