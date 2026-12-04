@@ -8,3 +8,5 @@
 - **版 B（只图顶层作用域，`382b069423`）**：计划读数干净（`feat/para/core` + `jit_framed`：`total 119, pass 70, fail 1`，唯一红是尖上既有的 `console_file_whole_writes.prl`），**但对这条程序零效果**（`task_graphs` 仍 40 000、`join_wait` 929.6 ms）——因为它治的是图顶层作用域，而实际存在的 40 000 个是**调用打开的作用域**（`callDepth > kEntryCalls`）。
 
 **结论（病灶）**：元素循环那一层——每元素一次 `evalGraph`、每个图各自起一个流。要在不碰语义的前提下治它，只能把元素循环换成 `runElements` 的“一个流 + helpers”，那要动 `handoff.cpp` 与字节码解释器的循环驱动，**不是 `runScope` 的形状问题**。判据见 `item.toml`；三列读数（改前 / 版 A / 版 B）与探针原文在 `internal/reports/cc-prelim/readings-1204/element-grain/README.cn.md`（枝 `lane/cc-eval-readings-element-grain`）。开工前先把这张页并进 integration。
+
+- 2026-12-04 21:50（协调者） **等闸位，不派车道**：同上（`D-286` ②，未合 63 条）。排 `opt-impl-bodies` → `slow-cases` → `resource-param-identity` 之后；旧的探针枝 `lane/d254-elem-grain-probe` 已绑进本事项的 `branches`。
