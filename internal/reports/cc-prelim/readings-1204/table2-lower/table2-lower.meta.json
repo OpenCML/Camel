@@ -158,7 +158,8 @@
     "prl_csv": "prl.csv -- the whole-machine prl window, thirteen rows, six repetitions per cell",
     "peers_b3_csv": "peers-b3.csv -- the three B3 peer columns from the in-tree copies",
     "merged_table": "table2-final.csv -- the one-line-per-row table the lead draws table 2 from, blanks where this window measured nothing",
-    "peers_a2_csv": "peers-a2.csv -- the A2 node column from the in-tree port"
+    "peers_a2_csv": "peers-a2.csv -- the A2 node column from the in-tree port",
+    "prl_newscale_csv": "prl-newscale.csv -- the four rows at the raised sizes, three kept repetitions plus one warm-up"
   },
   "window": {
     "label": "table2-lower",
@@ -203,5 +204,37 @@
     "reps": 5,
     "warmup": 1,
     "under_floor": "yes, 1.99 ms against the 10 ms floor; A2 keeps the size the upper half set for the table and this page does not change it"
+  },
+  "prl_newscale_window": {
+    "what": "std::prl without and with std::opt for A1, A3, A4 and B2 at the sizes the table now carries",
+    "sizes": "A1 n=35, A3 n=12, A4 n=9, B2 steps=240000",
+    "why_separate": "the earlier whole-machine window read those four rows at this branch's older sizes, so they were re-read at the raised sizes rather than being carried over",
+    "reps": "3 kept plus 1 warm-up per cell (fewer than the 5+1 of the other window, because the table closed within minutes)",
+    "affinity_mask": "0x0FFF5555",
+    "threads": 20,
+    "priority": "High",
+    "window": "19:32:45 to 19:35:22",
+    "load_start_pct": 20,
+    "load_end_pct": 17,
+    "failures": "none: eight cells, all same",
+    "borrowed_files": "programs.tsv and expected/ were taken from the integration branch for the run and restored afterwards; this branch carries no change to them",
+    "values": {
+      "A3": [
+        5901.6,
+        6281.1
+      ],
+      "B2": [
+        5033.3,
+        5136.7
+      ],
+      "A4": [
+        4658.3,
+        3297.2
+      ],
+      "A1": [
+        1044.6,
+        1114.2
+      ]
+    }
   }
 }
