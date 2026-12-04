@@ -547,3 +547,8 @@ eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**
 ## 2026-12-04 夜：`lane/misc-crosslang` 判删（协调者）
 
 - 2026-12-04 21:10（协调者） **判删**（事项主人=协调者，决策者口径 `D-286` ③ 下自判）：标签 **`archive/misc-crosslang-a13d55cc`**（尖端 `a13d55cc3d`，7 笔、落后 1744 笔、末次 12-03 06:53）。CLBG 两格那几个页面改动已由后续读数页覆盖；**要续从这个标签换底重开。**树 `D:\Projects\Camel-wt\ten-audit` 干净后摘除、`-D` 完成。
+
+## 2026-12-04 夜：账目更正与搁置（协调者）
+
+- 2026-12-04 21:30（协调者） 分支清单按实际存在的枝重写：保留 **0** 条，移除 **39** 条已删/已被取代的枝（lane/devices-warning、lane/misc-cmake-verify-deps、lane/misc-comment-traces、lane/native-decl-unloaded-badalloc、lane/case-study-commit、lane/diag-coverage-pins、lane/budget-not-a-fixpoint、lane/plan-inventory-gaps、lane/rules-timeout-margin、lane/misc-prl-poison-stress、lane/draft-undo-audit、lane/ast-record-tip、lane/map-len-pin、lane/diag-coverage-fixes、lane/rc10-seed186、lane/diag-pin-example、lane/len-map、lane/cpp-entry-after-opt、lane/cpp-enum-identifier、lane/opt-specialize-order、lane/opt-specialize-order-tip、lane/len-map-comment、lane/cse-float-bits、lane/program-retention、lane/retire-two-effects-diags、lane/misc-slow-plans、lane/diag-pin-assertions、lane/jit-len-fix、lane/loop-without-state-v2、lane/prl-each-help-loop-for、lane/ssa-var-param-call-rebase、lane/cc-eval-readings-size-sweep-driver、lane/cc-eval-readings-cpp-translate-instrument、lane/prl-each-round-frame、lane/prl-msort-leaf-bound、lane/stdlib-registry-jit-module、lane/tools-merge-revert-warning、lane/autodiff-box-release、lane/diag-catalog-doc）。移除不是「这件活做完了」，只是那份清单不再指向不存在的枝。
+- 2026-12-04 21:30（协调者） 阶段改为**搁置**：本周期（截稿与合并队列）没有车道留给本事项；恢复时从上面保留的枝里挑一条换底，或按 internal/backlog.md 的编号重开，先在本 history 写清「从哪条接着做」。搁置不等于取消。
