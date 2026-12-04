@@ -94,7 +94,18 @@ const PEERS = {
             collection: 'clbg',
             revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
         },
-        node: null,
+        // The published Node port of this row lives in the Energy-Languages checkout, whose
+        // JavaScript/binary-trees file is a script that does its work at load time; the driver times that
+        // evaluation and says so. The CLBG checkout that carries the other two columns has no working tree
+        // on this machine, so this pointer names the collection the file is actually in.
+        node: {
+            kind: 'external',
+            file: 'JavaScript/binary-trees/binarytrees.node',
+            nodeMode: 'evaluate',
+            scriptArgs: ['{max_depth}'],
+            collection: 'energy-languages',
+            revision: '1356528173d6bb07fb2512037c0ed8e2279ce440'
+        },
         cpp: {
             kind: 'external',
             file: 'public/program/binarytrees-clang-6.html',
@@ -105,17 +116,19 @@ const PEERS = {
     },
     a3: {
         cpython: { kind: 'external', file: 'benchmarks/Python/queens.py', entry: 'Queens().run', size: 'n' },
-        node: { kind: 'external', file: 'benchmarks/JavaScript/queens.js', entry: 'new Queens().run()', size: 'n' },
+        // AWFY own run harness calls the module newInstance and then the benchmark body; the same
+        // two steps here, at the row's own size, with the module load outside the timed values.
+        node: { kind: 'external', file: 'benchmarks/JavaScript/queens.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'n', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/queens.h', cxxClass: 'Queens' }
     },
     a4: {
         cpython: { kind: 'external', file: 'benchmarks/Python/permute.py', entry: 'Permute().run', size: 'n' },
-        node: { kind: 'external', file: 'benchmarks/JavaScript/permute.js', entry: 'new Permute().run()', size: 'n' },
+        node: { kind: 'external', file: 'benchmarks/JavaScript/permute.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'n', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/permute.h', cxxClass: 'Permute' }
     },
     b1: {
         cpython: { kind: 'external', file: 'benchmarks/Python/mandelbrot.py', entry: 'Mandelbrot().run', size: 'size' },
-        node: { kind: 'external', file: 'benchmarks/JavaScript/mandelbrot.js', entry: 'new Mandelbrot().run()', size: 'size' },
+        node: { kind: 'external', file: 'benchmarks/JavaScript/mandelbrot.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'size', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/mandelbrot.h', cxxClass: 'Mandelbrot' }
     },
     b2: {
@@ -126,7 +139,14 @@ const PEERS = {
             collection: 'clbg',
             revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
         },
-        node: null,
+        node: {
+            kind: 'external',
+            file: 'JavaScript/n-body/nbody.node',
+            nodeMode: 'evaluate',
+            scriptArgs: ['{steps}'],
+            collection: 'energy-languages',
+            revision: '1356528173d6bb07fb2512037c0ed8e2279ce440'
+        },
         cpp: {
             kind: 'external',
             file: 'public/program/nbody-clang-2.html',
@@ -238,17 +258,63 @@ print(json.dumps({"clock": "perf_counter_ns", "times_ns": times}))
 `
 }
 
+// The node driver has three modes, because the published peers are published in three shapes and the
+// one thing that must not change is the peer file itself: it is read from the pin as it stands.
+//
+//   script    this repository's own A1 peer: a plain script that defines `fib`, and the entry is the
+//             expression that performs the work. The file is evaluated once, outside every timed value.
+//   module    a published module that exports its entry point (`exports.newInstance` in AWFY): loaded
+//             with `createRequire`, so its own `require('./benchmark')` resolves against the checkout it
+//             lives in; the entry is then evaluated against its exports, once per run.
+//   evaluate  a published script whose work IS its top-level statements (the CLBG and Energy-Languages
+//             files): there is no entry to call, so the timed value is the evaluation of the file's own
+//             module body. The clock covers that module evaluation and nothing else; the loader, the
+//             argument parsing and the printing stay outside it. The reading says so where it is used.
 function nodeDriver() {
     return `const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const [file, entry, repsArg, warmupArg] = process.argv.slice(2)
+const { createRequire } = require('node:module')
+const [mode, file, entry, repsArg, warmupArg] = process.argv.slice(2)
+const extra = process.argv.slice(7)
 const reps = Number(repsArg)
 const warmup = Number(warmupArg)
-vm.runInThisContext(fs.readFileSync(path.resolve(file), 'utf8'), { filename: file })
-// The entry is an expression that performs the work when evaluated, so the function wraps it and
-// evaluates it once per run: fib(n) and new Queens().run() are both entries.
-const run = vm.runInThisContext('(function () { return (' + entry + ') })')
+const resolved = path.resolve(file)
+const source = fs.readFileSync(resolved, 'utf8')
+const loaded = vm.runInThisContext('(function (exports, require, module, __filename, __dirname) {' + source + '\\n})', { filename: resolved })
+const requireHere = createRequire(resolved)
+// One evaluation of the file's module body, fresh each time: same work, same inputs.
+const evaluate = () => {
+  // A published script reads its own arguments from process.argv, so each evaluation gets the argument
+  // vector the collection's own command line would have given it: the file, then the size words.
+  process.argv = [process.execPath, resolved, ...extra]
+  const module = { exports: {} }
+  loaded(module.exports, requireHere, module, resolved, path.dirname(resolved))
+  return module
+}
+let run
+if (mode === 'script') {
+  vm.runInThisContext(source, { filename: resolved })
+  run = vm.runInThisContext('(function () { return (' + entry + ') })')
+} else if (mode === 'module') {
+  const module = evaluate()
+  run = vm.runInThisContext('(function (exports) { return (' + entry + ') })')
+  const call = () => run(module.exports)
+  const times = []
+  for (let i = 0; i < warmup; i += 1) call()
+  for (let i = 0; i < reps; i += 1) {
+    const started = process.hrtime.bigint()
+    call()
+    times.push(Number(process.hrtime.bigint() - started))
+  }
+  console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times, framing: 'entry against the module exports, module load outside the timed values' }))
+  process.exit(0)
+} else if (mode === 'evaluate') {
+  run = evaluate
+} else {
+  console.error('unknown node mode: ' + mode)
+  process.exit(2)
+}
 for (let i = 0; i < warmup; i += 1) run()
 const times = []
 for (let i = 0; i < reps; i += 1) {
@@ -256,7 +322,7 @@ for (let i = 0; i < reps; i += 1) {
   run()
   times.push(Number(process.hrtime.bigint() - started))
 }
-console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times }))
+console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times, framing: mode === 'evaluate' ? 'the evaluation of the file own module body, which is where this published script does its work' : 'the entry expression, evaluated once per run' }))
 `
 }
 
@@ -419,7 +485,8 @@ function main() {
                 return { ...step, kind: 'run', argv: [python, drivers.cpython, file, entry, String(reps), String(warmup)], needs: peer.file }
             }
             if (step.language === 'node') {
-                return { ...step, kind: 'run', argv: [process.execPath, drivers.node, file, entry, String(reps), String(warmup)], needs: peer.file }
+                const mode = peer.nodeMode ?? 'script'
+                return { ...step, kind: 'run', argv: [process.execPath, drivers.node, mode, file, entry, String(reps), String(warmup)], needs: peer.file }
             }
             const source = path.join(scratch, `${step.program}-${step.language}.cpp`)
             fs.writeFileSync(source, cppDriver({ ...peer, entry: substitute(peer.entry, step.size) }, step.program), 'utf8')
@@ -437,7 +504,15 @@ function main() {
             return { ...step, kind: 'run', argv: [python, drivers.cpython, file, substitute(peer.entry, step.size), String(reps), String(warmup)], needs: peer.file }
         }
         if (step.language === 'node') {
-            return { ...step, kind: 'run', argv: [process.execPath, drivers.node, file, substitute(peer.entry, step.size), String(reps), String(warmup)], needs: peer.file }
+            if (peer.nodeMode === 'harness') {
+                // The collection's own harness, run as the collection runs it: it loads the peer itself and
+                // prints one line per iteration with its own clock, so the number is the suite's, not ours.
+                const harness = path.join(refs || '', 'benchmarks', 'JavaScript', 'harness.js')
+                return { ...step, kind: 'harness', argv: [process.execPath, harness, peer.cxxClass, String(reps + warmup), '1'], needs: 'benchmarks/JavaScript/harness.js' }
+            }
+            const mode = peer.nodeMode ?? 'module'
+            const scriptArgs = (peer.scriptArgs ?? []).map((word) => substitute(word, step.size))
+            return { ...step, kind: 'run', argv: [process.execPath, drivers.node, mode, file, substitute(peer.entry, step.size), String(reps), String(warmup), ...scriptArgs], needs: peer.file }
         }
         const source = path.join(scratch, `${step.program}-${step.language}.cpp`)
         fs.writeFileSync(source, cppDriver(peer, step.program), 'utf8')
@@ -568,6 +643,17 @@ function main() {
         const timedOut = (run.error && run.error.code === 'ETIMEDOUT') || (run.status === null && Boolean(run.signal))
         if (timedOut) { results.push({ ...strip(step), status: 'not measured', reason: `timeout after ${timeoutMs} ms` }); continue }
         if (run.status !== 0) { results.push({ ...strip(step), status: 'not measured', reason: `exit ${run.status}: ${(run.stderr || '').split('\n')[0]}` }); continue }
+        if (step.kind === 'harness') {
+            // The collection's harness prints one line per iteration in microseconds; the first `warmup`
+            // lines are the discarded runs and the rest are what the suite itself measured.
+            const all = [...(run.stdout || '').matchAll(/runtime: (\d+)us/g)].map((one) => Number(one[1]) * 1000)
+            if (all.length < warmup + reps) {
+                results.push({ ...strip(step), status: 'not measured', reason: `the collection harness printed ${all.length} iteration(s), ${warmup + reps} were asked for` }); continue
+            }
+            const times = all.slice(warmup)
+            results.push({ ...strip(step), status: 'measured', clock: 'the collection harness own clock, read around the benchmark body', times_ns: times, median_ns: median(times) })
+            continue
+        }
         let reading
         try { reading = JSON.parse(run.stdout.trim().split('\n').pop()) } catch (error) {
             results.push({ ...strip(step), status: 'not measured', reason: `the program printed no reading: ${error.message}` }); continue
@@ -642,3 +728,10 @@ function strip(step) {
 }
 
 main()
+
+
+
+
+
+
+
