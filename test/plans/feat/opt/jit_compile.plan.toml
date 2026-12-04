@@ -74,13 +74,13 @@ expect_exit = 0
 expect_stdout_exact = "49\n"
 
 [[tests]]
-name = "run.no.fastvm.falls.back"
-desc = "A back end that is not the fast VM has no machine code, and the call of the `#jit` function runs the original graph: `jit::compile std::nvm` prints 49, the answer of `std::fvm` and of the program without the pass."
+name = "run.no.fastvm.refuses"
+desc = "A back end that is not the fast VM has no machine code for the function, so the call is refused and not replayed: the operator is the machine code `#jit` promises (`src/stdlib/jit.cml`), and `jit::compile std::nvm` reports the function instead of printing 49 through the interpreter."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "49\n"
+expect_exit = 1
+expect_output_contains = ["has no machine code for the function"]
 
 [[tests]]
 name = "rewrite.with.jgir"
@@ -147,13 +147,34 @@ expect_output_contains = ["reused its prepared version"]
 timeout_ms = 60000
 
 [[tests]]
-name = "run.interpreter.falls.back.with"
-desc = "The fallback keeps the `with` values of the call: `jit::compile std::fvm` prints 21 and 35, the values of `scale<3>(7)` and `scale<5>(7)`, as the program printed before the rewrite."
+name = "run.exec.under.fvm.with"
+desc = "The operator keeps the `with` values of the call on the pass that compiles no call site: `jit::compile std::fvm` prints 21 and 35, the values of `scale<3>(7)` and `scale<5>(7)`, as the program printed before the rewrite -- the call is the callee's machine code with the arguments the call bound, not a replay and not a default."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::fvm"]
 expect_exit = 0
 expect_stdout_contains = ["21", "35"]
+
+[[tests]]
+name = "run.exec.under.fvm"
+desc = "The tag promises the function's machine code, not a faster interpreter: `std::fvm` compiles no call site of its own, yet a `#jit` call is `jit:exec` -- the operator names the function, so the code generator's dump of `hot` is in the log and the value is the one the program printed before the rewrite (`src/stdlib/jit.cml`: a `#jit` function is never replayed on the interpreter). `hot_sync` is the same body declared `sync`, so the tag is read on both."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/hot_call.cml"
+args = ["-vv", "${case}", "jit::compile", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["228028"]
+expect_output_contains = ["JIT executed code for graph 'hot'", "JIT executed code for graph 'hot_sync'"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.exec.under.node.vm.refuses"
+desc = "The operator is the function's machine code and nothing else: `std::nvm` is not the fast VM, so there is none to run, and the call is refused -- the diagnostic names the function and says the value the call would have produced is not produced (`src/stdlib/jit.cml`: a `#jit` function is never replayed on the interpreter). The same diagnostic covers a build with no code generator."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/hot_call.cml"
+args = ["${case}", "jit::compile", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["has no machine code for the function", "'hot_sync'"]
+timeout_ms = 60000
 
 [[tests]]
 name = "run.compiles.before.main"

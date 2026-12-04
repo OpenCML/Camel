@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-355 diagnostics: 332 errors, 23 warnings. 15 carry a machine-applicable edit, 340 say why they carry none.
+356 diagnostics: 333 errors, 23 warnings. 15 carry a machine-applicable edit, 341 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -370,6 +370,7 @@ prints one entry.
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
 | `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
+| `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -12481,6 +12482,28 @@ func main(mode: int) sync {
     return 0
 }
 ```
+
+### JitExecHasNoKernel
+
+`0x04000228` · Error · `RuntimeDiag::JitExecHasNoKernel`
+
+**Fix**
+
+None: runtime: the build has no code generator for an operator, and no program edit adds one
+
+**Message**
+
+```text
+`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.
+```
+
+**Help**
+
+```text
+The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### PassesNeverRun
 
