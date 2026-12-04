@@ -266,6 +266,16 @@ N31 :call  (N30, m) (x)                          [placement=gpu]
 
 这条撤回**不改变**本文其余部分：作用域、传播、段落、单元的定义都不动，S5b 因此只剩"放置的继承"与"缺少前置遍"的诊断，不依赖张量并进数组。
 
+#### 库版求导的放置与驻留
+
+对编译期可知的损失函数，`from vjp` 先用 `jvp`、`split` 和转置构造静态图。反向闭包在执行前向时捕获该次调用的残差。库版和原生求导生成的图都可以在 `std::macro` 后用 `std::gir std::nop` 检查。需要化简时，在 `tiles::compile` 之前显式运行通用优化遍。改写仍受节点的数值许可、资源访问和可观察故障顺序约束。
+
+库变换把函数的第一个实参转为参数时，新建独立函数应保留原函数体的区域属性及内部区域的覆盖关系。只给 `logits` 标记 `#gpu`，损失和优化器仍按各自的放置执行。调用点求导和顶层绑定后调用应按同一套规则判断。分析主机计时回调时，调用者给的实参可能未知，闭包构造时已绑定的捕获仍可追溯。严格设备区域中的间接调用需要证明所有可能目标都满足放置要求。
+
+数组的位置取自数据块。后续设备算子可借用同一设备上的块，并等待生产者完成。读取形状只需元数据，主机读取元素需要显式下载。要让一次上传跨循环迭代复用，须保留首次实际需求的位置，并证明值及其别名在两次使用之间仍有效。空循环不得因这项优化而触发传输。
+
+核验时分别观察放置表、实际设备内核、主机算子调用和传输计数，并对照相同输入的 loss 与最终参数。整进程计数还包含训练计时窗以外的检查点，不能直接用来分摊训练步耗时。
+
 ### 2.7 G1 的文件、测试与门禁
 
 文件：`kernel/include/camel/core/tags.h`、`kernel/core/tags.cpp`、`lib/tiles/src/module.cpp`（两个标签）、`compile/src/gir/builder.cpp`（`stampNode` + body attrs）、`compile/src/gir/builder_control.cpp`（`visitExecNode` 建 Block 区域）、`kernel/runtime/draft_regions.cpp`（`setRegionAttrs(0, …)`）、`compile/src/gir/graph_encode.cpp`（含 r=0 attrs）、`lib/tiles/src/{regions.cpp,graph_regions.cpp,regions.h}`（按控制区域的段）、`lib/tiles/src/region_outline.cpp`（段调用）、`lib/tiles/src/module.cpp`（`deviceCapable` 与 0x71 的判定）、`lib/autodiff/{expand.cpp,pullback.cpp,pullback.h,operators.cpp,module.cpp}`、`lib/tensor/ops/vjp.cpp`。
