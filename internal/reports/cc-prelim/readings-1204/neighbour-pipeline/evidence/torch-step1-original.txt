@@ -1,0 +1,77 @@
+==============================================================================
+step 1 form original
+==============================================================================
+W1204 17:50:58.678000 46372 Lib\site-packages\torch\utils\flop_counter.py:113] triton not found; flop counting will not work for triton kernels
+torch 2.14.1+cu130 cuda True torch.version.cuda 13.0
+threads 20
+
+--- torch.fx symbolic trace of the loss (no differentiation) ---
+graph():
+    %x : [num_users=1] = placeholder[target=x]
+    %y : [num_users=2] = placeholder[target=y]
+    %net_w1 : [num_users=1] = get_attr[target=net.w1]
+    %matmul : [num_users=1] = call_function[target=operator.matmul](args = (%x, %net_w1), kwargs = {})
+    %net_b1 : [num_users=1] = get_attr[target=net.b1]
+    %add : [num_users=1] = call_function[target=operator.add](args = (%matmul, %net_b1), kwargs = {})
+    %relu : [num_users=1] = call_function[target=torch.nn.functional.relu](args = (%add,), kwargs = {inplace: False})
+    %net_w2 : [num_users=1] = get_attr[target=net.w2]
+    %matmul_1 : [num_users=1] = call_function[target=operator.matmul](args = (%relu, %net_w2), kwargs = {})
+    %net_b2 : [num_users=1] = get_attr[target=net.b2]
+    %add_1 : [num_users=3] = call_function[target=operator.add](args = (%matmul_1, %net_b2), kwargs = {})
+    %logsumexp : [num_users=1] = call_function[target=torch.logsumexp](args = (%add_1,), kwargs = {dim: -1})
+    %logsumexp_1 : [num_users=1] = call_function[target=torch.logsumexp](args = (%add_1,), kwargs = {dim: -1})
+    %one_hot : [num_users=1] = call_function[target=torch._C._nn.one_hot](args = (%y, 10), kwargs = {})
+    %float_1 : [num_users=1] = call_method[target=float](args = (%one_hot,), kwargs = {})
+    %one_hot_1 : [num_users=1] = call_function[target=torch._C._nn.one_hot](args = (%y, 10), kwargs = {})
+    %float_2 : [num_users=1] = call_method[target=float](args = (%one_hot_1,), kwargs = {})
+    %mul : [num_users=1] = call_function[target=operator.mul](args = (%float_1, %add_1), kwargs = {})
+    %sum_1 : [num_users=1] = call_method[target=sum](args = (%mul, -1), kwargs = {})
+    %getitem : [num_users=1] = call_function[target=operator.getitem](args = (%logsumexp_1, (slice(None, None, None), None)), kwargs = {})
+    %mul_1 : [num_users=1] = call_function[target=operator.mul](args = (%float_2, %getitem), kwargs = {})
+    %sum_2 : [num_users=1] = call_method[target=sum](args = (%mul_1, -1), kwargs = {})
+    %mul_2 : [num_users=1] = call_function[target=operator.mul](args = (%sum_2, 0.0), kwargs = {})
+    %add_2 : [num_users=1] = call_function[target=operator.add](args = (%sum_1, %mul_2), kwargs = {})
+    %sub : [num_users=1] = call_function[target=operator.sub](args = (%add_2, %logsumexp), kwargs = {})
+    %mean : [num_users=1] = call_method[target=mean](args = (%sub,), kwargs = {})
+    %neg : [num_users=1] = call_function[target=operator.neg](args = (%mean,), kwargs = {})
+    return neg
+nodes in the FX graph: 28
+logsumexp calls in the FX graph: 6
+one_hot calls in the FX graph:  6
+
+--- torch.export of the same loss ---
+exported programme nodes: 30
+aten.logsumexp.default in exported graph: 6
+aten.one_hot.default in exported graph:   8
+graph():
+    %p_net_w1 : [num_users=1] = placeholder[target=p_net_w1]
+    %p_net_b1 : [num_users=1] = placeholder[target=p_net_b1]
+    %p_net_w2 : [num_users=1] = placeholder[target=p_net_w2]
+    %p_net_b2 : [num_users=1] = placeholder[target=p_net_b2]
+    %x : [num_users=1] = placeholder[target=x]
+    %y : [num_users=2] = placeholder[target=y]
+    %matmul : [num_users=1] = call_function[target=torch.ops.aten.matmul.default](args = (%x, %p_net_w1), kwargs = {})
+    %add : [num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%matmul, %p_net_b1), kwargs = {})
+    %relu : [num_users=1] = call_function[target=torch.ops.aten.relu.default](args = (%add,), kwargs = {})
+    %matmul_1 : [num_users=1] = call_function[target=torch.ops.aten.matmul.default](args = (%relu, %p_net_w2), kwargs = {})
+    %add_1 : [num_users=3] = call_function[target=torch.ops.aten.add.Tensor](args = (%matmul_1, %p_net_b2), kwargs = {})
+    %logsumexp : [num_users=1] = call_function[target=torch.ops.aten.logsumexp.default](args = (%add_1, [-1]), kwargs = {})
+    %logsumexp_1 : [num_users=1] = call_function[target=torch.ops.aten.logsumexp.default](args = (%add_1, [-1]), kwargs = {})
+    %one_hot : [num_users=2] = call_function[target=torch.ops.aten.one_hot.default](args = (%y, 10), kwargs = {})
+    %_assert_tensor_metadata_default : [num_users=0] = call_function[target=torch.ops.aten._assert_tensor_metadata.default](args = (%one_hot,), kwargs = {dtype: torch.int64, device: cpu, layout: torch.strided})
+    %to : [num_users=1] = call_function[target=torch.ops.aten.to.dtype](args = (%one_hot, torch.float32), kwargs = {})
+    %one_hot_1 : [num_users=2] = call_function[target=torch.ops.aten.one_hot.default](args = (%y, 10), kwargs = {})
+    %_assert_tensor_metadata_default_1 : [num_users=0] = call_function[target=torch.ops.aten._assert_tensor_metadata.default](args = (%one_hot_1,), kwargs = {dtype: torch.int64, device: cpu, layout: torch.strided})
+    %to_1 : [num_users=1] = call_function[target=torch.ops.aten.to.dtype](args = (%one_hot_1, torch.float32), kwargs = {})
+    %mul : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%to, %add_1), kwargs = {})
+    %sum_1 : [num_users=1] = call_function[target=torch.ops.aten.sum.dim_IntList](args = (%mul, [-1]), kwargs = {})
+    %unsqueeze : [num_users=1] = call_function[target=torch.ops.aten.unsqueeze.default](args = (%logsumexp_1, 1), kwargs = {})
+    %mul_1 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%to_1, %unsqueeze), kwargs = {})
+    %sum_2 : [num_users=1] = call_function[target=torch.ops.aten.sum.dim_IntList](args = (%mul_1, [-1]), kwargs = {})
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%sum_2, 0.0), kwargs = {})
+    %add_2 : [num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%sum_1, %mul_2), kwargs = {})
+    %sub : [num_users=1] = call_function[target=torch.ops.aten.sub.Tensor](args = (%add_2, %logsumexp
+
+--- differentiating with torch.func (the paper's order: cse first, then the gradient) ---
+torch.func failed: ImportError
+cannot import name 'value_and_grad' from 'torch.func' (G:\DevEnvs\ml-cu130\Lib\site-packages\torch\func\__init__.py)
