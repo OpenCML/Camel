@@ -1,0 +1,13 @@
+==============================================================================
+step 2 form original
+==============================================================================
+jax 0.12.1 jaxlib 0.12.1
+devices [CpuDevice(id=0)] default_backend cpu
+
+--- a python loop with break, traced under jit (the Lang shape) ---
+jit with a python while/break failed: ConcretizationTypeError
+Abstract tracer value encountered where concrete value is expected: traced array with shape float32[]
+The problem arose with the `float` function. If trying to convert the data type of a value, try using `x.astype(float)` or `jnp.array(x, float)` instead.
+The error occurred while tracing the function run at D:\Projects\Camel-wt\neighbour-pipeline\benchmarks\cc\neighbours\mnist-pipeline\jax\pipeline.py:170 for jit. 
+
+See https://docs.jax.dev/en/latest/101/errors.html#jax.errors.ConcretizationTypeError

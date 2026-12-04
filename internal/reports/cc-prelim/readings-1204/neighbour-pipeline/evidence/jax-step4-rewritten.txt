@@ -1,0 +1,11 @@
+==============================================================================
+step 4 form rewritten
+==============================================================================
+jax 0.12.1 jaxlib 0.12.1
+devices [CpuDevice(id=0)] default_backend cpu
+
+--- the same function batched with vmap (one compiled call) ---
+vmap over the matrix: 1 call, 0.5 ms
+first row features [0.47729415 1.4913532  5.129353  ]
+maximum absolute difference against the numpy reference over 8 rows: 1.1920928955078125e-07
+output shape (512, 3)

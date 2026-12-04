@@ -1,0 +1,62 @@
+{
+  "reading": "section 5.3 six-step MNIST pipeline implemented in JAX and PyTorch 2 against the Lang baseline",
+  "baseline": "benchmarks/rq2/mnist/train.cml (var scalar form, 40000/60000, 784-256-10, batch 100)",
+  "programs": "benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py",
+  "versions": {
+    "jax": "0.12.1",
+    "jaxlib": "0.12.1",
+    "jax_devices": "[CpuDevice(id=0)]",
+    "jax_default_backend": "cpu",
+    "torch": "2.14.1+cu130",
+    "torch_version_cuda": "13.0",
+    "torch_cuda_available": true,
+    "device_name": "NVIDIA GeForce RTX 4060 Ti",
+    "capability": [
+      8,
+      9
+    ],
+    "onnxruntime": "1.32.0",
+    "onnxruntime_providers": [
+      "CPUExecutionProvider"
+    ],
+    "onnxscript": "0.7.2",
+    "onnx": "1.20.1"
+  },
+  "interpreters": {
+    "jax": "D:\\Temp\\venvs\\d169-jax\\Scripts\\python.exe",
+    "torch": "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe"
+  },
+  "data": "G:\\Temp\\mnist\\data (make_data.py output at the paper size)",
+  "environment_gap_vs_framework_gap": {
+    "jax_gpu": "jaxlib 0.12.1 on this machine is the CPU build; JAX does support GPUs. A separate venv could not install the CUDA plugin in 20 minutes (pip: No matching distribution found for jax-cuda13-plugin), so step 5 is recorded as expressible but not measured on a GPU.",
+    "torch_compile": "inductor needs a working C++ compiler and triton on Windows; neither is present (InductorError CppCompileError, TritonMissing).",
+    "onnx_dynamo": "torch.onnx.export(dynamo=True) needs onnxscript; it was installed (0.7.2) for this reading.",
+    "jax_onnx": "no jax2tf / tensorflow / onnx on this machine; jax.export to StableHLO works, serialising needs flatbuffers."
+  },
+  "evidence": "evidence/*.txt are the verbatim runs of the two programs, one file per step and form",
+  "gap_types": {
+    "framework": [
+      "JAX: no callable cse pass",
+      "JAX: reverse mode does not cross lax.while_loop",
+      "PyTorch: torch.export cannot guard a data-dependent loop",
+      "PyTorch: dynamo does not trace dynamic control flow",
+      "PyTorch: nothing is dropped when a print sits inside an exported programme"
+    ],
+    "environment": [
+      "jaxlib 0.12.1 here is the CPU build; jax-cuda13-plugin has no Windows distribution",
+      "inductor has no C++ compiler here: InductorError CppCompileError",
+      "no triton on Windows: TritonMissing",
+      "onnxscript was missing and then installed 0.7.2",
+      "jax2tf/tensorflow/tf2onnx/flatbuffers not installed",
+      "onnxruntime here is the CPU build: no CUDAExecutionProvider"
+    ]
+  },
+  "timing": {
+    "program": "benchmarks/cc/neighbours/mnist-pipeline/timing.ps1",
+    "rounds": 5,
+    "affinity": "0x4000",
+    "priority": "High",
+    "threads": 1,
+    "rows": "evidence/timing.csv"
+  }
+}

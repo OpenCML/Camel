@@ -14,7 +14,7 @@
 | 轮数 | `--reps 5 --warmup 1`，**每列轮流**（round-robin by repetition），报中位与 lo/hi |
 | 对端 | **`benchmarks/rq1/crosslang/peers-awfy/`（入库副本）**；出处 AWFY `23a67e76d3`、CLBG 镜像 `1356528173`，见该目录的 `README.cn.md` |
 | 工具链 | `clang 22.1.0-rc3`、`node v24.21.0`、`python 3.12.1`（**无 torch**） |
-| 窗口 | 工作站 `KOGLER-WORKSTAT`；A1/B2 的窗口 `load` **43–55 %**，A3/A4 的窗口 `load` **65–71 %** |
+| 窗口 | 工作站 `KOGLER-WORKSTAT`；A1/B2 的窗口 `load` **43–55 %**，A3/A4 的小 harness 那批 **65–71 %**、runner 复读那批 **66–87 %** |
 
 ## 1. 规模表：同时满足「每格 ≥10 ms」与「真在算的 clang ≥1 ms」的最小倍数
 
@@ -22,9 +22,9 @@
 |---|---|---|---|---|---|---|---|
 | A1 `fib` | `n=33` | **`n=35`** | clang **5.1185** | CPython 273.4827 | ×2.34（时间） | clang | 实测 `n=34` clang **8.5766 < 10** ✗；`n=35` clang **14.0494** ✓（§4） |
 | A2 `binary-trees` | `max_depth=11` | **不动** | clang 6.5834 | CPython 14.9405 | 1.0 | — | 两条门槛已满足 |
-| A3 `queens` | `n=10` | **`n=12`** | clang 1.2836 | CPython 19.7734 | ×19.61（时间） | clang | 实测（§5）：clang **33.8996 ms**、Node **56.9049**、CPython **681.9035**，**都 ≥10 ms** |
-| A4 `permute` | `n=7` | **`n=9`** | clang 0.1926（发布件量的是另一件工作） | Node 0.1702 | ×72（9!/7!） | Node | 实测（§5）：clang **12.3528 ms**、Node **20.5170**、CPython **1313.7690**，**都 ≥10 ms** |
-| B2 `nbody` | `steps=1800` | **`steps=33300`** | clang **0.06**（真在算） | CPython 5.6044 | ×18.5 | clang | 实测 `1800→54.2 µs`、`7200→215.8 µs`（**3.98×**）、`33300→1.0032 ms` ✓（§3） |
+| A3 `queens` | `n=10` | **`n=12`** | clang 1.2836 | CPython 19.7734 | ×19.61（时间） | clang | runner 实测（§5）：clang **37.4813 ms**、Node **60.1473**、CPython **797.8438**，**都 ≥10 ms** |
+| A4 `permute` | `n=7` | **`n=9`** | clang 0.1926（发布件量的是另一件工作） | Node 0.1702 | ×72（9!/7!） | Node | runner 实测（§5）：clang **19.9347 ms**、Node **19.8545**、CPython **1197.1177**，**都 ≥10 ms** |
+| B2 `nbody` | `steps=1800` | **`steps=33300`** | clang **0.06**（真在算） | CPython 5.6044 | ×18.5 | clang | 实测 `1800→54.2 µs`、`7200→215.8 µs`（**3.98×**）、`33300→1.0032 ms` ✓（§3）；CPython 在 `33300` **实测 174.586 ms**（§5），不再外推 |
 
 - **两条门槛的口径**：**每一个计时段 ≥ 10 ms**，**只有"真在算"的 clang 格按 ≥ 1 ms**。`A3`/`A4` 放大后**连 clang 列都过了 10 ms**，不需要那条例外。
 - **A1 为什么不是 34**：`n=34` 的 clang 是 **8.5766 ms**，低于门槛；`n=35` 才到 14.0494。
@@ -83,13 +83,39 @@ permute(9)  = 6235301   (同上)
 | `A4 permute(9)` Node | 17.1996 / 19.1310 / 20.5170 / 20.7884 / 23.7432 | **20.5170** | 17.1996 / 23.7432 |
 | `A4 permute(9)` clang | 11.8647 / 12.0988 / 12.3528 / 13.8580 / 19.6579 | **12.3528** | 11.8647 / 19.6579 |
 
-- **仪器**：CPython `perf_counter_ns` 包 `inner_benchmark_loop(1)`；Node `hrtime.bigint()` 包 `innerBenchmarkLoop(1)`；
-  clang `steady_clock` 包 `inner_benchmark_loop(1)`。**都是 AWFY 自己的两步**（`benchmark()` + `verify_result`），
-  一个预热 + 5 次读数。harness 与逐次读数在 `perf-peers.meta.json` 的 `inrepo_peers` 里。
-- **为什么不用 runner 直接跑**：现尖的 `peer-timing.mjs` 在这份副本上**只有 Node 一条路通**；CPython 与 clang 两条外部路径还有缺陷
-  （CPython 驱动没把发布件目录加进 `sys.path`，`from benchmark import Benchmark` 因而失败；clang 驱动编不过）。本节的数是
-  **从同一份入库文件**用三个小 harness 量的；runner 修好后应复读。
-- **窗口**：这一批 `load` **65–71 %**，比 A1/B2 那批高，**A3 的 CPython 那列离散大（594→868 ms）**；这些是**预备读数**，定版窗口里要重读。
+- **两组仪器**：上表是三个小 harness 量的（CPython `perf_counter_ns`、Node `hrtime.bigint()`、clang `steady_clock`，各包对端自己的 `inner_benchmark_loop(1)`，
+  一个预热 + 5 次读数）。`runner` 的两处缺陷修好后又用 **`peer-timing.mjs` 自己**复读了六格
+  （`--rows a3,a4 --reps 5 --warmup 1 --refs benchmarks/rq1/crosslang/peers-awfy` ⇒ **`30 of 30 step(s) measured`**）。
+  逐次读数两套都在 `perf-peers.meta.json` 里（`inrepo_peers` / `runner_reread`），而且从这一版起 runner 把每一步的 `times_ns` 写进 **`perf-peers.steps.json`**。
+
+| 格 | **runner** 中位（ms） | 小 harness 中位（ms） | runner / harness |
+|---|---|---|---|
+| `A3 queens(12)` CPython | **797.8438** | 681.9035 | ×1.17 |
+| `A3 queens(12)` Node | **60.1473** | 56.9049 | ×1.06 |
+| `A3 queens(12)` clang | **37.4813** | 33.8996 | ×1.11 |
+| `A4 permute(9)` CPython | **1197.1177** | 1313.7690 | ×0.91 |
+| `A4 permute(9)` Node | **19.8545** | 20.5170 | ×0.97 |
+| `A4 permute(9)` clang | **19.9347** | 12.3528 | ×1.61 |
+
+- **两组为什么不同**（三件事，从读数里看得见）：① **核与负载**——runner 那批复读钉 `0x1500`（核 8,10,12）、窗口 `load 66–87 %`；小 harness 没钉核、窗口 `load 65–71 %`，
+  `A4 clang` 这种十几毫秒的格对核数与负载最敏感（两组差 1.6 倍）；② **每次重复的建对象**——runner 每轮 `eval("Queens().inner_benchmark_loop(1)")`，**每轮新建一个对端对象**，
+  小 harness 复用同一个对象（`A3 CPython` 反向差 8 %，说明这一项在 10 % 以内）；③ **驱动层**——runner 用 `driver.py`/`driver.js` 模板（`importlib`、`createRequire`），
+  小 harness 直接 import；进程启动与模块加载都不在计时窗内，但模块缓存与 GC 相位不同。
+- **页与 CSV 引 runner 的那一组**（与匿名包 02/01 的复现脚本同一条路），小 harness 的数留作交叉核对。**两组差异不影响任何门槛判断**：
+  最小的一格是 `A4 clang`，两组都 **≥ 10 ms**；`A3` 的三格都在 37 ms 以上。
+- **窗口**：两批都是**预备读数**（`load 65–87 %`，`A3 CPython` 离散 745→932 ms）；定版窗口里能复读就复读，不能就照实标。
+
+## 5.1 `B2` 的 CPython 在 `steps=33300` 上实测（不再外推）
+
+```
+runner  b2 cpython steps=33300  reps 5  warmup 1  →  174.586 ms（中位）
+逐次 ns: 166717300 / 158978400 / 193519600 / 174586000 / 178025100
+```
+同一 pin、同一掩码、同口径（`--rows b2 --reps 5 --warmup 1 --refs benchmarks/rq1/crosslang/peers-awfy`）。
+对端从"网页"换成了**入库副本** `clbg/Python/nbody.py`（`entry: main(33300)`），所以这一列现在有可跑的主体。
+**它比外推的 ~104 ms 高 1.7 倍**——`final4` 在 `1800` 步的 5.6044 ms 折合 3.1 µs/步，而实测是 5.24 µs/步；
+外推一律作废，页上只留实测。`B2` 的另两列不动：Node 那份对端在钉点里没有可跑主体（`JavaScript/n-body/nbody.node` 缺失），
+clang 仍是 §3 那份插了单调钟的副本量的 `1.0032 ms`。
 
 ## 6. 下半组（`lane-backend-speed`）要用的五条
 
@@ -116,7 +142,7 @@ permute(9)  = 6235301   (同上)
 ## 8. 这页不能证明什么
 
 1. **A3/A4 的数是预备读数**（`load 65–71 %`，A3 CPython 那列 594→868 ms 离散大）：定版窗口里要重读，倍数本身不受影响（都过了 10 ms 门槛 3 倍以上）。
-2. **`runner` 的 CPython 与 clang 两条外部路径还没修好**（§5）：本页的 A3/A4 三列用三个小 harness 量；修好后应当用 runner 复读并与本节对照。
+2. **`runner` 的两处缺陷已修**（§5）：CPython 驱动现在把对端自己的目录放进 `sys.path`，C++ 驱动改成用 `benchmark.h` + `inner_benchmark_loop`（原来 include 的 `harness.h` 在任何一个钉点里都不存在，所以那一列从来没有编过）。修完 `a3,a4` 是 **30 of 30 step(s) measured**；但这一版把 `times_ns` 落盘（`perf-peers.steps.json`）是**新功能**，兼容性只在本机这一版 Node 上验过。
 3. **规模的最小性只对 A1 证到**（`n=34` 实测不够）：A3/A4 的 `n=12`/`n=9` 是最小**估计**（`n=11` 的 clang 按解数比约 6.4 ms、`permute(8)` 按 `1+9·69281` 约 6.2 ms，都不到 10 ms），**没有逐格实测**。
-4. **B2 的 CPython 列**在现对端表里是网页（`public/program/nbody-python3-2.html`），本窗口没有实测；`steps=33300` 下它按 final4 的 5.6044 ms 外推约 104 ms，**是外推**。
+4. **`B2` 的 CPython 现在是实测**（§5.1，`174.586 ms`），不是外推：旧页按 `final4` 的 5.6044 ms 外推的 ~104 ms **错了 1.7 倍**，这正是"不许外推"的理由。`B2` 的 Node 列仍没有可跑的对端（钉点缺 `n-body.node`），页上留空、不补数。
 5. 这些倍数只保证**计时段**够长，不保证**信噪比**；每格实际的 lo/hi 要在定版窗口的正式读里看。
