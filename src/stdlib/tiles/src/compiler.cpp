@@ -124,6 +124,20 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add(":op/eq_l", Kind::StaticIntegerEquality);
         tensor(Kind::CastLike, {"cast_like"}, 2);
         add("tensor:matmul", Kind::Matmul, "matmul");
+        // A stated spelling is its base operator with the extents handed in as two trailing
+        // operands -- `matmul_stated(a, b, shape(a), shape(b))`, `add_stated(x, w, ax, aw)`. The
+        // extents are what `rulesets/transpose.cml`'s `*_stated_t` laws read; on the device the
+        // same extents travel in the operand types, so the two trailing operands are type-only
+        // (`cast_like`, `zeros_like`) and the base operator's kernel computes the value. The
+        // device does not re-check the stated extents and does not have to: `rulesets/jvp.cml`
+        // writes them from `shape()` of the very operands they belong to, so they agree with the
+        // types by construction, and the transpose they were written for is built while
+        // `std::macro` expands the program.
+        add("tensor:matmul_stated", Kind::Matmul, "matmul", DType::F32, 0, 0b1100);
+        add("tensor:add_stated", Kind::Binary, "add", DType::F32, 0, 0b1100);
+        add("tensor:mul_stated", Kind::Binary, "multiply", DType::F32, 0, 0b1100);
+        add("tensor:subtract_stated", Kind::Binary, "subtract", DType::F32, 0, 0b1100);
+        add("tensor:div_stated", Kind::Binary, "divide", DType::F32, 0, 0b1100);
         add("tensor:sum_to", Kind::SumTo, "sum_to");
         add("tensor:reshape", Kind::Reshape, "reshape");
         add("tensor:permute_inverse", Kind::InversePermutation);
@@ -2762,7 +2776,13 @@ std::string operatorEligibility(
             invocationShapes ? shapeQueryForPlanAttribute(graph, id) : std::nullopt;
         const auto metadata = invocationShapes ? integerListPlanInput(graph, id) : std::nullopt;
         bool deferred       = false;
-        for (size_t i = 0; i < inputs.size(); ++i) {
+        // A stated spelling's two trailing extents are type-only operands (`typeOnlyOperands`): the
+        // base operator's kernel reads its two data operands, and the extents never leave the
+        // types, so they are not inspected as values here either.
+        const size_t dataInputs = (lowering->kind == Kind::Binary || lowering->kind == Kind::Matmul)
+                                      ? std::min<size_t>(2, inputs.size())
+                                      : inputs.size();
+        for (size_t i = 0; i < dataInputs; ++i) {
             const auto ref = inputs[i];
             if (shapeOfInput == ref || (metadata == ref && std::ranges::find(metadataInputs, ref) !=
                                                                metadataInputs.end())) {
