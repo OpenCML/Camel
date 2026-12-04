@@ -204,13 +204,26 @@ bool privateCaptureUse(
         return false;
     const auto reads = targets.callers(*callee);
     if (reads.size() != 1 || targets.at(*reads.front().graph, reads.front().call) != callee ||
-        std::ranges::any_of(rt::liveNodesOf(*callee), [&](Node node) {
-            return writesObjects(program, *callee, node);
-        }))
+        mayWriteCapturedObjects(program, targets, *callee))
         return false;
     const auto [reader, read] = reads.front();
     if (reader == &owner)
         return eagerInputs(owner, read)[closure];
+    // A private closure may be called directly from another private closure returned by
+    // this producer. Match the actual BIND slot to the call's function operand: knowing
+    // just the code target would confuse different captures of the same function.
+    const auto nested = owner.uses().with(closure);
+    if (owner.uses().norm(closure).empty() && nested.size() == 1) {
+        const auto bind      = rt::bindOf(owner, nested.front());
+        const auto arguments = reader->withInputsOf(read);
+        if (bind && bind->target == reader->id() && !arguments.empty() &&
+            std::ranges::count(bind->captures, closure) == 1) {
+            const auto slot  = std::ranges::find(bind->captures, closure) - bind->captures.begin();
+            const auto ports = reader->closureNodes();
+            if (static_cast<size_t>(slot) < ports.size() && ports[slot] == arguments.front())
+                return privateCaptureUse(program, targets, owner, nested.front());
+        }
+    }
     // A private result may carry the closure one call up. Both calls must run
     // in the same activation and the read must demand the producer's result.
     // Across that boundary the full alias provenance is unknown, so reject any
@@ -228,6 +241,41 @@ bool privateCaptureUse(
 }
 
 } // namespace
+
+bool mayWriteCapturedObjects(
+    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &root) {
+    namespace sem = core::sem;
+    std::vector<const rt::GCGraph *> pending{&root};
+    std::set<const rt::GCGraph *> seen;
+    while (!pending.empty()) {
+        const auto *graph = pending.back();
+        pending.pop_back();
+        if (!seen.insert(graph).second)
+            continue;
+        for (auto node : rt::liveNodesOf(*graph)) {
+            const auto effects = rt::resourcesOf(program, *graph, node);
+            if (std::ranges::none_of(effects.accesses, [](const auto &access) {
+                    const auto cls = access.resource.cls;
+                    return sem::writes(access.mode) && (cls == sem::ResourceClass::Unknown ||
+                                                        cls == sem::ResourceClass::Object ||
+                                                        cls == sem::ResourceClass::Foreign);
+                }))
+                continue;
+            // A call's signature is an upper bound on what it may do. When that bound
+            // includes writes, check the actual body only if the graph proves one target.
+            // An opaque call or an operator whose resources allow a write ends the proof.
+            const auto kind = graph->node(node)->kind;
+            if (kind != Kind::Call && kind != Kind::Func)
+                return true;
+            const auto *callee =
+                kind == Kind::Func ? program.calleeOf(*graph, node) : targets.at(*graph, node);
+            if (!callee || callee->returnNodeRef() == rt::kInvalidNodeRef)
+                return true;
+            pending.push_back(callee);
+        }
+    }
+    return false;
+}
 
 std::vector<RegionInputCapture> regionInputCaptures(
     const rt::Program &program, const rt::GCGraph &graph, std::span<const size_t> members,
