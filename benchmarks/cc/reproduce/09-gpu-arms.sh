@@ -11,8 +11,8 @@
 # set CUDAToolkit_ROOT to the CUDA Toolkit directory before building. The run needs a visible NVIDIA
 # GPU, a compatible driver and the NVRTC runtime, Node.js, and Python 3.11+ with NumPy and psutil.
 # Run on an idle GPU for timing. Inputs are generated locally (allow 1 GiB of temporary disk space).
-# The defaults are CUDA ordinal 0,
-# 200 MNIST steps and batch size 128. Use --steps 1 for a short training check.
+# Verified on a GeForce RTX 4060 Ti (16 GiB), driver 630.20 and CUDA Toolkit/NVRTC 12.6.
+# The defaults are CUDA ordinal 0, 200 MNIST steps and batch size 128; use --steps 1 for a smoke run.
 #
 # The output directory must be new (default: tmp/reproduce/gpu-arms). The script prints results.csv
 # after validation. The output also includes manifest.json, raw logs, profiles and output comparisons.
