@@ -127,7 +127,7 @@ const PROGRAMS = [
     entry: null,
     nodeEntry: null,
     cppClass: null,
-    unusedReason: '未使用：以网页发布，无可调用的算法体',
+    unusedReason: 'not used: published as a web page, with no algorithm body to call',
     entryCheck: 'the manifest names published pages, not runnable files: `nbody-python3-2.html` and `nbody-clang-2.html` carry the source in the page body, so the source has to be extracted (and its check value -0.169075164 confirmed) before any run; the page has no run()/class entry to frame'
   },
   {
@@ -139,7 +139,7 @@ const PROGRAMS = [
     entry: null,
     nodeEntry: null,
     cppClass: null,
-    unusedReason: '未使用：以网页发布，无可调用的算法体',
+    unusedReason: 'not used: published as a web page, with no algorithm body to call',
     entryCheck: 'the manifest names published pages, not runnable files: `spectralnorm-python3-4.html` and `spectralnorm-clang-1.html` carry the source in the page body, so the source has to be extracted (and its check value 1.274224153 confirmed) before any run'
   }
 ]
@@ -498,7 +498,7 @@ function main() {
       node: 'the CLBG programs have no published Node implementation (`benchmarks/rq1/crosslang/README.md:34-39`), so the node column covers the AWFY four only',
       references: refsNote.mounted
         ? 'the reference checkout is mounted, so this reason does not apply to this reading'
-        : 'not run (未跑): waiting for the permission to mount the external reference checkouts, which are read outside this tree and only with the owner\'s approval. Nothing was downloaded, no reference file was read, and these cells stay empty rather than carry a number from another source'
+        : 'not run: waiting for the permission to mount the external reference checkouts, which are read outside this tree and only with the owner\'s approval. Nothing was downloaded, no reference file was read, and these cells stay empty rather than carry a number from another source'
     },
     window: {
       label: windowLabel || null,
