@@ -791,6 +791,19 @@ function scrubCommitIds(out, known) {
  * `rq3/n2/`). One table renames the file and every reference to it, so a script still finds the
  * program it runs. Longest first, so a longer name is not cut by a shorter one inside it.
  */
+const ABOUT_BANNER = String.raw`R"(
+ _
+| |     __ _  _ __    __ _
+| |    / _` + "`" + String.raw` || '_ \  / _` + "`" + String.raw` |
+| |___| (_| || | | || (_| |
+|_____|\__,_||_| |_| \__, |
+                     |___/
+
+Copyright (c) 2024 Lang contributors
+Lang is licensed under the MIT license.
+)"
+`
+
 const CODE_NAMES = [
     [/\be8-program-commit-(cost|gen)\b/g, 'program-commit-$1'],
     [/\be8-commit-(cost|diff|gen)\b/g, 'commit-$1'],
@@ -1153,6 +1166,12 @@ function main() {
         const { removed, named } = keepOnlyManifest(out, manifest)
         dropped.push(`${removed} file(s) outside the manifest (${named} manifest path(s) carried, with the language and its build)`)
         for (const p of manifestPaths.missing ?? []) console.warn(`manifest path not in the tree: ${p}`)
+    }
+    // The banner `--about` prints spells the project's name in letters; the package's banner spells
+    // the name the package gives the language. The file is a raw string the CLI includes.
+    const aboutFile = path.join(out, 'ABOUT')
+    if (fs.existsSync(aboutFile)) {
+        fs.writeFileSync(aboutFile, ABOUT_BANNER)
     }
     // The package's own front documents (its README and the reproduction guide) are written for the
     // package and laid over the tree's root as they are, replacing the project's README.
