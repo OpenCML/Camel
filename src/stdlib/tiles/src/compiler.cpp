@@ -76,8 +76,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
                               DType width               = DType::F32,
                               uint64_t staticOperands   = 0,
                               uint64_t typeOnlyOperands = 0,
-                              uint16_t semanticMajor    = 1) {
-            table.emplace(
+                              uint16_t semanticMajor    = 1) -> OperatorLowering & {
+            const auto entry = table.emplace(
                 operators.intern(std::string(uri)),
                 OperatorLowering{
                     kind,
@@ -86,6 +86,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
                     staticOperands,
                     typeOnlyOperands,
                     semanticMajor});
+            return entry.first->second;
         };
         const auto tensor = [&](Kind kind,
                                 std::initializer_list<std::string_view>
@@ -109,8 +110,10 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
         tensor(Kind::View, {"transpose", "permute", "broadcast_like", "expand_axis"});
         add("tensor:take", Kind::Take, "take");
-        add("nn:softmax_cross_entropy_labels", Kind::CrossEntropyLabels, "ce_labels_rows");
-        add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad");
+        add("nn:softmax_cross_entropy_labels", Kind::CrossEntropyLabels, "ce_labels_rows")
+            .faultOperands = 0b11;
+        add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad")
+            .faultOperands = 0b11;
         add("tensor:softmax", Kind::Softmax);
         add("tensor:softmax_grad", Kind::SoftmaxGradient, "softmax_grad");
         tensor(Kind::LayerNorm, {"layer_norm", "layer_norm_grad"});

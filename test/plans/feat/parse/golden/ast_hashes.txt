@@ -4349,6 +4349,7 @@ e8bbeb13602aaabe ok test/cases/modules/tiles/gpu_scope_views.cml
 7b5b64bc585cd552 ok test/cases/modules/tiles/gradients.cml
 2e77acc61541189a ok test/cases/modules/tiles/graph_facts.cml
 4ccf370c43d0a8b4 ok test/cases/modules/tiles/index_maps.cml
+5de6575ad74f87d3 ok test/cases/modules/tiles/label_loss_pair.cml
 61375144e85d878b ok test/cases/modules/tiles/layout_grad.cml
 92a8ea8ffdf284e9 ok test/cases/modules/tiles/loop_benchmark.cml
 68a2bf6a48e0704e ok test/cases/modules/tiles/loop_benchmark_fault.cml

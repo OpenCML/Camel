@@ -124,6 +124,7 @@ std::vector<Segment> partitionRegions(const std::vector<RegionNode> &nodes) {
                 }
     }
     std::vector<Segment> result;
+    bool adjacent = false;
     for (auto root : topological(group)) {
         Segment region;
         std::set<size_t> inputs, outputs;
@@ -139,15 +140,54 @@ std::vector<Segment> partitionRegions(const std::vector<RegionNode> &nodes) {
                     if (live[user] && group[user] != root)
                         outputs.insert(id);
             }
-        if (region.members.empty())
+        if (region.members.empty()) {
+            // A literal or a fixed tuple projection can be read wherever its value is needed.
+            // Any intervening host computation, observation or checked fault is a boundary.
+            adjacent =
+                adjacent &&
+                (nodes[root].fixedProjection ||
+                 (nodes[root].embedded && nodes[root].inputs.empty() && nodes[root].order.empty()));
             continue;
+        }
         // The caller still needs a region to execute when only a wait keeps it live.
         // Retain a result for that call without making it a value observation.
         if (outputs.empty())
             outputs.insert(region.members.back());
         region.inputs.assign(inputs.begin(), inputs.end());
         region.outputs.assign(outputs.begin(), outputs.end());
+        // Sibling computations with the same checked operands can share a submission.
+        // Both checks still run. Keep the earlier segment's outputs first: the compiler visits
+        // the tuple in that order, and the fault record retains the first failing source.
+        // Consecutive groups of the complete quotient DAG are convex. A standalone second
+        // check whose other arguments are already available cannot pull work across the first.
+        if (adjacent && region.members.size() == 1 && nodes[root].faultDomain) {
+            auto &previous         = result.back();
+            const bool sharesCheck = std::ranges::any_of(previous.members, [&](size_t member) {
+                return nodes[member].control == nodes[root].control &&
+                       nodes[member].faultDomain == nodes[root].faultDomain;
+            });
+            const bool ready       = std::ranges::all_of(region.inputs, [&](size_t input) {
+                return (nodes[input].embedded && nodes[input].inputs.empty() &&
+                        nodes[input].order.empty()) ||
+                       std::ranges::find(previous.inputs, input) != previous.inputs.end();
+            });
+            const bool localWaits  = std::ranges::all_of(nodes[root].order, [&](size_t before) {
+                return std::ranges::find(previous.members, before) != previous.members.end();
+            });
+            if (sharesCheck && ready && localWaits) {
+                previous.members.push_back(root);
+                previous.outputs.insert(
+                    previous.outputs.end(),
+                    region.outputs.begin(),
+                    region.outputs.end());
+                for (auto input : region.inputs)
+                    if (std::ranges::find(previous.inputs, input) == previous.inputs.end())
+                        previous.inputs.push_back(input);
+                continue;
+            }
+        }
         result.push_back(std::move(region));
+        adjacent = true;
     }
     return result;
 }

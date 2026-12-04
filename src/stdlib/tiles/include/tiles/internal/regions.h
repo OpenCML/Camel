@@ -26,6 +26,12 @@ class FactStore;
 
 namespace camel::tiles {
 class GpuScopes;
+// Two checks of the same lowering family have the same fault predicate for these SSA inputs.
+struct RegionFaultDomain {
+    unsigned family;
+    std::vector<size_t> operands;
+    bool operator==(const RegionFaultDomain &) const = default;
+};
 struct RegionNode {
     // The value dependencies: the operands and the context arguments the node reads. These are
     // the edges a region boundary is about, and the only ones it uploads or downloads.
@@ -43,6 +49,8 @@ struct RegionNode {
     // (docs/design/gpu/plan.cn.md 2.5), and the node that owns it (BRCH, its merge, LOOP) stays on
     // the host.
     uint32_t control = 0;
+    std::optional<RegionFaultDomain> faultDomain;
+    bool fixedProjection = false; // A statically typed tuple field read with no ordering edges.
 };
 struct Segment {
     std::vector<size_t> members; // In dependency order, independent of source node numbering.
