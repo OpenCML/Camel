@@ -77,7 +77,7 @@
   "expected_source": {
     "A/B/C0-C2,C4": "reference.py - computed from the problem statement, not through the compiler",
     "C3": "all back ends agree with fvm; not an independent reference",
-    "D2": "numpy program output (tolerance-compared), checksum identical",
+    "D2": "numpy program output (tolerance-compared), checksum identical; CORRECTION 2026-12-04: that identity is the old constant table's, under which all four sides produced the same all-zero output and the comparison established nothing. Under the table the programme now carries (benchmarks/cc/paper-data/image-pipeline.cml:77-88) twelve stages are compared and only the fc3 stage differs, so the output is compared by tolerance there - 5.5e-07 maximum relative difference against an f64 reference, inside 1e-6 - and what is claimed identical is one convolution stage; the same correction is on d2_checksum and d2_detail above. Source: the D-row lane's re-read of D2 on the new table, 2026-12-04.",
     "D1,D3": "pytorch program output (tolerance-compared); the in-tree expected file is camel fvm at the same size, so a `same` on those two rows is self-consistent, not an independent check"
   },
   "tree_sha": "66a844bed3 (worktree D:\\Projects\\Camel-wt\\perf-rq1, branch lane/rq1-matrix-runner a3e071961e for the harness only)",
