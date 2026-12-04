@@ -18,6 +18,11 @@ class RuntimeGraphDraftSession;
 
 namespace camel::tiles {
 
+class ClosureTargets;
+
+bool mayWriteCapturedObjects(
+    const runtime::Program &program, const ClosureTargets &targets, const runtime::GCGraph &root);
+
 const runtime::Program *carryRecursiveResidentInputs(
     core::context::Context &context, const runtime::Program *program, core::OperId retain);
 

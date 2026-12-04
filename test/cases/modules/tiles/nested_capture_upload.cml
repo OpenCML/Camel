@@ -1,0 +1,17 @@
+import { sum } from tensor
+
+type Worker = () => f32 pure
+
+#gpu
+func prepare(x: f32[...]) => (f32, Worker) {
+    let z = x + x
+    let inner = func () => f32 { return sum(x + z) }
+    return (sum(z), func () => f32 { return inner() })
+}
+
+func main(n: int) sync {
+    let x = [1.0, 2.0, 3.0, f32(n)] as f32[]
+    let pair = prepare(x)
+    println(pair.0)
+    println(pair.1())
+}

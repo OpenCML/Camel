@@ -70,41 +70,6 @@ consumer(const rt::GCGraph &graph, Node parameter, Node except = rt::kInvalidNod
     return result;
 }
 
-bool mayWriteObjects(
-    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &root) {
-    namespace sem = core::sem;
-    std::vector<const rt::GCGraph *> pending{&root};
-    std::set<const rt::GCGraph *> seen;
-    while (!pending.empty()) {
-        const auto *graph = pending.back();
-        pending.pop_back();
-        if (!seen.insert(graph).second)
-            continue;
-        for (auto node : rt::liveNodesOf(*graph)) {
-            const auto effects = rt::resourcesOf(program, *graph, node);
-            if (std::ranges::none_of(effects.accesses, [](const auto &access) {
-                    const auto cls = access.resource.cls;
-                    return sem::writes(access.mode) && (cls == sem::ResourceClass::Unknown ||
-                                                        cls == sem::ResourceClass::Object ||
-                                                        cls == sem::ResourceClass::Foreign);
-                }))
-                continue;
-            // A call's signature is an upper bound on what it may do. When that bound
-            // includes writes, check the actual body only if the graph proves one target.
-            // An opaque call or an operator whose resources allow a write ends the proof.
-            const auto kind = graph->node(node)->kind;
-            if (kind != Kind::Call && kind != Kind::Func)
-                return true;
-            const auto *callee =
-                kind == Kind::Func ? program.calleeOf(*graph, node) : targets.at(*graph, node);
-            if (!callee || callee->returnNodeRef() == rt::kInvalidNodeRef)
-                return true;
-            pending.push_back(callee);
-        }
-    }
-    return false;
-}
-
 struct Use {
     const rt::GCGraph *graph;
     Node node;
@@ -223,7 +188,7 @@ const runtime::Program *carryRecursiveResidentInputs(
                     targets.emplace(*program, *program->root());
                 const auto path =
                     pathToRetain(*program, *targets, *graph, parameter, recur, retain);
-                if (path.empty() || mayWriteObjects(*program, *targets, *graph))
+                if (path.empty() || mayWriteCapturedObjects(*program, *targets, *graph))
                     continue;
                 // A partial splice is private to this transaction. On refusal, return the
                 // input program with its original calls and observations intact.

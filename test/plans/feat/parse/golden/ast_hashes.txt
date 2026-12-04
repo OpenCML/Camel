@@ -4369,6 +4369,7 @@ d129a9d2413ebb3a ok test/cases/modules/tiles/max_grid.cml
 7f7703bb57750316 ok test/cases/modules/tiles/mean_grad.cml
 849897c5f3f70e74 ok test/cases/modules/tiles/mixed_matmul.cml
 e9f2eff70185c1c0 ok test/cases/modules/tiles/native_parallel.cml
+9e35658c0c6e5690 ok test/cases/modules/tiles/nested_capture_upload.cml
 537157fb2376a0d5 ok test/cases/modules/tiles/numeric_benchmark.cml
 cfd81567c2ff8713 ok test/cases/modules/tiles/numeric_permissions.cml
 b440e15e057fbe15 ok test/cases/modules/tiles/outputs.cml
