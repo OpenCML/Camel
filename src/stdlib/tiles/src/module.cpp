@@ -590,7 +590,23 @@ slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return retainPreferred(with, norm, ctx, false);
 }
 slot_t retainBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return retainPreferred(with, norm, ctx, true);
+    if (with.size() == 0)
+        return retainPreferred(with, norm, ctx, true);
+
+    // A private loop cache is initialised to null. The first dynamic retain
+    // runs here in its original dependency chain, even when the loop is lazy.
+    const auto *cacheType = with.size() == 1 ? asNullable(with.type(0)) : nullptr;
+    const auto *device = cacheType ? asDeviceType(cacheType->payloadType()) : nullptr;
+    if (!device || norm.size() != 1 || !deviceScalarDType(norm.type(0)) ||
+        device->hostType() != norm.type(0)) {
+        return checked([]() -> slot_t {
+            throw std::invalid_argument("invalid cached scalar for tiles:retain_block");
+        });
+    }
+    const auto cache = with.slot(0);
+    if (td::isNullValue(cache))
+        return retainPreferred(with, norm, ctx, true);
+    return td::nullablePayload(cache);
 }
 // Bind a single extracted view at its original invocation, where the ordinary host
 // bounds and the resident block's extents are known. The declaration supplies both

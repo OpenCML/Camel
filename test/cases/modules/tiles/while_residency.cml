@@ -1,0 +1,28 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+import tensor
+
+#gpu
+func advance(value: f32[2], increment: f32[2], scale: f32) => f32[2] {
+    return value + increment * scale
+}
+
+#cpu
+func increment_for(seed: int) => f32[2] {
+    return [f32(seed), f32(seed + 1)] as f32[2]
+}
+
+func run_steps(initial: f32[2], seed: int, scale: f32, rounds: int) => f32[2] {
+    let increment = increment_for(seed)
+    let (_, result) = loop i = 0, value = initial while i < rounds do (
+        i + 1, advance(value, increment, scale)
+    )
+    return result
+}
+
+func main(rounds: int, factor: f32) sync {
+    let initial = [0.0, 7.0] as f32[2]
+    println(run_steps(initial, 2, factor, rounds))
+    println(run_steps(initial, 5, factor - f32(1.0), rounds))
+}

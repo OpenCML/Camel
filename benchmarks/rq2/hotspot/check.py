@@ -62,7 +62,7 @@ def check(camel, device, folder, rows, cols, steps):
         report = json.loads(profile.read_text(encoding="utf-8-sig"))
         work = report["device_work"]
         kernels = work["kernels"]
-        transfers = tuple(work[key] for key in ("transfers", "to_device_bytes", "to_host_bytes"))
+        transfers = tuple(work[key] for key in ("transfers", "to_device_bytes", "to_host_bytes", "syncs"))
         pool = next(json.loads(line) for line in result.stdout.splitlines()
                     if line.startswith('{"idle_bytes"'))
         metrics = (f" transfers={work['transfers']} h2d={work['to_device_bytes']}"

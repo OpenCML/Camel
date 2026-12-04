@@ -126,3 +126,15 @@ cuda_free_device = true
 expect_exit = 0
 expect_stdout_contains = ["host mirror captures verified"]
 timeout_ms = 60000
+
+[[tests]]
+name = "while_resident_inputs"
+desc = "A host while keeps a locally built array and a scalar resident across steps and resets its private state for each activation."
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/while_residency.py"
+args = ["${case}", "--camel", "${camel}"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+expect_stdout_contains = ["while resident arrays and scalars passed"]
+timeout_ms = 60000

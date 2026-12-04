@@ -224,6 +224,7 @@ const runtime::Program *carryRecursiveResidentInputs(
 namespace {
 using Type = core::type::Type;
 using StructType = core::type::StructType;
+using TupleType = core::type::TupleType;
 
 struct CarriedField {
     size_t member;
@@ -236,10 +237,18 @@ struct CarriedAggregate {
     std::vector<CarriedField> fields;
 };
 
+struct CarriedArray {
+    Node source;
+    Node retained;
+    size_t argument;
+};
+
 struct LoopCarry {
     Node call;
     const rt::GCGraph *callee;
     std::vector<CarriedAggregate> inputs;
+    std::vector<CarriedArray> arrays;
+    std::vector<Node> scalarRetains;
 };
 
 bool immutableLoopInput(const rt::GCGraph &graph, Node source) {
@@ -296,9 +305,44 @@ std::optional<LoopCarry> carryForCall(
     const auto parameters = callee->normPorts();
     if (arguments.size() != parameters.size())
         return {};
+    const auto demandedRetain = [&](const rt::GCGraph &owner, Node parameter) -> std::optional<Node> {
+        const auto use = consumer(program, targets, owner, parameter);
+        if (!use || use->second != 0 || owner.node(use->first)->kind != Kind::Oper ||
+            owner.nodeRegion(use->first) != 0 || !owner.withInputsOf(use->first).empty() ||
+            owner.nodeBodyAs<rt::GCOperBody>(use->first)->oper != retain ||
+            !demands(owner, returned, use->first))
+            return {};
+        return use->first;
+    };
+    const auto *signature = callee->funcType();
+    const bool scalarCache = signature && !signature->isOpen() && !signature->hasRest() &&
+                             !signature->hasWithRest() && !signature->hasConstas() &&
+                             !signature->varParamCount() && !signature->withTypesCount() &&
+                             signature->normTypesCount() == parameters.size() &&
+                             callee->closureNodes().empty();
     LoopCarry result{.call = call, .callee = callee};
     for (size_t i = 0; i < arguments.size(); ++i) {
         const auto arg = arguments[i];
+        auto *argType = graph.node(arg)->dataType();
+        if ((deviceArrayType(argType) || deviceScalarDType(argType)) &&
+            std::ranges::find(external, arg) != external.end()) {
+            const auto origin = rt::originOf(program, graph, arg);
+            if (callee->funcType()->normIsVarAt(i) ||
+                (origin.kind == rt::ValueOrigin::Kind::Port && !immutableLoopInput(graph, origin.node)))
+                return {};
+            // The loop already depends on this exact external SSA value. Keeping
+            // it in the initial state does not move its producer into or out of an arm.
+            if (const auto retained = demandedRetain(*callee, parameters[i])) {
+                auto *retainedType = callee->node(*retained)->dataType();
+                if (deviceArrayType(argType) && retainedType == argType)
+                    result.arrays.push_back({arg, *retained, i});
+                if (scalarCache && deviceScalarDType(argType))
+                    if (const auto *device = asDeviceType(retainedType);
+                        device && device->hostType() == argType)
+                        result.scalarRetains.push_back(*retained);
+            }
+            continue;
+        }
         const auto member = rt::memberReadOf(graph, arg);
         if (!member || member->kind != rt::MemberKind::StructKey ||
             std::ranges::find(external, member->value) == external.end())
@@ -319,12 +363,8 @@ std::optional<LoopCarry> carryForCall(
             !view.users(arg, Group::Context).empty() ||
             !view.predecessors(arg, camel::graph::EdgeKind::Wait).empty())
             return {};
-        const auto use = consumer(program, targets, *callee, parameters[i]);
-        if (!use || use->second != 0 || callee->node(use->first)->kind != Kind::Oper ||
-            callee->nodeRegion(use->first) != 0 ||
-            callee->nodeBodyAs<rt::GCOperBody>(use->first)->oper != retain ||
-            !demands(*callee, returned, use->first) ||
-            callee->node(use->first)->dataType() != fieldType)
+        const auto retained = demandedRetain(*callee, parameters[i]);
+        if (!retained || callee->node(*retained)->dataType() != fieldType)
             continue;
         auto input = std::ranges::find(result.inputs, member->value, &CarriedAggregate::source);
         if (input == result.inputs.end()) {
@@ -333,14 +373,14 @@ std::optional<LoopCarry> carryForCall(
         }
         auto fieldInput = std::ranges::find(input->fields, *field, &CarriedField::member);
         if (fieldInput == input->fields.end()) {
-            input->fields.push_back({*field, use->first, {arg}});
+            input->fields.push_back({*field, *retained, {arg}});
         } else {
             // Two private projections of the same immutable field can share either
             // existing retain. Neither original retain is removed from its activation.
             fieldInput->projections.push_back(arg);
         }
     }
-    if (result.inputs.empty())
+    if (result.inputs.empty() && result.arrays.empty() && result.scalarRetains.empty())
         return {};
     return result;
 }
@@ -351,6 +391,11 @@ std::optional<LoopCarry> loopCarryOf(
     if (loop.kind() != core::LoopKind::While || !loop.stateCount() || loop.collectionCount() ||
         writesLoopInputs(program, graph, loop))
         return {};
+    for (auto region = graph.nodeRegion(loop.node()); region; region = graph.region(region)->parent) {
+        const auto kind = graph.region(region)->kind;
+        if (kind == rt::GCRegionKind::EachBody || kind == rt::GCRegionKind::EachCond)
+            return {};
+    }
     const auto external = loop.externalInputs();
     for (const auto call : loop.regionNodes())
         if (auto carry = carryForCall(program, targets, graph, loop, call, external, retain))
@@ -380,9 +425,34 @@ void applyLoopCarry(
     for (const auto &input : carry.inputs)
         for (const auto &field : input.fields)
             captured.push_back(field.retained);
+    for (const auto &array : carry.arrays)
+        captured.push_back(array.retained);
+    captured.insert(captured.end(), carry.scalarRetains.begin(), carry.scalarRetains.end());
     const auto packet = packGraphTuple(callee, captured);
     auto *callType = callee.header(packet)->dataType;
-    callee.setFuncType(carry.callee->funcType()->withExitType(callType));
+    std::vector<TupleType *> cacheTypes;
+    const auto *signature = carry.callee->funcType();
+    if (carry.scalarRetains.empty()) {
+        callee.setFuncType(signature->withExitType(callType));
+    } else {
+        core::type::FunctionTypeFactory widened;
+        widened.setExitType(callType);
+        widened.setResources(signature->resources());
+        widened.setHasCompileInfo(signature->hasArgNames());
+        for (size_t i = 0; i < signature->normTypesCount(); ++i)
+            widened.addNormArg(
+                signature->hasArgNames() ? std::string(signature->argNameAt(i)) : std::string{},
+                signature->normTypeAt(i), signature->normIsVarAt(i));
+        for (const auto retained : carry.scalarRetains) {
+            auto *type = TupleType::nullable(carry.callee->node(retained)->dataType());
+            cacheTypes.push_back(type);
+            const auto cache = callee.addPortNode(type, callee.allocateRuntimeSlot(type));
+            callee.appendNormPort(cache);
+            callee.setWithInputs(retained, std::span(&cache, 1));
+            widened.addNormArg("__resident_scalar_" + std::to_string(cacheTypes.size()), type, false);
+        }
+        callee.setFuncType(widened.build());
+    }
     callee.setReturnNode(packet, carry.callee->returnKind());
     callee.setOutputNode(packet);
     callee.setExitNode(packet);
@@ -440,6 +510,29 @@ void applyLoopCarry(
         // is the original host aggregate; there is no projection or transfer at entry.
         following.push_back(draft.addConstruction(
             type, bodyInput, values, slots, draft.allocateRuntimeSlot(type)));
+    }
+    if (!carry.arrays.empty() || !carry.scalarRetains.empty()) {
+        const auto arguments = draft.normInputsOf(carry.call);
+        std::vector<Node> changed(arguments.begin(), arguments.end());
+        for (const auto &array : carry.arrays) {
+            auto *type = graph.node(array.source)->dataType();
+            starts.push_back(array.source);
+            addStatePort(loop.condRegion(), type);
+            changed[array.argument] = addStatePort(loop.bodyRegion(), type);
+            const auto placed = loopCarryField(draft, type, exportIndex++);
+            draft.setNormInputs(placed, std::span(&carry.call, 1));
+            following.push_back(placed);
+        }
+        for (size_t i = 0; i < carry.scalarRetains.size(); ++i) {
+            auto *type = cacheTypes[i];
+            starts.push_back(draft.materializeStaticValue(NullSlot, type));
+            addStatePort(loop.condRegion(), type);
+            changed.push_back(addStatePort(loop.bodyRegion(), type));
+            const auto placed = loopCarryField(draft, type->payloadType(), exportIndex++);
+            draft.setNormInputs(placed, std::span(&carry.call, 1));
+            following.push_back(packGraphAggregate(draft, type, std::span(&placed, 1)));
+        }
+        draft.setNormInputs(carry.call, changed);
     }
     const auto bodyResult = packGraphTuple(draft, following);
     auto *loopType = draft.header(bodyResult)->dataType;

@@ -466,7 +466,7 @@ cdbc35f02dc1502d ok benchmarks/rq1/spectral-norm/model.cml
 a267dafdcc255744 ok benchmarks/rq2/c3p_onnx_eval.cml
 8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
 ce4e90763c15509d ok benchmarks/rq2/opt_local.cml
-b9d2d938fdba7e59 ok benchmarks/rq2/hotspot/hotspot.cml
+8a10bda254d18f32 ok benchmarks/rq2/hotspot/hotspot.cml
 35d73589eae0cfc7 ok benchmarks/rq2/hotspot/window.cml
 0a2df869938ee32a ok benchmarks/rq2/mnist/train.cml
 fa27e87f20626783 ok benchmarks/rq2/mnist/train_gpu.cml
@@ -4610,6 +4610,7 @@ a5f6e1309d8466f3 ok test/cases/modules/tiles/upload_large.cml
 663fc15d78629048 ok test/cases/modules/tiles/value_gradient.cml
 ea790e13f3540baa ok test/cases/modules/tiles/vector_add.cml
 294f701d8fbe216b ok test/cases/modules/tiles/where_shape_fill.cml
+ad725d242aa97a98 ok test/cases/modules/tiles/while_residency.cml
 8d4d9229dd128c49 ok test/cases/modules/tiles/whole_mean_fusion.cml
 c26b749471e39d59 ok test/cases/modules/tiles/with_after_norm.cml
 0f3278ac8e1064f9 ok test/cases/modules/types/shape_after_shape.cml

@@ -15,3 +15,13 @@ cuda_free_device = true
 expect_exit = 0
 expect_stdout_contains = ["HotSpot 3x7 steps=3", "HotSpot 1x4 steps=2", "HotSpot 4x1 steps=1", "HotSpot 3x7 steps=0 devices=0 cuda_kernels=0"]
 timeout_ms = 60000
+
+[[tests]]
+name = "ordinary_hotspot_loop_cpu"
+kind = "behavior"
+tool = "python"
+case = "../../../benchmarks/rq2/hotspot/check.py"
+args = ["${case}", "--camel", "${camel}", "--device", "cpu"]
+expect_exit = 0
+expect_stdout_contains = ["HotSpot 3x7 steps=3", "HotSpot 3x7 steps=0 devices=cpu cuda_kernels=0"]
+timeout_ms = 60000
