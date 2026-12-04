@@ -1,0 +1,461 @@
+{
+  "command": [
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\bin\\camel.exe",
+    "--devices",
+    "cpu",
+    "G:\\Camel-validation\\vjp-static-local\\.git\\exported-pointwise\\tmp\\camel-cli-matrix-udfu42vv\\mnist-cpu.cml",
+    "std::macro",
+    "std::profile",
+    "json=G:\\Camel-validation\\vjp-static-local\\.git\\fd0f-matrix-placement\\raw\\mnist-cpu-profile\\profile.json",
+    "std::fvm"
+  ],
+  "cwd": "G:\\Camel-validation\\vjp-static-local\\.git\\exported-pointwise\\tmp\\camel-cli-matrix-udfu42vv\\mnist-cpu-profile",
+  "environment": {
+    "CAMEL_HOME": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2",
+    "CAMEL_STD_LIB": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib",
+    "CAMEL_RQ2_DATA": "G:\\Camel-validation\\vjp-static-local\\.git\\mnist-rq2-check\\default\\data",
+    "CAMEL_RQ2_STEPS": "2",
+    "CAMEL_RQ2_BATCH": "128",
+    "CAMEL_RQ2_LR": "0.05",
+    "CAMEL_RQ2_STAGE": "train",
+    "CAMEL_RQ2_OUT": "G:\\Camel-validation\\vjp-static-local\\.git\\exported-pointwise\\tmp\\camel-cli-matrix-udfu42vv\\mnist-cpu-profile",
+    "CAMEL_PROFILE": "1"
+  },
+  "host_before": {
+    "utc": "2026-12-04T08:54:19.477520+00:00",
+    "platform": "Windows-11-10.0.26340-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 28,
+    "cpu_load_percent": 93.0,
+    "gpus": [
+      {
+        "index": "0",
+        "uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "name": "NVIDIA GeForce RTX 4060 Ti",
+        "driver_version": "630.20",
+        "utilization.gpu": "37",
+        "utilization.memory": "47",
+        "memory.total": "16380",
+        "memory.used": "2950",
+        "temperature.gpu": "33",
+        "power.draw": "11.24",
+        "pstate": "P8"
+      }
+    ],
+    "compute_apps": [
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "13768",
+        "process_name": "C:\\Windows\\explorer.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18640",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18616",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21176",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.LockApp_cw5n1h2txyewy\\LockApp.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21544",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21520",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\TextInputHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "20684",
+        "process_name": "C:\\Program Files\\WindowsApps\\B9ECED6F.ArmouryCrate_6.7.6.0_x64__qmba6cd70vzyy\\ArmouryCrate.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "12172",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "36716",
+        "process_name": "C:\\Program Files\\WindowsApps\\45479liulios.17062D84F7C46_2.11.300.0_x64__p7pnf6hceqser\\snipaste.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "6780",
+        "process_name": "G:\\Office\\Sunlogin\\SunloginClient\\flutter\\AweSun.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "41560",
+        "process_name": "C:\\Windows\\System32\\ShellHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "11192",
+        "process_name": "C:\\Windows\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "39016",
+        "process_name": "G:\\Office\\Weixin\\Weixin.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "8048",
+        "process_name": "C:\\Users\\Zhenjie\\AppData\\Roaming\\Tencent\\xwechat\\xplugin\\Plugins\\RadiumWMPF\\WeChatAppEx.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "39320",
+        "process_name": "G:\\Office\\Weixin\\Weixin.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "52044",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "52388",
+        "process_name": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "35416",
+        "process_name": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "10676",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "42664",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "22908",
+        "process_name": "C:\\Users\\Zhenjie\\AppData\\Local\\FlowLauncher\\app-2.1.4\\Flow.Launcher.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "25016",
+        "process_name": "C:\\Program Files\\LogiOptionsPlus\\logivoice\\logioptionsplus_logivoice.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "31452",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "43100",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "41848",
+        "process_name": "G:\\DevTools\\Microsoft VS Code\\Code.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "42244",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "42216",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\resources\\cua_node\\bin\\node_modules\\@oai\\sky\\bin\\windows\\swift\\x64\\codex-computer-use-swift.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "26800",
+        "process_name": "D:\\Projects\\panel-deck\\src\\PanelDeck\\bin\\Release\\net8.0-windows\\PanelDeck.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "2904",
+        "process_name": "C:\\Program Files\\WindowsApps\\Microsoft.YourPhone_1.26102.184.0_x64__8wekyb3d8bbwe\\PhoneExperienceHost.exe",
+        "used_memory": "[N/A]"
+      }
+    ]
+  },
+  "required_loaded_files": [
+    "camel.exe",
+    "libcamel.dll",
+    "tensor.cmo"
+  ],
+  "pid": 14680,
+  "exit_code": 0,
+  "wall_ms": 903.3339000015985,
+  "host_after": {
+    "utc": "2026-12-04T08:54:22.375267+00:00",
+    "platform": "Windows-11-10.0.26340-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 28,
+    "cpu_load_percent": 90.0,
+    "gpus": [
+      {
+        "index": "0",
+        "uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "name": "NVIDIA GeForce RTX 4060 Ti",
+        "driver_version": "630.20",
+        "utilization.gpu": "42",
+        "utilization.memory": "46",
+        "memory.total": "16380",
+        "memory.used": "2947",
+        "temperature.gpu": "33",
+        "power.draw": "11.01",
+        "pstate": "P8"
+      }
+    ],
+    "compute_apps": [
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "13768",
+        "process_name": "C:\\Windows\\explorer.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18640",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "18616",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21176",
+        "process_name": "C:\\Windows\\SystemApps\\Microsoft.LockApp_cw5n1h2txyewy\\LockApp.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21544",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "21520",
+        "process_name": "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\TextInputHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "20684",
+        "process_name": "C:\\Program Files\\WindowsApps\\B9ECED6F.ArmouryCrate_6.7.6.0_x64__qmba6cd70vzyy\\ArmouryCrate.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "12172",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "36716",
+        "process_name": "C:\\Program Files\\WindowsApps\\45479liulios.17062D84F7C46_2.11.300.0_x64__p7pnf6hceqser\\snipaste.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "6780",
+        "process_name": "G:\\Office\\Sunlogin\\SunloginClient\\flutter\\AweSun.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "41560",
+        "process_name": "C:\\Windows\\System32\\ShellHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "11192",
+        "process_name": "C:\\Windows\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "39016",
+        "process_name": "G:\\Office\\Weixin\\Weixin.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "8048",
+        "process_name": "C:\\Users\\Zhenjie\\AppData\\Roaming\\Tencent\\xwechat\\xplugin\\Plugins\\RadiumWMPF\\WeChatAppEx.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "39320",
+        "process_name": "G:\\Office\\Weixin\\Weixin.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "52044",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "52388",
+        "process_name": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "35416",
+        "process_name": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "10676",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "42664",
+        "process_name": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "22908",
+        "process_name": "C:\\Users\\Zhenjie\\AppData\\Local\\FlowLauncher\\app-2.1.4\\Flow.Launcher.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "25016",
+        "process_name": "C:\\Program Files\\LogiOptionsPlus\\logivoice\\logioptionsplus_logivoice.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "31452",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "43100",
+        "process_name": "C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "41848",
+        "process_name": "G:\\DevTools\\Microsoft VS Code\\Code.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "42244",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "42216",
+        "process_name": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.12889.0_x64__2p2nqsd0c76g0\\app\\resources\\cua_node\\bin\\node_modules\\@oai\\sky\\bin\\windows\\swift\\x64\\codex-computer-use-swift.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "26800",
+        "process_name": "D:\\Projects\\panel-deck\\src\\PanelDeck\\bin\\Release\\net8.0-windows\\PanelDeck.exe",
+        "used_memory": "[N/A]"
+      },
+      {
+        "gpu_uuid": "GPU-35e5164c-77ae-04bc-6c4a-0c421c4978a0",
+        "pid": "2904",
+        "process_name": "C:\\Program Files\\WindowsApps\\Microsoft.YourPhone_1.26102.184.0_x64__8wekyb3d8bbwe\\PhoneExperienceHost.exe",
+        "used_memory": "[N/A]"
+      }
+    ]
+  },
+  "loaded_files": {
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\bin\\camel.exe": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\bin\\camel.exe",
+      "sha256": "3fc1e1d5d6dcfa4a3dddd78501b32060991797b7479b37bd6b6a0357c740da42"
+    },
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\libs\\libcamel.dll": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\libs\\libcamel.dll",
+      "sha256": "ef998824f5536b28522fb504ce3cb4c89a69a11f80e96b5742a5e45c221f360f"
+    },
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\onnx.cmo": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\onnx.cmo",
+      "sha256": "477269bd0d238eaf95a1602b784e549fca403cf660742b040e8a30482a4e63ec"
+    },
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\nn.cmo": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\nn.cmo",
+      "sha256": "a94941c74050e1b720b0541e89bb62f274769e65bed78fc2e92f1eafde97be85"
+    },
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\transforms.cmo": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\transforms.cmo",
+      "sha256": "96618b54fd2fac39769dbccd945b31b1fb4deaa3022b54efbba35ef65509a2f1"
+    },
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\tensor.cmo": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\tensor.cmo",
+      "sha256": "220650f8fe00efd8647c90f5ad4170df6dfa0296900bf410153abf511b025aba"
+    },
+    "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\env.cmo": {
+      "path": "G:\\Camel-validation\\vjp-static-local\\.git\\host-plan-sealed\\fd0f4787c2\\stdlib\\env.cmo",
+      "sha256": "018394251a41791849337e72d89e55514f82e2f1ce98c82468301f4e08949226"
+    }
+  },
+  "module_sampling_error": null,
+  "missing_module_observations": [],
+  "foreign_module_observations": []
+}
