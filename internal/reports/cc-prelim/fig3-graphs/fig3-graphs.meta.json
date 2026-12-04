@@ -1,0 +1,106 @@
+{
+  "reading": "figure 3's three graphs and the two sentences: the error-value branch before and after the macro, the graphs the step constant consists of, and the step inlined into the loop body",
+  "page": "README.cn.md",
+  "raw": [
+    "graphs/1-before-macro.gir_regions.dot",
+    "graphs/2-after-macro.gir_regions.dot",
+    "graphs/3-after-opt.gir_regions.dot",
+    "graphs/4-after-opt-run.trace-transforms.stderr.txt",
+    "graphs/4-after-opt-run.trace-transforms.stdout.txt"
+  ],
+  "what_it_is": "std::gir_regions drawn on benchmarks/cc/paper-data/training-residual-chain.cml at three pipeline points (before the macro, after it, after std::opt), plus a std::fvm run with --trace transforms to count the transpose events. The programme is the one section 5.3 describes: a loss->opt::cse->with_grad chain with only constants as arguments, so std::macro evaluates it before the run and the loop over the data is what std::opt optimises with the built gradient in place",
+  "provenance": {
+    "tip": "a4cc158c02b5afa17533d6e0be71dfee5c644f91",
+    "tip_note": "the required base is 9c2d5f35a7 (= origin/integration, carries the B and F1 repairs); this branch is two documentation commits above it and has no source difference, so the install's content is 9c2d5f35a7",
+    "branch": "lane/d1204-208-numeric-readings",
+    "worktree": "D:\\Projects\\Camel-wt\\cond-262",
+    "hostname": "tangshan88",
+    "host_checkout": "/home/zjwei/camel-work/cond-262",
+    "install": "/home/zjwei/camel-work/cond-262/out/latest",
+    "install_sha256_first16": "3055838cbbb6",
+    "install_build_config": "Release",
+    "install_build_info": {"config": "Release", "revision": "a4cc158c02b5afa17533d6e0be71dfee5c644f91", "dirty": false, "builtAt": "2026-12-04T15:37:47+08:00"},
+    "camel_version_line": "Camel v0.2.50 (Build 5d1b23bfdd2c_archive/bare_integration_20261128_8282_ga4cc158c02)",
+    "build_command": "camel-remote.ps1 -Plan test/plans/smoke/core.plan.toml -Tier fast -Build release -Jobs 2 -NoGpuWatch",
+    "build_plan_totals": "total: 3, pass: 3, fail: 0 (the wrapper's exit 1 is check-doc-links, pre-existing on the tip)"
+  },
+  "program": {
+    "file": "benchmarks/cc/paper-data/training-residual-chain.cml",
+    "why_this_one": "both candidates pass std::macro std::nop (EXIT=0); this one is the section 5.3 chain itself and carries the !! error branch, while benchmarks/rq2/mnist/train.cml brings a pre-existing 'jit tag has no reader' warning",
+    "macro_nop_exit": 0,
+    "macro_nop_exit_mnist_train": 0,
+    "data_artifacts": "benchmarks/artifacts/rq2 was absent on the host and was generated there with /opt/anaconda3/bin/python3 benchmarks/rq2/make_data.py (seed 20261130); the repository does not carry the six .npy files",
+    "run_result": "std::macro std::opt std::fvm -> EXIT=0, stdout 'TRAIN steps=50 last_loss=0.49289071912106147 w1_sum=9.881271 w2_sum=-1.6690388'"
+  },
+  "graphs": {
+    "before_macro": {
+      "command": "std::gir_regions std::nop",
+      "lines": 4072,
+      "bytes": 357199,
+      "error_branch": {
+        "brch": "N03D9 (span 29:15-29:40) and a second one N03DE (span 29:41-29:43) nested on its result",
+        "condition": "N03D4 :op/tag_is_error, value_type bool, fed N03D3 -> N03D4 [NORM 0|0]",
+        "condition_input": "N03D3 = FUNC opt::cse<loss>, value_type '(<m: Net> (x: f32[], y: f32[]) => float pure)!'",
+        "arms": "arm 1 (0|1) = N03D8 :op/enter <- N03D3 [NORM 2|0]; arm 2 (0|2) = N03D7 :op/enter <- N03D6 vjp::with_grad <- N03D5 :op/tag_error_value <- N03D3 [NORM 1|0]"
+      }
+    },
+    "after_macro": {
+      "command": "std::macro std::gir_regions std::nop",
+      "lines": 2579,
+      "bytes": 202191,
+      "nodes": 740,
+      "graphs": [
+        {"name": "main", "role": "entry; builds the Net, loads six .npy files, calls train"},
+        {"name": "train", "role": "holds 'let step = ... !! ...' and the 'loop while l > 0.05 && i < 50'"},
+        {"name": "loss", "role": "softmax_cross_entropy(mlp(x), int(y)); referenced once by opt::cse and once by with_grad"},
+        {"name": "__g_753__", "role": "the step constant's own graph (anonymous id, no name): w/xs_0/xs_1 -> captured forward (CALL) -> :op/access 0 and 1 -> vjp::seed_of<float> -> second CALL -> :op/access -> :op/fill to (float, Net); the with_grad body of vjp.cml:205-209"},
+        {"name": "vjp::seed_of<float>", "role": "nested in __g_753__: constant 1.0 (N16 span 129:22-129:25) as the seed"},
+        {"name": "split_of_jvp_of_loss__first_with_as_param_forward", "role": "the forward half (what the captured 'forward' is)"},
+        {"name": "split_of_jvp_of_mlp_backward", "role": "mlp's backward half, not yet transposed"},
+        {"name": "transpose_of_split_of_jvp_of_loss__first_with_as_param_backward", "role": "transposed graph of loss's backward half"},
+        {"name": "transpose_of_split_of_jvp_of_mlp_backward", "role": "transposed graph of mlp's backward half"},
+        {"name": "arm 1 / arm 0", "role": "the two arms of the !! branch, per graph"}
+      ],
+      "both_arms_constant": {
+        "selector_input": "N0290 DATA '<m: Net> (x: f32[], y: f32[]) => float pure' with value_type '(... )!' -- a constant function value",
+        "arm_1": "N0276 :op/enter <- N0290 [NORM 2|0]",
+        "arm_2": "N0275 :op/enter <- N0292 DATA 'Function(graph=__g_753__, tupleSlots=1)'",
+        "second_brch_arm": "N027B [0|1] <- N0291 DATA 'Function(graph=__g_753__, tupleSlots=1)'",
+        "note": "both arms are constants and both point at the same graph __g_753__, so the macro staged the discarded arm too; the BRCH is not folded here, that is std::opt's step"
+      }
+    },
+    "after_opt": {
+      "command": "std::macro std::opt std::gir_regions std::nop",
+      "lines": 17820,
+      "bytes": 788458,
+      "nodes": 818,
+      "shape": "inlined main$lift0 -> inlined train -> loop body -> inlined __g_753__$closure0; the loop body carries nn:sgd (N3B span 32:9-32:12), :op/access, :op/add_l and the LOOP while (N3F)",
+      "function_constants_left": "0 occurrences of 'Function(graph=' (after the macro: 4, all __g_753__ or loss)",
+      "remaining_top_level_graphs": "__g_682__, __g_681__, __g_680__ (8-9 nodes each, both arms' leftovers)"
+    }
+  },
+  "transpose_count": {
+    "command": "std::macro std::opt std::fvm --trace transforms",
+    "exit": 0,
+    "stdout_line": "TRAIN steps=50 last_loss=0.49289071912106147 w1_sum=9.881271 w2_sum=-1.6690388",
+    "transpose_lines": 4,
+    "expected_by_the_dispatch": 0,
+    "verbs": [
+      "TRANSPOSE function=split_of_jvp_of_loss__first_with_as_param_backward graph=809 type=(float) => (Net, f32[...], f32[...]) nodes=18 arms=0 rhs=dtod_t,sum_stated_t,mul_stated_t",
+      "TRANSPOSE function=split_of_jvp_of_mlp_backward graph=847 type=(f32[...]) => (f32[...], Net) nodes=63 arms=0 rhs=add_stated_t,matmul_stated_t,mul_stated_t",
+      "TRANSPOSE function=split_of_jvp_of_loss__first_with_as_param_backward graph=882 type=(float) => (Net, f32[...], f32[...]) nodes=18 arms=0 rhs=dtod_t,sum_stated_t,mul_stated_t",
+      "TRANSPOSE function=split_of_jvp_of_mlp_backward graph=884 type=(f32[...]) => (f32[...], Net) nodes=63 arms=0 rhs=add_stated_t,matmul_stated_t,mul_stated_t"
+    ],
+    "reading": "the four lines are 2 arms x 2 graphs, and all four are printed while the macro-expanded programme is staged (after the REINTERP split lines and before the first output of the run); the run itself prints only the TRAIN line. So 'no transposition at run time' holds, but 'zero TRANSPOSE lines in the trace' does not; the discarded arm is staged in full and its two transpositions are wasted unless std::opt drops it"
+  },
+  "two_sentences": {
+    "what_the_brch_condition_reads": "the error tag of the value, not the numeric result and not 'the call failed': N03D3 (the opt::cse<loss> function value, type T!) -> N03D4 :op/tag_is_error -> N03D9 BRCH selector; the operator is toSlot<Bool>(isErrorValue(norm.slot(0))) (src/stdlib/std/builtin/operators/tagged.cpp:61-63), i.e. it reads the tag of slot 0 only, and docs/design/graph-model/README.cn.md:701 describes the same shape. After the macro the same question is asked of a constant (N0290)",
+    "are_both_arms_constant_after_the_macro": "yes: selector input N0290 (DATA, the loss function value with a ! tag), arm 1 N0276 <- N0290, arm 2 N0275 <- N0292 DATA Function(graph=__g_753__), and the second BRCH's arm N027B[0|1] <- N0291 of the same graph; the BRCH itself is not folded, which is the job of std::opt"
+  },
+  "limits": [
+    "all commands ran on the build host (tangshan88), a busy machine; no timing is reported",
+    "the six .npy files the programme loads were generated on the host (seed 20261130) because the repository does not carry them",
+    "the before-macro .dot is the whole main tree as std::gir_regions prints it (187 clusters including the stdlib rulesets); figure 3 should draw only the main/train/step levels",
+    "the 0-TRANSPOSE expectation is not what the trace shows; see transpose_count.reading"
+  ]
+}

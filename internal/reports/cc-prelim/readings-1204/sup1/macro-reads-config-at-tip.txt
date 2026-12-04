@@ -1,0 +1,47 @@
+## provenance
+tip: e3055fce9df5fe0d848fab0fa1280a624fbde426
+install: 9d18fda7d3e24107   (sha256 first 16 of out/latest/bin/camel)
+Camel v0.2.50 (Build ebe66916b529_archive/bare_integration_20261128_8303_ge3055fce9d)
+build configuration: Release   builtAt 2026-12-04T15:59:35+08:00
+
+## G1  camel benchmarks/cc/paper-data/macro-reads-config.cml std::run
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+5.7
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+10.8
+## G2  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::nop
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+## G3  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::run
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+5.7
+10.8
+## G4  camel benchmarks/cc/paper-data/macro-reads-config.cml std::macro std::opt std::run   (fails at this tip)
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+error[RuntimeDiag::PassBoundaryResources]: Pass 'std::opt' changed the ambient resources the program touches: before console (write), fs (read), after console (write).
+help: This invocation selected a pass boundary check requiring equal standard ambient resource/access-mode support. The before and after programs differ under that check. Equal support does not establish equal event counts, payloads, or full observational behavior.
+exit=1
+## G1s  camel <prog> std::stats std::nop
+GRAPH_STATS {"graphs":15,"nodes":164,"edges":168,"opers":59,"direct_calls":12,"indirect_calls":1,"closures":0,"branches":8,"loops":3,"eaches":0,"bytes":6400,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","weights","score","fs::read_text","str::lines","__g_86__","__g_87__","__g_88__","str::replace","str::trim","str::starts_with","str::trim_start","str::trim_end","str::is_space"],"macro":[false,false,true,false,false,false,false,false,false,false,false,false,false,false,false]}
+## G2s  camel <prog> std::macro std::stats std::nop
+GRAPH_STATS {"graphs":3,"nodes":32,"edges":29,"opers":11,"direct_calls":2,"indirect_calls":1,"closures":0,"branches":0,"loops":1,"eaches":0,"bytes":1220,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","score"],"macro":[false,false,false]}
+## G4s  camel <prog> std::macro std::opt std::stats std::nop
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+error[RuntimeDiag::PassBoundaryResources]: Pass 'std::opt' changed the ambient resources the program touches: before console (write), fs (read), after console (write).
+help: This invocation selected a pass boundary check requiring equal standard ambient resource/access-mode support. The before and after programs differ under that check. Equal support does not establish equal event counts, payloads, or full observational behavior.
+
+## the two readings asked for
+## H1  camel <prog> std::macro std::opt std::gir std::nop        -> exit=1, stdout 1 line, refused by the check above
+## H2  camel <prog> std::profile std::macro std::opt std::fvm   -> exit=1
+reading benchmarks/cc/paper-data/macro-reads-config.txt
+profile not recorded: the session's counts and timings (operator rows, loop rounds, storage reuse) are kept only by a profile build (`npm run profile`), and this build is not one; the run itself is unaffected.
+error[RuntimeDiag::PassBoundaryResources]: Pass 'std::opt' changed the ambient resources the program touches: before console (write), fs (read), after console (write).
+## H1-adjacent, taken: camel <prog> std::macro std::gir std::nop   -> exit=0, 84 lines of DOT (gir-after-macro.dot)
+
+## narrowing: which step refuses
+camel <prog> std::opt std::nop                        -> exit=0
+camel <prog> std::macro std::gir std::nop             -> exit=0 (84 lines)
+camel <prog> std::macro std::opt std::nop             -> exit=1 (PassBoundaryResources)
+camel <prog> opt::fold std::nop                       -> exit=0
+camel <prog> opt::cse std::nop                        -> exit=0
+camel <prog> opt::inline std::nop                     -> exit=0
+camel <prog> std::macro std::opt std::nop -vv         -> plan (4): std::macro -> std::defunctionalize report=false -> std::opt -> std::nop; red at std::opt
