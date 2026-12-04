@@ -30,8 +30,8 @@ CAMEL_RQ2_STAGE=<read|scalar|train|eval> camel --devices <cpu|0> benchmarks/rq2/
 
 **档位是程序侧判断，不是读数**：训练集 **40 000**、测试集 **60 000**——生成器实测 20 000/40 000/60 000 的
 全流程各 **2.40 / 3.33 / 4.50 s**，取“整跑不超过 4 s 的最大档”；测试集按“单行 `onnx::run` 作固定项、
-一行到整集的斜率作每样本项”的 5 % 判据算得区间 **56 000–66 000**，取上界（**该判据的单行那一项
-在本装这份导出上取不到，见 §6.2；档位本身不改**）；`bytes per sample = 3136`。
+一行到整集的斜率作每样本项”的 5 % 判据算得区间 **56 000–66 000**，取上界（**判据输入取不到、档位按算式定**，
+单行那一项在本装这份导出上取不到，见 §6.2；**档位 60 000 不改**）；`bytes per sample = 3136`。
 
 ## 2. 四段读数（ms，5 轮交替，中位 + 最小–最大；`load` 0–63 %）
 
@@ -268,7 +268,7 @@ ONNX_VS_FVM one_row error: { kind: ExportUnsupported,
 | `onnx_again_ms` | 91.45 / 87.85 / 105.12 / 77.54 / 79.06 | 87.85 | 是 |
 | `onnx_one_cold_ms` | 59.48 / 51.96 / 49.33 / 40.52 / 61.66 | 51.96 | **否，错误路径** |
 | `onnx_one_ms`（单行） | 51.29 / 52.05 / 46.97 / 40.88 / 44.26 | 46.97 | **否，错误路径** |
-| `onnx_fixed_share` | 0.561 / 0.593 / 0.447 / 0.527 / 0.560 | 0.560 | **否，比值分子是错误路径** |
+| `onnx_fixed_share` | 0.561 / 0.593 / 0.447 / 0.527 / 0.560 | 0.560 | **否——读数无效（错误路径），不是固定开销占比** |
 | `onnx_sum` | 136 240.12（五次逐位相同） | — | **是两份整集之和，不是“整集 + 一行”** |
 
 （更早另取三次 `load` 0–1 % 时 `share` 是 0.569 / 0.648 / 0.572，同样在错误路径上。）
@@ -276,7 +276,14 @@ ONNX_VS_FVM one_row error: { kind: ExportUnsupported,
 **所以本页不把 `onnx_ms 98.18`、`onnx_build_ms 42.74` 之外的三列当读数**：三列照原样列出，
 是为了让读者看见程序印了什么、以及它印的两份和暴露了什么。
 
-**C3 其余部分：`未取到`**（本页只取到 C0 档的导出、`onnx::run` 与 `std::fvm` 的一致性，没有取 C3 的其它读数）。
+### 6.4 梯度对 JAX：**未取到**
+
+要求的是 `max|grad_lang − grad_jax|`。**本机取不到**：本机唯一一个 Python 环境
+（`G:\DevEnvs\ml-cu130`）**没有 `jax`、也没有 `jaxlib`**，仓里的 `benchmarks/baselines/jax_runner.py`
+依赖它；本道不许装包。**一个数都没有，所以页里不写任何差**——**不拿别的基准替代**
+（拿 NumPy 解析梯度顶替会把“对 JAX 的差”偷换成“对解析梯度的差”，那是另一条读数）。
+
+**C3 其余部分：`未取到`**（本页只取到 C0 档的导出、`onnx::run` 与 `std::fvm` 的一致性、以及上面这条“未取到”的原因，没有取 C3 的其它读数）。
 ## 7. 限制
 
 - 非静窗：`load` 0–63 %（逐轮记在 CSV）。四段是程序自己的 `time::timed`，**不含进程启动**
@@ -312,6 +319,7 @@ camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::profile commi
 CAMEL_RQ2_ONNX=1 … camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::fvm
 CAMEL_RQ2_EXPORT=<path> … camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::fvm
 ```
+
 
 
 

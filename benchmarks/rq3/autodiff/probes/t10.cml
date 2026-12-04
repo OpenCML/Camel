@@ -1,0 +1,16 @@
+import { with_grad as ewg } from autodiff
+import { grad as lg } from vjp
+import { with_grad as lwg } from libwg
+import opt
+
+with <w: float>
+func loss(x: float) => float { return w * x + w * x + x * x }
+
+func main() sync {
+    let g1 = loss->opt::cse !! loss
+    println('ENG opt {}'->format<ewg(g1)<2.0>(3.0)>)
+    println('ENG plain {}'->format<ewg(loss)<2.0>(3.0)>)
+    println('LIB opt grad {}'->format<lg(g1)<2.0>(3.0)>)
+    println('LIB opt wg {}'->format<lwg(g1)<2.0>(3.0)>)
+    println('LIB plain wg {}'->format<lwg(loss)<2.0>(3.0)>)
+}

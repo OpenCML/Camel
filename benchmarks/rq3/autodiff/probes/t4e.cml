@@ -1,0 +1,11 @@
+import { with_grad as ewg } from autodiff
+import { grad as lg } from vjp
+import { reshape, sum, tanh } from tensor
+with <w: f32[3, 2]>
+func b(x: f32[3]) => float { return float(sum(tanh(x @ w))) }
+func main() sync {
+    let w = reshape<[3, 2]>([f32(0.3), f32(-0.2), f32(0.1), f32(0.05), f32(0.4), f32(-0.3)])
+    let x = reshape<[3]>([f32(1.7), f32(1.5), f32(-1.3)])
+    println('b E {}'->format<ewg(b)<w>(x).1>)
+    println('b L {}'->format<lg(b)<w>(x)>)
+}

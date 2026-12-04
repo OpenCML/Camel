@@ -22,7 +22,8 @@
     "train": 40000,
     "test": 60000,
     "bytes_per_sample": 3136,
-    "why_these_sizes": "program-side choice, not a reading: the generator's whole-run time was 2.40 / 3.33 / 4.50 s at 20000 / 40000 / 60000, so the train set is the largest tier under four seconds; the test set follows the 5 % criterion (fixed one-row onnx::run against the slope), which gave 56000-66000, and its upper end was rounded up"
+    "why_these_sizes": "program-side choice, not a reading: the generator's whole-run time was 2.40 / 3.33 / 4.50 s at 20000 / 40000 / 60000, so the train set is the largest tier under four seconds; the test set follows the 5 % criterion (fixed one-row onnx::run against the slope), which gave 56000-66000, and its upper end was rounded up",
+    "test_set_tier_note": "the single-row input of the 5 % criterion cannot be taken on this install with this export (see onnx.one_row_is_an_error_path); the tier itself stays at 60000, set by the formula"
   },
   "configs": {
     "C0": "std::macro std::fvm   --devices cpu   train.cml",
@@ -349,7 +350,9 @@
       "fixed_share_med": 0.56,
       "fixed_share_min": 0.447,
       "fixed_share_max": 0.593,
-      "sum": 136240.12
+      "sum": 136240.12,
+      "fixed_share_is_valid": false,
+      "fixed_share_note": "readings invalid (error path): the numerator is a failed call, so this is not a share of fixed cost; the page marks the row that way and does not use it"
     },
     "C3_status": "not obtained beyond the C0 export and the onnx::run versus std::fvm comparison"
   },
@@ -367,5 +370,9 @@
     }
   ],
   "commit_counts_rule": "initially: the count is the number of [commit-check-count] lines, not the sum of committed_graphs; the programme must reach std::fvm; in every line encoded equals asked (5/5, 5/5, 6/6, 10/10, 29/29), so no line asked for a commit that was not encoded, and the line count is the number of successful commits; the page says it has no retry counter",
-  "transpose_scale_contrast": "the static graph holds one transforms:transpose node while the run does 400 transposes (two per step) -- the one static node is not \"the one transpose\" the run pays"
+  "transpose_scale_contrast": "the static graph holds one transforms:transpose node while the run does 400 transposes (two per step) -- the one static node is not \"the one transpose\" the run pays",
+  "grad_vs_jax": {
+    "obtained": false,
+    "reason": "the only Python environment on the machine (G:/DevEnvs/ml-cu130) has neither jax nor jaxlib, and benchmarks/baselines/jax_runner.py needs it; installing packages is not allowed in this lane; no value was measured and no substitute reference was used, because a NumPy analytic gradient is a different reference and would silently replace the question"
+  }
 }

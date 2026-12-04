@@ -1,0 +1,15 @@
+import rulesets.jvp
+import rulesets.transpose
+import { first_with_as_param, jvp, split, transpose } from transforms
+import { is_function, Tangent, WithOf, ParamsOf, ResultOf, FirstOf } from types
+export type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)
+
+#macro
+export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() {
+    let forward = split(jvp(first_with_as_param(f)))
+    return func <w, ...ws>(...xs) {
+        let (value, lin) = forward<...ws>(w, ...xs)
+        let cotangents = transpose(lin)(1.0)
+        (value, cotangents.0)
+    }
+}

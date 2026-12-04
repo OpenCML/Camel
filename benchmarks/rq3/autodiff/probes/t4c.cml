@@ -1,0 +1,17 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+import { grad as lg } from vjp
+import { reshape, sum, tanh } from tensor
+with <w: f32[3, 3]>
+func plain(x: f32[3]) => float { return float(sum(tanh(x @ w) + x * 0.5)) }
+with <w: f32[3, 3]>
+func plain_nosq(x: f32[3]) => float { return float(sum(x @ w)) }
+func main() sync {
+    let w = reshape<[3, 3]>([f32(0.3), f32(-0.2), f32(0.1), f32(0.05), f32(0.4), f32(-0.3), f32(0.2), f32(0.1), f32(0.25)])
+    let x = reshape<[3]>([f32(1.7), f32(1.5), f32(-1.3)])
+    println(ewg(plain)<w>(x).1)
+    println(lwg(plain)<w>(x).1)
+    println(lg(plain)<w>(x))
+    println(ewg(plain_nosq)<w>(x).1)
+    println(lwg(plain_nosq)<w>(x).1)
+}
