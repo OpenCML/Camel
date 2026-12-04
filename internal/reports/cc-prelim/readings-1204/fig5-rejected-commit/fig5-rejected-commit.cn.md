@@ -1,10 +1,10 @@
 # 图 5 的被拒草稿：插桩遍把写放进了区域，却没有用 `order` 排先后
 
-**一句话**：一个“给训练循环每步加一行输出”的插桩遍，把写**插在纯节点上**（设计页第 7 节：纯节点只选区域，同资源访问的先后必须由 `order` 给出），而区域里已经有一处进度输出；两处写都在同一个区域里、都是 `console`、彼此没有任何 data / sync / order / GATE 边 ⇒ `graph::commit` 以 `RuntimeDiag::PassEffectOrder` 拒绝整份草稿，进程 exit 1，块没有交出值。
+**一句话**：一个“给训练循环每步加一行输出”的插桩遍，把写**插在纯节点上**（设计页第 7 节：纯节点只选区域，同资源访问的先后必须由 `order` 给出），而区域里已经有一处进度输出；两处写都在同一个区域里、都是 `console`、彼此没有任何 data / sync / order / GATE 边 ⇒ `graph::commit` 以 `RuntimeDiag::PassEffectOrder` 拒绝整份草稿。**A1 之后这是一次失败的值**（块交出 `{kind: GraphInvalid, …}`，程序照常往下跑，exit 0，见 §6(a)）；A1 之前是当场故障、exit 1（§3 的判词就是那时取的，文字未变）。
 
 **口径（必须照这句写，不能写成“插入输出一定会被拒”）**：**插桩遍把写放进了区域却没有用 `order` 排先后 ⇒ 提交拒绝。** 反例就在同一页的 B 支：同一个块、同一行插桩代码，只把插入点从“纯节点”换成“同步链上的语句”，提交就通过、程序跑出结果。
 
-> 注：决策者 `D-174` / 车道 `lane-editview-commit` 正在把“提交被拒”改成“块的错误值”（A1）。**本页按现有实现记录**：现在拒绝是当场故障（exit 1，`match … case error e` 接不到）。A1 落地后判词要换成本页第 6(a) 节的口径，届时只替换第 3 节与第 6 节。
+> 注：`D-174` / 车道 `lane-editview-commit` 的 A1 已落地：**提交被拒现在是块的错误值**（§6(a) 用 A1 之后的读数）。本页 §3 那两条判词取在 **A1 之前**（那时是当场故障、exit 1）——**判词文字未变，变的是它到达的方式**。
 
 ## 1. 例子：把“每步打印 loss”的插桩遍加到训练函数上
 
@@ -178,13 +178,26 @@ subgraph cluster_F02 {
 
 ## 6. 核实三样
 
-**(a) 施加没有值：故障在提交处抛出，程序以 exit 1 结束。**
-按 `match made { case error e => println(`refused: ${e}`) … }` 接不到 —— A 支的 stdout 只有块内自己打的那一行 `draft writes to console = 1`，没有 `refused: …`，进程 `RUN_EXIT=1`。
-对照：**块内算子的失败才是错误值**。`v3_pure_anchor` 早期版本里锚点选不到（`IndexOutOfRange`）时，`match` 接住了并打出
+**(a) 任何失败（含提交被拒）都是块的错误值，程序照常往下跑（A1 之后）。**
+
+A1（`lane-editview-commit`，`-Build release`、`std::nvm`、EXIT=0）落地后，提交被拒不再是当场故障，而是块交出的值；`match … case error e` 接得到：
+
 ```
-{ kind: IndexOutOfRange, message: Index 0 is out of range for an array of length 0., location: …:22:14 }
+[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 1 of graph 'target' (:io/println), in one region of graph 'target', has no order against node 9 of graph 'target' (:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order
+[unchanged] before=4 after=4
+[after] the program goes on
 ```
-⇒ 判据分类：**提交拒绝 = 当场故障（不是值）；块内算子失败 = 值**。A1 修好后前者应改为值，届时换这一段。
+
+效应判据那一支（既有用例 `commit_effect.cml`）同样是值：
+
+```
+[type] the value the call runs: <w: float> (x: float) => float pure
+[commit] refused: 'graph::commit' committed a graph that reaches past the effect its own type declares: node 10 of graph 'step' (:io/println), in a graph whose type declares nothing, makes an access the type does not cover (write console): the commit would publish a body that reaches past its own declared effect
+```
+
+要点：`{kind: GraphInvalid, message}`，**message 与 pass 路径记录的那段判词逐字相同**；块被放弃、原函数的图不变（4 节点 → 4 节点）、程序照常往下跑、exit 0；**块内算子的失败仍走 `{kind: IndexOutOfRange, …}`**（不变）。⇒ 判据分类：**提交被拒与块内失败都是块的值**，只是 `kind` 不同（`GraphInvalid` / `IndexOutOfRange`）。
+
+本页 §3 的两条判词取在 **A1 之前**的装上（`tip 3f213971…`）：那时提交被拒是**当场故障**（exit 1、`match … case error e` 接不到）。A1 之后同一条判词作为**块的错误值**回来 —— **判词文字未变，变的是它到达的方式**。
 
 **(b) 原函数的图不变、原函数照常可用。**
 同一个块换成链上语句锚（B 支）后程序跑通，`main` 里在用完插桩结果之后**再调用一次原函数**：
@@ -195,12 +208,40 @@ progress = 6              ← 原有的进度行照旧
 edited = 7; original = 7  ← 插桩后的结果 7 与原函数的 7 相等
 ```
 
-即：`edit` 交出的是一个新函数值，`train` 本身没有被改（写时复制，设计原则 9.1），且插桩没有改变结果（7 = 2*3+1）。被拒的那一支（A 支）里，拒绝发生在提交处、进程立即结束，**同一进程里取不到“之后的 `train`”**；能取到的对照只有 (a) 的故障口径与 B 支的上述读数。
+即：`edit` 交出的是一个新函数值，`train` 本身没有被改（写时复制，设计原则 9.1），且插桩没有改变结果（7 = 2*3+1）。被拒的那一支（A 支）里，拒绝发生在提交处、进程立即结束，**同一进程里取不到“之后的 `train`”**（本页这处读数取在 A1 之前）；A1 之后块交出错误值、程序往下跑，**原函数的图不变**另由 A1 那支的 `[unchanged] before=4 after=4` 直接作证（§6(a)）。B 支的上述读数照旧。
 
 **(c) 程序其余部分照常运行。**
-A 支：块内插入之前的那一行打印正常出现（`draft writes to console = 1`），说明拒绝之前的程序是正常执行的；拒绝之后没有任何语句再跑（exit 1）。
+A 支（A1 之前）：块内插入之前的那一行打印正常出现（`draft writes to console = 1`），说明拒绝之前的程序是正常执行的；拒绝之后没有任何语句再跑（exit 1）。A1 之后这一支改成“块交出 `{kind: GraphInvalid, …}`、程序往下跑”（§6(a)）。
 B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都在。
 
+**(d) “插进去的写没执行”：块提交通过、却没把它接进区域出口 `GATE`，是 `inline` 的契约缺陷（`D-1204-184`）。**
+
+两种读数要分开：
+
+- **纯节点锚 + 区域里原有写**：提交被拒（§3），**根本走不到执行**，所以不构成“不执行”的证据；
+- **区域里原本没有写、只往纯节点插一条**：块能提交，但那条写**不会执行** —— `lane-editview-commit` 那支的读数：静态数出 `prints=1`，运行期只打了 `[call] 9.0` 与 `[untouched] 9.0`，`result = 9.0` 没出现。
+
+第二支要分开两件：**写到底该不该执行**（该，见下）与**责任在谁**（在块，见文末）。
+
+- **`console` 是外部资源**，前端在建图时**必定**让被执行的区域里的写被用到：设计原则 §3.1「对外部资源与句柄的写由所在区域用到……一个区域运行时，区域里对外部资源的写都被用到」，兑现方式是区域出口那个 `GATE`——「其余输入是区域里按效应推断会写外部资源或句柄的节点……**不论它们的值有没有人读**」；同一节还写明「非同步函数体里的裸语句 `println(x)` 照样执行」。
+- **但这份承诺由前端在建图时兑现一次，之后归改图的遍自己**：§3.1 同一段接着写「此后图上没有关于区域与写的规则：执行、清理与各后端只沿边走，不推导“哪些必须执行”；**遍改图时区域可能被拆开或重组，改得对不对归遍自己（9.5）**，图层面不搜索别的根，**提交也不重连**」。插桩遍把一个写放进已有区域、却没把它接到 `GATE` 或同步链上，它就不在可达的节点里 —— **这是插桩写法的事**。
+- **顺序边不兼任“用到”**：§3.1「顺序不决定是否执行（形式化 F2）……图上表示顺序的关系只排序，不传递“被用到”」，所以“排在别人后面”不会让它执行。
+
+> 引文位置：`docs/design-principles.cn.md` **§3.1:117–119**（外部资源与句柄的写由所在区域用到、`GATE`、裸语句 `println(x)` 照样执行）。这条也正是 **§14 第 1 条（`:937`）**列出的已发生误读：「把按依赖求值读成“没被用到的效应可以悄悄不执行”。——外部访问与对句柄的写由所在区域用到；按需执行的是纯计算与对名字的赋值」。
+
+**要它执行就接上同步链**：锚在链上语句即可执行 —— 本页 B 支（`sync_inputs(exit(d))[0]`）的读数是插进来的 `step` 打了、原有的 `progress = 6` 照旧；`lane-editview-commit` 那支锚在被替换的那条语句本身，插进来的写**接过那条语句的位置**（被接管的 `square 9.0` 不再打，改打 `result = 9.0`）。
+
+**按接上链的写法仍不执行，才是缺陷**（现状：接上链即执行）。
+
+⇒ **按设计页第 7 节的契约，这一支是缺陷**：`inline` 那一行写得很明白——「`at` 是纯节点时只选区域，展开的写由区域出口 `GATE` 用到……**这个“用到”是 `inline` 自己挂上去的，体带写时它把那些写加进所选区域出口 `GATE` 的等待里，哪怕该区域此前一个写也没有**（2026-11-20）」。体里的写没执行，就是这条承诺没兑现；**不是“写法必须自己接同步链”**（接链是另一条已验的路：锚在链上语句，见 B 支）。
+
+这与 §3.1 不冲突：§3.1 说「一个区域运行时，区域里对外部资源的写都被用到」，兑现的抓手就是区域出口那个 `GATE`；第 7 节第 125 行说的正是 `inline` 要替它把新写挂上去。**要看的是 `at` 所属区域出口 `GATE` 的输入表**，不是内联体自己那个区域——设计页第 127 行说「内联体这类只是分组的区域被看穿，其中的 `GATE` 不执行任何东西」。
+
+⇒ 缺陷记账：**`inline` 把体里的写放进所选区域后，没有把它加进该区域出口 `GATE` 的等待**，于是提交通过、写不执行。
+
+**修的方向（决策者 `D-1204-185`，归 A 组第二批 A5）**：编辑块插入一个**写外部资源**的节点时，**由编辑 API 在提交前把它接进所在区域出口的 `GATE`**（与编译时建图同一条规则，**不靠插桩者手接**）。接进 `GATE` 之后，它与该区域里已有的输出之间**没有先后**；**缺先后时提交按顺序检查拒绝** —— 这正是图 5 要的那条读数。判据两条：**(i)** 提交成功时插入的 `println` **每次执行**；**(ii)** 缺先后时**提交被拒**。
+
+> 附：**唯一“按设计可以不执行”的写是 `debug::print`** —— 它写 `debug::channel`，资源修饰词是 `observed`（§3.3：「只有写，且在语义里等于什么都没做：不进函数的资源集、不排序，但遍不能删除或合并它」）。`println` 写 `console`，**不受这条保护**：别把“插进去的写不执行”读成 `println` 按需执行。
 ## 7. 真 MNIST 程序（§5.3，`bd83e5f520`）那次：做了什么、为什么没做出
 
 **做了什么。** 取 `lane/rq2-mnist-program` 尖 `bd83e5f520` 的 `benchmarks/rq2/mnist/train.cml`（302 行，只读，没碰那个枝），复制到 `test/cases/probe/fig5-rejected-commit/mnist_train_instrumented.cml`，做四处**非语义**改动：给 `train_loop` 加一处每 10 步的进度输出（原程序里没有，任务允许“程序里没有就加一处”；进度行是图 5 故事里的“已有输出”）、加上第 1.2 节那颗插桩遍、在 `main` 第一句施加它、把 `main` 默认的 stage 从 `all` 改成 `stop`（读到块的结果就 `return 0`，于是这一条用例不依赖数据集在宿主上；`CAMEL_RQ2_STAGE` 取任何原值时行为与真程序一致）。
@@ -227,7 +268,7 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
 **为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都在**循环体区域内部**，而 7.1 说明现有实现下块够不到那里；7.2 说明连“让函数声明它写 console”这一步在含 `sync { }` 的递归训练函数上都过不去。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条原文为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，得有 A1/A2 那两件能力，缺了就只有最小版。
 若要真程序上复现，需要两件（都属于 `lane-editview-commit` 的 A1/A2）：**(i)** 块能锚到区域内部节点（或 `nodes(d)` 覆盖区域）；**(ii)** 带值打印的通路（A2），或至少让含 `sync { }` 的函数能如实声明它写 console。
 
-## 8. 发现的缺陷（本页不修，交决策者/协调者）
+## 8. 发现的缺陷与待办（本页不修，交决策者/协调者）
 
 1. **设计页第 2 节的 `log_result` 例子跑不起来。** `docs/design/graph-editing/README.cn.md` 第 2 节把 `exit(d)` 的节点当实参传给参数类型是 `float` 的函数体，`check` 能过、`run` 就报：
 
@@ -239,9 +280,12 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
 
    上面这条原文里的 `fig5_collision.cml` 是当时那个探针（它只用来暴露这一条类型错误），已被 `v4_draft.cml` 取代；原文一字未动。
 2. **`nodes(d)` 不覆盖区域内部节点**（第 7.1 节）⇒ 插桩遍够不到循环体。
-3. **提交拒绝不是错误值而是当场故障**（第 6(a) 节）⇒ 决策者原话“施加结果是错误值”要更正；A1 正在修。
+3. **（已修，A1）提交被拒此前是当场故障、不是值**（旧的第 6(a) 节）⇒ 决策者原话“施加结果是错误值”当时要对半改：现在是 `{kind: GraphInvalid, …}` 的值（§6(a) 的读数，exit 0）。本页 §3 的判词取在 A1 之前，文字未变。
 4. **含 `sync { }` 的函数无法如实声明它写 console**（第 7.2 节，`UsesPromiseViolated`）。
 5. **草稿图不可导出**：`std::gir` 只打静态程序，运行期造出的草稿在提交处即被拒、进程退出，没有可导出的对象（第 4 节）。
+6. **（待核 API，不是缺陷）`replace(out, w)` 不该放宽**：`w` 由 `out` 算出时，直接替换会成环，所以拒绝是对的。想要的是**“把 `out` 的其他使用者改接到 `w`”**这个另一个操作（改使用者、不动 `w` 自己的输入）。**定版后按设计页核现行 API 有没有**；没有就提出来立项，**不放宽 `replace`**。
+
+7. **`inline` 块的插入契约：插入的 `println` 不被执行时应当接线或拒绝**（`D-1204-185`，**已派 A 组第二批 A5**）。设计页 `§7:125` 把“挂 `GATE`”派给 `inline` 自己（「这个“用到”是 `inline` 自己挂上去的，体带写时它把那些写加进所选区域出口 `GATE` 的等待里，**哪怕该区域此前一个写也没有**」，2026-11-20）；现行实现没兑现：`at` 是纯节点、区域里原本没有写这一支，块提交通过、`println` 不执行（§6(d) 的读数：静态 `prints=1`，运行期只打 `[call] 9.0` / `[untouched] 9.0`）。**修法**：由编辑 API 在提交前把插入的外部写接进所在区域出口 `GATE`（与编译时建图同一规则，不靠插桩者手接）；接进后与已有输出**无先后**，**缺先后时提交按顺序检查拒绝**。判据：**(i)** 提交成功时插入的 `println` 每次执行；**(ii)** 缺先后时提交被拒。**修好后本条改记“已修，A5”。**
 
 ## 9. 读数与出处
 
@@ -271,6 +315,7 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
   [load] 72.99 70.94 91.06 before -> 87.33 74.39 91.67 after
   ```
   六条用例各自 `expect_exit` / `expect_stdout_contains` / `expect_stderr_contains` 把上文的判词与读数锁住（拒的两条期望 `PassEffectOrder` / `PassEffectBeyondType`，通过的两条期望 `edited = 7; original = 7` 与 `IndexOutOfRange`）。
+- `lane-editview-commit` 的读数（§6(a) 的两条判词、§6(d) 的链上锚与“插进纯节点不执行”那支；`-Build release`、`std::nvm`、EXIT=0）：由该车道在其枝上取，本页**照抄原文、一字未改**；本页其余读数都取在 `docsgen/fig5-rejected-commit` 树上、**A1 之前**。
 - 原文与日志：`raw/`（本页目录）与 `D:\Temp\aa-fig5-*.log`。
 - 判词原文里的 `test/cases/probe/lane-editview-a/…` 是**改名前**的路径（用例现位于 `test/cases/probe/fig5-rejected-commit/`，计划为 `test/plans/probe/fig5-rejected-commit/commit_rejects.plan.toml`）；**原文一字未动**，`raw/README.txt` 也写了这条对照。
 - **`camel-remote` 的退出码不是计划的红**：每次运行的最后都有一条 checker 失败，唯一失败的是 `check-doc-links`（本枝既有、与图 5 无关）：
