@@ -350,9 +350,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         currFrame                = lastFrame;
 
         Bytecode &lbc = bytecodes_[pc];
-        const slot_t callerValue =
-            camel::passes::sched::fastvm::funcValueForCall(&lbc, currFrame, result);
-        fastFrameSetSlot(currFrame, lbc.result, callerValue);
+        fastFrameSetSlot(currFrame, lbc.result, result);
         // The rows the plan has at the position of the call this returns into: `pc` is still the
         // FUNC instruction the callee was entered from, and `lbc.result` is the slot the plan keys
         // that node by. The interpreter enters a direct call by moving the program counter into the
@@ -361,7 +359,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         // call made is born with its count here, before the next instruction can read it.
         (void)camel::execute::runNode(
             camel::execute::siteOfSlot(*currFrame, lbc.result, camel::execute::planOf(*currFrame)),
-            [&] { return callerValue; });
+            [&] { return result; });
 
         NEXT();
     }
@@ -758,10 +756,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             (void)pop();
             JIT_RESTORE_PC_BC();
             if (bc->result != 0) {
-                fastFrameSetSlot(
-                    currFrame,
-                    bc->result,
-                    camel::passes::sched::fastvm::funcValueForCall(bc, currFrame, result));
+                fastFrameSetSlot(currFrame, bc->result, result);
             }
             NEXT();
         }

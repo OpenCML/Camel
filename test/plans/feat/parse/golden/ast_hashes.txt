@@ -705,7 +705,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 14ec9198ca11688c ok src/stdlib/fs.cml
-6bfdcacd6057d1af ok src/stdlib/graph.cml
+8b6c08be92b1cbad ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -715,7 +715,7 @@ c71cf5f0da1045f8 ok src/stdlib/jit.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-155b66758e9fc8db ok src/stdlib/opt.cml
+4b2f784bad904d76 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml

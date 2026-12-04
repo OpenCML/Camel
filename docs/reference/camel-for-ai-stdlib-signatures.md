@@ -671,7 +671,7 @@ device_array: () => int[]
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 65 name(s)
+**`graph`** — import { ... } from graph — 64 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -726,7 +726,6 @@ creation_id: (h: Op) => int spelling
 effects: (g: Graph) => Effects
 shape_text: (n: Node) => string?
 permissions: (n: Node) => int
-writes_captures: (n: Node) => int
 relative_cost: (n: Node) => float
 replace: (old: Node, new: Node) => void
 erase: (n: Node) => void

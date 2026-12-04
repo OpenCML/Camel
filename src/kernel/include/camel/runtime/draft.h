@@ -960,12 +960,7 @@ class GraphDraft : public camel::graph::Graph {
     /// the rule writes a tangent where its right side writes it. 0 for a call that is not one.
     gc_node_ref_t addFuncNode(
         GraphId calleeGraph, camel::core::type::Type *type, uint8_t runtimeFlags = 0,
-        gc_slot_idx_t dataIndex = 0, uint32_t writtenCaptures = 0, uint16_t tangentArgs = 0);
-    /// Which of a FUNC node's callee's captured variables the call writes, as a bit per capture
-    /// of the callee's capture table, in the order its captures were made: the value the call
-    /// hands on carries the new version of each (camel::runtime::GCFuncRef::reserved).
-    uint32_t funcWriteMaskOf(gc_node_ref_t id) const;
-    void setFuncWriteMask(gc_node_ref_t id, uint32_t writtenCaptures);
+        gc_slot_idx_t dataIndex = 0, uint16_t tangentArgs = 0);
     /// Records which of the FUNC node's arguments are tangents (the `tangentArgs` of `addFuncNode`)
     /// on a node already made: a copy of a call carries what its source recorded.
     void setFuncTangentArgs(gc_node_ref_t id, uint16_t tangentArgs);

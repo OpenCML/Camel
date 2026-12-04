@@ -536,7 +536,9 @@ const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
  * file's own default, which is exactly the value nobody here can see.
  */
 function tierNamedBy(command) {
-    const hit = /(?:^|\s)-{1,2}Tier\s+(\S+)/.exec(command)
+    // The runner spells it `--tier`, the gate's wrapper `-Tier`: a command that names one of them
+    // names a tier, and reading only the capital was a tier every stub layer read as unnamed.
+    const hit = /(?:^|\s)-{1,2}[Tt]ier\s+(\S+)/.exec(command)
     return hit ? hit[1] : null
 }
 

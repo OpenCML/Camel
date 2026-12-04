@@ -409,6 +409,25 @@ std::optional<size_t> machineryTangentElementIndex(Type *aggregate, size_t index
     return position;
 }
 
+bool carriesGradient(Type *type) {
+    if (type == nullptr || machineryTangentTypeOf(type) == nullptr) {
+        return false;
+    }
+    if (const ArrayType *array = type::asArrayType(type)) {
+        return carriesGradient(array->elemType());
+    }
+    if (isAggregate(type)) {
+        for (size_t i = 0; i < aggregateSize(type); ++i) {
+            if (machineryTangentElementIndex(type, i) &&
+                carriesGradient(aggregateElement(type, i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+    return DerivativeRegistry::instance().findTangentSpace(type) != nullptr;
+}
+
 } // namespace camel::core
 
 camel::core::tangent_node_t camel::core::TangentBuilder::addAccess(tangent_node_t aggregate, size_t index) {

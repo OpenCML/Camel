@@ -2078,6 +2078,19 @@ self_test() {
     AGE_S=300
     local checks=17
 
+    # Where the seconds went, when a run asks: each block below prints the time since the previous
+    # one. Off by default, so the reading of a normal run is the checks and nothing else.
+    st_tick() {
+        [ "${ST_SELFTEST_TRACE:-0}" = '1' ] || return 0
+        local now=${EPOCHREALTIME/./}
+        if [ -n "${st_last:-}" ]; then
+            printf '    [t] %6d ms  %s\n' "$(( (now - st_last) / 1000 ))" "${1:-}"
+        fi
+        st_last=$now
+    }
+    st_tick start
+
+    st_tick '1. three tokens exist and none is held'
     # 1. three tokens exist and none is held
     out=$(show)
     case "$out" in
@@ -2085,6 +2098,7 @@ self_test() {
         *) echo "FAIL  a pool of three starts with three free: $out"; bad=$((bad + 1)) ;;
     esac
 
+    st_tick '2. four tokens from a pool of three is'
     # 2. four tokens from a pool of three is refused, by name
     if ( take 4 ) >/dev/null 2>&1; then
         echo 'FAIL  taking four from a pool of three was allowed'; bad=$((bad + 1))
@@ -2092,6 +2106,7 @@ self_test() {
         echo 'ok    taking four from a pool of three is refused'
     fi
 
+    st_tick '3. a holder keeps its tokens and a sec'
     # 3. a holder keeps its tokens and a second run cannot take them
     ( take 2 >/dev/null; exec sleep 30 ) &
     holder=$!
@@ -2101,6 +2116,7 @@ self_test() {
         *) echo "FAIL  two held leaves one free: $out"; bad=$((bad + 1)) ;;
     esac
 
+    st_tick '4. the tokens come back when the holde'
     # 4. the tokens come back when the holder dies -- the property the whole design is for
     kill -9 "$holder" 2>/dev/null
     wait "$holder" 2>/dev/null
@@ -2110,6 +2126,7 @@ self_test() {
         *) echo "FAIL  a killed holder returns its tokens: $out"; bad=$((bad + 1)) ;;
     esac
 
+    st_tick '5. run gives them back when the comman'
     # 5. run gives them back when the command ends
     "$0" run 2 -- true >/dev/null
     out=$(show)
@@ -2118,6 +2135,7 @@ self_test() {
         *) echo "FAIL  run gives its tokens back: $out"; bad=$((bad + 1)) ;;
     esac
 
+    st_tick '7. a token survives one more exec laye'
     # 7. a token survives one more exec layer. This is the failure that makes a pool look full and
     # behave leaky: if the descriptor is closed when the worker replaces its shell, `take` reports a
     # token it does not hold, the pool over-subscribes, and the reading looks exactly like a quiet
@@ -2127,6 +2145,7 @@ self_test() {
         *'free=2 held=1'*) echo 'ok    a token survives the worker being exec-ed, and the pool still shows it held' ;;
         *) echo "FAIL  a token survives an exec layer: $out"; bad=$((bad + 1)) ;;
     esac
+    st_tick '8. four takers on a pool of two run tw'
     # 8. four takers on a pool of two run two at a time. Waiting on the first token while the second
     # is free would make a pool of twenty-four run one thing at a time, which is the old defect from
     # the other side. Each worker holds until a second one has started, so a taker that serialises
@@ -2146,12 +2165,14 @@ self_test() {
     fi
     rm -f "$log" "$log.lock"
     POOL_SIZE=3; prepare
+    st_tick '6. a size that is not a number is refu'
     # 6. a size that is not a number is refused rather than read as a pool of zero
     if CAMEL_TOKENS=many "$0" show >/dev/null 2>&1; then
         echo 'FAIL  a pool size of "many" was accepted'; bad=$((bad + 1))
     else
         echo 'ok    a pool size that is not a number is refused'
     fi
+    st_tick '9. the peak is a reading, not a zero. '
     # 9. the peak is a reading, not a zero. Three tokens held at once must leave the mark at three
     #    even after they are all back: that is the number `tokensPeak` reports, and a pool that never
     #    records it is a pool nobody can tell from an unused one. It starts from an idle pool: a
@@ -2173,6 +2194,7 @@ self_test() {
         *) echo "FAIL  the peak did not stay: $out"; bad=$((bad + 1)) ;;
     esac
 
+    st_tick '10. a wait that runs out is its own an'
     # 10. a wait that runs out is its own answer: 6, not 2 (a refusal) and not 1 (a red reading)
     ( take 3 >/dev/null; exec sleep 20 ) &
     holder3=$!
@@ -2187,6 +2209,7 @@ self_test() {
     kill -9 "$holder3" 2>/dev/null
     wait "$holder3" 2>/dev/null
 
+    st_tick '11. the report file carries the wait p'
     # 11. the report file carries the wait per take, which is what `tokenWaitSeconds` is summed from
     report=$(mktemp)
     CAMEL_TOKEN_REPORT="$report" "$0" run 1 -- true >/dev/null 2>&1
@@ -2198,6 +2221,7 @@ self_test() {
     esac
     rm -f "$report"
 
+    st_tick '12. a build gets what is free, not wha'
     # 12. a build gets what is free, not what it asked for: with two of three held, asking for three
     # takes one, and the width the command sees is the one it got. A build that waits for its full
     # width while a token sits free is the queue this verb exists to remove.
@@ -2213,6 +2237,7 @@ self_test() {
     kill -9 "$holder4" 2>/dev/null
     wait "$holder4" 2>/dev/null
 
+    st_tick '12b. inside a covering token nothing i'
     # 12b. inside a covering token nothing is taken: with every token held, a nested take returns at
     # once and a nested take-up-to runs at the covering token's width instead of waiting for the pool
     # (the width is CAMEL_TOKENS_HELD; the plan's CAMEL_JOBS, set beside it, is not the case's width).
@@ -2230,6 +2255,7 @@ self_test() {
     kill -9 "$holder5" 2>/dev/null
     wait "$holder5" 2>/dev/null
 
+    st_tick '12c. a cases command starts inside it'
     # 12c. a case's command starts inside its token: run-quiet covers it at a width of one (so a sweep
     # under it takes nothing more), writes the readiness byte to the descriptor named for it and closes
     # that descriptor before the command starts, and says nothing on stdout while it takes the token.
@@ -2243,6 +2269,7 @@ self_test() {
         *) echo "FAIL  run-quiet: $bytes readiness byte(s), command saw: $out"; bad=$((bad + 1)) ;;
     esac
 
+    st_tick '13. two takers that each want more tha'
     # 13. two takers that each want more than half of the pool both finish, one after the other.
     # Each takes two of three and holds them; taking one token at a time and waiting for the second
     # would leave each holding one and waiting on the other. The verdict is the log: both started and
@@ -2262,6 +2289,7 @@ self_test() {
     fi
     rm -f "$log" "$log.lock"
 
+    st_tick '14. the negative control: the same two'
     # 14. the negative control: the same two-large-takers check, run against the old taker (one token
     # per pass, holding while it waits, each holding one before either asks for a second). It must
     # fail, and by waiting out -- a taker that never got its tokens -- not by a comparison of times.
@@ -2281,6 +2309,7 @@ self_test() {
     # started in, whether they finished) and never how long anything took; waiting happens only
     # where a check needs a ticket to have aged, and it says so.
 
+    st_tick '15. a wide request finishes while a co'
     # 15. a wide request finishes while a continuous stream of one-token takers runs. Ten streams on
     # a pool of twelve keep it nearly full; a request for eight that gave back everything on every
     # failed pass would be starved by them, so what the log must show is that it started and ended.
@@ -2305,6 +2334,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock" "$log.s" "$log.s.lock" "$stop"
 
+    st_tick '16. a funnel waiter that arrives after'
     # 16. a funnel waiter that arrives after three test waiters is served before them, and the test
     # waiters keep their own order. Each wants the whole pool, so they are served one at a time and
     # the order of the start lines is the order of service.
@@ -2336,6 +2366,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
+    st_tick '17. a ticket whose holder was killed d'
     # 17. a ticket whose holder was killed does not block the queue. The first waiter is a process of
     # its own so that it can be killed; the second is behind it and must be served once it is gone.
     st_pool 2
@@ -2365,6 +2396,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
+    st_tick '18. a batch waiter is served in the en'
     # 18. a batch waiter is served in the end: after it has waited long enough (the aging step is one
     # second here, and the check waits four) it sorts ahead of test waiters that arrived later, which
     # it would sort behind for ever without aging. The wait is what the check is about; the verdict
@@ -2398,6 +2430,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
+    st_tick '18a. aging stops at build: a test wait'
     # 18a. aging stops at build: a test waiter that has waited more than two aging steps (one second
     # each here, four waited) is still served after a funnel waiter that arrived later. Were it to age
     # into funnel it would tie with the funnel waiter and win by arrival.
@@ -2429,6 +2462,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
+    st_tick '18b. the funnel share: with funnel hol'
     # 18b. the funnel share: with funnel holders at or above the share (two of three tokens here, and the
     # share is the pool's own half -- one token on three), a funnel waiter orders as build and no longer
     # jumps a build waiter that arrived before it; the test waiter that arrived first still comes last.
@@ -2466,6 +2500,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
+    st_tick '19. two requests for fourteen of twent'
     # 19. two requests for fourteen of twenty-four tokens both finish, one after the other: neither
     # can be satisfied while the other holds its share, so a pair that each kept part of it would
     # wait on each other.
@@ -2481,6 +2516,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
 
+    st_tick '20. the fast path: with nobody waiting'
     # 20. the fast path: with nobody waiting a take is served at once and never registers. A
     # registration draws a number from the counter, so the counter file not existing afterwards is
     # the evidence; a leftover ticket that nobody holds counts as nobody waiting and is removed.
@@ -2497,6 +2533,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '21. serve is a lease. It holds the fir'
     # 21. serve is a lease. It holds the first token, grows by what is free without waiting, counts the
     # pool for the caller, gives back what it is told to, and leaves nothing held when it ends. A pool of
     # four with another process holding one: the lease takes the first token, a grow of five takes the two
@@ -2528,6 +2565,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '21b. a lease does not grow past a take'
     # 21b. a lease does not grow past a taker that is waiting. A ticket held by a live process stands in the
     # queue while a token is free: the state counts it, a grow takes nothing, and once its holder is gone
     # (a dead ticket is nobody waiting) the same grow takes the token.
@@ -2557,6 +2595,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '21c. a killed lease returns every toke'
     # 21c. a killed lease returns every token: the kernel releases the locks with the process.
     st_pool 3
     coproc SRV { exec bash "$0" serve; }
@@ -2576,6 +2615,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '21d. a caller that goes silent (stoppe'
     # 21d. a caller that goes silent (stopped or wedged, not dead) does not keep the tokens: with no line
     # for CAMEL_LEASE_SILENCE_S seconds the lease gives everything back and ends, and a caller that keeps
     # asking inside that time keeps them.
@@ -2601,6 +2641,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '21e. a lease and a taker of the per-ca'
     # 21e. a lease and a taker of the per-case kind share one pool: a lease asks for more only from what is
     # free, and a plain `take` that waits behind it is served as soon as the lease gives one back. A pool of
     # two with a plain taker holding one: the lease gets the other and grows by nothing; the taker that
@@ -2634,6 +2675,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '22. serve inside a covering token (a t'
     # 22. serve inside a covering token (a test case that runs a plan of its own) takes nothing: the
     # outer case's token covers what it starts, so the inner run does not wait on the pool the outer run
     # is using. The pool is held whole by another process while it runs.
@@ -2650,6 +2692,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '23. the merge seat goes first: while a'
     # 23. the merge seat goes first: while a funnel-class run holds a token, at most
     # CAMEL_TOKEN_NONFUNNEL_MAX (2 here) runs of any other class run at once. The third run waits --
     # and says on stderr that it is giving way -- and goes on as soon as the seat's run ends, which is
@@ -2713,6 +2756,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '24. no funnel run: the cap is the seat'
     # 24. no funnel run: the cap is the seat's and not the pool's, so three runs of another class run at
     # once. Without this the check above would pass for a pool that simply ran two things at a time.
     st_pool 5
@@ -2732,6 +2776,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$log" "$log.lock" "$errf"
 
+    st_tick '25. the load gate: a host past the lim'
     # 25. the load gate: a host past the limit hands out nothing yet, and a taker of another class waits
     # for the load to fall -- but a funnel-class taker is not held back by it. The load is made of the
     # runs the seat is waiting on; a seat turned away by their load is the one wait that never ends. The
@@ -2755,6 +2800,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '26. the load gate is on *starting* wor'
     # 26. the load gate is on *starting* work: a lease that already holds a token is a run in flight, so
     # the tokens it grows into replace cases that have finished and are taken without waiting; only its
     # first `hold`, holding nothing, waits. The load is a file the check writes: the lease's environment
@@ -2788,6 +2834,7 @@ self_test() {
     checks=$((checks + 1))
     rm -f "$load_file" "$errf"
 
+    st_tick '27. the last CAMEL_TOKEN_FUNNEL_RESERV'
     # 27. the last CAMEL_TOKEN_FUNNEL_RESERVE tokens are the merge seat's. A run of another class stops
     # short of them: on a pool of five with two reserved it takes three and no more, although nothing
     # holds the other two -- and the seat, arriving after it, still finds its two. Without this a lane
@@ -2836,6 +2883,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '28. one build run takes at most the bu'
     # 28. one build run takes at most the build limit, and the next build still finds tokens: a build that
     # takes the whole pool is a build every other lane waits on, for as long as it runs. The reading take
     # beside them is not capped by it -- a plan run is many short `test` takes, and the share rules bound
@@ -2888,6 +2936,7 @@ self_test() {
     checks=$((checks + 1))
     st_pool 5
 
+    st_tick '29. the three numbers follow the pool '
     # 29. the three numbers follow the pool instead of being written here: on a pool of six the defaults
     # are a third for the build limit (two), a third for the reserve (two) and half for the seat's share
     # (three), so a run of another class takes four of six and one build takes two. Nothing is pinned in
@@ -2922,6 +2971,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '31. a killed holder does not keep the '
     # 31. a killed holder does not keep the queue: its tokens come back when its processes are gone, and
     # the ticket it left behind is swept instead of being served in its name. Without the sweep the next
     # take reads a ticket whose owner no longer exists and waits for a process that will never call back.
@@ -2961,6 +3011,7 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick 'end'
     rm -rf "$root"
     if [ "$bad" -eq 0 ]; then echo "selftest: $checks checks, 0 failed"; return 0; fi
     echo "selftest: $bad failed"; return 1

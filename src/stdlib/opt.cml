@@ -30,7 +30,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, NodeKind, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, writes_captures, constant, id, replace, erase, eval, inline_call } from graph
+import { Node, Graph, NodeKind, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, constant, id, replace, erase, eval, inline_call } from graph
 import { saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, simplify } from rules
 import { ref, get as read_cell, set as write_cell } from state
@@ -542,15 +542,6 @@ export func saturate::<F>(f: F) => F! when is_function::<F>() {
 // or a callee that returns a closure, this pass keeps the call. The program means the same; it is
 // only less inlined, and the difference is listed here rather than approximated.
 //
-// One of the engine's rules is read here as well, and it is the reason `expandable` asks
-// `writes_captures`: a call whose callee writes a captured variable hands on the tuple of its result
-// and the new versions of those variables, and the runtime's own splice refuses it
-// (`inlineCallableInDraft`, the `funcWriteMaskOf` check). The C++ engine reaches that refusal and
-// treats the empty result as one more call it left (`inlineCallInOrder` returns it, the caller goes
-// on), so the program keeps the call and nothing is reported. `inline_call` reports the same refusal
-// as a fault instead, so a pass that selected the call would end on it. The bits are therefore asked
-// before the call is made -- the same reading the runtime refuses on, not a second rule beside it.
-
 // What a copy of `g` carries into its caller: every node but the constants and the parameters,
 // which the caller already has. This is what one expansion costs the growth budget (the C++ engine's
 // `inlinedNodeCount`).
@@ -632,9 +623,7 @@ func duplication_fits(g: Graph, c: Graph) => bool {
 // Whether the pass expands this call: its callee is a graph of its own (`callee_is_self` is false:
 // a recursive call names the graph being edited, and `inline_call` would refuse it), that graph does
 // not recurse (`recurses`: the C++ engine declines the callers of a recursive function, not only the
-// call inside it), it writes none of its captures (`writes_captures` is 0: such a call hands on the
-// tuple of its result and the new versions of those variables, and `inline_call` refuses it), it is
-// small (`smallSubgraphMaxComputeNodes`, 8) or its duplication at the other call sites of the same
+// call inside it), it is small (`smallSubgraphMaxComputeNodes`, 8) or its duplication at the other call sites of the same
 // callee fits `duplicationBudgetNodes`, and the copy fits the caller's cap (`maxOwnerNodes`, 4096)
 // and what is left of the budget.
 //
@@ -649,7 +638,7 @@ func duplication_fits(g: Graph, c: Graph) => bool {
 func expandable(g: Graph, n: Node, remaining: int) => bool {
     return match callee(n) {
         case null => false
-        case c => !callee_is_self(n) && !recurses(c) && writes_captures(n) == 0 && len(declaration_tags(c)) == 0 && (compute_size(c) <= 8 || duplication_fits(g, c)) && copy_cost(c) <= remaining && len(nodes(g)) + copy_cost(c) <= 4096
+        case c => !callee_is_self(n) && !recurses(c) && len(declaration_tags(c)) == 0 && (compute_size(c) <= 8 || duplication_fits(g, c)) && copy_cost(c) <= remaining && len(nodes(g)) + copy_cost(c) <= 4096
     }
 }
 

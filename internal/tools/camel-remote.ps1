@@ -1315,6 +1315,44 @@ $citationWalkName = 'check-doc-links'
 if ($gpuReadingWanted -and $checkNames -notcontains $citationWalkName) {
     $checkNames += $citationWalkName
 }
+
+# --- the commits a hand-back carries are read one by one -----------------------
+# A hand-back is a branch, and what a reader of the merge inherits is every line its commits added --
+# not the net diff against the tip. Those are not the same question, and three merges in one night were
+# refused for traces the net diff did not show: a comment naming the dispatch it came from, written in
+# one commit; a commit message naming the batch directory its evidence sat in; a plan citation added and
+# rewritten in the same branch. The checker reads the lines a range adds, so a branch whose last commit takes a trace back out
+# reads clean while the branch still published the step it recorded on the way.
+#
+# The push hook already reads a branch commit by commit (`judge_range` in `scripts/hooks/pre-push`), and
+# it never sees a lane: the lane's branch hook refuses the push, which is why the trace reaches the merge
+# seat at all. So the same walk runs here, on the tree this run is about to hand over, before anything is
+# transferred -- and it runs on the checkout side, where the branch and its `origin/integration` are, not
+# on the host, whose checkout holds a pushed tree and not a branch.
+#
+# `scripts/check-process-traces-commits.mjs` hands each commit to the checker as `<first parent>..<commit>`,
+# so the pattern and the verdict are one reader's, and what the walk adds is which commit wrote the line.
+# A window it cannot read is a refusal and not an empty range, the same rule the hook states: a check
+# that did not run must not read like one that passed.
+$traceWalkBase = ''
+foreach ($candidate in @('origin/integration', 'integration', 'origin/develop', 'develop')) {
+    & git -C $Path rev-parse --verify --quiet "$candidate^{commit}" *> $null
+    if ($LASTEXITCODE -eq 0) { $traceWalkBase = $candidate; break }
+}
+if ($gpuReadingWanted) {
+    if (-not $traceWalkBase) {
+        Write-Host "[camel-remote] the commits this hand-back carries could not be read: this checkout has no origin/integration (or another base) to walk from, and an unreadable window is not a clean one. Nothing was pushed or transferred."
+        exit 2
+    }
+    $traceWalkOut = @(& node (Join-Path $Path 'scripts/check-process-traces-commits.mjs') --root $Path --base $traceWalkBase 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        foreach ($traceLine in $traceWalkOut) { Write-Host "[camel-remote] $traceLine" }
+        Write-Host "[camel-remote] refused: the commits this hand-back carries write process traces, each named above with the line it wrote ($traceWalkBase..HEAD). Nothing was pushed or transferred; the history is the commit message, so the fix is to rewrite the comment and not to name the dispatch."
+        exit 2
+    }
+    $traceWalkLast = @($traceWalkOut | Where-Object { "$_" -match '^check-process-traces-commits: ' }) | Select-Object -Last 1
+    Write-Host "[camel-remote] $traceWalkLast"
+}
 # The names the host script runs, in order, now that every one of them is decided: the entries the
 # caller asked for and the walk above. `$checkList` empty is what tells the host stage to skip
 # itself (`if [ -n '$checkList' ]`), so it is written once, after both sources.
