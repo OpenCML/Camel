@@ -674,3 +674,8 @@ db7d934528   10-21   0.666         66.6
 ## 2026-12-04 夜：`lane/prl-timed-cpu` 判删（协调者）
 
 - 2026-12-04 21:10（协调者） **判删**（事项主人=协调者，`D-286` ③ 口径下自判）：标签 **`archive/prl-timed-cpu-9a2534d9`**（尖端 `9a2534d9a5`，5 笔、落后 1726 笔、末次 12-03 09:06）。这条枝测的“timed cpu”口径已被后来 B3/`D-272` 那几组读数覆盖；`C-1202-69` 曾写“排队前由车主换底”，现按判删处理，**要续从这个标签换底重开**。树 `D:\Temp\wt-timed` 干净后摘除、`-D` 完成。
+
+## 2026-12-04 夜：账目更正与搁置（协调者）
+
+- 2026-12-04 21:30（协调者） 分支清单按实际存在的枝重写：保留 **1** 条，移除 **27** 条已删/已被取代的枝（lane/prl-mergesort-worthy-task、docsgen/w4-take-and-run、lane/exec-plan-counters、lane/prl-map-fault-order、lane/prl-width-tool、lane/prl-handoff-readings、lane/prl-timing-harness、lane/prl-recipe-align、lane/prl-parallel-fork、lane/prl-parallel-forkbody-safepoint、lane/taskflow-wait、lane/prl-depth-ceiling、lane/prl-profile-switch、lane/prl-depth-ceiling-2、lane/prl-call-loop-host、lane/prl-slot-init、lane/prl-merge-sort-window、lane/prl-cases-to-each、lane/prl-gc-defaults、lane/prl-poison-merge-window、lane/prl-outside-region-kernel、lane/prl-monte-carlo-units、lane/prl-uri-ids、lane/prl-timed-fixture、lane/prl-timed-cpu、lane/prl-parallel-safepoint、lane/prl-scalar-split）。移除不是「这件活做完了」，只是那份清单不再指向不存在的枝。
+- 2026-12-04 21:30（协调者） 阶段改为**搁置**：本周期（截稿与合并队列）没有车道留给本事项；恢复时从上面保留的枝里挑一条换底，或按 internal/backlog.md 的编号重开，先在本 history 写清「从哪条接着做」。搁置不等于取消。
