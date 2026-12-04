@@ -183,9 +183,9 @@
       "readings-1204/rq2-7-n3/n3-opt-cases.csv",
       "optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv"
     ],
-    "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1038 isomorphic (96.8%); 34 differ by the comparison level (function graph vs cluster in the whole program), driver being fixed; 186 wrappers do not compile (a purity defect on recursive functions applied in-program, being fixed); 77 missing function blocks, 39 cases not exit 0; n3_many: 42 of 42",
+    "note": "freeze install, test/cases/opt: 1374 cells, 1072 measured, 1072 isomorphic (100%) once both sides are read at the function level (the 34 of the first table were a dump-level difference, not the passes); fold 360/360, cse 330/330, dce 382/382; outputs agree 1329/1374; not counted: 186 wrappers that do not compile (a purity defect on recursive functions applied in-program, being fixed; they are re-read after it), 77 with a function layer on one side only, 39 cases not exit 0; n3_many: 42 of 42",
     "owner": "coordinator (D-1204-142)",
-    "eta": "after the purity fix and the driver fix, full rerun"
+    "eta": "the 186 cells after the purity fix"
   },
   "RQ2-8": {
     "status": "prelim",
