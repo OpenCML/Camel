@@ -257,16 +257,41 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
 
 把选择器放宽成 `op_name(o)->contains<'mul'>` 仍是同一个空数组 ⇒ `nodes(d)` 在这份程序上返回的节点里没有任何乘法节点 —— 训练循环的每步代码在 `sync { }` 的区域里，而 `nodes(d)` 给的是被打开函数的**顶层图**的节点。这不是选择器写错，是 API 的可见范围：**插桩遍拿不到循环体内部的锚点**，因此也走不到“把写插进有进度输出的那个区域”这一步。
 
-**7.2 想在签名里声明 `uses var console` 也过不去。**
-把进度行放进 `sync { }` 之后，被推断出的 `train_loop` 类型**不含** console（块头不写效应时，`instrument` 与 `train_loop` 签名对不上：
-`No matching function found for argument types: <> ((m: Net, …) => Net)`，可用重载要求 `… => Net uses var console`）；而显式写上 `=> Net uses var console` 后，编译器判它**没守住承诺**：
+**7.2 让 `train_loop` 声明 `uses var console`：声明这一关过了（A4），整支仍被拒，原因挪到了别处。**
+
+把进度行放进 `sync { }` 之后，A4（`lane-editview-commit`）之前，被推断出的 `train_loop` 类型不含 console（块头不写效应时 `instrument` 与 `train_loop` 签名对不上：`No matching function found for argument types: <> ((m: Net, …) => Net)`，可用重载要求 `… => Net uses var console`）；显式写上 `=> Net uses var console` 又被判没守住承诺。**A4 之后这一关过了。**
+
+声明被接受（最小 8 行复现，`-Build release`、`std::nvm`）：
 
 ```
-(mnist_train_instrumented.cml:211:1) [Error]: '(m: Net, xs: f32[...], y: f32[...], lr: float, i: int, total: int, size: int) => Net uses var console' does not keep its resource promise: any ambient, any foreign, any handle, any object, any variable. [the body reaches past the promise from here on: this is the first use the signature does not name at 214:19] … (name=SemanticDiag::UsesPromiseViolated, code=0x030001F1)
+ids 0
+[answer] 0
 ```
 
-**为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都在**循环体区域内部**，而 7.1 说明现有实现下块够不到那里；7.2 说明连“让函数声明它写 console”这一步在含 `sync { }` 的递归训练函数上都过不去。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条原文为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，得有 A1/A2 那两件能力，缺了就只有最小版。
-若要真程序上复现，需要两件（都属于 `lane-editview-commit` 的 A1/A2）：**(i)** 块能锚到区域内部节点（或 `nodes(d)` 覆盖区域）；**(ii)** 带值打印的通路（A2），或至少让含 `sync { }` 的函数能如实声明它写 console。
+`EXIT=0`。（A4 之前同一支是：`error[SemanticDiag::UsesPromiseViolated]: '(y: int) => int uses var console' does not keep its resource promise: any ambient, any foreign, any handle, any object, any variable.`）
+
+**承诺照旧被量**：同一支声明成 `pure` 仍然拒，而且判词现在**精确到 `console`**（A4 之前是“任何五类”）：
+
+```
+error[SemanticDiag::UsesPromiseViolated]: '(n: int) => int pure' does not keep its resource promise: console.
+  --> .../declared_pure_still_refuses_a_callback_write.cml:8:1
+```
+
+`EXIT=1`。
+
+**图 5 那一支**（真程序 `train_loop` 加 `uses var console`）：**声明这一关过了**，不再报 `UsesPromiseViolated`；**但整支仍然拒**，现在拒在**提交处**，是块的错误值：
+
+```
+{ kind: GraphInvalid, message: 'graph::commit' committed a graph that reaches past the effect its own type declares: node 14 of graph 'train_loop' (a call of 'prelude::map<int>'), in a graph whose type declares uses var console, makes an access no clause can name (write unknown): the body of 'prelude::map<int>' it runs reaches a resource no clause there names, and this call carries that reading up with it -- the commit would publish a body that reaches past its own declared effect, location: <graph::commit> }
+```
+
+原因已定位到两处（回调形参那一处随 A4 修好了）：**(a)** `numel::<T>(xs: T[...]) => int`（`src/stdlib/array.cml:304`）——只有声明、没有体、也没写资源子句，于是按保守读法算“任何资源”；**(b)** `step(...)` 那条调用链（把 `step` 换成常量，这一支就能过声明、只剩 (a)）。归 A6 还是补标准库声明，等决策者定。
+
+**别把这一段读成“图 5 现在能声明并通过”**：能声明了，但整支还拒，拒的理由换成了上面两处保守读法。
+
+**为什么就停在这里（不硬凑）。** 第 1.2 节的三处要点里，第 2 点（纯节点锚）与第 3 点（目标区域里已有写）都在**循环体区域内部**，而 7.1 说明现有实现下块够不到那里（A3 在做，今天做不完）；7.2 说明“让函数声明它写 console”已经能写（A4），但整支还因两处保守读法拒在提交处。⇒ 按任务许的退路：**图 5 用最小版**（第 1–6 节，它就是要进论文的那份读数），真程序这次以本节两条为证记“未做出 + 原因”。**这不是“图 5 做不成”**：最小版已经做出并复现；要把它搬到真 MNIST 程序上，需要下面三件，缺了就只有最小版。
+
+要让真程序上复现，需要三件：**(i)** 块能锚到区域内部节点（A3：`nodes(d)` 现在只走被打开函数的根图，真程序 `nodes=9 muls=0`，`firstWhere` 拿空数组 ⇒ `IndexOutOfRange`；要扩成多图视图）；**(ii)** 插入的写由编辑 API 接进所在区域出口 `GATE`（A5，§8 第 7 条）；**(iii)** 把 (a)(b) 两处保守读法处理掉（A6 或补标准库声明）。
 
 ## 8. 发现的缺陷与待办（本页不修，交决策者/协调者）
 
@@ -281,11 +306,12 @@ B 支：整份程序跑完，`edited = 7; original = 7`，三个 `println` 都�
    上面这条原文里的 `fig5_collision.cml` 是当时那个探针（它只用来暴露这一条类型错误），已被 `v4_draft.cml` 取代；原文一字未动。
 2. **`nodes(d)` 不覆盖区域内部节点**（第 7.1 节）⇒ 插桩遍够不到循环体。
 3. **（已修，A1）提交被拒此前是当场故障、不是值**（旧的第 6(a) 节）⇒ 决策者原话“施加结果是错误值”当时要对半改：现在是 `{kind: GraphInvalid, …}` 的值（§6(a) 的读数，exit 0）。本页 §3 的判词取在 A1 之前，文字未变。
-4. **含 `sync { }` 的函数无法如实声明它写 console**（第 7.2 节，`UsesPromiseViolated`）。
+4. **（已修，A4）含 `sync { }` 的函数无法如实声明 `uses var console`** —— A4 之后可以声明（第 7.2 节的读数：`ids 0` / `[answer] 0`，`EXIT=0`）；承诺照旧被量：同一支声明成 `pure` 仍拒，判词精确到 `console`。
 5. **草稿图不可导出**：`std::gir` 只打静态程序，运行期造出的草稿在提交处即被拒、进程退出，没有可导出的对象（第 4 节）。
 6. **（待核 API，不是缺陷）`replace(out, w)` 不该放宽**：`w` 由 `out` 算出时，直接替换会成环，所以拒绝是对的。想要的是**“把 `out` 的其他使用者改接到 `w`”**这个另一个操作（改使用者、不动 `w` 自己的输入）。**定版后按设计页核现行 API 有没有**；没有就提出来立项，**不放宽 `replace`**。
 
 7. **`inline` 块的插入契约：插入的 `println` 不被执行时应当接线或拒绝**（`D-1204-185`，**已派 A 组第二批 A5**）。设计页 `§7:125` 把“挂 `GATE`”派给 `inline` 自己（「这个“用到”是 `inline` 自己挂上去的，体带写时它把那些写加进所选区域出口 `GATE` 的等待里，**哪怕该区域此前一个写也没有**」，2026-11-20）；现行实现没兑现：`at` 是纯节点、区域里原本没有写这一支，块提交通过、`println` 不执行（§6(d) 的读数：静态 `prints=1`，运行期只打 `[call] 9.0` / `[untouched] 9.0`）。**修法**：由编辑 API 在提交前把插入的外部写接进所在区域出口 `GATE`（与编译时建图同一规则，不靠插桩者手接）；接进后与已有输出**无先后**，**缺先后时提交按顺序检查拒绝**。判据：**(i)** 提交成功时插入的 `println` 每次执行；**(ii)** 缺先后时提交被拒。**修好后本条改记“已修，A5”。**
+8. **标准库 `numel::<T>` 只有声明、没有体、也没写资源子句**（`src/stdlib/array.cml:304`）⇒ 按保守读法算“任何资源”，于是把声明了 `uses var console` 的 `train_loop` 整支拒在提交处（第 7.2 节的 `GraphInvalid` 读数）。同类的还有 `step(...)` 那条调用链。**归 A6 还是补标准库声明，等决策者定。**
 
 ## 9. 读数与出处
 
