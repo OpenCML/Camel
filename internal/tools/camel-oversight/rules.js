@@ -712,7 +712,7 @@ export const RULES = [
             if (!p || p.serve !== 'none') return null
             return {
                 key: 'none',
-                text: '构建机上令牌池的 serve 没在跑（`host-tokens.sh show` 报 serve=none）：票据只能靠锁文件直接发，会出现有空位而票在等。让合并位按尖 `camel-run.sh install` 并起 serve，回报 serve 的版本与 pid。',
+                text: '构建机上令牌池的 serve 没在跑（`host-tokens.sh show` 报 serve=none）：票据只能靠锁文件直接发，会出现有空位而票在等。多半是起它的会话退出把它带走了（serve 没有 detach）。让合并位按尖 `camel-run.sh install` 并起 serve，回报 serve 的版本、pid 与 ppid（ppid 应为 1）。',
             }
         },
     },
