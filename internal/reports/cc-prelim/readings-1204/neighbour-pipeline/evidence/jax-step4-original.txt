@@ -1,0 +1,11 @@
+==============================================================================
+step 4 form original
+==============================================================================
+jax 0.12.1 jaxlib 0.12.1
+devices [CpuDevice(id=0)] default_backend cpu
+
+--- a python loop over the rows, each row through the compiled function ---
+per-row python loop, one call per row: 512 calls, 475.3 ms
+first row features [0.47729418 1.4913532  5.129353  ]
+maximum absolute difference against the numpy reference over 8 rows: 0.0
+output shape (512, 3)

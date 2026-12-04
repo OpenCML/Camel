@@ -1,0 +1,74 @@
+==============================================================================
+step 3 form original
+==============================================================================
+D:\Projects\Camel-wt\neighbour-pipeline\benchmarks\cc\neighbours\mnist-pipeline\pytorch\pipeline.py:290: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\torch\csrc\autograd\generated\python_variable_methods.cpp:821.)
+  print('progress eager', i, float(loss))
+W1204 17:55:47.351000 17072 Lib\site-packages\torch\utils\flop_counter.py:113] triton not found; flop counting will not work for triton kernels
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] Graph break from `Tensor.item()`, consider setting:
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0]     torch._dynamo.config.capture_scalar_outputs = True
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] or:
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0]     env TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] to include these operations in the captured graph.
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] 
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] Graph break: from user code at:
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0]   File "D:\Projects\Camel-wt\neighbour-pipeline\benchmarks\cc\neighbours\mnist-pipeline\pytorch\pipeline.py", line 290, in loop_with_print
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0]     print('progress eager', i, float(loss))
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0]                                ^^^^^^^^^^^^
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] 
+W1204 17:55:48.015000 17072 Lib\site-packages\torch\_dynamo\variables\tensor.py:1841] [0/0] 
+torch 2.14.1+cu130 cuda True torch.version.cuda 13.0
+threads 20
+
+--- eager loop with one print per round (the Lang shape) ---
+progress eager 0 3.002079963684082
+progress eager 1 3.0174014568328857
+progress eager 2 2.8742623329162598
+progress eager 3 2.9637763500213623
+progress eager 4 2.895440101623535
+
+--- the same loop under torch.compile ---
+progress eager 0 3.002079963684082
+progress eager 1 3.0174014568328857
+progress eager 2 2.8742623329162598
+progress eager 3 2.9637763500213623
+progress eager 4 2.895440101623535
+graph breaks: 1
+graph break reasons: []
+--- the same loop under torch.compile with the eager backend ---
+progress eager 0 3.002079963684082
+progress eager 1 3.0174014568328857
+progress eager 2 2.8742623329162598
+progress eager 3 2.9637763500213623
+progress eager 4 2.895440101623535
+torch.compile run failed: InductorError CppCompileError: C++ compile error
+
+Command:
+cl /I G:/DevEnvs/Python/Python312/Include /I G:/DevEnvs/ml-cu130/Lib/site-packages/torch/include /I G:/DevEnvs/ml-cu130/Lib/site-packages/torch/include/torch/csrc/api/include /D NOMINMAX /D TORCH_INDUCTOR_CPP_WRAPPER /D STANDALONE_TORCH_HEADER /D TORCH_INDUCTOR_PRECOMPILE_HEADERS /D C10_USING_CUSTOM_GENERATED_MACROS /O2 /Oy- /DLL /MD /std:c++20 /wd4819 /wd4251 /wd4244 /wd4267 /wd4275 /wd4018 /wd4190 /wd4624 /wd4067 /wd4068 /EHsc /Zc:__cplusplus /permissive- /openmp /openmp:experimental D:/Temp/torchinductor_Zhenjie/mi/cmiqs7wt6rl7al7f2bp5dzbip6ormmg
+
+--- the same unter torch.compile with fullgraph=True ---
+fullgraph failed: InductorError
+CppCompileError: C++ compile error
+
+Command:
+cl /I G:/DevEnvs/Python/Python312/Include /I G:/DevEnvs/ml-cu130/Lib/site-packages/torch/include /I G:/DevEnvs/ml-cu130/Lib/site-packages/torch/include/torch/csrc/api/include /D NOMINMAX /D TORCH_INDUCTOR_CPP_WRAPPER /D STANDALONE_TORCH_HEADER /D TORCH_INDUCTOR_PRECOMPILE_HEADERS /D C10_USING_CUSTOM_GENERATED_MACROS /O2 /Oy- /DLL /MD /std:c++20 /wd4819 /wd4251 /wd4244 /wd4267 /wd4275 /wd4018 /wd4190 /wd4624 /wd4067 /wd4068 /EHsc /Zc:__cplusplus /permissive- /openmp /openmp:experimental D:/Temp/torchinductor_Zhenjie/mi/cmiqs7wt6rl7al7f2bp5dzbip6ormmgfa3itaitadkl6vzdggbyp.main.cpp /FeD:/Temp/torchinductor_Zhenjie/mi/cmiqs7wt6rl7al7f2bp5dzbip6ormmgfa3itaitadkl6vzdggbyp.main.pyd /LD /link /LIBPATH:G:/DevEnvs/Python/Python312/libs /LIBPATH:G:/DevEnvs/ml-cu130/Lib/site-packages/torch/lib torch.lib torch_cpu.lib c10.lib torch_python.lib sleef.lib
+
+Output:
+用于 x64 的 Microsoft (R) C/C++ 优化编译器 19.44.35222 版
+
+版权所有(C) Microsoft Corporation。保留所有权利。
+
+
+
+cl: 命令行 warning D9025 :正在重写“/openmp”(用“/openmp:experimental”)
+
+cmiqs7wt6rl7al7f2bp5dzbip6ormmgfa3itaitadkl6vzdggbyp.main.cpp
+
+G:/DevEnvs/ml-cu130/Lib/site-packages/torch/include\torch/csrc/inductor/cpp_p
+
+--- torch.export of a forward pass with a print in it ---
+progress inside the exported programme torch.Size([4, 784])
+exported: graph():
+    %x : [num_users=1] = placeholder[target=x]
+    %mul : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%x, 2), kwargs = {})
+    return (mul,)

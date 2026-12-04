@@ -1,0 +1,13 @@
+==============================================================================
+step 3 form rewritten
+==============================================================================
+jax 0.12.1 jaxlib 0.12.1
+devices [CpuDevice(id=0)] default_backend cpu
+
+--- jax.debug.print inside the same loop ---
+progress debug-print 0 2.9776439666748047
+progress debug-print 1 2.9776439666748047
+progress debug-print 2 2.9776439666748047
+progress debug-print 3 2.9776439666748047
+progress debug-print 4 2.9776439666748047
+(above: one line per round)

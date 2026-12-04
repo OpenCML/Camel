@@ -1,0 +1,47 @@
+==============================================================================
+step 6 form rewritten
+==============================================================================
+jax 0.12.1 jaxlib 0.12.1
+devices [CpuDevice(id=0)] default_backend cpu
+
+--- jax.export to StableHLO ---
+exported, StableHLO lines 40
+#loc1 = loc("p['b1']")
+#loc2 = loc("p['b2']")
+#loc3 = loc("p['w1']")
+#loc4 = loc("p['w2']")
+#loc5 = loc("x")
+module @jit_forward attributes {jax.uses_shape_polymorphism = false, mhlo.num_partitions = 1 : i32, mhlo.num_replicas = 1 : i32} {
+  func.func public @main(%arg0: tensor<256xf32> loc("p['b1']"), %arg1: tensor<10xf32> loc("p['b2']"), %arg2: tensor<784x256xf32> loc("p['w1']"), %arg3: tensor<256x10xf32> loc("p['w2']"), %arg4: tensor<4x784xf32> loc("x")) -> (tensor<4x10xf32> {jax.result_info = "result"}) {
+    %cst = stablehlo.constant dense<0.000000e+00> : tensor<f32> loc(#loc6)
+    %0 = stablehlo.dot_general %arg4, %arg2, contracting_dims = [1] x [0] : (tensor<4x784xf32>, tensor<784x256xf32>) -> tensor<4x256xf32> loc(#loc17)
+    %1 = stablehlo.broadcast_in_dim %arg0, dims = [1] : (tensor<256xf32>) -> tensor<1x256xf32> loc(#loc18)
+    %2 = stablehlo.broadcast_in_dim %1, dims = [0, 1] : (tensor<1x256xf32>) -> tensor<4x256xf32> loc(#loc19)
+    %3 = stablehlo.add %0, %2 : tensor<4x256xf32> loc(#loc19)
+    %4 = stablehlo.broadcast_in_dim %cst, dims = [] : (tensor<f32>) -> tensor<4x256xf32> loc(#loc20)
+    %5 = stablehlo.maximum %3, %4 : tensor<4x256xf32> loc(#loc20)
+    %6 = stablehlo.dot_general %5, %arg3, contracting_dims = [1] x [0] : (tensor<4x256xf32>, tensor<256x10xf32>) -> tensor<4x10xf32> loc(#loc21)
+    %7 = stablehlo.broadcast_in_dim %arg1, dims = [1] : (tensor<10xf32>) -> tensor<1x10xf32> loc(#loc22)
+    %8 = stablehlo.broadcast_in_dim %7, dims = [0, 1] : (tensor<1x10xf32>) -> tensor<4x10xf32> loc(#loc23)
+    %9 = stablehlo.add %6, %8 : tensor<4x10xf32> loc(#loc23)
+    return %9 : tensor<4x10xf32> loc(#loc6)
+  } loc(#loc)
+} loc(#loc)
+#loc = loc(unknown)
+#loc6 = loc("jit(forward)")
+#loc7 = loc("D:\\Projects\\Camel-wt\\neighbour-pipeline\\benchmarks\\cc\\neighbours\\mnist-pipeline\\jax\\pipeline.py":367:24 to :35)
+#loc8 = loc("D:\\Projects\\Camel-wt\\neighbour-pipeline\\benchmarks\\cc\\neighbours\\mnist-pipeline\\jax\\pipeline.py":367:24 to :45)
+#loc9 = loc("D:\\Projects\\Camel-wt\\neighbour-pipeline\\benchmarks\\cc\\neighbours\\mnist-pipeline\\jax\\pipeline.py":367:12 to :51)
+#loc10 = loc("D:\\Projects\\Camel-wt\\neighbour-pipeline\\benchmarks\\cc\\neighbours\\mnist-pipeline\\jax\\pipeline.py":368:15 to :26)
+#loc11 = loc("D:\\Projects\\Camel-wt\\neighbour-pipeline\\benchmarks\\cc\\neighbours\\mnist-pipeline\\jax\\pipeline.py":368:15 to :36)
+#loc12 = loc("step_onnx.<locals>.forward"(#loc7))
+#loc13 = loc("step_onnx.<locals>.forward"(#loc8))
+
+--- the StableHLO module, serialised ---
+serialise failed: ImportError Please install 'flatbuffers' in order to use Exported serialization
+
+--- ONNX conversion path ---
+import jax2tf failed: ModuleNotFoundError No module named 'jax2tf'
+import tensorflow failed: ModuleNotFoundError No module named 'tensorflow'
+import onnx failed: ModuleNotFoundError No module named 'onnx'
+import onnxruntime failed: ModuleNotFoundError No module named 'onnxruntime'
