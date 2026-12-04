@@ -1091,3 +1091,16 @@ expect_exit = 0
 expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "ref.var_param_read_after"
+desc = "A `var` parameter is a place handed in and handed back (design principles 3.5): the callee writes the cell the caller handed in, and the caller reads that same cell after the call returns. What the call hands back for the argument is the caller's own place and not a value the callee made, so the read is a second use of one box and the box is alive there -- it shows what the callee wrote."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_var_param_read_after.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_contains = ["1\n1\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

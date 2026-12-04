@@ -1,0 +1,23 @@
+/**
+ * A `var` parameter is a place handed in and handed back (design principles 3.5): the callee writes
+ * the cell the caller handed in, and the caller reads that same cell again after the call. What the
+ * call hands back for the argument is the caller's own place, not a value the callee made, so the
+ * read after the call is a second use of one box: the box is still a live resource where the caller
+ * reads it, and the two reads are the same cell the callee wrote.
+ *
+ * The two reads print what the callee wrote, so a program that releases the box at the call either
+ * reads a released box or refuses to run; the two lines are the observable difference.
+ */
+
+import state
+
+func bump(var cell: state::Ref<int>) {
+    state::set(cell, 1)
+}
+
+func main() sync {
+    var box = state::ref(3)
+    bump(box)
+    println(state::get(box))
+    println(state::get(box))
+}
