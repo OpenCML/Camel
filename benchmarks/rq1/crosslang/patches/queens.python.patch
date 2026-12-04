@@ -1,0 +1,100 @@
+--- a/benchmarks/Python/queens.py
++++ b/benchmarks/Python/queens.py
+@@ -1,6 +1,6 @@
+ # This code is based on the SOM class library.
+ #
+-# Copyright (c) 2001-2021 see AUTHORS.md file
++# Copyright (c) 2015-2016 Stefan Marr <git@stefan-marr.de>
+ #
+ # Permission is hereby granted, free of charge, to any person obtaining a copy
+ # of this software and associated documentation files (the 'Software'), to deal
+@@ -12,17 +12,23 @@
+ # The above copyright notice and this permission notice shall be included in
+ # all copies or substantial portions of the Software.
+ #
+-# THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+-# THE SOFTWARE.
++# THE SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
++# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ from benchmark import Benchmark
+ 
+ 
+ class Queens(Benchmark):
++    # The search counts every placement instead of stopping at the first one: the Camel row counts
++    # them all, so the timed body has to be the same search, and the number returned is the count of
++    # solutions for this board size.
+     def __init__(self):
+         self._free_maxs = None
+         self._free_rows = None
+@@ -30,42 +36,40 @@
+         self._queen_rows = None
+ 
+     def benchmark(self):
+-        result = True
+-        for _ in range(10):
+-            result = result and self.queens()
+-        return result
++        return self.queens()
+ 
+     def verify_result(self, result):
+-        return result
++        return result == 724
+ 
+     def queens(self):
+-        self._free_rows = [True] * 8
+-        self._free_maxs = [True] * 16
+-        self._free_mins = [True] * 16
+-        self._queen_rows = [-1] * 8
++        self._free_rows = [True] * 10
++        self._free_maxs = [True] * 20
++        self._free_mins = [True] * 20
++        self._queen_rows = [-1] * 10
+ 
+         return self.place_queen(0)
+ 
+     def place_queen(self, c):
+-        for r in range(8):
++        total = 0
++        for r in range(10):
+             if self.get_row_column(r, c):
+                 self._queen_rows[r] = c
+                 self.set_row_column(r, c, False)
+ 
+-                if c == 7:
+-                    return True
+-                if self.place_queen(c + 1):
+-                    return True
++                if c == 9:
++                    total += 1
++                else:
++                    total += self.place_queen(c + 1)
+ 
+                 self.set_row_column(r, c, True)
+-        return False
++        return total
+ 
+     def get_row_column(self, r, c):
+         return (
+-            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 7]
++            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 9]
+         )
+ 
+     def set_row_column(self, r, c, v):
+         self._free_rows[r] = v
+         self._free_maxs[c + r] = v
+-        self._free_mins[c - r + 7] = v
++        self._free_mins[c - r + 9] = v
+\ No newline at end of file

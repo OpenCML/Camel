@@ -1,0 +1,15 @@
+--- a/benchmarks/C++/src/mandelbrot.h
++++ b/benchmarks/C++/src/mandelbrot.h
+@@ -16,7 +16,11 @@
+ 
+  private:
+   bool verify_result(int32_t result, int32_t inner_iterations) {
+-    if (inner_iterations == 500) {
++    if (inner_iterations == 400) {
++    return result == 137;
++  }
++
++  if (inner_iterations == 500) {
+       return result == 191;
+     }
+     if (inner_iterations == 750) {
