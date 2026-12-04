@@ -4,10 +4,14 @@
 // Own static scope artifacts in the core fact store and bind invocation inputs.
 
 #include "tiles/internal/compiled_scope.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"
+#include "src/stdlib/tensor/ops/support.h"
+#include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/lowering.h"
 
@@ -30,6 +34,53 @@ rt::fact::KindId compiledScopeKind() {
              return "compiled CUDA template: " + std::to_string(program->nodes.size()) + " values";
          }});
     return kind;
+}
+struct InvocationTemplate {
+    // Interned, non-GC types. The graph owns one most-recent concrete signature.
+    std::vector<core::type::Type *> parameters;
+    Program program;
+};
+rt::fact::KindId invocationTemplateKind() {
+    static const auto kind = rt::fact::registerKind<std::shared_ptr<const InvocationTemplate>>(
+        {.key               = "tiles.invocation_template",
+         .owner             = "tiles",
+         .cls               = rt::fact::FactClass::Target,
+         .scope             = rt::fact::Scope::Graph,
+         .readsDeclarations = true,
+         .print             = [](const std::shared_ptr<const InvocationTemplate> &entry) {
+             return "concrete CUDA template: " + std::to_string(entry->program.nodes.size()) +
+                    " values";
+         }});
+    return kind;
+}
+std::vector<core::type::Type *> invocationParameterTypes(const std::vector<Argument> &arguments) {
+    using namespace core::type;
+    std::vector<Type *> types;
+    types.reserve(arguments.size());
+    for (const auto &argument : arguments) {
+        Type *type = argument.type;
+        if (deviceArrayType(type)) {
+            const auto *array = core::rtdata::fromSlot<Array *>(argument.value);
+            if (!array || (array->dtype() != TypeCode::Float32 && array->dtype() != TypeCode::Bool))
+                return {};
+            type = tensor::ops::tensorOf(array->dtype(), tensor::knownShape(array->shapeVector()));
+        } else {
+            if (const auto *device = asDeviceType(type)) {
+                type = device->hostType();
+                const auto *wrapper =
+                    core::rtdata::fromSlot<core::rtdata::ForeignResourceObject *>(argument.value);
+                if (!wrapper || wrapper->disposed() || !deviceScalarDType(type))
+                    return {};
+                const auto &value = *wrapper->resourceAs<std::shared_ptr<DeviceValue>>();
+                if (!value || !value->shape.empty() || value->dtype != *deviceScalarDType(type))
+                    return {};
+            }
+            if (!type || (type->code() != TypeCode::Float32 && type->code() != TypeCode::Float64))
+                return {};
+        }
+        types.push_back(type);
+    }
+    return types;
 }
 rt::fact::KindId queuedRegionKind() {
     static const auto kind = rt::fact::registerKind<bool>(
@@ -144,8 +195,43 @@ Program prepareProgram(
         compiledScopeKind(),
         anchor,
         compiledScopeTarget);
-    if (!cached && !staticRegion)
+    if (!cached && !staticRegion) {
+        // A declared open shape can still recur. Compile only from exact runtime types;
+        // captures, host index values and aggregate arguments use the ordinary extractor.
+        auto types = isQueuedRegion(function, facts) ? invocationParameterTypes(arguments)
+                                                     : std::vector<core::type::Type *>{};
+        if (!types.empty()) {
+            auto prior = facts.get<std::shared_ptr<const InvocationTemplate>>(
+                invocationTemplateKind(),
+                anchor,
+                compiledScopeTarget);
+            if (prior && (*prior)->parameters == types) {
+                auto program = (*prior)->program;
+                bindRegionArguments(program, arguments, facts);
+                return program;
+            }
+            std::optional<Program> unbound;
+            try {
+                unbound = compileRegionTemplate(function, facts, types);
+            } catch (const std::runtime_error &) {
+                // A shape-only probe cannot diagnose an invocation. The ordinary extraction
+                // below validates its live arguments and reports the original source fault.
+            }
+            if (unbound) {
+                auto program = *unbound;
+                bindRegionArguments(program, arguments, facts);
+                facts.put(
+                    invocationTemplateKind(),
+                    anchor,
+                    std::make_shared<const InvocationTemplate>(
+                        std::move(types),
+                        std::move(*unbound)),
+                    compiledScopeTarget);
+                return program;
+            }
+        }
         return compile(function, arguments, facts);
+    }
     Program program = cached ? **cached : compileTypes(function, facts);
     bindRegionArguments(program, arguments, facts);
     return program;

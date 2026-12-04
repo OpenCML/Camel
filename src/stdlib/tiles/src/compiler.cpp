@@ -2983,7 +2983,7 @@ std::string loopEligibility(
 
 static Program compileInputs(
     Function *function, const std::vector<Argument> &arguments, rt::fact::FactStore &facts,
-    bool fromTypes) {
+    bool fromTypes, std::span<ty::Type *const> parameterTypes = {}) {
     if (!function || !function->graph())
         throw std::runtime_error("expected a function graph");
     ++extractions;
@@ -2992,6 +2992,8 @@ static Program compileInputs(
         function->program(),
         function->program() != nullptr ? function->program()->context() : nullptr);
     const auto metadata = shapeParameters(function, facts);
+    for (auto port : function->graph()->normPorts())
+        c.program.parameterTypesOnly.push_back(readsOnlyArrayType(*function->graph(), port));
     std::vector<Value> with, norm;
     if (auto *closure = function->tuple()) {
         const auto *types = function->tupleType();
@@ -3005,8 +3007,11 @@ static Program compileInputs(
             throw UnsupportedComputation(
                 "type-only compilation requires a closure-free region without host shape lists");
         auto *signature = function->graph()->funcType();
+        if (!parameterTypes.empty() && parameterTypes.size() != signature->normTypesCount())
+            throw std::logic_error("region template argument count mismatch");
         for (size_t i = 0; i < signature->normTypesCount(); ++i)
-            norm.push_back(c.parameterPlaceholder(signature->normTypeAt(i)));
+            norm.push_back(c.parameterPlaceholder(
+                parameterTypes.empty() ? signature->normTypeAt(i) : parameterTypes[i]));
     } else {
         const auto markInvocation = [&](const auto &self, Value &value) -> void {
             value.invocationValue = true;
@@ -3025,9 +3030,7 @@ static Program compileInputs(
                 norm.push_back(c.host(a.value, a.type));
                 continue;
             }
-            const auto port = function->graph()->normPorts()[i];
-            auto value =
-                c.host(a.value, a.type, true, readsOnlyArrayType(*function->graph(), port));
+            auto value = c.host(a.value, a.type, true, c.program.parameterTypesOnly[i]);
             markInvocation(markInvocation, value);
             norm.push_back(std::move(value));
         }
@@ -3084,8 +3087,9 @@ compile(Function *function, const std::vector<Argument> &arguments, rt::fact::Fa
     return compileInputs(function, arguments, facts, false);
 }
 size_t compilationExtractions() { return extractions; }
-Program compileRegionTemplate(Function *function, rt::fact::FactStore &facts) {
-    return compileInputs(function, {}, facts, true);
+Program compileRegionTemplate(
+    Function *function, rt::fact::FactStore &facts, std::span<ty::Type *const> parameterTypes) {
+    return compileInputs(function, {}, facts, true, parameterTypes);
 }
 void bindRegionArguments(
     Program &program, const std::vector<Argument> &arguments, rt::fact::FactStore &facts) {
@@ -3101,12 +3105,8 @@ void bindRegionArguments(
     for (size_t i = 0; i < arguments.size(); ++i) {
         const auto &argument = arguments[i];
         const auto end       = sources.size() + program.parameterInputCounts[i];
-        const auto range     = std::span(program.parameterInputs)
-                                   .subspan(sources.size(), program.parameterInputCounts[i]);
-        const bool typeOnly  = !range.empty() && std::ranges::all_of(range, [&](size_t id) {
-            return !program.nodes[id].resident && program.storage.slots[id] == SIZE_MAX;
-        });
-        const auto value     = bindings.host(argument.value, argument.type, true, typeOnly);
+        const auto value =
+            bindings.host(argument.value, argument.type, true, program.parameterTypesOnly.at(i));
         forEachValueLeaf(value, [&](const Value &leaf) {
             if (sources.size() == end)
                 throw std::runtime_error("compiled region argument leaf count changed");
