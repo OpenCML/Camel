@@ -481,10 +481,11 @@ param(
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.
     [switch]$UpdateGolden,
-    # With -UpdateGolden: re-record only the entries named here (`<name>` or `<plan id>/<name>`, `*` is a
-    # wildcard, comma-separated). Each word reaches the runner as `--entry`, which starts only those
-    # entries, so no other entry's golden is rewritten. Without it, -UpdateGolden keeps its meaning of
-    # every entry of the named plans. A word that names no entry refuses the run.
+    # With -Plan: start only the entries named here (`<name>` or `<plan id>/<name>`, `*` is a wildcard,
+    # comma-separated). Each word reaches the runner as `--entry`. Under -UpdateGolden no other entry's
+    # golden is rewritten; in a checking run only the named entries are read, which is how a red case
+    # is read by name. Without it, both mean every entry of the named plans. A word that names no
+    # entry refuses the run, and -Changed and -AsMerge readings are never narrowed.
     [string[]]$Entry = @(),
     # Re-record the front-end AST snapshot instead of checking it: runs
     # `test/tools/parsecheck/check.py snapshot --update` on the host, after the build and before the
@@ -990,8 +991,9 @@ if ($Backends -and $Backends -notmatch '^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$') {
     Write-Host "[camel-remote] -Backends is a comma-separated list of back end names (letters, digits, underscore), got '$Backends'"
     exit 2
 }
-if ($Entry.Count -gt 0 -and -not $UpdateGolden) {
-    Write-Host '[camel-remote] -Entry narrows a -UpdateGolden recording; a checking run selects by -Plan'
+$entryRefusal = Get-CamelEntryRefusal -Entry $Entry -Plan $Plan -Changed ([bool]$Changed) -AsMerge ([bool]$AsMerge)
+if ($entryRefusal) {
+    Write-Host "[camel-remote] $entryRefusal"
     exit 2
 }
 if (@($Entry | Where-Object { $_.Contains("'") }).Count -gt 0) {
@@ -3003,7 +3005,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
     } else {
         ':'
     }

@@ -71,6 +71,12 @@ Check 'a dropped row becomes --drop' ($dropArgs -eq " --drop 'test/cases/parse/g
 $entryArgs = Get-EntryArgs -Entry @('fold.constant_budget.*', 'plan/one')
 Check 'each entry becomes its own --entry' ($entryArgs -eq " --entry 'fold.constant_budget.*' --entry 'plan/one'") $entryArgs
 Check 'no entries means no argument text' ((Get-EntryArgs -Entry @()) -eq '') (Get-EntryArgs -Entry @())
+# `-Entry` narrows a run of named plans, checking or recording, and never a merge's reading.
+Check 'a checking read of named plans takes -Entry' ((Get-CamelEntryRefusal -Entry @('one') -Plan @('p.plan.toml')) -eq '')
+Check 'no -Entry is never refused' ((Get-CamelEntryRefusal -Entry @() -Changed $true) -eq '')
+Check '-Changed is not narrowed' ((Get-CamelEntryRefusal -Entry @('one') -Plan @('p.plan.toml') -Changed $true) -match '-Changed or -AsMerge')
+Check '-AsMerge is not narrowed' ((Get-CamelEntryRefusal -Entry @('one') -AsMerge $true) -match '-Changed or -AsMerge')
+Check '-Entry with no -Plan names nothing' ((Get-CamelEntryRefusal -Entry @('one')) -match 'name those plans with -Plan')
 
 # --- 2. a narrowing that selects nothing -------------------------------------
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("camel-args-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
