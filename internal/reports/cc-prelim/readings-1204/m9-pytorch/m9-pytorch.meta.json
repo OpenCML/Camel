@@ -1,0 +1,162 @@
+{
+  "csv": "m9-pytorch.csv",
+  "marker": "prelim-not-quiet",
+  "kind": "prelim",
+  "what_it_is": "the perf-e-size row re-read with PyTorch BESIDE Lang in one window: both columns at every width n=32/64/128/256/512/1024, same mask, alternating inside each width block. This file does not edit perf-e-size.csv; the old PyTorch cells there were taken on mask 0xFFFF and do not compare.",
+  "units": "seconds, the programme own train_ns (one timed span around all 8000 steps); Camel cells are medians of two repetitions, PyTorch cells medians of five",
+  "commands": [
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=<32|64|128|256|512|1024> std::nvm",
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=<...> std::fvm",
+    "camel benchmarks/cc/paper-data/mlp-e-size.cml --arg n=<...> std::jit",
+    "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe benchmarks/cc/paper-data/mlp-e-size.pytorch.py --n <...>   with OMP_NUM_THREADS=1 MKL_NUM_THREADS=1"
+  ],
+  "threads": "Lang: no -t is written, so each run is the programme own default (the MLP training is one thread); PyTorch: OMP_NUM_THREADS=1 and MKL_NUM_THREADS=1, the script self-reports threads=1",
+  "pinning": {
+    "affinity_mask": "0x0FFF5555",
+    "cores": "logical 0,2,4,6,8,10,12,14 (the eight P-cores, one logical each: 0x5555) + logical 16-27 (the twelve E-cores: 0x0FFF0000) = 20 physical cores",
+    "priority": "High",
+    "power_plan": "not changed by this reading (the window inherited the machine power plan; recorded as unknown if it was not high performance)"
+  },
+  "machine": "KOGLER-WORKSTAT, Intel Core i7-14700K, 20 physical / 28 logical, Windows 11 Pro",
+  "binary": "D:\\Temp\\ab-window\\bins\\tip-b0d4ceb884\\bin\\camel.exe (the binary the refill window used; build promotion/124_44_gb0d4ceb884, Release)",
+  "load_samples": "one-second \\Processor(_Total)\\% Processor Time before and after every run: min 9.5 %, max 75.3 %",
+  "reps": "Lang 2 repetitions per backend per width; PyTorch 5 repetitions per width (one after each Lang repetition, the rest at the end of the width block)",
+  "raw_repetitions": {
+    "pytorch": {
+      "32": [
+        "1.3187",
+        "1.3062",
+        "1.3121",
+        "1.3012",
+        "1.3073"
+      ],
+      "64": [
+        "1.417",
+        "8.526",
+        "1.5393",
+        "1.4057",
+        "1.4762"
+      ],
+      "128": [
+        "1.643",
+        "1.5773",
+        "1.5579",
+        "1.5506",
+        "1.4785"
+      ],
+      "256": [
+        "2.3411",
+        "2.3006",
+        "2.2334",
+        "2.3088",
+        "2.3013"
+      ],
+      "512": [
+        "5.1715",
+        "5.0427",
+        "5.471",
+        "5.0671",
+        "4.9584"
+      ],
+      "1024": [
+        "16.9752",
+        "15.7776",
+        "16.6274",
+        "17.2095",
+        "15.7804"
+      ]
+    },
+    "lang": {
+      "32:nvm": [
+        "0.3531",
+        "0.3497"
+      ],
+      "32:fvm": [
+        "0.3048",
+        "0.3398"
+      ],
+      "32:jit": [
+        "0.3289",
+        "0.3321"
+      ],
+      "64:nvm": [
+        "0.4722",
+        "0.4651"
+      ],
+      "64:fvm": [
+        "0.479",
+        "0.4303"
+      ],
+      "64:jit": [
+        "0.429",
+        "0.4601"
+      ],
+      "128:nvm": [
+        "1.1515",
+        "1.1401"
+      ],
+      "128:fvm": [
+        "NA",
+        "1.2294",
+        "0.973"
+      ],
+      "128:jit": [
+        "1.02",
+        "1.1154"
+      ],
+      "256:nvm": [
+        "4.0705",
+        "4.076"
+      ],
+      "256:fvm": [
+        "3.6945",
+        "3.838"
+      ],
+      "256:jit": [
+        "4.0007",
+        "3.6681"
+      ],
+      "512:nvm": [
+        "7.7608",
+        "7.1655"
+      ],
+      "512:fvm": [
+        "7.7135",
+        "6.5321"
+      ],
+      "512:jit": [
+        "7.7638",
+        "6.7862"
+      ],
+      "1024:nvm": [
+        "14.7618",
+        "15.228"
+      ],
+      "1024:fvm": [
+        "15.1788",
+        "14.5193"
+      ],
+      "1024:jit": [
+        "14.8984",
+        "14.8101"
+      ]
+    }
+  },
+  "old_mask_0xFFFF_does_not_compare": {
+    "why": "the PyTorch cells in internal/reports/cc-prelim/perf-e-size.csv were taken in the 2026-12-02 window on mask 0xFFFF (cores 0-15: 16 threads on 8 physical cores) beside a Camel column read with -t 16; this reading uses 0x0FFF5555 (20 physical cores, one thread per core), so the old cells are not a column of this table and are not used in it",
+    "n64": "2.42 s (old, 0xFFFF)",
+    "n1024": "5.96 s (old, 0xFFFF)"
+  },
+  "why_reread": "D-1204-118: the old PyTorch column and the refill Lang column were read on different masks, so they could not be placed side by side; both columns are therefore re-read here in one window on one mask",
+  "driver": "D:\\Temp\\m9\\run-m9-v2.ps1 (raw per-run rows in D:\\Temp\\m9\\m9-raw.csv)",
+  "window": "2026-12-04 09:20:56 -> 09:31:50 (workstation, one process at a time; the Lang and PyTorch runs alternate inside each width block)",
+  "machine_facts": "Intel Core i7-14700K, 20 physical / 28 logical, 63.7 GB, Windows 11 Pro (KOGLER-WORKSTAT)",
+  "pytorch_self_report": "PYTORCH version=2.14.1+cu130 device=cpu dtype=torch.float32 threads=1 eager=1",
+  "failed_run_and_refill": "one of the 66 rows exited -1 (killed) at n=128 std::fvm rep1 (wall 0.63 s, no BENCH line); that cell was re-read once at 09:31:50 -> 0.973 s and recorded as rep3, so the n=128 fvm cell rests on 1.2294 and 0.973 (median 1.1012)",
+  "caveat": "prelim-not-quiet: taken outside a quiet window; the load samples range widely (min 9.5 %, max 75.3 %), see load_samples and raw_repetitions. PyTorch at n=64 rep2 read 8.526 s while its other four read 1.41-1.54 s (load 64 % before that run): the median drops it, the raw value stays in raw_repetitions",
+  "reading_notes": [
+    "both columns come from this one window, so a Lang cell and the PyTorch cell of the same row are placed side by side",
+    "the Lang column is two repetitions per backend per width; the PyTorch column is five repetitions per width",
+    "the old PyTorch cells of perf-e-size.csv (mask 0xFFFF) are not used here in any cell"
+  ]
+}
