@@ -1,0 +1,35 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Exercise host reads in a pullback whose returned closure is invoked indirectly.
+
+import { softmax_cross_entropy } from nn
+import opt
+import tensor
+import { timed } from time
+import { with_grad } from vjp
+
+#gpu
+with <w: f32[...]>
+func logits(x: f32[...]) => f32[...] {
+    return x @ w
+}
+
+with <w: f32[...]>
+func loss(x: f32[...], labels: int[...]) => float {
+    return softmax_cross_entropy(logits<w>(x), labels)
+}
+
+let derivative = loss->opt::cse->with_grad !! with_grad(loss)
+
+func evaluate(w: f32[...], x: f32[...], labels: int[...]) {
+    return derivative<w>(x, labels)
+}
+
+func main() {
+    let w = [[1.0, 2.0], [-1.0, 1.0]] as f32[2, 2]
+    let x = [[2.0, 1.0], [1.0, 2.0]] as f32[2, 2]
+    let labels = [0, 1] as int[2]
+    let (result, ns) = timed(func (u: int) { return evaluate(w, x, labels) }, 0)
+    println(result)
+}

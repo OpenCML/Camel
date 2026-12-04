@@ -4578,6 +4578,7 @@ ed19849183ceb434 ok test/cases/modules/tiles/resident_opaque_capture_pair.cml
 c9e854d87de5f48a ok test/cases/modules/tiles/resident_outputs.cml
 fe509a7d99b2ae7a ok test/cases/modules/tiles/resident_scalars.cml
 4bb5c72592394e86 ok test/cases/modules/tiles/returned_closure_captures.cml
+eb4207afa677f747 ok test/cases/modules/tiles/returned_loss_pullback.cml
 2f738f2e6cb7f8f0 ok test/cases/modules/tiles/returned_upload.cml
 e077445b17e76494 ok test/cases/modules/tiles/row_benchmark.cml
 e0192957385aea2a ok test/cases/modules/tiles/row_bits.cml
