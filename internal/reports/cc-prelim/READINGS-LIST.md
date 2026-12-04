@@ -40,7 +40,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
-| RQ1-M0 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/cpp-column/cpp-column.csv` | f555af72e1 | clean | workstation | — | — |
+| RQ1-M0 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/cpp-column/cpp-column.csv`<br>`readings-1204/fvm-opt-column/fvm-opt-column.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
 | RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/d-row-counterparts/d-row-counterparts.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | — |
@@ -303,7 +303,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M0 Matrix cells
 
-- **Status:** prelim — Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap)
+- **Status:** prelim — Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)
 - **Claim:** tables/gen/perf-matrix-rows.tex: the median of each strategy on each row (plain and with std::opt), the values no other M entry claims.
 - **Reproduce:** —
 - **Output named by the spec:** —

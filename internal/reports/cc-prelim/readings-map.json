@@ -281,9 +281,10 @@
     "status": "prelim",
     "files": [
       "readings-1204/matrix-workstation/matrix.csv",
-      "readings-1204/cpp-column/cpp-column.csv"
+      "readings-1204/cpp-column/cpp-column.csv",
+      "readings-1204/fvm-opt-column/fvm-opt-column.csv"
     ],
-    "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap)",
+    "note": "Table 3 source: the workstation matrix, 160 cells in one window (10:11-10:48), mask 0x0FFF5555, High, prl -t 20, 6 runs drop the first (d1: 3 runs), bootstrap intervals: 154 same, 6 refused (d1-d3 x std::cpp); c0 prl 21.5 vs fvm 20.7 ms = 1.04x (ranges overlap); b1 jit 133.9 -> 633.0 ms with std::opt (the JIT entry-graph defect, being fixed); D rows run the built-in GEMM kernel here (no OpenBLAS in this install); std::opt shows no effect on D rows (12 intervals overlap); a separate interleaved fvm against std::opt std::fvm reading, all 16 rows, is fvm-opt-column/fvm-opt-column.csv (a cross-check of the matrix opt column, not a second source)",
     "meta": "readings-1204/matrix-workstation/matrix.meta.json"
   },
   "RQ1-M11": {
