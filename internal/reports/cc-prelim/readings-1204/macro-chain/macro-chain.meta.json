@@ -1,0 +1,56 @@
+{
+  "page": "macro-chain.cn.md",
+  "what_it_is": "RQ1 section 1's macro-chain comparison on the figure-8 four-stage programme: what the static graph holds, how many transposes run, how long a step takes, and how many commit events the two pipelines have",
+  "program": {
+    "path": "benchmarks/rq2/four_stage.cml",
+    "bytes": 8749,
+    "sha256": "8beb8dcc3af823504217e8d52cd9227d1e13b2c2dbcce2e0c62ecce0c720078a",
+    "position": "this is the C0 of table 1 and table 2 in the figure-8 reading; it is NOT the section-5.3 list-writing form (let step = loss->opt::cse->with_grad), which is read separately after it lands"
+  },
+  "pipelines": {
+    "C0": "std::macro std::fvm   --devices cpu",
+    "macro_chain": "std::macro jit::compile tiles::compile std::fvm   --devices 0"
+  },
+  "section": "CAMEL_RQ2_STAGE=train, CAMEL_RQ2_STEPS=200, CAMEL_RQ2_CALLS=1, input x_std.npy written earlier by the scalar section into the same output directory",
+  "install": {
+    "timing_and_graphs": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest  (bin/camel sha256 8df31f87b8d2325e..., revision f555af72e1, dirty=false)",
+    "commit_counts": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\profile-f555a  (same revision, dirty=false; counters only)"
+  },
+  "static_graph": {
+    "C0_graph_stats": { "graphs": 20, "nodes": 376, "edges": 443, "opers": 174, "direct_calls": 25, "indirect_calls": 4, "closures": 2, "branches": 13, "loops": 0, "eaches": 0, "bytes": 15436 },
+    "macro_chain_graph_stats": { "graphs": 21, "nodes": 386, "edges": 451, "opers": 179, "direct_calls": 25, "indirect_calls": 4, "closures": 2, "branches": 13, "loops": 0, "eaches": 0, "bytes": 15828 },
+    "node_kinds_from_jgir": { "C0": { "DATA": 99, "CALL": 4, "FUNC": 25, "OPER": 174, "BRCH": 13, "GATE": 10, "PORT": 49, "BIND": 2, "total": 376 }, "macro_chain": { "DATA": 102, "CALL": 4, "FUNC": 25, "OPER": 179, "BRCH": 13, "GATE": 10, "PORT": 51, "BIND": 2, "total": 386 } },
+    "tiles_nodes_added": "tiles:retain_block x2, tiles:exec_block x1, tiles:download_block x1",
+    "transpose_nodes": "none in either graph; the operator list has no transpose or transpose-family node at all"
+  },
+  "runtime_transposes": {
+    "C0": { "stdout_lines": 2, "stdout_transpose": 0, "stderr_lines": 0, "stderr_transpose": 0, "distinct_graph": 0, "distinct_function": 0 },
+    "macro_chain": { "stdout_lines": 2, "stdout_transpose": 0, "stderr_lines": 0, "stderr_transpose": 0, "distinct_graph": 0, "distinct_function": 0 },
+    "control_that_the_trace_works": { "program": "D:\\Temp\\fig8-c2\\four_stage_vjp_c0.cml (8745 B, f2207369...), the vjp form, NOT this section's programme", "stdout_lines": 2, "stdout_transpose": 0, "stderr_lines": 6002, "stderr_transpose": 800, "distinct_graph": 400, "distinct_function": 2, "functions": ["split_of_jvp_of_cross_entropy__first_with_as_param_backward", "split_of_jvp_of_logits_backward"], "per_step": "two distinct graphs per step (200 steps -> 400 distinct graph ids), each printed twice" },
+    "duplicate_printing": "800 TRANSPOSE lines against 400 distinct graph ids, so each graph is printed twice; the line count is not the graph count and the two columns are not converted into one another",
+    "note": "the vjp form redoing the transpose every step is the current reading and is to be re-read after B lands; this page does not argue from the library comment that it should be paid once"
+  },
+  "per_step": {
+    "C0_train_ms": [30.86, 33.07, 32.77, 30.31, 34.73],
+    "C0_median_ms": 32.77,
+    "C0_per_step_ms": 0.1639,
+    "macro_chain_train_ms": [154.84, 151.96, 138.17, 139.19, 129.05],
+    "macro_chain_median_ms": 139.19,
+    "macro_chain_per_step_ms": 0.6959,
+    "ratio": 4.25,
+    "caveat": "each run is one process and pays the one-time device work inside the section, so this is not a steady-state per-step figure and no steady-state conclusion is drawn here"
+  },
+  "commit_counts": {
+    "C0": { "lines": 1, "verbatim": "[commit-check-count] tier=tiered committed_graphs=20 before_graphs=17 encoded=9 asked=9" },
+    "macro_chain": { "lines": 2, "verbatim": ["[commit-check-count] tier=tiered committed_graphs=20 before_graphs=17 encoded=9 asked=9", "[commit-check-count] tier=tiered committed_graphs=21 before_graphs=20 encoded=5 asked=5"] },
+    "counting_rule": "the count is the number of [commit-check-count] lines, not the sum of committed_graphs, the same rule as the L3 commit-count page",
+    "why_the_program_must_run": "std::profile is inserted with std::fvm last so the runtime commits are counted; std::nop removes them (the L3 page has the n4 7 -> 1 counterexample)"
+  },
+  "limits": [
+    "not a quiet window",
+    "the per-step value includes the one-time part each run pays; it is not a steady state",
+    "the transpose counts hold for this programme and for the vjp control only",
+    "the commit counts come from the profile installation and its times are not quoted",
+    "the section-5.3 list-writing form is not part of this page"
+  ]
+}
