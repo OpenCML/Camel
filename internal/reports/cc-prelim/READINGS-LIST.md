@@ -13,10 +13,10 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M4 | prelim | `readings-1204/m45/perf-prl.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M5 | prelim | `readings-1204/m45/perf-jit-opt.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
-| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv` | 9e62d629ed | — | workstation | — | — |
+| RQ1-M7 | prelim | `readings-1204/rq1m7/perf-matrix-ci.csv`<br>`readings-1204/rq1m7/perf-sizes.csv`<br>`readings-1204/matrix/matrix.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
-| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv` | 550498a39c | clean | workstation | — | — |
+| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
@@ -36,7 +36,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L2 | prelim | `readings-1204/rq3l2/n2.csv` | 9e62d629ed | clean | workstation | — | — |
-| RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
+| RQ3-L3 | pending | `readings-1204/rq3-l3-counts/rq3-l3-graph-counts.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
@@ -100,10 +100,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M7 Program sizes, setup facts, per-cell intervals
 
-- **Status:** prelim — per-cell intervals and the setup facts; sizes are the protocol sizes now in programs.tsv
+- **Status:** prelim — per-cell intervals; the formal matrix (160 cells, one window, 10 runs drop the first, bootstrap of the median, seed 1204) is matrix/matrix.csv: 130 cells with numbers, 24 D cells without (the expected files froze the programs own timing lines), 6 refused by std::cpp; it was taken on the build host, so it gives ratios among Camel back ends only, not against the workstation peers; the workstation re-run is coming
+- **Taken by:** coordinator (D-1204-127), due workstation re-run of the formal matrix, A-C first, about 25 minutes after it is read
 - **Claim:** tab:sup-programs column Size (`\mock{--}` x16); "The evaluated performance configuration is pinned to `\mock{commit}`"; versions of CPython, Node, clang, NumPy, PyTorch, OpenBLAS (`\mock{version}`); "with `\mock{number}` resamples"; "every cell of the performance matrix with its 95% interval (`\mock{table}`)".
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-sizes.csv`, `<batch>/perf-matrix-ci.csv`, versions in every meta.
+- **When citing:**
+  - Timed on the build host (preliminary): ratios among the Camel back ends within one window on one host; not to be set against the peers or the std::cpp column, which are workstation readings
 
 ### RQ1-M8 Graph-derived parallelism bound
 
@@ -121,10 +124,12 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
 
-- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded
+- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run)
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
+- **When citing:**
+  - Timed on the build host (preliminary): each pipeline row and its step time come from one run on one host; the contrast is within the host
 
 ### RQ1-R1 Commit at 10^6 nodes
 
@@ -273,8 +278,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L3 N1 commit count
 
-- **Status:** pending — the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build
-- **Taken by:** coordinator (D-1204-119), due 11:10, after the matrix, on the same profile install
+- **Status:** pending — graph counts of the section 5.3 program are in (std::macro: 12 graphs, 199 nodes; with std::opt: 4 graphs, 182 nodes); the commit counts the claim needs are not yet read; the older small-chain counts are commit-counts/commit-events.csv
+- **Taken by:** coordinator (D-1204-129), due minutes, on the profile install; ETA asked
 - **Claim:** "N1 checks composition along the training chain ... Every one of its `\mock{?}` commits succeeds."
 - **Reproduce:** profile build, `"std::profile commit_check_counts=true"`.
 - **Output named by the spec:** `<batch>/n1-commits.csv`.

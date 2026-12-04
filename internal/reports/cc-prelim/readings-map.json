@@ -53,10 +53,14 @@
     "status": "prelim",
     "files": [
       "readings-1204/rq1m7/perf-matrix-ci.csv",
-      "readings-1204/rq1m7/perf-sizes.csv"
+      "readings-1204/rq1m7/perf-sizes.csv",
+      "readings-1204/matrix/matrix.csv"
     ],
-    "note": "per-cell intervals and the setup facts; sizes are the protocol sizes now in programs.tsv",
-    "meta": "readings-1204/rq1m7/perf-matrix.meta.json"
+    "note": "per-cell intervals; the formal matrix (160 cells, one window, 10 runs drop the first, bootstrap of the median, seed 1204) is matrix/matrix.csv: 130 cells with numbers, 24 D cells without (the expected files froze the programs own timing lines), 6 refused by std::cpp; it was taken on the build host, so it gives ratios among Camel back ends only, not against the workstation peers; the workstation re-run is coming",
+    "meta": "readings-1204/rq1m7/perf-matrix.meta.json",
+    "host_timing": "ratios among the Camel back ends within one window on one host; not to be set against the peers or the std::cpp column, which are workstation readings",
+    "owner": "coordinator (D-1204-127)",
+    "eta": "workstation re-run of the formal matrix, A-C first, about 25 minutes after it is read"
   },
   "RQ1-M8": {
     "status": "prelim",
@@ -227,11 +231,12 @@
   "RQ3-L3": {
     "status": "pending",
     "files": [
-      "commit-counts/commit-events.csv"
+      "readings-1204/rq3-l3-counts/rq3-l3-graph-counts.csv"
     ],
-    "note": "the listed counts are for small chains; the section 5.3 training program itself is still to be read on the profile build",
-    "owner": "coordinator (D-1204-119)",
-    "eta": "11:10, after the matrix, on the same profile install"
+    "note": "graph counts of the section 5.3 program are in (std::macro: 12 graphs, 199 nodes; with std::opt: 4 graphs, 182 nodes); the commit counts the claim needs are not yet read; the older small-chain counts are commit-counts/commit-events.csv",
+    "owner": "coordinator (D-1204-129)",
+    "eta": "minutes, on the profile install; ETA asked",
+    "meta": "readings-1204/rq3-l3-counts/rq3-l3.meta.json"
   },
   "RQ3-L4": {
     "status": "prelim",
@@ -262,10 +267,12 @@
     "files": [
       "readings-1204/rq1-m10-contrast/m10-contrast-summary.csv",
       "readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv",
-      "readings-1204/rq1-m10-contrast/contrast-step-time.csv"
+      "readings-1204/rq1-m10-contrast/contrast-step-time.csv",
+      "readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv"
     ],
     "meta": "readings-1204/rq1-m10-contrast/m10-contrast.meta.json",
-    "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded"
+    "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run)",
+    "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host"
   },
   "RQ1-R7": {
     "status": "prelim",
