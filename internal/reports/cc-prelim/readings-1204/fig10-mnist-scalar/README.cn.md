@@ -39,36 +39,62 @@ camel <programme> std::macro std::profile gc_stats=1 block_trace=true hints=fals
 **同一件事、两张图**：同样的 41 张图、同样 2 个循环，元组式多 **+10 个节点、+7 个算子、+14 条边**。
 两条写法做的是同一件算术，编译器却给出两种结构 —— 这是**缺陷**，不是风格差；修复方向是**标量元组状态不装箱**（已派）。
 
-## 3. `jit::compile` 没让任何图进 JIT
+## 3. `jit::compile` 在这条臂上什么都没编译
+
+**先把两件事分开**（它们此前被写成一件事，那样是错的）：
+- **`std::fvm` 这条臂本来就没有 JIT**：`std::fvm` 是字节码解释器，`#jit` 在它上面即使被改写也没有可用的编译后端 ⇒ **`fvm_jit_entries=0` 本身不是缺陷**，它只是这条臂的定义；
+- **要问的是**：`jit::compile` 的改写发生了（`#jit` 调用点变成 `jit:exec` 算子），那这个算子在 `std::fvm` 臂上**有没有把它指向的函数图交给 on-demand 编译**。
+
+**改写确实发生了**（静态图，`std::macro jit::compile std::gir std::nop`）：
 
 ```
-$ camel -vv --log-include JIT <programme> std::macro jit::compile std::fvm
+N15 [label="jit:exec", type="OPER", value_type="int"]
+```
+被调函数图里的算子带 `attrs="jit"`。**所以链的"进"这一半是通的**；旧装 `0fdf7459b9` 的日志里也确实出现过
+`JIT executed code for graph 'sample_features' (575 bytes, pc 2657 length 38)`，说明"改写 → 执行机器码"这条路**本身存在**。
+
+**但在这条臂上没走通**。两个探针，两枚装（旧 `f555af72e1` 与本页这枚尖上 Release）结果一致：
+
+```
+$ camel -vv --log-include JIT <probe> std::macro jit::compile std::fvm
 [INFO] <JIT> Entry graph '__root__' not in JIT cache, falling back to interpreter
 ```
 
-- **整跑只有这一行 JIT 日志，没有 `JIT executed code for graph`**；
-- **`fvm_jit_entries=0`**（元组式 `1842` / `var` 式 `1831` 条字节码），即 VM 那台 JIT 一个条目都没建；
-- **C1 `7791.7` 对 C0 `7532.3`，高 3.4%** —— 这 3.4% 是**多走一个改写遍的代价**，收益为零。
+- **没有 `OnDemand: compiled & cached graph '<被 #jit 标的函数>'`**（`src/stdlib/std/fvm/fastvm.cpp:2131` 就是这条日志）；
+- **没有 `JIT executed code for graph`**（同文件 2067）；
+- 探针 `#jit func sq(x: int) => int { x * x }` 在 `main` 里被调 200000 次，静态图上有 `jit:exec`、日志里只有上面那一行。
 
-**判据写成这一条**：`jit::compile` 把 `#jit` 调用点改写成 `jit:exec` 算子（静态图里 1 个节点，`with` 指向
-`Function(graph=sample_features)`），但 VM 看到的入口图是 `__root__`、函数以函数值挂在算子上，**这台 JIT 的缓存里永远没有它**。
-所以"`#jit` 写了却没加速"与"`fvm_jit_entries=0`"是同一件事的两种写法，不是两件事。
+⇒ **判据写成这一条**：`jit::exec` 是算子，改写对；但它在 `std::fvm` 臂上**没有**把目标图交给 on-demand 编译 ——
+既没有 `compiled & cached`，也没有 `executed code`。`fvm_jit_entries=0` 是这条的**表征**，不是独立缺陷。
+**C1 `7791.7` 对 C0 `7532.3` 高 3.4%**：这 3.4% 是**多走一个改写遍的代价**，收益为零。
 
-## 4. 两处要一起说的事
+## 4. 两条定版后才修的事
+
+- **(F1) MNIST 四段程序在尖上过不了 `std::macro`**：`benchmarks/rq2/mnist/train.cml` 与 `train_gpu.cml` 都停在
+  ```
+  error[RuntimeDiag::PassEffectContainment]: Pass 'std::macro' returned a program whose call site reaches past the type it declares:
+    node 14 of graph 'train_loop' (a call of 'prelude…')      # :mark/map_arr
+  ```
+  ⇒ **图 10 的数只能来自旧树**（本页引的那批即如此）；**定版后修**。尖上能跑的是 `benchmarks/rq2/four_stage.cml`
+  （`std::macro std::fvm` exit 0，`train steps=200 loss_first=1.2039867487 loss_last=0.2999096285`），C2 那一档改读它。
+- **(F2) `jit::compile` 不再改写 `sync` 被调者**：尖上 `git grep -n sync -- src/stdlib/jit/src/compile_pass.cpp src/stdlib/jit/src/jit_exec.h` 零命中（旧装上是 2 处）⇒ **定版后修**。
+
+## 5. 两处要一起说的事
 
 - **`#jit` 的 `TagHasNoReader` 是两件事叠加**：默认管线里不含 `jit::compile`（`tags.h:308` 的 `read_by` 读不到读者），
-  以及"遍与 VM JIT 项"之间没有通路。两件都在，告警才会在 plain `std::fvm` 下出现。
+  以及"遍与 VM JIT 项之间没有通路"——上一节那条（`jit:exec` 没有 `compiled & cached`）。两件都在，告警才会在 plain `std::fvm` 下出现；
+  **只加 `jit::compile` 到管线只解决前一件**，后一件仍在，C1 因此没有收益。
 - **最自然的写法会掉进性能悬崖**：`xs[sample, j]` 这种两下标读在 open-rank 上退化成"每次先取整行"，
   40 000 个样本要 **>20 分钟**；换成先 `reshape<[-1]>` 的扁平视图 `flat[sample * features + j]` 是 **7.5 s**。
   同一段算术，写法不同差三个数量级 —— 这段读数本身可以用来说明"形状信息不足会把逐值访问变成逐行访问"。
 
-## 5. 它不说的事
+## 6. 它不说的事
 
 - **不说 C1 变快**：C1 比 C0 高 3.4%，这一段只是把"为什么"说清楚。
 - **不说 `var` 式是推荐写法**：它只说明"元组的壳"值多少（2.88×、1202 MB 对 4.9 MB）；真正该修的是编译器不让元组状态装箱。
 - **不说分配是全部原因**：`var` 式仍有 2865 ms，那部分与分配无关（是逐值循环本身），本页没拆。
 
-## 6. 复跑
+## 7. 复跑
 
 ```
 # 分配与图
