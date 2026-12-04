@@ -81,7 +81,8 @@ const PROGRAMS = [
     node: 'benchmarks/JavaScript/queens.js',
     cpp: 'benchmarks/C++/src/queens.h',
     entry: 'Queens().run',
-    nodeEntry: 'new Queens().run()',
+    nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Queens',
     entryCheck: 'class Queens with run() in the .py; class Queens and its run() in the .js; class Queens : public Benchmark with innerBenchmarkLoop(int) in the .h, built against the collection\'s harness.h'
   },
@@ -92,7 +93,8 @@ const PROGRAMS = [
     node: 'benchmarks/JavaScript/permute.js',
     cpp: 'benchmarks/C++/src/permute.h',
     entry: 'Permute().run',
-    nodeEntry: 'new Permute().run()',
+    nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Permute',
     entryCheck: 'class Permute with run(); the .js defines Permute and run(); class Permute : public Benchmark in the .h'
   },
@@ -103,7 +105,8 @@ const PROGRAMS = [
     node: 'benchmarks/JavaScript/sieve.js',
     cpp: 'benchmarks/C++/src/sieve.h',
     entry: 'Sieve().run',
-    nodeEntry: 'new Sieve().run()',
+    nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Sieve',
     entryCheck: 'class Sieve with run(); class Sieve : public Benchmark in the .h'
   },
@@ -114,7 +117,8 @@ const PROGRAMS = [
     node: 'benchmarks/JavaScript/mandelbrot.js',
     cpp: 'benchmarks/C++/src/mandelbrot.h',
     entry: 'Mandelbrot().run',
-    nodeEntry: 'new Mandelbrot().run()',
+    nodeEntry: 'exports.newInstance().innerBenchmarkLoop(1)',
+    nodeMode: 'module',
     cppClass: 'Mandelbrot',
     entryCheck: 'class Mandelbrot with run(); class Mandelbrot : public Benchmark in the .h'
   },
@@ -126,6 +130,7 @@ const PROGRAMS = [
     cpp: 'public/program/nbody-clang-2.html',
     entry: null,
     nodeEntry: null,
+    nodeMode: null,
     cppClass: null,
     unusedReason: 'not used: published as a web page, with no algorithm body to call',
     entryCheck: 'the manifest names published pages, not runnable files: `nbody-python3-2.html` and `nbody-clang-2.html` carry the source in the page body, so the source has to be extracted (and its check value -0.169075164 confirmed) before any run; the page has no run()/class entry to frame'
@@ -138,6 +143,7 @@ const PROGRAMS = [
     cpp: 'public/program/spectralnorm-clang-1.html',
     entry: null,
     nodeEntry: null,
+    nodeMode: null,
     cppClass: null,
     unusedReason: 'not used: published as a web page, with no algorithm body to call',
     entryCheck: 'the manifest names published pages, not runnable files: `spectralnorm-python3-4.html` and `spectralnorm-clang-1.html` carry the source in the page body, so the source has to be extracted (and its check value 1.274224153 confirmed) before any run'
@@ -166,15 +172,39 @@ print(json.dumps({"clock": "perf_counter_ns", "times_ns": times}))
 `
 }
 
+// The published JavaScript peers are modules, not scripts: they `require` their collection's benchmark
+// class, and a class declared at the top of a module is not a global. So the file is loaded the way its
+// collection loads it -- through `createRequire`, against the checkout it lives in -- and the timed value
+// is the entry expression evaluated against that module's exports; the load stays outside every timed
+// value. A file whose work is its own top-level statements is timed as that module evaluation and says so.
 function nodeDriver() {
   return `const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const [file, entry, repsArg, warmupArg] = process.argv.slice(2)
+const { createRequire } = require('node:module')
+const [mode, file, entry, repsArg, warmupArg] = process.argv.slice(2)
 const reps = Number(repsArg)
 const warmup = Number(warmupArg)
-vm.runInThisContext(fs.readFileSync(path.resolve(file), 'utf8'), { filename: file })
-const run = vm.runInThisContext(entry)
+const resolved = path.resolve(file)
+const source = fs.readFileSync(resolved, 'utf8')
+const loaded = vm.runInThisContext('(function (exports, require, module, __filename, __dirname) {' + source + '\\n})', { filename: resolved })
+const requireHere = createRequire(resolved)
+const load = () => {
+  const module = { exports: {} }
+  loaded(module.exports, requireHere, module, resolved, path.dirname(resolved))
+  return module.exports
+}
+let run
+let framing
+if (mode === 'evaluate') {
+  run = () => { load() }
+  framing = 'the evaluation of the file own module body, which is where this published script does its work'
+} else {
+  const exportsOf = load()
+  const call = vm.runInThisContext('(function (exports) { return (' + entry + ') })')
+  run = () => { call(exportsOf) }
+  framing = 'the entry expression against the module exports, the module load outside the timed values'
+}
 for (let i = 0; i < warmup; i += 1) run()
 const times = []
 for (let i = 0; i < reps; i += 1) {
@@ -182,7 +212,7 @@ for (let i = 0; i < reps; i += 1) {
   run()
   times.push(Number(process.hrtime.bigint() - started))
 }
-console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times }))
+console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times, framing }))
 `
 }
 
@@ -418,7 +448,7 @@ function main() {
     if (step.language === 'node') {
       return {
         ...step,
-        argv: [node, drivers.node, path.join(refs, program.node), program.nodeEntry, String(reps), String(warmup)],
+        argv: [node, drivers.node, program.nodeMode, path.join(refs, program.node), program.nodeEntry ?? '', String(reps), String(warmup)],
         timeout_ms: timeoutMs,
         needs: program.node
       }
@@ -624,3 +654,4 @@ function main() {
 }
 
 main()
+
