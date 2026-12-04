@@ -197,3 +197,18 @@ camel benchmarks/cc/paper-data/training-residual-chain.cml std::macro std::opt s
 | `graphs/4-after-opt-run.trace-transforms.stdout.txt` | 同一次运行的 stdout（只有 `TRAIN …` 一行） |
 
 限制：① 所有命令在构建机 `tangshan88` 上跑，非安静宿主，本页不报计时；② `training-residual-chain.cml` 读的 6 个 `.npy` 是构建机上现生成的（`seed 20261130`），仓库里没有；③ 图 ① 的 `.dot` 里 `std::gir_regions` 输出的是整棵 `main` 树（含 stdlib 的 `rulesets.jvp`、`opt` 等 187 个 cluster），图 3 只该画 `main`/`train`/`step` 那几层，其余是宏展开带进来的库图；④ `TRANSPOSE` 行数**不是 0**，见 §4.3，定版页若写"运行期 0 次转置"必须带上这 4 行的来处，不能写成"trace 里 0 行"。
+## 8. A4 撤回后复跑：五件证据逐字节相同（本页不重取）
+
+A4（那一笔回调读数）在 `f5e634f4f60c` 撤回。撤后在尖 `e3055fce9df5`（装 sha 前 16 `9d18fda7d3e2`，`config: Release`，`builtAt 2026-12-04T15:59:35+08:00`）把本页五件证据全部重跑一遍，与提交里的文件**逐字节相同**（md5 与 LF 归一后一致）：
+
+| 件 | md5 | 行数 |
+|---|---|---|
+| `graphs/1-before-macro.gir_regions.dot` | `c4de53091794c0bf1747864b81e5de78` | 4072 |
+| `graphs/2-after-macro.gir_regions.dot` | `299ad3605d20a946834d2a60c0167fd6` | 2579 |
+| `graphs/3-after-opt.gir_regions.dot` | `4ee79b1e8e41bdf48f38308385fa0689` | 17 820 |
+| `graphs/4-after-opt-run.trace-transforms.stdout.txt` | `60fec48ecfb85739da7139287a8fb52d` | 1 |
+| `graphs/4-after-opt-run.trace-transforms.stderr.txt` | `65bade3bf6a19fc85275f7ce9c4bdd7d` | 56（`TRANSPOSE` **4** 行，第 20/27/48/55 行，`graph=809/847/882/884`） |
+
+`--trace transforms` 那一次仍 `EXIT=0`，stdout 仍是 `TRAIN steps=50 last_loss=0.49289071912106147 w1_sum=9.881271 w2_sum=-1.6690388`。
+
+**判词**：A4 的进退**没有改动这条宏链**（三张图逐字节相同就是证据），所以本页的图与那 4 行 `TRANSPOSE` **撤 A4 后不必重取**；`RQ3-L5` 那一页的 `sizes: 18 -> 13` 在两枚装上也相同，两处互证。
