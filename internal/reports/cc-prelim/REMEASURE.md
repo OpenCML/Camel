@@ -255,3 +255,12 @@
 | `rq2-rescale-hoisted.meta.json` | 8fa6d06838f42ec5 | 未记 | 2 |
 | `rq2-rescale-partial.meta.json` | eb457cc9e6b55841 | 未记 | 2 |
 | `tiles-c2-resident-cuda-timeline-20261203.meta.json` | a13633dda393d8d4 | 96 | 未记 |
+
+## 四、这一版已勾掉的（每项一行：更新到哪一页 + 新数）
+
+| 项 | 更新到 | 新数一句 |
+|---|---|---|
+| #1 TILES-1 | `readings-1204/tiles-b100-tip/README.remeasure.cn.md` + `tiles-b100-20pairs.csv` | 同窗 **20 对**交替：中位 旧 **555.70** / 新 **552.39** ms，比 **0.994**；装 `b062376e521ccff7`、尖 `3a8643736f`、`load` 17.9→39.9 %；20 对全 `EXIT=0`；离群在旧装一侧 |
+| #7 图 10 C1 定版组 | `readings-1204/fig10-var-scalar-final/`（独立目录 + meta） | `var` 标量形三臂 5 轮：`scalar ms` C0 **3441.5** / C1 **1524.9** / Rjit **1546.5** ⇒ **C1/C0 = 2.26×**；`features_ms` 3022.4 → 1206.1（2.51×）；机器码 `sample_features (1137 bytes, pc 119 length 56)`（修前 551/38）；`fvm_jit_entries` **0 / 1 / 16**；三臂 `features_sum`/`loss_first`/`loss_last`/`logits_sum` **逐位相同**；装 `c08b1d4a926fa7ee`、尖 `c97323d5b7`、`load` 35.1→27.5 % |
+| MNIST 两格（原 #11 及其邻） | `readings-1204/mnist-c2-final/` | `train_gpu` C2 跑通：`train` **151.8 → 437.0 ms**（更慢，照实写）、`device kernels 3816`；`train_gpu_lib` C2 **仍 `EXIT=1`**，判词 `HostArrayAccess`（`nn:softmax_cross_entropy_labels_grad` 读设备数组）⇒ 未取 |
+| #10 HotSpot C2（计数） | `readings-1204/hotspot-tip/` | 尖 `b3dfabff9e` 上取到 **7 kernels / 1 064 976 B h→d / 9 syncs**，与旧装 `f555af72e1` 同形 |
