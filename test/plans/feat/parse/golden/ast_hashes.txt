@@ -5179,3 +5179,4 @@ c7372041a4e15cb4 ok test/tools/selftest/sweep_source/source/boom.cml
 a8236de290328b8c ok test/cases/modules/tiles/range_shape_guard.cml
 539640bca6a98f31 ok test/cases/modules/tiles/range_value_guard.cml
 4f13df6402d89125 ok test/cases/modules/tiles/stated_extents.cml
+0622dd6e98d965b2 ok test/cases/modules/tiles/host_scalar_conversion.cml
