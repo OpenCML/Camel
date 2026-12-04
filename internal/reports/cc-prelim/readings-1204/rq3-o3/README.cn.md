@@ -1,6 +1,8 @@
-# `RQ2-7`（`115-7`）· `test/cases/opt` 上的 N3 同构计数（初读，构建机）
+# `RQ3-O3` · `test/cases/opt` 上"两套实现"的同构计数（**不是 N3**，初读，构建机）
 
-**一句话**：`test/cases/opt` 下 **275** 个 `.cml` 程序，三个改写规则各比一次（C++ 侧遍 vs Lang 侧遍，同一份图的 DOT 用仓里自己的同构比较器比），**268 个程序三条全 `exit 0`**，其中 **159 个三条全同构**；逐格 **663/804 同构**。
+**改挂说明（重要）**：本表原先挂在 `RQ2-7` 名下，**挂错了**。它比的是**两套实现**——C++ 侧的 `std::cxx::fold/cse/dce` 与 Lang 侧的 `opt::fold/cse/dce`——而规格里 `RQ2-7` 的 `Not` 明写**不是 N3**（N3 是"同一遍、两处读"：命令行一侧与程序内一侧）。所以本页改挂 **`RQ3-O3`**，数与结论一字不改；N3 的新表在 `../rq2-7-n3/`，两张表**不拼一张**。
+
+**一句话（本页 = O3）**：`test/cases/opt` 下 **275** 个 `.cml` 程序，三个改写规则各比一次（C++ 侧遍 vs Lang 侧遍，同一份图的 DOT 用仓里自己的同构比较器比），**268 个程序三条全 `exit 0`**，其中 **159 个三条全同构**；逐格 **663/804 同构**。
 
 ## 计数
 
@@ -37,6 +39,12 @@ dce  : std::cxx::dce   vs  opt::dce
 | `test/cases/opt/inline_cycle/seed23_fold_inline.cml` | `error[SemanticDiag::ClosureAssignsCapturedName]: 'v37' …` |
 | `test/cases/opt/generic/specialize_element_type_nest.cml` | `warning[SemanticDiag::DimensionNameUsedOnce]…`（其后仍 `exit 1`，两侧一致） |
 | `test/cases/opt/pass_op_lookup/test.cml` | `error[SemanticDiag::NativeDeclarationNotLoaded]: The declaration 'alias' names the operator 'test:declared', which no loaded module implements.` |
+
+## 与 N3 的分界
+
+- 本页每一格是**两个不同的实现**（`std::cxx::*` 对 `opt::*`），两条都在命令行上跑。
+- N3 是**同一个实现**在两处读：命令行对整程序施加一遍，与程序内对一个函数施加同一遍——见 `../rq2-7-n3/README.cn.md`。
+- 两页数字不可相加、不可当同一根证据链；O3 说"两套实现同不同构"，N3 说"两处读出来的是不是同一张图"。
 
 ## 口径与限制（重要）
 

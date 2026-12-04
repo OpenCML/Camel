@@ -1,6 +1,6 @@
 {
-  "task": "RQ2-7 (115-7), preliminary: the N3 isomorphism count over the programmes in test/cases/opt that exit 0, on the build host",
-  "what_is_compared": "for each programme and each of three rewriting rules, the graph the C++-side pass makes and the graph the Lang-side pass makes are produced by the same binary from the same source (`std::gir` after each), and the two DOT texts are compared with the repository's own comparator, test/tools/gir-dot.mjs#compareGirDotIsomorphic (node signatures + edge signatures, isomorphism not byte equality)",
+  "task": "RQ3-O3, preliminary: the isomorphism count over the programmes in test/cases/opt, comparing the C++-side rewriting rules with the Lang-side ones",
+  "what_is_compared": "for each programme and each of three rewriting rules, the graph the C++-side implementation of a rule makes and the graph the Lang-side implementation makes are produced by the same binary from the same source (`std::gir` after each), and the two DOT texts are compared with the repository's own comparator, test/tools/gir-dot.mjs#compareGirDotIsomorphic (node signatures + edge signatures, isomorphism not byte equality)",
   "pairs": {
     "fold": [
       "std::cxx::fold",
@@ -93,5 +93,11 @@
   ],
   "raw": {
     "cells": "D:\\Temp\\r2rq27\\cells\\ (825 lines, one per programme x pass)"
+  },
+  "reclassified": {
+    "was": "RQ2-7 (115-7)",
+    "why": "this table compares two different implementations (std::cxx::* against opt::*), and the specification's Not for RQ2-7 says that is not N3; N3 is one implementation read two ways (command line against in-program)",
+    "numbers_changed": "none: the same csv, the same counts",
+    "n3_home": "../rq2-7-n3/"
   }
 }
