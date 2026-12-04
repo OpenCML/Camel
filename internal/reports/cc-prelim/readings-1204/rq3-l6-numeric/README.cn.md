@@ -1,10 +1,19 @@
-# RQ3-L6：三支案例程序的梯度误差在尖上重跑，残差字节这一腿取不到（判词见 §3）
+# RQ3-L6：三支案例程序的梯度误差在尖上重跑；残差字节**本版不引**（判词见 §3）
+
+**哪几个数可引（先给结论）**
+
+| 格子 | 可引？ | 数 |
+|---|---|---|
+| 梯度对中心差分 | **可引** | 最大相对 **3.10e-09**（`rnn_varlen`，三支里最大） |
+| 梯度对 JAX | **可引** | 最大相对 **2.50e-14**（同上） |
+| 残差块数 | **可引** | **5 块/轮**（44 → 194，n 10 → 40） |
+| 残差字节 | **不可引** | 尖上被转置族拒（判词原文见 §3.1）；旧树的 1040→3344 B / 256 B/轮 本版不引 |
 
 **先说四条限制**
 
 1. **量具与三支程序**：`READINGS-LIST` 的 RQ3-L6 条目写的是「the three case programs on the tip ... with check.py」，即 `benchmarks/rq3/autodiff/check.py` 与它点名的三支 `rnn_varlen`、`adaptive_ode`、`early_stop_train`。本页按这条做。派工里另外点名的三支（`lib-compare/redo/{batch_vmap,big_grad_n64,big_grad_n256}.cml`）是**另一批程序**，读数附在 §4，不是这条条目。
 2. **Camel 侧全在构建机上跑；JAX 侧在工作站算**：构建机（`tangshan88`）没有 jax（`python3 -c "import jax"` → `ModuleNotFoundError: No module named 'jax'`，numpy 也只有 anaconda 的 2.1.3），所以参考侧在工作站的 `jax 0.12.1`（Python 3.12）上算。**Camel 一次都没在工作站跑**；工作站只做了参考侧的十来秒 CPU 计算。本页不报计时。
-3. **判据是量具自己的**：`check.py` 的容差 `ABS_TOL=1e-6`、`REL_TOL=1e-5`（`benchmarks/rq3/autodiff/check.py:37-38`）；本页每个格子都由 `check.py` 自己的 `parse_check`/`compare`/`jax_readings`/`jax_rnn_residual` 算出来，只是 `jax` 与 `camel` 分在两个进程、两台机器上。原样的 `check.py` 在尖上**跑不完**：它最后两步要读 `refusals/` 子目录，尖上只有 `known_defects/` 与 `probes/`（`git ls-files benchmarks/rq3/autodiff` 里没有 `refusals/` 任何文件），`os.listdir` 会抛 `FileNotFoundError`。
+3. **判据是量具自己的**：`check.py` 的容差 `ABS_TOL=1e-6`、`REL_TOL=1e-5`（`benchmarks/rq3/autodiff/check.py:37-38`）；本页每个格子都由 `check.py` 自己的 `parse_check`/`compare`/`jax_readings`/`jax_rnn_residual` 算出来，只是 `jax` 与 `camel` 分在两个进程、两台机器上。**量具最后两步在本版跑不完，原因是 `refusals/` 目录不存在**（尖上只有 `known_defects/` 与 `probes/`，`git ls-files benchmarks/rq3/autodiff` 零命中 `refusals/`），`os.listdir` 抛 `FileNotFoundError`——**这是目录不存在，不是读数失败**；本页因此调用它的函数，不改量具。
 4. **负载**：跑前后 `31.33 37.58 41.10` / `41.07 39.49 41.70`，两趟都 `> 8` —— 非安静宿主。本页只有数值与计数，没有计时，但仍按 `prelim-not-quiet` 记。
 
 ## 1. 身份
@@ -32,7 +41,7 @@
 - **论文里的两个数对上了**：对中心差分 **3.1e-9**、对 JAX **2.5e-14**（都出自 `rnn_varlen`，是三个程序里最大的那一个）。这两个数在旧读数里来自 `rq3-autodiff`，本轮在 12-04 尖上重跑，逐位复现。
 - `jax.raw` 侧自校：eager 对 `lax.scan` 的最大相对误差 3.56e-14（`rnn_varlen`）、1.94e-15（`adaptive_ode`）、0（`early_stop_train`）——参考侧两条路自己也对得上，所以上面的 2.5e-14 不是拿一条错参考比出来的。
 
-## 3. 每轮残差字节：**未取到**（两条路都不成立，判词如下）
+## 3. 每轮残差字节：**本版不引**（两条路都不成立，判词如下；已裁定）
 
 ### 3.1 论文那条腿（`res_p3_r{3,6,9,12}.cml`，尖上被拒）
 
@@ -68,18 +77,18 @@ RESIDUAL pullback_read value=0.002641421431880728 cotangent_wo0=0.00206875309787
 RESIDUAL forward_only live_blocks=-9 bytes=-28800000
 ```
 
-- **块数腿可读**：44 → 194，`n` 从 10 到 40（+30 轮）涨 150 块 ⇒ **5 块/轮**。
-- **字节腿不可读**：`bytes` 是两次 `std::mem::blocks()` 的差（程序里 `kept.bytes - base.bytes`），尖上打出**负数**（-25 573 376 / -25 496 576），控制组也是 `live_blocks=-9 bytes=-28 800 000`。负数说明 `churn(30)` 那 30 个 400000 元临时量在 `base` 取样时还没还给分配器、在 `kept` 时已经还了——差值被 churn 的回收主导，不是残差。**所以这一腿不能报字节数，只能报块数**（块数腿同样被 churn 影响，但它与轮数线性、控制组为负 9 块而不是 0，也在提示同一个口径问题）。
+- **块数腿可引**：44 → 194，`n` 从 10 到 40（+30 轮）涨 150 块 ⇒ **5 块/轮**。
+- **字节腿不可引，原因写清**：`bytes` 是两次 `std::mem::blocks()` 的差（程序里 `kept.bytes - base.bytes`），尖上打出**负数**（-25 573 376 / -25 496 576），控制组也是 `live_blocks=-9 bytes=-28 800 000`。负数的来源是**基线取在 `churn(30)` 那 30 个 400000 元临时量还没还给分配器的时候**：`base` 记下的是"含那批垃圾"的存活字节，`kept` 记下的是"垃圾已经回收之后"的，两者相减得到的**主要是回收量**，不是残差量。**所以这一腿不能报字节数，只能报块数**（块数腿同样被 churn 影响——控制组是负 9 块而不是 0，就是同一个口径问题的痕迹；但它与轮数严格线性，所以 5 块/轮 可引）。
 - 参考侧（`jax.vjp` 的 pullback 叶子）能算：`n=10` → `leaves=34`、`bytes=44624`、**只算前向做出来的** `leaves_made=32`、`bytes_made=11344`；`n=40` → `leaves=124`、`bytes=75584`、`leaves_made=122`、`bytes_made=42304`。两点差分：+30 轮涨 90 个叶子、30 960 B ≈ **1032 B/轮**（f64 的 64 维隐状态 512 B/轮的两倍，叶子口径与 Camel 的块口径不是一把尺，见 §3.3）。
 
-### 3.3 判词
+### 3.3 判词（已裁定：**本版不引残差字节**）
 
-**残差字节这一腿在尖上不可复现，原因是量具被两处改动挡住/读坏，不是数变小了。** 要拿回这条读数，只有两条路，都要裁定：
+**旧树 `da7c07491f8a` 上这一组是 1040/1808/2576/3344 B、256 B/轮（块 6/9/12/15，前向对照四个轮数全 0；见 `lib-compare-residual-redo-rev.meta.json` 的 `ladder_profile`）；尖上该路线被转置族拒绝（判词原文见 §3.1），本版不引这两个数。** 两条"修法"都不在今晚做：
 
-1. 让 `split_transpose` 的转置族补上 `p3` 里 `:op/access` 这一步的规则（`src/stdlib/rulesets/transpose` 或 `vjp.cml` 的组合方式）——**属语义/库，不是读数车道能改的**；
-2. 把 `res_p3_r*.cml` 改回 `split(jvp(...))` + `transpose(lin)` 的旧写法——**那是改量具程序，得有裁定**，且改完数就与 `da7c07491f8a` 那份不同源。
+1. 让 `split_transpose` 的转置族补上 `p3` 里 `:op/access` 这一步的规则（`src/stdlib/rulesets/transpose` 或 `vjp.cml` 的组合方式）——**属语义/库改动，定版后按缺陷立卡**；
+2. 把 `res_p3_r*.cml` 改回 `split(jvp(...))` + `transpose(lin)` 的旧写法——**那是改量具程序，改完数就与 `da7c07491f8a` 那份不同源**，不能与论文旧数并列，所以不做。
 
-`rnn_residual.cml` 的字节腿同样需要人看：`std::mem::blocks()` 的差在这里不成立（负数 + 控制组负数），要么量具改成按块大小类取样（`block_trace=true` 的 `blocks-at-peak`），要么把 `churn` 的回收排除在取样之外。
+`rnn_residual.cml` 的字节腿同样需要人看：`std::mem::blocks()` 的差在这里不成立（负数 + 控制组负数，机制见 §3.2），要么量具改成按块大小类取样（`block_trace=true` 的 `blocks-at-peak`），要么把 `churn` 的回收排除在取样之外。
 
 ## 4. 派工点名的三支（另一批程序，附读数，不成页）
 

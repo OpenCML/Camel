@@ -91,7 +91,14 @@
       "why_n_does_not_move_the_numbers": "weights are 1/64 and 1/n with input 0.5, so x @ w1 and h1 @ w2 are both exactly 0.5 and fval = mean((0.5-0)^2 over 32x10) = 0.25, independent of n"
     }
   },
-  "verdict": "the gradient-error half of RQ3-L6 reproduces on the tip (largest 3.1e-9 against central differences, 2.5e-14 against JAX, both back ends identical); the residual-bytes half cannot be taken at this tip -- the res_p3 ladder is refused by the transpose family after d25d4ab3c2, and rnn_residual.cml's byte column is negative. Neither is a smaller number: the instrument is blocked on one path and reading the wrong quantity on the other.",
+  "rulings": {
+    "residual_bytes": "NOT citable in this version: the res_p3 ladder is refused at the tip by the transpose family (text in result.residual_bytes.res_p3_ladder), so the old tree's 1040/1808/2576/3344 B and 256 B a round are not cited here; the two repairs (a transpose rule for :op/access, or reverting the gauge to split+transpose) are decided as later work, the second one also because it would put the numbers on a different basis than the paper's",
+    "residual_blocks": "citable: 44 -> 194 blocks for n=10 -> 40, i.e. 5 blocks a round",
+    "residual_bytes_leg_reason": "the byte column is not citable because the baseline is sampled while churn(30)'s thirty 400000-element temporaries are still live, so the subtracted difference measures their reclamation rather than the residuals; the negative control reading (-9 blocks, -28800000 bytes) is the same sampling problem",
+    "check_py": "the gauge's last two steps cannot finish at this tip because the refusals/ directory it lists does not exist -- that is a missing directory, not a failed reading; its functions were called instead of editing it",
+    "batch_vmap_max_abs_diff": "CONSISTENCY max_abs_diff=0.000000000e+00 must NOT be read as 'the two legs agree': batch_sum 417.8604736 against loop_sum 417.8605652 differ by 9.2e-05, which is f32 accumulation order"
+  },
+  "verdict": "the gradient-error half of RQ3-L6 reproduces on the tip (largest 3.1e-9 against central differences, 2.5e-14 against JAX, both back ends identical); the residual-bytes half is not cited in this version -- the res_p3 ladder is refused by the transpose family after d25d4ab3c2, and rnn_residual.cml's byte column reads a reclamation rather than the residuals. The block count (5 a round) is the part of the residual leg that is citable.",
   "not_the_same_reading_as": "readings-1204/rq3-l6-probes/ measures whether the library and the engine answer the same number on the same programme (same/refused/wrong); this page measures the error against a reference and the residual footprint",
   "limits": [
     "the reference side ran on the workstation (jax 0.12.1) because the build host has no jax; the two sides of each comparison are therefore from two machines, though each comparison is between two numbers computed from the same literals",
