@@ -481,7 +481,7 @@
         "order": 6
     },
     "RQ3-C2-GPU": {
-        "status": "pending",
+        "status": "prelim",
         "note": "on 9c211cf5ec (db6f24daf9 in) the library form train_gpu_lib.cml runs on both arms: C0 read 402.6 / scalar 568.9 / train 333.1 / eval 28.2 ms; C2 423.2 / 511.8 / 1271.0 / 188.4 ms; the device arm is slower, the cross-entropy gradient stays on the host. Earlier: re-read on c97323d5b7: train_gpu.cml (engine with_grad, #gpu forward) runs on both arms; the library form train_gpu_lib.cml is still refused with HostArrayAccess. Earlier: C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands After db6f24daf9 the library form runs on CUDA: 200 steps, final loss within 2.67e-9 of CPU, parameters within 1.04e-7; the cross-entropy gradient stays on the host (7604 syncs). The readings lane re-reads it on the tip.",
         "files": [
             "readings-1204/freeze-two-items/train-gpu-lib-four-stages.csv",
