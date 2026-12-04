@@ -1,0 +1,34 @@
+/**
+ * The conversion `f32(x: float)` -- the operator `:op/dtof` -- inside a batched body.
+ *
+ * `f32(c)` converts the captured `float` to `f32`, and the conversion is a primitive like any other:
+ * it has a source type and a destination type, and batching it is the conversion of each element of
+ * the batch, which keeps the batch's length and moves only the element type. The capture is a
+ * constant of the batched body, so the conversion runs over the batch of one row it lifts to and
+ * every row of the batch gets the same converted value.
+ *
+ * The batched answer is the per-sample loop's answer element by element, and the last line prints
+ * that comparison, so an answer that dropped the conversion, applied it to the batch element instead
+ * of to the capture, or batched it one row at a time fails on the numbers rather than on the text.
+ */
+import { max } from array
+import { vmap as row_vmap } from array
+import { abs } from tensor
+import rulesets.vmap
+import { vmap } from transforms
+
+func add_half(c: float) => (x: f32) => f32 {
+    return func (x: f32) {
+        x + f32(c)
+    }
+}
+
+func main() sync {
+    let f = add_half(0.5)
+    let xs: f32[4] = [-1.0, 0.0, 2.0, 4.0]
+    let batched = vmap(f)(xs)
+    let looped = row_vmap(f)(xs)
+    println(`batched ${batched}`)
+    println(`looped ${looped}`)
+    'same={}'->format<max(abs(batched - looped)) == 0.0>->println
+}

@@ -22,8 +22,8 @@
  * elementwise tier is therefore one rule per primitive, each of them the primitive itself: the
  * batching of an elementwise operator is that operator.
  *
- * This round writes the elementwise tier, `matmul`, the six reductions along an axis, and the six
- * over every axis. The first group need a rule that says *which* axis the batch is on: a batch of
+ * This round writes the elementwise tier, the conversions, `matmul`, the six reductions along an
+ * axis, and the six over every axis. The first group need a rule that says *which* axis the batch is on: a batch of
  * rows under `matmul` is the axes before its last two, and a reduction along an axis keeps the axis
  * it reduces and gains the batch axis in front, so its rule is written in terms of the operator's
  * own axis argument (`batched_axis`). A reduction over every axis takes no axis at all -- there is
@@ -226,6 +226,32 @@ export rule vmap_rule_select::<T>(c: bool[], a: T[], b: T[]) { select_choice(c, 
 } }
 export rule vmap_rule_neg::<T>(x: T) when is_numeric::<T>() { -x => func (bx: Lift<T>) {
     vmap_neg(bx)
+} }
+
+// ---- the conversions ----
+// A conversion is one spelling per *destination* type, whatever the source is (`f32(x: float)` and
+// `f32(x: int)` are both `f32` at one operand), and the key is read from the operator's registration
+// rather than from the letters of its URI (`camel/core/forward.h#ruleKeyOf`). So one rule per
+// destination answers every source: the engine instantiates it at the operand's own type and the
+// condition refuses the sources it does not admit, which is the same question the operator asks.
+//
+// A batched conversion is the conversion of each element and nothing else: the batch keeps its rank
+// and its length, and only the element type moves. `f32` is the destination this tree's corpus
+// needs -- the `:op/dtof` of a `float` constant -- and every other destination is a rule of its own
+// with the same shape.
+
+/// `f32(x)` of one row, batched: the same conversion, element by element.
+/// @example vmap_f32([1.5, -2.25] as float[])    // [1.5, -2.25]
+export func vmap_f32(a: float[]) => f32[] {
+    return range(0, len(a), 1)->map<func (i: int) => f32 {
+        f32(a[i])
+    }>
+}
+
+/// `f32(x)` batched: every element converted. The right side names `vmap_f32` and the batching
+/// transform calls it with the batch.
+export rule vmap_rule_f32(x: float) { f32(x) => func (bx: Lift<float>) {
+    vmap_f32(bx)
 } }
 
 // ---- the product of two arrays ----
