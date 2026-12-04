@@ -21,7 +21,24 @@
     "table_commit": "adada6e140 sets the bench sizes this run uses (`check_args` unchanged; `bench_args` is the column read here)",
     "rows": 16,
     "size_column": "bench_args; the run passes it to `run_cell.sh <id> <backend> <opt> bench`, which reads `bench_args` from the table",
-    "ids": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4", "c0", "c1", "c2", "c4", "c3", "d1", "d2", "d3"],
+    "ids": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "b1",
+      "b2",
+      "b3",
+      "b4",
+      "c0",
+      "c1",
+      "c2",
+      "c4",
+      "c3",
+      "d1",
+      "d2",
+      "d3"
+    ],
     "m11_cells": {
       "a1": "A1, `a1_fib.cml`, bench `n=33`",
       "b1": "B1, `b1_mandelbrot.cml`, bench `size=400`",
@@ -51,7 +68,10 @@
       "method": "percentile bootstrap of the median",
       "resamples": 10000,
       "seed": 1204,
-      "percentiles": [2.5, 97.5],
+      "percentiles": [
+        2.5,
+        97.5
+      ],
       "reproducible_by": "the same `--seed` and `--bootstrap` reproduce the same ends; the runner's selftest checks that the seed replays the draws",
       "generator": "mulberry32 over the seed, drawing indices into the used runs with replacement"
     },
@@ -93,10 +113,40 @@
   },
   "cells_taken": {
     "count": 160,
-    "by_status": {"same": 130, "different": 24, "refused": 6},
-    "ids": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4", "c0", "c1", "c2", "c4", "c3", "d1", "d2", "d3"],
-    "backends": ["nvm", "fvm", "jit", "prl", "cpp"],
-    "opt": [0, 1],
+    "by_status": {
+      "same": 130,
+      "different": 24,
+      "refused": 6
+    },
+    "ids": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "b1",
+      "b2",
+      "b3",
+      "b4",
+      "c0",
+      "c1",
+      "c2",
+      "c4",
+      "c3",
+      "d1",
+      "d2",
+      "d3"
+    ],
+    "backends": [
+      "nvm",
+      "fvm",
+      "jit",
+      "prl",
+      "cpp"
+    ],
+    "opt": [
+      0,
+      1
+    ],
     "one_window": true
   },
   "cells_without_numbers": {
@@ -145,5 +195,7 @@
     "runner": "/home/zjwei/camel-work/f0800/benchmarks/cc/paper-data/matrix-run.mjs (the same file the branch carries)"
   },
   "tip_note": "every cell of this page is read on f555af72e1, before the map/filter merge. Rows whose programs start from an array built with map (a3, b4 and the b-rows) may need a re-read on the merged tip, in a window of their own; until then each of their cells is marked as read before the merge.",
-  "taken_at": "2026-12-04T09:02:52+08:00 .. 2026-12-04T09:47:25+08:00 (the full 160 cells)"
+  "taken_at": "2026-12-04T09:02:52+08:00 .. 2026-12-04T09:47:25+08:00 (the full 160 cells)",
+  "cross_machine_does_not_compare": "read on the build host, not on the machine the table describes: the absolute values enter no table and are not compared with the workstation page (readings-1204/matrix-workstation). The two pages line up only in shape",
+  "workstation_page": "internal/reports/cc-prelim/readings-1204/matrix-workstation"
 }
