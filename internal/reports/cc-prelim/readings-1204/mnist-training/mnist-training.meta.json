@@ -386,5 +386,142 @@
     "obtained": false,
     "reason": "the only Python environment on the machine (G:/DevEnvs/ml-cu130) has neither jax nor jaxlib, and benchmarks/baselines/jax_runner.py needs it; installing packages is not allowed in this lane; no value was measured and no substitute reference was used, because a NumPy analytic gradient is a different reference and would silently replace the question"
   },
-  "static_graph_deltas": "C0 41/893/1024/426 -> 41/867/986/408 (nodes -26, opers -18, the three timed calls and their two matches); C2 34/697/330 -> 34/671/312; C2 with tiles 44/844/401 -> 43/809/378 (9 graphs / 138 nodes / 66 opers are the residency blocks)"
+  "static_graph_deltas": "C0 41/893/1024/426 -> 41/867/986/408 (nodes -26, opers -18, the three timed calls and their two matches); C2 34/697/330 -> 34/671/312; C2 with tiles 44/844/401 -> 43/809/378 (9 graphs / 138 nodes / 66 opers are the residency blocks)",
+  "sections_validation_pass": {
+    "what": "a three-round pass on the new programme revision cc590d8018, taken to check that the four sections still run, that the device lane still inflates scalar, and that the training semantics are unchanged; it is not the final reading",
+    "csv": "mnist-cc590d-3r-runs.csv",
+    "programme_revision": "cc590d8018",
+    "camel_install": "fc-fetch/out/latest, revision f555af72e1, Release, dirty=false (bin/camel sha256 first 16 8df31f87b8d2325e)",
+    "rounds": 3,
+    "medians_ms": {
+      "C0": {
+        "read": 346.11,
+        "scalar": 496.92,
+        "train": 347.74,
+        "eval": 35.51,
+        "sum": 1226.28
+      },
+      "C1": {
+        "read": 403.77,
+        "scalar": 549.33,
+        "train": 323.61,
+        "eval": 42.02,
+        "sum": 1318.73
+      },
+      "Rjit": {
+        "read": 460.63,
+        "scalar": 502.66,
+        "train": 373.83,
+        "eval": 33.24,
+        "sum": 1370.36
+      },
+      "C2": {
+        "read": 388.33,
+        "scalar": 32648.74,
+        "train": 572.79,
+        "eval": 331.06,
+        "sum": 33940.92
+      }
+    },
+    "exits": "48/48 sections exit 0",
+    "c2_scalar_shape": "C2 scalar 32648.74 against C0 496.92 (65.7x); the old revision at the same reading was 23589.28 against 526.45 (44.8x). The three C2 rounds were 24493.93 / 36321.80 / 32648.74 and the window was not quiet, so 65.7 is a shape, not a reading, and never goes in a title or a summary.",
+    "loss_unchanged": "both programmes print the same two loss lines bit for bit: C0 loss_first=2.5254541135158117 loss_last=1.548463569490683, C2 loss_first=2.5254541135158117 loss_last=1.548463566817333; the programme change (the ONNX block and the exit codes) did not touch the training path",
+    "loads_percent": {
+      "C0": {
+        "read": [
+          10,
+          17,
+          3
+        ],
+        "scalar": [
+          31,
+          29,
+          4
+        ],
+        "train": [
+          21,
+          15,
+          9
+        ],
+        "eval": [
+          28,
+          29,
+          11
+        ]
+      },
+      "C1": {
+        "read": [
+          54,
+          22,
+          5
+        ],
+        "scalar": [
+          46,
+          13,
+          9
+        ],
+        "train": [
+          52,
+          9,
+          8
+        ],
+        "eval": [
+          71,
+          17,
+          6
+        ]
+      },
+      "Rjit": {
+        "read": [
+          46,
+          14,
+          7
+        ],
+        "scalar": [
+          49,
+          44,
+          9
+        ],
+        "train": [
+          52,
+          26,
+          18
+        ],
+        "eval": [
+          40,
+          20,
+          7
+        ]
+      },
+      "C2": {
+        "read": [
+          37,
+          21,
+          17
+        ],
+        "scalar": [
+          43,
+          7,
+          26
+        ],
+        "train": [
+          40,
+          1,
+          54
+        ],
+        "eval": [
+          12,
+          4,
+          32
+        ]
+      }
+    },
+    "gate": "the runner waits for load < 88 percent and no other camel process, pins 0x0FFF5555 and sets High, and records the load of every section"
+  },
+  "sections_final_pass": {
+    "status": "to be filled",
+    "when": "after 17:00, on the pinned tip, with the programme file from that tip and the same camel install",
+    "method": "five rounds, same gate as the main table (affinity 0x0FFF5555, High, load < 88 percent and no other camel); the numbers go in a section beside the validation pass, not mixed into it and not added to it",
+    "why": "the 5-round table in section 2 is the bd83e5f520 baseline; the final reading of the four sections on the new programme belongs beside it"
+  }
 }

@@ -1,0 +1,49 @@
+config,round,stage,ms,wall_ms,exit,load,passes,file,prog,pass_kind
+C0,1,read,346.1124,939.3,0,10,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,1,scalar,496.9204,1115,0,31,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,1,train,347.7365,779.1,0,21,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,1,eval,33.9076,545,0,28,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C1,1,read,509.2775,1232.5,0,54,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,1,scalar,587.5425,1268.9,0,46,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,1,train,355.6381,820.4,0,52,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,1,eval,42.0243,633.5,0,71,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+Rjit,1,read,432.1036,1134.5,0,46,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,1,scalar,549.1226,1249,0,49,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,1,train,405.2084,944.3,0,52,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,1,eval,36.3023,578.8,0,40,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+C2,1,read,388.3279,985.6,0,37,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,1,scalar,32648.7376,33438.3,0,43,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,1,train,601.3185,1383.9,0,40,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,1,eval,340.74,858,0,12,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C0,2,read,381.5384,987.6,0,17,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,2,scalar,506.7467,1086,0,29,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,2,train,309.975,707.5,0,15,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,2,eval,42.2456,610.4,0,29,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C1,2,read,339.0323,897.8,0,22,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,2,scalar,549.3266,1146,0,13,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,2,train,323.6115,729.2,0,9,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,2,eval,46.7652,687.3,0,17,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+Rjit,2,read,460.633,1148.5,0,14,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,2,scalar,502.6601,1246,0,44,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,2,train,373.828,770,0,26,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,2,eval,33.2412,493.7,0,20,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+C2,2,read,384.1277,888.3,0,21,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,2,scalar,36321.7959,36991.3,0,7,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,2,train,572.7942,1332.6,0,1,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,2,eval,330.0017,853.6,0,4,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C0,3,read,341.4341,894.1,0,3,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,3,scalar,478.2268,1025.3,0,4,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,3,train,349.936,788.5,0,9,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C0,3,eval,35.5099,554.1,0,11,"std::macro std::fvm",train.cml,cc590d8018,validation_3r
+C1,3,read,403.7672,1013.7,0,5,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,3,scalar,513.9185,1110.4,0,9,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,3,train,321.2772,744.1,0,8,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+C1,3,eval,33.1266,538.3,0,6,"std::macro jit::compile std::fvm",train.cml,cc590d8018,validation_3r
+Rjit,3,read,514.3177,1244,0,7,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,3,scalar,480.4892,1125.3,0,9,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,3,train,341.4712,743.5,0,18,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+Rjit,3,eval,32.4743,586.8,0,7,"std::macro std::jit",train.cml,cc590d8018,validation_3r
+C2,3,read,421.2778,935.4,0,17,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,3,scalar,24493.9281,25111.3,0,26,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,3,train,562.6204,1335.4,0,54,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
+C2,3,eval,331.0562,870.7,0,32,"std::macro jit::compile tiles::compile std::fvm",train_gpu.cml,cc590d8018,validation_3r
