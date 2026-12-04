@@ -61,15 +61,14 @@ std::string eligibility(
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
-    // control kind names (docs/design/effects/edges.cn.md 1). Inside a device scope that ordering is
-    // where the node runs, not a reason to leave it on the host: the arm or the block the node is
-    // written in is the segment that holds it (docs/design/gpu/plan.cn.md 2.5).
-    // Both forms of the wait, both directions, as one question: the face answers the union
+    // control kind names (docs/design/effects/edges.cn.md 1). Inside a device scope that ordering
+    // is where the node runs, not a reason to leave it on the host: the arm or the block the node
+    // is written in is the segment that holds it (docs/design/gpu/plan.cn.md 2.5). Both forms of
+    // the wait, both directions, as one question: the face answers the union
     // (`EdgeKind::Wait`), so a node the chain reaches and a node a control edge names are asked
     // the same way and the chain set the graph used to be read into (`chainMembers`) is not built.
-    const bool ordered =
-        !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
-        !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty();
+    const bool ordered = !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
+                         !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty();
     if (node->kind == rt::GCNodeKind::Loop) {
         if (ordered && !device)
             return "control_edge";
@@ -104,8 +103,19 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
     ShapeMetadata result;
     if (!scopes)
         return result;
+    if (const auto range = planRange(program, graph); range && scopes->covers(graph, *range))
+        result.nodes.push_back(*range);
     for (auto consumer : rt::liveNodesOf(graph)) {
         const auto input = integerListPlanInput(graph, consumer);
+        if (input && scopes->covers(graph, consumer) &&
+            graph.node(*input)->kind == rt::GCNodeKind::Func) {
+            const auto *source = program.calleeOf(graph, *input);
+            if (source && planRange(program, *source)) {
+                result.inputs.push_back(*input);
+                result.nodes.push_back(*input);
+                continue;
+            }
+        }
         if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
             !rt::fillPayloadOf(graph, *input) || *input == graph.outputNodeRef() ||
             *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
@@ -294,14 +304,14 @@ ResidencyPlan planResidency(
     facts.values.resize(nodes.size());
     facts.returnsToHost = returnsToHost(graph.view());
     for (size_t ref = 0; ref < nodes.size(); ++ref) {
-        const auto id       = static_cast<rt::gc_node_ref_t>(ref);
+        const auto id          = static_cast<rt::gc_node_ref_t>(ref);
         const rt::GCNode *node = graph.node(id);
         if (node == nullptr)
             continue;
         auto &value = facts.values[ref];
         if (node->kind == rt::GCNodeKind::Port)
-            value.block.placement = parameterIsDevice(graph.view(), id) ? Placement::Gpu
-                                                                       : Placement::Host;
+            value.block.placement =
+                parameterIsDevice(graph.view(), id) ? Placement::Gpu : Placement::Host;
         else
             value.block = placementOf(graph.view(), id);
         value.readsInPlace = readsInPlace(program, graph, *node, id);
@@ -330,7 +340,8 @@ SegmentAnalysis analyzeRegions(
                 SegmentAnalysis::RuntimeShapeInput{id, *operand}};
         }
     }
-    // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part of a LOOP.
+    // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part
+    // of a LOOP.
     const rt::ControlRegions control(graph);
 
     // The nodes of the condition and of the body of a loop are the loop's: a region that holds
@@ -400,7 +411,8 @@ SegmentAnalysis analyzeRegions(
         // region that holds the node reads nothing through them (docs/design/gpu/plan.cn.md 2.5),
         // and the statement before it in its block's chain orders it the same way
         // (docs/design/effects/edges.cn.md 1, 5.3). One question, one answer: the face's wait.
-        for (const rt::gc_node_ref_t pred : graph.view().predecessors(id, camel::graph::EdgeKind::Wait))
+        for (const rt::gc_node_ref_t pred :
+             graph.view().predecessors(id, camel::graph::EdgeKind::Wait))
             nodes[id].order.push_back(pred);
         nodes[id].output = id == graph.outputNodeRef() || id == graph.exitNodeRef();
     }
@@ -685,7 +697,8 @@ std::string inspectRegions(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
     std::span<const RegionSegment> segments) {
     // The table is the compiler's view of the program, so it says the same thing the pass would:
-    // code written in a `#gpu` scope's arm or loop is a segment of that region (docs/design/gpu/plan.cn.md 2.5).
+    // code written in a `#gpu` scope's arm or loop is a segment of that region
+    // (docs/design/gpu/plan.cn.md 2.5).
     const GpuScopes scopes(graphs);
     std::ostringstream out;
     out << "{\"schema\":1";
