@@ -161,8 +161,10 @@ def step_cse(torch, xt, yt, init, form):
             one_hot = torch.nn.functional.one_hot(y, CLASSES).float()
             return -((one_hot * logits).sum(-1) - lse).mean()
 
-        from torch.func import value_and_grad
-        value, grads = value_and_grad(loss_of)(params, xt, yt)
+        # torch.func calls this one grad_and_value, not value_and_grad: the first attempt used
+        # the JAX spelling and raised `ImportError: cannot import name 'value_and_grad'`.
+        from torch.func import grad_and_value
+        grads, value = grad_and_value(loss_of)(params, xt, yt)
         print('loss', float(value), 'grad w1 sum', float(grads['net.w1'].sum()))
     except Exception as exc:                                   # noqa: BLE001
         print('torch.func failed:', type(exc).__name__)

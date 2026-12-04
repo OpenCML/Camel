@@ -1,0 +1,48 @@
+// The same program as `training-residual-chain.cml` with one number changed: the loss
+// threshold is 0.5 instead of 0.05, so the loop stops where the data's loss first drops below it.
+//
+// A training program run as `std::macro -> std::opt -> std::run`.
+//
+// `loss->opt::cse->with_grad` has only constants as arguments, so `std::macro` evaluates it
+// before the run: the optimizer rewrites `loss`, the differentiation library builds the gradient
+// function from the result, and `step` becomes that committed function. The loop over the data
+// is the residual that `std::opt` then optimizes with the built gradient in place.
+//
+//   python benchmarks/rq2/make_data.py
+//   camel benchmarks/cc/paper-data/training-residual-chain.cml std::macro std::opt std::run
+import opt
+import { with_grad } from vjp
+import { sgd, softmax_cross_entropy } from nn
+import { load_npy, relu, sum } from tensor
+
+type Net = { w1: f32[...], b1: f32[...], w2: f32[...], b2: f32[...] }
+
+with <m: Net>
+func mlp(x: f32[...]) => f32[...] {
+    let h = relu(x @ m.w1 + m.b1)
+    return h @ m.w2 + m.b2
+}
+
+with <m: Net>
+func loss(x: f32[...], y: f32[...]) => float {
+    return softmax_cross_entropy(mlp<m>(x), int(y))
+}
+
+/// The step is built once, before the loop; the loop only calls it.
+func train(init: Net, x: f32[...], y: f32[...]) => (Net, float, int) {
+    let step = loss->opt::cse->with_grad !! with_grad(loss)
+    return loop p = init, l = 1.0, i = 0 while l > 0.5 && i < 50 do {
+        let (l1, g) = step<p>(x, y)
+        (sgd(p, g, 0.05), l1, i + 1)
+    }
+}
+
+func main() sync {
+    let dir = 'benchmarks/artifacts/rq2'
+    let x = load_npy::<f32>(dir + '/x.npy')
+    let y = load_npy::<f32>(dir + '/y.npy')
+    let init = { w1: load_npy::<f32>(dir + '/w1.npy'), b1: load_npy::<f32>(dir + '/b1.npy'),
+                 w2: load_npy::<f32>(dir + '/w2.npy'), b2: load_npy::<f32>(dir + '/b2.npy') }
+    let (p, l, steps) = train(init, x, y)
+    'TRAIN steps={} last_loss={} w1_sum={} w2_sum={}'->format<steps, l, sum(p.w1), sum(p.w2)>->println
+}

@@ -1,7 +1,10 @@
 ==============================================================================
 step 1 form original
 ==============================================================================
-W1204 17:50:58.678000 46372 Lib\site-packages\torch\utils\flop_counter.py:113] triton not found; flop counting will not work for triton kernels
+W1204 18:23:00.856000 45996 Lib\site-packages\torch\utils\flop_counter.py:113] triton not found; flop counting will not work for triton kernels
+D:\Projects\Camel-wt\neighbour-pipeline\benchmarks\cc\neighbours\mnist-pipeline\pytorch\pipeline.py:168: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\torch\csrc\autograd\generated\python_variable_methods.cpp:821.)
+  print('loss', float(value), 'grad w1 sum', float(grads['net.w1'].sum()))
 torch 2.14.1+cu130 cuda True torch.version.cuda 13.0
 threads 20
 
@@ -73,5 +76,4 @@ graph():
     %sub : [num_users=1] = call_function[target=torch.ops.aten.sub.Tensor](args = (%add_2, %logsumexp
 
 --- differentiating with torch.func (the paper's order: cse first, then the gradient) ---
-torch.func failed: ImportError
-cannot import name 'value_and_grad' from 'torch.func' (G:\DevEnvs\ml-cu130\Lib\site-packages\torch\func\__init__.py)
+loss 2.9776439666748047 grad w1 sum 297.20037841796875

@@ -58,5 +58,17 @@
     "priority": "High",
     "threads": 1,
     "rows": "evidence/timing.csv"
-  }
+  },
+  "tip": "4854863461da6e55bdfa03952d775ba18d8b6d2a",
+  "tip_note": "JAX and PyTorch programmes and their evidence were taken on this lane branch; the three Lang runs used the Release install at D:\\Projects\\Camel\\out\\latest, camel.exe sha256_16 e978d7715bf3f63e, because the freeze install 40fea719c7472654 was not present in this lane window.",
+  "lang_step_2_3": {
+    "programme": "benchmarks/cc/paper-data/training-residual-chain.cml",
+    "command": "camel benchmarks/cc/paper-data/training-residual-chain.cml std::macro std::opt std::run",
+    "baseline": "TRAIN steps=50 last_loss=0.49289071912106147 w1_sum=9.881271 w2_sum=-1.6690388, exit 0, stops at the 50-round cap",
+    "threshold_0_5": "TRAIN steps=49 last_loss=0.4979749543761005 w1_sum=9.837685 w2_sum=-1.6690387, exit 0",
+    "progress_variant": "benchmarks/cc/neighbours/mnist-pipeline/lang/residual-chain-progress.cml adds one println inside the loop; 50 progress lines then the TRAIN line, exit 0",
+    "note": "mnist/train.cml is a fixed 200-step programme and is not the basis for steps 2 and 3"
+  },
+  "print_inside_export": "torch.export accepts a programme containing a print, but the print runs once at trace time and the exported graph carries no output for it.",
+  "torch_func": "The first call used torch.func.value_and_grad, which does not exist: cannot import name value_and_grad from torch.func. PyTorch names it grad_and_value; with that name it returns loss 2.9776439666748047 and grad w1 sum 297.20037841796875."
 }

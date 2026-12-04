@@ -1,11 +1,11 @@
 step,framework,verbatim_possible,rewrite,cost,representation,gap_type
 1 cse-then-grad,Lang,yes,0,"opt::cse is a pass (train.cml L92)",graph,none
 1 cse-then-grad,JAX,"no (no cse pass)","share the subexpression once","jaxpr logsumexp 4->2, one_hot 5->1; StableHLO exponential 2->1",jaxpr+StableHLO,framework
-1 cse-then-grad,PyTorch,"no (no cse pass)","share the subexpression once","FX 28->20 nodes; export graph 30->21",FX+torch.export,framework
-2 early-stop,Lang,yes (while exists, not used here),0,recursion with i>=total bound,graph,none
+1 cse-then-grad,PyTorch,"no (no cse pass)","share the subexpression once","FX 28->20 nodes; export graph 30->21; torch.func.grad_and_value passes (value_and_grad does not exist)",FX+torch.export,framework
+2 early-stop,Lang,yes,0,"training-residual-chain.cml: while l > 0.05 && i < 50 with with_grad; 50 rounds at 0.05, 49 at 0.5",graph,none
 2 early-stop,JAX,no,"lax.scan with a bound and a mask","+6 lines; needs an upper bound and a mask; while_loop does not reverse-mode",jaxpr,framework
 2 early-stop,PyTorch,"eager yes; export no",0,"GuardOnDataDependentSymNode on export",eager+TorchScript+torch.export,framework
-3 progress-print,Lang,yes,0,println,graph,none
+3 progress-print,Lang,"yes, but only one line after the loop","+1 line inside the loop","the shipped programme prints TRAIN steps=... once after the loop; one line per round is the added println (50 lines)",graph,none
 3 progress-print,JAX,no (print runs once),"jax.debug.print",1 line,jaxpr,framework
 3 progress-print,PyTorch,"eager yes; compiled no","-","graph breaks: 1; export drops the print; InductorError CppCompileError",dynamo+torch.export,environment (compiler)+framework (graph break)
 4 scalar-jit,Lang,yes,0,"#jit on sample_features (L132-150)",graph,none
