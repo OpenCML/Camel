@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 # The two count readings of this lane, taken on one clean tip build:
 #
 #   the N1 chain's commit count (the commit-count entry of `READINGS-SPEC.md`) -- the training

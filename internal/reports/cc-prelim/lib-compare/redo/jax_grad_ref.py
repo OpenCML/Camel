@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """JAX reference for the large MLP: same network, same f32 constants, same shapes as big_grad_n*.cml.
 
 The paper's claim is that a gradient agrees with JAX; this file is the reference side of that, and its

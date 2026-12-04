@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Front-end share of a compile-only run, read from its `--time-phases` document.
 
 The share is `(parse + compile + encode) / whole process`, where the three terms are the depth-0

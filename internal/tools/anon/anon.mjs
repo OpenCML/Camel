@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 /**
  * Assemble an anonymised, history-free source tree of this repository for the paper's
  * artefact submission.

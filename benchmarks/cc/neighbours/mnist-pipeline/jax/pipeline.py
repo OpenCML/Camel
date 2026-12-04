@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """The six steps of section 5.3's MNIST pipeline, written six times over.
 
 Each step is a separate mode of this one file: `--step 1` to `--step 6`. Where a step cannot be

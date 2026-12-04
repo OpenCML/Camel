@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Summarise the two columns: median and min-max of the time::timed execution segment per cell,
 // and the markdown table the reading page carries.
 //

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """RQ2-5/RQ2-6: the local chain against whole-program `std::opt`, in one run each.
 
 Reads three numbers from `benchmarks/rq2/opt_local.cml` and one from the pass timeline:
