@@ -76,11 +76,11 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 4 | RQ3-C2-GPU | pending | C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands | ready |
 | 6 | RQ1-M10 | prelim | re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0 | ready |
 | 6 | RQ3-L6 | prelim | gradient errors of the three case programs on the tip: against central differences and against JAX (the paper: 3.1e-9 and 2.5e-14, from the old rq3-autodiff readings), and the residual bytes a round (256 B, 1040 to 3344 B), with check.py | ready |
+| 9 | RQ3-C1-COST | prelim | read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze | ready |
 | 10 | TILES-1 | prelim | read again on the tip after the branch lands; its own reading: Camel 1.556 ms a step against PyTorch CUDA 1.119 (10 alternating pairs) | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
 | 8 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
 | 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | the purity fix on the tip |
-| 9 | RQ3-C1-COST | prelim | read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed | the round-244 crash fix |
 
 ## Entries
 
@@ -450,8 +450,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
 
 - **Status:** prelim — gradient time over forward time, median of 5 process medians [min, max]: rnn_varlen Lang library 14.91 [14.71, 14.97], JAX eager 17.30, JAX scan+jit 2.39; adaptive_ode 86.27 [85.82, 95.52] (its forward is only 6.5 us), eager 20.39, scan 2.79; early_stop_train 8.35, eager 14.12, scan 1.32. Only eager is the same writing; scan adds the bound, the mask and jit, compiled outside the timing. Timed on the 12-03 build 05e5a36a90 because rnn_varlen crashes at round 244 on the 12-04 builds; workstation, mask 0x0FFF5555, load 40-59% (prelim). The library transposes 7 times a step on rnn_varlen (224 TRANSPOSE ops over 32 steps), not once per graph version as vjp.cml says, so the gradient time includes rebuilding the transpose each step
-- **To be read again:** read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed
-- **Readings queue:** #9, waits for the round-244 crash fix
+- **To be read again:** read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze
+- **Readings queue:** #9, ready
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.

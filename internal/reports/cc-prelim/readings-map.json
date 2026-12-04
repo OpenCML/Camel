@@ -442,8 +442,7 @@
       "readings-1204/rq3-c1-cost/rq3-c1-transposes.csv"
     ],
     "meta": "readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json",
-    "rework": "read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed",
-    "waits": "the round-244 crash fix"
+    "rework": "read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze"
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
