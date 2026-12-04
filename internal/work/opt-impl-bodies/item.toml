@@ -1,7 +1,7 @@
 title = "std::opt 交回的程序不带 #impl 体，按需展开在优化之后拿不到体（优先级高）"
 owner = "coordinator"
-stage = "设计"
+stage = "开发"
 since = "2026-12-04T20:57+08:00"
-branches = []
-criteria = ["判据一（复现）：`std::opt test::impl` 交回的程序里 `IMPL bodies 0`，而 `std::macro test::impl` 是 `IMPL bodies 4`、`test::impl` 是 4——同一枚装、同一台机、同一组命令，两棵树（`d34eb13fd0` 与 `377ef60730`）逐字相同的读数记进 history", "判据二（修点）：`std::opt` 交回程序时保留程序持有的 `#impl` 体，与 SUP-1 收回同一条“持有者”规则（`what the program holds is not this commit's to take`）；判据读数：修后 `std::opt test::impl` 的 `IMPL bodies` 不为 0，且 `std::opt` 交回的程序仍是一个合法程序（不引入新的红）", "判据三（影响面）：`feat/modules.autodiff` 的既有红逐条核——判词里是“按需展开拿不到体”的那几条归本卡，其余归各自的原因；名单与判词行原文写进 history", "判据四（为什么高优先级）：它让“遍可以接着组合”在 `std::opt` 之后断掉（之后的 `jvp`/`pullback` 拿不到体），是论文主张的那件事；不并进 autodiff 线", "判据五：`std::macro` 那一笔不改（`#impl` 体要活下来，已由 `test/plans/feat/runtime/held_graphs.plan.toml` 钉住，改前 `IMPL bodies 1`、改后 4）"]
+branches = ["lane/opt-impl-bodies-keep-held-bodies"]
+criteria = ["判据一（复现，现尖已取到）：`std::opt test::impl` → `IMPL bodies 0`、`IMPL graph` 只剩 4 行（`__g_87__`/`__g_88__`/`__g_89__`/`__root__`），19 张被丢、四条 `body=yes`（`add`、`str::index_of`、`str::repeat`、`str::split`）全在其中；对照 `test::impl` 与 `std::macro test::impl` 都是 `IMPL bodies 4` + 23 行图（`held graphs 19` 那条旧读数在现尖复现不出来、作废）", "判据二（修点）：`std::opt` 交回程序时保留程序持有的 `#impl` 体，与 SUP-1 收回同一条“持有者”规则（`what the program holds is not this commit's to take`）；修饰读数 = `std::opt test::impl` 的 `IMPL bodies` 不为 0、四条 `body=yes` 图回来、交回的程序仍合法（不引入新红）", "判据三（行为层用例，必带）：一条 `#impl` + `std::opt` + `jvp`/`pullback` 按需展开的用例，**改前（现尖）红、改后绿**，两条 stdout 原文交回——`test/cases/modules/autodiff/` 下现在没有任何 `.cml` 用 `#impl`，这条用例是“影响真实存在”的唯一证据", "判据四（影响面，已核）：`feat/modules.autodiff` 计划在现尖 **0 红**（`215` 条默认 / 全后端 `214/214`）；`feat/modules` 15 条红里 3 条 `autodiff.*` 全在 `modules.autodiff_library_reverse` 且逐条判“另有原因”（`refuses_nested_grad` 缺判词第二句、`tuple_state_while_write.{nvm,fvm}` 只差浮点末位 …7203/…7204）⇒ 本卡测试层面影响面 = 0，不得靠“修好那几条红”当判据", "判据五（为什么高优先级）：它让“遍可以接着组合”在 `std::opt` 之后断掉（`jvp`/`pullback` 拿不到体），是论文主张的那件事；不并进 autodiff 线", "判据六：`std::macro` 那一笔不改（`#impl` 体要活下来，已由 `test/plans/feat/runtime/held_graphs.plan.toml` 钉住，改前 `IMPL bodies 1`、改后 4）"]
 links = []
