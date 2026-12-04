@@ -4,8 +4,6 @@
   "constants": "eye * 0.5 - 0.015625 image, box kernels of one power of two; the repaired table the row was reopened for",
   "size": "--arg steps=64, batch 8, 28x28 image",
   "metric": "the programme's own pipeline_ns from its BENCH line, the span around the 64 passes",
-  "tip_sha": "4854863461da6e55bdfa03952d775ba18d8b6d2a",
-  "tip_note": "the readings were taken on this lane branch; the install is D:\\Projects\\Camel\\out\\latest with camel.exe sha256_16 e978d7715bf3f63e; the freeze install 40fea719c7472654 does not exist in this lane window",
   "runner": "benchmarks/cc/readings/d2-new-constants/run-d2.ps1",
   "protocol": {
     "reps": 6,
@@ -21,8 +19,27 @@
     "ms": 107.39,
     "source": "internal/reports/cc-prelim/readings-1204/peers-identity/peers-identity.cn.md section 4 (D2 row, repaired table)",
     "detail": "NumPy peer pipeline_ns 107.39 / 107.07 / 109.11 ms, median 107.39, 1 warmup + 3, same driving shape and the same in-process span",
-    "ratios": { "nvm": 3.81, "fvm": 3.83, "jit": 3.82 }
+    "ratios": {
+      "nvm": 3.66,
+      "fvm": 3.69,
+      "jit": 3.71
+    }
   },
   "cpp": "std::cpp refuses the graph at tensor:eye (image-pipeline.cml:98), verbatim in d2-cpp-refused.txt; the D rows do not enter the cpp column",
-  "files": { "raw": "d2-raw.csv", "table": "d2-new-constants.csv", "cpp": "d2-cpp-refused.txt" }
+  "files": {
+    "raw": "d2-raw.csv",
+    "table": "d2-new-constants.csv",
+    "cpp": "d2-cpp-refused.txt"
+  },
+  "tip_sha": "478091964eb39bffd6f0dc48d62b2798ec71f906",
+  "tip_note": "built and run by this lane worktree from the freeze tip 478091964e; no reading was taken on the main checkout",
+  "installs": [
+    {
+      "path": "D:\\Temp\\tip-478091964e\\out\\latest",
+      "sha256": "723d5c0415a603a39ea2d6f98f2b5b1a1b4bcca4d4846e602cceb0893489cc51",
+      "version_first_line": "Camel v0.2.50 (Build 15c37d686ecd_promotion/131)",
+      "revision": "478091964eb39bffd6f0dc48d62b2798ec71f906",
+      "config": "Release"
+    }
+  ]
 }
