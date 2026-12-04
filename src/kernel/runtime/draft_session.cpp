@@ -1922,8 +1922,15 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
         // The draft keeps the count this commit read, whatever it did to the draft: what comes next
-        // is the session's writing, not this commit's closing.
-        entry.deliveredMutations = draft.mutations();
+        // is the session's writing, not this commit's closing. A staged run is not a commit: it
+        // hands its caller a program it keeps out of the record and delivers nothing, so it must
+        // not leave this count behind either. Left behind, the commit that follows reads the pass's
+        // own writes as already delivered, finds nothing to encode, and publishes the version the
+        // program held -- the old graph, without the edits (an explicit download the closure needs,
+        // for one) that the staged program and its caller had measured.
+        if (!staged) {
+            entry.deliveredMutations = draft.mutations();
+        }
     }
 
     // The program after the commit holds every graph of the closure: the version it has now, or
