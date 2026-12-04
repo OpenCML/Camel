@@ -14,13 +14,18 @@ desc = "A commit diagnostic names the edit that made the node it refuses about: 
 # cannot see its own call site, so what the record holds is the position of the node the edit anchored
 # on (resources.h, `CommitViolation::editOrigin`).
 [[tests]]
+# The refusal this case reads is the block's value now (design `graph-editing` 6.4), so the reading
+# here is the other half of the same fact: the draft is given up, nothing is published, and the
+# fallback the program wrote (`made !! subject`) keeps `subject` -- whose graph the refused splice
+# never reached. The edit record's third field (`CommitViolation::editOrigin`) still names the
+# statement the edit stood at, and the report path still renders it; the value's message carries the
+# check and the node, and does not carry that clause.
 name = "runtime.edit_origin.the_refusal_names_the_edit_that_made_the_node"
-desc = "`inline(t, <a pure node of subject>, announce)` puts a print into `subject`, which declares no effect: the commit is refused (`RuntimeDiag::PassEffectBeyondType`), nothing is published, and the diagnostic carries two positions -- the print's own, and the `x * 3` the splice stood at, labelled 'the edit that made this node was made here'."
+desc = "`inline(t, <a pure node of subject>, announce)` puts a print into `subject`, which declares no effect: the commit is refused by the effect check and the refusal is the block's value, so nothing is published and `subject` keeps the graph it had (the case's `!!` falls back to it and the graph has no print)."
 kind = "behavior"
 case = "../../../cases/runtime/edit_origin/spliced_write.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::PassEffectBeyondType"
-expect_output_contains = ["[the edit that made this node was made here at 27:15]"]
+expect_exit = 0
+expect_stdout_exact = "[origin] prints=0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

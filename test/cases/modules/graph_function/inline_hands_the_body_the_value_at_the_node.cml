@@ -1,0 +1,71 @@
+// The instrumentation of design `graph-editing` 2, opened one step further: the inserted body is
+// handed the value at the place the splice stands, not the handle that names it.
+//
+// `log_result` splices "print every step's value" over the multiply that answers the function. The
+// body it inserts takes the value (`y: float`); what the block has in hand at that place is a node.
+// Passing the node was refused -- "argument 1 of the argument list has type Node, the function
+// value's parameter is float" -- so the example the design is written from was never run. An
+// argument that is a node now stands at the parameter as the value that node carries, which is what
+// a splice writes into a graph.
+//
+// What this pins: the node argument is taken (no `InvalidArgument`), the commit publishes, the
+// edited function answers what the function it was made from answered, and the print the splice
+// added reads that node's value -- the operand of the inserted `println` is the `mul` the edit
+// anchored on. The function it was made from still answers the same and prints nothing.
+
+import { Graph, Node, nodes, inputs, op, op_name, inline } from graph
+
+// The function the edit is opened on. It declares the console write the edit adds: the commit
+// answers the effect the graph's own type declares, and a splice cannot widen it.
+func square(x: float) => float uses var console {
+    return x * x
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'mul'>
+    }
+}
+
+func isPrint(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'println'>
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+func opName(n: Node) => string {
+    return match op(n) {
+        case null => 'none'
+        case o => op_name(o)
+    }
+}
+
+func log_result(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
+    return edit d = f {
+        let at = firstWhere(nodes(d)->filter<isMul>)
+        let w = inline(at, func (y: float) sync {
+            println(`result = ${y}`)
+            y
+        }, at)
+        w
+    }
+}
+
+func main() sync {
+    match log_result(square) {
+        case error e => println(`[refused] ${e.kind}: ${e.message}`)
+        case loud => {
+            let prints = view h = loud { len(nodes(h)->filter<isPrint>) }
+            let fedBy = view h = loud { opName(inputs(inputs(firstWhere(nodes(h)->filter<isPrint>))[0])[0]) }
+            println(`[spliced] prints=${prints} fed_by=${fedBy}`)
+            println(`[call] ${loud(3.0)}`)
+        }
+    }
+    println(`[untouched] ${square(3.0)}`)
+}

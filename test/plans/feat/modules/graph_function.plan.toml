@@ -129,3 +129,21 @@ case = "../../../cases/modules/graph_function/edit_block_spelling.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "ok\n"
+
+[[tests]]
+name = "graph_function.commit_refused_is_the_blocks_value"
+desc = "A commit the order check refuses is the block's value, an error value naming the check and the two nodes, and the program that wrote the block goes on to read it: the draft is given up, the function the block tried to change keeps the nodes it had, and it still computes what it computed (design `graph-editing` 6.4)."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/commit_refused_is_the_blocks_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered", "no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other", "[unchanged] before=4 after=4", "[after] the program goes on"]
+
+[[tests]]
+name = "graph_function.inline_hands_the_body_the_value_at_the_node"
+desc = "A node argument of `inline` stands at the inserted body's parameter as the value that node carries, so the body reads the value at the place the splice stands instead of the handle that names it (design `graph-editing` 2); the edit commits and the function the block was opened on is untouched."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[call] 9.0", "[untouched] 9.0"]

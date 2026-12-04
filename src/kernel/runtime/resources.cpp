@@ -3045,6 +3045,36 @@ bool commitAddsAccess(
     return addsAnAccess(table, made);
 }
 
+namespace {
+
+/// Which diagnostic a refused commit is. One reading for the value the graph module answers and the
+/// report a pass records: the same refusal cannot be two diagnostics.
+core::error::RuntimeDiag commitViolationDiag(const CommitViolation &violation) {
+    switch (violation.check) {
+    case CommitCheck::Effect:
+        return core::error::RuntimeDiag::PassEffectBeyondType;
+    case CommitCheck::Order:
+        return core::error::RuntimeDiag::PassEffectOrder;
+    case CommitCheck::DeclaredSignature:
+        return core::error::RuntimeDiag::DeclaredSignatureMismatch;
+    case CommitCheck::DeclaredEffect:
+        return core::error::RuntimeDiag::DeclaredEffectExceeded;
+    case CommitCheck::Exclusive:
+        return core::error::RuntimeDiag::PassExclusiveOutsideAtomic;
+    }
+    return core::error::RuntimeDiag::PassEffectBeyondType;
+}
+
+} // namespace
+
+std::string commitViolationMessage(const std::string &site, const CommitViolation &violation) {
+    // No sink: the builder words the message and stores nothing (diagnostics.h, `commit`), which is
+    // what a commit answering a value needs.
+    return core::error::DiagnosticBuilder::of(commitViolationDiag(violation))
+        .commit(site, violation.text)
+        .message;
+}
+
 /// Records the refusal as the diagnostic both commit paths carry. It is here, next to the reading,
 /// so that a pass and the graph module's `commit` cannot each answer "which diagnostic is a refused
 /// commit" differently. The caller still stops: a recorded diagnostic is a report, not a control
@@ -3055,21 +3085,7 @@ void reportCommitViolation(
     if (ctx == nullptr) {
         return;
     }
-    const core::error::RuntimeDiag which = [&] {
-        switch (violation.check) {
-        case CommitCheck::Effect:
-            return core::error::RuntimeDiag::PassEffectBeyondType;
-        case CommitCheck::Order:
-            return core::error::RuntimeDiag::PassEffectOrder;
-        case CommitCheck::DeclaredSignature:
-            return core::error::RuntimeDiag::DeclaredSignatureMismatch;
-        case CommitCheck::DeclaredEffect:
-            return core::error::RuntimeDiag::DeclaredEffectExceeded;
-        case CommitCheck::Exclusive:
-            return core::error::RuntimeDiag::PassExclusiveOutsideAtomic;
-        }
-        return core::error::RuntimeDiag::PassEffectBeyondType;
-    }();
+    const core::error::RuntimeDiag which = commitViolationDiag(violation);
     auto diag = ctx->rtmDiags()->of(which);
     if (violation.origin != 0) {
         diag.atOrigin(violation.origin);
