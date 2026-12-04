@@ -1,0 +1,2 @@
+the commit refused the block: { kind: GraphInvalid, message: 'graph::commit' committed a graph that reaches past the effect its own type declares: node 8 of graph 'add_one' (:io/println), in a graph whose type declares nothing, makes an access the type does not cover (write console): the commit would publish a body that reaches past its own declared effect, location: <graph::commit> }
+answer = 0.0
