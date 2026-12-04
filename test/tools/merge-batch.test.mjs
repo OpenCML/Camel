@@ -101,6 +101,11 @@ fs.writeFileSync(
 );
 
 execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', remote]);
+// The host staging: the bare every host checkout reads `integration` through. `integration`'s truth is
+// the remote above; the tool moves this mirror in the same step as its push, because a mirror left
+// behind is a bench that measures a tree the repository does not have.
+const staging = path.join(root, 'staging.git');
+execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', staging]);
 execFileSync('git', ['init', '--quiet', '--initial-branch=integration', maker]);
 identity(maker);
 git(maker, ['remote', 'add', 'origin', remote]);
@@ -263,11 +268,26 @@ const hooksDir = path.resolve(seat, git(seat, ['rev-parse', '--git-path', 'hooks
 fs.mkdirSync(hooksDir, { recursive: true });
 fs.copyFileSync(path.resolve(here, '..', '..', 'scripts', 'hooks', 'pre-push'), path.join(hooksDir, 'pre-push'));
 // --- with --push (continued) ---------------------------
+// The seat's settings name the host staging; here `CAMEL_STAGING_REMOTE` names it the same way (a
+// scratch bare is a staging too), so the push has a mirror to move and this can read it.
+process.env.CAMEL_STAGING_REMOTE = staging;
 const second = run(['--push']);
+delete process.env.CAMEL_STAGING_REMOTE;
 check(
     'with --push the remote integration is the tool\'s tip',
     second.status === 0 && second.result && git(remote, ['rev-parse', 'integration']) === second.result.tip,
     second.out,
+);
+// Only a push that landed has a mirror to move: when the batch never reached the remote, the check
+// above owns that failure and this one says so rather than failing twice for one cause.
+const mirrored = spawnSync('git', ['-C', staging, 'rev-parse', 'integration'], { encoding: 'utf8' });
+const landed = second.result && second.result.pushed ? second.result.tip : '';
+check(
+    'with --push the host staging carries the same tip (the mirror the bench reads the tip through)',
+    !landed || (mirrored.status === 0 && mirrored.stdout.trim() === landed),
+    landed
+        ? `${(mirrored.stdout || mirrored.stderr || '').trim()} vs ${landed}\n${second.out}`
+        : `nothing was pushed, so there is no mirror to check (the check above owns that): ${(mirrored.stdout || mirrored.stderr || '').trim() || 'the staging has no integration'}`,
 );
 
 // --- a build that did not run is not a verdict on a lane ----------------------

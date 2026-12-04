@@ -127,11 +127,25 @@
  * "The merge changes nothing" is the other, harmless case: the lane's content is already in the tip,
  * so nothing about it is behind. It stays a skip, and no `would revert:` line is printed for it.
  *
+ * The push moves two things. `integration`'s truth is the repository's (`--remote`); the host's bare
+ * repository (`internal/tools/camel-gate.local.json`: `sshHost` + `hostBareRepo`, or
+ * `CAMEL_STAGING_REMOTE`) is its mirror, and every host checkout reads the tip through that mirror:
+ * its `git fetch origin` is what fills `origin/integration`, `camel-run.sh install` refuses a checkout
+ * whose HEAD is not that tip, and a reading that names the tip cannot read it at all when the mirror
+ * never brought the object ("cannot read <sha>; the selection is unknown so nothing is selected"). A
+ * mirror left behind is therefore not "a little old": it is a bench that measures a tree the
+ * repository does not have. So the step that moves integration moves the mirror in the same step, and
+ * a mirror it cannot move is exit 8 -- never a silent push that leaves the bench on yesterday. The
+ * reader's half of the same rule is `Sync-StagingIntegration` in `internal/tools/camel-remote.ps1`:
+ * before every run it compares the two sides and brings the mirror forward, or refuses and prints both.
+ *
  * Exit codes: 0 done (lanes may have been skipped; read the summary), 2 the tool could not do its
  * job (bad arguments, dirty seat, a git command that failed, a build that gave no verdict), 3 the
  * push was refused, 4 the seat's checkout was held by another run (the code camel-remote gives for
  * it), 6 the batch this one stacks on did not land (nothing pushed), 7 the integration tip itself
- * does not build (nothing dropped, nothing pushed; fix the tip first). One code, one meaning.
+ * does not build (nothing dropped, nothing pushed; fix the tip first), 8 the batch landed on
+ * integration but the host staging could not be brought to it (the mirror, described above; every
+ * reading through it will refuse until it is). One code, one meaning.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -170,6 +184,54 @@ function fail(code, why) {
 function laneSpec(name, reading) {
     const at = name.lastIndexOf('@')
     return at > 0 ? { branch: name.slice(0, at), pin: name.slice(at + 1), reading } : { branch: name, reading }
+}
+
+// The host staging as the seat's settings name it, or `CAMEL_STAGING_REMOTE` when a caller names it
+// directly (a test's scratch bare is a staging too). `''` when this seat is on no machine with a host.
+function stagingRemote(seat) {
+    if (process.env.CAMEL_STAGING_REMOTE) return process.env.CAMEL_STAGING_REMOTE
+    try {
+        const cfg = JSON.parse(fs.readFileSync(path.join(seat, 'internal', 'tools', 'camel-gate.local.json'), 'utf8'))
+        if (cfg.sshHost && cfg.hostBareRepo) return `${cfg.sshHost}:${cfg.hostBareRepo}`
+    } catch {
+        // No settings file here: there is no host, so there is no mirror this step owes.
+    }
+    return ''
+}
+
+// The mirror of the truth, moved in the same step as the truth (the rule is in the header above).
+//
+// Returns a sentence when the mirror is known not to be `sha`, and `''` when it is, or when this seat
+// has no staging to move. A failure here does not undo the push -- integration is already at `sha` --
+// so the caller reports it as its own exit code rather than as a refused push.
+function mirrorIntegration(seat, sha) {
+    const where = stagingRemote(seat)
+    if (!where) {
+        process.stdout.write(
+            'merge-batch: no host staging is configured (internal/tools/camel-gate.local.json: sshHost + hostBareRepo, or CAMEL_STAGING_REMOTE); the mirror was not moved\n',
+        )
+        return ''
+    }
+    const run = (args) => spawnSync('git', ['-C', seat, ...args], { encoding: 'utf8' })
+    const tipOf = (out) => (out.split(/\s+/)[0] || '')
+    const listed = run(['ls-remote', where, 'refs/heads/integration'])
+    const before = listed.status === 0 ? tipOf(listed.stdout || '') : ''
+    const pushed = run(['push', '--quiet', where, `${sha}:refs/heads/integration`])
+    if (pushed.status !== 0) {
+        const why = `${pushed.stderr || pushed.stdout || ''}`.trim() || `git exited ${pushed.status ?? -1}`
+        process.stdout.write(
+            `merge-batch: the host staging could not be brought to ${sha.slice(0, 12)}: ${where} had ${before ? before.slice(0, 12) : 'no integration'}\n`,
+        )
+        for (const line of why.split('\n').filter(Boolean).slice(0, 4)) process.stdout.write(`merge-batch:   ${line.trim()}\n`)
+        return `the host staging (${where}) could not be fast-forwarded from ${before ? before.slice(0, 12) : 'nothing'} to ${sha.slice(0, 12)}`
+    }
+    const again = run(['ls-remote', where, 'refs/heads/integration'])
+    const now = again.status === 0 ? tipOf(again.stdout || '') : ''
+    if (now !== sha) {
+        return `the host staging (${where}) still has ${now ? now.slice(0, 12) : 'no integration'} after the push, not ${sha.slice(0, 12)}`
+    }
+    process.stdout.write(`merge-batch: the host staging's integration was ${before ? before.slice(0, 12) : 'empty'}; it is ${sha.slice(0, 12)} now\n`)
+    return ''
 }
 
 // What a reading line may be: the record the tool wrote for the lane's tip, one token per lane, or a
@@ -1451,6 +1513,9 @@ function main() {
 
     let pushed = false
     let pushCode = 0
+    // What the staging could not be brought to, if anything: the push itself succeeded, so this is
+    // reported after the summary (exit 8) and not as a refused push.
+    let mirrorProblem = ''
     // A stacked batch pushes only once the batch under it is on integration: its build and its
     // reading are of a tree that holds that batch, and pushed before it they would put that batch
     // on integration under this one's reading. It waits for integration to contain the commit it
@@ -1572,6 +1637,9 @@ function main() {
             }
             carryRecords(tip, landed)
         }
+        // The mirror the repository's tip reaches the bench through moves in this same step: the batch
+        // is on integration, so the staging is brought to it before this run reports a push.
+        if (pushed) mirrorProblem = mirrorIntegration(seat, head())
     }
 
     const total = (Date.now() - startedAt) / 1000
@@ -1603,6 +1671,9 @@ function main() {
     }
     if (args.push && merged.length > 0 && !pushed) {
         fail(3, 'the push was refused (the integration tip may have moved, or a hook refused it); run the batch again from the new tip')
+    }
+    if (args.push && merged.length > 0 && pushed && mirrorProblem) {
+        fail(8, `${mirrorProblem}; the batch is on integration, but every reading through that mirror will refuse until it is brought forward (camel-remote does that before a run)`)
     }
 }
 
