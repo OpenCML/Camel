@@ -29,7 +29,8 @@
 #      another copy's live serve -- stopping it by that PID; a lock naming the installed copy with
 #      another PID is a restart and is left alone;
 #  11. the host's broker does not end when its stdin does: started with `/dev/null` it is still up and
-#      holds the lock three seconds later, where it used to print `ready` and leave at once.
+#      holds the lock three seconds later, where it used to print `ready` and leave at once -- and it
+#      used no more than half a second of CPU while it waited, so it waits rather than spins.
 #
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
 # Exit: 0 when every reading holds, 1 otherwise.
@@ -320,7 +321,8 @@ sleep 0.3
 # 10. The host's broker does not end when its stdin does. Started with /dev/null -- what `setsid ... serve
 # </dev/null` gives it, and what a person starting one by hand writes -- it printed `ready` and exited at
 # once before this reading existed: the host was then back to having no broker, which is indistinguishable
-# from a pool nobody runs.
+# from a pool nobody runs. Staying up is not the whole reading: the serve must also be *idle* while it
+# waits, so the second half of this reading is the CPU it used while nothing happened.
 h10=$(fresh_home)
 setsid env CAMEL_TOKENS_BROKER=1 CAMEL_HOST_HOME="$h10" CAMEL_TOKEN_DIR="$h10/pool" CAMEL_TOKENS=2 \
     bash "$tool" serve </dev/null >"$h10/serve.log" 2>&1 &
@@ -331,6 +333,18 @@ if kill -0 "$broker" 2>/dev/null && [ "$(cat "$h10/tokens/serve.lock/pid" 2>/dev
     check ok 'the host broker stays up when its stdin is /dev/null'
 else
     check fail 'the host broker stays up when its stdin is /dev/null' "pid=$broker alive=$(kill -0 "$broker" 2>/dev/null && echo yes || echo no) log=$(tr '\n' ' ' <"$h10/serve.log" 2>/dev/null)"
+fi
+# A serve that is alive is not evidence that it is waiting: `read -t` returns at once on a closed stdin,
+# so a loop that treats EOF as a poll spins at a full core while it holds the host's pool. The reading is
+# the CPU time this process used over the three seconds above -- a broker on its own poll interval uses a
+# small fraction of half a second, and one that spins uses all of it.
+cpu_ticks=$(awk '{ print $14 + $15 }' "/proc/$broker/stat" 2>/dev/null)
+cpu_hz=$(getconf CLK_TCK 2>/dev/null || echo 100)
+cpu_ms=$(( ${cpu_ticks:-0} * 1000 / cpu_hz ))
+if [ "$cpu_ms" -le 500 ]; then
+    check ok "the host broker waits for its next line instead of spinning (${cpu_ms} ms of CPU in 3 s)"
+else
+    check fail "the host broker waits for its next line instead of spinning (${cpu_ms} ms of CPU in 3 s)"
 fi
 kill "$broker" 2>/dev/null || true
 sleep 0.2

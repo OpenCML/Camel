@@ -1670,7 +1670,13 @@ serve() {
                 # on the way out. The broker: whatever its stdin was, it keeps the pool -- measured
                 # tonight, a broker whose stdin was /dev/null printed `ready` and exited at once, and the
                 # host went back to having no broker at all.
+                #
+                # The interval is waited, not assumed: `read -t` returns as soon as the descriptor says
+                # EOF, so a broker that treated EOF as a poll would come straight back here and spend a
+                # full core on holding a pool nobody was asking for. Measured at 2360 ms of CPU in the
+                # first three seconds with the wait missing, and at a few milliseconds with it.
                 [ "$broker" = 1 ] || exit 0
+                sleep "$SERVE_POLL_S"
                 idle=$((idle + SERVE_POLL_S))
                 reap_gone
                 continue
