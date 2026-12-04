@@ -809,3 +809,5 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 23f55681fe）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-oversight-test-time archive/dm-core-oversight-test-time）。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 02d8692a74）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-oversight-test-time-2 archive/dm-core-oversight-test-time-2）。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 91d7793034）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/macro-function-constants archive/dm-macro-function-constants）。
+
+- 2026-12-05 02:35（协调者） **停留上限的判读（`tools` 事项 2h06m 无新提交）**：本事项归**决策者**，`stage` 上的“无新提交”反映的是他那边元层队列的节奏，不是没人做 ⇒ **不催办、不换手**。今晚元层的三件活由 `misc` 车道的枝承接并记在 `misc/history.md`（`lane/hook-strict` 收回三项放宽、`lane/hook-guard` 两笔“没钩子不推/记录路径打全”、`lane/integration-mirror` 的 staging 同一步快进），**不在此重复记账**，避免同一件事两处写、两套判据。若决策者要把这三枝并回 `tools`，改 `branches` 即可，历史摘要已可直接搬。
