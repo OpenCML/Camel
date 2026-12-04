@@ -668,10 +668,13 @@ timeout_ms = 20000
 # the body's result). The refusal is therefore read from the loop rather than from the node the walk
 # stopped on, and what it is read from is the condition's dependency cone -- the batch, a value the
 # loop carries, or neither. The three cones are three refusals, and this entry pins the first: the
-# row decides how many rounds the row runs.
+# row decides how many rounds the row runs. The sentence it prints is a reading of the tier as it
+# stands -- `vmap does not batch ... yet` -- not a statement that this shape is outside the design:
+# the design's answer to rounds that differ per row is the masked loop (run to the slowest row, the
+# rows that finished keep their state), and that loop is what is not built yet.
 [[tests]]
-name = "vmap_refuses_a_loop_whose_round_count_reads_the_row"
-desc = "A loop whose round count is read from the example is refused by name: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them and one batched loop cannot answer every row. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
+name = "vmap_does_not_batch_a_loop_whose_round_count_reads_the_row"
+desc = "A loop whose round count is read from the example is named, and not batched yet: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them, and one batched loop would have to run to the slowest row with the finished rows masked out -- the masked loop the design names, which is not built yet. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
 kind = "negative"
 case = "../../../cases/compile/transforms/vmap_loop_count_from_row.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]

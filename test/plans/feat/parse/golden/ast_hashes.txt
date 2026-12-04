@@ -2409,7 +2409,7 @@ f410cb0316cc62ec ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
 b78a616002a217c5 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
 ea2ff19a53f28e9d ok test/cases/compile/transforms/vmap_layout_ops.cml
-651cc065a849aff6 ok test/cases/compile/transforms/vmap_loop_count_from_row.cml
+269605bd5bf8bcbd ok test/cases/compile/transforms/vmap_loop_count_from_row.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
 0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
 152badbc5713ed6c ok test/cases/compile/transforms/vmap_over_a_branch.cml

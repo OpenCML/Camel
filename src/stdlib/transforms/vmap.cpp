@@ -941,33 +941,38 @@ VmapGraph buildVmapGraph(
         noteRefusal(RefusalReading("vmap", function->name(), RefusalCause::Signature));
         return VmapGraph{};
     }
-    // A loop is refused here, before the walk, and named as a loop. The walk copies node by node and
-    // the value a round carries is a port of the loop's own regions, so it reaches those ports
-    // before the `LOOP` node that owns them (the node takes the body's result): a refusal written
-    // where the walk stops names a port of the loop, which is true of the walk and says nothing
-    // about the program. What the condition of the loop is computed from is the fact that decides
-    // whether a batched loop could answer all rows at once, so it is read here.
+    // A loop is not batched here yet, and the refusal is written before the walk so that it names the
+    // loop. The walk copies node by node and the value a round carries is a port of the loop's own
+    // regions, so it reaches those ports before the `LOOP` node that owns them (the node takes the
+    // body's result): a refusal written where the walk stops names a port of the loop, which is true
+    // of the walk and says nothing about the program. What the condition of the loop is computed from
+    // is the fact that decides how far a batched loop has to go -- the same number of rounds at every
+    // row, or the slowest row with the finished rows masked out (the decision of 2026-12-02 recorded
+    // in `docs/design/program-transforms/README.cn.md`) -- and neither shape is built yet. The three
+    // sentences below say which shape this loop would need and that it is not built; they are a
+    // reading of the tier as it stands, not a statement that the design forbids the loop.
     if (const std::optional<gc_node_ref_t> loop = loopOf(*function); loop.has_value()) {
         std::string construct;
         std::string why;
         switch (loopCountSourceOf(*function, *loop)) {
         case LoopCount::TheExample:
             construct = "a loop whose round count depends on the example";
-            why       = "the loop's condition reads a value the batch is spread over, so every row "
-                        "would run its own number of rounds and one batched loop cannot answer all "
-                        "of them";
+            why       = "the loop's condition reads a value the batch is spread over, so the rows "
+                        "do not all run the same number of rounds: batching this one needs the "
+                        "masked loop (run to the slowest row, the rows that finished keep their "
+                        "state), and that is not built yet";
             break;
         case LoopCount::TheCarried:
             construct = "a loop whose round count is computed from the values it carries";
-            why       = "the loop's condition reads a value a round carries, and whether every "
-                        "row's state keeps the count equal is not settled by reading the body: the "
-                        "batched form of a loop that carries a batch is not built";
+            why       = "the loop's condition reads a value a round carries, so whether every row "
+                        "runs the same number of rounds cannot be read off the body alone: the "
+                        "batched form of a loop that carries a batch is not built yet";
             break;
         case LoopCount::Constant:
             construct = "a loop";
-            why       = "the loop runs the same number of rounds at every row, and the tier still "
-                        "has no batched loop: the values a round carries would have to be batched "
-                        "and the loop kept";
+            why       = "the loop runs the same number of rounds at every row, so batching it needs "
+                        "no mask: the tier has no batched loop at all yet, and the values a round "
+                        "carries would have to be batched while the loop stays";
             break;
         }
         os << "REINTERP vmap function=" << function->name()
