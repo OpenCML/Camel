@@ -95,7 +95,7 @@ const find = (graph, uri) => rows.filter((r) => r.graph === graph && r.uri === u
 const one = (graph, uri) => { const r = find(graph, uri); assert(r.length === 1, `${graph} ${uri}: ${r.length} nodes`); return r[0] }
 const has = (r, line) => assert(r.instance && r.instance.includes(line), `${r.graph} ${r.uri}: missing '${line}' in ${JSON.stringify(r.instance)}`)
 const mm = one('layers', 'tensor:matmul')
-assert(mm.key === 'tensor:matmul@1.1', mm.key)
+assert(mm.key === 'tensor:matmul@1.2', mm.key)
 has(mm, 'domain   d0 < s0_0 parallel; d1 < s1_1 parallel; d2 < s0_1 reduction')
 has(mm, 'where    s0_1 = s1_0')
 has(mm, 'norm 0   (d0, d2)'); has(mm, 'norm 1   (d2, d1)')

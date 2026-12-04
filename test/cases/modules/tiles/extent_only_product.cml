@@ -1,0 +1,25 @@
+import { shape, zeros, reshape, take } from tensor
+import { inspect } from tiles
+
+#strict
+func headers(a: f32[...], b: f32[...]) => f32[...] {
+    return zeros::<f32>(shape(a @ b))
+}
+
+#strict
+func payload(a: f32[...], b: f32[...]) => (f32[...], f32[...]) {
+    let p = a @ b
+    return (zeros::<f32>(shape(p)), p)
+}
+
+func checked(x: f32[...], ids: i64[]) => f32[...] {
+    return zeros::<f32>(shape(take(x, ids)))
+}
+
+func main(mismatch: bool) sync {
+    let a = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    let b = if mismatch then reshape<[1, 4]>([1.0, 2.0, 3.0, 4.0] as f32[]) else a
+    println(inspect<headers>((a, b)))
+    println(inspect<payload>((a, a)))
+    println(inspect<checked>((a, [3] as i64[])))
+}

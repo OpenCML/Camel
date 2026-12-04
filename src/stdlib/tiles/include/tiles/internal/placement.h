@@ -18,6 +18,9 @@
 #include <string>
 #include <unordered_map>
 
+namespace camel::core::context {
+class Context;
+}
 namespace camel::runtime {
 class Program;
 }
@@ -90,6 +93,10 @@ const runtime::GCGraph *calleeGraphOf(
 /// `TILES_PLACEMENT` lines, one JSON object per graph, for the pass that reads the fact. Empty
 /// when the program has no placement fact at all, so an untagged program's output is unchanged.
 std::string placementReport(const runtime::Program &program);
+
+/// Materialize distinct direct-call units when an untagged graph is reached at both placements.
+const runtime::Program *
+specializePlacementCalls(core::context::Context &context, const runtime::Program &program);
 
 /// Which nodes a `#gpu` scope covers (docs/design/gpu/plan.cn.md 2.3): the body of a function
 /// whose body placement is `GpuRequired`, and, transitively, the bodies of the functions it

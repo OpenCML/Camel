@@ -4469,6 +4469,7 @@ a6ab67edb8b539f5 ok test/cases/modules/tiles/dynamic_gpu_shapes.cml
 ba9c74fa88009c9e ok test/cases/modules/tiles/empty_axis_mean_runtime.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
 dcdaf088a58b41f8 ok test/cases/modules/tiles/escaped_capture_write.cml
+9c34e15b1e5bd529 ok test/cases/modules/tiles/extent_only_product.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
 2d5624882b14e1b7 ok test/cases/modules/tiles/f32_gemm_batched.cml
 73c4d8f9a3e7edfd ok test/cases/modules/tiles/f32_gemm_dispatch.cml
@@ -4491,7 +4492,12 @@ fec5da8146503f92 ok test/cases/modules/tiles/gpu_scope_segments.cml
 e8bbeb13602aaabe ok test/cases/modules/tiles/gpu_scope_views.cml
 7b5b64bc585cd552 ok test/cases/modules/tiles/gradients.cml
 2e77acc61541189a ok test/cases/modules/tiles/graph_facts.cml
+91b0ba03a4e2e4b1 ok test/cases/modules/tiles/host_mirror.cml
+f0e9a4c4947ef987 ok test/cases/modules/tiles/host_mirror_fork.cml
+5f3f58f650f664e0 ok test/cases/modules/tiles/host_mirror_write.cml
 130abe17625c4712 ok test/cases/modules/tiles/host_native_add.cml
+c9fc9e2dc7d06d9f ok test/cases/modules/tiles/host_region_selection.cml
+0622dd6e98d965b2 ok test/cases/modules/tiles/host_scalar_conversion.cml
 be0523e233ab5562 ok test/cases/modules/tiles/i64_slice_resident.cml
 4ccf370c43d0a8b4 ok test/cases/modules/tiles/index_maps.cml
 b82a606b718f26a8 ok test/cases/modules/tiles/label_loss.cml
@@ -4574,6 +4580,8 @@ db4e55f179657ad2 ok test/cases/modules/tiles/scalar_identity.cml
 f3490803014c3792 ok test/cases/modules/tiles/sgd_tree.cml
 e1d7f76d7800d5f2 ok test/cases/modules/tiles/shape_index_sqrt.cml
 b4c9b8ea1bb6a6eb ok test/cases/modules/tiles/shape_metadata_list.cml
+d4b45403f17bff9f ok test/cases/modules/tiles/shared_callee_placement.cml
+7e0c820ce9dde1a2 ok test/cases/modules/tiles/shared_closure_placement.cml
 d7866311d3cdf2a0 ok test/cases/modules/tiles/slice_bounds.cml
 2ceccb7bf55dc23f ok test/cases/modules/tiles/softmax.cml
 3e6d9cc1d54de8d6 ok test/cases/modules/tiles/softmax_operators.cml

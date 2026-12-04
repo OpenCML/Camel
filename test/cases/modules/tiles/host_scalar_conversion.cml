@@ -1,0 +1,12 @@
+#cpu
+func observe(x: f32) => f32 { return x }
+
+func narrow(x: float) => f32 { return observe(f32(x)) }
+
+#gpu
+func placed(x: float) => f32 { return f32(x) }
+
+func main(x: float) sync {
+    println(narrow(x))
+    println(placed(x))
+}

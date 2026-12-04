@@ -365,10 +365,11 @@ ResidencyPlan planResidency(
 
 SegmentAnalysis analyzeRegions(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
-    const GpuScopes *scopes, bool specializeShapes) {
+    const GpuScopes *scopes, RegionSelection selection) {
+    const bool placedDevice = selection == RegionSelection::PlacedDevice;
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
-    const auto metadata = shapeMetadata(graphs, graph, specializeShapes ? scopes : nullptr);
+    const auto metadata = shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr);
     // A value-dependent index or domain has no static device plan for this
     // graph. Splitting around it would run only part of the graph on the device.
     for (const auto id : rt::liveNodesOf(graph)) {
@@ -410,7 +411,9 @@ SegmentAnalysis analyzeRegions(
             continue;
         }
         const bool device = scopes != nullptr && scopes->covers(graph, id);
-        if (std::ranges::find(metadata.nodes, id) != metadata.nodes.end())
+        if (placedDevice && !device)
+            reasons[id] = "host_placement";
+        else if (std::ranges::find(metadata.nodes, id) != metadata.nodes.end())
             reasons[id] = "host_shape_metadata";
         else
             reasons[id] = eligibility(
@@ -419,7 +422,7 @@ SegmentAnalysis analyzeRegions(
                 id,
                 facts,
                 device,
-                specializeShapes && device,
+                placedDevice && device,
                 metadata.inputs);
         nodes[id].eligible = reasons[id].empty();
         nodes[id].embedded =
@@ -473,7 +476,7 @@ SegmentAnalysis analyzeRegions(
             // excluded every call-form read, which is the whole of what this block is for.
             // Measured on this tree: of 190 admissions, 26 are call-form reads that the kind test
             // silently left out of the region.
-            if (nodes[id].eligible ||
+            if (nodes[id].eligible || (placedDevice && !scopes->covers(graph, id)) ||
                 transforms::nodeCaseOf(graph, id) != transforms::NodeCase::Access ||
                 !graph.view().predecessors(id, camel::graph::EdgeKind::Wait).empty() ||
                 !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
@@ -554,7 +557,7 @@ SegmentAnalysis analyzeRegions(
         }
     }
     std::vector<std::pair<size_t, size_t>> shapeAttributes;
-    if (specializeShapes && scopes) {
+    if (placedDevice && scopes) {
         for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
             if (!scopes->covers(graph, id) || insideLoop[id])
                 continue;

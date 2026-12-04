@@ -90,6 +90,31 @@ for (const key of ['values', 'kernels', 'materialized_values', 'allocations', 'l
 timeout_ms = 60000
 
 [[tests]]
+name = "extent_only_product"
+desc = "Specialization checks every contraction domain. A shape query needs no product payload, a returned product does, and a gather still checks the index values."
+kind = "behavior"
+case = "../../../cases/modules/tiles/extent_only_product.cml"
+args = ["--devices", "cpu", "--arg", "mismatch=false", "${case}", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const [shape, payload, checked] = input.stdout.trim().split(String.fromCharCode(10)).map(line => JSON.parse(line))
+    assert(shape.kernels === 1 && payload.kernels === 2, input.stdout)
+    assert(checked.stages.some(stage => stage.implementation === 'take'), input.stdout)
+    assert(shape.numeric_permissions.every(grant => grant === 0), input.stdout)
+}
+"""
+
+[[tests]]
+name = "extent_only_product_invalid_domain"
+desc = "An incompatible contracted dimension fails at the product even when only its output shape is observed."
+kind = "behavior"
+case = "../../../cases/modules/tiles/extent_only_product.cml"
+args = ["--devices", "cpu", "--arg", "mismatch=true", "${case}", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["headers node", "matmul inner dimensions differ: 2 vs 1"]
+
+[[tests]]
 name = "cast_like_aliases_the_same_element_type"
 kind = "behavior"
 case = "../../../cases/modules/tiles/cast_like.cml"
@@ -992,6 +1017,56 @@ envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 expect_output_contains = ['"downloads":1,"graph":"step","per_round":0,"uploads":1', "24.0"]
 timeout_ms = 30000
+
+[[tests]]
+name = "placement.compiles_only_device_nodes"
+desc = "An untagged tensor function and a CPU block keep their host addition; only the multiply inside the GPU function becomes a device submission."
+kind = "behavior"
+case = "../../../cases/modules/tiles/host_region_selection.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["[4.0, 6.0]", "[8.0, 18.0]"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split(String.fromCharCode(10))
+    const data = JSON.parse(lines.slice(lines.indexOf('{'), lines.lastIndexOf('}') + 1).join(' '))
+    const ops = name => data.graphs.find(graph => graph.name === name).nodes.map(node => node.label)
+    assert(ops('host').includes('tensor:add') && !ops('host').includes('tiles:exec_block'))
+    assert(ops('device').includes('tensor:add') && ops('device').includes('tiles:exec_block'))
+    const segments = data.graphs.filter(graph => graph.name.includes('/tiles.region/'))
+    assert(segments.length === 1 && ops(segments[0].name).includes('tensor:multiply'))
+}
+"""
+
+[[tests]]
+name = "placement.shared_direct_callees"
+desc = "Host and GPU calls through the same two helpers each reach a unit at their own placement. Repeated calls use the same device graph."
+kind = "behavior"
+case = "../../../cases/modules/tiles/shared_callee_placement.cml"
+args = ["--devices", "cpu", "--arg", "card=true", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split(String.fromCharCode(10))
+    assert(lines.filter(line => line === '[4.0, 6.0]').length === 2)
+    const gir = JSON.parse(lines.slice(lines.indexOf('{'), lines.lastIndexOf('}') + 1).join(' '))
+    const ops = name => gir.graphs.find(graph => graph.name === name).nodes.map(node => node.label)
+    assert(ops('shared').includes('inner') && ops('inner').includes('tensor:add'))
+    assert(!ops('inner').includes('tiles:exec_block'))
+    assert(ops('on_card').includes('shared$gpu') && ops('shared$gpu').includes('inner$gpu'))
+    assert(ops('inner$gpu').includes('tiles:exec_block'))
+    assert(gir.graphs.filter(graph => graph.name.includes('/tiles.region/')).length === 1)
+}
+"""
+
+[[tests]]
+name = "placement.shared_dynamic_closure"
+desc = "A captured function passed to a GPU parameter and also called on the host has no proven device target at the indirect call. The compiler diagnoses the call without replacing its captures."
+kind = "negative"
+case = "../../../cases/modules/tiles/shared_closure_placement.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["GpuScopeUnsupported", "the callee has no proven device placement at this call", "shared_closure_placement.cml:5:52"]
 
 [[tests]]
 name = "placement.query"

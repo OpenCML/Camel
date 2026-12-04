@@ -1478,6 +1478,22 @@ class Compiler {
                     node.permissions = core::sem::kNoPermissions;
             }
         }
+        // Record an extent-only demand on the physical result, never on an aliased argument
+        // or an intermediate introduced by a composite lowering.
+        if (out.tensor != SIZE_MAX && out.tensor >= first && graph.returnNodeRef() != id &&
+            graph.withUsersOf(id).empty() && graph.syncInputsOf(id).empty() &&
+            graph.orderInputsOf(id).empty() && graph.syncUsersOf(id).empty() &&
+            graph.orderUsersOf(id).empty()) {
+            const auto users = graph.normUsersOf(id);
+            program.nodes[out.tensor].extentQueriesOnly =
+                !users.empty() && std::ranges::all_of(users, [&](auto user) {
+                    if (graph.node(user)->kind != rt::GCNodeKind::Oper)
+                        return false;
+                    const auto *query =
+                        operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(user)->oper);
+                    return query && query->kind == LoweringKind::StaticQuery;
+                });
+        }
         // The operator's instance describes its result, never a synthetic argument.
         if (out.tensor != SIZE_MAX && out.tensor >= first && !program.nodes[out.tensor].indexing)
             program.nodes[out.tensor].indexing = std::move(indexed);

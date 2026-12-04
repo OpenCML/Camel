@@ -1,0 +1,24 @@
+id = "gpu.host_scalar_conversion"
+tier = "slow"
+tags = ["gpu", "modules", "tiles"]
+
+[defaults]
+cuda_free_device = true
+
+[[tests]]
+name = "implicit_host_cast_and_required_device_cast"
+desc = "The same runtime midpoint rounds to the same f32 in both functions. Only the explicitly placed conversion crosses the device boundary."
+kind = "behavior"
+case = "../../cases/modules/tiles/host_scalar_conversion.cml"
+args = ["--devices", "0", "--arg", "x=1.000000178813934326171875", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const values = input.stdout.split(String.fromCharCode(10)).filter(line => line.trim() === '1.0000002')
+    assert(values.length === 2, input.stdout)
+    const work = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
+    assert(work.kernels === 1 && work.to_device_bytes === 8 && work.to_host_bytes === 4, JSON.stringify(work))
+}
+"""
