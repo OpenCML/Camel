@@ -1,0 +1,8 @@
+import opt
+import { is_function } from types
+
+export func optimize::<F>(f: F) => F! when is_function::<F>() {
+    return f->opt::inline
+        ->opt::cse
+        ->opt::algebra
+}
