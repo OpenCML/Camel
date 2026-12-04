@@ -141,9 +141,9 @@ expect_stdout_contains = ["[refused] GraphInvalid: 'graph::commit' committed a g
 
 [[tests]]
 name = "graph_function.inline_hands_the_body_the_value_at_the_node"
-desc = "A node argument of `inline` stands at the inserted body's parameter as the value that node carries, so the body reads the value at the place the splice stands instead of the handle that names it (design `graph-editing` 2); the edit commits and the function the block was opened on is untouched."
+desc = "A node argument of `inline` stands at the inserted body's parameter as the value that node carries, so the body reads the value at the place the splice stands instead of the handle that names it (design `graph-editing` 2); anchored on the chained statement, whose place the body takes over, the spliced print runs and the edited function answers what the function it was made from answered."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[call] 9.0", "[untouched] 9.0"]
+expect_stdout_exact = "result = 9.0\n[call] 9.0\nsquare 9.0\n[untouched] 9.0\n"
