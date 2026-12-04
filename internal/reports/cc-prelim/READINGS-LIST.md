@@ -75,9 +75,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 | # | ID | Now | What | Waits for |
 |---|---|---|---|---|
-| 2 | RQ1-M1 | prelim | B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs | ready |
-| 2 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
-| 2 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
 | 6 | RQ1-M8 | prelim | C1 again after the single-chain fix | ready |
 | 6 | RQ3-C2-CHAIN | prelim | mnist-commits.csv (program cc590d8018) gives C2 10/10 and 27/27 while the page meta still says 29/29 from the earlier program bd83e5f520: make the meta match the CSV. The run the paper means, the whole chain through the library (C0: std::macro std::fvm), commits twice, both encoded = asked (5/5, 5/5) | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
@@ -89,7 +86,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M1 CPython peer, class A
 
 - **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix D2 under the new constant table (eye*0.5-0.015625): nvm 28.16 / fvm 28.02 / jit 28.14 ms (+opt 30.32 / 27.54 / 28.82), std::cpp refuses tensor:eye (TranslationRefused); against NumPy 107.39 ms the tensor peer cell is 28.16/107.39 = 0.262.
-- **To be read again:** B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On class A, `std::fvm` with `std::opt` runs 2.2--9.8x faster than ... `std::nvm`, while CPython runs `\mock{?}`x faster than that baseline." Table perf-matrix, column CPython, rows A1--A4 (`\mock{?}`). Answer RQ1: "the distance to the peers is `\mock{?}`".
 - **Reproduce:** `node benchmarks/cc/paper-data/crosslang-timing.mjs` (fix it to run at the Camel row's size); Camel: `camel <prog> std::nvm`.
@@ -98,7 +94,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M2 Node peer, class B
 
 - **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: Node column of the same batch as RQ1-M1
-- **To be read again:** A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On class B, `std::jit` reaches 1.3--27x against Node's `\mock{?}`x." Table perf-matrix, column Node, rows B1--B4.
 - **Reproduce:** —
@@ -107,7 +102,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M3 Handwritten C++ (clang) peer, classes A and B
 
 - **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clang column of the same batch as RQ1-M1
-- **To be read again:** B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On classes A and B, `std::cpp` reaches 3.5--572x against `\mock{?}`x for handwritten C++ compiled by clang." Table perf-matrix, column clang, rows A1--B4.
 - **Reproduce:** build with `clang++ -std=c++20 -O2 -ffp-contract=off`; `std::chrono` around the segment.
