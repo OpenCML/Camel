@@ -1,0 +1,7 @@
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=0 pinned_graphs=0 provisional_programs=0 provisional_graphs=0 run_programs=0 run_graphs=0 rooted_graphs=0 marked_graphs=0 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=0
+error[RuntimeDiag::TranslationRefused]: Translation pass 'std::cpp' refused the graph: function 'main' uses the operator 'tensor:eye', whose result of type 'f32[28, 28]' has no translation in std::cpp yet.
+   --> benchmarks\cc\paper-data\image-pipeline.cml:98:44
+    |
+ 98 |     let image = reshape<[1, 1, 28, 28]>(eye::<f32>(28) * f32(0.5) - f32(0.015625))
+    |                                            ^^^^^^^
+help: A translation pass only translates the graph the preceding passes left. Run the passes named in the message before it, or remove the construct it cannot express.

@@ -70,5 +70,6 @@
     "note": "mnist/train.cml is a fixed 200-step programme and is not the basis for steps 2 and 3"
   },
   "print_inside_export": "torch.export accepts a programme containing a print, but the print runs once at trace time and the exported graph carries no output for it.",
-  "torch_func": "The first call used torch.func.value_and_grad, which does not exist: cannot import name value_and_grad from torch.func. PyTorch names it grad_and_value; with that name it returns loss 2.9776439666748047 and grad w1 sum 297.20037841796875."
+  "torch_func": "The first call used torch.func.value_and_grad, which does not exist: cannot import name value_and_grad from torch.func. PyTorch names it grad_and_value; with that name it returns loss 2.9776439666748047 and grad w1 sum 297.20037841796875.",
+  "tip_sha": "4854863461da6e55bdfa03952d775ba18d8b6d2a"
 }
