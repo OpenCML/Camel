@@ -56,6 +56,9 @@
 # that does not exist, or `-Plan` named the whole plan tree without -Tier naming a layer of it (that
 # refusal is about the target and is printed before anything is pushed; see
 # `camel-remote-targets.ps1`, which also says why it is not a `--changed` refusal).
+# It is also the code a run exits with when the host staging is not the repository's `integration` tip
+# and could not be brought forward (`Sync-StagingIntegration`): that refusal prints both sides and
+# measures nothing.
 #
 # 8 means **the host checkout could not be updated**: the `git fetch` or the forced checkout that
 # brings the host's copy to the commit this run pushes failed there (typically `cannot lock ref` from
@@ -2156,6 +2159,92 @@ $runRegistryMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRe
 # camel-build.ps1 matches plain console text, so strip the escapes before applying its patterns.
 $ansiPattern = [char]27 + '\[[0-9;]*[A-Za-z]'
 
+function Get-IntegrationSha {
+    # The commit a `git ls-remote` answer names for refs/heads/integration, or '' when it names none.
+    param([string[]]$Lines)
+    foreach ($line in $Lines) {
+        if ("$line" -match '^([0-9a-f]{40})\s+refs/heads/integration$') { return $Matches[1] }
+    }
+    return ''
+}
+
+function Sync-StagingIntegration {
+    # The host's bare repository is the mirror of `integration`, and the push step keeps it so.
+    #
+    # `integration`'s truth is the repository's (`origin`). The bare at `<host>:<bare>` is a mirror of
+    # it, and every host checkout reads the tip through that mirror: its own `git fetch origin` fills
+    # `origin/integration`, `camel-run.sh install` refuses a checkout whose HEAD is not that tip, and a
+    # reading that names the tip cannot read the object at all when the mirror never carried it.
+    # A mirror left behind is therefore not "a little old": it is a bench that measures a tree the
+    # repository does not have, and nothing in the run is red for it. The symptoms look unrelated and
+    # are this one fact: an install the gate refuses until `CAMEL_RUN_INSTALL_ANY_REF=1` is set, a merge
+    # reading that ends `cannot read <sha>; the selection is unknown so nothing is selected`, and a host
+    # that measures an older base.
+    #
+    # The rule is one rule with two ends. The end that *moves* integration moves the mirror in the same
+    # step (`scripts/merge-batch.mjs`, right after its push). The end that *reads* compares the two
+    # before it reads -- this function, on the push step every run takes: equal is the normal case and
+    # says nothing; behind is brought forward; and what cannot be brought forward is refused with both
+    # sides printed, never a silent read of the old tip. A staging that carries commits the repository
+    # does not is not "behind" but is not a mirror either, and the refusal prints git's own words for
+    # why the push would not fast-forward.
+    param([string]$Path, [string]$SshHost, [string]$Bare, [string]$Name)
+
+    $truth = @(git -C $Path ls-remote origin refs/heads/integration 2>&1)
+    $truthExit = $LASTEXITCODE
+    if ($truthExit -ne 0) {
+        # The repository could not be asked. That is not the staging's fault and not a reason to refuse
+        # a run that measures the tree it was given: it is said, and the run does not claim the mirror.
+        Write-Host "[camel-remote] the staging's integration was not compared with the repository's: git ls-remote origin failed in $Path (git exit $truthExit)."
+        foreach ($line in $truth) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host '[camel-remote] this run still measures the tree it was given; it does not claim the staging is the repository tip.'
+        return
+    }
+    $truthSha = Get-IntegrationSha $truth
+    if (-not $truthSha) {
+        Write-Host '[camel-remote] the staging was not compared: origin names no refs/heads/integration, so there is no repository tip to compare the mirror with.'
+        return
+    }
+    $staging = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
+    $stagingExit = $LASTEXITCODE
+    if ($stagingExit -ne 0) {
+        Write-Host "[camel-remote] the staging's integration could not be read: git ls-remote $SshHost`:$Bare failed (git exit $stagingExit)."
+        foreach ($line in $staging) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host '[camel-remote] refusing to run: the mirror cannot be shown to be the repository tip, and a reading through it would name a tree nobody has checked.'
+        Write-Host ("[camel-remote] {0} exit 2 (the staging could not be read)" -f $Name)
+        exit 2
+    }
+    $stagingSha = Get-IntegrationSha $staging
+    if ($stagingSha -eq $truthSha) { return }
+    $stagingShown = if ($stagingSha) { $stagingSha } else { 'nothing (the ref does not exist)' }
+    Write-Host ("[camel-remote] the staging's integration is not the repository's: origin has {0}, the staging has {1}; bringing the mirror forward before anything is measured." -f $truthSha, $stagingShown)
+    # The object has to be here to be pushed: the tree under test may never have fetched it.
+    $fetched = @(git -C $Path fetch --quiet origin integration 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[camel-remote] the staging's integration could not be brought forward: git fetch origin integration failed in $Path (git exit $LASTEXITCODE)."
+        foreach ($line in $fetched) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host ("[camel-remote] {0} exit 2 (the staging is not the integration tip)" -f $Name)
+        exit 2
+    }
+    $moved = @(git -C $Path push --quiet "${SshHost}:$Bare" "${truthSha}:refs/heads/integration" 2>&1)
+    $moveExit = $LASTEXITCODE
+    $afterSha = ''
+    if ($moveExit -eq 0) {
+        $after = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
+        if ($LASTEXITCODE -eq 0) { $afterSha = Get-IntegrationSha $after }
+    }
+    if ($moveExit -ne 0 -or $afterSha -ne $truthSha) {
+        Write-Host '[camel-remote] the staging is not the repository tip and could not be made so:'
+        Write-Host ("[camel-remote]   the repository's integration  {0}" -f $truthSha)
+        Write-Host ("[camel-remote]   the staging's integration     {0}" -f $stagingShown)
+        foreach ($line in $moved) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host '[camel-remote] refusing to run: a reading taken through a mirror that is not the tip names a tree the repository does not have, and nothing would say so. Nothing was measured.'
+        Write-Host ("[camel-remote] {0} exit 2 (the staging is not the integration tip)" -f $Name)
+        exit 2
+    }
+    Write-Host ("[camel-remote] the staging now has {0} at refs/heads/integration (it had {1})." -f $truthSha, $stagingShown)
+}
+
 function Read-State([string]$statePath) {
     if (-not (Test-Path $statePath)) {
         return [pscustomobject]@{ updatedAt = $null; holder = $null; waiters = @(); recent = @() }
@@ -2691,6 +2780,9 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
     # same push. (Two call sites rather than a splatted argument list: PowerShell does not splat an
     # array into a native command's arguments, it passes the array's *characters* -- measured here,
     # and git answered with one `src refspec p does not match any` per letter.)
+    # The staging is the mirror the repository's integration reaches the bench through, and this is the
+    # step that already talks to it: the mirror is brought forward before anything is measured.
+    Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
     Add-PhaseMark 'push'
     $pushOutput = if ($TracePhases) {
         @(git -C $Path push --quiet --force --progress "$sshHost`:$bare" $pushSource 2>&1)
