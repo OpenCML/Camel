@@ -80,6 +80,8 @@ struct OperatorLowering {
     // Within this lowering family these ordinary operands determine its complete device check.
     // A shared submission still executes the checks and observes the earliest fault.
     uint64_t faultOperands = 0;
+    // The trailing normal arguments carry the checked extents of the corresponding data operands.
+    size_t statedExtents = 0;
     bool supported() const { return kind != LoweringKind::UnsupportedArrayConversion; }
 };
 

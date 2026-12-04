@@ -107,6 +107,25 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
     if (const auto range = planRange(program, graph); range && scopes->covers(graph, *range))
         result.nodes.push_back(*range);
     for (auto consumer : rt::liveNodesOf(graph)) {
+        if (graph.node(consumer)->kind == rt::GCNodeKind::Oper && scopes->covers(graph, consumer)) {
+            const auto *lowering =
+                operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(consumer)->oper);
+            if (lowering && lowering->statedExtents) {
+                const auto arguments = rt::kernelArgumentsOf(graph, consumer).norm;
+                for (size_t i = lowering->statedExtents; i < arguments.size(); ++i) {
+                    const auto arg = arguments[i];
+                    if (graph.node(arg)->kind != rt::GCNodeKind::Oper)
+                        continue;
+                    const auto *source =
+                        operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(arg)->oper);
+                    if (source && source->kind == LoweringKind::StaticQuery &&
+                        source->opcode == "shape") {
+                        result.inputs.push_back(arg);
+                        result.nodes.push_back(arg);
+                    }
+                }
+            }
+        }
         const auto input = integerListPlanInput(graph, consumer);
         if (input && scopes->covers(graph, consumer) &&
             graph.node(*input)->kind == rt::GCNodeKind::Oper) {
