@@ -1,0 +1,49 @@
+{
+  "page": "hotspot-segments.cn.md",
+  "what_it_is": "HotSpot run through the segmented programme: the four pipelines C0 / C1 / C2 / Rjit alternating, four segments (read, scalar, device_compile, stencil) per run, at three step counts, to answer how large the one-time device-compile cost is and how much steady work remains after it",
+  "main_question": "the one-time cost is 217.1 ms (scalar 155.297 + device_compile 61.774 at 200 steps) against C0's 16.428 ms for the same two segments; the steady cost is 3.932 ms/step against C0's 8.009; the one-time part is 21.4 % of the 200-step total and the steady part 77.2 %",
+  "why_three_step_counts": "the segment named stencil covers steps-1 calls, so one step count cannot separate the one-time part from the steady per-step cost; 1 step isolates the one-time part (stencil empty), 20 and 200 give the steady rate twice and the two agree within 3 %",
+  "pipelines": {
+    "C0": "std::macro std::fvm   --devices cpu",
+    "C1": "std::macro jit::compile std::fvm   --devices cpu",
+    "C2": "std::macro jit::compile tiles::compile std::fvm   --devices 0",
+    "Rjit": "std::macro std::jit   --devices cpu"
+  },
+  "command": "camel --devices <cpu|0> --arg temperature=<temperature-1024.npy> --arg power=<power-1024.npy> --arg output=<scratch>.npy --arg steps=<1|20|200> --arg stats=false benchmarks/rq2/hotspot/hotspot.cml <passes>",
+  "install": {
+    "timing": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest  (bin/camel sha256 8df31f87b8d2325e..., revision f555af72e1, dirty=false)",
+    "counters": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\profile-f555a  (revision f555af72e1, dirty=false; counters only, no time from it)"
+  },
+  "program": {
+    "path": "benchmarks/rq2/hotspot/hotspot.cml",
+    "bytes": 5555,
+    "sha256": "3784dcf629389d2ee8dd2c6724db4ad8cffebcb79a4368de32308d1e63ac9762",
+    "branch_it_came_from": "lane/rq2-hotspot-segments @ 48d21f4513",
+    "segment_lines": "HOTSPOT_SEG <name> ms=<float>; device_compile carries one_time=1 and its own steps=1"
+  },
+  "inputs": "D:\\Temp\\r1repro\\hotspot\\inputs\\temperature-1024.npy and power-1024.npy (4194432 B each, f32 1024x1024)",
+  "grid": "1024 x 1024, 1 / 20 / 200 steps",
+  "rounds": "5 rounds, each round runs all three step counts and all four pipelines; the four pipelines alternate inside a step count, so a paired difference is same-round",
+  "window": "2026-12-04 12:09:08 -> 12:10:57 (workstation; one camel at a time; every run waited for load < 88 % and no other camel, sampled load of the kept runs 2-63 %)",
+  "mask": "0x0FFF5555 with High priority on the runner, inherited by the children",
+  "units": "milliseconds; per-step figures are stencil/(steps-1); the one-time figure is (total - read) at steps=1",
+  "derived_not_measured": [
+    "per-step steady cost (from the 20-step and 200-step stencil segments)",
+    "the one-time total and its share of the 200-step total",
+    "the break-even step count (200.643 ms of extra one-time divided by 4.077 ms saved per step = 49 steps; 53 if C2's whole 217.071 ms is charged)"
+  ],
+  "spread": "max/median of total over the five rounds is 1.058 (C2), 1.091 (C0), 1.100 (C1), 1.089 (Rjit); five repetitions, no bootstrap, no confidence interval",
+  "device_evidence": {
+    "check_py": "not run: it needs the profiling build, and this page does not claim it as evidence",
+    "counters": "profile install, one 20-step run per pipeline: C2 backend std::fvm device cuda:0, kernels 145, transfers 198, to_device_bytes 92930424, to_host_bytes 8388644, syncs 197, compiles 5, compile_ns 129756700; C0 backend std::fvm device cpu with every counter 0; C2's residency lines show thermal_step blocks {device: 23, host: 0} body device, C0's report says no device region covers the loop",
+    "caution": "the profile install is a different build and its compile_ns must not be read as the Release one-time cost"
+  },
+  "old_numbers": "section 7 carries the earlier sweep (window variant programme, cold and warm apart, 512^2 and 1024^2 at 2/20/200/2000 steps); it is labelled old and is not subtracted from the new reading",
+  "one_time_vs_author_single_run": "the author's single run gave read 25.094 / scalar 413.986 / device_compile 110.879 / stencil 1175.820 at 1024^2/200; this page's five-round medians for C0 are 11.541 / 0.289 / 16.139 / 1593.833. The stencil rate differs by 1.36x and the scalar segment differs because the first build of that closure landed in it there. The author's run has no window, install or repetition recorded, so it is used only to check the segment names and magnitudes",
+  "limits": [
+    "not a quiet window: load 2-63 %, recorded per run",
+    "five repetitions in one window only",
+    "the four segments are the programme's own time::timed spans; process start is outside them (wall_ms is in the CSV and is not quoted)",
+    "the one-time halves are paid on every run in this window; nothing here says whether a process could reuse them"
+  ]
+}
