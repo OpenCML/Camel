@@ -882,8 +882,12 @@ function renamePaths(out) {
         const base = path.basename(file)
         const ext = path.extname(base)
         const stem = base.slice(0, base.length - ext.length)
-        if (ext === '.lang' || ext === '.cml') continue
-        const renamed = stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem
+        // A program file named after the shorthand (`cml_canon_attr_a.lang`, `cmlpass.lang`) takes the
+        // language's name in its place; nothing in the tree names these files by path.
+        const renamed =
+            ext === '.lang' || ext === '.cml'
+                ? stem.startsWith('cml') ? 'lang' + stem.slice(3) : stem
+                : stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem
         if (renamed !== stem) {
             fs.renameSync(file, path.join(path.dirname(file), renamed + ext))
             n += 1
