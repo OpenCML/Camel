@@ -23,8 +23,10 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/function_call.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/operator_instance.h"
 #include "camel/utils/log.h"
 #include "src/stdlib/tensor/ops/registry.h"
+#include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
@@ -590,6 +592,79 @@ slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t retainBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return retainPreferred(with, norm, ctx, true);
 }
+// Bind a single extracted view at its original invocation, where the ordinary host
+// bounds and the resident block's extents are known. The declaration supplies both
+// the result shape and the read map. Array::view pins the existing block and keeps
+// its byte offset, including when the input was already a view.
+std::optional<slot_t> bindResidentView(
+    const runtime::GCGraph &graph, runtime::gc_node_ref_t id, ArgsView &packed, int ordinal) {
+    const auto inputs = runtime::kernelArgumentsOf(graph, id).norm;
+    const auto ports  = graph.normPorts();
+    auto valueOf      = [&](runtime::gc_node_ref_t input) -> std::optional<slot_t> {
+        if (const auto value = graph.view().constantOf(input))
+            return value;
+        const auto it = std::ranges::find(ports, input);
+        if (it == ports.end())
+            return std::nullopt;
+        auto *given = ports.size() == 1
+                          ? packed.type(0)
+                          : static_cast<TupleType *>(packed.type(0))->typeAt(it - ports.begin());
+        if (asDeviceType(given))
+            return std::nullopt;
+        return ports.size() == 1 ? packed.slot(0)
+                                 : packed.get<::Tuple *>(0)->get<slot_t>(it - ports.begin());
+    };
+    const auto sourceSlot = valueOf(inputs.front());
+    if (!sourceSlot)
+        return {};
+    auto *source = td::fromSlot<Array *>(*sourceSlot);
+    if (!source || !source->isCompact())
+        return {};
+
+    type_vec_t types{
+        tensor::ops::tensorOf(source->dtype(), tensor::knownShape(source->shapeVector()))};
+    std::vector<StaticArg> args{std::nullopt};
+    for (const auto input : std::span(inputs).subspan(1)) {
+        const auto value = valueOf(input);
+        if (!value)
+            return {};
+        types.push_back(graph.node(input)->dataType());
+        args.emplace_back(*value);
+    }
+    const auto oper     = graph.nodeBodyAs<runtime::GCOperBody>(id)->oper;
+    const auto instance = core::sem::instantiate(oper, {types, {}, args});
+    if (!instance || !instance->checks.empty() || instance->norm.empty() ||
+        !instance->domain.guard.empty() || !instance->norm.front().valid.empty() ||
+        instance->norm.front().indirect)
+        return {};
+    const auto extents = instance->extents();
+    const auto map =
+        core::sem::rowMajorView(*instance, instance->norm.front(), source->shapeVector());
+    if (!extents || !map || map->offset < 0 || map->strides.size() != extents->size() ||
+        !core::sem::holds(
+            *instance,
+            instance->domain.constraints,
+            std::vector<int64_t>(extents->size())))
+        return {};
+    uint64_t stride = 1;
+    for (size_t axis = extents->size(); axis-- > 0;) {
+        if ((*extents)[axis] < 0 || (stride && uint64_t((*extents)[axis]) > UINT64_MAX / stride))
+            return {};
+        if ((*extents)[axis] > 1 && uint64_t(map->strides[axis]) != stride)
+            return {};
+        stride *= uint64_t((*extents)[axis]);
+    }
+    const auto offset = uint64_t(map->offset);
+    if (offset > source->numel() || stride > source->numel() - offset)
+        return {};
+    if (!source->block() || source->block()->device().device_type == core::array::kDLCPU)
+        return {};
+    if (source->block()->device().device_type != core::array::kDLCUDA ||
+        source->block()->device().device_id != ordinal)
+        throw std::runtime_error("ordinary device array belongs to another CUDA backend");
+    return td::toSlot(Array::view(source, *extents, offset));
+}
+
 slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks) {
     const auto exports = blocks ? inputExports(with) : std::vector<size_t>{};
     std::shared_ptr<Program> program;
@@ -611,6 +686,27 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
             return false;
         }
     });
+    if (blocks && device) {
+        auto *fn          = with.get<::Function *>(0);
+        const auto &graph = *fn->graph();
+        const auto id     = graph.outputNodeRef();
+        if (isResidentView(fn, ctx.facts())) {
+            std::optional<slot_t> bound;
+            const auto result = checked([&]() {
+                core::mm::NoCollectionScope guard;
+                bound = bindResidentView(graph, id, norm, *ordinal);
+                return bound ? wrapInputExports(with, norm, *bound, exports) : slot_t{};
+            });
+            if (bound)
+                return result;
+            // The original operator checks the bounds before its first element access.
+            return wrapInputExports(
+                with,
+                norm,
+                invokeResidentWrapper(with, norm, ctx, true, true),
+                exports);
+        }
+    }
     if (blocks && with.size() == 1 && execute::selectedDevices().cpu) {
         auto *fn   = with.get<::Function *>(0);
         auto *type = static_cast<FunctionType *>(with.type(0))->exitType();

@@ -91,6 +91,16 @@ rt::fact::KindId queuedRegionKind() {
          .print = [](bool queued) { return queued ? "queued" : "synchronous"; }});
     return kind;
 }
+rt::fact::KindId residentViewKind() {
+    static const auto kind = rt::fact::registerKind<bool>(
+        {.key               = "tiles.resident_view",
+         .owner             = "tiles",
+         .cls               = rt::fact::FactClass::Target,
+         .scope             = rt::fact::Scope::Graph,
+         .readsDeclarations = true,
+         .print = [](bool view) { return view ? "compact resident view" : "materialized"; }});
+    return kind;
+}
 rt::fact::KindId shapeParametersKind() {
     static const auto kind = rt::fact::registerKind<std::vector<size_t>>(
         {.key   = "tiles.shape_parameters",
@@ -132,6 +142,19 @@ bool hasCompiledScope(Function *function, rt::fact::FactStore &facts) {
     return function && function->graph() &&
            facts.get<std::shared_ptr<const Program>>(
                compiledScopeKind(),
+               rt::fact::Anchor{function->program(), function->graph()},
+               compiledScopeTarget) != nullptr;
+}
+void markResidentView(Function *function, rt::fact::FactStore &facts) {
+    facts.put(
+        residentViewKind(),
+        rt::fact::Anchor{function->program(), function->graph()},
+        true,
+        compiledScopeTarget);
+}
+bool isResidentView(Function *function, rt::fact::FactStore &facts) {
+    return facts.get<bool>(
+               residentViewKind(),
                rt::fact::Anchor{function->program(), function->graph()},
                compiledScopeTarget) != nullptr;
 }

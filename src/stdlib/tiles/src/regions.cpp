@@ -105,7 +105,8 @@ std::vector<Segment> partitionRegions(const std::vector<RegionNode> &nodes) {
         for (auto id : walk)
             if (nodes[id].eligible)
                 for (auto input : nodes[id].inputs) {
-                    if (!nodes[input].eligible || group[id] == group[input])
+                    if (!nodes[input].eligible || group[id] == group[input] ||
+                        nodes[id].residentView || nodes[input].residentView)
                         continue;
                     // A region never spans two control regions: an arm runs only when it is
                     // taken, so merging it with the code around it would run that code too.

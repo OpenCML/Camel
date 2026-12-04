@@ -1,0 +1,28 @@
+import tensor
+
+#gpu
+func cut(source: f32[6], left: int, right: int, width: int) => (f32[...], f32[...], f32[...]) {
+    let placed = source + source
+    let first = slice(placed, 0, left, right)
+    let suffix = slice(first, 0, 1, width)
+    let empty = slice(placed, 0, right, right)
+    return (first, suffix, empty)
+}
+
+#gpu
+func host_window(source: int[6], left: int, right: int) => int[...] {
+    return slice(source, 0, left, right)
+}
+
+func main(offset: int) sync {
+    let numbers = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] as f32[6]
+    let first = cut(numbers, offset, offset + 3, offset + 1)
+    let second = cut(numbers, offset + 1, offset + 4, offset + 1)
+    println(first.0)
+    println(first.1)
+    println(first.2)
+    println(second.0)
+    println(second.1)
+    println(second.2)
+    println(host_window([1, 2, 3, 4, 5, 6] as int[6], offset, offset + 3))
+}

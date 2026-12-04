@@ -28,6 +28,8 @@ bool canCompileRegionTemplate(Function *function, runtime::fact::FactStore &fact
 void markShapeParameters(
     Function *function, runtime::fact::FactStore &facts, std::vector<size_t> positions);
 std::vector<size_t> shapeParameters(Function *function, runtime::fact::FactStore &facts);
+void markResidentView(Function *function, runtime::fact::FactStore &facts);
+bool isResidentView(Function *function, runtime::fact::FactStore &facts);
 void markQueuedRegion(Function *function, runtime::fact::FactStore &facts);
 bool isQueuedRegion(Function *function, runtime::fact::FactStore &facts);
 } // namespace camel::tiles

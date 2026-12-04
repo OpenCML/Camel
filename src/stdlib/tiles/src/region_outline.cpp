@@ -671,7 +671,8 @@ static const runtime::Program *outlineRegionsAttempt(
             *graph,
             context.facts(),
             &analysisScopes,
-            refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities);
+            refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities,
+            device && device->blocks);
         if (placement && analysis.runtimeShape) {
             const auto [node, operand] = *analysis.runtimeShape;
             const nlohmann::json decision{
@@ -1054,7 +1055,9 @@ static const runtime::Program *outlineRegionsAttempt(
                 std::ranges::all_of(extracted.parameters, [&](size_t input) {
                     return supportsRuntimeParameter(graph->node(input)->dataType());
                 });
-            if (run && !deferShapes) {
+            if (region.residentView)
+                markResidentView(fn, context.facts());
+            if (run && !deferShapes && !region.residentView) {
                 // Publish the owned compiled template as a graph fact. Draft commit
                 // preserves this unedited callee's id and revision, including copies.
                 try {

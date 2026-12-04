@@ -363,31 +363,39 @@ ResidencyPlan planResidency(
     return planResidency(facts, nodes, regions);
 }
 
+namespace {
+bool residentViewCandidate(const rt::GCGraph &graph, rt::gc_node_ref_t id) {
+    if (id >= graph.nodeCount())
+        return false;
+    const auto *node = graph.node(id);
+    if (!node || node->kind != rt::GCNodeKind::Oper)
+        return false;
+    const auto *recipe = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
+    if (!recipe || recipe->kind != LoweringKind::CoreSlice ||
+        !touchesNothing(graph.nodeBodyAs<rt::GCOperBody>(id)->oper))
+        return false;
+    const auto args = rt::kernelArgumentsOf(graph, id);
+    const auto &in  = args.norm;
+    if (!args.with.empty() || in.size() < 4 || in.size() > 6 ||
+        graph.view().constantOf(in[1]) != 0 ||
+        (in.size() >= 5 && graph.view().constantOf(in[4]) != 1) ||
+        (in.size() == 6 && !graph.view().constantOf(in[5])) ||
+        (graph.view().constantOf(in[2]) && graph.view().constantOf(in[3])))
+        return false;
+    const auto source = tensor::tensorFactsOf(graph.node(in[0])->dataType());
+    return (source.dtype == ty::TypeCode::Float32 || source.dtype == ty::TypeCode::Int64) &&
+           graph.node(in[2])->dataType()->code() == ty::TypeCode::Int64 &&
+           graph.node(in[3])->dataType()->code() == ty::TypeCode::Int64;
+}
+
+} // namespace
+
 SegmentAnalysis analyzeRegions(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
-    const GpuScopes *scopes, RegionSelection selection) {
+    const GpuScopes *scopes, RegionSelection selection, bool blockViews) {
     const bool placedDevice = selection == RegionSelection::PlacedDevice;
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
-    const auto metadata = shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr);
-    // A value-dependent index or domain has no static device plan for this
-    // graph. Splitting around it would run only part of the graph on the device.
-    for (const auto id : rt::liveNodesOf(graph)) {
-        if (placementOf(graph.view(), id).fact == "cpu")
-            continue;
-        if (const auto operand = runtimeShapeOperand(graph, id, metadata.inputs)) {
-            reasons[id]    = runtimeShapeDependency;
-            auto residency = planResidency(graphs, graph, nodes, {});
-            return {
-                {},
-                std::move(reasons),
-                std::move(residency),
-                SegmentAnalysis::RuntimeShapeInput{id, *operand}};
-        }
-    }
-    // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part of a LOOP.
-    const rt::ControlRegions control(graph);
-
     // The nodes of the condition and of the body of a loop are the loop's: a region that holds
     // the LOOP node holds them, and what they read from outside is read by the LOOP node.
     std::vector<bool> insideLoop(nodes.size(), false);
@@ -405,6 +413,34 @@ SegmentAnalysis analyzeRegions(
         // capture and is evaluated in place (LoopView::externalInputs, default without it).
         loopReads[id] = view.externalInputs(true);
     }
+    auto metadata = shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr);
+    for (const auto id : rt::liveNodesOf(graph)) {
+        if (!blockViews || !placedDevice || insideLoop[id] || !scopes ||
+            !scopes->covers(graph, id) || !residentViewCandidate(graph, id) ||
+            !runtimeShapeOperand(graph, id, metadata.inputs))
+            continue;
+        nodes[id].residentView = true;
+    }
+    // A value-dependent index or domain has no static device plan for this
+    // graph. Splitting around it would run only part of the graph on the device.
+    for (const auto id : rt::liveNodesOf(graph)) {
+        if (placementOf(graph.view(), id).fact == "cpu")
+            continue;
+        if (nodes[id].residentView)
+            continue;
+        if (const auto operand = runtimeShapeOperand(graph, id, metadata.inputs)) {
+            reasons[id]    = runtimeShapeDependency;
+            auto residency = planResidency(graphs, graph, nodes, {});
+            return {
+                {},
+                std::move(reasons),
+                std::move(residency),
+                SegmentAnalysis::RuntimeShapeInput{id, *operand}};
+        }
+    }
+    // Where each node runs (docs/design/gpu/plan.cn.md 2.5): the body, an arm of a BRCH, or a part of a LOOP.
+    const rt::ControlRegions control(graph);
+
     for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
         if (insideLoop[id]) {
             reasons[id] = "inside_loop";
@@ -413,6 +449,8 @@ SegmentAnalysis analyzeRegions(
         const bool device = scopes != nullptr && scopes->covers(graph, id);
         if (placedDevice && !device)
             reasons[id] = "host_placement";
+        else if (nodes[id].residentView)
+            reasons[id].clear();
         else if (std::ranges::find(metadata.nodes, id) != metadata.nodes.end())
             reasons[id] = "host_shape_metadata";
         else
@@ -636,10 +674,37 @@ SegmentAnalysis analyzeRegions(
     // The boundary answer comes from the residency conclusion, not from the partition: the
     // partition says which nodes form a segment, and the conclusion says what crosses its boundary
     // (`tiles/internal/residency.h`).
-    for (auto &region : regions)
-        for (auto input : region.inputs)
-            if (std::ranges::find(metadata.inputs, input) != metadata.inputs.end())
+    // An ordinary array parameter may still be on the host. A subview saves a transfer
+    // only when a preceding device region already produces its source. Keep the original
+    // checked host path when placement cannot establish that property.
+    std::vector<bool> residentSource(nodes.size());
+    for (auto &region : regions) {
+        const auto view     = static_cast<rt::gc_node_ref_t>(region.members.front());
+        region.residentView = region.members.size() == 1 && nodes[view].residentView;
+        if (region.residentView &&
+            !residentSource[rt::kernelArgumentsOf(graph, view).norm.front()]) {
+            if (const auto operand = runtimeShapeOperand(graph, view, metadata.inputs)) {
+                reasons[view] = runtimeShapeDependency;
+                auto host     = planResidency(graphs, graph, nodes, {});
+                return {
+                    {},
+                    std::move(reasons),
+                    std::move(host),
+                    SegmentAnalysis::RuntimeShapeInput{view, *operand},
+                    {}};
+            }
+        }
+        for (auto output : region.outputs)
+            residentSource[output] = true;
+        for (auto input : region.inputs) {
+            if (region.residentView &&
+                graph.node(input)->dataType()->code() == ty::TypeCode::Int64) {
                 region.metadataInputs.push_back(input);
+            } else if (std::ranges::find(metadata.inputs, input) != metadata.inputs.end()) {
+                region.metadataInputs.push_back(input);
+            }
+        }
+    }
     auto residency = planResidency(graphs, graph, nodes, regions);
     return {std::move(regions), std::move(reasons), std::move(residency), {}, metadata.nodes};
 }

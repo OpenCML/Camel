@@ -51,12 +51,14 @@ struct RegionNode {
     uint32_t control = 0;
     std::optional<RegionFaultDomain> faultDomain;
     bool fixedProjection = false; // A statically typed tuple field read with no ordering edges.
+    bool residentView    = false; // This statement binds host bounds against a resident source.
 };
 struct Segment {
     std::vector<size_t> members; // In dependency order, independent of source node numbering.
     std::vector<size_t> inputs;
     std::vector<size_t> outputs;
-    std::vector<size_t> metadataInputs; // Host-only integer lists used to specialize the plan.
+    std::vector<size_t> metadataInputs; // Host inputs for shape specialization or view bounds.
+    bool residentView = false;
 };
 // Includes CPU nodes in cycle checks. Unreachable nodes are excluded. The caller marks
 // all observable roots (including effect/control roots) and all dependency edge kinds.
@@ -96,7 +98,9 @@ enum class RegionSelection { Capabilities, PlacedDevice };
 
 SegmentAnalysis analyzeRegions(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::fact::FactStore &facts,
-    const GpuScopes *scopes = nullptr, RegionSelection selection = RegionSelection::Capabilities);
+    const GpuScopes *scopes = nullptr, RegionSelection selection = RegionSelection::Capabilities,
+    bool blockViews = false);
+
 std::string loopEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
     runtime::fact::FactStore &facts);

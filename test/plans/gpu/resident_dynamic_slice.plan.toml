@@ -1,0 +1,42 @@
+id = "gpu.resident_dynamic_slice"
+tier = "slow"
+tags = ["gpu", "tiles"]
+
+[[tests]]
+name = "device_subviews_share_producer_and_code"
+kind = "behavior"
+case = "../../cases/modules/tiles/resident_dynamic_slice.cml"
+args = ["--devices", "0", "--arg", "offset=2", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_exit = 0
+verify_script = """
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const data = input.stdout.split(String.fromCharCode(10)).map(line => line.trim())
+    const values = data.filter(line => line.startsWith('[') && !line.startsWith('[camel]'))
+    assert(JSON.stringify(values) === JSON.stringify(['[6.0, 8.0, 10.0]', '[8.0, 10.0]', '[]', '[8.0, 10.0, 12.0]', '[10.0, 12.0]', '[]', '[3, 4, 5]']), values)
+    const refusals = data.filter(line => line.startsWith('TILES_PLACEMENT_FALLBACK ')).map(line => JSON.parse(line.slice(line.indexOf(' ') + 1)))
+    assert(refusals.length === 1 && refusals[0].graph === 'host_window' && refusals[0].reason === 'runtime_shape_dependency', refusals)
+    const w = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8')).device_work
+    assert(w.kernels === 2 && w.compiles === 1 && w.to_device_bytes === 48 && w.to_host_bytes === 40, w)
+}
+"""
+
+[[tests]]
+name = "cpu_nested_subview_and_empty_tail"
+kind = "behavior"
+case = "../../cases/modules/tiles/resident_dynamic_slice.cml"
+args = ["--devices", "cpu", "--arg", "offset=2", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["[8.0, 10.0, 12.0]", "[10.0, 12.0]", "[]", "[3, 4, 5]"]
+
+[[tests]]
+name = "device_bounds_fault_at_slice"
+kind = "negative"
+case = "../../cases/modules/tiles/resident_dynamic_slice.cml"
+args = ["--devices", "0", "--arg", "offset=4", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 1
+expect_stderr_contains = ["SliceOutOfRange", "4 to 7", "resident_dynamic_slice.cml:6:17"]
