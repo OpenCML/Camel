@@ -2014,7 +2014,21 @@ void TaskflowExecSchedPass::runScope(
     // the scope is not such a call scope.
     const bool nestedCallScope = region.thread().callDepth > camel::execute::kEntryCalls &&
                                  region.thread().forkLevel < forkDepthCeiling_;
-    if (scope.sequential || nativeStackIsTight(region.thread()) ||
+    // A scope that came out as one chain has nothing to split: the task graph it would build is a
+    // single task, and the run pays a submission and a wait for the chain the calling thread would
+    // run itself (`runOnExecutor`'s `run(flow).get()`). That is the same rule as the ceiling below
+    // -- a shape with nothing coarse left to split runs inline (design principles 3.6 and 9.10) --
+    // and it is what keeps a serial scope inside a parallel run from costing one task graph per
+    // activation: `benchmarks/rq1/matrix/c1_monte_carlo.cml` (`streams=1`, `m=40000`) built 40 000
+    // of them, one per activation, and its `-t 8` run was 855.9 ms of wait in a 1059.9 ms wall,
+    // against 227.0 ms on `-t 1`, where no task graph is built at all.
+    //
+    // One chain means the planner found no two items to put in parallel here, so this asks for
+    // nothing the planner did not already say: `runItems` runs the items in linear order, which is
+    // what the single chain is. It is checked before the budget so that a scope nothing is split
+    // from does not spend one.
+    const bool oneChain = scope.chains.size() <= 1;
+    if (oneChain || scope.sequential || nativeStackIsTight(region.thread()) ||
         (!fanOutAll_ && (region.thread().forkLevel >= forkDepthCeiling_ ||
                          (!nestedCallScope && !takeTaskGraphBudget())))) {
         runItems(plan, scope.items, frame, tailNode, region);
