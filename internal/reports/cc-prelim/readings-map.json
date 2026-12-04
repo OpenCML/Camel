@@ -144,9 +144,12 @@
     "note": "93 cells on the freeze-candidate tree under the paper configuration names: C1 and auto bit-identical to C0; C2 (tiles::compile, run on a machine with no device: device=cpu, kernels=0) within 2 ulp (max_abs 9.54e-07); one ONNX cell not measured because the export after tiles::compile is correctly refused (impure tiles:download_block); see rq2-3.cn.md"
   },
   "RQ2-4": {
-    "status": "pending",
-    "files": [],
-    "note": "HotSpot 512x512 two steps measured by the Tiles branch (tiles-hotspot-512-two-steps-preliminary.json on wzj-dev); listed here once that branch is merged"
+    "status": "prelim",
+    "files": [
+      "tiles-hotspot-512-two-steps-preliminary.json"
+    ],
+    "meta": "tiles-hotspot-512-two-steps-preliminary.meta.json",
+    "note": "HotSpot 512x512, two steps, device against Camel host: 1.773x preliminary (Tiles branch, merged); the official reading is taken in the 12:00-14:00 GPU window"
   },
   "RQ2-5": {
     "status": "void",
@@ -339,9 +342,12 @@
     "timing": false
   },
   "TILES-1": {
-    "status": "pending",
-    "files": [],
-    "note": "readings on the Tiles branch (wzj-dev) until it merges"
+    "status": "prelim",
+    "files": [
+      "tiles-c2-standard-b100-20261203-225936.json"
+    ],
+    "meta": "tiles-c2-standard-b100-20261203-225936.meta.json",
+    "note": "Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window"
   },
   "RQ3-L9": {
     "status": "pending",

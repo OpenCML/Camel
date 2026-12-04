@@ -27,7 +27,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
-| RQ2-4 | pending | — | — | — | — | — | — |
+| RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json` | 784ee536b7 | clean | — | e0b6023ef52e | — |
 | RQ2-5 | void | `local-rewrite.csv` | — | — | — | — | — |
 | RQ2-6 | pending | — | — | — | — | — | — |
 | RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
@@ -51,7 +51,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
 | FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
-| TILES-1 | pending | — | — | — | — | — | — |
+| TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
 | RQ3-L9 | pending | — | — | — | — | — | — |
 
 ## Entries
@@ -202,7 +202,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-4 HotSpot parts
 
-- **Status:** pending — HotSpot 512x512 two steps measured by the Tiles branch (tiles-hotspot-512-two-steps-preliminary.json on wzj-dev); listed here once that branch is merged
+- **Status:** prelim — HotSpot 512x512, two steps, device against Camel host: 1.773x preliminary (Tiles branch, merged); the official reading is taken in the 12:00-14:00 GPU window
 - **Claim:** "The effect of tagged scalar control and the transfer cost are `\mock{?}`." tab:sup-parts HotSpot rows C0, C1, C2, `std::jit` automatic (Read, Scalar, Tensor, Hand-off, Total).
 - **Reproduce:** as RQ2-1, without C3; 512x512 grid, two steps (see decision 3).
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (program=hotspot).
@@ -370,7 +370,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### TILES-1 Tiles against PyTorch CUDA
 
-- **Status:** pending — readings on the Tiles branch (wzj-dev) until it merges
+- **Status:** prelim — Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window
 - **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
 - **Reproduce:** —
 - **Output named by the spec:** —
