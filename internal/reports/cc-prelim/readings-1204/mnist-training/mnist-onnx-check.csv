@@ -1,0 +1,4 @@
+check,run,max_abs_diff,numel,sum_fvm,sum_onnx,bitwise_same,build_ms,onnx_ms,reference,note
+onnx_run_vs_std_fvm,1,2.622604370e-06,600000,68120.062500,68120.062500,no,71.7312,117.916,"the bytecode forward of the same net on the same x_std_test, same install, same window","both sides computed in one process; sums agree to six decimals"
+onnx_run_vs_std_fvm,2,2.622604370e-06,600000,68120.062500,68120.062500,no,72.3984,103.1855,"same","the value reproduces digit for digit"
+onnx_one_row_call,1,,,,,no,,,"<onnx::run>","{ kind: ExportUnsupported, message: onnx: model input 'input' is f32[60000,784], the argument is f32[1,784], location: <onnx::run> } -- the exported model has a fixed batch of 60000, so a single row cannot be fed; the programme replaces the error with the whole-set result in case error e => zw, which is why onnx_sum prints 136240.12 = 2 x 68120.0625"

@@ -1,0 +1,5 @@
+stream,lines,transpose_lines,distinct_graph,distinct_function
+stdout,2,0,0,0
+stderr,857,800,4,2
+stderr_head,400,,4,2
+stderr_op_continuation,400,,,

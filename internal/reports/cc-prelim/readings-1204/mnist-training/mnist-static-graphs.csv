@@ -1,0 +1,7 @@
+program,pipeline,graphs,nodes,opers,edges,closures,branches,split_forward,split_backward,with_grad_graphs,transpose_nodes
+train.cml,C0,41,893,426,1024,14,26,4,4,0,1
+train_gpu.cml,C2_macro_only,34,697,330,,,0,0,0,0
+train_gpu.cml,C2_with_tiles,44,844,401,,,0,0,0,0
+train.cml,binding_with_grad_only,37,745,346,,,2,2,0,
+train.cml,binding_two_line_cse_then_with_grad,35,642,289,,,0,0,1,0
+train.cml,binding_one_line,41,873,414,,,4,4,0,
