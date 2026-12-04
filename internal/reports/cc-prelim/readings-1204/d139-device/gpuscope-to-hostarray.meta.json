@@ -1,0 +1,159 @@
+{
+  "reading": "the same command that once stopped at `GpuScopeUnsupported` run on the old and the new release install: where each stops, and what that says the two commits did and did not fix",
+  "question": "have the two commits (`a5db40957c`, `7127d2232e`) removed `GpuScopeUnsupported` -- and what stops the same program now",
+  "criterion": "the origin line is quoted verbatim from the commit message that recorded it; the contrast rows are two runs of one command on two installs, compared by `exit` and by the first `error[...]` line, not by time",
+  "criterion_not": "no timing is compared here and none is recorded: the rows are correctness readings (exit status and diagnostics), so machine load does not change them",
+  "origin_of_the_gpuscope_line": {
+    "who": "lane-backend-speed",
+    "branch": "lane/tiles-backward-c2",
+    "branch_base": "e8d13dd9cf",
+    "where_written": "the commit message of the first of the two commits; local copies `D:\\\\Temp\\\\c2-prog\\\\msg-tiles-backward-v2.txt`, `D:\\\\Temp\\\\c2-prog\\\\gpu-window-plan-1200.md` line 9, and backlog card `C-1204-96` in `internal/backlog.md`",
+    "install_it_ran_on": "/home/zjwei/camel-work/backend-speed/out/latest (the gate builds one install per run, version-stamped with `g<sha>`; then the install on the `e8d13dd9cf` branch)",
+    "window": "2026-12-04, 09:50-12:00 (that lane's own window)",
+    "program": "four_stage_gpu_v2.cml",
+    "passes": "std::macro tiles::compile std::fvm",
+    "verbatim": "error[RuntimeDiag::UnhandledError]: ... GpuScopeUnsupported: `#gpu` scope 'split_of_jvp_of_logits_backward': operators 'tensor:matmul_stated'x4, 'tensor:add_stated'x3, 'tensor:where', 'tensor:mul_stated', ... cannot run on the device"
+  },
+  "commits": {
+    "a5db40957c": {
+      "files": "src/stdlib/transforms/jvp.cpp +26, src/stdlib/transforms/split.cpp +16",
+      "does": "writes the `gpu` body fact onto the split graphs that lift/cut produce, so a derivative graph carries its own device fact instead of being host code by default",
+      "adds_prints": false
+    },
+    "7127d2232e": {
+      "files": "src/stdlib/tiles/src/compiler.cpp +21/-1",
+      "does": "adds device-side kernel lowerings for `matmul_stated`, `add_stated`, `mul_stated`, `subtract_stated`, `div_stated`, and handles `typeOnlyOperands`",
+      "adds_prints": false
+    },
+    "ancestry": "neither commit is an ancestor of `f555af72e1`; `f555af72e1` is an ancestor of the new tree's tip, so the new install contains both"
+  },
+  "installs": {
+    "old_release_host": {
+      "path": "/home/zjwei/camel-work/f0800/out/install-Release-f555a",
+      "config": "Release",
+      "footprint": "257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1",
+      "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+      "dirty": false,
+      "bin_camel_sha256": "fce4ff099816fe485a25203b44dfdf15df4d284ffbf3ce478dc377c49dc4677e"
+    },
+    "new_release_host": {
+      "path": "/home/zjwei/camel-work/cond-262/out/latest",
+      "config": "Release",
+      "footprint": "11e7e7074cad_archive/bare_integration_20261128_7927_ga8f5b4a4b8",
+      "revision": "a8f5b4a4b8d90aee259174015e7f84ebef4d96c7",
+      "dirty": false,
+      "bin_camel_sha256": "f8c289cf53dec5874be51ab5a959a013d3a2b0c048cc8d40002b2b841d3fee65"
+    },
+    "old_release_workstation": {
+      "path": "D:\\\\Projects\\\\Camel-wt\\\\fc-fetch\\\\out\\\\latest",
+      "config": "Release",
+      "footprint": "17df7db35fc5_promotion/130_776_gf555af72e1",
+      "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+      "dirty": false,
+      "bin_camel_sha256": "8DF31F87B8D2325E43AA3C5DFAF8906C011473A34BDA6D12A11B40890717A62F",
+      "libs_libcamel_dll_sha256": "535938CDD1D83A008C3E7E9A83C9380D8FAC4B684BB3A28422969E09435574F5"
+    },
+    "workstation_profile": {
+      "path": "D:\\\\Projects\\\\Camel-wt\\\\fc-fetch\\\\out\\\\profile-f555a",
+      "config": "RelWithDebInfo",
+      "footprint": "ddfbb9900d5e_promotion/130_776_gf555af72e1",
+      "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+      "dirty": false,
+      "bin_camel_exe_sha256": "004913A23676467BF449EE932F078DC609A40AD26A2D16D77EE1DA5AD3C0E6D3",
+      "libs_libcamel_dll_sha256": "61AEBE859BC768E9D7FA1528FBC103B8CD489EBB694E6F6B29545CBE8457C981",
+      "gpu": {"device_count": 1, "driver_version": 13040, "nvrtc_version": "12.6", "status": "available"}
+    }
+  },
+  "programs": {
+    "four_stage_gpu_v2.cml": {
+      "sha256": "fbaa3ce62577b6f41a48424ac2a57a074388d59a8e7438989d8fa69b90e7af51",
+      "path_on_host": "/tmp/rq3-c2-train/four_stage_gpu_v2.cml",
+      "spelling": "`import { with_grad } from vjp`; the transform is built once at the top level (`let dloss = with_grad(cross_entropy)`) and the step calls it (`dloss<m>(x, y)`), so the derived graphs are named `split_of_jvp_of_cross_entropy__first_with_as_param_*`",
+      "in_tree": "not in the tree at the time of these runs; lane-backend-speed was asked to place it under `benchmarks/rq2/` as the A3 reproduction case"
+    },
+    "four_stage_gpu.cml": {
+      "sha256": "6cc979b0f8770a760aba86ddc2c4fd68378521b759432b6da6538c124cc84565",
+      "paths": "/tmp/rq3-c2-train/four_stage_gpu.cml (host), D:\\\\Temp\\\\rq3-c2\\\\four_stage_gpu.cml (workstation, same bytes)",
+      "spelling": "`import { with_grad } from autodiff`; the transform is written at the call site (`let vg = with_grad(cross_entropy)<m>(x, y)`)",
+      "diff_from_tree_program": "the tree's `benchmarks/rq2/four_stage.cml` plus one line, `#gpu`, immediately above the `with <m: Net>` line of `logits`; nothing else"
+    },
+    "four_stage_gpu_timed_v2_form.cml": {
+      "sha256": "B168B2E8EE370002A0C82339D01C8C8D46AC7D9161CEBAD162F51A35A67E8E78",
+      "path_on_workstation": "D:\\\\Temp\\\\fig8-c2\\\\four_stage_gpu.cml",
+      "what_it_is": "the v2 spelling with `time::timed` wrappers around each of the four sections and around the whole body; 12859 bytes, 284 lines",
+      "why_it_is_here": "it is the only per-section self-timed program at hand; it confirms that the v2 spelling still stops the run on the same install where the call-site spelling finishes"
+    },
+    "four_stage.cml": {
+      "sha256_in_tree": "8beb8dcc3af823504217e8d52cd9227d1e13b2c2dbcce2e0c62ecce0c720078a",
+      "spelling": "same as four_stage_gpu.cml without the `#gpu` line (C0)"
+    }
+  },
+  "commands_verbatim": {
+    "host_new": "cd /home/zjwei/camel-work/f0800; CAMEL_RQ2_STAGE=train CAMEL_RQ2_OUT=/tmp/rq3-c2-train /home/zjwei/camel-work/cond-262/out/latest/bin/camel --devices 0 /tmp/rq3-c2-train/four_stage_gpu_v2.cml std::macro tiles::compile std::fvm",
+    "host_old": "cd /home/zjwei/camel-work/f0800; CAMEL_RQ2_STAGE=train CAMEL_RQ2_OUT=/tmp/rq3-c2-train /home/zjwei/camel-work/f0800/out/install-Release-f555a/bin/camel --devices 0 /tmp/rq3-c2-train/four_stage_gpu_v2.cml std::macro tiles::compile std::fvm",
+    "workstation_v2_timed_form": "camel.exe --devices 0 D:\\\\Temp\\\\fig8-c2\\\\four_stage_gpu.cml std::macro jit::compile tiles::compile std::fvm   (CAMEL_RQ2_STAGE=train, CAMEL_RQ2_OUT=D:\\\\Temp\\\\fig8-c2, CAMEL_HOME=D:\\\\Projects\\\\Camel-wt\\\\fc-fetch\\\\out\\\\latest)",
+    "workstation_callsite_profile": "camel.exe --devices 0 D:\\\\Temp\\\\rq3-c2\\\\four_stage_gpu.cml std::profile std::macro jit::compile tiles::compile std::fvm   (CAMEL_RQ2_STAGE=train, CAMEL_HOME=D:\\\\Projects\\\\Camel-wt\\\\fc-fetch\\\\out\\\\profile-f555a)"
+  },
+  "results": {
+    "old_release": {
+      "exit": 1,
+      "first_stderr": "TRANSPOSE function=split_of_jvp_of_cross_entropy__first_with_as_param_backward skip=rule uri=tiles:exec_block node=20 port=20 reason=no-tangent-space",
+      "error_line": "error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function: a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`) is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space, and the family holds no rule for the step.",
+      "split_graphs": "split_of_jvp_of_logits_forward blocks {device:0,host:22} body host; split_of_jvp_of_logits_backward blocks {device:0,host:51} body host; logits blocks {device:13,host:0} body device",
+      "kernels_lines": 0
+    },
+    "new_release": {
+      "exit": 1,
+      "first_stderr": "error[RuntimeDiag::HostArrayAccess]: Host operator 'nn:softmax_cross_entropy_labels_grad' cannot access the elements of an array on CUDA device 0.",
+      "second_stderr": "help: Download the array to the CPU before using its elements in this host operation.",
+      "split_graphs": "split_of_jvp_of_logits_forward blocks {device:20,host:0} body device; split_of_jvp_of_logits_backward blocks {device:51,host:0} body device; logits blocks {device:13,host:0} body device",
+      "fallbacks": [
+        "TILES_PLACEMENT_FALLBACK {\"graph\":\"split_of_jvp_of_cross_entropy__first_with_as_param_backward\",\"operand\":3,\"operator\":\"tensor:mul_stated\",\"placement\":\"host\",\"reason\":\"runtime_shape_dependency\"}",
+        "TILES_PLACEMENT_FALLBACK {\"graph\":\"split_of_jvp_of_logits_backward\",\"operand\":3,\"operator\":\"tensor:matmul_stated\",\"placement\":\"host\",\"reason\":\"runtime_shape_dependency\"}"
+      ],
+      "kernels_lines": 0
+    },
+    "reading_of_the_contrast": "the two commits resolved `GpuScopeUnsupported`: the derivative graphs themselves now carry the device fact (device:20 and device:51 blocks instead of host:22/host:51), so the transpose family is no longer asked to turn a `tiles:exec_block` around. They did not resolve `HostArrayAccess`: the run now reaches a host operator (`nn:softmax_cross_entropy_labels_grad`) that reads array elements while the array is on device 0. `stated` spellings are no longer refused wholesale: they fall back per operand with `runtime_shape_dependency`."
+  },
+  "spelling_dependence": {
+    "claim": "these two commits do not change which spelling of `with_grad` reaches the device",
+    "v2_spelling": "top-level `let dloss = with_grad(cross_entropy)`: still stops the run -- `HostArrayAccess` on the new install, `no-tangent-space` on the old install, and the same `no-tangent-space` on the workstation release install when the timed v2-form program is run",
+    "call_site_spelling": "`with_grad(cross_entropy)<m>(x, y)` inside the step: `exit 0` on the old host install, the new host install and the workstation profile install; the workstation profile report gives `device cuda:0`, `device kernels 3809`, `device compiles 5`, `transfers 2215`",
+    "why": "the v2 spelling builds the transform once, so `m` arrives as a parameter and the derived graphs take the `split_of_jvp_of_cross_entropy__first_with_as_param_*` shape, which is the one that hits the boundary problem; the call-site spelling writes the transform where the parameters are known"
+  },
+  "loss_values": {
+    "C0": "0.29990962848831626",
+    "C2_call_site_host_new_and_old": "0.2999096375505472",
+    "C2_call_site_workstation": "0.2999096386390183",
+    "wording": "within the last few digits of f32, relative about 3e-8 -- NOT bit-identical; and C2 is not bit-identical to itself across runs (`...375505472` vs `...386390183`)",
+    "do_not_write": "``loss`` is bit-identical to C0"
+  },
+  "raw": {
+    "host": [
+      "/tmp/rq3-c2-train/v2-new.out",
+      "/tmp/rq3-c2-train/v2-new.err",
+      "/tmp/rq3-c2-train/v2-old.out",
+      "/tmp/rq3-c2-train/v2-old.err",
+      "/tmp/rq3-c2-train/c2-new.out",
+      "/tmp/rq3-c2-train/c2-new.err",
+      "/tmp/rq3-c2-train/c2-old.out",
+      "/tmp/rq3-c2-train/c2-old.err"
+    ],
+    "workstation": [
+      "D:\\\\Temp\\\\fig8-c2\\\\probe-timed-C2.out",
+      "D:\\\\Temp\\\\fig8-c2\\\\probe-timed-C2.err",
+      "D:\\\\Temp\\\\rq3-c2\\\\c2-profile.out",
+      "D:\\\\Temp\\\\rq3-c2\\\\c2-profile.err"
+    ],
+    "note": "raw logs are not committed; only the lines quoted on the page and in the csv are"
+  },
+  "labels": {
+    "prelim": true,
+    "prelim_not_quiet": false,
+    "why_not_quiet_not_needed": "the page records exit status and diagnostic text only; no time column, so load cannot move a value"
+  },
+  "related": {
+    "backlog": "C-1204-96 (the origin reading), C-1204-76 (the missing device kernels, `HostArrayAccess`)",
+    "device_evidence_page": "readings-1204/d139-device/device-evidence.cn.md"
+  }
+}
