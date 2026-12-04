@@ -11,6 +11,7 @@
 | 定版尖 | **`478091964e`**（`478091964eb39bffd6f0dc48d62b2798ec71f906`；18:11 那一刻的 `origin/integration`，与定版 Release 构建用的树同 sha） |
 | `develop` 快进后的 sha | **`478091964e`**（`478091964eb39bffd6f0dc48d62b2798ec71f906`，与定版尖同一 commit；18:17 观察到的 `origin/develop`，快进前为 `b40edf59c9`） |
 | 定版时间 | **2026-12-04 18:11（`Asia/Shanghai`）**——定版尖取自 18:11:23 的 `origin/integration`，Release 18:13:50 建完，整层 `fast` 18:13:58 起跑、72.8 s 跑完；18:30 是本页填完、定版对外生效的时刻 |
+| 定版记录（晋级 131） | `promote.mjs start --tip 478091964e --reds D:\Temp\tip-reds-freeze.tsv --reason "…23 known tip reds, each owned…" --accept-missing <14 条> --layer <camel-remote 层命令> --publish`；job `20261204-101330-47809196`（phase done 8m55s，verdict: **no new red**）；`[records] 2026-12-04-promotion-131: 5324 cases, 23 red, 0 new, 0/0 re-run timeouts`；红表首行 `# 25 failed in this layer; 2 taken in as known, 0 as flaky; 23 left in this table`；`[publish] origin/develop is 478091964eb39bffd6f0dc48d62b2798ec71f906`；`promotion/131` 标签指 `478091964eb3`；记录提交落地为 `34efcf7422`（records-only，故 `integration` 比 `develop` 多这一笔） |
 
 **本页的时间表比原定晚了一轮**：负责人 12-04 下午定了“**定版推迟到 18:30**、尽量修、不要停”（决策者 `D-206`），所以填页 17:00 → **18:10**、定版趟 16:45 → **18:15**、`develop` 快进 16:50 → **18:25**。这不是“等到最后一刻才定”，是**傍晚多出的两小时用于把 A4 的过近似、F1 的 `:mark/map_arr`、`jit:exec` 的契约三件向前修**——三件的现状都在第 5 节按事实写。
 
