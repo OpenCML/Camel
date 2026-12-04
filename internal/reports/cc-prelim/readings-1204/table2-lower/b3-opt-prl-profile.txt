@@ -1,0 +1,21 @@
+[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=0 pinned_graphs=0 provisional_programs=0 provisional_graphs=0 run_programs=0 run_graphs=0 rooted_graphs=0 marked_graphs=0 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=0
+[taskflow] graph '__root__' is evaluated node by node: it has a loop
+[taskflow] graph '__g_245__': 1 scope(s), 0 run as task graphs (0 tasks)
+[taskflow] graph '__g_247__': 1 scope(s), 0 run as task graphs (0 tasks)
+[taskflow] graph '__g_248__': 1 scope(s), 0 run as task graphs (0 tasks)
+[taskflow] graph '__root__' stays on the scheduler: it has a higher-order operator
+[taskflow] graph '__g_245__' is serial: runs as bytecode
+[taskflow] graph '__g_247__' is serial: runs as bytecode
+[taskflow] graph '__g_248__' is serial: runs as bytecode
+1.274224111
+[prl] offered=0 taken=0 inlined=0
+[taskflow] gc: pending_polls=6 collections=6 in_flow=0 empty=0 capped=0 gave_up=0 backoff=0 wait_ms=0.0 max_wait_ms=0.0 collect_ms=0.9 heap_major=0 heap_requested=6 heap_deferred=6 heap_elder_overflow=0 rss_mb=0
+[taskflow] bytecode: graphs=3 bytecodes=3 calls=1440 interpreters=1
+[taskflow] fork: calls=0 unbounded=0 idle=0 taken=0 busy=0 workers=20
+[taskflow] run: task_graphs=0 workers=20
+[taskflow] run: fork_ceiling=6 task_graph_budget_left=96
+[taskflow] threads: count=1 wall_ms=12716.7 busy_ms=[12716.3] idle_ms=[0.4]
+[taskflow] pool: take=1 give=1 empty=1 over=0
+[taskflow] waits: gc_gate=0 inline_runs=0
+[prl-join] join_wait_ns=0 workers=20 wall_ns=12716717800
+[prl-join-main] join_wait_ns=0 wall_ns=12716717800
