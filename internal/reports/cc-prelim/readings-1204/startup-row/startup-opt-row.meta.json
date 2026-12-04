@@ -1,0 +1,186 @@
+{
+  "task": "D-254 (1) 表2 启动行：[std::opt 接四个后端] 的整进程启动（列 A）+ M6 窗 opt1 参照（列 B）+ PyTorch import 一格",
+  "task_kind": "startup-row",
+  "defines": {
+    "column_A": "启动 = 驱动 spawn 子进程 -> 子进程退出的整段墙钟；被测是空程序（主体近零），故不含主体",
+    "m6": "startup = 整进程墙钟 - 程序主体区间（Camel 侧减运行时调度行，对端减插桩主体）；用 12 个矩阵程序",
+    "difference": "空程序上主体 <= 1 ms，因此两个定义在本行重合到毫秒级；M6 列比列 A 高的那部分差在图规模（12 个真实矩阵程序 vs 空程序），不是口径差",
+    "column_B_is_not_a_column_A_measurement": "列 B 是 M6 窗里 opt1 的中位，作为参照列出，不与列 A 并成一个数"
+  },
+  "citation_for_the_ban": {
+    "source": "internal/reports/cc-prelim/readings-1204/m6-peers/startup-samewindow-w-034505.meta.json -> comparability.citation_notes",
+    "quotes": [
+      "它与上面四行不是一个量，不得并成一列。"
+    ],
+    "gloss": "\"它\" 指带 std::opt 的那一列（status=ok-opt-row）；\"上面四行\" 指 nvm/fvm/jit/prl 的启动行。"
+  },
+  "window": {
+    "host": "KOGLER-WORKSTAT... (20 physical / 28 logical cores)",
+    "power_plan": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c (高性能)",
+    "affinity_mask": "0x0FFF5555",
+    "priority": "High",
+    "driver": "one PowerShell driver process; mask and priority set on the driver so every child inherits both; no per-cell affinity call",
+    "windows": [
+      {
+        "load_before": 34,
+        "start": "2026-12-04T18:22:25+08:00",
+        "label": "w1",
+        "load_after": 80,
+        "end": "2026-12-04T18:22:42+08:00"
+      },
+      {
+        "load_before": 74,
+        "start": "2026-12-04T18:22:50+08:00",
+        "label": "w2",
+        "load_after": 77,
+        "end": "2026-12-04T18:23:06+08:00"
+      },
+      {
+        "load_before": 50,
+        "start": "2026-12-04T18:23:08+08:00",
+        "label": "w3",
+        "load_after": 43,
+        "end": "2026-12-04T18:23:32+08:00"
+      },
+      {
+        "load_before": 37,
+        "start": "2026-12-04T18:24:13+08:00",
+        "label": "w4",
+        "load_after": 40,
+        "end": "2026-12-04T18:24:30+08:00"
+      }
+    ],
+    "rounds": "6 per cell per window; round 1 (cold) dropped; median of the remaining 5; cell value = median of the 4 window medians",
+    "load_note": "all four windows read load > 8: this is not a quiet-host reading; per-window load recorded, never averaged across windows"
+  },
+  "install": {
+    "path": "D:\\Temp\\m45-tip\\out\\latest",
+    "config": "Release",
+    "revision": "05e5a36a90536547762bbd6264d9445190a9fc69",
+    "footprint": "96d4f16edac7_promotion/130_230_g05e5a36a90",
+    "camel_exe_sha256": "6a14e64c48a1aeba397704cfce20601ebb7f51c60f6c48969c6de8427ac52341"
+  },
+  "pytorch": {
+    "exe": "G:\\DevEnvs\\ml-cu130\\Scripts\\python.exe",
+    "python": "3.12.1",
+    "torch": "2.14.1+cu130",
+    "empty_script": "empty.py (0 bytes)",
+    "import_script": "import-torch.py (one line: import torch)",
+    "import_overhead_ms": 1970.6
+  },
+  "commands": [
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::opt std::nvm",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::opt std::fvm",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::opt std::jit",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::opt std::prl",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::nvm",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::fvm",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::jit",
+    "camel.exe D:\\Temp\\d254-startup\\empty.cml std::prl",
+    "python.exe D:\\Temp\\d254-startup\\empty.py",
+    "python.exe D:\\Temp\\d254-startup\\import-torch.py"
+  ],
+  "cells": {
+    "camel|fvm": {
+      "median_ms": 36.314,
+      "window_medians_ms": "41.239 / 35.785 / 34.016 / 36.844",
+      "min_ms": 31.04,
+      "max_ms": 74.23,
+      "runs": 24
+    },
+    "camel|jit": {
+      "median_ms": 38.201,
+      "window_medians_ms": "42.862 / 33.541 / 30.529 / 83.437",
+      "min_ms": 30.27,
+      "max_ms": 97.45,
+      "runs": 24
+    },
+    "camel|nvm": {
+      "median_ms": 35.659,
+      "window_medians_ms": "45.013 / 35.033 / 32.231 / 36.284",
+      "min_ms": 30.19,
+      "max_ms": 71.93,
+      "runs": 24
+    },
+    "camel|opt+fvm": {
+      "median_ms": 108.841,
+      "window_medians_ms": "131.936 / 102.518 / 104.252 / 113.43",
+      "min_ms": 91.71,
+      "max_ms": 169.49,
+      "runs": 24
+    },
+    "camel|opt+jit": {
+      "median_ms": 104.868,
+      "window_medians_ms": "96.148 / 108.124 / 101.611 / 149.835",
+      "min_ms": 91.72,
+      "max_ms": 222.64,
+      "runs": 24
+    },
+    "camel|opt+nvm": {
+      "median_ms": 121.181,
+      "window_medians_ms": "125.96 / 116.403 / 139.192 / 95.795",
+      "min_ms": 89.72,
+      "max_ms": 169.8,
+      "runs": 24
+    },
+    "camel|opt+prl": {
+      "median_ms": 114.016,
+      "window_medians_ms": "122.561 / 108.489 / 97.486 / 119.542",
+      "min_ms": 95.58,
+      "max_ms": 190.17,
+      "runs": 24
+    },
+    "camel|prl": {
+      "median_ms": 38.357,
+      "window_medians_ms": "39.033 / 38.111 / 38.603 / 37.397",
+      "min_ms": 33.47,
+      "max_ms": 114.47,
+      "runs": 24
+    },
+    "pytorch|empty": {
+      "median_ms": 39.945,
+      "window_medians_ms": "89.922 / 40.445 / 39.446 / 35.314",
+      "min_ms": 33.58,
+      "max_ms": 117.76,
+      "runs": 24
+    },
+    "pytorch|import_torch": {
+      "median_ms": 2010.54,
+      "window_medians_ms": "2114.099 / 1906.98 / 3218.699 / 1832.981",
+      "min_ms": 1692.4,
+      "max_ms": 5493.05,
+      "runs": 24
+    }
+  },
+  "column_B_m6_opt1_medians": {
+    "source": "readings-1204/m6-peers/startup-samewindow-w-034505.meta.json -> camel.by_backend.*|opt1.median_of_cells_median (12 matrix programs x 10 rounds, window 03:45:05-03:56:23)",
+    "nvm": 165.621,
+    "fvm": 166.767,
+    "jit": 165.213,
+    "prl": 175.054,
+    "why_higher": "M6 的 12 个矩阵程序带真实图（其 opt0 也是 42.72-45.63 ms，高于本页空程序的 35.66-38.36），std::opt 的耗时随图规模增长"
+  },
+  "outputs": {
+    "page": "startup-opt-row.cn.md",
+    "csv": "startup-opt-row.csv",
+    "raw": "startup-opt-row-raw.csv (240 rows = 10 cells x 6 rounds x 4 windows, with window column, exit and stdout)",
+    "sha256": {
+      "startup-opt-row.csv": "4c78655eb4a21fdb1ba8acc205bf79fbfd9e8e12c304201c153ed95676fb4d5f",
+      "startup-opt-row-raw.csv": "28fe6ac1d9ce683f9cc1c6b6ad4d6f28c65550a9098b6009881027967732626f",
+      "driver.ps1": "efec3bd061840f8073458ef551a138b375dc2b297236dd63625de17fe806ead2",
+      "empty.cml": "8e3df7e3ca46f358a17025deaf0d3f183e0818e9923e17bed1daf74e48065bdd",
+      "empty.py": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+      "import-torch.py": "743d72b64000f2ffaa09b30f7a101ccefe2fde3aabdf0884b28d8c1922c5f31d"
+    }
+  },
+  "checks": {
+    "exits_all_zero": "240/240 rows exit=0",
+    "camel_stdout": "all Camel rows printed 42",
+    "not_measured": "none: all 10 cells measured"
+  },
+  "limits": [
+    "本组 4 窗的 load 都 > 8（34-80），不是静窗读数：方向可信，绝对值须在静窗复读",
+    "import torch 那格最不稳（1692.40-5493.05 ms），两个数都给，用它只能读差值",
+    "列 A 用空程序量，故不含真实程序的图；与 M6 的 12 程序列比较要读列 B 并看「差在图规模」那句"
+  ]
+}
