@@ -1156,7 +1156,7 @@ const edge = (from, to, type) => text.includes(`${from} -> ${to} [`) &&
 const a = node('before', 'FUNC'), m = node('modify', 'FUNC'), b = node('after', 'FUNC')
 assert(edge(a, m, 'ORDER') || edge(a, m, 'SYNC') || edge(a, m, 'CTRL'), 'missing statement ordering A -> modify')
 // The read of `i` that `B` takes is not an operator node: the value model has no cell (design
-// principles 3.5, the ruling of 2026-11-15), so a read is the value the nearest write made and it
+// principles 3.5, the rule), so a read is the value the nearest write made and it
 // travels on the call's own port (`N19 -> N1C` in the graph this case prints). What the body
 // orders is therefore the write and the call that reads the value it wrote.
 assert(edge(m, b, 'ORDER') || edge(m, b, 'SYNC') || edge(m, b, 'CTRL'), 'missing ordering modify -> the call that reads the value modify wrote (B)')
@@ -3278,7 +3278,7 @@ timeout_ms = 20000
 [[tests]]
 name = "var_param_reference.an_escaping_var_has_no_cell"
 tier = "slow"
-desc = "A `var` handed to a function as a `var` argument leaves the graph that owns it -- the callee writes its own name and the caller rebinds its own -- and it is still a value under the ruling of 2026-11-15 (`var` is a name that rebinds, and the language has no cell; design principles 3.5): the graph has no :var/get and no :var/new node, and the version the callee writes travels on the call's ports, handed back to the caller as the call's result. The same holds for a `var` only its own graph reads and writes (test/cases/opt/generic/specialization_survives_the_round.cml)."
+desc = "A `var` handed to a function as a `var` argument leaves the graph that owns it -- the callee writes its own name and the caller rebinds its own -- and it is still a value under the rule (`var` is a name that rebinds, and the language has no cell; design principles 3.5): the graph has no :var/get and no :var/new node, and the version the callee writes travels on the call's ports, handed back to the caller as the call's result. The same holds for a `var` only its own graph reads and writes (test/cases/opt/generic/specialization_survives_the_round.cml)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::gir", "std::nop"]

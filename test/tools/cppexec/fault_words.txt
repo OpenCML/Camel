@@ -17,7 +17,7 @@
 #
 # The list is empty, and the EXCEPTION above is why it can be: it had one member,
 # `test/cases/consistency/faults/fault_in_sync_call.cml`, and the warning that made it an exception
-# was the one a call taking a `var` argument drew outside a sync block. The ruling of 2026-11-15
+# was the one a call taking a `var` argument drew outside a sync block. The rule
 # (design principles 3.1, 3.5) makes a write to a `var` a value and not an effect, so the
 # interpreter no longer warns there and the two sides now agree word for word. The line was deleted
 # as the rule above says; the EXCEPTION kind stays described because a diagnostic that survives on

@@ -32,7 +32,7 @@ def same(actual, expected):
 
     `expected_bits` names the canonical NaN the extrema answer with, but a NaN's payload and
     signalling bit are not part of the value (design principles, floating point; the author's
-    ruling of 2026-11-23), so the NaN cells are satisfied by any NaN and nothing else is loosened.
+    rule), so the NaN cells are satisfied by any NaN and nothing else is loosened.
     """
     return len(actual) == len(expected) and all(
         a == e or (is_nan(a) and is_nan(e)) for a, e in zip(actual, expected))

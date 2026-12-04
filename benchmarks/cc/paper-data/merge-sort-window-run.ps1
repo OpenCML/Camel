@@ -7,7 +7,7 @@
 # Needs: a built tree at -Tree (out\latest\bin\camel.exe), an installed older root for the 10-14 legs
 # (-OldRoot and -OldCase; that installation needs <root>\libs on PATH, or the binary stops with
 # 0xC06D007E), and a quiet workstation window. Each leg's raw stdout is kept under -OutDir\raw.
-# 窗口跑批（D-1202-009 的新查法为主菜）：只测 timing，所以只在**工作站窗口**里跑。
+# 窗口跑批（以新查法为主菜）：只测 timing，所以只在**工作站窗口**里跑。
 #
 # 块顺序：L → A → B → C （D 由 -Fanout1e8 决定，默认不跑）
 #   L 逐层计时对比（主菜，1e8，各 1 次）：

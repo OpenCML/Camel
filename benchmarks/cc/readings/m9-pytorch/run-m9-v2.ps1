@@ -1,4 +1,4 @@
-# M9 (D-1204-118) v2: both columns, one window, mask 0x0FFF5555.
+# M9 v2: both columns, one window, mask 0x0FFF5555.
 # Env is set on the session so children inherit it; each child is started with Start-Process,
 # then pinned to the mask and set to High priority before it is allowed to finish.
 param(

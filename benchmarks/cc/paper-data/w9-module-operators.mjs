@@ -55,7 +55,7 @@ if (!fs.existsSync(bin)) {
 // The whole module list is written in one place (CMakeLists.txt, CAMEL_ALL_MODULES) so that a module
 // added there is added here by the same act. `verify` is in that list but has no `.cml`: it is the
 // C++ source directory behind `rewrite`, not a language module -- the cell is "not applicable", not
-// "not obtained" (decision D-1130-338 (3)).
+// "not obtained".
 const MODULES = (
     'io process math time random this fs hash re str env json para test_support ' +
     'sim tensor tiles nn transforms autodiff laws ckpt bytes graph state verify rewrite onnx'
@@ -107,7 +107,7 @@ function runTime(module) {
     }
 }
 
-const NOT_A_MODULE = 'no top-level .cml: a C++ source directory, not a language module (D-1130-338 (3))'
+const NOT_A_MODULE = 'no top-level .cml: a C++ source directory, not a language module'
 
 const lines = ['module,run_time_operators,builtin_operators,total_rows,declared_op,declared_func,declared_file,status,note']
 const summary = []

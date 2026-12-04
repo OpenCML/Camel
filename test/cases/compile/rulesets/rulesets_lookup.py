@@ -27,7 +27,7 @@ that way, and those eight are the whole of `ruleKeyExceptions()`: `:op/idx_arr` 
 form with no token), `tensor:multiply` (`*/2` is already `:op/mul_d`'s key), and the six axis
 reductions, whose URI keeps an identity of the implementation while the one spelling a program writes
 is the whole reduction's name with the axis and the flag in `<>` (`sum<axis, keepdims>(xs)`, author's
-ruling of 2026-11-05). With
+rule). With
 `forward=true` the pass prints those eight lines and the sentence saying how the rest is derived, so an
 exception is never silent -- and this case pins both the lines and the rules their keys resolve to.
 

@@ -1,4 +1,4 @@
-// The A-class HotSpot program of `README.md`, measured the way `D-1201-107` ① asks: the hot load
+// The A-class HotSpot program of `README.md`, measured the same way: the hot load
 // (`total`) is framed by `time::timed`, which runs one call as a dependency and answers it in whole
 // nanoseconds (design principles 3.4 -- two `now()` moments lose the resolution and can be folded,
 // merged or left asynchronous). Everything else -- start-up, parse, the compilation of the program,

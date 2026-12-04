@@ -1,4 +1,4 @@
-// Queens (A)/(B), D-1201-107 ①: the search is one `time::timed` call (whole nanoseconds, design
+// Queens (A)/(B): the search is one `time::timed` call (whole nanoseconds, design
 // principles 3.4); start-up, parse and -- in the `whole` run -- the `std::opt` pass are outside it.
 //   camel a3_queens_timed.cml std::fvm --arg n=8              // (A)
 //   camel a3_queens_timed.cml std::opt std::fvm --arg n=8     // (B)

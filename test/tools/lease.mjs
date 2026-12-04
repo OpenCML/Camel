@@ -124,7 +124,7 @@ export class Slots {
  * holds them on its own descriptors, so it runs with the singleton turned off
  * (`CAMEL_TOKENS_SERVE_SINGLE=0`). Without that the second run of an evening to lease exited at the lock,
  * and its lease reported `no token within the wait` after `tokenWaitSeconds=0.0` -- it never asked --
- * while the pool showed free tokens (D-1204-58).
+ * while the pool showed free tokens.
  */
 export class Helper {
     constructor(script, env = process.env) {

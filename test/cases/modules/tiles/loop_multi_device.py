@@ -109,7 +109,7 @@ def verify_device(text, folder, a, b):
         for i, (x, y) in enumerate(zip(cpu, gpu)):
             assert x == y or (nan(x) and nan(y)), (cpu_name, gpu_name, i, hex(x), hex(y))
     # A device is free to quiet a signalling NaN on its way through the card, so a payload bit is
-    # not a bit these four can ask for -- the author's ruling of 2026-11-19 (`6b542fe21`). Every
+    # not a bit these four can ask for. Every
     # other bit is still exact, compared the way the host-against-device loop above compares.
     for name, bits in [('swap0', b), ('swap1', a), ('empty0', a), ('empty1', b)]:
         got = read(folder / (name + '.npy'))

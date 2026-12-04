@@ -33,7 +33,7 @@
 // nothing else does in one place: the law's arithmetic at a *rank-one* operand is right (every
 // `max_abs_diff` below is 0.0 against the engine's own pullback), and a shape the type states **can**
 // be answered from the type alone. What it does not prove -- and must not be read as proving -- is
-// that writing `float[2]` is the fix. The author's 2026-11-04 12:40 ruling puts the terminal state
+// that writing `float[2]` is the fix. The language rule puts the terminal state
 // elsewhere: the shape travels as a **known argument of the linear call** (`mul_stated` /
 // `matmul_stated`), so that a program that can write no length at all -- the `float[]` declaration of
 // `matmul_transpose_vector_lhs.cml`, which stays red until those land -- is served too. If stating

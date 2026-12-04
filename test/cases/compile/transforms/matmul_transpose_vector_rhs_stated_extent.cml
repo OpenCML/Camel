@@ -18,8 +18,8 @@
 // `TransposeNeedsParameterShape`: write the shape in the type.
 //
 // **Second of two, and its green is evidence rather than the road**: the rank-one arithmetic and the
-// fact that a stated shape can be answered from the type. The terminal state is the author's
-// 2026-11-04 12:40 ruling -- the shape travels as a known argument of the linear call
+// fact that a stated shape can be answered from the type. The terminal state is the language rule
+// -- the shape travels as a known argument of the linear call
 // (`mul_stated` / `matmul_stated`) -- which is what serves the `float[]` declaration of
 // `matmul_transpose_vector_rhs.cml`; that one stays red until they land.
 //

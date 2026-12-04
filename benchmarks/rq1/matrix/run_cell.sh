@@ -15,8 +15,8 @@
 #   frontend_ms, passes_ms, translate_ms   the other depth-0 rows of that timeline: parse+compile+
 #             encode, every pass that is not the scheduling one, and std::cpp.
 # startup_ms   the start-up as the paper defines it: **the whole process's wall clock minus the
-#             interval the program spends inside its own `main` body** (整进程墙钟 − 程序内 main 体区间,
-#             D-1202-008). What is left is the loader,
+#             interval the program spends inside its own `main` body** (整进程墙钟 − 程序内 main 体区间).
+#             What is left is the loader,
 #             the runtime's start-up, everything the pipeline does before `main` runs (parse, the
 #             front end, the passes) and the exit path -- the user's view of start-up, which is the
 #             one the paper keeps.

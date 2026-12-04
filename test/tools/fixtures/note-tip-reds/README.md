@@ -23,7 +23,7 @@ and the item that owns the fix. Five were red on the baseline the same way; thre
 `baseline_same_red=no`, which says there is no baseline print to compare (its run needed a
 `node_modules`/p129 tree that was lost and whose rebuild stopped in the conan step with
 `BUILD_EXIT=124`), so their attribution is by case and by the dispatcher's call: `prl-parallel` owns
-them under `D-1202-700` / `702(1)`. Registered, they make `publish` say `no new red` for a reading
+them. Registered, they make `publish` say `no new red` for a reading
 whose only reds are these eight.
 
 Expected verdict (verbatim, abbreviated to one accepted line):

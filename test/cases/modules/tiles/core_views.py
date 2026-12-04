@@ -62,7 +62,7 @@ def same(actual, expected):
     """The same shape and the same values, a NaN standing for any NaN.
 
     A view map moves an element without touching it, but a NaN's payload and signalling bit are
-    not part of the value (design principles, floating point; the author's ruling of 2026-11-23),
+    not part of the value (design principles, floating point; the rule),
     so the fixture's NaN cells agree with any NaN. Every other cell is still compared bit for bit,
     the two zeros included: the sign of a zero is part of the value.
     """
