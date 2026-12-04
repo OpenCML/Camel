@@ -38,6 +38,8 @@ camel --devices 0 benchmarks/rq2/hotspot/hotspot.cml --arg temperature=… --arg
 - 数值一致：`features_sum=(19994.816, 210326.3, 89885.805)` 两臂相同；`loss_first=2.5254541135158117` 两臂相同；`loss_last` C0 **1.5533243668060592** 对 C2 **1.553324371007677**（差 4.2e-9）；`eval loss` 1.6397361383 对 1.6397361430；`logits_sum` **67917.35** 对 **67917.336**。
 - **判**：**判据达成——库形不再 `EXIT=1`，C0/C2 四段都取到**；C2 的 `train`/`eval` **更慢**（3.8× / 6.7×），照实写，不解释修法。
 
+**Release 装的对照（同一尖、另一枚装）**：`bin/camel.exe` sha256 前 16 **`5f76e14489080e87`**（`npm run build`，Release），同一输入、`steps=2`、每臂 3 次，取 `--timeit 'std::fvm/1'` 的 `elapsed=` 中位：**C0 22.28 ms、C2 197.56 ms**。**这是"两次整步 + 一次性编译"的总时**（C2 里设备编译约 78 ms 占大头），**不是每步值**，所以**不替换上面的每步读数**，只作"两臂谁慢"的方向对照：**C2 慢约 8.9 倍**。
+
 ## 3. 没做的
 
 - **TILES-1 新程序对 PyTorch CUDA**（表 3 GPU 行）：**未取**——`benchmarks/e16gpu/c2_cuda.py` 要先用 `showcase/c2-mlp-mnist/make_data.py` 备标准规模的数据、再跑交替对，本班次停手前不够跑完；**不用旧 TILES-1 数冒充**，留待补。
