@@ -89,7 +89,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 ### Diagnostics
 
-Every diagnostic is printed on standard error: a compile error, a run-time fault and a warning alike, each once, with its location when it is known; standard output holds the program's own output only. An error value nobody handled that reaches the exit of `main` is printed on standard error as well (`UnhandledError`, see "Programs whose `main` takes parameters or returns a value"). See [diagnostics.md](diagnostics.md) for every diagnostic and `camel --explain <name or code>` for one of them.
+Every diagnostic is printed on standard error: a compile error, a run-time fault and a warning alike, each once, with its location when it is known; standard output holds the program's own output only. An error value nobody handled that reaches the exit of `main` is printed on standard error as well (`UnhandledError`, see "Programs whose `main` takes parameters or returns a value"). See [diagnostics.md](diagnostics.md) for every diagnostic and `camel explain <name or code>` for one of them.
 
 When a command asks whether the modules it compiled or loaded failed, a run, a `check` and a `--timeit` iteration ask about the modules the program depends on — its entry module and the modules it imports, transitively — while `inspect --ops` asks about every module in the context, because its listing is that inventory. The answer and what is printed are the same set: a module that failed outside the scope is not reported, in the text and in the JSON formats alike. A pass library loaded by the pass list is not a dependency of the program, so a pass that cannot be resolved is reported as `RuntimeDiag::InvalidPassParameter` naming the pass, with the library's own error as a secondary location — also under `--timeit`, whose failed iteration reports that diagnostic and no time.
 
@@ -139,7 +139,7 @@ Both streams carry the same bytes on every platform: a line ends with a line fee
   - `-Werror`: report every warning as an error (the program is not run; exit code 1). In the `text` format such an error carries the line `note: this warning is reported as an error because of -Werror`.
   - `-Werror=<name>`: report the warning `<name>` as an error.
   - `-Wno-error=<name>`: keep `<name>` a warning under `-Werror`.
-- `--explain <name or code>`: print the catalog entry of a diagnostic (`camel --explain IndexOutOfRange`, `camel --explain 0x04000002`). The name may be written without the type prefix; case, `-` and `_` do not matter here either. An unknown name or code is refused on stderr with exit code 1.
+- `camel explain <name or code>`: print the catalog entry of a diagnostic (`camel explain IndexOutOfRange`, `camel explain 0x04000002`). The name may be written without the type prefix; case, `-` and `_` do not matter here either. An unknown name or code is refused on stderr with exit code 1.
 
         RuntimeDiag::IndexOutOfRange  (0x04000002, Error)
 
@@ -640,10 +640,12 @@ Related settings, as pass parameters and options:
 - `-V`, `--version`: Show version information. The footprint line names the build: `(Build <footprint>)` for a Release build, `(Debug <footprint>)` for a Debug build, and `(Profile <footprint>)` for the instrumented build, the one whose run-time diagnostics are compiled in (`npm run profile`). The word is the switch that decides whether the binary carries those diagnostics, so the test runner reads this line rather than the directory an install was collected into: one directory holds both an ordinary build and an instrumented one  
 - `--gpu-info`: Print a JSON object describing the installed Tiles GPU backend. The `status` is `available` when the driver sees a CUDA device and NVRTC answers, `unavailable` when a runtime requirement fails, or `not_built` when the install has no CUDA backend. `driver_version` is the CUDA Driver API version integer (for example, `12080` for CUDA 12.8). `nvrtc_version` is a major.minor string. The report includes `device_count` and a `reason` for an unavailable backend. Unread values are JSON null. The query does not allocate a CUDA context or compile a kernel. Use this command on the host taking a measurement. The `gpu` field in `build-info.json` records the same query at install collection time.
 - `-h`, `--help`: Show help information  
-- `-d`, `--docs`: Show documentation of package or module  
-- `-a`, `--about`: Show copyright and project information  
-- `-z`, `--zen`: Show the Zen of Camel
-- `--explain <name or code>`: Describe a diagnostic (see "Diagnostics")
+- `camel docs [<module>...]`: Show documentation of package or module  
+- `camel about`: Show copyright and project information  
+- `camel zen`: Show the Zen of Camel
+- `camel explain <name or code>`: Describe a diagnostic (see "Diagnostics")
+
+`docs`, `about`, `zen` and `explain` are subcommands: the first word of the command line, not options. The spellings `--docs`, `--about`, `--zen` and `--explain` are unknown options, and `-a` is `--ast` under `inspect`.
 
 ---
 
@@ -759,7 +761,7 @@ camel check -s -O json src/
 camel inspect --gir main.cml
 
 # View Zen of Camel
-camel --zen
+camel zen
 ```
 
 

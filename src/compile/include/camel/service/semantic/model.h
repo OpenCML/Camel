@@ -326,7 +326,7 @@ class SemanticModel {
 /// becomes a diagnostic of the model.
 model_ptr_t analyze(const AnalysisOptions &options);
 
-/// What `camel --explain` says about the diagnostic with the code `code` ("0x04000002"), as
+/// What `camel explain` says about the diagnostic with the code `code` ("0x04000002"), as
 /// Markdown; empty when the catalog has no such code.
 std::string explainDiagnostic(const std::string &code);
 

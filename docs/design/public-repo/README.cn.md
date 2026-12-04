@@ -13,7 +13,7 @@
 
 ```
 README.md  LICENSE  CONTRIBUTING.md  CODE_OF_CONDUCT.md  SECURITY.md  CHANGELOG.md
-ABOUT  ZEN                                         Camel 的标识：`camel --about` 的横幅与语言的八条禅（保留在根目录）
+ABOUT  ZEN                                         Camel 的标识：`camel about` 的横幅与语言的八条禅（保留在根目录）
 CMakeLists.txt  conanfile.txt  package.json        构建入口（package.json 只承担脚本）
 cmake/                                             构建辅助
 include/camel/                                     libcamel 的公开头文件（模块 ABI）

@@ -4,7 +4,7 @@
      messages are declared in src/kernel/diagnostics/registry.tsv, and each example is the one
      src/kernel/diagnostics/examples.tsv pins for it. Add one line there and run the script. -->
 
-Every diagnostic the compiler, the passes and the runtime can report. `camel --explain <name or code>`
+Every diagnostic the compiler, the passes and the runtime can report. `camel explain <name or code>`
 prints one entry.
 
 - **Code.** 32 bits: the type in the top 8 (`00` internal, `01` lexical, `02` syntax, `03` semantic,

@@ -240,7 +240,7 @@ for the language author to decide (`DESIGN-QUESTION(diagnostics) Q3`).
 - `--coverage`: lists the codes that no plan, golden file or scripted case mentions. It is a
   report and never fails.
 
-`--check`, `--verify-doc` and `--coverage` run in the test plan `compile.diag_catalog`. `camel --explain <name or code>` prints
+`--check`, `--verify-doc` and `--coverage` run in the test plan `compile.diag_catalog`. `camel explain <name or code>` prints
 an entry from the tables compiled into the binary.
 
 New codes: take a number that `--check` accepts, add the table entry, run `--write`. Blocks in
