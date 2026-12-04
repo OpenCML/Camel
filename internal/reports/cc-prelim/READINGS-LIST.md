@@ -67,9 +67,9 @@ that waits for a fix or a setup is taken as soon as that lands.
 | # | ID | Now | What | Waits for |
 |---|---|---|---|---|
 | 1 | RQ1-M0 | prelim | the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read | ready |
-| 2 | RQ1-M1 | prelim | fill the CPython column for the B rows too (B1 Mandelbrot, B2 NBody, B3 spectral-norm, B4 Sieve): the same pinned AWFY and CLBG Python programs and harness as the A rows, so every scalar program has both interpreter and JIT peers | ready |
-| 2 | RQ1-M2 | prelim | fill the Node column for the A rows too (A1 fib, A2 binary-trees, A3 Queens, A4 Permute) with the pinned AWFY and CLBG JavaScript programs, and measure B2 (n-body, steps=1800), which was never measured | ready |
-| 2 | RQ1-M3 | prelim | B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again | ready |
+| 2 | RQ1-M1 | prelim | B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs | ready |
+| 2 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
+| 2 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
 | 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 4 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
@@ -83,7 +83,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M1 CPython peer, class A
 
 - **Status:** prelim — clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix
-- **To be read again:** fill the CPython column for the B rows too (B1 Mandelbrot, B2 NBody, B3 spectral-norm, B4 Sieve): the same pinned AWFY and CLBG Python programs and harness as the A rows, so every scalar program has both interpreter and JIT peers
+- **To be read again:** B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On class A, `std::fvm` with `std::opt` runs 2.2--9.8x faster than ... `std::nvm`, while CPython runs `\mock{?}`x faster than that baseline." Table perf-matrix, column CPython, rows A1--A4 (`\mock{?}`). Answer RQ1: "the distance to the peers is `\mock{?}`".
 - **Reproduce:** `node benchmarks/cc/paper-data/crosslang-timing.mjs` (fix it to run at the Camel row's size); Camel: `camel <prog> std::nvm`.
@@ -92,7 +92,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M2 Node peer, class B
 
 - **Status:** prelim — Node column of the same batch as RQ1-M1
-- **To be read again:** fill the Node column for the A rows too (A1 fib, A2 binary-trees, A3 Queens, A4 Permute) with the pinned AWFY and CLBG JavaScript programs, and measure B2 (n-body, steps=1800), which was never measured
+- **To be read again:** A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On class B, `std::jit` reaches 1.3--27x against Node's `\mock{?}`x." Table perf-matrix, column Node, rows B1--B4.
 - **Reproduce:** —
@@ -101,7 +101,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M3 Handwritten C++ (clang) peer, classes A and B
 
 - **Status:** prelim — clang column of the same batch as RQ1-M1
-- **To be read again:** B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again
+- **To be read again:** B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On classes A and B, `std::cpp` reaches 3.5--572x against `\mock{?}`x for handwritten C++ compiled by clang." Table perf-matrix, column clang, rows A1--B4.
 - **Reproduce:** build with `clang++ -std=c++20 -O2 -ffp-contract=off`; `std::chrono` around the segment.

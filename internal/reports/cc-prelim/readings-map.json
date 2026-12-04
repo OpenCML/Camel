@@ -8,7 +8,7 @@
     ],
     "note": "clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "fill the CPython column for the B rows too (B1 Mandelbrot, B2 NBody, B3 spectral-norm, B4 Sieve): the same pinned AWFY and CLBG Python programs and harness as the A rows, so every scalar program has both interpreter and JIT peers",
+    "rework": "B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs",
     "order": 2
   },
   "RQ1-M2": {
@@ -18,7 +18,7 @@
     ],
     "note": "Node column of the same batch as RQ1-M1",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "fill the Node column for the A rows too (A1 fib, A2 binary-trees, A3 Queens, A4 Permute) with the pinned AWFY and CLBG JavaScript programs, and measure B2 (n-body, steps=1800), which was never measured",
+    "rework": "A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs",
     "order": 2
   },
   "RQ1-M3": {
@@ -28,7 +28,7 @@
     ],
     "note": "clang column of the same batch as RQ1-M1",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again",
+    "rework": "B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs",
     "order": 2
   },
   "RQ1-M4": {
