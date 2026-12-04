@@ -1,3 +1,10 @@
+# The three expectations that ask for exit 1 record the behaviour before the refusal became a value:
+# after that change the same programme returns GraphInvalid as the block's value and exits 0.
+# The plan is therefore in the slow layer, kept for reproduction against that note and out of the
+# fast layer. The reading that says so:
+# internal/reports/cc-prelim/readings-1204/fig5-rejected-commit/fig5-rejected-commit.cn.md
+tier = "slow"
+
 [[tests]]
 name = "fig5_rejected_commit.pure_anchor_refused"
 desc = "A block that splices a write in at a pure node, beside the progress line the function already writes, is refused by the order check."
