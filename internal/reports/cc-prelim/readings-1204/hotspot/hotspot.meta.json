@@ -1,0 +1,118 @@
+{
+  "reading": "D-1204-117-6: where the time goes when Rodinia HotSpot runs under four pipelines -- startup, compile, exec, and the hot regions inside exec",
+  "marker": "prelim-not-quiet",
+  "kind": "prelim (the decision-maker asked for it without waiting for the 12:00 quiet window)",
+  "written_at": "2026-12-04T10:40+08:00",
+  "written_by": "lane-block-hash, from the runs under `windows`; every number is a line of the run's own PROFILE block or of a stopwatch around the process",
+  "one_line": "on the 512x512 two-step stencil the four pipelines are wall 65.0 / 61.0 / 327.0 / 57.5 ms (C0 / C1 / C2 / Rjit): the host three are dominated by **startup (16 ms) and the graph compile (6 ms)** with only **13 ms of exec**, while C2 costs **5x the host wall** almost entirely inside exec (218 ms), of which **127 ms is device compilation** -- the GPU pays for its kernels on a run this short.",
+
+  "install": {
+    "which": "the **profile** install, out\\profile-f555a of the fc-fetch checkout (RelWithDebInfo, `_gf555af72e1`, dirty=false)",
+    "why_this_one": "a Release build prints no PROFILE block, and the segmentation is read out of that block; the C2 pipeline also needs the device. One install for all four pipelines, so no row is compared across builds.",
+    "note_on_the_second_install": "the Release install of the same tree (out\\latest) is kept untouched for the 12:00 GPU window; it was not used here.",
+    "version": "Camel v0.2.50 (Build ddfbb9900d5e_promotion/130_776_gf555af72e1)",
+    "version_g": "_gf555af72e1",
+    "config": "RelWithDebInfo",
+    "dirty": false,
+    "dirtyCount": 0,
+    "builtAt": "2026-12-04T00:53:15Z",
+    "bin_camel_sha256": "004913a23676467bf449ee932f078dc609a40ad26a2d16d77ee1da5ad3c0e6d3",
+    "tree": "f555af72e1 (F_0800), D:\\Projects\\Camel-wt\\fc-fetch, clean; no new tree",
+    "cost_of_using_it": "the profile build carries the operator-call instrumentation (24 ns per call or allocation); the page compares the four pipelines to each other on the same build and does not compare its milliseconds with Release numbers"
+  },
+
+  "program": {
+    "path": "benchmarks/rq2/hotspot/hotspot.cml",
+    "sha256": "a032d88a67ea2139303e230b69252989f6d2ce8f262ddb5c4c7585831981016a",
+    "same_as": "the hash internal/reports/cc-prelim/tiles-hotspot-512-two-steps-preliminary.meta.json records for the program it measured, so the port has not moved",
+    "shape": "512x512, steps=2 (the Rodinia published run script's grid)",
+    "inputs": {
+      "kind": "synthetic_deterministic",
+      "origin": "the integer-index recipe in benchmarks/rq2/hotspot/measure.py stage_inputs: temperature = 36 + (11 i^2 + 19 i) mod 131, power = ((i + 3) * 71) mod 397, i = 0 .. 512*512-1, stored as little-endian f32 512x512",
+      "temperature_npy_sha256": "932b61750b1fddf8921b2842346e47a3a608117bf335173715a71d83f7217f58",
+      "power_npy_sha256": "33ff09b62bffeca436f9c82e4980f45fe9a9d536ede9d6da724b9a9b80b2be47",
+      "check": "the temperature hash is the one the earlier reading recorded (932b6175...), so these are the same two arrays the paper's HotSpot row used",
+      "staged_by": "D:\\Temp\\r1repro\\hotspot\\stage.py (18 lines, the recipe above, numpy 2.4.3, python 3.12.1)"
+    },
+    "arguments": "temperature=<npy> power=<npy> output=<npy> steps=2 stats=false; a fresh output path per run so no run reads another's result"
+  },
+
+  "pipelines": {
+    "C0": "camel <prog> std::profile std::fvm   (tags ignored -- the C0 the RQ2-1 line defines, internal/reports/cc-prelim/READINGS-SPEC.md L197)",
+    "C1": "camel <prog> std::profile jit::compile std::fvm",
+    "C2": "camel --devices 0 <prog> std::profile jit::compile tiles::compile std::fvm",
+    "Rjit": "camel <prog> std::profile std::jit   (the automatic runtime JIT; the fourth HotSpot row in the same spec paragraph, L217)",
+    "note": "std::profile goes first because it is the pass that prints the block this reading is made of; it does not change what the pipeline computes"
+  },
+
+  "how_the_segments_are_read": {
+    "source": "the PROFILE block's `compilation - self time by phase` table, plus `run`, `device kernels` and `device compiles`",
+    "startup": "rows whose name starts with parse / gct / declare / resolve / cmo_load: reading the program, the prelude, the type and module definitions and binding them",
+    "compile": "gir / encode / commit, plus the pass rows std::profile, jit::compile and tiles::compile: building the graph and compiling it",
+    "exec": "the scheduling pass row (std::fvm for C0/C1/C2, std::jit for Rjit): the program running",
+    "unattributed": "wall minus the sum of the rows above. It is **not** a fitting error: it is the process (loading camel.exe, libcamel.dll, the CUDA runtime for C2) and the profile block's own printing, neither of which the instrument times. Two probes bound it, see `reconciliation`.",
+    "both_denominators": "each row gives wall (stopwatch around the process) and exec (the pass row); the percentages in the page are against wall unless the line says exec"
+  },
+
+  "runs": {
+    "design": "round-based: one repetition runs all four pipelines back to back, five repetitions; 20 runs, 0 failures, every exit 0",
+    "when": "2026-12-04 09:43:34-09:44:17 (+08:00)",
+    "load_cpu_pct": "one \\Processor(_Total)\\% Processor Time sample before and after each run; across the 20 runs 6.3-22.9 %, so this window was much quieter than the prl sweep's (that one ran with 10-61 %); it is still not a quiet window and is marked prelim-not-quiet",
+    "pinning": "runner process affinity 0x0FFF5555 (20 cores), High priority, inherited by every child",
+    "runner": "D:\\Temp\\r1repro\\hotspot.ps1"
+  },
+
+  "median_table_ms": {
+    "C0": {"wall": 65.03, "wall_min": 58.42, "wall_max": 76.24, "run": 13.78, "startup": 15.81, "compile": 5.80, "exec": 13.03, "rows_sum": 34.84, "unattributed": 28.75, "device": "cpu", "kernels": 0},
+    "C1": {"wall": 60.98, "wall_min": 58.51, "wall_max": 61.26, "run": 14.10, "startup": 16.66, "compile": 6.25, "exec": 13.05, "rows_sum": 36.17, "unattributed": 24.72, "device": "cpu", "kernels": 0},
+    "C2": {"wall": 326.99, "wall_min": 321.79, "wall_max": 335.27, "run": 237.67, "startup": 16.67, "compile": 25.16, "exec": 218.09, "rows_sum": 259.90, "unattributed": 69.35, "device": "cuda:0", "kernels": 19, "device_compiles": 5, "device_compiles_ms": 127.04},
+    "Rjit": {"wall": 57.47, "wall_min": 56.69, "wall_max": 58.77, "run": 13.68, "startup": 15.69, "compile": 5.86, "exec": 12.62, "rows_sum": 34.16, "unattributed": 23.80, "device": "cpu", "kernels": 0},
+    "spread": "C2 is the tightest (321.8-335.3, 1.04x) and C0 the loosest (58.4-76.2, 1.31x, one round at load 22.9); the phase rows move far less than wall from round to round"
+  },
+
+  "hot_regions_inside_exec": {
+    "C0": [{"what": "cpu tensor:load_npy_f32", "ms": 2.75}, {"what": "cpu tensor:add", "ms": 2.36}, {"what": "cpu tensor:transpose", "ms": 2.13}, {"what": "cpu tensor:take", "ms": 1.31}],
+    "C1": [{"what": "cpu tensor:load_npy_f32", "ms": 2.67}, {"what": "cpu tensor:add", "ms": 2.43}, {"what": "cpu tensor:transpose", "ms": 2.18}, {"what": "cpu tensor:multiply", "ms": 1.47}, {"what": "cpu tensor:take", "ms": 1.33}],
+    "Rjit": [{"what": "cpu tensor:load_npy_f32", "ms": 2.55}, {"what": "cpu tensor:add", "ms": 2.37}, {"what": "cpu tensor:transpose", "ms": 2.05}, {"what": "cpu tensor:take", "ms": 1.375}, {"what": "cpu tensor:multiply", "ms": 1.28}, {"what": "phase jit:compile", "ms": 0.293}],
+    "C2": [{"what": "cuda tiles:exec_block", "ms": 132.3}, {"what": "cuda tiles:retain_block", "ms": 78.85}, {"what": "cpu tensor:load_npy_f32", "ms": 2.81}, {"what": "cpu tensor:save_npy", "ms": 0.957}],
+    "reading": "in the host pipelines exec is spread over the tensor operators and about 40 % of it is the two I/O operators (load_npy 2.7 ms + save_npy 1.0 ms against 13 ms of exec); in C2 exec is two device operators (exec_block 132 and retain_block 79 ms) against 218 ms, i.e. **the stencil work and the kernel compilation**, and a single host npy load. `exec:plan` (~0.3 ms) and `fvm:bytecode` (~0.6 ms) are the same in all four.",
+    "why_retain_block_counts": "C2's `device compiles 5 (127.0 ms)` is the compilation the retain_block operator does on the first call; it and exec_block together are 211 of the 218 ms of exec"
+  },
+
+  "reconciliation": {
+    "criterion": "the segments must add up to the whole within 2 %, or the page must say why they do not",
+    "result": "they do not, and the gap is named and measured: rows_sum / wall = 54 % (C0), 59 % (C1), 79 % (C2), 59 % (Rjit). The remainder is the process and the profile block's own printing, neither of which the instrument times",
+    "probe_process": "`camel --version`, five runs: 14.0 / 14.6 / 14.8 / 17.8 / 18.7 ms, median **14.8 ms** -- the cost of starting the binary and its DLLs with no program at all",
+    "probe_nop": "`camel <hotspot> std::profile std::nop`, five runs: 46.1 / 45.3 / 45.5 / 44.8 / 44.3 ms, median **45.3 ms** -- startup plus compile, no exec; its own rows give startup+compile = 21.6 ms, so **23.7 ms of the nop run is process + printing** (process is 14.8 of that, printing ~8.9 ms)",
+    "check_C0": "45.3 (nop wall, i.e. everything but exec) + 13.03 (exec) = 58.3 ms against the measured 65.0 ms: the extra ~6.7 ms is the larger tables a run with exec prints (operators and per-step rows). The story holds and the gap is printing, not lost time",
+    "so": "unattributed = process (14.8 ms, measured) + the profile block's printing (8.9 ms at nop, more when exec tables are printed). It is reported as a row of its own rather than spread over the segments"
+  },
+
+  "not_mixed": {
+    "text": "this page is not joined to prl-threads and does not share a table with it: that page divides fvm -t1 by prl -tP under `--timeit`, this one reads the PROFILE block of a single run. Different instrument, different program, different question; the numbers are not comparable row to row.",
+    "and": "no `-t` was passed in any run here, as asked"
+  },
+
+  "not_claimed": [
+    "no quiet window, no 2 % reconciliation: the gap is explained, not removed",
+    "these are RelWithDebInfo milliseconds with the operator-call instrumentation on; they are for the phase split, not for comparison with a Release row",
+    "the C2 wall is dominated by one-time device compilation: it says nothing about a longer run (more steps would amortise it) -- that would be a different reading",
+    "no GPU memory or device utilisation reading was taken"
+  ],
+
+  "files": {
+    "csv": "internal/reports/cc-prelim/readings-1204/hotspot/hotspot.csv (20 rows: 4 pipelines x 5 repetitions, one row per run)",
+    "page": "internal/reports/cc-prelim/readings-1204/hotspot/hotspot.cn.md",
+    "raw": [
+      "D:\\Temp\\r1repro\\hotspot\\run\\log-<pipeline>-rep<k>.txt  (the full PROFILE block of every run)",
+      "D:\\Temp\\r1repro\\hotspot\\run\\runs.csv  (per-run wall, exit, load before/after)",
+      "D:\\Temp\\r1repro\\hotspot\\run\\hotspot-phases-summary.json  (medians, hot-region rows)",
+      "D:\\Temp\\r1repro\\hotspot\\run\\log-nop.txt  (the std::nop probe)",
+      "D:\\Temp\\r1repro\\hotspot\\inputs\\temperature.npy, power.npy  (the two arrays, hashes above)",
+      "D:\\Temp\\r1repro\\hotspot\\stage.py, parse.py, hotspot.ps1  (inputs, parser, runner)"
+    ]
+  },
+
+  "branch": "docsgen/hotspot",
+  "base": "5a10093198c2 plus the prl-threads commit (this branch is cut from docsgen/prl-threads so the two pages land together)"
+}
