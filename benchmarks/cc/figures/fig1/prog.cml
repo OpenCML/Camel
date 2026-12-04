@@ -1,0 +1,12 @@
+import passes
+
+func inc(x: int) => int {
+    return x + 1
+}
+func f(x: int) => int {
+    return inc(x) * 3 + (x + 1) * 4
+}
+let g = f->passes::optimize !! f
+func main() sync {
+    println(g(2))
+}
