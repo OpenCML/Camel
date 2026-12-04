@@ -69,6 +69,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 1 | RQ1-M0 | prelim | the whole workstation matrix on the current tip, the jit columns with the entry-graph fix; the a4 and b4 rows stay as read | ready |
 | 2 | RQ1-M2 | prelim | B2 (n-body, steps=1800): the Node peer was never measured, so Table 3 shows ? there; measure it on the workstation with the same harness as the other B rows | ready |
 | 2 | RQ1-M3 | prelim | B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again | ready |
+| 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 4 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | ready |
 | 5 | RQ3-C1-COST | pending | timing.py on the workstation on the build of 05e5a36a90 (12-03): on the 12-04 builds rnn_varlen crashes at round 244 of 300 (access violation), a regression being fixed; the library still builds the transpose at run time each step, so this reading includes it and is read again after B and after the crash fix | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
@@ -120,6 +121,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M6 Start-up row
 
 - **Status:** prelim — the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used
+- **To be read again:** the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers
+- **Readings queue:** #2, ready
 - **Claim:** Table perf-matrix, row "Start-up (ms)": `std::cpp` -opt and +opt, CPython, Node, clang, tensor peer (`\mock{?}`).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-startup.csv` (columns `column,ms,ms_opt`).
