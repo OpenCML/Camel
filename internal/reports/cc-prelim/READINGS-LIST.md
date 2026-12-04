@@ -12,7 +12,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M3 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ1-M4 | void | `readings-1204/m45/perf-prl.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ1-M5 | void | `readings-1204/m45/perf-jit-opt.csv` | 05e5a36a90 | clean | workstation | — | — |
-| RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv`<br>`readings-1204/startup-row/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
+| RQ1-M6 | prelim | `readings-1204/startup-row/startup-opt-row.csv`<br>`readings-1204/startup-row/startup-opt-row-raw.csv`<br>`readings-1204/m6-peers/startup-peers.csv`<br>`readings-1204/startup-row/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/matrix/matrix.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/fig7c-threads/fig7c-threads.csv`<br>`readings-1204/fig7c-threads/fig7c-threads-runs.csv`<br>`readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv`<br>`readings-1204/fig9-parallel/runs-c1-widths.csv`<br>`readings-1204/fig9-parallel/runs-fib-and-masks.csv` | 17be39a16b | clean | — | — | — |
 | RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
@@ -63,7 +63,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
 | RQ2-FIG3 | prelim | `fig3-graphs/graphs/1-before-macro.gir_regions.dot`<br>`fig3-graphs/graphs/2-after-macro.gir_regions.dot`<br>`fig3-graphs/graphs/3-after-opt.gir_regions.dot`<br>`fig3-graphs/graphs/4-after-opt-run.trace-transforms.stderr.txt` | a4cc158c02 | clean | HOST | — | — |
 | RQ1-PEERS-ID | prelim | `readings-1204/peers-identity/peers-identity.csv` | 6b26e53c13 | — | workstation | — | — |
-| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | — | — | — | — | readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json: names no tree |
+| SUP-NEIGHBOURS | prelim | `readings-1204/neighbour-pipeline/step-by-step.csv` | 4854863461 | — | — | — | — |
 
 ## The readings queue: what is still owed, in the order the readings lane takes it
 
@@ -75,7 +75,6 @@ that waits for a fix or a setup is taken as soon as that lands.
 | 2 | RQ1-M1 | prelim | B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs | ready |
 | 2 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
 | 2 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
-| 2 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 6 | RQ1-M8 | prelim | C1 again after the single-chain fix | ready |
 | 6 | RQ3-C2-CHAIN | prelim | mnist-commits.csv (program cc590d8018) gives C2 10/10 and 27/27 while the page meta still says 29/29 from the earlier program bd83e5f520: make the meta match the CSV. The run the paper means, the whole chain through the library (C0: std::macro std::fvm), commits twice, both encoded = asked (5/5, 5/5) | ready |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
@@ -127,9 +126,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ1-M6 Start-up row
 
-- **Status:** prelim — the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window
-- **To be read again:** the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers
-- **Readings queue:** #2, ready
+- **Status:** prelim — start-up row, the five owed cells: with std::opt in the M6 definition (12 matrix programs, whole-process wall minus the body) nvm 165.62 / fvm 166.77 / jit 165.21 / prl 175.05 ms; PyTorch import torch then an empty program 2010.54 ms (an empty Python script 39.95); the empty-program definition (spawn to exit) gives bare 35.66-38.36 and +opt 104.87-121.18 ms, kept apart; four windows, load 34-80%. Earlier: the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window
 - **Claim:** Table perf-matrix, row "Start-up (ms)": `std::cpp` -opt and +opt, CPython, Node, clang, tensor peer (`\mock{?}`).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-startup.csv` (columns `column,ms,ms_opt`).
@@ -510,7 +507,3 @@ that waits for a fix or a setup is taken as soon as that lands.
 - **Claim:** the supplement's comparison of the section 5.3 pipeline across Lang, JAX and PyTorch 2: which steps each framework writes as they are, which it needs rewritten and how much, which it does not support, the representations each step passes through, and whether the steps compose in one program.
 - **Reproduce:** benchmarks/cc/neighbours/mnist-pipeline/{jax,pytorch}/pipeline.py --step 1..6 --form original|rewritten, with the versions printed from the imports.
 - **Output named by the spec:** a step-by-step CSV with the original error or warning text, the gap kind (framework or environment), timings for reference, and a meta.
-
-## Problems
-
-- SUP-NEIGHBOURS: readings-1204/neighbour-pipeline/neighbour-pipeline.meta.json: names no tree
