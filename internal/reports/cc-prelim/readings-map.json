@@ -8,7 +8,7 @@
     ],
     "note": "clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "fill the CPython column for the B rows too (B1 Mandelbrot, B2 NBody, B3 spectral-norm, B4 Sieve): the same pinned AWFY and CLBG Python programs and harness as the A rows, so every scalar program has both interpreter and JIT peers",
+    "rework": "B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs",
     "order": 2
   },
   "RQ1-M2": {
@@ -18,7 +18,7 @@
     ],
     "note": "Node column of the same batch as RQ1-M1",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "fill the Node column for the A rows too (A1 fib, A2 binary-trees, A3 Queens, A4 Permute) with the pinned AWFY and CLBG JavaScript programs, and measure B2 (n-body, steps=1800), which was never measured",
+    "rework": "A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs",
     "order": 2
   },
   "RQ1-M3": {
@@ -28,7 +28,7 @@
     ],
     "note": "clang column of the same batch as RQ1-M1",
     "meta": "readings-1204/peers-batch-final4/perf-peers.meta.json",
-    "rework": "B2 (n-body): the clang cell reads 0.06 ms for 1800 steps, which is not a run of the loop (the compiler likely removed it); make the result observable (print a checksum of the final state) and measure again",
+    "rework": "B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs",
     "order": 2
   },
   "RQ1-M4": {
@@ -291,7 +291,10 @@
     ],
     "meta": "readings-1204/rq1-m10-contrast/m10-contrast.meta.json",
     "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)",
-    "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host"
+    "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host",
+    "rework": "re-read the macro chain on the MNIST program once B lands: the transpose graph is then built at macro time, so run-time transposes should be 0",
+    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip",
+    "order": 6
   },
   "RQ1-R7": {
     "status": "prelim",
@@ -403,9 +406,9 @@
     ],
     "meta": "tiles-c2-standard-b100-20261203-225936.meta.json",
     "note": "Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window",
-    "rework": "read again after cross-step residency",
+    "rework": "read again on the tip after the branch lands; its own reading: Camel 1.556 ms a step against PyTorch CUDA 1.119 (10 alternating pairs)",
     "order": 10,
-    "waits": "cross-step residency (the Tiles side)"
+    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip"
   },
   "RQ3-L9": {
     "status": "prelim",
@@ -433,7 +436,7 @@
     ],
     "meta": "readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json",
     "rework": "read again on the tip after B (the transpose built at macro time) and after the round-244 crash is fixed",
-    "waits": "B, and the crash fix"
+    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip, and the round-244 crash fix"
   },
   "RQ3-C2-CHAIN": {
     "status": "prelim",
@@ -447,8 +450,9 @@
   },
   "RQ3-C2-GPU": {
     "status": "pending",
-    "note": "until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure)",
-    "order": 4
+    "note": "C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands",
+    "order": 4,
+    "waits": "the Tiles branch lane/tiles-vjp-residency (B and cross-step residency) on the tip"
   },
   "RQ3-L6-PROBES": {
     "status": "prelim",
