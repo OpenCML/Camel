@@ -1,0 +1,15 @@
+{
+  "reading": "MNIST C2 and the library form (remeasure)",
+  "tip_sha": "c97323d5b7",
+  "config": "Release",
+  "bin_camel_sha256_16": "c08b1d4a926fa7ee",
+  "build": "6b698951eed1_promotion/130_1324_gc97323d5b7",
+  "counts_install": { "config": "RelWithDebInfo", "build_info": "c97323d5b7 (dirty: 3 file(s))" },
+  "load_percent": { "before": 38.2, "after": 19.4 },
+  "reps": 1,
+  "note": "single run per arm for the wall clock; device kernels from the profile install",
+  "train_gpu_c2": { "train_ms": 437.0, "eval_ms": 133.4, "device_kernels": 3816, "exit": 0 },
+  "train_gpu_lib_c2": { "exit": 1, "diagnostic": "error[RuntimeDiag::HostArrayAccess]: Host operator 'nn:softmax_cross_entropy_labels_grad' cannot access the elements of an array on CUDA device 0." },
+  "supersedes": "mnist-c2-f1 supplement (mount 4256e579f29b8503, tip b3dfabff9e)",
+  "measured_at": "2026-12-04"
+}
