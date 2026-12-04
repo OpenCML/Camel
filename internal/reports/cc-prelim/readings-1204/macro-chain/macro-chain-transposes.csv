@@ -1,0 +1,7 @@
+pipeline,stream,lines,transpose_lines,distinct_graph,distinct_function
+C0,stdout,2,0,0,0
+C0,stderr,0,0,0,0
+macro_chain,stdout,2,0,0,0
+macro_chain,stderr,0,0,0,0
+vjp_control,stdout,2,0,0,0
+vjp_control,stderr,6002,800,400,2
