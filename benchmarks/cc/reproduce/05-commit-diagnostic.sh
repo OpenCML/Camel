@@ -7,7 +7,7 @@
 #                                                    [--passes "<words>"] [--phrase <text>] [--show-lines <n>]
 #
 #   --program <cml>   the programme whose commit is refused (default:
-#                     `test/cases/modules/graph_function/commit_refused_is_the_blocks_value.cml`).
+#                     `test/cases/modules/graph_function/inline_leaves_the_writes_unordered_and_the_commit_refuses.cml`).
 #   --passes "..."    the passes to run (default: `std::nvm`; the refusal happens inside the programme, so
 #                     the backend only has to execute it and print what the block answered).
 #   --phrase <text>   the sentence the figure quotes (default: `GraphInvalid: 'graph::commit'`).
@@ -25,10 +25,13 @@
 # The stderr and stdout are written to files beside the output, so the reader can grep them; `--show-lines`
 # bounds what is echoed (the files keep every line).
 #
-# Note on the default programme: the figure's shape is "an inline leaves two writes to one region unordered
-# and the commit refuses". This tree keeps that case as `commit_refused_is_the_blocks_value.cml`: two
-# `inline(at, announce, n)` splices add console writes to `target`'s region and the order check refuses the
-# commit. The programme the matrix table records as refused at `std::opt` (`benchmarks/rq1/matrix/a3_queens.cml`)
+# The default programme is the figure's own: `inline_leaves_the_writes_unordered_and_the_commit_refuses.cml`,
+# two inline splices that add a console write to a region that already has one, so the commit's order check
+# refuses it. It prints the sentence both ways -- `std::nvm` and `std::macro std::opt std::fvm` both end with
+# `[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered ...` --
+# so the reading does not depend on which stage the refusal is observed at. The sibling case
+# `commit_refused_is_the_blocks_value.cml` is the same refusal seen as a block's value (design
+# `graph-editing` 6.4); it prints the same sentence. The programme the matrix table records as refused at `std::opt` (`benchmarks/rq1/matrix/a3_queens.cml`)
 # is *not* the default: at this tree's tip the optimizer refuses it earlier, in `std::defunctionalize`, with
 # `PassEffectContainment`, so the sentence the figure quotes never appears -- which is exactly the mismatch
 # this script is here to catch.
@@ -42,7 +45,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(reproduce_root "$0")
 
 build=""
-program="$root/test/cases/modules/graph_function/commit_refused_is_the_blocks_value.cml"
+program="$root/test/cases/modules/graph_function/inline_leaves_the_writes_unordered_and_the_commit_refuses.cml"
 passes="std::nvm"
 phrase="GraphInvalid: 'graph::commit'"
 show_lines=40

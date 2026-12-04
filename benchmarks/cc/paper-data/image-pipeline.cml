@@ -8,7 +8,7 @@
  *
  * The steps, in this order and with these extents (batch 8, one 28x28 image):
  *
- *   x      [8,  1, 28, 28]  a scaled identity image: 0.5 on the diagonal, -0.25 elsewhere
+ *   x      [8,  1, 28, 28]  a scaled identity image: 1/2 on the diagonal, -1/64 elsewhere
  *   conv1  [8,  6, 28, 28]  5x5, stride 1, pad 2, then ReLU, then 2x2 max pool -> [8, 6, 14, 14]
  *   conv2  [8, 16, 10, 10]  5x5, stride 1, pad 0, then ReLU, then 2x2 max pool -> [8, 16,  5,  5]
  *   flat   [8, 400]         NCHW flatten
@@ -17,7 +17,7 @@
  *   fc3    [8,  10]         linear  84 ->  10
  *
  * Every weight is one power of two per tensor (a box filter where the tensor is a kernel) and
- * every input value is a multiple of 1/4, so every product and every sum in the pipeline is exact
+ * every input value is a multiple of 1/64, so every product and every sum in the pipeline is exact
  * in f32: the output's bits do not depend on the order a kernel accumulates them in. That is what
  * makes the printed sha256 comparable with the NumPy side bit for bit rather than to a tolerance
  * (`image-pipeline.numpy.py` beside this file, which is itself checked against the float64 ground
@@ -26,6 +26,28 @@
  * What the pair can tell apart: the extents of every step, padding, the pool window, the flatten
  * order, the order of the linear layers, and where the ReLUs sit. What it cannot: per-channel
  * values of a weight tensor, because each tensor is one constant.
+ *
+ * The image table is the one the row was repaired to. It was 1/2 on the diagonal and -1/4 elsewhere
+ * once, and that table made the row's own check vacuous: a box sum over a mostly-negative image is
+ * negative everywhere, so the first ReLU zeroed the whole tensor and every later step stayed zero --
+ * the printed sha256 was the digest of 320 zero bytes, which an implementation that skipped the
+ * pipeline would have produced as well. With -1/64 the image's mean is +1/448, the first conv's output
+ * is of both signs, its ReLU keeps 11136 of 37632 values, and every later step is non-zero: the digest
+ * now depends on the whole pipeline. The mean is what has to stay non-negative; the sign mixture is
+ * what keeps the ReLU doing something. A fully positive table (1/2 on the diagonal, +1/4 elsewhere)
+ * also keeps every layer non-zero and is a one-constant change, if that is the decision.
+ *
+ * With this table the four implementations agree exactly on every convolution and pooling stage: the
+ * box weights and the dyadic image make those sums exact, so the order a kernel accumulates them in
+ * does not matter (measured 2026-12-04: the input, conv1, its ReLU and pool, conv2, its ReLU and pool,
+ * the flatten, fc1, fc2 and both their ReLUs hash identically in the Camel run and in the NumPy peer).
+ * They split in the three linear layers, whose 400-, 120- and 84-term sums do round: the last one's
+ * sha256 was eb234003... for this program and for the handwritten C++ peer (both f32, one summation
+ * order), 422b9fe5... for the Node peer (which accumulates in double), and 5b252715... for the NumPy
+ * peer (whose BLAS rounds in its own order). All three agree with float64 ground truth to 5.5e-07
+ * relative; they differ in the last bits only. So the final sha256 is a property of the accumulation
+ * order, not of the pipeline: the row's check must be taken over the conv path's output, which is
+ * exact and agreed, with a tolerance on the linear tail, and that is a decision for the paper side.
  *
  * The input, the weights and their initialisation are built before `timed`, and the two lines are
  * printed after it: neither is inside the span, which is the `--arg steps=` passes over the same
@@ -70,9 +92,10 @@ func passes(m: Net, x: f32[...], i: int, total: int, y: f32[...]) => f32[...] {
 func main(steps: int) sync {
     let batch = 8
     let classes = 10
-    // A scaled identity image: position-dependent and of both signs, so padding, the pool window
-    // and the ReLU all change the values instead of leaving them alone.
-    let image = reshape<[1, 1, 28, 28]>(eye::<f32>(28) * f32(0.5) - f32(0.25))
+    // A scaled identity image: position-dependent, of both signs, and of non-negative mean (+1/448),
+    // so padding, the pool window and the ReLU all change the values instead of leaving them alone, and
+    // no layer of the pipeline is identically zero.
+    let image = reshape<[1, 1, 28, 28]>(eye::<f32>(28) * f32(0.5) - f32(0.015625))
     let x = ones::<f32>([batch, 1, 1, 1]) * image
     let m = {
         conv1_w: ones::<f32>([6, 1, 5, 5]) * f32(0.03125),
