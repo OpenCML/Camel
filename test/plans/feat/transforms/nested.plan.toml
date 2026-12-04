@@ -54,7 +54,7 @@ timeout_ms = 30000
 [[tests]]
 name = "nested.nest_named"
 tier = "slow"
-desc = "criterion ①: the nest written through a NAMED function, which is the writing that goes around `first_with_as_param` -- `dcube` has a `with` parameter of its own, so the outer `grad` moves it and then has to differentiate a body whose inner transform is already a function value. f(x)=x^3 at x=2: 12 and 12. This is section 乙's item 1: the value being called has known code (the cut `stdlib/vjp.cml#grad` made when it evaluated `grad(cube)`), so the transform has to recurse into it."
+desc = "criterion ①: the nest written through a NAMED function, which is the writing that goes around `first_with_as_param` -- `dcube` has a `with` parameter of its own, so the outer `grad` moves it and then has to differentiate a body whose inner transform is already a function value. f(x)=x^3 at x=2: 12 and 12. This is the second section's item 1: the value being called has known code (the cut `stdlib/vjp.cml#grad` made when it evaluated `grad(cube)`), so the transform has to recurse into it."
 kind = "behavior"
 case = "../../../cases/transforms/nested/nest_named.cml"
 args = ["${case}", "${backend}"]
