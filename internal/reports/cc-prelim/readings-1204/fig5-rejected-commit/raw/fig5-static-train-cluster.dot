@@ -1,0 +1,26 @@
+        subgraph cluster_F02 {
+            label="train";
+            F02 [label="ARGS", type="ARGS"];
+            O02 [label="EXIT", type="EXIT"];
+            N00 [label="n", type="PORT", param_name="n", param_kind="normal", param_index="0", value_type="int", origin=24, span="9:11-9:17", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml"];
+            N01 [label="3", type="DATA", origin=10469, span="10:16-10:17", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="int"];
+            N02 [label=":op/mul_l", type="OPER", origin=10470, span="10:14-10:15", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="int"];
+            N03 [label="progress = {}", type="DATA", origin=10473, span="11:12-11:29", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="string"];
+            N04 [label=":str/format", type="OPER", origin=10474, span="11:12-11:29", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="string"];
+            N05 [label=":io/println", type="OPER", origin=10475, span="11:4-11:11", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="string"];
+            N06 [label="1", type="DATA", origin=10477, span="12:15-12:16", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="int"];
+            N07 [label=":op/add_l", type="OPER", origin=10478, span="12:13-12:14", srcfile="/home/zjwei/camel-work/rec-879873f8/test/cases/probe/lane-editview-a/v4_draft.cml", value_type="int"];
+            N08 [label="GATE", type="GATE", value_type="int"];
+            F02 -> N00 [label="0", type="NORM_PORT"];
+            N08 -> O02 [label="0", type="EXIT"];
+            N00 -> N02 [label="0|0", type="NORM"];
+            N01 -> N02 [label="0|1", type="NORM"];
+            N02 -> N04 [label="0|0", type="WITH"];
+            N03 -> N04 [label="0|0", type="NORM"];
+            N04 -> N05 [label="0|0", type="NORM"];
+            N04 -> N05 [label="SYNC", type="SYNC"];
+            N02 -> N07 [label="0|0", type="NORM"];
+            N06 -> N07 [label="0|1", type="NORM"];
+            N07 -> N08 [label="0|0", type="NORM"];
+            N05 -> N08 [label="SYNC", type="SYNC"];
+        }
