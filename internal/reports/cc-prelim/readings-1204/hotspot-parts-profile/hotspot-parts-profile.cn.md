@@ -3,7 +3,7 @@
 > **两个源，写在表头**：四段与 profile 的 Total 取自 **profile 装**（`out\profile-f555a`）；**Total 一列的主值是 Release 装的同定义读数**（`time::timed` 围炉栅那段，见 `../hotspot-release/hotspot-release.cn.md`）。两装毫秒**不可互换、不与另两页拼表**。
 
 **`prelim-not-quiet`** · 2026-12-04 10:44–10:53 · 窗口程序（`measure.py` 的 `stage_source()` 生成，`time::timed` 围住炉栅）· 四档 × 512²×2 步 × 5 次，每次**冷跑**（`warmup=false`，算子表恰好覆盖一遍炉栅）与**热跑**（`warmup=true`）各一发。
-**profile 装**：`RelWithDebInfo`、`_gf555af72e1`、`dirty=false`、`bin/camel` sha256 **`004913a23676467b…`**（`builtAt` 2026-12-04T00:53:15）。**注意**：派工时给的 `e3986880c75b…` 与这枚装的 `bin/camel` 不符，本页按实测哈希记。
+**profile 装**：`RelWithDebInfo`、`_gf555af72e1`、`dirty=false`、`bin/camel` sha256 **`004913a23676467b…`**（`builtAt` 2026-12-04T00:53:15）。`bin/camel` 实测 `004913a2…` 是本机这枚；`e3986880…` 是构建机同 revision 的另一枚，两者不可互认。
 
 ## 表：四段 + 两个 Total（ms，5 次中位）
 
@@ -44,8 +44,8 @@
 
 ## 三页互指
 
-- `../hotspot/hotspot.cn.md`（**已进尖**）——profile 装的 startup/compile/exec 分段与 exec 内热区；本页的四段与它同一枚装、不同切法。
-- `../hotspot-release/hotspot-release.cn.md`——Release 装的四档 Total 与 `C0` 对 `C2` 扫描；**本页 Total 的主值就取自那里**，它那两列 `device_compiles`/`device_compile_ms` 留空，指回本页。
+- [`../hotspot/hotspot.cn.md`](../hotspot/hotspot.cn.md)（**已进尖**）——profile 装的 startup/compile/exec 分段与 exec 内热区；本页的四段与它同一枚装、不同切法。
+- [`../hotspot-release/hotspot-release.cn.md`](../hotspot-release/hotspot-release.cn.md)——Release 装的四档 Total 与 `C0` 对 `C2` 扫描；**本页 Total 的主值就取自那里**，它那两列 `device_compiles`/`device_compile_ms` 留空，指回本页。
 - 本页——profile 装上的 Read/Scalar/Tensor/Hand-off。三页同一支程序、同一网格，**装与量各不相同，任何两页都不拼表**。
 
 数据：`hotspot-parts.csv`（20 行逐次：四段、`handoff_count`/字节、`device_compiles`、`device_compile_ms`、两个 Total、`exec_pass_ms`、`wall_per_step_ms`）；meta 记装、哈希、窗口、逐次 load、映射与陷阱。

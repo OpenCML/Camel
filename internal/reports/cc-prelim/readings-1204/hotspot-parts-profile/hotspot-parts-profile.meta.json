@@ -14,7 +14,8 @@
     "dirtyCount": 0,
     "builtAt": "2026-12-04T00:53:15Z",
     "bin_camel_sha256": "004913a23676467bf449ee932f078dc609a40ad26a2d16d77ee1da5ad3c0e6d3",
-    "hash_discrepancy": "the dispatch message quoted e3986880c75b... for this install's bin/camel; the file on disk hashes to 004913a23676467b... (140+ 1419776 bytes, config RelWithDebInfo). Neither install under out/ contains a camel artifact starting e3986880; the page records the measured hash and flags this.",
+    "install_note": "`bin/camel` measured 004913a2... is this workstation's build; e3986880c75b... is the build host's build of the same revision (/home/zjwei/camel-work/f0800/out/install-Profile-f555a/bin/camel, profile, RelWithDebInfo, _gf555af72e1) -- two builds of one revision, and the two binaries must not be treated as each other. Neither is wrong; the numbers on this page come from this workstation's 004913a2... build.",
+    "hash_discrepancy": "resolved: the dispatch message quoted the build host's binary (e3986880c75b...), which is why it does not appear under out/ here; the workstation's out\\profile-f555a\\bin\\camel hashes to 004913a23676467b... The page and this meta record the measured hash and say which machine each one belongs to.",
     "tree": "f555af72e1 (F_0800), D:\\Projects\\Camel-wt\\fc-fetch, clean",
     "release_install_untouched": "out\\latest (Release, bin/camel 8df31f87b8d2...) is where the Total column comes from; it was not run again for this page"
   },
