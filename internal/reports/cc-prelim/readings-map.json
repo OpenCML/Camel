@@ -138,7 +138,8 @@
       "readings-1204/rq2-2-onnx-vs-direct.csv"
     ],
     "meta": "readings-1204/rq2-2-onnx-vs-direct.meta.json",
-    "note": "Release: onnx::run against the direct call, first call 718x (154-1524), direct median 0.1119 ms; outputs agree max_abs 0; the 746x/470x/0.1093 set was a profile run, not cited; see rq2-2.cn.md"
+    "note": "Release: onnx::run against the direct call, first call 718x (154-1524), direct median 0.1119 ms; outputs agree max_abs 0; the 746x/470x/0.1093 set was a profile run, not cited; see rq2-2.cn.md",
+    "host_timing": "both sides are timed inside one program run (onnx_vs_direct), and the ratio is two orders of magnitude; the workstation re-reads it at the freeze"
   },
   "RQ2-3": {
     "status": "prelim",
@@ -299,12 +300,14 @@
   },
   "RQ1-M13": {
     "status": "prelim",
+    "timing": true,
     "files": [
-      "readings-1204/rq1-m13/m13-classd.csv",
+      "readings-1204/m9-pytorch/m9-pytorch.csv",
       "readings-1204/gemm-threshold.csv"
     ],
-    "note": "class D on the built-in (canonical) GEMM kernel: the built-in kernel is faster than OpenBLAS 0.3.20 at every size measured on this machine, so the library threshold stays; ratios only within one machine; see m13-classd.cn.md",
-    "meta": "readings-1204/rq1-m13/m13-classd.meta.json"
+    "note": "peer ratios are taken the M9 way (workstation, mask 0x0FFF5555, one window, Lang and the peer alternating): D3 (n=64) fvm 0.45 s against PyTorch 1.48 s; D1 (n=2048) against PyTorch and D2 against NumPy are being read the same way; readings-1204/rq1-m13/m13-classd.csv is the build host, Camel side only, and is not a peer ratio; the GEMM threshold page says why the built-in kernel stays",
+    "owner": "coordinator (D-1204-124)",
+    "eta": "D1 and D2 same-window readings: ETA asked"
   },
   "RQ3-O3": {
     "status": "prelim",

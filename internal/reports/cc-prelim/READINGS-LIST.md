@@ -23,13 +23,13 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | prelim | `readings-1204/r6-frontend-share/r6-frontend-share.csv` | 9e62d629ed | — | workstation | 6e38f00d7d3a | — |
-| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | workstation | — | — |
+| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | — | — | — |
 | RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv` | f555af72e1 | clean | workstation | — | — |
-| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | — | 9e619e7fc367 | — |
-| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | workstation | 99bfc0c2cd9a | — |
+| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
+| RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
 | RQ2-4 | prelim | `tiles-hotspot-512-two-steps-preliminary.json` | 784ee536b7 | clean | — | e0b6023ef52e | — |
-| RQ2-5 | void | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | — | — | — |
-| RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | — | — | — |
+| RQ2-5 | void | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
+| RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-7 | prelim | `optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ2-8 | prelim | `rq2-programs.meta.json` | 495b8e6664 | — | — | — | — |
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
@@ -38,12 +38,12 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-L2 | prelim | `readings-1204/rq3l2/n2.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L3 | pending | `commit-counts/commit-events.csv` | — | — | workstation | 33c90e43a607 | — |
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
-| RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | — | — | — |
+| RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `rq1-matrix/matrix-resized-prelim-b1.csv`<br>`rq1-matrix/matrix-resized-prelim-b2.csv`<br>`readings-1204/cpp-column/cpp-column.csv` | af0891a010 | — | workstation | e89386c34beb | — |
 | RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
-| RQ1-M13 | prelim | `readings-1204/rq1-m13/m13-classd.csv`<br>`readings-1204/gemm-threshold.csv` | 550498a39c | clean | workstation | — | — |
+| RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | — |
 | RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`<br>`readings-1204/rq2-7-isomorphic/n3-opt-cases.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-native.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
@@ -193,6 +193,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 - **Claim:** "It takes `\mock{?}` ms on `std::fvm` against 2.1 ms for the direct call". Answer: "Handing the small trained network to ONNX Runtime makes inference `\mock{?}`x slower than the direct call."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/local-rewrite.csv` (C3 rows) + `<batch>/onnx-run-vs-direct.csv`.
+- **When citing:**
+  - Timed on the build host (preliminary): both sides are timed inside one program run (onnx_vs_direct), and the ratio is two orders of magnitude; the workstation re-reads it at the freeze
 
 ### RQ2-3 Agreement tolerance
 
@@ -321,7 +323,8 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M13 Class D against PyTorch and NumPy
 
-- **Status:** prelim — class D on the built-in (canonical) GEMM kernel: the built-in kernel is faster than OpenBLAS 0.3.20 at every size measured on this machine, so the library threshold stays; ratios only within one machine; see m13-classd.cn.md
+- **Status:** prelim — peer ratios are taken the M9 way (workstation, mask 0x0FFF5555, one window, Lang and the peer alternating): D3 (n=64) fvm 0.45 s against PyTorch 1.48 s; D1 (n=2048) against PyTorch and D2 against NumPy are being read the same way; readings-1204/rq1-m13/m13-classd.csv is the build host, Camel side only, and is not a peer ratio; the GEMM threshold page says why the built-in kernel stays
+- **Taken by:** coordinator (D-1204-124), due D1 and D2 same-window readings: ETA asked
 - **Claim:** sections/05-evaluation.tex:53: the large MLP D (n=2048) on fvm against eager PyTorch, the small MLP D3 (n=64), and the image pipeline D2 against NumPy.
 - **Reproduce:** —
 - **Output named by the spec:** —

@@ -62,7 +62,10 @@ const metaOf = (file) => {
     return dirMeta ? { name: path.relative(root, dirMeta).replace(/\\/g, '/'), text: fs.readFileSync(dirMeta, 'utf8') } : null
 }
 const provenance = (text) => {
-    const tree = (text.match(/(?:树\s*sha|tree[_ ]?sha|"tree"|tree=|rev(?:ision)?)[^0-9a-f]{0,12}([0-9a-f]{10,40})/i) || [])[1] || ''
+    const tree =
+        (text.match(/"tree"\s*:\s*\{\s*"sha"\s*:\s*"([0-9a-f]{10,40})"/i) ||
+            text.match(/(?:树\s*sha|tree[_ ]?sha|"tree"|tree=|rev(?:ision)?)[^0-9a-f]{0,12}([0-9a-f]{10,40})/i) ||
+            [])[1] || ''
     const dirtyMatch = text.match(/(?:dirty|工作区干净)[^A-Za-z0-9]{0,6}(true|false|yes|no|0|1|clean)/i)
     let clean = ''
     if (dirtyMatch) {
@@ -74,8 +77,12 @@ const provenance = (text) => {
         (text.match(/camel\.exe[\s\S]{0,60}?([0-9a-f]{64})/i) ||
             text.match(/binary_sha256[^0-9a-f]{0,8}([0-9a-f]{16,64})/i) ||
             [])[1] || ''
-    const host = /(build host|构建宿主|宿主上|88zjwei)/i.test(text) && !/(workstation|工作站|KOGLER)/i.test(text)
-    const workstation = /(workstation|工作站|KOGLER)/i.test(text)
+    // A meta that says where it ran in a field of its own (`"machine"`, `"host"`) is read by that field:
+    // a note elsewhere that compares with the other machine must not decide it.
+    const stated = [...text.matchAll(/"(?:machine|host)"\s*:\s*"([^"]*)"/gi)].map((m) => m[1]).join(' ')
+    const said = stated || text
+    const workstation = /(workstation|工作站|KOGLER)/i.test(said)
+    const host = !workstation && /(build host|构建宿主|宿主上|88zjwei|tangshan|EPYC)/i.test(said)
     return { tree: tree.slice(0, 10), clean, binary: binary.slice(0, 12), machine: workstation ? 'workstation' : host ? 'HOST' : '' }
 }
 
