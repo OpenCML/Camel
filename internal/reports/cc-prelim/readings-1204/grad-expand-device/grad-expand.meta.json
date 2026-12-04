@@ -1,0 +1,116 @@
+{
+  "reading": "D-1204-111 (ii): grad_expand.cml on the device, on the workstation",
+  "what_is_measured": "`test/cases/gpu/nofallback/grad_expand.cml` run on the workstation with the profile build: how many kernels the device ran (`device kernels`), which device the run reports, and whether the gradient the program prints equals the reference `[5, 7, 9]`.",
+  "written_at": "2026-12-04T09:18+08:00",
+  "written_by": "lane-block-hash, from the run it made; every number is a line of the run's own output",
+  "one_line": "按你给的原文 `camel --devices 0 grad_expand.cml std::profile`，设备**没吃下**这段（`device cpu`、`kernels 0`，因为流水线里没有 tag 点名的 `tiles::compile`，程序自己报了 `TagHasNoReader`）；把 `tiles::compile` 放回流水线后，设备**吃下了**：`device cuda:0`、`device kernels 14`、`device compiles 2 (57.9 ms)`，设备侧结果 `in_scope [5.0, 7.0, 9.0]` 对参考 `[5, 7, 9]` 的 **max_abs = 0.0**。",
+  "program": {
+    "path": "test/cases/gpu/nofallback/grad_expand.cml",
+    "sha256": "ef3b81be13e95a56bc49f85eada90dc196c6128d8dd1e2da5c6373675164075b",
+    "last_commit_touching_it": "65c2054c1a Merge lane/core-transforms-rules into integration",
+    "range_checked": "git log --oneline -3 -- test/cases/gpu/nofallback/grad_expand.cml (unchanged since that merge; the file on the tip is the one used)",
+    "reference": "[5.0, 7.0, 9.0] (the program's own comment: d/dp0 of sum(x*p0) is the column sum of x, x = [1..6])",
+    "companion": "test/cases/gpu/nofallback/grad_expand_plain.cml exists (the untagged control); not run for this item"
+  },
+  "install": {
+    "tree": "f555af72e116656057da9d51fd55aca1002e489b (F_0800, the freeze candidate)",
+    "version": "Camel v0.2.50 (Build ddfbb9900d5e_promotion/130_776_gf555af72e1)",
+    "version_g": "_gf555af72e1",
+    "config": "RelWithDebInfo (npm run profile -- the profile build is what prints the `std::profile` tables; a Release build prints nothing)",
+    "dirty": false,
+    "dirtyCount": 0,
+    "builtAt": "2026-12-04T00:53:15Z",
+    "path": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest",
+    "bin_camel_sha256": "004913a23676467bf449ee932f078dc609a40ad26a2d16d77ee1da5ad3c0e6d3",
+    "build": {
+      "where": "the workstation, in the existing clean checkout D:\\Projects\\Camel-wt\\fc-fetch (worktree at f555af72e1, `git status --porcelain -uall` = 0; no new tree was made)",
+      "command": "npm run profile",
+      "wall_min": 3.22,
+      "started": "2026-12-04T08:50:02+08:00",
+      "finished": "2026-12-04T08:53:16+08:00",
+      "load_cpu_pct_before": 0,
+      "note": "an incremental build on top of this tree's Release objects; the machine was idle at its start (0 % cpu). Build duration is not comparable across machines and is not part of the reading -- the host was busy tonight (load 62-82 during F's first build), the workstation was not."
+    }
+  },
+  "machine": {
+    "name": "KOGLER-WORKSTATION",
+    "logical_cores": 28,
+    "memory_gb": 63.7,
+    "os": "Windows",
+    "gpu": "one CUDA device, `--gpu-info` = {\"device_count\":1,\"driver_version\":13040,\"nvrtc_version\":\"12.6\",\"reason\":null,\"status\":\"available\"}"
+  },
+  "commands": {
+    "as_asked": "camel --devices 0 test/cases/gpu/nofallback/grad_expand.cml std::profile",
+    "as_asked_result": "exit 0, `device cpu`, `device kernels 0`, `run 1.44/1.46/1.95 ms`, program prints `in_scope [5.0, 7.0, 9.0]` / `outside [5.0, 7.0, 9.0]` / `moved 0.0` / `wrong 0.0`",
+    "why_zero": "`std::profile` alone is not the device pipeline: with no `tiles::compile` in it the program's `#gpu` tag has no reader, and the program says so itself -- `warning[SemanticDiag::TagHasNoReader]: The tag 'gpu' is written, but none of the passes it names (tiles::compile) is in the pipeline` (twice, once per tagged function). The device therefore never got a region to run, and `device` reports `cpu`",
+    "device_pipeline": "camel --devices 0 test/cases/gpu/nofallback/grad_expand.cml std::profile std::macro jit::compile tiles::compile std::fvm",
+    "device_pipeline_why": "`std::profile` still comes first (that is the pass's place in this repo's own command lists: `camel <prog> std::profile ... std::opt std::fvm`, benchmarks/cc/paper-data/n4-abort-check.py L24), and the rest is the device pipeline the RQ2-1 page used for its C2 rows (`std::macro jit::compile tiles::compile std::fvm`, internal/reports/cc-prelim/readings-1204/rq2-1/rq2-1-c2-eval.csv). The pass the tag names is back, so the tag has a reader",
+    "device_pipeline_variant_without_jit": "the same line without `jit::compile` also works and gives the same placement/kernel count (kernels 14, compiles 2 at 57.79 ms, run 145.61 ms); `jit::compile` is kept so the pipeline is the one the RQ2-1 page already uses"
+  },
+  "device": {
+    "name": "cuda:0",
+    "kernels": 14,
+    "kernels_note": "the same 14 in all three repetitions; the count is the `device kernels` line of `std::profile`, printed as `device kernels       14`",
+    "compiles": 2,
+    "compiles_ms": "57.94 / 57.90 / 58.33 (three repetitions), plus 57.63 (a fourth run) and 57.79 (the variant without `jit::compile`)",
+    "run_ms": "151.27 / 143.58 / 147.19 (three repetitions); 123.12 and 145.61 in the two earlier runs",
+    "transfers": "14 in all: host->device 88 B, device->host 40 B",
+    "synchronisations": 11,
+    "wall_ms": "241 / 226 / 230 (whole process, three repetitions)"
+  },
+  "value": {
+    "in_scope": "[5.0, 7.0, 9.0]",
+    "outside": "[5.0, 7.0, 9.0]",
+    "moved": 0.0,
+    "wrong": 0.0,
+    "max_abs_vs_reference": 0.0,
+    "how_max_abs_was_computed": "the program prints both vectors; `max_abs` here is the largest absolute difference, element by element, between the device-side vector `in_scope` and the reference `[5.0, 7.0, 9.0]`, computed on those printed numbers -- not taken from the program's own verdict. The program's own `wrong` (a sum, `sum(abs(outside - expected))`) and `moved` (a sum, `sum(abs(in_scope - outside))`) agree with that: both 0.0, and for a three-element vector with those printed values a sum of 0 can only come from every element matching"
+  },
+  "reports": {
+    "TILES_RESIDENCY_body_device": [
+      "TILES_RESIDENCY {\"blocks\":{\"device\":7,\"host\":0},\"body\":\"device\",\"calls\":[],\"crossings\":[],\"downloads\":0,\"graph\":\"loss\",\"per_round\":0,\"uploads\":0}",
+      "TILES_RESIDENCY {\"blocks\":{\"device\":10,\"host\":0},\"body\":\"device\",\"calls\":[{\"callee\":\"grad(loss)\",\"callee_at\":\"device\",\"caller\":\"device\",\"transfers\":0}],\"crossings\":[],\"downloads\":0,\"graph\":\"step\",\"per_round\":0,\"uploads\":0}",
+      "TILES_RESIDENCY {\"blocks\":{\"device\":20,\"host\":0},\"body\":\"device\",\"calls\":[],\"crossings\":[],\"downloads\":0,\"graph\":\"grad(loss)\",\"per_round\":0,\"uploads\":0}"
+    ],
+    "TILES_RESIDENCY_body_host_side": [
+      "TILES_RESIDENCY {\"blocks\":{\"device\":0,\"host\":2},\"body\":\"host\",\"calls\":[{\"callee\":\"main\",\"callee_at\":\"host\",\"caller\":\"host\",\"transfers\":0}],\"crossings\":[],\"downloads\":0,\"graph\":\"__root__\",\"per_round\":0,\"uploads\":0}",
+      "TILES_RESIDENCY {\"blocks\":{\"device\":0,\"host\":10},\"body\":\"host\",\"calls\":[{\"callee\":\"grad(loss)\",\"callee_at\":\"device\",\"caller\":\"host\",\"transfers\":1}],\"crossings\":[],\"downloads\":0,\"graph\":\"step_host\",\"per_round\":0,\"uploads\":0}",
+      "TILES_RESIDENCY {\"blocks\":{\"device\":0,\"host\":36},\"body\":\"host\",\"calls\":[{\"callee\":\"step\",\"callee_at\":\"device\",\"caller\":\"host\",\"transfers\":1},{\"callee\":\"step_host\",\"callee_at\":\"host\",\"caller\":\"host\",\"transfers\":0}],\"crossings\":[],\"downloads\":0,\"graph\":\"main\",\"per_round\":0,\"uploads\":0}"
+    ],
+    "TILES_PLACEMENT": [
+      "TILES_PLACEMENT {\"body\":\"gpu-required\",\"body_fact\":\"gpu\",\"gpu\":0,\"gpu_required\":8,\"graph\":\"loss\",\"host\":0,\"nodes\":8,\"regions\":[{\"fact\":\"gpu\",\"gpu\":0,\"gpu_required\":8,\"host\":0,\"id\":0,\"kind\":\"body\",\"nodes\":8,\"parent\":0}]}",
+      "TILES_PLACEMENT {\"body\":\"gpu-required\",\"body_fact\":\"gpu\",\"gpu\":0,\"gpu_required\":11,\"graph\":\"step\",\"host\":0,\"nodes\":11,\"regions\":[{\"fact\":\"gpu\",\"gpu\":0,\"gpu_required\":11,\"host\":0,\"id\":0,\"kind\":\"body\",\"nodes\":11,\"parent\":0}]}",
+      "TILES_PLACEMENT {\"body\":\"gpu-required\",\"body_fact\":\"gpu\",\"gpu\":0,\"gpu_required\":21,\"graph\":\"grad(loss)\",\"host\":0,\"nodes\":21,\"regions\":[{\"fact\":\"gpu\",\"gpu\":0,\"gpu_required\":21,\"host\":0,\"id\":0,\"kind\":\"body\",\"nodes\":21,\"parent\":0}]}"
+    ],
+    "reading": "the derived graph `grad(loss)` is a `#gpu` body (`body_fact: gpu`, 21 nodes), and `step` calls it on the device with 0 transfers -- the placement the program's comment says the expansion must inherit"
+  },
+  "control_devices_cpu": {
+    "literal": "camel --devices cpu prog std::profile -> `device cpu`, `device kernels 0`, `run 1.43 ms`",
+    "pipeline": "camel --devices cpu prog 'std::profile std::macro jit::compile tiles::compile std::fvm' -> `device cpu`, `device kernels 0`, `run 9.96 ms`",
+    "value": "both print `in_scope [5.0, 7.0, 9.0]` / `outside [5.0, 7.0, 9.0]` / `moved 0.0` / `wrong 0.0`",
+    "why_it_matters": "the device numbers are not the host ones under another name: on `--devices cpu` the very same pipeline runs 0 kernels and takes 9.96 ms against the device run's 14 kernels and ~147 ms (the device run pays 2 compiles, 57.9 ms)"
+  },
+  "window": {
+    "date": "2026-12-04",
+    "runs": "08:53 gpu-info; 08:56-09:12 the four command shapes; 09:14 three repetitions of each of the two `--devices 0` shapes with a one-second cpu sample before and after each",
+    "load_cpu_pct": {
+      "literal-dev0": [0, 0, 0, 4, 3, 0],
+      "pipeline-dev0": [0, 6, 2, 1, 0, 6]
+    },
+    "note": "the workstation was otherwise idle during these runs (single-digit cpu %); this is a machine-state report, not a claim about another session's load"
+  },
+  "files": {
+    "csv": "internal/reports/cc-prelim/readings-1204/grad-expand-device/grad-expand.csv",
+    "page": "internal/reports/cc-prelim/readings-1204/grad-expand-device/grad-expand.cn.md",
+    "raw": [
+      "D:\\Temp\\r1repro\\gradexp\\gpu-info.txt",
+      "D:\\Temp\\r1repro\\gradexp\\grad-expand-device0.log (the literal command, full output)",
+      "D:\\Temp\\r1repro\\gradexp\\variant-A.log (device pipeline without jit::compile)",
+      "D:\\Temp\\r1repro\\gradexp\\variant-B.log (device pipeline with jit::compile)",
+      "D:\\Temp\\r1repro\\gradexp\\final-pipeline.log / final-literal.log (the first of the three repetitions, full output)",
+      "D:\\Temp\\r1repro\\gradexp\\reps.csv (the three repetitions, one row each)"
+    ]
+  },
+  "branch": "docsgen/grad-expand-device",
+  "page_base": "54d01bb5a721 (origin/integration when the page was written)"
+}
