@@ -105,6 +105,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
             Kind::Binary,
             {"add", "subtract", "multiply", "divide", "maximum", "minimum", "gelu_grad"});
         tensor(Kind::Comparison, {"gt", "strict_eq"});
+        tensor(Kind::Select, {"where"});
+        add("tensor:zeros", Kind::ShapeFill, "zeros", DType::F32, 1);
         tensor(Kind::AxisReduction, {"sum_axis", "max_axis"});
         add("tensor:mean_axis", Kind::AxisReduction, "mean_axis", DType::F32, 0, 0, 2);
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
@@ -1423,7 +1425,8 @@ class Compiler {
         ty::Type *knownResult = nullptr;
         const auto *recipe    = operatorLowering(oper);
         if (recipe &&
-            (optimizerTreeRecipe(recipe->kind) || recipe->kind == LoweringKind::AdamRatesStep)) {
+            (optimizerTreeRecipe(recipe->kind) || recipe->kind == LoweringKind::AdamRatesStep ||
+             recipe->kind == LoweringKind::ShapeFill)) {
             knownResult = graph.node(id)->dataType();
         } else if (sameOperandTypes(graph, id, args)) {
             const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
@@ -2282,9 +2285,12 @@ class Compiler {
         }
         // Static graph types have already run the module's resolver. Read their
         // core shape fact; only invocation specialization needs to infer again.
-        auto inferred = knownResult && kind != Kind::Take
+        auto inference = tensor::ops::InferContext(types, constants);
+        if (kind == Kind::ShapeFill)
+            inference.withCallElement(tensor::tensorFactsOf(knownResult).dtype);
+        auto inferred = knownResult && kind != Kind::Take && kind != Kind::ShapeFill
                             ? std::optional<ty::Type *>(knownResult)
-                            : def->infer(tensor::ops::InferContext(types, constants));
+                            : def->infer(inference);
         if (inferred && kind == Kind::WholeReduction && opcode == "sum_all" &&
             (*inferred)->code() == ty::TypeCode::Int64 &&
             tensor::tensorFactsOf(args.at(0).type).dtype == ty::TypeCode::Bool) {
@@ -2455,6 +2461,18 @@ class Compiler {
                 comparisonValue(args[1], width, uri())};
             return {.type = *inferred, .tensor = append(std::move(n))};
         }
+        if (kind == Kind::Select) {
+            if (args.size() != 3 || !indexed ||
+                tensor::tensorFactsOf(args[0].type).dtype != ty::TypeCode::Bool)
+                throw UnsupportedComputation(
+                    "where requires a boolean mask and a concrete broadcast map",
+                    uri());
+            n.inputs = {
+                tensorValue(args[0]),
+                comparisonValue(args[1], DType::F32, uri()),
+                comparisonValue(args[2], DType::F32, uri())};
+            return {.type = *inferred, .tensor = append(std::move(n))};
+        }
         if (kind == Kind::Take) {
             if (args.size() != 2 || !indexed)
                 throw UnsupportedComputation(
@@ -2500,7 +2518,7 @@ class Compiler {
             (void)kernel::coreViewAddress(program, n, kernel::IndexExpr(0));
             return {.type = *inferred, .tensor = append(std::move(n))};
         }
-        if (kind == Kind::Fill) {
+        if (kind == Kind::Fill || kind == Kind::ShapeFill) {
             // These source operators do not yet declare index instances. Their
             // scalar-fill physical primitive reads the one embedded constant.
             const auto input =
@@ -2589,6 +2607,8 @@ integerListPlanInput(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
         return std::nullopt;
     const auto inputs      = rt::kernelArgumentsOf(graph, node).norm;
     const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
+    if (inputs.size() == 1 && integerListParameter(definition, 0))
+        return inputs.front();
     if (inputs.size() != 2 || !integerListParameter(definition, 1) || inputs[0] == inputs[1])
         return std::nullopt;
     return inputs[1];

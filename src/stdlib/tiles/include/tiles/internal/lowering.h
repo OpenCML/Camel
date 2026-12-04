@@ -62,6 +62,8 @@ enum class LoweringKind {
     Unary,
     Binary,
     Comparison,
+    Select,
+    ShapeFill,
     Matmul,
     Reshape
 };
