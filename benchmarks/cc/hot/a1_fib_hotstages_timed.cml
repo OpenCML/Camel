@@ -1,4 +1,4 @@
-// Fibonacci (C), D-1201-107 ①: the chain on the recursive hot function, as `a1_fib_hotstages.cml`
+// Fibonacci (C): the chain on the recursive hot function, as `a1_fib_hotstages.cml`
 // writes it, with the chain and the call as two `time::timed` spans (whole nanoseconds).
 // That file's header records that the chain ends in an internal error (the value the graph
 // `opt::cse<(n: int) => int>` hands on has type `((n: int) => int)!` while the graph declares

@@ -64,7 +64,7 @@ const PROGRAMS = ["p1_fib.cml", "p2_expr.cml", "p3_call.cml"];
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..", "..", "..");
-const DEFAULT_PROGRAMS = path.join(REPO_ROOT, "internal", "reports", "cc-prelim", "optimizer");
+const DEFAULT_PROGRAMS = path.join(REPO_ROOT, "benchmarks", "cc", "programs", "optimizer");
 
 const USAGE = `opt-phases — the optimizer phase table (phases.csv) from one command
 
@@ -80,7 +80,7 @@ Options:
                       path ending in .csv
   --repeats <n>       runs per programme per side; default 11 (one warm-up plus ten measured)
   --programs <dir>    directory holding ${PROGRAMS.join(", ")}
-                      (default: internal/reports/cc-prelim/optimizer)
+                      (default: benchmarks/cc/programs/optimizer)
   --summary           after writing, print the per-programme, per-side median table
   --help              this text
 

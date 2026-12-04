@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-loop-device-') as fo
             for i, (x, y) in enumerate(zip(cpu, gpu)):
                 assert x == y or (nan(x) and nan(y)), (vm, cpu_id, i, hex(x), hex(y))
         # A device is free to quiet a signalling NaN on its way through the card, so a payload bit
-        # is not a bit this case can ask for -- the author's ruling of 2026-11-19 (`6b542fe21`).
+        # is not a bit this case can ask for.
         # Every other bit is still exact: this compares the same two values the way the loop above
         # compares a host run against a device run.
         empty = read(folder / 'gpu3.npy')

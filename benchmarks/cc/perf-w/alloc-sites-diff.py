@@ -2,7 +2,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-r"""D-1201-024: name the call sites of the seven allocations `autodiff:with_grad` gained.
+r"""Name the call sites of the seven allocations `autodiff:with_grad` gained.
 
 Two builds of the same program, one commit apart, are run under the allocation shim with an
 unthinned sample (`CAMEL_ALLOCSHIM_SITES`, `CAMEL_ALLOCSHIM_EVERY=1`), and the two call-site lists
@@ -256,7 +256,7 @@ def main() -> int:
     missing = before_counter - after_counter
 
     lines = []
-    lines.append(f"# D-1201-024: the call sites of the allocations `autodiff:with_grad` gained")
+    lines.append(f"# The call sites of the allocations `autodiff:with_grad` gained")
     lines.append("")
     lines.append(f"program: `{args.case}`, `--arg steps={args.steps}`, passes `{' '.join(args.passes)}`")
     lines.append(f"shim: `CAMEL_ALLOCSHIM_SITES=<file>`, `CAMEL_ALLOCSHIM_EVERY=1` (every allocation)")

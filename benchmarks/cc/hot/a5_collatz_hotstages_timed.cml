@@ -1,4 +1,4 @@
-// (C) of `D-1201-107` ①: the program applies the stage chain to its own hot function, and the two
+// (C): the program applies the stage chain to its own hot function, and the two
 // spans are separate -- `chain_ns` is the chain (`opt::fold` -> `opt::cse` -> `opt::inline` ->
 // `opt::dce` on the function value `steps`), `load_ns` is the hot load that follows it. Both are
 // `time::timed` spans (whole nanoseconds, design principles 3.4): a span is the duration of one call

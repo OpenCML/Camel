@@ -8,7 +8,7 @@
  * What this measures
  * ------------------
  * The contract's row is `column, ms, ms_opt` and its cell is "the median over the twelve programs of
- * that program's start-up". The definition is the one the decision-maker settled (D-1202-008):
+ * that program's start-up". The definition is the one this repository uses:
  *
  *   `startup_ms` = **whole process wall clock − the interval the program spends inside its `main`
  *   body** (整进程墙钟 − 程序内 main 体区间)

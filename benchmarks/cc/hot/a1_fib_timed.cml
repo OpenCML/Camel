@@ -1,4 +1,4 @@
-// Fibonacci (A)/(B), D-1201-107 ①: the recursive hot function, framed as one `time::timed` call
+// Fibonacci (A)/(B): the recursive hot function, framed as one `time::timed` call
 // (whole nanoseconds, design principles 3.4).
 //   camel a1_fib_timed.cml std::fvm --arg n=28              // (A)
 //   camel a1_fib_timed.cml std::opt std::fvm --arg n=28     // (B)

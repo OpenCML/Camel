@@ -1017,7 +1017,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // graph whose cost is its rounds). Without this an entry graph is never compiled under the
     // default OnDemand policy, and a program that `std::opt` has inlined into its entry graph --
     // the call boundaries the hot threshold hangs on folded away -- runs entirely on the
-    // interpreter (D-1204-143: b1's `std::jit` 120 ms, 554 ms with `std::opt` before it). The
+    // interpreter (b1's `std::jit` 120 ms, 554 ms with `std::opt` before it). The
     // predicate is the call targets' own, so the two cannot drift apart.
     if (jitBackend_ && !jitFnOf(runtimeRoot) &&
         tierPolicy_.shouldJit(kEntryGraphCalls, graphHasLoopRegions(runtimeRoot))) {

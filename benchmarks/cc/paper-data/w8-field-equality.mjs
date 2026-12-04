@@ -44,14 +44,14 @@ if (!fs.existsSync(bin)) {
     process.exit(2)
 }
 
-// The page's five programs. Three of them are the instruments the page kept beside it; `svm` is a
+// The page's five programs. Three of them are the instruments, kept in benchmarks/cc/programs/w8/; `svm` is a
 // case; `spectral_norm` is the RQ1 model, chosen by the reading: its greedy road is 415 nodes, the
 // row the page's table states (the classic benchmark's `main.cml` reads 736 and is another program).
 const PROGRAMS = [
     { name: 'spectral_norm', file: 'benchmarks/rq1/spectral-norm/model.cml' },
-    { name: 'p1_matmul_chain', file: 'internal/reports/w8-instruments/p1_matmul_chain.cml' },
-    { name: 'p2_mlp_forward', file: 'internal/reports/w8-instruments/p2_mlp_forward.cml' },
-    { name: 'p3_elementwise_chain', file: 'internal/reports/w8-instruments/p3_elementwise_chain.cml' },
+    { name: 'p1_matmul_chain', file: 'benchmarks/cc/programs/w8/p1_matmul_chain.cml' },
+    { name: 'p2_mlp_forward', file: 'benchmarks/cc/programs/w8/p2_mlp_forward.cml' },
+    { name: 'p3_elementwise_chain', file: 'benchmarks/cc/programs/w8/p3_elementwise_chain.cml' },
     { name: 'svm', file: 'test/cases/modules/nn/svm.cml' },
 ]
 

@@ -1,4 +1,4 @@
-# D-row counterparts (D-1204-130 六-(3)), M9 window rules:
+# D-row counterparts, M9 window rules:
 #   workstation, mask 0x0FFF5555, High priority, both sides alternate inside each repetition,
 #   install: Release, footprint 17df7db35fc5_promotion/130_776_gf555af72e1 (revision f555af72e1).
 # D1: n=2048, camel mlp-e-size.cml std::fvm  vs  PyTorch mlp-e-size.pytorch.py --n 2048, 3 reps each.

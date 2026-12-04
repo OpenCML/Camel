@@ -20,7 +20,7 @@
 #   6. `install` on a host that is not the expected one is refused before anything is written, and the
 #      refusal names both hosts;
 #   7. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
-#      it refuses with the install sentence (exit 4) and starts nothing (D-1204-58);
+#      it refuses with the install sentence (exit 4) and starts nothing;
 #   8. two per-run leases at once, from two differently named trees, both take a token: the lock is the
 #      daemon's, and `lane=` is a label over one pool, not a pool per tree.
 #   9. `install` with a serve running that no lock describes: the copy that started it is said and that
@@ -201,7 +201,7 @@ else
 fi
 
 
-# 7. A copy that is not the installed one never becomes the host's serve (D-1204-58). The host's own home
+# 7. A copy that is not the installed one never becomes the host's serve. The host's own home
 # is a home with no `CAMEL_HOST_HOME`, so `HOME` is pointed at a temporary one here: the refusal happens
 # before anything is prepared, and the reading is that nothing was -- no lock, no serve.
 h6=$(fresh_home)
@@ -221,7 +221,7 @@ else
     check fail 'a checkout copy refuses to be the host serve, names the installed copy, and starts nothing' "exit=$refused_code lock=$([ -d "$h6/.cache/camel-host/tokens/serve.lock" ] || [ -d "$h6/tokens/serve.lock" ] && echo yes || echo no) text=$(printf '%s' "$refused" | tr '\n' ' ')"
 fi
 
-# 8. Two per-run leases at once, from two differently named trees, both hold their tokens (D-1204-58).
+# 8. Two per-run leases at once, from two differently named trees, both hold their tokens.
 # The one-serve lock is the daemon's; a per-run lease turns it off (`CAMEL_TOKENS_SERVE_SINGLE=0`, which
 # `test/tools/lease.mjs` sets), because the second run of an evening to lease otherwise exited at the
 # lock and its cases were `notoken` after `tokenWaitSeconds=0.0` -- it never asked -- while the pool
@@ -257,7 +257,7 @@ else
     check fail 'two leases at once, in two differently named trees, both took a token' "lane_a=$lane_a lane_b=$lane_b a=$(tr '\n' ' ' <"$h7/lease-a.log") b=$(tr '\n' ' ' <"$h7/lease-b.log")"
 fi
 
-# 8. `install` with a serve running that no lock describes (D-1204-71): the serve is found by name among
+# 8. `install` with a serve running that no lock describes: the serve is found by name among
 # this user's processes, its script is not the installed copy's, so it is said and stopped by its PID and
 # the install goes on. Refusing here is how a host ended up with a cleaned lock and an install that still
 # would not go. The copy that serves is a copy of this tool, not the tool: the reading is about a serve

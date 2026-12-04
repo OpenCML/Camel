@@ -183,9 +183,9 @@ internal error: Runtime graph 'svm_train' breaks its edge invariants (2 violatio
 | id | 文件 | 参数 |
 |---|---|---|
 | `spectral_norm` | `benchmarks/rq1/spectral-norm/model.cml` | `--arg n=700` |
-| `p1_matmul_chain` | `internal/reports/w8-instruments/p1_matmul_chain.cml` | `--arg n=320 --arg rounds=200` |
-| `p2_mlp_forward` | `internal/reports/w8-instruments/p2_mlp_forward.cml` | `--arg n=128 --arg rounds=200` |
-| `p3_elementwise_chain` | `internal/reports/w8-instruments/p3_elementwise_chain.cml` | `--arg n=1000000 --arg rounds=1600` |
+| `p1_matmul_chain` | `benchmarks/cc/programs/w8/p1_matmul_chain.cml` | `--arg n=320 --arg rounds=200` |
+| `p2_mlp_forward` | `benchmarks/cc/programs/w8/p2_mlp_forward.cml` | `--arg n=128 --arg rounds=200` |
+| `p3_elementwise_chain` | `benchmarks/cc/programs/w8/p3_elementwise_chain.cml` | `--arg n=1000000 --arg rounds=1600` |
 | `svm` | `test/cases/modules/nn/svm.cml` | 无 |
 
 ### 5.2 数据

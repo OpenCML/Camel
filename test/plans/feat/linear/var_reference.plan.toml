@@ -1156,7 +1156,7 @@ const edge = (from, to, type) => text.includes(`${from} -> ${to} [`) &&
 const a = node('before', 'FUNC'), m = node('modify', 'FUNC'), b = node('after', 'FUNC')
 assert(edge(a, m, 'ORDER') || edge(a, m, 'SYNC') || edge(a, m, 'CTRL'), 'missing statement ordering A -> modify')
 // The read of `i` that `B` takes is not an operator node: the value model has no cell (design
-// principles 3.5, the ruling of 2026-11-15), so a read is the value the nearest write made and it
+// principles 3.5, the rule), so a read is the value the nearest write made and it
 // travels on the call's own port (`N19 -> N1C` in the graph this case prints). What the body
 // orders is therefore the write and the call that reads the value it wrote.
 assert(edge(m, b, 'ORDER') || edge(m, b, 'SYNC') || edge(m, b, 'CTRL'), 'missing ordering modify -> the call that reads the value modify wrote (B)')
@@ -2480,11 +2480,11 @@ expect_exit = 0
 # parameter's final value, derived once by FunctionType::loweredExitType and built by
 # Builder::packVarResults (src/compile/src/gir/builder_ssa.cpp, fillStaticValues under the origin
 # gir.var.result). The pack's bytecode is OpCode::CONSTRUCT: the blocker scan refuses it
-# (src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp:462) and framed code emits it through a helper
+# (src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#collectRuntimeConstructs) and framed code emits it through a helper
 # (same file, the framed switch at :1694) that clones the object
-# (src/stdlib/std/fvm/jit/runtime/trampoline.cpp:556). Frameless code is "a graph that needs nothing
+# (src/stdlib/std/fvm/jit/runtime/trampoline.cpp#trampolineBytecode). Frameless code is "a graph that needs nothing
 # of the runtime", it calls no C++ and its return value is one slot_t
-# (src/stdlib/std/fvm/jit/mir/mir.h:187-189, and the JitExitKind note at :200-205), so a graph that
+# (src/stdlib/std/fvm/jit/mir/mir.h#JitExitKind, and the note at :200-205), so a graph that
 # has to build a pack cannot be frameless code: the old expectation was asking for an allocation
 # frameless code is not allowed to make. `read` builds the same pack (and reads the variable), so it
 # is framed; `plain` has no `var` parameter, hence no pack, and is frameless. Not materialising the
@@ -3278,7 +3278,7 @@ timeout_ms = 20000
 [[tests]]
 name = "var_param_reference.an_escaping_var_has_no_cell"
 tier = "slow"
-desc = "A `var` handed to a function as a `var` argument leaves the graph that owns it -- the callee writes its own name and the caller rebinds its own -- and it is still a value under the ruling of 2026-11-15 (`var` is a name that rebinds, and the language has no cell; design principles 3.5): the graph has no :var/get and no :var/new node, and the version the callee writes travels on the call's ports, handed back to the caller as the call's result. The same holds for a `var` only its own graph reads and writes (test/cases/opt/generic/specialization_survives_the_round.cml)."
+desc = "A `var` handed to a function as a `var` argument leaves the graph that owns it -- the callee writes its own name and the caller rebinds its own -- and it is still a value under the rule (`var` is a name that rebinds, and the language has no cell; design principles 3.5): the graph has no :var/get and no :var/new node, and the version the callee writes travels on the call's ports, handed back to the caller as the call's result. The same holds for a `var` only its own graph reads and writes (test/cases/opt/generic/specialization_survives_the_round.cml)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::gir", "std::nop"]

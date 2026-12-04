@@ -5,7 +5,7 @@
 # what the item asks for: per size, the commit span's mean after the first repetition on each side,
 # and `T_before / T_after`.
 #
-# The two sides are the same program on two builds -- the measurement line's rule (`D-1130-182` ①):
+# The two sides are the same program on two builds -- the measurement line's rule:
 # one machine, one window, before and after back to back at least three times each, and the reading
 # is `phases.mean after the first` (the first repetition pays for the code and the caches, so it is
 # reported but not averaged in), with the raw lines kept.

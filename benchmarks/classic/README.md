@@ -42,7 +42,7 @@ backends look different while agreeing.
 
 ## How the columns are produced
 
-* **Camel**: the compiler that runs them is built from `develop` (`D-1128-207` item 3), and the run
+* **Camel**: the compiler that runs them is built from `develop`, and the run
   pass names the backend (`std::nvm`, `std::fvm`, `std::jit`). The programs are user code and do not
   decide which compiler is measured.
 * **C++**: `clang++ -O3 -o <name>.cpp.bin <name>.cpp`, the same arithmetic in the same order, and

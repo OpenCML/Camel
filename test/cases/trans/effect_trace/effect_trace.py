@@ -13,7 +13,7 @@
 
   variables a `var` declared, read and assigned: the trace has the println and neither the
           store (`:op/assn*`) nor `:var/new` / `:var/get`. A write to a `var` is a value and not
-          an effect (the ruling of 2026-11-15, design principles 3.1, 3.5), so it is not an
+          an effect (the rule, design principles 3.1, 3.5), so it is not an
           effect event; a trace nothing enters would pass a test of absence and test nothing, so
           this one names the println it still requires.
 
@@ -165,7 +165,7 @@ def main() -> int:
                 uris = [l["uri"] for l in lines]
                 check(code == 0 and out == "3\n", f"{passes}: prints 3")
                 # The store used to be first here (`:op/assn_l`), with the println after it: it was
-                # an effect event until the ruling of 2026-11-15 (design principles 3.1, 3.5) made
+                # an effect event until the rule (design principles 3.1, 3.5) made
                 # a write to one of the program's own variables a value. What is asserted is the
                 # whole list, and it names the println this case still requires: an empty trace
                 # would satisfy "no store" and say nothing about the trace.

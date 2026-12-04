@@ -47,7 +47,7 @@ def same(actual, expected):
 
     The expected table writes the canonical NaN the extrema answer with, but a NaN's payload and
     signalling bit are not part of the value (design principles, floating point; the author's
-    ruling of 2026-11-23), so a cell the table says is a NaN is satisfied by any NaN. Nothing else
+    rule), so a cell the table says is a NaN is satisfied by any NaN. Nothing else
     is loosened: a finite value, an infinity and a zero are still compared bit for bit.
     """
     return len(actual) == len(expected) and all(
