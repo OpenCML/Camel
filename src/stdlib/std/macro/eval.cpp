@@ -16,6 +16,7 @@
 #include "runtime.h"
 
 #include "camel/core/effect_trace.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/operator_table.h"
@@ -27,6 +28,7 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/execute/executor.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
@@ -856,6 +858,14 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         const auto uri = planned;
         auto found     = context_->execMgr().find(uri);
         if (!found) {
+            // A marked operator (`:mark/isolate`, and the family the table declares the calling of)
+            // is not an executor's operator at all: the table says how it calls the function values
+            // it receives, and `runMarkedOperator` runs that declaration. The static reading runs
+            // one operator and answers its value, so a marked node is left to the dynamic path,
+            // which runs it the same way the schedulers do.
+            if (camel::core::OperatorTable::instance().elementCalls(body->oper) != nullptr) {
+                return std::nullopt;
+            }
             throw MacroExecutionError(
                 std::format("Operator '{}' is unavailable in macro execution.", uri));
         }
@@ -954,6 +964,90 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
             return std::nullopt;
         }
         throw;
+    }
+}
+
+std::optional<slot_t> MacroEvaluator::runMarkedOperator(
+    GCGraph *graph, gc_node_ref_t nodeRef, Frame &frame, const camel::runtime::GCNode *node) {
+    // The node carries no function (`GCOperBody::op`), so there is nothing here to call and no
+    // executor to ask: a marked operator is one the operator table declares the *calling* of
+    // (`OperatorSemantics::elementCalls`: how it calls the function values it receives), and the
+    // schedulers run such a node by that declaration instead of through a function pointer
+    // (nodevm.cpp, taskflow.cpp). The evaluator runs the same declaration, so an operator is
+    // available to a macro body exactly when the table says how to run it -- the availability test
+    // is that one fact, and no operator is named here.
+    const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef);
+    if (body == nullptr) {
+        return std::nullopt;
+    }
+    const auto *calls = camel::core::OperatorTable::instance().elementCalls(body->oper);
+    if (calls == nullptr) {
+        return std::nullopt;
+    }
+    switch (calls->shape) {
+    case camel::core::sem::ElementShape::Isolate: {
+        // The fault-isolation node (docs/technical/33_fault_isolation.md): a call of the function
+        // value given first, in which a fault of the program becomes the failed form of the node's
+        // `T!`. The same three pieces the node VM uses, and in the same order: a boundary for the
+        // length of the call, the fault only when it is one of the program's own, and the value put
+        // into the node's type when it returns.
+        const auto normInputs = graph->normInputsOf(nodeRef);
+        if (normInputs.empty()) {
+            return std::nullopt;
+        }
+        ::Function *callee = frame.get<::Function *>(dataIndexOf(graph, normInputs.front()));
+        if (callee == nullptr || callee->graph() == nullptr) {
+            return std::nullopt;
+        }
+        std::vector<slot_t> args;
+        args.reserve(normInputs.size() - 1);
+        for (size_t i = 1; i < normInputs.size(); ++i) {
+            args.push_back(frame.get<slot_t>(dataIndexOf(graph, normInputs[i])));
+        }
+        slot_t value = NullSlot;
+        // The boundary is opened outside the `try` on purpose: an object declared inside it is
+        // destroyed while the exception unwinds, before the handler runs, and the handler is where
+        // the fault is read (`reportRuntimeFault` describes a fault only while a boundary is open).
+        FaultIsolationScope boundary;
+        try {
+            value = executeFunction(
+                callee,
+                [&](Frame *calleeFrame, GCGraph *calleeGraph) {
+                    const auto ports = calleeGraph->normPorts();
+                    for (size_t i = 0; i < args.size() && i < ports.size(); ++i) {
+                        calleeFrame->set(calleeGraph->node(ports[i])->dataIndex, args[i]);
+                    }
+                },
+                false);
+        } catch (const RuntimeFault &raised) {
+            // The callee threw rather than answering a value. Inside the boundary the reporter
+            // describes a fault instead of recording it (`reportRuntimeFault`), which is exactly the
+            // conversion every interpreter makes at its own boundary; the diagnostic it gives is
+            // what `isIsolatedFault` reads, and its value is the failed form of the node's `T!`.
+            ExecutionSite site;
+            site.cachedOrigin = graph->nodeOrigin(nodeRef);
+            const Diagnostic fault = camel::core::error::reportRuntimeFault(*context_, raised, site);
+            if (!isIsolatedFault(fault)) {
+                throw;
+            }
+            return camel::execute::isolatedFaultToError(fault);
+        } catch (const Diagnostic &fault) {
+            if (!isIsolatedFault(fault)) {
+                throw;
+            }
+            return camel::execute::isolatedFaultToError(fault);
+        }
+        const Type *calleeResult =
+            callee->graph()->funcType() != nullptr ? callee->graph()->funcType()->loweredExitType()
+                                                   : nullptr;
+        return camel::execute::wrapIsolatedResult(value, calleeResult, node->dataType());
+    }
+    default:
+        // A shape this evaluator has no rule for. Every other marked shape is run through the
+        // operator's own function (`:mark/map_arr` and its family carry one), so a node that
+        // arrives here without a function is an operator no reading in this file can execute, and
+        // the caller reports it by name rather than guessing.
+        return std::nullopt;
     }
 }
 
@@ -1184,6 +1278,16 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                     const auto uri = planned;
                     auto found     = context_->execMgr().find(uri);
                     if (!found) {
+                        // The one availability rule: an operator an executor answers is called
+                        // through it, and one the operator table declares the calling of
+                        // (`elementCalls`: `:mark/isolate` and the marked family) is run by that
+                        // declaration. Both are "an operator this program can execute", which is
+                        // what a macro body -- ordinary code -- is made of; nothing is named here.
+                        if (auto marked =
+                                runMarkedOperator(runtimeGraph, runtimeNodeIndex, *frame, node)) {
+                            frame->set(node->dataIndex, *marked);
+                            break;
+                        }
                         throw MacroExecutionError(
                             std::format("Operator '{}' is unavailable in macro execution.", uri));
                     }
