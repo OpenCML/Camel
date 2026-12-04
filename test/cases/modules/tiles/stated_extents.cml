@@ -1,0 +1,42 @@
+import { add_stated, full, matmul_stated, shape, sum_stated, zeros_like } from tensor
+
+#gpu
+func bad_sum(x: f32[...], y: f32[...]) => f32 { return sum_stated(x, shape(y)) }
+
+#gpu
+func bad_add(x: f32[...], y: f32[...]) => f32[...] {
+    return add_stated(x, x, shape(x), shape(y))
+}
+
+#gpu
+func bad_product(x: f32[...], y: f32[...]) => f32[...] {
+    return matmul_stated(x, x, shape(y), shape(x))
+}
+
+#gpu
+func spread(x: f32[...], s: f32) => f32[...] {
+    return full(shape(x), s)
+}
+
+#gpu
+func checked_sum(x: f32[...]) => f32 {
+    return sum_stated(x, shape(x))
+}
+
+#gpu
+func discrete_zero(x: int[...]) => int[...] {
+    return zeros_like(x)
+}
+
+func main(mode: int) sync {
+    let x = [[1.0, 2.0], [3.0, 4.0]] as f32[2, 2]
+    let y = [1.0, 2.0] as f32[2]
+    if mode == 1 then println(bad_sum(x, y))
+    else if mode == 2 then println(bad_add(x, y))
+    else if mode == 3 then println(bad_product(x, y))
+    else sync {
+        println(checked_sum(x))
+        println(discrete_zero([9, -2] as int[2]))
+        println(spread(x, f32(-2.5)))
+    }
+}

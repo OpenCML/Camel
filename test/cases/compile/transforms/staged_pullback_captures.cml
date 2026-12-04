@@ -1,0 +1,9 @@
+import { vjp } from vjp
+func square(x: float) => float { return x * x }
+func composed(x: float) => float { return square(x) + square(x + 1.0) }
+func main() sync {
+    let step = vjp(composed)
+    let (y1, pb1) = step(2.0)
+    let (y2, pb2) = step(5.0)
+    println(y1, y2, pb2(1.0).0, pb1(2.0).0)
+}

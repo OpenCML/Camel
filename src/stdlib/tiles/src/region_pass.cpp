@@ -17,6 +17,7 @@
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include "tiles/internal/residency.h"
+#include "tiles/internal/resident_capture.h"
 
 #include <nlohmann/json.hpp>
 
@@ -165,6 +166,11 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // type is what a caller reads (analysis 4.1), so it is brought up to the body here -- by
         // this pass, which is the one that changed the body -- and never by widening the check.
         const auto *compiled = settleDeclarations(*context_, result);
+        if (count)
+            compiled = carryRecursiveResidentInputs(
+                *context_,
+                compiled,
+                core::OperatorTable::instance().intern(preferred_.uploadUri));
         if (reportCalls_ && compiled)
             writeCallTargets(
                 *compiled,

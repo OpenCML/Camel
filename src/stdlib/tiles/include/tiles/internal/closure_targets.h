@@ -33,12 +33,16 @@ class ClosureTargets {
 
     const runtime::GCGraph *at(const runtime::GCGraph &graph, runtime::gc_node_ref_t call) const;
     std::span<const ClosureCallSite> callers(const runtime::GCGraph &target) const;
+    // A closed function value has no callers and cannot reach any external observer,
+    // including from a retained dependency. Only whole-dependency analysis proves this.
+    bool uninvoked(const runtime::GCGraph &target) const;
+
     bool escapes(const runtime::GCGraph &target) const;
 
   private:
     std::unordered_map<const runtime::GCGraph *, std::vector<const runtime::GCGraph *>> targets_;
     std::unordered_map<const runtime::GCGraph *, std::vector<ClosureCallSite>> callers_;
-    std::unordered_set<const runtime::GCGraph *> escaping_;
+    std::unordered_set<const runtime::GCGraph *> escaping_, uninvoked_;
     bool complete_ = false;
 };
 

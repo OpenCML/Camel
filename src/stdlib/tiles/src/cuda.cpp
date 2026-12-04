@@ -304,9 +304,12 @@ class DeviceRun {
             for (const auto input : alternate->retainedInputs) {
                 const auto slot    = baseSlots + extra.size();
                 const auto address = resources.allocate(alternate->storage.bytes[slot]);
-                // The pool can hand a smaller request an oversized idle allocation.
-                if (resources.leases.back()->capacity() >= bytes(program.nodes[input]))
-                    break;
+                // The same idle block may cost too much for this input but fit the next.
+                if (resources.leases.back()->capacity() >= bytes(program.nodes[input])) {
+                    resources.leases.pop_back();
+                    extra.push_back(0);
+                    continue;
+                }
                 extra.push_back(address);
             }
         } catch (const PoolOutOfMemory &) {
@@ -318,8 +321,13 @@ class DeviceRun {
         }
         for (size_t id = 0; id < alternate->storage.slots.size(); ++id) {
             const auto slot = alternate->storage.slots[id];
-            if (slot != SIZE_MAX && slot >= baseSlots)
-                pointers[id] = extra[slot - baseSlots];
+            if (slot == SIZE_MAX || slot < baseSlots)
+                continue;
+            if (const auto pointer = extra[slot - baseSlots])
+                pointers[id] = pointer;
+            else
+                // This input and all later occupants keep sharing the original allocation.
+                alternate->storage.slots[id] = program.storage.slots[id];
         }
         captureStorage.emplace(std::move(alternate->storage));
     }

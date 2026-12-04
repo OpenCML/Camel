@@ -66,6 +66,22 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "recursive_captures"
+desc = "The imported rule set reaches a macro unchanged through self-recursive and mutually recursive calls. Closures carrying different integer values still compute their own results."
+kind = "behavior"
+case = "../../../cases/trans/macro/recursive_captures.cml"
+args = ["--log-level", "info", "${case}", "std::macro", "std::fvm"]
+expect_exit = 0
+expect_stderr_contains = ["Execute direct macro 'vjp::with_grad<"]
+expect_stdout_exact = """3.0
+5.0
+14
+22
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "closure_runtime_call"
 desc = "Exercises a macro-generated closure whose captured static value is later invoked by the normal runtime."
 kind = "behavior"
