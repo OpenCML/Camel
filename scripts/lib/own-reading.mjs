@@ -32,6 +32,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { newestPromotionTable, parseRedTable, planIdsOf, splitReds } from './known-reds.mjs'
 
 export const LANE_RECORD_SUFFIX = '.lane'
 
@@ -153,6 +154,23 @@ export function readLaneRecord(commonDir, commit) {
     } catch {
         return null
     }
+}
+
+/**
+ * Which of a reading's reds the newest promotion does not list: the question the record writer answers
+ * as `new=` and the push check asks again before it demands an attribution for each one. It is one
+ * function because two answers to it drift: the check asked every `red=` line, so a record whose
+ * `new=` counted only the unlisted ones was refused for the listed ones it had already accounted for.
+ * `null` when the tree holds no promotion table -- then nothing can be compared and the caller treats
+ * every red as unlisted, which is the direction that refuses rather than passes.
+ */
+export function newRedsOf(reds, { repo, plans = [] }) {
+    const table = newestPromotionTable(repo)
+    if (!table) return null
+    const known = parseRedTable(table.text)
+    const covered = plans.length > 0 ? planIdsOf(repo, plans) : null
+    const { newReds } = splitReds(reds, { known, covered })
+    return { table, newReds }
 }
 
 /** Whether a plan a reader needs is read by one of the targets a run named (the target itself, or a directory above it). */

@@ -21,7 +21,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { attributeGap } from '../lib/own-reading.mjs'
+import { attributeGap, newRedsOf } from '../lib/own-reading.mjs'
 
 const [tree, commonArg, value = ''] = process.argv.slice(2)
 if (!tree || !commonArg) {
@@ -73,8 +73,8 @@ function checkOne(named, dir) {
         const reds = []
         for (const raw of text.split(/\r?\n/)) {
             if (!raw.startsWith('red=')) continue
-            const [plan = '', test = ''] = raw.slice(4).split('\t')
-            reds.push({ plan, test, key: `${plan}\t${test}` })
+            const [plan = '', test = '', planPath = '', flaky = ''] = raw.slice(4).split('\t')
+            reds.push({ plan, test, plan_path: planPath, flaky })
         }
         if (reds.length === 0) {
             return `the record camel-read/${named} says new=${fresh} and carries no red line; a count with nothing counted behind it is not a reading`
@@ -85,7 +85,14 @@ function checkOne(named, dir) {
             const [name = '', run = '', lane = '', files = ''] = raw.slice(10).split('\t')
             attributes.push({ case: name, run, lane, files })
         }
-        const { missing } = attributeGap(reds.map((one) => one.key), attributes)
+        // Which of these reds the newest promotion does not list is asked the way the writer asked
+        // it (`newRedsOf`), not by counting the red lines: a red the table already lists is not one
+        // anybody has to answer for, and demanding a line for it refused records whose `new=` was
+        // smaller than their red count.
+        const plans = (field('plans') || '').split(',').filter(Boolean)
+        const answer = newRedsOf(reds, { repo: tree, plans })
+        const newReds = answer ? answer.newReds : reds.map((one) => ({ plan: one.plan, case: one.test }))
+        const { missing } = attributeGap(newReds.map((one) => `${one.plan}\t${one.case}`), attributes)
         if (missing.length > 0) {
             const [plan = '', test = ''] = missing[0].split('\t')
             return `the record camel-read/${named} says new=${fresh}, and ${plan}/${test} has no attribution: write an attribute line 'attribute=<plan>/<case>\t<run>\t<lane>\t<files>' for every red the newest promotion does not list, or fix the red and read again`
