@@ -8,13 +8,15 @@
 
 | 项 | 值 |
 |---|---|
-| 定版尖 | `{{TIP_SHA}}`（16:40 填，取那一刻的 `origin/integration`，不猜） |
-| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（16:50 晋级后填） |
-| 定版时间 | `{{FREEZE_TIME}}`（17:00 填，`Asia/Shanghai`） |
+| 定版尖 | `{{TIP_SHA}}`（18:10 填，取那一刻的 `origin/integration`，不猜） |
+| `develop` 快进后的 sha | `{{DEVELOP_SHA}}`（18:25 晋级后填） |
+| 定版时间 | `{{FREEZE_TIME}}`（18:30 填，`Asia/Shanghai`） |
+
+**本页的时间表比原定晚了一轮**：负责人 12-04 下午定了“**定版推迟到 18:30**、尽量修、不要停”（决策者 `D-206`），所以填页 17:00 → **18:10**、定版趟 16:45 → **18:15**、`develop` 快进 16:50 → **18:25**。这不是“等到最后一刻才定”，是**傍晚多出的两小时用于把 A4 的过近似、F1 的 `:mark/map_arr`、`jit:exec` 的契约三件向前修**——三件的现状都在第 5 节按事实写。
 
 ## 2 整树红表
 
-`{{RED_TABLE}}`（16:45 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
+`{{RED_TABLE}}`（18:15 由协调者填：合并位在定版尖上跑 `-Tier fast` 的原始输出——`[provenance]` 行、`[SUMMARY]` 行、逐名红行与 `[KNOWN]` 段，照贴、不裁剪、不改写、不挑行）。
 
 与红表同时记三类判定（是分类，不是数）：
 
@@ -31,7 +33,7 @@
 | 读数轮 Release（对错与计数） | `Camel v0.2.50 (Build 257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1)` | 树 `f555af72e1`，`dirty=false`、`dirtyCount=0`、`config=Release`；装 `~/camel-work/f0800/out/install-Release-f555a`，`bin/camel` sha256 `fce4ff099816fe485a25203b44dfdf15df4d284ffbf3ce478dc377c49dc4677e` |
 | 读数轮 profile（相位与分段 span） | `Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)` | 同上树，`dirty=false`、`config=RelWithDebInfo`；装 `~/camel-work/f0800/out/install-Profile-f555a`，`bin/camel` sha256 `e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458` |
 
-**今晚这一轮读数实际用到的装**（16:40 补齐 `RQ1-M0` 与其他，逐一写清档位与出处；**读数页引哪一枚，以它自己 meta 里的 sha 为准**）：
+**今晚这一轮读数实际用到的装**（18:10 补齐 `RQ1-M0` 与其他，逐一写清档位与出处；**读数页引哪一枚，以它自己 meta 里的 sha 为准**）：
 
 | 用途 | 档位与 sha | 树 / 路径 / 宿主 |
 |---|---|---|
