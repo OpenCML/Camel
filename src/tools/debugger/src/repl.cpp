@@ -19,6 +19,7 @@
 #include "nlohmann/json.hpp"
 
 #include "build_stamp.h"
+#include "camel/profile/build_mode.h"
 #include "command/dispatcher.h"
 #include "repl.h"
 #include "state.h"
@@ -228,11 +229,16 @@ Examples:
 }
 
 void printVersion() {
-#ifdef NDEBUG
+    // The same switch that compiles the run-time diagnostics in names the build, so a debugger
+    // built with them says so: a reader of the line learns what the binary can answer.
     const char *buildType = "Build";
-#else
-    const char *buildType = "Debug";
+    if constexpr (camel::profile::kProfile) {
+        buildType = "Profile";
+    } else {
+#ifndef NDEBUG
+        buildType = "Debug";
 #endif
+    }
     std::cout << "Camel Debugger v" << VERSION << " (" << buildType << " " << buildFootprint() << ")"
               << std::endl;
 }
