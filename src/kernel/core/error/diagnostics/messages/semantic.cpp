@@ -1953,7 +1953,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             SemanticDiag::BlockBodyExitSkipsTheCommit,
             {
                 "BlockBodyExitSkipsTheCommit",
-                "块走到尾才结束；不想改就不写编辑",
+                "A block runs to its end; to change nothing, write no edit",
                 "The body of a block is statements, and it ends where it ends: the commit of an edit block is written after the body, so a return written in the body ends the body before that commit, and the block hands on neither the committed function nor the draft changes. A block body has no exit of its own: a rewrite whose decision is whether to change anything writes a view of the graph first and enters an edit only for the changes that are real.",
             },
         },

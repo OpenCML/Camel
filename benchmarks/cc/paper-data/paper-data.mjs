@@ -621,7 +621,7 @@ function implementationNoteOf(name) {
   const passes = IMPLEMENTATION_BY_CSV[name] ?? []
   const unstated = passes.filter((pass) => IMPLEMENTATION[pass] === undefined)
   const parts = []
-  if (unstated.length > 0) parts.push(`本树查不到：${unstated.join(', ')}`)
+  if (unstated.length > 0) parts.push(`not found in this tree: ${unstated.join(', ')}`)
   for (const pass of passes) {
     if (IMPLEMENTATION_NOTES[pass]) parts.push(`${pass}: ${IMPLEMENTATION_NOTES[pass]}`)
   }

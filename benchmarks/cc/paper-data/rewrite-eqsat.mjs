@@ -168,7 +168,7 @@ rows.push({
     // The provenance travels in the row, in this order: where the number comes from (the profile
     // build's phase timeline, not a wall clock), then the row it was read from, verbatim.
     note:
-        'profile phase, not a wall clock (取 profile 相位、非墙钟): ' +
+        'profile phase, not a wall clock: ' +
         (saturation.seconds === '' ? saturation.line : `${saturation.line} (from --time-phases of the saturating run)`),
 })
 

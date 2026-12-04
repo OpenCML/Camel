@@ -257,7 +257,7 @@ verify_script = """
 
 [[tests]]
 name = "camel_inline.capture_write.by_cpp"
-desc = "The C++ inlining on a callee that writes a captured variable: the call hands on the tuple of its result and the new versions of what it wrote, the splice refuses it, and the engine leaves the call as it is -- both calls `main` makes stay, and `bump` is unchanged. 本条原测 `opt::inline` 先问 `writes_captures` 再内联（splice 拒绝把捕获版本传出去的调用）；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
+desc = "The C++ inlining on a callee that writes a captured variable: the call hands on the tuple of its result and the new versions of what it wrote, the splice refuses it, and the engine leaves the call as it is -- both calls `main` makes stay, and `bump` is unchanged. This case used to test that `opt::inline` asks `writes_captures` before inlining (the splice refuses a call that hands a captured version out); the top-level `var` is refused now, so that mechanism cannot be reached, and the case pins the new rule name of the same sentence."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/capture_write.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
@@ -270,7 +270,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "camel_inline.capture_write.by_camel"
-desc = "The Camel inlining (`opt::inline`) on the same file: the same graphs, node for node. The pass asks `writes_captures` before it calls `inline_call`, so a call whose callee writes a captured variable is left as it is instead of ending the pass on the splice's refusal -- the reading the two sides give is the same one. 本条原测 `opt::inline` 先问 `writes_captures` 再内联（splice 拒绝把捕获版本传出去的调用）；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
+desc = "The Camel inlining (`opt::inline`) on the same file: the same graphs, node for node. The pass asks `writes_captures` before it calls `inline_call`, so a call whose callee writes a captured variable is left as it is instead of ending the pass on the splice's refusal -- the reading the two sides give is the same one. This case used to test that `opt::inline` asks `writes_captures` before inlining (the splice refuses a call that hands a captured version out); the top-level `var` is refused now, so that mechanism cannot be reached, and the case pins the new rule name of the same sentence."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/capture_write.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
