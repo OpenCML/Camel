@@ -54,7 +54,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
 | RQ3-L9 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
-| RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | — |
+| RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/c1-cost-tip70.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv`<br>`readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
@@ -67,18 +67,17 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 | # | ID | Now | What | Waits for |
 |---|---|---|---|---|
-| 1 | RQ2-1 | prelim | still owed from the freeze group: figure 7(d) as one CSV (arm, section, median_ms, lo, hi) for C0, C1 and Rjit over read, scalar, train and eval, the eval segment under onnx::run, and the four segments of train_gpu, in the configuration the paper states; and the section relating the freeze group to 11a8f079c5, the 2839.5/3007.9 group and 949a14e674 (3457.2/1383.3 at batch 128) by build and configuration | ready |
-| 3 | RQ1-M1 | prelim | B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs | ready |
-| 3 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
-| 3 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
-| 3 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
-| 4 | RQ1-M10 | prelim | on the MNIST program (the 5.3 listing): one training step with std::macro and without it, in one window, and the graphs and nodes after std::macro std::opt, so the paper replaces 176 against 195 us from the older four-stage program | ready |
-| 4 | RQ3-C1-COST | prelim | read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze | ready |
+| 1 | RQ2-1 | prelim | figure 7(d) on the freeze tip with the measurement of D-1204-230 (single-threaded arms pinned to the P cores 0x5555, High, arms interleaved, 10 rounds each): five arms, baseline (std::macro std::fvm), +jit::compile, std::jit throughout, +onnx::run, +tiles::compile (train_gpu, the device arm), each over read, scalar, train and eval: one CSV arm, section, median_ms, lo, hi; figure 10 C1 is the scalar row of the same runs; and the section relating it to the earlier groups | ready |
+| 2 | RQ1-M8 | prelim | figure 7(c) now, on the tip with the C4 fix in: C0-C4 at 1, 2, 4, 8, 16 and 20 threads in one window, 5 runs a point, median with lo and hi, the existing mask for multi-threaded points (write that 16 and 20 threads include E cores); C1 again once the single-chain fix lands | ready |
+| 3 | RQ1-M10 | prelim | on the MNIST program (the 5.3 listing): one training step with std::macro and without it, in one window, and the graphs and nodes after std::macro std::opt, so the paper replaces 176 against 195 us from the older four-stage program | ready |
+| 5 | RQ1-M1 | prelim | B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs | ready |
+| 5 | RQ1-M2 | prelim | A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs | ready |
+| 5 | RQ1-M3 | prelim | B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs | ready |
+| 5 | RQ1-M6 | prelim | the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers | ready |
 | 5 | RQ2-4 | prelim | the C2 scalar segment (0.289 ms on C0, 155.3 ms on C2) has no #gpu: profile its kernels, transfers and syncs under C2; if the index tables (four ->map) and the coefficients run on the device, it is the same placement defect as the MNIST scalar segment and is fixed with it | ready |
 | 6 | RQ3-C2-CHAIN | prelim | mnist-commits.csv (program cc590d8018) gives C2 10/10 and 27/27 while the page meta still says 29/29 from the earlier program bd83e5f520: make the meta match the CSV. The run the paper means, the whole chain through the library (C0: std::macro std::fvm), commits twice, both encoded = asked (5/5, 5/5) | ready |
 | 6 | RQ3-C2-GPU | pending | C2 on the MNIST program with the library with_grad: the Tiles side reports, on its branch, 200 steps at batch 128: CPU 336.6 ms, engine GPU + SGD 528.3 ms, library GPU + SGD 904.2 ms (1600 more kernels and 606 more syncs than the engine path), no run-time transpose and no CPU matmul in training; read on the tip once the branch lands | ready |
-| 2 | TILES-1 | prelim | the four arms on the tip with the program of 259bbd14b7 (MNIST CPU, native GPU, Lang GPU, HotSpot GPU), one binary, one window, 20 alternating pairs: time, kernels, syncs, bytes moved; and the step against PyTorch CUDA in the same window | e5627765e7 on the tip |
-| 7 | RQ1-M8 | prelim | after the two prl fixes, the thread sweep of figure 8(c) again in one window at 1, 2, 4, 8, 16 and 20 threads, so the 20-thread point is the same reading as Table 3 | the prl granularity fixes (C1 and C4) |
+| 4 | TILES-1 | prelim | the four arms on the tip with the program of 259bbd14b7 (MNIST CPU, native GPU, Lang GPU, HotSpot GPU), one binary, one window, 20 alternating pairs: time, kernels, syncs, bytes moved; and the step against PyTorch CUDA in the same window | e5627765e7 on the tip |
 | 7 | RQ3-L2 | prelim | Table 4 is read again after the batching fixes; expected 7 agree and 1 refused with the loop named, as measured | the batching fixes: the :op/dtof rule, loops of one round count batched, the refusal naming the loop |
 | 8 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | the version memory fix on the tip |
 | 9 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table; and classify the 45 cells whose outputs differ (1329 of 1374 agree): which of them are the 186 wrapper failures or the 39 cases that do not exit 0, and what the rest differ in | the purity fix on the tip |
@@ -89,7 +88,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix
 - **To be read again:** B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs
-- **Readings queue:** #3, ready
+- **Readings queue:** #5, ready
 - **Claim:** "On class A, `std::fvm` with `std::opt` runs 2.2--9.8x faster than ... `std::nvm`, while CPython runs `\mock{?}`x faster than that baseline." Table perf-matrix, column CPython, rows A1--A4 (`\mock{?}`). Answer RQ1: "the distance to the peers is `\mock{?}`".
 - **Reproduce:** `node benchmarks/cc/paper-data/crosslang-timing.mjs` (fix it to run at the Camel row's size); Camel: `camel <prog> std::nvm`.
 - **Output named by the spec:** `<batch>/perf-peers.csv` (+ `.meta.json`), column `cpython`.
@@ -98,7 +97,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — Node column of the same batch as RQ1-M1
 - **To be read again:** A2 (binary-trees) Node, never measured; A4 (Permute) Node, voided because V8 tiering fell inside the timed interval (0.17, 0.33, 0.33 ms): warm up or enlarge the work so the interval avoids it; B2 (NBody) Node. Then the C rows and the D rows (D1-D3, plain typed-array loops) get Node from ports of the Lang programs
-- **Readings queue:** #3, ready
+- **Readings queue:** #5, ready
 - **Claim:** "On class B, `std::jit` reaches 1.3--27x against Node's `\mock{?}`x." Table perf-matrix, column Node, rows B1--B4.
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-peers.csv`, column `node`.
@@ -107,7 +106,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — clang column of the same batch as RQ1-M1
 - **To be read again:** B2 (NBody) clang: 0.06 ms for 1800 steps is not a run of the loop; make the result observable (print a checksum) and measure again. Then the C rows and the D rows (plain loops, -O3) get clang from ports of the Lang programs
-- **Readings queue:** #3, ready
+- **Readings queue:** #5, ready
 - **Claim:** "On classes A and B, `std::cpp` reaches 3.5--572x against `\mock{?}`x for handwritten C++ compiled by clang." Table perf-matrix, column clang, rows A1--B4.
 - **Reproduce:** build with `clang++ -std=c++20 -O2 -ffp-contract=off`; `std::chrono` around the segment.
 - **Output named by the spec:** `<batch>/perf-peers.csv`, column `clang`.
@@ -130,7 +129,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window
 - **To be read again:** the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers
-- **Readings queue:** #3, ready
+- **Readings queue:** #5, ready
 - **Claim:** Table perf-matrix, row "Start-up (ms)": `std::cpp` -opt and +opt, CPython, Node, clang, tensor peer (`\mock{?}`).
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-startup.csv` (columns `column,ms,ms_opt`).
@@ -145,8 +144,8 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ1-M8 Graph-derived parallelism bound
 
 - **Status:** prelim — the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read); figure 9 doubts answered in fig9-parallel (C1 widths and CPU, 8 to 16 threads, the C4 dip at t=4, masks)
-- **To be read again:** after the two prl fixes, the thread sweep of figure 8(c) again in one window at 1, 2, 4, 8, 16 and 20 threads, so the 20-thread point is the same reading as Table 3
-- **Readings queue:** #7, waits for the prl granularity fixes (C1 and C4)
+- **To be read again:** figure 7(c) now, on the tip with the C4 fix in: C0-C4 at 1, 2, 4, 8, 16 and 20 threads in one window, 5 runs a point, median with lo and hi, the existing mask for multi-threaded points (write that 16 and 20 threads include E cores); C1 again once the single-chain fix lands
+- **Readings queue:** #2, ready
 - **Claim:** s4: "Monte Carlo sampling reaches 1.77x with 8 threads ... against a graph-derived bound of `\mock{?}`." "Parallel fib reaches only 0.99x despite a bound of `\mock{?}`." "A Lang library computes the bound with `view`. It divides the graph's work by its critical-path length, both counted in nodes." Fig. perf-dynamics (c) caption: "The bounds ... have no reading yet."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/perf-bounds.csv` (columns `program,bound`).
@@ -162,7 +161,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — re-read on 9c2d5f35a7 (B and F1 in): TRANSPOSE 4 lines, all at staging; 0 transposes in the 200-step loop (old reading 2 a step, 400 in all). Earlier: one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)
 - **To be read again:** on the MNIST program (the 5.3 listing): one training step with std::macro and without it, in one window, and the graphs and nodes after std::macro std::opt, so the paper replaces 176 against 195 us from the older four-stage program
-- **Readings queue:** #4, ready
+- **Readings queue:** #3, ready
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
@@ -223,7 +222,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 ### RQ2-1 Training program, cumulative ablation
 
 - **Status:** prelim — figure 10 C1 freeze group on c97323d5b7 (jit:exec contract, call fix, var program), one workstation window (load 35-28%), 5 runs each, batch 100: scalar C0 3441.5 / C1 1524.9 (2.26x) / Rjit 1546.5; features_ms 3022.4 / 1206.1 (2.51x) / 1214.6; train 335.4 / 270.6 / 314.1, eval 29.9 / 28.0 / 29.7; sample_features executes machine code (1137 bytes, fvm_jit_entries 0 -> 1); bitwise equal across arms. Earlier: figure 10 C1 on the var scalar program (three counters in one pass), one build 949a14e674 with the jit:exec contract, one workstation window (load 48-62%), 5 runs each: features_ms C0 3457.2 / C1 1383.3 (2.50x) / Rjit 1296.2 (2.67x); sample_features runs machine code (1246 bytes, fvm_jit_entries 0 -> 1); four stages from one run each: C0 scalar 4417.1 train 368.8 eval 32.8, C1 2050.8 / 374.1 / 32.0; numbers bitwise equal across arms (loss_last 1.548463569490683). The call-overhead fix da01878ebe came after this build; the freeze tip re-read confirms. Earlier: figure 10 on the MNIST program (784-256-10, 40000 training and 60000 test samples, 5 alternating runs): C0 read 409.3 / scalar 526.5 / train 339.9 / eval 35.3 ms (train 1.70 ms a step); C1 and Rjit within noise of C0 (train -0.3% and +7.8%, ranges overlap); C2 (engine at the call site, not the same base) scalar 23589 ms because the per-sample feature pass becomes 40000 device round trips, train 1.57x, eval 9.0x; loss agrees to 7 digits. The earlier four_stage readings stay listed below as the small program
-- **To be read again:** still owed from the freeze group: figure 7(d) as one CSV (arm, section, median_ms, lo, hi) for C0, C1 and Rjit over read, scalar, train and eval, the eval segment under onnx::run, and the four segments of train_gpu, in the configuration the paper states; and the section relating the freeze group to 11a8f079c5, the 2839.5/3007.9 group and 949a14e674 (3457.2/1383.3 at batch 128) by build and configuration
+- **To be read again:** figure 7(d) on the freeze tip with the measurement of D-1204-230 (single-threaded arms pinned to the P cores 0x5555, High, arms interleaved, 10 rounds each): five arms, baseline (std::macro std::fvm), +jit::compile, std::jit throughout, +onnx::run, +tiles::compile (train_gpu, the device arm), each over read, scalar, train and eval: one CSV arm, section, median_ms, lo, hi; figure 10 C1 is the scalar row of the same runs; and the section relating it to the earlier groups
 - **Readings queue:** #1, ready
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
@@ -429,7 +428,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — Tiles C2 training step against PyTorch CUDA on the RTX 4060 Ti (latest of the four batch-100 runs of 12-03, before the freeze tip); residency summary in tiles-c2-adam-residency-summary.cn.md (Camel 1.48 ms against PyTorch 1.07 ms per step after residency); the official reading is taken in the 12:00-14:00 GPU window
 - **To be read again:** the four arms on the tip with the program of 259bbd14b7 (MNIST CPU, native GPU, Lang GPU, HotSpot GPU), one binary, one window, 20 alternating pairs: time, kernels, syncs, bytes moved; and the step against PyTorch CUDA in the same window
-- **Readings queue:** #2, waits for e5627765e7 on the tip
+- **Readings queue:** #4, waits for e5627765e7 on the tip
 - **Claim:** supplement s4:141: C2 step time against PyTorch CUDA, agreement of losses and final parameters, bytes transferred per window.
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -450,9 +449,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ3-C1-COST Case 1: gradient time over forward time on the three programs
 
-- **Status:** prelim — gradient time over forward time, median of 5 process medians [min, max]: rnn_varlen Lang library 14.91 [14.71, 14.97], JAX eager 17.30, JAX scan+jit 2.39; adaptive_ode 86.27 [85.82, 95.52] (its forward is only 6.5 us), eager 20.39, scan 2.79; early_stop_train 8.35, eager 14.12, scan 1.32. Only eager is the same writing; scan adds the bound, the mask and jit, compiled outside the timing. Timed on the 12-03 build 05e5a36a90 because rnn_varlen crashes at round 244 on the 12-04 builds; workstation, mask 0x0FFF5555, load 40-59% (prelim). The library transposes 7 times a step on rnn_varlen (224 TRANSPOSE ops over 32 steps), not once per graph version as vjp.cml says, so the gradient time includes rebuilding the transpose each step
-- **To be read again:** read again on the tip now that B has landed (the transpose is built at macro time). timing.py runs 70 rounds a process (60 + 10 warm-up), below the 245 at which rnn_varlen crashes on the tip, so the crash does not stand in the way; the crash itself is fixed after the freeze
-- **Readings queue:** #4, ready
+- **Status:** prelim — re-read on the tip fbf7d977b6 (9c2d5f35a7, B in), 70 rounds a process (60 kept), 5 processes, below the round-245 crash: gradient over forward, Lang library / JAX eager / JAX scan+jit: rnn_varlen 13.48 [12.90, 13.86] / 14.87 / 2.17; adaptive_ode 80.56 [72.22, 82.24] / 18.28 / 2.30; early_stop_train 8.05 [8.03, 8.12] / 14.90 / 1.38; no relation flipped against the 12-03 reading. Earlier: gradient time over forward time, median of 5 process medians [min, max]: rnn_varlen Lang library 14.91 [14.71, 14.97], JAX eager 17.30, JAX scan+jit 2.39; adaptive_ode 86.27 [85.82, 95.52] (its forward is only 6.5 us), eager 20.39, scan 2.79; early_stop_train 8.35, eager 14.12, scan 1.32. Only eager is the same writing; scan adds the bound, the mask and jit, compiled outside the timing. Timed on the 12-03 build 05e5a36a90 because rnn_varlen crashes at round 244 on the 12-04 builds; workstation, mask 0x0FFF5555, load 40-59% (prelim). The library transposes 7 times a step on rnn_varlen (224 TRANSPOSE ops over 32 steps), not once per graph version as vjp.cml says, so the gradient time includes rebuilding the transpose each step
 - **Claim:** RQ3 case 1: the gradient/forward ratio of the three programs, Lang (the library's `with_grad`, `from vjp`) and JAX (the `lax.scan` form under `jax.jit`), same machine and window; replaces the three-layer perceptron's 6x against 2-3x.
 - **Reproduce:** `benchmarks/rq3/autodiff/timing.py` on the workstation (its own steps 1-4).
 - **Output named by the spec:** a CSV of per-program medians and ranges for both systems, with a meta naming tree, machine and JAX version.
