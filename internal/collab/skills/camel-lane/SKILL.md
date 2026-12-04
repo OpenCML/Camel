@@ -1154,3 +1154,16 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - `camel-remote.ps1:993` 的原文是 `-Entry narrows a -UpdateGolden recording; a checking run selects by -Plan`：**判据读数（checking run）只能按计划选**，`-Entry` 只在“录 golden”时收窄。所以“对某一条用例单独点名跑一次看它红不红”这个动作**不存在**——要单条判，就把**它所在的那个计划**整份跑（`-Plan <计划> -Backends all -Build release`），再从输出里摘那一条的判词。
 - 同一晚有两次按“`-Entry` 单条点名”派出去的口径被这条推翻（`split-reds` 的 16 条、`resource-param-identity` 的两条新用例）；**派工里写“点名”时，落在计划名上**。
 - `-Plan` 可以给多份计划（`-Plan a -Plan b …` 或一份目录），`-Tier all -Backends all` 与它同用；**范围判断的标准是“目标是不是整棵树”**（见上一节），不是有没有写 `-Tier all`。
+
+## `reading-record-check.mjs` 的第一个参数是**工作树路径**，不是 tree sha（2026-12-05）
+
+- 用法是 `node scripts/hooks/reading-record-check.mjs <工作树路径> <公共 .git 目录> camel-read/<40 位>`；把第一个参数写成合并树的 sha 会得到 **rc=1**，而那条拒绝原文说的是“记录指不到”，看起来像记录写错，实际是参数传错。**pre-push 传的也是工作树路径**（它由钩子自己取）。
+- 自己复核记录时，用“跑读数的那棵工作树路径”；若要核的是某笔合并的树，先 `git checkout` 到那棵树再传路径，别把 sha 当路径。
+- 同一晚有两位合并位各踩一次（一个报“记录不存在”、一个报 rc=1），两次都是参数形态，不是记录内容。
+
+## 用例目录按“测的是哪个特性”命名，不按车道命名（2026-12-05 决策者判）
+
+- **目录名本身就是痕迹**：`test/cases/probe/lane-editview-a3/` 这种按车道起名的目录，等于把“哪条车道做的、什么时候做的”写进了树；用例树只按“测的是哪个特性”组织（`cases-layout` 那条也这么定），车道的名字只出现在**分支名与交回**里，不进树。
+- 写提交消息时**照常写完整路径**——不许为了过闸把路径前缀删掉：那是把痕迹藏起来，不是去掉。正确做法是把文件挪到按特性命名的目录（`test/cases/probe/editview/`），计划文件里的路径与 `ast_hashes.txt` 那两行跟着改（生成模式，`-UpdateAstHashes`），`grep -rn "lane-<名字>" <树>` 应当 **0 命中**。
+- 判据自查：`node scripts/check-process-traces.mjs --root <你的树> --range <基>..HEAD` 要 **rc=0**；这条闸在 `-AsMerge` 传树前就会拒（`rc=2`、什么都没推、什么都没跑），交回前先跑一次，别让合并位替你发现。
+- 已有的按车道命名的目录/计划一旦被点出，**改名的代价由这条车道承担**（改名 + 计划路径 + 生成物一起，一笔提交），不要留着等下次。
