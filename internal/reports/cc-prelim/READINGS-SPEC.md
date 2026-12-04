@@ -400,6 +400,21 @@ No `\mock` remains in `tab-stage-faults.tex`, `tables/gen/stage-faults-*.tex` or
 - **Files:** to come from the C2 cell of RQ2-1 on a clean tip (the Tiles side measures it); the earlier figure, 1.01e-06 in archive `prelim-2026-12-03/train-chain/NOTES.md` item 4, came from a dirty build of a checkout readings are not taken from, so it is not cited.
 - **Note:** the agreement is read from the same run as the C2 cell.
 
+### RQ1-PEERS-SCALE Table 2 scale-up for A1-A4 and B2
+- **Claim:** "RQ1 table 2 scale-up (upper half) and the two clang cells below 1 ms": A1 at n=35, B2 at 33300 steps, A3 at n=12 (14200 solutions) and A4 at n=9 (6235301 permutations), each cell at or above 10 ms with the clang cell of A1 and of B2 above 1 ms, measured on the in-tree AWFY ports rather than extrapolated. A2 keeps its size.
+- **Files:** `readings-1204/peers-scale/perf-peers.csv`, `readings-1204/peers-scale/perf-peers.meta.json`, `readings-1204/peers-scale/README.cn.md`
+- **Note:** preliminary, workstation window. The install is the backend-speed lane's (rev da01878ebe, Release, dirty=false); its tip differs from the current one by the Tiles fusion and by benchmarks and documentation, none of which is on either timed path. The two groups' core masks never overlap the readings lane's 0x0055.
+
+### RQ2-FREEZE-TWO-ITEMS HotSpot's second step, and the library form of the mnist gpu programme
+- **Claim:** "freeze tree: hotspot second-step upload and sync, and the library form of the mnist gpu programme": after the fixes on that tree HotSpot's C2 arm uploads 0 B and synchronises 0 times in its second step (7 kernels per step), and `train_gpu_lib.cml` exits 0 in both the C0 and the C2 arm.
+- **Files:** `readings-1204/freeze-two-items/hotspot-c2-profile.txt`, `readings-1204/freeze-two-items/train-gpu-lib-four-stages.csv`, `readings-1204/freeze-two-items/freeze-two-items.meta.json`
+- **Note:** preliminary, on the freeze tip; the counters and the millisecond column come from a self-built profile install (RelWithDebInfo) and are not set beside Release numbers.
+
+### TILES-1-CUDA TILES-1 programme against PyTorch eager CUDA, one window
+- **Claim:** "TILES-1 programme versus PyTorch eager CUDA, same window alternating": on the standard workload (batch 100, 129 steps, warmup 4, 10 alternating pairs) the whole loop is 542.64 ms in Camel against 1086.23 ms in PyTorch eager CUDA; the driver itself reports the whole loop not comparable, so the number is cited with that reservation.
+- **Files:** `readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.csv`, `readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-first.json`, `readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-windowed.json`, `readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.meta.json`
+- **Note:** preliminary, second round (load 21.9 per cent). The data is the synthetic stand-in (no mnist.npz on the machine); two installs are kept apart, timing Release 5f76e14489080e87 and counters profile 405f62a6a0e6bd86, whose trees differ only in that lane's report files.
+
 ## RQ3 cases
 
 ### RQ3-C1-JAX-REWRITE Case 1: what the loops whose count the data decides cost JAX's reverse mode in writing

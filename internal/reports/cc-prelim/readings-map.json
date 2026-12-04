@@ -518,5 +518,33 @@
         ],
         "meta": "readings-1204/peers-identity/peers-identity.meta.json",
         "note": "Table 2 peers agree in value: C0-C4 bit-identical across Lang, CPython, Node and C++ (in-tree ports, same sizes as the matrix rows); A2 six lines equal on the Node port; D2 conv path equal by layer, the tail within f32 rounding (rel <= 1e-6 against f64); D3 and D1 losses within f32 rounding. Values only; the peer times are owed by RQ1-M1/M2/M3."
+    },
+    "RQ1-PEERS-SCALE": {
+        "status": "prelim",
+        "files": [
+            "readings-1204/peers-scale/perf-peers.csv"
+        ],
+        "meta": "readings-1204/peers-scale/perf-peers.meta.json",
+        "note": "workstation window (machine KOGLER-WORKSTAT; load 43-55 per cent for A1 and B2, 65-87 per cent for the A3 and A4 batches): A1 n=35, B2 steps=33300 (clang 1.0032 ms), A3 n=12 (14200 solutions) and A4 n=9 (6235301 permutations) measured on the in-tree AWFY ports, not extrapolated; A2 unchanged. The install is the backend-speed lane's (rev da01878ebe, Release, dirty=false); its tip differs by the Tiles fusion and by benchmarks and documentation, none on either timed path."
+    },
+    "RQ2-FREEZE-TWO-ITEMS": {
+        "status": "prelim",
+        "files": [
+            "readings-1204/freeze-two-items/hotspot-c2-profile.txt",
+            "readings-1204/freeze-two-items/train-gpu-lib-four-stages.csv"
+        ],
+        "meta": "readings-1204/freeze-two-items/freeze-two-items.meta.json",
+        "note": "freeze tip 9c211cf5ec with the three fixes: HotSpot C2 step 2 uploads 0 B and synchronises 0 times (14 kernels, 7 per step, 573.7 us per step), and train_gpu_lib.cml exits 0 in both arms. Counters and times come from a self-built profile install (RelWithDebInfo), so the millisecond column is not set beside Release numbers."
+    },
+    "TILES-1-CUDA": {
+        "status": "prelim",
+        "files": [
+            "readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.csv",
+            "readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-first.json",
+            "readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-windowed.json"
+        ],
+        "meta": "readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.meta.json",
+        "note": "same window alternating, 10 pairs, second round (load 21.9 per cent): whole loop 542.64 ms in Camel against 1086.23 ms in PyTorch eager CUDA. The driver reports the whole loop not comparable (syncs differ by 5, to-device bytes by 814204), so this is a reserved number, not a clean final cell. Data is the synthetic stand-in (no mnist.npz on the machine), dataset c2-synthetic-train10000-val2000-hidden128-0b0379be8e48df8d; timing install Release 5f76e14489080e87 (rev f3b1d575db), counters install profile 405f62a6a0e6bd86 (rev 7e95934891).",
+        "timing": true
     }
 }

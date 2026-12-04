@@ -53,6 +53,9 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | FAULT-2 | prelim | — | — | — | — | — | — |
 | TILES-1 | prelim | `readings-1204/tiles1-four-arms/tiles1-four-arms.csv`<br>`tiles-c2-standard-b100-20261203-225936.json`<br>`cli-device-matrix/placement-878683d0db/results.csv`<br>`tiles-placement-audit/table3.json`<br>`tiles-placement-audit/matrix/results.csv` | 4119182dec | clean | — | — | — |
 | RQ3-L9 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
+| RQ1-PEERS-SCALE | prelim | `readings-1204/peers-scale/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
+| RQ2-FREEZE-TWO-ITEMS | prelim | `readings-1204/freeze-two-items/hotspot-c2-profile.txt`<br>`readings-1204/freeze-two-items/train-gpu-lib-four-stages.csv` | 9c211cf5ec | clean | — | — | — |
+| TILES-1-CUDA | prelim | `readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.csv`<br>`readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-first.json`<br>`readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-windowed.json` | 7e95934891 | — | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
 | RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/c1-cost-tip70.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv`<br>`readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv` | bd83e5f520 | clean | — | — | — |
@@ -432,6 +435,27 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 - **Status:** prelim — on the MNIST program, C2 against C0 from the same runs: loss_last 1.548463566817333 against 1.548463569490683, the first 7 digits equal, the last differ. Earlier small program: 0.2999096386 against 0.29990962848831626
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ1-PEERS-SCALE Table 2 scale-up for A1-A4 and B2
+
+- **Status:** prelim — workstation window (machine KOGLER-WORKSTAT; load 43-55 per cent for A1 and B2, 65-87 per cent for the A3 and A4 batches): A1 n=35, B2 steps=33300 (clang 1.0032 ms), A3 n=12 (14200 solutions) and A4 n=9 (6235301 permutations) measured on the in-tree AWFY ports, not extrapolated; A2 unchanged. The install is the backend-speed lane's (rev da01878ebe, Release, dirty=false); its tip differs by the Tiles fusion and by benchmarks and documentation, none on either timed path.
+- **Claim:** "RQ1 table 2 scale-up (upper half) and the two clang cells below 1 ms": A1 at n=35, B2 at 33300 steps, A3 at n=12 (14200 solutions) and A4 at n=9 (6235301 permutations), each cell at or above 10 ms with the clang cell of A1 and of B2 above 1 ms, measured on the in-tree AWFY ports rather than extrapolated. A2 keeps its size.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### RQ2-FREEZE-TWO-ITEMS HotSpot's second step, and the library form of the mnist gpu programme
+
+- **Status:** prelim — freeze tip 9c211cf5ec with the three fixes: HotSpot C2 step 2 uploads 0 B and synchronises 0 times (14 kernels, 7 per step, 573.7 us per step), and train_gpu_lib.cml exits 0 in both arms. Counters and times come from a self-built profile install (RelWithDebInfo), so the millisecond column is not set beside Release numbers.
+- **Claim:** "freeze tree: hotspot second-step upload and sync, and the library form of the mnist gpu programme": after the fixes on that tree HotSpot's C2 arm uploads 0 B and synchronises 0 times in its second step (7 kernels per step), and `train_gpu_lib.cml` exits 0 in both the C0 and the C2 arm.
+- **Reproduce:** —
+- **Output named by the spec:** —
+
+### TILES-1-CUDA TILES-1 programme against PyTorch eager CUDA, one window
+
+- **Status:** prelim — same window alternating, 10 pairs, second round (load 21.9 per cent): whole loop 542.64 ms in Camel against 1086.23 ms in PyTorch eager CUDA. The driver reports the whole loop not comparable (syncs differ by 5, to-device bytes by 814204), so this is a reserved number, not a clean final cell. Data is the synthetic stand-in (no mnist.npz on the machine), dataset c2-synthetic-train10000-val2000-hidden128-0b0379be8e48df8d; timing install Release 5f76e14489080e87 (rev f3b1d575db), counters install profile 405f62a6a0e6bd86 (rev 7e95934891).
+- **Claim:** "TILES-1 programme versus PyTorch eager CUDA, same window alternating": on the standard workload (batch 100, 129 steps, warmup 4, 10 alternating pairs) the whole loop is 542.64 ms in Camel against 1086.23 ms in PyTorch eager CUDA; the driver itself reports the whole loop not comparable, so the number is cited with that reservation.
 - **Reproduce:** —
 - **Output named by the spec:** —
 
