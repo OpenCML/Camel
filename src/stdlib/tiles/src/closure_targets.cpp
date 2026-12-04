@@ -156,6 +156,9 @@ class Flow {
         const auto found  = facts.find({});
         return found == facts.end() ? Set{} : found->second;
     }
+    // A detached dependency is also analyzed with external formals; that seed alone
+    // does not let a BIND of it escape. Track actual function-value escapes separately.
+    bool valueEscapes(Graph &graph) const { return escapedValues_.contains(&graph); }
     bool escapes(Graph &graph) const { return escaping_.contains(&graph); }
 
   private:
@@ -223,8 +226,10 @@ class Flow {
             return;
         const auto input = facts(value);
         for (const auto &[field, targets] : input)
-            for (auto *target : targets)
+            for (auto *target : targets) {
+                escapedValues_.insert(target);
                 activate(target, true);
+            }
     }
 
     void copy(
@@ -357,7 +362,7 @@ class Flow {
     std::vector<Graph *> detachedEntries_;
     std::unordered_map<Graph *, std::vector<Node>> live_;
     std::unordered_map<Graph *, std::vector<Facts>> values_;
-    std::unordered_set<Graph *> active_, escaping_;
+    std::unordered_set<Graph *> active_, escaping_, escapedValues_;
     bool changed_ = false, bounded_ = true;
 };
 
@@ -386,6 +391,10 @@ ClosureTargets::ClosureTargets(
                     callers_[target].push_back({graph, node});
         }
     }
+    if (scope == ClosureTargetScope::GraphDependencies)
+        for (auto *graph : flow.graphs())
+            if (graph != &root && !flow.valueEscapes(*graph) && !callers_.contains(graph))
+                uninvoked_.insert(graph);
 }
 
 const rt::GCGraph *ClosureTargets::at(const rt::GCGraph &graph, Node call) const {
@@ -396,6 +405,10 @@ const rt::GCGraph *ClosureTargets::at(const rt::GCGraph &graph, Node call) const
 std::span<const ClosureCallSite> ClosureTargets::callers(const rt::GCGraph &target) const {
     const auto found = callers_.find(&target);
     return found == callers_.end() ? std::span<const ClosureCallSite>{} : found->second;
+}
+
+bool ClosureTargets::uninvoked(const rt::GCGraph &target) const {
+    return uninvoked_.contains(&target);
 }
 
 bool ClosureTargets::escapes(const rt::GCGraph &target) const {
