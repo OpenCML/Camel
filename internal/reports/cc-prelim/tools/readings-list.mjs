@@ -160,7 +160,8 @@ for (const e of entries) {
     // What is owed is the readings lane's queue: one lane takes the entries in order, the first that is
     // ready, then the next. An entry waits only for a named thing (`waits`: the fix or the setup it
     // needs), never for a time.
-    const owed = status === 'pending' || status === 'void' || Boolean(m?.rework)
+    // An entry another one replaces (`superseded_by`) is neither owed nor cited.
+    const owed = !m?.superseded_by && (status === 'pending' || status === 'void' || Boolean(m?.rework))
     if (owed && !Number.isFinite(m?.order)) problems.push('owed, and it has no place in the readings queue (order)')
     if (owed) open.push({ id: e.id, status, what: m?.rework ?? m?.note ?? '', order: m?.order ?? 999, waits: m?.waits ?? '' })
     const waiting = /(待静窗|等静窗|等窗口|等净窗|待净窗|official window|quiet window|wait\w* for (?:a |the )?(?:quiet |clean |official )?window)/i
@@ -171,7 +172,7 @@ for (const e of entries) {
     }
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
-    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.rework ? [`- **To be read again:** ${m.rework}`] : []), ...(Number.isFinite(m?.order) ? [`- **Readings queue:** #${m.order}${m.waits ? `, waits for ${m.waits}` : ', ready'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.superseded_by ? ` (superseded by ${m.superseded_by}; do not cite)` : ''}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.rework ? [`- **To be read again:** ${m.rework}`] : []), ...(Number.isFinite(m?.order) ? [`- **Readings queue:** #${m.order}${m.waits ? `, waits for ${m.waits}` : ', ready'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
     if (m?.host_timing) notes.unshift(`Timed on the build host (preliminary): ${m.host_timing}`)
     if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
     detail.push('')
