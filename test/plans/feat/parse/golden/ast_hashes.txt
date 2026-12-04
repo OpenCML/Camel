@@ -333,6 +333,8 @@ eab5175c0b03e7ff ok benchmarks/cc/q_d_with.cml
 c3806b005076bc89 ok benchmarks/cc/q_e_ctl.cml
 f59a0f8589d4e05d ok benchmarks/cc/q_e_pass.cml
 45245ee78113248a ok benchmarks/cc/q_f_train.cml
+95ac524de9b6df27 ok benchmarks/cc/figures/fig1/passes.cml
+2b8d0f3f3a209b9e ok benchmarks/cc/figures/fig1/prog.cml
 b8cd6a6a0515bd22 ok benchmarks/cc/hot/a1_fib_hotstages.cml
 710ffece62dd1beb ok benchmarks/cc/hot/a1_fib_hotstages_timed.cml
 a25e33a1504d4fa2 ok benchmarks/cc/hot/a1_fib_timed.cml
@@ -348,6 +350,8 @@ cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 36c894b986858883 ok benchmarks/cc/hot/a5_collatz_plain.cml
 43d660b7aba3b9fe ok benchmarks/cc/hot/a5_collatz_timed.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
+90585eeae5efbfd0 ok benchmarks/cc/neighbours/mnist-pipeline/lang/residual-chain-progress.cml
+7c530c4463c948a6 ok benchmarks/cc/neighbours/mnist-pipeline/lang/residual-chain-threshold-0.5.cml
 0c3dcfed6b53c738 ok benchmarks/cc/paper-data/bounds-timed.cml
 8b25129af63a65fb ok benchmarks/cc/paper-data/first-execution.cml
 f867f751972b7523 ok benchmarks/cc/paper-data/image-pipeline.cml
