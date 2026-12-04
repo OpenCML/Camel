@@ -56,7 +56,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-PEERS-SCALE | prelim | `readings-1204/peers-scale/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ2-FREEZE-TWO-ITEMS | prelim | `readings-1204/freeze-two-items/hotspot-c2-profile.txt`<br>`readings-1204/freeze-two-items/train-gpu-lib-four-stages.csv` | 9c211cf5ec | clean | — | — | — |
 | TILES-1-CUDA | prelim | `readings-1204/tiles1-vs-pytorch-cuda/tiles1-vs-pytorch.csv`<br>`readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-first.json`<br>`readings-1204/tiles1-vs-pytorch-cuda/c2-cuda-windowed.json` | 7e95934891 | — | — | — | — |
-| RQ1-TABLE2-LOWER | prelim | `readings-1204/table2-lower/cells.csv`<br>`readings-1204/table2-lower/peers.csv`<br>`readings-1204/table2-lower/peers-b4-700.csv` | 6432f0761a | — | workstation | — | — |
+| RQ1-TABLE2-LOWER | prelim | `readings-1204/table2-lower/cells.csv`<br>`readings-1204/table2-lower/peers.csv`<br>`readings-1204/table2-lower/peers-b4-700.csv`<br>`readings-1204/table2-lower/table2-final.cn.md` | 6432f0761a | — | workstation | — | — |
 | RQ1-MATRIX-SCALE-UP | prelim | `readings-1204/matrix-scale-up/matrix.csv`<br>`readings-1204/matrix-scale-up/matrix-runs.csv`<br>`readings-1204/matrix-scale-up/floor-check.txt` | da01878ebe | clean | workstation | — | — |
 | RQ3-D2-NEW-CONSTANTS | prelim | `readings-1204/d2-new-constants/d2-new-constants.csv`<br>`readings-1204/d2-new-constants/d2-raw.csv`<br>`readings-1204/d2-new-constants/d2-cpp-refused.txt` | 478091964e | — | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |

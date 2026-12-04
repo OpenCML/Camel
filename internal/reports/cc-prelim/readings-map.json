@@ -569,7 +569,8 @@
     "files": [
       "readings-1204/table2-lower/cells.csv",
       "readings-1204/table2-lower/peers.csv",
-      "readings-1204/table2-lower/peers-b4-700.csv"
+      "readings-1204/table2-lower/peers-b4-700.csv",
+      "readings-1204/table2-lower/table2-final.cn.md"
     ],
     "meta": "readings-1204/table2-lower/table2-lower.meta.json",
     "note": "workstation window, core mask 0x0055, High, load 31-32 per cent. B3's clang cell is the body of the n=480 run (48.44 ms) against its n=1 floor (41.55 ms), not a runner step. B4's Node cell reads 4.1423 ms at 700 rounds only after the in-tree AWFY copy takes a rounds entry; the row now runs 1800 and that re-measure is pending. B3's CPython and clang peers are web pages, its Node file is not in the mount, B4's CPython exits 1 and its clang does not compile, so the old-window four are not these readings. C0's Node cell is 10.3156 ms.",
