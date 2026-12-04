@@ -15,46 +15,46 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M6 | prelim | `readings-1204/m6-peers/startup-peers.csv`<br>`readings-1204/startup-row/startup-peers.csv` | 2267275b52 | — | workstation | — | — |
 | RQ1-M7 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/matrix/matrix.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv`<br>`readings-1204/fig9-parallel/runs-c1-widths.csv`<br>`readings-1204/fig9-parallel/runs-fib-and-masks.csv` | 9e62d629ed | — | workstation | — | — |
-| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | readings-1204/m9-pytorch/m9-pytorch.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\m9\run-m9-v2.ps1) |
+| RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
 | RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv`<br>`readings-1204/macro-chain/macro-chain-graphs.csv`<br>`readings-1204/macro-chain/macro-chain-transposes.csv`<br>`readings-1204/macro-chain/macro-chain-per-step.csv`<br>`readings-1204/mnist-training/mnist-static-graphs.csv`<br>`readings-1204/mnist-training/mnist-transposes.csv` | 550498a39c | clean | workstation | — | — |
-| RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | readings-1204/r1-tiered-workstation.meta.json: runs 3 script(s) kept outside the repository (D:\Temp\r1repro\run-r1.ps1, D:\Temp\r1repro\f0800\nvm\runtime-cost.meta.js, ...) |
+| RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv`<br>`readings-1204/r2-diagnosis/three-regimes-20k.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
 | RQ1-R4 | prelim | `readings-rq1-r4.md` | 438f5ab6a6 | — | workstation | — | — |
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | prelim | `readings-1204/r6-frontend-share/r6-frontend-share.csv` | 9e62d629ed | — | workstation | 6e38f00d7d3a | — |
-| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | — | — | readings-1204/r7/four-classes-workstation.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\r7\ws-w<1..7>.js); readings-1204/r7/four-classes-workstation.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\r7\ws-w<1..7>.js) |
+| RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | — | — | — |
 | RQ2-1 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
-| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | readings-1204/rq2-2-onnx-vs-direct.meta.json: runs 2 script(s) kept outside the repository (D:\Temp\rq2-2-batch\meta.js, D:\Temp\rq2-2-batch\meta.profile.js) |
+| RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
 | RQ2-4 | prelim | `readings-1204/hotspot-segments/hotspot-segments.csv`<br>`readings-1204/hotspot-segments/hotspot-runs.csv`<br>`readings-1204/hotspot-release/hotspot-parts.csv`<br>`readings-1204/hotspot-release/hotspot-sweep.csv`<br>`readings-1204/hotspot-parts-profile/hotspot-parts.csv`<br>`readings-1204/hotspot/hotspot.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ2-5 | prelim | `readings-1204/rq2-5-6/rq2-5-6-v2.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ2-6 | prelim | `readings-1204/rq2-5-6/rq2-5-6-v2.csv` | 23a9ca7c9c | clean | HOST | — | — |
-| RQ2-7 | prelim | `readings-1204/rq2-7-n3/n3-opt-cases.csv`<br>`optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | f555af72e1 | clean | HOST | — | optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...) |
+| RQ2-7 | prelim | `readings-1204/rq2-7-n3/n3-opt-cases.csv`<br>`optimizer/sharp-da7c07491f8a/n3-cli-vs-inprogram-isomorphism.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ2-8 | prelim | `rq2-programs.meta.json` | 495b8e6664 | — | — | — | — |
-| RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...) |
-| RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...); optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...) |
-| RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | lib-compare/redo/lib-compare-batching-redo-rev.meta.json: runs 1 script(s) kept outside the repository (D:\Projects\Camel-wt\read-install\out\release-install）被测程序：D:\Temp\cc-eval\lib-compare\redo\batch_vmap.cml) |
+| RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
+| RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
 | RQ3-L2 | prelim | `readings-1204/rq3-l2-reread/rq3-l2-reread.csv` | 9e62d629ed | clean | workstation | — | — |
-| RQ3-L3 | prelim | `readings-1204/rq3-l3-commits/rq3-l3-commits.csv` | f555af72e1 | clean | HOST | — | readings-1204/rq3-l3-commits/rq3-l3-commits.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\rq3-l3\rq3-l3.sh) |
+| RQ3-L3 | prelim | `readings-1204/rq3-l3-commits/rq3-l3-commits.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | HOST | — | — |
 | SUP-1 | prelim | `readings-1204/sup1/macro-reads-config.txt` | 9e62d629ed | clean | workstation | ccbf60ecc564 | — |
 | RQ1-M0 | prelim | `readings-1204/rq1-m0-reread/matrix.csv`<br>`readings-1204/rq1-m0-reread/matrix-runs.csv`<br>`readings-1204/rq1-m0-reread/diff.csv` | 372e87fdb7 | clean | workstation | — | — |
-| RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | readings-1204/abc-opt-correctness/abc-opt-correctness.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\abc-opt\abc-opt.sh) |
+| RQ1-M11 | prelim | `readings-1204/abc-opt-correctness/abc-opt-correctness.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ1-M12 | prelim | `readings-1204/m12/rq1-m12-b1.csv` | not recorded | — | HOST | — | — |
-| RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/d-row-counterparts/d-row-counterparts.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | readings-1204/m9-pytorch/m9-pytorch.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\m9\run-m9-v2.ps1); readings-1204/d-row-counterparts/d-row-counterparts.meta.json: runs 2 script(s) kept outside the repository (D:\Temp\dr\run-d-rows.ps1, D:\Temp\dr\run-d1-torch-retry.ps1) |
-| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`<br>`readings-1204/rq3-o3/o3-opt-cases.csv` | da7c07491f | — | workstation | 49059bff082f | optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...) |
+| RQ1-M13 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv`<br>`readings-1204/d-row-counterparts/d-row-counterparts.csv`<br>`readings-1204/gemm-threshold.csv` | b0d4ceb884 | — | workstation | — | — |
+| RQ3-O3 | prelim | `optimizer/sharp-da7c07491f8a/n3-cxx-vs-lang-isomorphism.csv`<br>`readings-1204/rq3-o3/o3-opt-cases.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O4 | prelim | `readings-1204/rq3-rewrite-quality/rq3-rewrite-quality-raw.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-eqsat.csv`<br>`readings-1204/rq3-rewrite-quality/rewrite-native.csv` | f555af72e1 | clean | HOST | — | — |
-| RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | lib-compare/redo/lib-compare-big-grad-rev.meta.json: runs 2 script(s) kept outside the repository (D:\Projects\Camel-wt\read-install\out\release-install）被测程序：D:\Temp\cc-eval\lib-compare\redo\big_grad_n64.cml, D:\Temp\cc-eval\lib-compare\redo\big_grad_n256.cml) |
+| RQ3-L6 | prelim | `lib-compare/deriv.csv`<br>`lib-compare/redo/lib-compare-big-grad-rev.csv` | 784ee536b7 | — | workstation | 46622f2f5984 | — |
 | RQ3-L7 | prelim | `readings-1204/lib-compare-onnx/onnx-export-coverage.csv`<br>`readings-1204/lib-compare-onnx/onnx-runtime-compare.csv` | f555af72e1 | clean | — | — | — |
 | RQ3-L8 | prelim | `readings-1204/rq3-l8-paper/count-library-lines-paper.csv` | d7470f144d | — | workstation | — | — |
 | FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
-| TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | tiles-c2-standard-b100-20261203-225936.meta.json: runs 12 script(s) kept outside the repository (G:\Camel-validation\tiles-c2-resident-sampling\tiles-c2-standard-b100-20261203-225936\tiles-c2-standard-b100-20261203-225936.raw.js, G:\Camel-validation\tiles-c2-resident-sampling\tiles-c2-standard-b100-20261203-225936\tmp9pqbjcsm\c2_timed.cml, ...) |
+| TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
 | RQ3-L9 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
-| RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\d169\timing-c1.js); readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\d169\timing-c1.js) |
+| RQ3-C1-COST | prelim | `readings-1204/rq3-c1-cost/rq3-c1-cost.csv`<br>`readings-1204/rq3-c1-cost/rq3-c1-transposes.csv` | 05e5a36a90 | clean | workstation | — | — |
 | RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv`<br>`readings-1204/mnist-grad-vs-jax/mnist-grad-vs-jax.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
 | RQ3-L6-PROBES | prelim | `readings-1204/rq3-l6-probes/l6-probes.csv` | 372e87fdb7 | — | workstation | — | — |
@@ -488,21 +488,3 @@ that waits for a fix or a setup is taken as soon as that lands.
 - **Claim:** supplement table of libraries, differentiation row: how many of the 20 probe programs the library answers as the engine does, how many it refuses, and that none is answered wrongly.
 - **Reproduce:** the same 20 probes as the earlier reading (library `with_grad` from `vjp.cml` against the engine's), on std::nvm and std::fvm, on the current tip.
 - **Output named by the spec:** a per-probe CSV (equal / refused with the refusal's text / wrong with both gradients) and a meta.
-
-## Problems
-
-- RQ1-M9: readings-1204/m9-pytorch/m9-pytorch.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\m9\run-m9-v2.ps1)
-- RQ1-R1: readings-1204/r1-tiered-workstation.meta.json: runs 3 script(s) kept outside the repository (D:\Temp\r1repro\run-r1.ps1, D:\Temp\r1repro\f0800\nvm\runtime-cost.meta.js, ...)
-- RQ1-R7: readings-1204/r7/four-classes-workstation.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\r7\ws-w<1..7>.js); readings-1204/r7/four-classes-workstation.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\r7\ws-w<1..7>.js)
-- RQ2-2: readings-1204/rq2-2-onnx-vs-direct.meta.json: runs 2 script(s) kept outside the repository (D:\Temp\rq2-2-batch\meta.js, D:\Temp\rq2-2-batch\meta.profile.js)
-- RQ2-7: optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...)
-- RQ3-O1: optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...)
-- RQ3-O2: optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...); optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...)
-- RQ3-L1: lib-compare/redo/lib-compare-batching-redo-rev.meta.json: runs 1 script(s) kept outside the repository (D:\Projects\Camel-wt\read-install\out\release-install）被测程序：D:\Temp\cc-eval\lib-compare\redo\batch_vmap.cml)
-- RQ3-L3: readings-1204/rq3-l3-commits/rq3-l3-commits.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\rq3-l3\rq3-l3.sh)
-- RQ1-M11: readings-1204/abc-opt-correctness/abc-opt-correctness.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\cc-eval\abc-opt\abc-opt.sh)
-- RQ1-M13: readings-1204/m9-pytorch/m9-pytorch.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\m9\run-m9-v2.ps1); readings-1204/d-row-counterparts/d-row-counterparts.meta.json: runs 2 script(s) kept outside the repository (D:\Temp\dr\run-d-rows.ps1, D:\Temp\dr\run-d1-torch-retry.ps1)
-- RQ3-O3: optimizer/sharp-da7c07491f8a/meta.json: runs 9 script(s) kept outside the repository (D:\Temp\cc-eval\optimizer\p1_fib.cml, D:\Temp\cc-eval\optimizer\p2_expr.cml, ...)
-- RQ3-L6: lib-compare/redo/lib-compare-big-grad-rev.meta.json: runs 2 script(s) kept outside the repository (D:\Projects\Camel-wt\read-install\out\release-install）被测程序：D:\Temp\cc-eval\lib-compare\redo\big_grad_n64.cml, D:\Temp\cc-eval\lib-compare\redo\big_grad_n256.cml)
-- TILES-1: tiles-c2-standard-b100-20261203-225936.meta.json: runs 12 script(s) kept outside the repository (G:\Camel-validation\tiles-c2-resident-sampling\tiles-c2-standard-b100-20261203-225936\tiles-c2-standard-b100-20261203-225936.raw.js, G:\Camel-validation\tiles-c2-resident-sampling\tiles-c2-standard-b100-20261203-225936\tmp9pqbjcsm\c2_timed.cml, ...)
-- RQ3-C1-COST: readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\d169\timing-c1.js); readings-1204/rq3-c1-cost/rq3-c1-cost.meta.json: runs 1 script(s) kept outside the repository (D:\Temp\d169\timing-c1.js)

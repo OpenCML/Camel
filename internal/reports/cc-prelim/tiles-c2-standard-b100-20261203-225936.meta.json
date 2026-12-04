@@ -40,7 +40,7 @@
   },
   "rows": 44,
   "csv": "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tiles-c2-standard-b100-20261203-225936.csv",
-  "raw": "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tiles-c2-standard-b100-20261203-225936.raw.json",
+  "raw": "原脚本已不在（tiles-c2-standard-b100-20261203-225936.raw.js，该轮临时目录已清）；复现命令见本 meta 的 command",
   "runs": [
     {
       "launcher_pid": 42464,
@@ -68,7 +68,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -196,7 +196,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -234,7 +234,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -362,7 +362,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -400,7 +400,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -528,7 +528,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -566,7 +566,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -694,7 +694,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -732,7 +732,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -860,7 +860,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -898,7 +898,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -981,7 +981,7 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1019,9 +1019,9 @@
         "lr=0.001",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::profile",
-        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\cuda-profile-1.json",
+        "json=原脚本已不在（cuda-profile-1.js，该轮临时目录已清）；复现命令见本 meta 的 command",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1071,7 +1071,7 @@
         "--prewindow",
         "0",
         "--torch-trace",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-trace.json"
+        "原脚本已不在（torch-trace.js，该轮临时目录已清）；复现命令见本 meta 的 command"
       ],
       "started": "2026-12-03T23:00:20.052928+08:00",
       "finished": "2026-12-03T23:00:22.798748+08:00",
@@ -1108,9 +1108,9 @@
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\camel-checkpoint",
         "--arg",
         "warmup=0",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\c2_cold_control.cml",
+        "原脚本已不在（c2_cold_control.cml，该轮临时目录已清）；复现命令见本 meta 的 command",
         "std::profile",
-        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\cuda-profile-0.json",
+        "json=原脚本已不在（cuda-profile-0.js，该轮临时目录已清）；复现命令见本 meta 的 command",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1160,7 +1160,7 @@
         "--prewindow",
         "0",
         "--torch-trace",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp9pqbjcsm\\torch-control.json"
+        "原脚本已不在（torch-control.js，该轮临时目录已清）；复现命令见本 meta 的 command"
       ],
       "started": "2026-12-03T23:00:23.040775+08:00",
       "finished": "2026-12-03T23:00:25.614211+08:00",
@@ -1197,7 +1197,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1327,7 +1327,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1367,7 +1367,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1497,7 +1497,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1537,7 +1537,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1667,7 +1667,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1707,7 +1707,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1837,7 +1837,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -1877,7 +1877,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -2007,7 +2007,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -2047,7 +2047,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -2132,7 +2132,7 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -2172,9 +2172,9 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::profile",
-        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\cuda-profile-16.json",
+        "json=原脚本已不在（cuda-profile-16.js，该轮临时目录已清）；复现命令见本 meta 的 command",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -2224,7 +2224,7 @@
         "--prewindow",
         "4",
         "--torch-trace",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-trace.json"
+        "原脚本已不在（torch-trace.js，该轮临时目录已清）；复现命令见本 meta 的 command"
       ],
       "started": "2026-12-03T23:01:04.091726+08:00",
       "finished": "2026-12-03T23:01:06.644397+08:00",
@@ -2261,9 +2261,9 @@
         "warmup=4",
         "--arg",
         "checkpoint=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\camel-checkpoint",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\c2_timed.cml",
+        "benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml",
         "std::profile",
-        "json=G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\cuda-profile-0.json",
+        "json=原脚本已不在（cuda-profile-0.js，该轮临时目录已清）；复现命令见本 meta 的 command",
         "std::macro",
         "tiles::compile",
         "std::fvm"
@@ -2313,7 +2313,7 @@
         "--prewindow",
         "4",
         "--torch-trace",
-        "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tmp5v_ggblg\\torch-control.json"
+        "原脚本已不在（torch-control.js，该轮临时目录已清）；复现命令见本 meta 的 command"
       ],
       "started": "2026-12-03T23:01:07.337631+08:00",
       "finished": "2026-12-03T23:01:09.861392+08:00",
@@ -2349,7 +2349,7 @@
   "command": [
     "--step-windows",
     "--out",
-    "G:\\Camel-validation\\tiles-c2-resident-sampling\\tiles-c2-standard-b100-20261203-225936\\tiles-c2-standard-b100-20261203-225936.raw.json",
+    "原脚本已不在（tiles-c2-standard-b100-20261203-225936.raw.js，该轮临时目录已清）；复现命令见本 meta 的 command",
     "--data",
     "D:\\Projects\\Camel\\tmp\\test\\c2-a7-preliminary-20261203",
     "--camel",
@@ -2681,3 +2681,4 @@
     }
   }
 }
+

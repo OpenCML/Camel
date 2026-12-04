@@ -36,3 +36,19 @@ internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
 - `onnx::run` 与直接调用**逐位相同**（0.0）：这是同一个 f32 运算、同序执行的预期结果，但该值读不出"两种实现各自独立算对"，只读得出"这一对答案一致"。
 - 该程序只覆盖**前向导出 + 前向运行**，梯度来自 `with_grad`，不是导出反向图；规格里 `Not` 的四条都守住了（未用 autodiff 引擎、未用 Python ORT、未做 forward-only export 当唯一证据、未拿 C++ `std::opt` 特化当库证据）。
 - 只跑了 1 次（对错类读数，不取中位数）。
+## 残差图的 `18 -> 13`：这是**节点数**，不是耗时
+
+`std::opt` 前后残差图的**节点数**（尺寸）。原文（`internal/reports/cc-prelim/n5-inproc.cml`，`std::fvm`）：
+
+```
+residual nonempty: true
+opt changed it: true
+sizes: 18 -> 13
+99
+```
+
+- **`sizes: 18 -> 13`** 里的两个数是节点数：18 个节点 → 13 个节点，`opt changed it: true` 说这一步确实改了图，`99` 是链跑完的值（程序把原函数再调一次仍是 99）。
+- 命令行半 `camel n5-cli.cml std::macro std::opt std::fvm` 的整段 stdout 是 `macro effect once` / `effect once` / `99`，`exit 0`；
+- 五条验收：`node scripts/test.js internal/reports/cc-prelim/n5.plan.toml --jobs 1` → **`[SUMMARY] total: 5, pass: 5, fail: 0`**，并 `[TREE] clean: … 0 before, 0 after, 1243 directories watched`。
+- 装着：`out/latest`，revision `f555af72e1`，`bin/camel.exe` sha256 前 16 `8df31f87b8d2325e`（Release，dirty=false）。
+- 本页的这组数在尖上重读，**与旧批那一对数字逐字相同**（18 → 13），所以这一行不需要换数，只需要把口径写成"尺寸"。

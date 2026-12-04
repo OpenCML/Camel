@@ -1,6 +1,6 @@
 {
   "1. 论文主张原句": "CC2027/eval/DESIGN.md 第 399 行（8.2 节）：「求导：在带数据相关循环和效应的程序上，梯度与有限差分、与 JAX 都对得上；报告梯度时间与前向时间之比、残差占用的内存（原 E5）。」同文件第 207 行：「求导：对照有限差分和 JAX 验证正确性；报告梯度与前向的时间比、残差内存（原 E5 加代价）。」",
-  "2. 读数身份": "树 sha=da7c07491f8a30da8849c8f2122fb70388202faa 工作区干净=yes camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a libcamel.dll sha256=aa5f529e0d61ee21b361528a73213f2dd9b8e79df0a0a07c2e1e1e149daf491f（Release 构建，builtAt 2026/12/3 10:04:39，安装 D:\\Projects\\Camel-wt\\read-install\\out\\release-install）被测程序：D:\\Temp\\cc-eval\\lib-compare\\redo\\big_grad_n64.cml；D:\\Temp\\cc-eval\\lib-compare\\redo\\big_grad_n256.cml",
+  "2. 读数身份": "树 sha=da7c07491f8a30da8849c8f2122fb70388202faa 工作区干净=yes camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a libcamel.dll sha256=aa5f529e0d61ee21b361528a73213f2dd9b8e79df0a0a07c2e1e1e149daf491f（Release 构建，builtAt 2026/12/3 10:04:39，安装 装：本机的 release-install 装；被测程序：benchmarks/cc/readings/lib-compare/redo/big_grad_n64.cml；benchmarks/cc/readings/lib-compare/redo/big_grad_n256.cml",
   "3. 口径": "大程序：同一网络 `benchmarks/cc/paper-data/mlp-e-size.cml` 的形状（rows=32、features=64、classes=10，**每步三次 matmul**，隐到隐权重 n×n），把**一步**拿出来计时（不是 8000 步训练）：`with_grad` 建一次、每次调用不重建。程序内 `time::timed`，每腿 1 次预热 + 10 次计时 × 3 进程 = 每格 30 样本。JAX 参照用同一形状、同一 f32 常量、`jax.jit(grad(loss))`，同样 1 预热 + 10 计时（`block_until_ready`）",
   "csv": "lib-compare-big-grad-rev.csv",
   "summary_csv": "lib-compare-big-grad-summary-quiet.csv",

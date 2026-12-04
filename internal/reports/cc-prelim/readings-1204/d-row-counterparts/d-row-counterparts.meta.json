@@ -91,7 +91,7 @@
     ]
   },
   "d2_checksum": "7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61 (both sides, steps=64)",
-  "driver": "D:\\Temp\\dr\\run-d-rows.ps1 and D:\\Temp\\dr\\run-d1-torch-retry.ps1",
+  "driver": "benchmarks/cc/readings/d-row-counterparts/run-d-rows.ps1 and benchmarks/cc/readings/d-row-counterparts/run-d1-torch-retry.ps1",
   "install_path_note": "the reading used D:\\Temp\\cpp-column-tree\\out\\latest (the tree the std::cpp column was read on). The bin/camel sha256 8df31f87... named by the task is the fc-fetch install (D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest): a second build of the same revision f555af72e1, so the two hashes differ by construction (the build is not fully reproducible). They are not the same binary; every number on the page comes from cpp-column-tree",
   "d1_load_explanation": "the same PyTorch n=2048 run takes 131 s at 36 % load and 240-260 s at 70-79 % load: the counterpart did not get slower, the machine was occupied by other lanes during the retry. So the D1 absolute seconds are not comparable with M9 absolute seconds across windows; the ratio holds only inside one load band"
 }

@@ -1,6 +1,6 @@
 {
   "1. 论文主张原句": "CC2027/eval/DESIGN.md 第 524-525 行：「| 第 18、19、21 条 | vmap 是 reinterp 的一个实例；循环求导靠 split 逐轮保存残差；规则与编辑块都编译成原子算子 |」；批处理作为\"领域编译器变成库\"的库用法，见第 386 行：「一张小图，并排列出三条规则：一条代数优化规则、一条导数规则、一条量化规则。」",
-  "2. 读数身份": "树 sha=da7c07491f8a30da8849c8f2122fb70388202faa 工作区干净=yes camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a libcamel.dll sha256=aa5f529e0d61ee21b361528a73213f2dd9b8e79df0a0a07c2e1e1e149daf491f（Release 构建，builtAt 2026/12/3 10:04:39，安装 D:\\Projects\\Camel-wt\\read-install\\out\\release-install）被测程序：D:\\Temp\\cc-eval\\lib-compare\\redo\\batch_vmap.cml",
+  "2. 读数身份": "树 sha=da7c07491f8a30da8849c8f2122fb70388202faa 工作区干净=yes camel.exe sha256=49059bff082f781308e3a0880f054df23c31d91dcc56f031f7e891294ed31c5a libcamel.dll sha256=aa5f529e0d61ee21b361528a73213f2dd9b8e79df0a0a07c2e1e1e149daf491f（Release 构建，builtAt 2026/12/3 10:04:39，安装 装：本机的 release-install 装；被测程序：benchmarks/cc/readings/lib-compare/redo/batch_vmap.cml",
   "3. 口径": "`vmap` 是库的 `reinterp<rulesets.vmap>`（`src/stdlib/transforms.cml:31`），不是循环展开也不是手写向量化：同一输入 `f32[1024,8]`，一次 `batched(rows)` vs 逐例调用 1024 次；两边都返回值并逐元素比 `max_abs_diff`；计时是程序内 `time::timed`，1 预热 + 10 计时 × 3 进程",
   "csv": "lib-compare-batching-redo-rev.csv",
   "runlog": "lib-compare-batching-redo.runlog.txt",

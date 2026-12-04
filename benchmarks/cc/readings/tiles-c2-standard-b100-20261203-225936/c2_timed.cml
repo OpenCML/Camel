@@ -1,0 +1,174 @@
+// C2 — an MLP trained on MNIST, written as a parameter tree.
+//
+// The model is a struct of four tensors, so the starting weights, the gradient and the
+// optimizer state are all values of the same type: `with_grad` gives a gradient of the
+// model type and `adam` consumes it without the program naming a leaf.  The training run is
+// one `loop` that also collects the loss of every step, the evaluation is one call, and the
+// checkpoint is `save_tree`.
+//
+// The batch order comes from `train_order.npy`, which make_data.py wrote: one permutation
+// per epoch, shared with the PyTorch counterpart so a step sees the same rows on both
+// sides.  `take` gathers the rows and the labels of a batch from it.
+//
+// The `// == name ==` lines delimit the sections compare.py counts, so the two
+// implementations can be lined up side by side in RESULTS.md.
+//
+// Run (with the data prepared by make_data.py; compare.py does all of this):
+//   camel train.cml --arg data=artifacts/small --arg steps=200 --arg batch=50 \
+//         --arg lr=0.001 --arg log_every=20 --arg threads=1 std::macro std::nvm
+
+// == imports ==
+import { with_grad } from autodiff
+import { load_tree, save_tree } from ckpt
+import { read_text } from fs
+import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
+import { trim } from str
+import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
+import { now } from time
+import { tree_paths, tree_map, tree_reduce } from tree
+
+// The parameter tree: one type, four tensors.  `b1`/`b2` broadcast over the rows of the
+// batch, the same way PyTorch's `nn.Linear` adds its bias.
+type Mlp = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...]
+}
+
+// == model ==
+// x: [batch, 784] -> hidden: [batch, 128] -> logits: [batch, 10].
+#gpu
+with <m: Mlp>
+func logits(x: f32[...]) => f32[...] {
+    let hidden = relu(x @ m.w1 + m.b1)
+    return hidden @ m.w2 + m.b2
+}
+
+// == loss ==
+// The training loss of one minibatch.  Its `with` parameter is the whole parameter tree, so
+// `with_grad` gives back a tree of the same shape.  The targets are integer class labels.
+#gpu
+with <m: Mlp>
+func loss(x: f32[...], labels: int[...]) => float {
+    return float(softmax_cross_entropy(logits<m>(x), labels))
+}
+
+// == data ==
+// Reading the four leaves: a tree and the files `make_data.py` wrote have the same shape.
+func load_model(data: string) => Mlp {
+    let init = data + '/init'
+    return {
+        w1: load_npy::<f32>(init + '/w1.npy'),
+        b1: load_npy::<f32>(init + '/b1.npy'),
+        w2: load_npy::<f32>(init + '/w2.npy'),
+        b2: load_npy::<f32>(init + '/b2.npy')
+    }
+}
+
+// == evaluate ==
+// Validation: the loss over all rows at once and the fraction classified correctly.
+func evaluate(m: Mlp, x: f32[...], labels: int[...]) => (float, float) {
+    let value = logits<m>(x)
+    let correct = float(sum(argmax<1>(value) === labels))
+    return (float(softmax_cross_entropy(value, labels)), float(correct) / float(shape(x)[0]))
+}
+
+// == entry ==
+// The loop collects the loss of every step; the curve is printed afterwards, outside the
+// timed region, in the order the steps produced it.
+func report(losses: float[], steps: int, log_every: int) {
+    (0 .. steps)->filter<func (i: int) => bool {
+        i % log_every == 0
+    }>->foreach<func (i: int) sync {
+        `c2 step=${i} loss=${losses[i]:.9f}`->println
+        return null
+    }>
+}
+
+#gpu
+func initial_state(m: Mlp) => OptimizerState {
+    return adam_state(m)
+}
+
+#gpu
+func update_model(m: Mlp, gradient: Mlp, opt: OptimizerState, lr: float) => (Mlp, OptimizerState) {
+    return adam(m, gradient, opt, lr)
+}
+
+import { reshape } from tensor
+import { timed } from time
+import { input } from io
+import tiles
+
+type TrainingPrefix = (Mlp, OptimizerState, float[])
+
+func run_steps(model: Mlp, state: OptimizerState, losses: float[],
+               train_x: f32[...], train_labels: int[...], order: int[...],
+               first: int, end: int, batch: int, lr: float) => TrainingPrefix {
+    let rows = shape(train_x)[0]
+    let batches = rows / batch
+    let loss_with_grad = with_grad(loss)
+    let (trained, final_state, step, values) = loop m = model, opt = state, step = first,
+        losses = losses while step < end do {
+        let offset = (step / batches) * rows + (step % batches) * batch
+        let chosen = slice(order, 0, offset, offset + batch)
+        let x = take(train_x, chosen)
+        let y = take(train_labels, chosen)
+        let (value, gradient) = loss_with_grad<m>(x, y)
+        let next = update_model(m, gradient, opt, lr)
+        (next.0, next.1, step + 1, losses->append<value>)
+    }
+    return (trained, final_state, values)
+}
+
+func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
+    return (load_model(data), load_npy::<f32>(data + '/train_images.npy'),
+            load_npy::<i64>(data + '/train_labels.npy'), load_npy::<i64>(data + '/train_order.npy'))
+}
+
+func start_window(setup_ns: int, losses: float[]) => int sync {
+    tiles::synchronize()
+    let _ = input(`C2_READY ${setup_ns}\n`)
+    return len(losses)
+}
+
+#cpu
+func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
+    tiles::synchronize()
+    return (weights, losses)
+}
+
+func finish_control(losses: float[]) => (Mlp?, float[]) sync {
+    tiles::synchronize()
+    return (null as Mlp?, losses)
+}
+
+func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoint: string) sync {
+    set_num_threads(1)
+    let (prepared, setup_ns) = timed(setup, data)
+    let (model, train_x, train_labels, order) = prepared
+    
+    let (warmed, adam, prior) = run_steps(model, initial_state(model), [] as float[],
+                                         train_x, train_labels, order, 0, warmup, batch, lr)
+    let start = start_window(setup_ns, prior)
+    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
+        if steps == 0 then {
+            return finish_control(prior)
+        } else {
+            let (trained, _, losses) = run_steps(warmed, adam, prior,
+                                                 train_x, train_labels, order,
+                                                 warmup, warmup + steps, batch, lr)
+            let weights: Mlp = {w1: trained.w1, b1: trained.b1, w2: trained.w2, b2: trained.b2}
+            let finished = finish_window(weights, losses)
+            return (finished.0 as Mlp?, finished.1)
+        }
+    }, start)
+    let _ = match training.0 {
+        case null => 0
+        case trained => (trained->save_tree<checkpoint>)!
+    }
+    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_LOSSES ${training.1}`)
+
+}
