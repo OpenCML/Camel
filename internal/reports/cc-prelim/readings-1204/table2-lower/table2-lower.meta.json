@@ -1,7 +1,7 @@
 {
   "reading": "the lower half of table 2 after the size rise: B3, B4, C0, C1, C2, C3, C4 in one window on the workstation, every single-threaded column -- std::nvm / std::fvm / std::jit / std::cpp each without and with std::opt, plus the CPython, Node and clang peers -- with six runs per Lang cell (first dropped) and five plus one warm-up per peer cell",
   "why_this_page": "the rows of the lower half did not clear the two floors at their old sizes: some Lang cells and most peer cells sat under 10 ms (the clang floor is 1 ms), so a table read at those sizes would be a table of timer resolution. This page is the same rows at the smallest rises that clear both floors, so the medians describe the programs and not the clock",
-  "status": "B3, C0, C1, C2 (std::cpp only), C3 and C4 are full. B4 is pending: its Lang eight cells and its peer three columns are being re-read at rounds=1800 after the node peer was repaired (section five of the page). The B4 cells carry no number here rather than a multiplied one",
+  "status": "full: the seven rows of the lower half are measured at their raised sizes, B4 included at rounds=1800, and the prl column of thirteen rows was read in a separate whole-machine window whose口径 is not the single-thread one",
   "floors": {
     "lang_cells": "timed section >= 10 ms (exec_ms, the pass row of camel --time-phases)",
     "cpython_node": "timed section >= 10 ms",
@@ -9,22 +9,71 @@
     "rule": "per row, the smallest rise that clears both floors, computed from the measured fastest cell; never a blanket times-ten"
   },
   "sizes": {
-    "b3": { "was": "n=160", "now": "n=480", "why": "Node 1.2167 ms at n=160; the row is n^2 so the rise is quadratic" },
-    "b4": { "was": "size=2500 rounds=5", "now": "size=2500 rounds=1800", "why": "the node peer's inner loop count was a source literal 1, so the row's rounds never reached it; after the repair 700 rounds read 4.1423 ms and the 10 ms floor needs 1690, taken as 1800" },
-    "c0": { "was": "states=64 steps=50", "now": "states=64 steps=2400", "why": "at steps=900 Node read 3.9602 ms and clang 0.805 ms, both under their floors; the gap is 2.53x" },
-    "c1": { "was": "streams=8 m=4000", "now": "streams=8 m=8000", "why": "at m=4000 the std::cpp cells read 10.7 ms plain and 6.8 ms with std::opt, the second under the floor" },
-    "c2": { "was": "size=340", "now": "size=340", "why": "all three peer columns and both std::cpp cells clear their floors at this size" },
-    "c3": { "was": "n=2000 epochs=100", "now": "n=2000 epochs=150", "why": "at epochs=100 Node read 7.8843 ms and the std::cpp cell with std::opt 7.9 ms; the gap is 1.27x" },
-    "c4": { "was": "n=33 cutoff=25", "now": "n=34 cutoff=25", "why": "at n=33 the std::cpp cells read 8.4 ms plain and 7.4 ms with std::opt; n=34 is the next fib step (x1.62)" }
+    "b3": {
+      "was": "n=160",
+      "now": "n=480",
+      "why": "Node 1.2167 ms at n=160; the row is n^2 so the rise is quadratic"
+    },
+    "b4": {
+      "was": "size=2500 rounds=5",
+      "now": "size=2500 rounds=1800",
+      "why": "the node peer's inner loop count was a source literal 1, so the row's rounds never reached it; after the repair 700 rounds read 4.1423 ms and the 10 ms floor needs 1690, taken as 1800"
+    },
+    "c0": {
+      "was": "states=64 steps=50",
+      "now": "states=64 steps=2400",
+      "why": "at steps=900 Node read 3.9602 ms and clang 0.805 ms, both under their floors; the gap is 2.53x"
+    },
+    "c1": {
+      "was": "streams=8 m=4000",
+      "now": "streams=8 m=8000",
+      "why": "at m=4000 the std::cpp cells read 10.7 ms plain and 6.8 ms with std::opt, the second under the floor"
+    },
+    "c2": {
+      "was": "size=340",
+      "now": "size=340",
+      "why": "all three peer columns and both std::cpp cells clear their floors at this size"
+    },
+    "c3": {
+      "was": "n=2000 epochs=100",
+      "now": "n=2000 epochs=150",
+      "why": "at epochs=100 Node read 7.8843 ms and the std::cpp cell with std::opt 7.9 ms; the gap is 1.27x"
+    },
+    "c4": {
+      "was": "n=33 cutoff=25",
+      "now": "n=34 cutoff=25",
+      "why": "at n=33 the std::cpp cells read 8.4 ms plain and 7.4 ms with std::opt; n=34 is the next fib step (x1.62)"
+    }
   },
   "check_values": {
-    "b3": { "value": "1.274224111", "note": "re-read at n=480; the old 1.274223093 was n=160 and is void" },
-    "b4": { "value": "256900 at 700 rounds", "note": "367 x 700; the 1800-round value is re-read with the pending row" },
-    "c0": { "value": "2079998908", "note": "does not depend on steps: reference.py gives the same value at 900 and 2400, so expected/c0-bench.txt is unchanged on purpose, verified by run_cell reporting same" },
-    "c1": { "value": "50409", "note": "re-read at m=8000; the old 25204 was m=4000" },
-    "c2": { "value": "7463 family", "note": "size unchanged" },
-    "c3": { "value": "7463", "note": "does not depend on epochs: run_cell reports same at 100 and 150, so expected/c3-bench.txt is unchanged on purpose" },
-    "c4": { "value": "5702887", "note": "re-read at n=34; the old 3524578 was n=33" }
+    "b3": {
+      "value": "1.274224111",
+      "note": "re-read at n=480; the old 1.274223093 was n=160 and is void"
+    },
+    "b4": {
+      "value": "256900 at 700 rounds",
+      "note": "367 x 700; the 1800-round value is re-read with the pending row"
+    },
+    "c0": {
+      "value": "2079998908",
+      "note": "does not depend on steps: reference.py gives the same value at 900 and 2400, so expected/c0-bench.txt is unchanged on purpose, verified by run_cell reporting same"
+    },
+    "c1": {
+      "value": "50409",
+      "note": "re-read at m=8000; the old 25204 was m=4000"
+    },
+    "c2": {
+      "value": "7463 family",
+      "note": "size unchanged"
+    },
+    "c3": {
+      "value": "7463",
+      "note": "does not depend on epochs: run_cell reports same at 100 and 150, so expected/c3-bench.txt is unchanged on purpose"
+    },
+    "c4": {
+      "value": "5702887",
+      "note": "re-read at n=34; the old 3524578 was n=33"
+    }
   },
   "b4_peer_repair": {
     "what_was_wrong": "the b4 node entry passed the literal 1 as the inner iteration count (exports.newInstance().innerBenchmarkLoop(1)), so programs.tsv's rounds never reached the peer: 700 rounds of the row and 1 round of the peer are not the same work",
@@ -35,7 +84,13 @@
     "copied_verbatim_from": "AWFY 23a67e76d396e0e28e877dbe3cff766f61b1b523, byte for byte; the algorithm is not changed",
     "package_json": "benchmarks/rq1/crosslang/peers-awfy/benchmarks/JavaScript/package.json declares type commonjs; the repository root package.json declares type module, and without this file the two verbatim files cannot require('./benchmark')",
     "only_change": "the row's entry expression, recorded in SIZE-BUMP.diff beside the copies: innerBenchmarkLoop(1) -> innerBenchmarkLoop({rounds}), a counting change",
-    "measured_after_repair": { "rounds": 700, "node_ms": 4.1423, "cold_run_ms": 8.1, "reps": 5, "warmup": 1 },
+    "measured_after_repair": {
+      "rounds": 700,
+      "node_ms": 4.1423,
+      "cold_run_ms": 8.1,
+      "reps": 5,
+      "warmup": 1
+    },
     "old_window_numbers": "0.0719 and 0.0355 are not this row's work and are not used as readings here"
   },
   "b3_clang_method": {
@@ -62,7 +117,14 @@
     "affinity_mask": "0x0055",
     "affinity_cores": "0,2,4,6 (the other single-thread lane holds 0x1500, cores 8,10,12)",
     "priority": "High (ProcessPriorityClass=High, set per cell process and per peer run)",
-    "load_samples_pct": [0, 31, 35, 51, 71, 87],
+    "load_samples_pct": [
+      0,
+      31,
+      35,
+      51,
+      71,
+      87
+    ],
     "load_note": "Win32_Processor.LoadPercentage sampled at the window boundaries; the machine was shared with the other single-thread lane for the whole window, so the raw values are the record and the intervals are reported beside every median"
   },
   "install": {
@@ -80,18 +142,66 @@
   "protocol": {
     "lang_cells": "benchmarks/rq1/matrix/run_cell.ps1 -Id <id> -Backend <nvm|fvm|jit|cpp> -Size bench -Opt <0|1> -Reps 6 -Cores 0,2,4,6; one CSV line per repetition; first of the six dropped, median and min-max of the five kept",
     "peer_cells": "benchmarks/cc/paper-data/peer-timing.mjs with --refs on the two pinned checkouts, --reps 5 --warmup 1, round-robin by repetition; the peer is the collection's own implementation, patched only in the size/counting class",
-    "clocks": { "camel": "the pass row of camel --time-phases", "cpython": "perf_counter_ns", "node": "process.hrtime.bigint", "cpp": "std::chrono::steady_clock" },
+    "clocks": {
+      "camel": "the pass row of camel --time-phases",
+      "cpython": "perf_counter_ns",
+      "node": "process.hrtime.bigint",
+      "cpp": "std::chrono::steady_clock"
+    },
     "startup": "process wall minus the time inside the program's own main body (the new definition); not the older wall - exec - frontend - passes reading",
     "interleaving": "the Lang columns of a row were taken in one window, the peer columns in the same window as the row's last pass; a peer run at another size is not a peer"
   },
   "files": {
     "cells_csv": "cells.csv -- the run_cell lines of the rows this page is full for, six per cell",
     "peers_csv": "peers.csv -- the C-class peer table of this window",
-    "peers_b4_csv": "peers-b4-700.csv -- the repaired B4 node peer at 700 rounds (the number the 1800 rise was computed from)"
+    "peers_b4_csv": "peers-b4-700.csv -- the repaired B4 node peer at 700 rounds (the number the 1800 rise was computed from)",
+    "prl_csv": "prl.csv -- the whole-machine prl window, thirteen rows, six repetitions per cell",
+    "peers_b3_csv": "peers-b3.csv -- the three B3 peer columns from the in-tree copies",
+    "merged_table": "table2-final.csv -- the one-line-per-row table the lead draws table 2 from, blanks where this window measured nothing",
+    "peers_a2_csv": "peers-a2.csv -- the A2 node column from the in-tree port"
   },
   "window": {
     "label": "table2-lower",
     "order": "B3 and the first C pass, then the C peer table, then C0/C3 at their raised sizes, then the B4 peer repair and the B4 row",
-    "pending": "the B4 row at rounds=1800 is the second version of this page; until it lands the page says pending instead of carrying a multiplied number"
+    "pending": "none: both versions are in this page"
+  },
+  "prl_window": {
+    "what": "std::prl, thirteen rows without and with std::opt, in one whole-machine window after both single-thread lanes stopped",
+    "affinity_mask": "0x0FFF5555",
+    "affinity_cores": "0,2,4,6,8,10,12,14,16,17,18,19,20,21,22,23,24,25,26,27 (20 physical cores, one thread each)",
+    "threads": 20,
+    "priority": "High",
+    "reps": 5,
+    "warmup": 1,
+    "load_start_pct": 51,
+    "load_end_pct": 20,
+    "window_start": "18:50:28",
+    "window_end": "18:59:15",
+    "not_the_single_thread_column": "this is 20 threads on the whole machine; a ratio against the single-thread columns is not a speedup and the page says so",
+    "controls": "A2 and C2 keep their old sizes and are re-read in the same window only as a window factor; the factor is recorded and never used to change a reading",
+    "failures": "none: thirteen rows, twenty-six cells, all status same",
+    "d2_cpp": "the D2 std::cpp cells are a refused translation, not a blank"
+  },
+  "b3_peer_method": {
+    "in_tree_copies": [
+      "benchmarks/rq1/crosslang/peers-awfy/clbg/Python/spectralnorm.py",
+      "benchmarks/rq1/crosslang/peers-awfy/clbg/JavaScript/spectralnorm.js",
+      "benchmarks/rq1/crosslang/peers-awfy/clbg/C++/spectralnorm.c",
+      "benchmarks/rq1/crosslang/peers-awfy/clbg/C++/spectralnorm-entry.cpp"
+    ],
+    "what_differs": "the copies are the pinned collection's programs in their single-process form, with the size taken from the row; clbg/SIZE-BUMP.diff says exactly what differs and that the algorithm body is untouched",
+    "cpython_ms": 997.9026,
+    "node_ms": 11.2927,
+    "clang_ms": 7.0479,
+    "clang_clock": "std::chrono::steady_clock around the program's own body, compile outside the timed values; the cross-check against the body measurement in section four is 6.89 vs 7.05 ms",
+    "runner_fix": "the evaluate path of the node driver did not hand scriptArgs to the script, so a published script read process.argv[2] as undefined; the window's run has that fixed and the page records it"
+  },
+  "a2_node": {
+    "file": "benchmarks/rq1/peers/binarytrees.js",
+    "is_it_the_published_program": "no: an in-tree reimplementation of the CLBG workload, single-threaded, max_depth from the row",
+    "node_ms": 1.9915,
+    "reps": 5,
+    "warmup": 1,
+    "under_floor": "yes, 1.99 ms against the 10 ms floor; A2 keeps the size the upper half set for the table and this page does not change it"
   }
 }
