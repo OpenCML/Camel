@@ -36,7 +36,22 @@ const tool = path.resolve(here, '..', '..', 'scripts', 'promote.mjs')
 const IS_WINDOWS = process.platform === 'win32'
 
 const checks = []
+
+// A run that has to say where its time went: with `CAMEL_SELFCHECK_TRACE=1` each check is printed as
+// it is recorded, with the seconds since the previous one, so a run that ends in a timeout names the
+// check it stopped inside instead of ending in silence.
+const TRACE = process.env.CAMEL_SELFCHECK_TRACE === '1'
+let traceTick = Date.now()
+function traced(name, holds, detail) {
+    if (!TRACE) return
+    const now = Date.now()
+    const why = String(detail ?? '').replace(/\n/g, ' / ').slice(0, 400)
+    console.log(`[check] ${((now - traceTick) / 1000).toFixed(2)}s ${holds ? 'ok  ' : 'FAIL'} ${name}${holds ? '' : ` [${why}]`}`)
+    traceTick = now
+}
+
 function check(name, holds, detail) {
+    traced(name, holds, detail)
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
 }
 
@@ -175,7 +190,9 @@ function scenario(overrides) {
         '--repo', repo,
         '--state-dir', path.join(dir, 'state'),
         '--tip', tip,
-        '--layer', `node ${q(path.join(stubs, 'layer.mjs'))} "{worktree}" ${q(path.join(dir, 'scenario.json'))}`,
+        // The layer the stub reads is the fast layer, and it says so: `promote.mjs` refuses a layer
+        // command that names no tier, because a plan run with no tier reads the plan file's own default.
+        '--layer', `node ${q(path.join(stubs, 'layer.mjs'))} "{worktree}" ${q(path.join(dir, 'scenario.json'))} --tier fast`,
         '--tree-maker', `node ${q(path.join(stubs, 'treemaker.mjs'))} "{repo}" "{tree}" {sha} ${q(path.join(dir, 'scenario.json'))} {hooks}`,
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
@@ -206,10 +223,16 @@ async function until(s, wanted, ms = 60000) {
     const seen = []
     const stop = Date.now() + ms
     let job = null
+    let missing = 0
     while (Date.now() < stop) {
         job = status(s)
         if (seen[seen.length - 1] !== job.phase) seen.push(job.phase)
         if (wanted(job)) break
+        // A job that was never made is not late: `start` writes the job before it returns, so a status
+        // that cannot find one will not find one later either, and waiting a minute for it turns one
+        // refusal into twelve minutes of silence.
+        missing = String(job.phase || '').startsWith('unreadable:') ? missing + 1 : 0
+        if (missing >= 5) break
         await sleep(300)
     }
     return { job, seen }
@@ -392,9 +415,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const pids = await waitForPids(s)
     const before = status(s)
     check('the stub layer is running with a grandchild', pids.length === 2 && pids.every(alive) && before.phase === 'measure', `${JSON.stringify(pids)} ${before.phase}`)
-    const worker = before.worker.pid
+    const worker = before.worker?.pid
     const cancelled = promote('cancel', ['--repo', repo, '--state-dir', s.state])
-    check('cancel ends the stub, its grandchild and the worker', cancelled.code === 0 && (await gone([...pids, worker])), `${cancelled.out}${cancelled.err}`)
+    check('cancel ends the stub, its grandchild and the worker', cancelled.code === 0 && worker !== undefined && (await gone([...pids, worker])), `${cancelled.out}${cancelled.err}`)
     const after = status(s)
     check('a cancelled job is marked cancelled, its remote run is cleaned and its lock is free', after.phase === 'cancelled' && fs.existsSync(s.file('cleanup.log')) && !fs.existsSync(path.join(s.state, 'promotion', 'lock')), `${after.phase}`)
     await sleep(2500)
