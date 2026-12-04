@@ -21,6 +21,9 @@ param(
   [string]$Size = 'bench',
   [int]$Opt = 0,
   [int]$Reps = 3,
+  # Callers that pin the scheduler's thread count pass it here; 0 leaves the command exactly as it was.
+  # Tools that read `prl` off a fixed thread count use the same number on the same cores.
+  [int]$Threads = 0,
   [string]$Cores = '',
   [int]$TimeoutSec = 600,
   [string]$Camel = '',
@@ -86,6 +89,11 @@ function Normalize([string]$p) {
   # and threw away a good `exec_ms`. Blank the field on both sides -- what is compared stays the
   # loss the training reached and the pipeline's checksum, which are the parts that must not move.
   if ($Id -in @('d1', 'd2', 'd3')) { $t = $t -replace '(train_ns|pipeline_ns)=\d+', '$1=<own timing>' }
+  # `GEMM gemm=<path>` names the matrix-multiplication kernel this installation opened. That is a
+  # property of the install, not a result of the run: the same program on a host whose install has no
+  # library prints the fallback kernel there, and the expected file carries no such line at all. Drop the
+  # fragment, and record which kernel this host got in the page.
+  $t = $t -replace '[\r\n]*GEMM gemm=[^\r\n]*', ''
   return $t
 }
 # Runs a process pinned and at high priority; returns @{ Exit; WallMs; Stdout; Stderr }
@@ -151,6 +159,8 @@ function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]
 }
 
 $passes = @(); if ($Opt -eq 1) { $passes = @('std::opt') }
+# A CLI option has to sit before the input file: everything after it is read as a pass.
+$cli = @(); if ($Threads -gt 0) { $cli = @('-t', [string]$Threads) }
 $results = @()
 for ($rep = 1; $rep -le $Reps; $rep++) {
   $tp = Join-Path $work "tp-$rep.json"
@@ -162,7 +172,7 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
   if ($Backend -eq 'cpp') {
     $progCpp = Join-Path $work "prog-$rep.cpp"
     $buildLog = Join-Path $work "build-$rep.log"
-    $rc = Invoke-Pinned $camelExe (@($file) + $passes + @('std::cpp','std::nop',"--time-phases=$tp")) $progCpp $buildLog $null $null $TimeoutSec
+    $rc = Invoke-Pinned $camelExe ($cli + @($file) + $passes + @('std::cpp','std::nop',"--time-phases=$tp")) $progCpp $buildLog $null $null $TimeoutSec
     $ph = Get-Phases $tp
     $frontend_ms = $ph[0]; $passes_ms = $ph[1]; $translate_ms = $ph[3]
     if (-not (Test-Path $outFile)) { '' | Set-Content $outFile -Encoding utf8NoBOM }
@@ -201,7 +211,7 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
       } else { $rc = @{ Exit = 'build'; WallMs = 0 }; Copy-Item (Join-Path $work "clang-$rep.err") $errFile -ErrorAction SilentlyContinue }
     }
   } else {
-    $run = Invoke-Pinned $camelExe (@($file) + $passes + @("std::$Backend") + $argv + @("--time-phases=$tp")) $outFile $errFile $null $null $TimeoutSec
+    $run = Invoke-Pinned $camelExe ($cli + @($file) + $passes + @("std::$Backend") + $argv + @("--time-phases=$tp")) $outFile $errFile $null $null $TimeoutSec
     $wall_ms = ('{0:F1}' -f $run.WallMs)
     $ph = Get-Phases $tp
     $frontend_ms = $ph[0]; $passes_ms = $ph[1]; $exec_ms = $ph[2]
@@ -241,7 +251,7 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
       memory_blowup = [bool]$rc.MemoryBlowup
       peak_working_set_bytes = if ([long]$rc.PeakBytes -gt 0) { [long]$rc.PeakBytes } else { $null }
       wall_ms_until_stopped = if ($wall_ms -ne 'NA') { [double]$wall_ms } else { $null }
-      cores = $Cores; host = $env:COMPUTERNAME
+      cores = $Cores; threads = $Threads; host = $env:COMPUTERNAME
     }
     ($rec | ConvertTo-Json -Compress) | Add-Content $MetaFile -Encoding utf8
   }
