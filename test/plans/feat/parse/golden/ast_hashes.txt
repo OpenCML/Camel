@@ -4571,6 +4571,7 @@ ab39c1723b33e8e1 ok test/cases/modules/tiles/reshape_shape_metadata.cml
 69bafd162872cd7a ok test/cases/modules/tiles/resident.cml
 756204500177f17e ok test/cases/modules/tiles/resident_compute.cml
 80710ec9fd6b42b8 ok test/cases/modules/tiles/resident_cpu_block.cml
+b147b6aac61e77cf ok test/cases/modules/tiles/resident_dynamic_slice.cml
 05b9ce93691d6782 ok test/cases/modules/tiles/resident_fallback.cml
 ffdad6b6c1b230a1 ok test/cases/modules/tiles/resident_fallback_fault.cml
 58d46eb6b766be9e ok test/cases/modules/tiles/resident_loop.cml
