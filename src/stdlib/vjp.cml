@@ -36,6 +36,9 @@
  * `(ct) => (...Tangent<ParamsOf<F>>)` -- `lib/types/types.cml`. The `with` values are written once, in
  * the call that supplies them to `vjp`: `let (y, pb) = vjp(scale)<2.0>(3.0); pb(1.0)`.
  *
+ * The reverse cut `split_transpose` composes these operations while building the graphs. The
+ * forward body binds the transposed graph to the residuals of its invocation.
+ *
  * The surface is JAX's: `vjp(f)(x)` is the pair `(y, pullback)` and
  * `pullback(ct)` is the cotangent of `f`'s parameters, so `grad` is that reading at the seed 1, its
  * first cotangent taken -- `grad(f)<w>(x)` for a function whose weight is the `with` value `w`.
@@ -58,7 +61,7 @@
 
 import rulesets.jvp
 import rulesets.transpose
-import { first_with_as_param, jvp, split, transpose } from transforms
+import { first_with_as_param, jvp, split_transpose } from transforms
 import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, ValueAndGradientAndAux, Vjp } from types
 
 /// The reverse transform, in JAX's order: `vjp(f)(x)` gives the pair
@@ -83,12 +86,12 @@ import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, Value
 /// instantiated `Vjp<F>` has -- the `with` list and the parameters, each from the position the lambda
 /// stands in. The packs are values in the
 /// body: `xs` is the tuple of the parameters and `ws` the tuple of `f`'s `with` values, so
-/// `split(jvp(f))<...ws>(...xs)` hands the forward half the list it declares and the parameters it
-/// takes. `transpose(lin)` takes no `with` argument and none is written for it: `lin` has no `with`
+/// `forward<...ws>(...xs)` hands the forward half the list it declares and the parameters it
+/// takes. The pullback takes no `with` argument: the linear function has no `with`
 /// list, because the `with` value the backward half reads is a residual the cut captured in its
 /// closure (`Pullback<F>` in lib/types/types.cml is
 /// `(ct) => (...Tangent<ParamsOf<F>>)`, no list). So the `with` values are written once, where the
-/// lambda receives them, and `split(jvp(f))<...ws>(...xs)` is the only place they appear. The lambda
+/// lambda receives them, and `forward<...ws>(...xs)` is the only place they appear. The lambda
 /// writes the pack rather than naming the `with` parameters: `Vjp<F>` splices `WithOf<F>` as types,
 /// and a body that read a name from there would depend on what the caller of `vjp` called its own
 /// parameters.
@@ -97,7 +100,7 @@ import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, Value
 /// derivative there, one member per parameter.
 ///
 /// **Where the cut happens** (`grad` hands back the differentiated graph, not a graph that
-/// transforms itself when it runs). `split(jvp(f))` is written *here*, in the body of
+/// transforms itself when it runs). `split_transpose(jvp(f))` is written *here*, in the body of
 /// `vjp`, and not inside the lambda it answers: the cut is made once, when `vjp(f)` is evaluated,
 /// and every call of the reading calls the graph that cut handed back instead of cutting the lifted
 /// function again. Cutting inside the lambda, as `split(jvp(f))<...ws>(...xs)`, would redo the whole lift and
@@ -105,33 +108,16 @@ import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, Value
 /// that was not a graph yet.
 ///
 /// **Where the transposition happens**: the same reading, one step on.
-/// `transpose(lin)` is still written inside the lambda, because `lin` does not exist until the
-/// forward half has run -- but the *walk* is a function of the graph `lin` is of, and a call keeps
-/// asking about the same graph. So the module keeps the member it built for a graph version and a
-/// call names the stored one (`lib/transforms/transpose_operator.cpp#TransposeMember`, a fact of
-/// the source graph stamped by `closureRevision`), and a loop that steps a gradient many times pays
-/// for one transposition rather than one per step. What a call still does, and only it can, is make
-/// the function value closed over the residuals *that* call's `lin` carries: the residuals are
-/// values read off the body (`residualsOf`), not a position in a type, so they cannot be a parameter
-/// of the member and are not known before the forward half has run.
-///
-/// What is **not** done here, and why: the residuals the linear half reads still travel in `lin`'s
-/// closure, so the member is a fresh function value per call even though its graph is not rebuilt.
-/// The design's next step is `split` answering `(fwd, lin)` with the residuals as explicit arguments
-/// (`fwd: x => (y, residuals)`, `lin: (residuals, tangents) => tangent`), which needs the residual
-/// *list* in a type: it is a property of the body (`residualsOf`), not of the signature, and no
-/// declaration can write it -- the `ResidualsOf<F>` / `_`-position hole is not an option
-/// for that reason. The operator resolver sees types only, so it
-/// gives `lin` an empty residual list while the graph has as many as the body reads, and a call site
-/// typed by the resolver hands the callee the wrong number of values. That ordering is open: a typed
-/// hole, or the `std::macro` stage evaluating the cut where the graph *is* in hand.
+/// The reverse cut builds the pullback graph together with the two halves, while the linear
+/// graph is available. Residuals still travel in its closure: no residual list occurs in a
+/// type. Each primal invocation binds that graph to its own residual values.
 /// @example let (y, pullback) = vjp(func (x: float) { x * x })(3.0)    // y = 9.0, and pullback(1.0) is (6.0)
 #macro
 export func vjp::<F>(f: F) => Vjp<F> when is_function::<F>() {
-    let forward = split(jvp(f))
+    let forward = split_transpose(jvp(f))
     return func <...ws>(...xs) {
-        let (y, lin) = forward<...ws>(...xs)
-        (y, transpose(lin))
+        let (y, lin_t) = forward<...ws>(...xs)
+        (y, lin_t)
     }
 }
 /// The cotangent a gradient is read at, for a result `value`: 1 for a result that is a continuous number,
@@ -177,7 +163,7 @@ func seed_of::<T>(value: T) => Tangent<T> {
 ///     slope<3.0>(2.0)    // 2.0: the derivative of w * x with respect to w is x
 ///
 /// **The cut is made here, once**, for the reason `vjp` above states and with
-/// the same limit: `split(jvp(first_with_as_param(f)))` is written in `grad`'s own body, so a call of
+/// the same limit: `split_transpose(jvp(first_with_as_param(f)))` is written in `grad`'s own body, so a call of
 /// the gradient calls the graph the cut built instead of lifting and cutting the function again. The
 /// body is the composition written out (`split`, then `transpose`) rather than `vjp` read at the seed
 /// 1, because a `vjp` read would put the cut back inside the lambda it answers: the whole point is
@@ -196,10 +182,10 @@ func seed_of::<T>(value: T) => Tangent<T> {
 /// numbers are pinned against that wall and not against the call form.
 #macro
 export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
-    let forward = split(jvp(first_with_as_param(f)))
+    let forward = split_transpose(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
-        let (value, lin) = forward<...ws>(w, ...xs)
-        let cotangents = transpose(lin)(seed_of(value))
+        let (value, lin_t) = forward<...ws>(w, ...xs)
+        let cotangents = lin_t(seed_of(value))
         cotangents.0
     }
 }
@@ -208,18 +194,18 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
 /// answers, so a program switches `import { with_grad } from autodiff` to `from vjp` and changes
 /// nothing else. It is called the way `f` is -- `with_grad(weighted)<3.0>(2.0)`.
 ///
-/// It is `grad`'s composition keeping the value instead of dropping it: `split(jvp(first_with_as_param(f)))`
-/// read at the point answers `(value, lin)` in one pass, and `transpose(lin)` read at the seed 1
+/// It is `grad`'s composition keeping the value instead of dropping it: `split_transpose(jvp(first_with_as_param(f)))`
+/// read at the point answers `(value, lin_t)` in one pass, and the pullback read at the seed 1
 /// answers the cotangents, the first of which is the weight's. The cut is made here, once, for the
 /// reason `grad` states.
 /// @example let step = with_grad(func <w: float>(x: float) { w * x })
 ///     with_grad(func <w: float>(x: float) { w * x })<3.0>(2.0)    // (6.0, 2.0): value, then derivative
 #macro
 export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() {
-    let forward = split(jvp(first_with_as_param(f)))
+    let forward = split_transpose(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
-        let (value, lin) = forward<...ws>(w, ...xs)
-        let cotangents = transpose(lin)(seed_of(value))
+        let (value, lin_t) = forward<...ws>(w, ...xs)
+        let cotangents = lin_t(seed_of(value))
         (value, cotangents.0)
     }
 }
@@ -238,10 +224,10 @@ export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() 
 ///     has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })<3.0>(2.0)    // ((6.0, 3.0), 2.0)
 #macro
 export func has_aux::<F>(f: F) => ValueAndGradientAndAux<F> when is_function::<F>() {
-    let forward = split(jvp(first_with_as_param(f)))
+    let forward = split_transpose(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
-        let (pair, lin) = forward<...ws>(w, ...xs)
-        let cotangents = transpose(lin)((1.0, 0.0))
+        let (pair, lin_t) = forward<...ws>(w, ...xs)
+        let cotangents = lin_t((1.0, 0.0))
         (pair, cotangents.0)
     }
 }
@@ -255,10 +241,10 @@ export func has_aux::<F>(f: F) => ValueAndGradientAndAux<F> when is_function::<F
 ///     loss_grad<3.0>(2.0)    // (2.0, 2.0): the derivative, then the auxiliary value handed back
 #macro
 export func grad::<F>(f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>() {
-    let forward = split(jvp(first_with_as_param(f)))
+    let forward = split_transpose(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
-        let (pair, lin) = forward<...ws>(w, ...xs)
-        let cotangents = transpose(lin)((seed_of(pair.0), jvp::zero_tangent(pair.1)))
+        let (pair, lin_t) = forward<...ws>(w, ...xs)
+        let cotangents = lin_t((seed_of(pair.0), jvp::zero_tangent(pair.1)))
         (cotangents.0, pair.1)
     }
 }

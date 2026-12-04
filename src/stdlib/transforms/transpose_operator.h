@@ -21,6 +21,10 @@
 
 namespace camel::transforms {
 
+struct TransposeRefusal;
+/// Raise the same diagnostic for a transpose requested directly or while staging a cut.
+[[noreturn]] void throwTransposeRefusal(const TransposeRefusal &refusal);
+
 /// `transpose(f)` for the function value `f`: the transposed member closed over `f`'s closure, as
 /// the operator answers it. The jvp lift of a `transpose` call asks it for the member and lifts it
 /// itself (jvp_operator.cpp, `liftTransposeKernel`).

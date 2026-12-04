@@ -1003,6 +1003,7 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
         t.emplace("permute", Indexing{permuteIndexing, {}});
         t.emplace("reshape", Indexing{reshapeIndexing, {}});
         t.emplace("unsqueeze", Indexing{unsqueezeIndexing, {}});
+        t.emplace("where", Indexing{elementwise(3), {}});
         t.emplace("broadcast_like", Indexing{broadcastLikeIndexing, {}});
         t.emplace("expand_axis", Indexing{expandAxisIndexing, {}});
         t.emplace("take", Indexing{takeIndexing, {}});

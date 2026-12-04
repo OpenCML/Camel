@@ -8,11 +8,23 @@
 #include "camel/core/oper_id.h"
 #include "tiles/internal/resident_flow.h"
 
+namespace camel::core::context {
+class Context;
+}
+
 namespace camel::runtime {
 class RuntimeGraphDraftSession;
 }
 
 namespace camel::tiles {
+
+class ClosureTargets;
+
+bool mayWriteCapturedObjects(
+    const runtime::Program &program, const ClosureTargets &targets, const runtime::GCGraph &root);
+
+const runtime::Program *carryRecursiveResidentInputs(
+    core::context::Context &context, const runtime::Program *program, core::OperId retain);
 
 struct RegionInputCapture {
     runtime::gc_node_ref_t closure;

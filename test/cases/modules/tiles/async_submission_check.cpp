@@ -301,6 +301,7 @@ void testCaptureStorageAllocationFailure() {
     const auto device = sharedBackend();
     auto &pool = device->pool(PoolKind::Device);
     CaptureAllocationProbe probe{.allocate = device->api.cuMemAlloc};
+    std::vector<std::vector<uint32_t>> expected;
     {
         struct Restore {
             Api &api;
@@ -316,7 +317,6 @@ void testCaptureStorageAllocationFailure() {
         device->api.cuMemAlloc = captureMemAlloc;
         profile_hooks::kernel = [](const char *) { ++captureAllocation->kernels; };
 
-        std::vector<std::vector<uint32_t>> expected;
         size_t oldCalls, oldKernels, oldLive;
         pool.trim();
         {
@@ -346,6 +346,27 @@ void testCaptureStorageAllocationFailure() {
         result.completion->wait();
         for (size_t i = 0; i < expected.size(); ++i)
             require(bits(*result.outputs[i]) == expected[i], "optional failure changed old-plan output");
+    }
+    {
+        Current current(device->api, device->context);
+        pool.trim();
+        // Seed enough equally sized idle allocations to cover the mandatory slots and table.
+        // An optional slot of this size consumes the whole first input but half the second.
+        std::vector<MemoryPool::Block> seeds;
+        for (size_t i = 0; i < program->storage.bytes.size() + 3; ++i)
+            seeds.push_back(pool.checkout(bytes(program->nodes[0])));
+        for (auto block : seeds)
+            pool.release(block);
+        const auto result = submitWithGemmFactory(program, {}, captures);
+        result.completion->wait();
+        require(result.outputs.size() == expected.size() + 2 &&
+                    !result.outputs[expected.size()] && result.outputs.back(),
+                "one oversized optional slot discarded an independent captured input");
+        require(bits(*result.outputs.back()) ==
+                    std::vector<uint32_t>(512, std::bit_cast<uint32_t>(-5.0f)),
+                "retained input contains a later occupant's data");
+        for (size_t i = 0; i < expected.size(); ++i)
+            require(bits(*result.outputs[i]) == expected[i], "partial retention changed an output");
     }
     std::cout << "tiles capture storage: the second optional slot can fail without replay or a lease leak\n";
 }

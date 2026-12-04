@@ -89,7 +89,7 @@ class Lowerer {
                (decl->numeric.sensitiveTo & core::sem::kContract);
     }
     IndexExpr operand(const Node &n, size_t side, const IndexExpr &at) {
-        if (n.indexing && (elementwise(n.op) || tensorComparison(n.op)))
+        if (n.indexing && (elementwise(n.op) || tensorComparison(n.op) || n.op == "where"))
             return pointwiseAddress(p, n, side, at);
         if (n.op == "reindex" && n.indexing)
             return coreViewAddress(p, n, at);
@@ -109,6 +109,19 @@ class Lowerer {
         auto input   = [&](size_t side) {
             return value(body, n.inputs.at(side), operand(n, side, q));
         };
+        if (n.op == "where") {
+            const auto mask = input(0), yes = input(1), no = input(2);
+            const auto selected = name();
+            body.push_back(ScalarBinding{selected, no});
+            body.push_back(
+                Conditional{
+                    ScalarPredicate{
+                        ScalarCompare::Equal,
+                        mask,
+                        ScalarExpr::literal(ScalarValue::boolean(true))},
+                    {Assignment{selected, yes}}});
+            return ScalarExpr::symbol(selected, n.dtype);
+        }
         if (const auto comparison = tensorComparison(n.op)) {
             const auto lhs = input(0), rhs = input(1);
             const auto mask = name();

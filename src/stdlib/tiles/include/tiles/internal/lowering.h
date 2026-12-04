@@ -62,6 +62,8 @@ enum class LoweringKind {
     Unary,
     Binary,
     Comparison,
+    Select,
+    ShapeFill,
     Matmul,
     Reshape
 };
@@ -75,6 +77,11 @@ struct OperatorLowering {
     // Normal operands whose array leaves supply headers only (element type and extents).
     uint64_t typeOnlyOperands = 0;
     uint16_t semanticMajor    = 1;
+    // Within this lowering family these ordinary operands determine its complete device check.
+    // A shared submission still executes the checks and observes the earliest fault.
+    uint64_t faultOperands = 0;
+    // The trailing normal arguments carry the checked extents of the corresponding data operands.
+    size_t statedExtents = 0;
     bool supported() const { return kind != LoweringKind::UnsupportedArrayConversion; }
 };
 

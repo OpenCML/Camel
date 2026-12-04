@@ -537,7 +537,8 @@ void validate(const Program &p, InputBindings bindings) {
         for (auto in : n.inputs) {
             require(in < id, "dependency is not topologically earlier");
             require(
-                p.nodes[in].op != "literal_f32" || kernel::tensorComparison(n.op).has_value(),
+                p.nodes[in].op != "literal_f32" || kernel::tensorComparison(n.op).has_value() ||
+                    n.op == "where",
                 "comparison literal used outside its scalar domain");
         }
         require(
@@ -722,6 +723,18 @@ void validate(const Program &p, InputBindings bindings) {
                     p.nodes[n.inputs.front()].dtype == DType::Bool &&
                     p.nodes[n.inputs.front()].shape == n.shape,
                 "mask conversion type or shape");
+            continue;
+        }
+        if (n.op == "where") {
+            require(
+                n.dtype == DType::F32 && n.inputs.size() == 3 && n.attributes.empty(),
+                "select result type or arity");
+            require(
+                p.nodes[n.inputs[0]].dtype == DType::Bool &&
+                    p.nodes[n.inputs[1]].dtype == n.dtype && p.nodes[n.inputs[2]].dtype == n.dtype,
+                "select operand type");
+            for (size_t side = 0; side < n.inputs.size(); ++side)
+                (void)kernel::pointwiseAddress(p, n, side, kernel::IndexExpr(0));
             continue;
         }
         if (const auto compare = kernel::tensorComparison(n.op)) {

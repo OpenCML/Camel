@@ -76,8 +76,8 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
                               DType width               = DType::F32,
                               uint64_t staticOperands   = 0,
                               uint64_t typeOnlyOperands = 0,
-                              uint16_t semanticMajor    = 1) {
-            table.emplace(
+                              uint16_t semanticMajor    = 1) -> OperatorLowering     &{
+            const auto entry = table.emplace(
                 operators.intern(std::string(uri)),
                 OperatorLowering{
                     kind,
@@ -86,6 +86,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
                     staticOperands,
                     typeOnlyOperands,
                     semanticMajor});
+            return entry.first->second;
         };
         const auto tensor = [&](Kind kind,
                                 std::initializer_list<std::string_view>
@@ -104,13 +105,17 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
             Kind::Binary,
             {"add", "subtract", "multiply", "divide", "maximum", "minimum", "gelu_grad"});
         tensor(Kind::Comparison, {"gt", "strict_eq"});
+        tensor(Kind::Select, {"where"});
+        add("tensor:zeros", Kind::ShapeFill, "zeros", DType::F32, 1);
         tensor(Kind::AxisReduction, {"sum_axis", "max_axis"});
         add("tensor:mean_axis", Kind::AxisReduction, "mean_axis", DType::F32, 0, 0, 2);
         tensor(Kind::PositionReduction, {"argmax_axis", "argmin_axis"});
         tensor(Kind::View, {"transpose", "permute", "broadcast_like", "expand_axis"});
         add("tensor:take", Kind::Take, "take");
-        add("nn:softmax_cross_entropy_labels", Kind::CrossEntropyLabels, "ce_labels_rows");
-        add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad");
+        add("nn:softmax_cross_entropy_labels", Kind::CrossEntropyLabels, "ce_labels_rows")
+            .faultOperands = 0b11;
+        add("nn:softmax_cross_entropy_labels_grad", Kind::CrossEntropyLabels, "ce_labels_grad")
+            .faultOperands = 0b11;
         add("tensor:softmax", Kind::Softmax);
         add("tensor:softmax_grad", Kind::SoftmaxGradient, "softmax_grad");
         tensor(Kind::LayerNorm, {"layer_norm", "layer_norm_grad"});
@@ -124,20 +129,14 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add(":op/eq_l", Kind::StaticIntegerEquality);
         tensor(Kind::CastLike, {"cast_like"}, 2);
         add("tensor:matmul", Kind::Matmul, "matmul");
-        // A stated spelling is its base operator with the extents handed in as two trailing
-        // operands -- `matmul_stated(a, b, shape(a), shape(b))`, `add_stated(x, w, ax, aw)`. The
-        // extents are what `rulesets/transpose.cml`'s `*_stated_t` laws read; on the device the
-        // same extents travel in the operand types, so the two trailing operands are type-only
-        // (`cast_like`, `zeros_like`) and the base operator's kernel computes the value. The
-        // device does not re-check the stated extents and does not have to: `rulesets/jvp.cml`
-        // writes them from `shape()` of the very operands they belong to, so they agree with the
-        // types by construction, and the transpose they were written for is built while
-        // `std::macro` expands the program.
-        add("tensor:matmul_stated", Kind::Matmul, "matmul", DType::F32, 0, 0b1100);
-        add("tensor:add_stated", Kind::Binary, "add", DType::F32, 0, 0b1100);
-        add("tensor:mul_stated", Kind::Binary, "multiply", DType::F32, 0, 0b1100);
-        add("tensor:subtract_stated", Kind::Binary, "subtract", DType::F32, 0, 0b1100);
-        add("tensor:div_stated", Kind::Binary, "divide", DType::F32, 0, 0b1100);
+        // A stated operation computes the base value and verifies the supplied extents.
+        add("tensor:matmul_stated", Kind::Matmul, "matmul").statedExtents       = 2;
+        add("tensor:add_stated", Kind::Binary, "add").statedExtents             = 2;
+        add("tensor:mul_stated", Kind::Binary, "multiply").statedExtents        = 2;
+        add("tensor:subtract_stated", Kind::Binary, "subtract").statedExtents   = 2;
+        add("tensor:div_stated", Kind::Binary, "divide").statedExtents          = 2;
+        add("tensor:sum_stated", Kind::WholeReduction, "sum_all").statedExtents = 1;
+        add("tensor:full", Kind::ShapeFill, "full", DType::F32, 1);
         add("tensor:sum_to", Kind::SumTo, "sum_to");
         add("tensor:reshape", Kind::Reshape, "reshape");
         add("tensor:permute_inverse", Kind::InversePermutation);
@@ -1419,8 +1418,30 @@ class Compiler {
         auto indexed          = graphInstance(graph, id, args);
         ty::Type *knownResult = nullptr;
         const auto *recipe    = operatorLowering(oper);
+        if (recipe && recipe->statedExtents) {
+            if (args.size() != 2 * recipe->statedExtents)
+                throw UnsupportedComputation(
+                    "invalid stated operand count",
+                    std::string(core::OperatorTable::instance().uri(oper)));
+            for (size_t i = 0; i < recipe->statedExtents; ++i) {
+                const auto stated  = integerList(args[i + recipe->statedExtents]);
+                const auto *actual = stated ? std::get_if<Shape>(&*stated) : nullptr;
+                const auto facts   = tensor::tensorFactsOf(args[i].type);
+                const std::optional<Shape> expected =
+                    !deviceArrayType(args[i].type) ? std::optional(Shape{})
+                    : facts.isStaticShape()        ? std::optional(tensor::extentsOf(*facts.shape))
+                                                   : std::nullopt;
+                // A failed proof leaves the original ordered graph to raise its source fault.
+                if (!expected || !actual || *expected != *actual)
+                    throw UnsupportedComputation(
+                        "the stated extents do not match the data operand",
+                        std::string(core::OperatorTable::instance().uri(oper)),
+                        UnsupportedComputation::Reason::RuntimeShape);
+            }
+        }
         if (recipe &&
-            (optimizerTreeRecipe(recipe->kind) || recipe->kind == LoweringKind::AdamRatesStep)) {
+            (optimizerTreeRecipe(recipe->kind) || recipe->kind == LoweringKind::AdamRatesStep ||
+             recipe->kind == LoweringKind::ShapeFill)) {
             knownResult = graph.node(id)->dataType();
         } else if (sameOperandTypes(graph, id, args)) {
             const auto shape = camel::facts::shapeOf(graph, static_cast<camel::facts::NodeId>(id));
@@ -2279,9 +2300,14 @@ class Compiler {
         }
         // Static graph types have already run the module's resolver. Read their
         // core shape fact; only invocation specialization needs to infer again.
-        auto inferred = knownResult && kind != Kind::Take
+        auto inference = tensor::ops::InferContext(types, constants);
+        if (kind == Kind::ShapeFill && def->elementFromCall)
+            inference.withCallElement(tensor::tensorFactsOf(knownResult).dtype);
+        auto inferred = knownResult && kind != Kind::Take && kind != Kind::ShapeFill
                             ? std::optional<ty::Type *>(knownResult)
-                            : def->infer(tensor::ops::InferContext(types, constants));
+                            : def->infer(inference);
+        if (kind == Kind::WholeReduction && lowering->statedExtents)
+            return composeTensorOperator("tensor:sum", {args.at(0)});
         if (inferred && kind == Kind::WholeReduction && opcode == "sum_all" &&
             (*inferred)->code() == ty::TypeCode::Int64 &&
             tensor::tensorFactsOf(args.at(0).type).dtype == ty::TypeCode::Bool) {
@@ -2416,7 +2442,8 @@ class Compiler {
         // The node carries the element type it was inferred with; nothing is read at f32 width.
         const bool positionalResult = kind == Kind::PositionReduction;
         const bool carriesInteger   = kind == Kind::View || kind == Kind::Reshape ||
-                                      kind == Kind::CastLike || kind == Kind::Take;
+                                      kind == Kind::CastLike || kind == Kind::Take ||
+                                      kind == Kind::Fill;
         const bool supportedType = kind == Kind::Comparison ? result.dtype == ty::TypeCode::Bool
                                    : result.dtype == ty::TypeCode::Int64
                                        ? positionalResult || carriesInteger
@@ -2450,6 +2477,18 @@ class Compiler {
             n.inputs = {
                 comparisonValue(args[0], width, uri()),
                 comparisonValue(args[1], width, uri())};
+            return {.type = *inferred, .tensor = append(std::move(n))};
+        }
+        if (kind == Kind::Select) {
+            if (args.size() != 3 || !indexed ||
+                tensor::tensorFactsOf(args[0].type).dtype != ty::TypeCode::Bool)
+                throw UnsupportedComputation(
+                    "where requires a boolean mask and a concrete broadcast map",
+                    uri());
+            n.inputs = {
+                tensorValue(args[0]),
+                comparisonValue(args[1], DType::F32, uri()),
+                comparisonValue(args[2], DType::F32, uri())};
             return {.type = *inferred, .tensor = append(std::move(n))};
         }
         if (kind == Kind::Take) {
@@ -2497,11 +2536,20 @@ class Compiler {
             (void)kernel::coreViewAddress(program, n, kernel::IndexExpr(0));
             return {.type = *inferred, .tensor = append(std::move(n))};
         }
-        if (kind == Kind::Fill) {
+        if (kind == Kind::Fill || kind == Kind::ShapeFill) {
             // These source operators do not yet declare index instances. Their
             // scalar-fill physical primitive reads the one embedded constant.
-            const auto input =
-                append(Node{.op = "input", .data = {n.op == "ones_like" ? 1.0f : 0.0f}});
+            size_t input;
+            if (n.op == "full")
+                input = materialize(args.at(1), "tensor fill value");
+            else if (n.dtype == DType::I64)
+                input = append(
+                    Node{
+                        .op          = "input",
+                        .integerData = {n.op == "ones_like" ? 1 : 0},
+                        .dtype       = DType::I64});
+            else
+                input = append(Node{.op = "input", .data = {n.op == "ones_like" ? 1.0f : 0.0f}});
             n.op     = "reindex";
             n.inputs = {input};
             n.strides.assign(n.shape.size(), 0);
@@ -2586,6 +2634,8 @@ integerListPlanInput(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
         return std::nullopt;
     const auto inputs      = rt::kernelArgumentsOf(graph, node).norm;
     const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
+    if (!inputs.empty() && integerListParameter(definition, 0))
+        return inputs.front();
     if (inputs.size() != 2 || !integerListParameter(definition, 1) || inputs[0] == inputs[1])
         return std::nullopt;
     return inputs[1];
@@ -2675,10 +2725,47 @@ std::optional<size_t> runtimeShapeOperand(
     const auto oper     = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
     const auto inputs   = rt::kernelArgumentsOf(graph, id).norm;
     const auto metadata = integerListPlanInput(graph, id);
+    const auto *recipe  = operatorLowering(oper);
+    // A stated extent is a checked value. When its equality with the data operand
+    // cannot be established for every call, the ordinary graph performs the check
+    // at its original point, including on calls that select an untaken arm.
+    if (recipe && recipe->statedExtents) {
+        if (inputs.size() != 2 * recipe->statedExtents)
+            return 0;
+        for (size_t i = 0; i < recipe->statedExtents; ++i) {
+            const size_t position = i + recipe->statedExtents;
+            const auto shape      = inputs[position];
+            if (const auto slot = graph.view().constantOf(shape)) {
+                const auto literal  = tensor::ops::constArgOf(*slot, graph.node(shape)->dataType());
+                const auto extents  = literal ? std::get_if<Shape>(&*literal) : nullptr;
+                const auto dataType = graph.node(inputs[i])->dataType();
+                const auto data     = tensor::tensorFactsOf(dataType);
+                if (extents &&
+                    ((!deviceArrayType(dataType) && extents->empty()) ||
+                     (data.isStaticShape() && *extents == tensor::extentsOf(*data.shape))))
+                    continue;
+                return position;
+            }
+            if (graph.node(shape)->kind != rt::GCNodeKind::Oper)
+                return position;
+            const auto *producer = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(shape)->oper);
+            const auto source    = graph.normInputsOf(shape);
+            if (!producer || producer->kind != LoweringKind::StaticQuery ||
+                producer->opcode != "shape" || source.size() != 1)
+                return position;
+            if (source.front() == inputs[i])
+                continue;
+            const auto lhs = tensor::tensorFactsOf(graph.node(source.front())->dataType());
+            const auto rhs = tensor::tensorFactsOf(graph.node(inputs[i])->dataType());
+            if (!lhs.isStaticShape() || !rhs.isStaticShape() || lhs.shape != rhs.shape)
+                return position;
+        }
+    }
     for (size_t i = 0; i < inputs.size(); ++i) {
+        const bool stated = recipe && recipe->statedExtents && i >= recipe->statedExtents;
         if (!planAttribute(oper, i) || graph.view().constantOf(inputs[i]) ||
             shapeQueryForPlanAttribute(graph, id) == inputs[i] ||
-            (metadata == inputs[i] &&
+            ((metadata == inputs[i] || stated) &&
              std::ranges::find(metadataInputs, inputs[i]) != metadataInputs.end()))
             continue;
         return i;

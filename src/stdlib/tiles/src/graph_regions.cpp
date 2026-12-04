@@ -104,8 +104,61 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
     ShapeMetadata result;
     if (!scopes)
         return result;
+    if (const auto range = planRange(program, graph); range && scopes->covers(graph, *range))
+        result.nodes.push_back(*range);
     for (auto consumer : rt::liveNodesOf(graph)) {
+        if (graph.node(consumer)->kind == rt::GCNodeKind::Oper && scopes->covers(graph, consumer)) {
+            const auto *lowering =
+                operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(consumer)->oper);
+            if (lowering && lowering->statedExtents) {
+                const auto arguments = rt::kernelArgumentsOf(graph, consumer).norm;
+                for (size_t i = lowering->statedExtents; i < arguments.size(); ++i) {
+                    const auto arg = arguments[i];
+                    if (graph.node(arg)->kind != rt::GCNodeKind::Oper)
+                        continue;
+                    const auto *source =
+                        operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(arg)->oper);
+                    if (source && source->kind == LoweringKind::StaticQuery &&
+                        source->opcode == "shape") {
+                        result.inputs.push_back(arg);
+                        result.nodes.push_back(arg);
+                    }
+                }
+            }
+        }
         const auto input = integerListPlanInput(graph, consumer);
+        if (input && scopes->covers(graph, consumer) &&
+            graph.node(*input)->kind == rt::GCNodeKind::Oper) {
+            const auto *source = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(*input)->oper);
+            if (source && source->kind == LoweringKind::StaticQuery && source->opcode == "shape" &&
+                graph.view().successors(*input, camel::graph::EdgeKind::Data).size() > 1) {
+                // Keep the shape visible to sibling users and pass it as a host plan attribute.
+                result.inputs.push_back(*input);
+                result.nodes.push_back(*input);
+                continue;
+            }
+        }
+        if (input && scopes->covers(graph, consumer)) {
+            if (extentListPort(program, graph, *input)) {
+                result.inputs.push_back(*input);
+                continue;
+            }
+            const auto *source = graph.node(*input)->kind == rt::GCNodeKind::Func
+                                     ? program.calleeOf(graph, *input)
+                                     : nullptr;
+            if (source && planRange(program, *source)) {
+                result.inputs.push_back(*input);
+                result.nodes.push_back(*input);
+                for (auto bound : graph.normInputsOf(*input)) {
+                    const auto users = graph.view().successors(bound, camel::graph::EdgeKind::Data);
+                    if (graph.node(bound)->kind == rt::GCNodeKind::Oper && users.size() == 1 &&
+                        users.front() == *input && bound != graph.returnNodeRef() &&
+                        bound != graph.outputNodeRef() && bound != graph.exitNodeRef())
+                        result.nodes.push_back(bound);
+                }
+                continue;
+            }
+        }
         if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
             !rt::fillPayloadOf(graph, *input) || *input == graph.outputNodeRef() ||
             *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
@@ -129,6 +182,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
         result.inputs.push_back(*input);
         result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
     }
+    appendShapeGuards(program, graph, result.nodes);
     return result;
 }
 
@@ -371,6 +425,19 @@ SegmentAnalysis analyzeRegions(
         nodes[id].embedded =
             graph.node(id)->kind == rt::GCNodeKind::Data && graph.node(id)->dataIndex < 0;
         nodes[id].control = control.controlOf(id);
+        if (nodes[id].eligible && graph.node(id)->kind == rt::GCNodeKind::Oper) {
+            const auto *recipe = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
+            if (recipe && recipe->faultOperands) {
+                const auto operands = graph.normInputsOf(id);
+                RegionFaultDomain domain{static_cast<unsigned>(recipe->kind), {}};
+                auto mask = recipe->faultOperands;
+                for (size_t i = 0; i < operands.size() && mask; ++i, mask >>= 1)
+                    if (mask & 1)
+                        domain.operands.push_back(operands[i]);
+                if (!mask)
+                    nodes[id].faultDomain = std::move(domain);
+            }
+        }
         if (graph.node(id)->kind == rt::GCNodeKind::Loop) {
             for (auto edges : {graph.normInputsOf(id)})
                 nodes[id].inputs.insert(nodes[id].inputs.end(), edges.begin(), edges.end());
@@ -412,7 +479,7 @@ SegmentAnalysis analyzeRegions(
                 !graph.view().successors(id, camel::graph::EdgeKind::Wait).empty())
                 continue;
             const auto access = transforms::memberReadOf(graph, id);
-            if (!access.has_value() || !nodes[access->value].eligible)
+            if (!access.has_value())
                 continue;
             auto *sourceType = graph.node(access->value)->dataType();
             if (sourceType->code() != ty::TypeCode::Tuple ||
@@ -421,6 +488,9 @@ SegmentAnalysis analyzeRegions(
             auto *tuple = static_cast<ty::TupleType *>(sourceType);
             if (access->place >= tuple->size() ||
                 tuple->typeAt(access->place) != graph.node(id)->dataType())
+                continue;
+            nodes[id].fixedProjection = true;
+            if (!nodes[access->value].eligible)
                 continue;
             nodes[id].eligible = true;
             reasons[id].clear();

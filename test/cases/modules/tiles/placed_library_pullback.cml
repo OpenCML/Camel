@@ -1,0 +1,12 @@
+import tensor
+import { vjp } from vjp
+
+#gpu
+func double_values(x: f32[...]) => f32[...] { return x + x }
+
+func outer(x: f32[...]) => f32[...] { return double_values(x) }
+
+func main() sync {
+    let (y, backward) = vjp(outer)([2.0, 3.0] as f32[2])
+    println(y, backward([1.0, 2.0] as f32[2]).0)
+}

@@ -81,6 +81,11 @@ export func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>()
 #macro
 export func split(f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
 
+/// Cut a lifted function and transpose its linear half while its graph is available.
+/// The forward call returns the primal and a pullback bound to that call's residuals.
+#macro
+export func split_transpose(f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
+
 /// The transpose of a linear function: `transpose(f)` takes the cotangent of `f`'s result and
 /// gives the cotangent of its parameter. The data flow runs backwards -- each primitive is replaced
 /// by the rule the `rulesets.transpose` family files under it, and a value used k times receives k

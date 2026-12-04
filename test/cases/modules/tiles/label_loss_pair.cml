@@ -1,0 +1,37 @@
+import tiles
+import { softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { reshape, sum } from tensor
+
+#gpu
+func forward_first(logits: f32[...], labels: i64[...]) => (float, f32[...]) {
+    let loss = softmax_cross_entropy(logits, labels)
+    let grad = softmax_cross_entropy_grad(logits, labels, 1.0)
+    return (loss, grad)
+}
+#gpu
+func backward_first(logits: f32[...], labels: i64[...]) => (f32[...], float) {
+    let grad = softmax_cross_entropy_grad(logits, labels, 1.0)
+    let loss = softmax_cross_entropy(logits, labels)
+    return (grad, loss)
+}
+#gpu
+func host_between(logits: f32[...], labels: i64[...]) => (float, f32[...]) sync {
+    let loss = softmax_cross_entropy(logits, labels)
+    println('loss is observed', loss)
+    let grad = softmax_cross_entropy_grad(logits, labels, 1.0)
+    return (loss, grad)
+}
+func main(order: int, label: int) sync {
+    let logits = reshape<[2, 3]>([1.0, 0.0, -1.0, -1.0, 0.0, 1.0] as f32[])
+    let labels = [label, 2] as i64[]
+    if order == 0 then sync {
+        let pair = forward_first(logits, labels)
+        println(pair.0, sum(pair.1))
+    } else if order == 1 then sync {
+        let pair = backward_first(logits, labels)
+        println(pair.1, sum(pair.0))
+    } else sync {
+        let pair = host_between(logits, labels)
+        println(pair.0, sum(pair.1))
+    }
+}
