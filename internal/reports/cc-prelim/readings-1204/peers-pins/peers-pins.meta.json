@@ -1,0 +1,33 @@
+{
+  "reading": "peers-pins: which collection each external peer came from, and what the Energy-Languages pin actually holds",
+  "question": "does the Energy-Languages pin 1356528173d6bb07fb2512037c0ed8e2279ce440 confirm the external peers we ran",
+  "answer": "no: perf-peers takes its external peers from two collections. benchmarks/... is the AWFY collection pinned at 23a67e76d396e0e28e877dbe3cff766f61b1b523 and clbg/... is CLBG. The Energy-Languages pin has no benchmarks/ or clbg/ prefix anywhere in its 895 files and no queens, sieve or permute file at all, so the twelve AWFY peers have nothing to compare against there; only the seven CLBG peers do. Of those seven, three differ from the pin by line endings only and four are rewritten versions",
+  "pin": "1356528173d6bb07fb2512037c0ed8e2279ce440",
+  "pin_commit_date": "2022-02-27T21:04:35Z",
+  "pin_commit_message": "Update README.md (#29)",
+  "pin_matches_default_branch_head": true,
+  "method": "the clone already on the workstation at D:\\Temp\\refs\\energy-languages has this sha as HEAD, so the comparison is offline byte by byte; no network guess",
+  "path_convention": "an external entry in perf-peers.meta.json has the shape <collection>/<language>/<file>: benchmarks/... is the AWFY collection (pin 23a67e76...), clbg/... is CLBG. Energy-Languages lays out <language>/<benchmark>/<variant>, and git ls-tree -r on the pin shows no benchmarks/ or clbg/ prefix",
+  "entries": 19,
+  "counts": {
+    "same_except_line_endings": 3,
+    "different": 4,
+    "absent_from_pin": 12
+  },
+  "rewritten_peers": {
+    "clbg/Python/binarytrees.py": "+3/-5, single process single thread instead of multiprocessing",
+    "clbg/C++/binarytrees.cpp": "+57/-127, standard library only instead of the Apache Portable Runtime",
+    "clbg/Python/spectralnorm.py": "+5/-7, same work without the upstream harness",
+    "clbg/C++/spectralnorm.c": "+42/-126, same work without the upstream dependency"
+  },
+  "line_endings": "the local copies are CRLF and the pin is LF; the three same entries are identical line by line once that is normalised",
+  "recommendation": "the Energy-Languages pin covers only the seven clbg peers, three identical and four rewritten and disclosed with their diff sizes; the twelve AWFY peers should be compared against the AWFY pin, which is also the baseline of benchmarks/rq1/crosslang/patches/",
+  "artifacts": [
+    "D:\\Temp\\r1repro\\energy\\pin-compare-final.csv",
+    "D:\\Temp\\r1repro\\energy\\*.el.diff",
+    "D:\\Temp\\r1repro\\energy\\*.awfy.diff",
+    "D:\\Temp\\refs\\energy-languages",
+    "D:\\Temp\\refs\\awfy-23a67e76"
+  ],
+  "criterion_not": "this page does not judge the peers' quality or the fairness of the comparison; it only says what each peer is and where a reader can check it"
+}
