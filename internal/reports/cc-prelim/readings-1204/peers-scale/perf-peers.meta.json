@@ -453,7 +453,175 @@
     },
     "csv_note": "perf-peers.csv now carries the runner's medians for a3 and a4 and the measured B2 CPython; the harness medians stay in inrepo_peers, and B2's clang figure is the instrumented-copy reading of section 3 (three readings, its own instrument), not a runner step",
     "not_measured": {
-        "b2_node": "the pin has no runnable JavaScript body at JavaScript/n-body/nbody.node, so the cell stays empty rather than carrying a number from another language or size",
-        "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured"
+        "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured",
+        "b2_node": "measured at 240000: 11.5616 ms (the 33300 and 220000 readings are in b2_peers.records)"
+    },
+    "b2_peers": {
+        "size": "steps=240000",
+        "why_240000": "the row's floor is set by its Node cell: 1.5410 ms at 33300 and 9.9994 ms at 220000 (0.0006 ms under the 10 ms floor, five readings straddling the line 9.7866-10.1888), so the row moved on to 240000, where Node reads 11.5616 ms and clears with 15 % margin",
+        "records": {
+            "33300": {
+                "cpython_ms": 111.6774,
+                "node_ms": 1.541,
+                "clang_ms": 1.0032
+            },
+            "220000": {
+                "cpython_ms": 782.8059,
+                "node_ms": 9.9994,
+                "clang_ms": 6.5947
+            }
+        },
+        "cpython": {
+            "median_ms": 803.1982,
+            "rep_medians_ms": [
+                803.1982,
+                813.9926,
+                825.0591,
+                800.6728,
+                792.6175
+            ],
+            "peer": "clbg/Python/nbody.py, entry main(240000)"
+        },
+        "node": {
+            "median_ms": 11.5616,
+            "rep_medians_ms": [
+                11.5616,
+                11.2903,
+                11.658,
+                11.5837,
+                11.2679
+            ],
+            "verified": true,
+            "peer": "benchmarks/JavaScript/nbody.js, AWFY 23a67e76d3 carried in, one size branch: innerIterations === 240000 checks -0.16904474158015334, agreeing to nine decimals with reference.py's -0.169044742 and with the CML program"
+        },
+        "clang": {
+            "median_ms": 7.0515,
+            "warm_reads_ms": [
+                7.0449,
+                7.1183,
+                7.0763,
+                7.0515,
+                7.018
+            ],
+            "cold_reads_ms": [
+                9.3295,
+                7.1675,
+                7.1527,
+                7.1471,
+                7.0881
+            ],
+            "how": "instrumented copy of clbg/C++/nbody.c++, two steady_clock reads around the advance loop, not a step of the runner"
+        }
+    },
+    "lang_matrix": {
+        "where": "internal/reports/cc-prelim/readings-1204/matrix-scale-up/",
+        "files": [
+            "matrix.csv (32 cells)",
+            "matrix-runs.csv (192 per-repetition lines)",
+            "floor-check.txt",
+            "README.cn.md"
+        ],
+        "command": "node benchmarks/cc/paper-data/matrix-run.mjs --ids <row> --backends nvm,fvm,jit,cpp --opt 0,1 --reps 6 --size bench --out <dir>",
+        "install": "D:\\Projects\\Camel-wt\\backend-speed\\out\\latest, rev da01878ebe, Release, clean",
+        "mask": "0x1500 (cores 8, 10, 12), High, --jobs 1",
+        "rule": "reps 6, the first is discarded, the other five give the median and the bootstrap interval; nvm's exec is 10-24 s per run and is taken as --timeit reports it, never shortened",
+        "rows": {
+            "a1": {
+                "size": "n=35",
+                "load_percent": "4-26",
+                "exec_ms": {
+                    "nvm": [
+                        11527.0,
+                        11582.9
+                    ],
+                    "fvm": [
+                        1135.3,
+                        1127.4
+                    ],
+                    "jit": [
+                        34.8,
+                        35.1
+                    ],
+                    "cpp": [
+                        20.2,
+                        21.2
+                    ]
+                }
+            },
+            "a3": {
+                "size": "n=12",
+                "load_percent": "2-36",
+                "exec_ms": {
+                    "nvm": [
+                        14895.4,
+                        14850.8
+                    ],
+                    "fvm": [
+                        6415.5,
+                        6453.4
+                    ],
+                    "jit": [
+                        4900.6,
+                        4900.0
+                    ],
+                    "cpp": [
+                        397.8,
+                        380.9
+                    ]
+                }
+            },
+            "a4": {
+                "size": "n=9",
+                "load_percent": "9-16",
+                "exec_ms": {
+                    "nvm": [
+                        24189.0,
+                        6487.7
+                    ],
+                    "fvm": [
+                        4935.4,
+                        3550.2
+                    ],
+                    "jit": [
+                        3903.5,
+                        3067.4
+                    ],
+                    "cpp": [
+                        654.9,
+                        640.3
+                    ]
+                }
+            },
+            "b2": {
+                "size": "steps=240000",
+                "load_percent": "2-53",
+                "exec_ms": {
+                    "nvm": [
+                        9968.4,
+                        9368.0
+                    ],
+                    "fvm": [
+                        5371.9,
+                        5365.9
+                    ],
+                    "jit": [
+                        3035.8,
+                        3134.1
+                    ],
+                    "cpp": [
+                        1830.3,
+                        1790.8
+                    ]
+                }
+            }
+        },
+        "a2": "not run: its size does not change and its Lang columns stay on RQ1-M0"
+    },
+    "floor_check": {
+        "tool": "internal/reports/cc-prelim/tools/floor-check.mjs",
+        "output": "internal/reports/cc-prelim/readings-1204/matrix-scale-up/floor-check.txt",
+        "rule": "a peer clang cell has to reach 1 ms, every other timed cell (the other peer columns and all eight Lang cells) 10 ms",
+        "result": "50 cells checked, none short at B2's 240000 size: the peer cells read CPython 803.1982, Node 11.5616 (floor 10) and clang 7.0515 (floor 1), and all eight Lang cells sit far above 10 ms; the tightest of the 24 Lang cells is A1's cpp at 20.2 ms. The a1 clang cells at the rejected sizes n=33 and n=34 remain in the CSV as the record of why the row's size is 35",
+        "expected_file_trap": "expected/<id>-bench.txt is named by the size word and only generated when missing, so a resized row reads different and uses 0 runs until the reference is regenerated; the four files were regenerated for this batch"
     }
 }
