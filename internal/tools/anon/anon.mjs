@@ -133,7 +133,8 @@ const DROP_DIRS = ['internal', 'agents', '.github', 'promo', 'showcase', 'docsge
  * build scripts are followed from the three entry points by their relative imports, so a script the
  * build does not reach is not carried.
  */
-const ALWAYS_KEEP = ['src/', 'cmake/', 'third_party/', 'CMakeLists.txt', 'CMakePresets.json', 'conanfile.txt', 'package.json', 'package-lock.json', 'LICENSE']
+// ZEN and ABOUT are text the sources include (`#include "ZEN"` in the `this` module and the CLI).
+const ALWAYS_KEEP = ['ZEN', 'ABOUT', 'src/', 'cmake/', 'third_party/', 'CMakeLists.txt', 'CMakePresets.json', 'conanfile.txt', 'package.json', 'package-lock.json', 'LICENSE']
 const BUILD_ENTRIES = ['scripts/build.js', 'scripts/debug.js', 'scripts/profile.js']
 
 /**
