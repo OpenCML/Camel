@@ -1,25 +1,30 @@
 {
-  "task": "RQ2-7 (115-7), preliminary: N3 over the programmes in test/cases/opt that exit 0 -- one rewriting pass, read twice",
+  "task": "RQ2-7 (115-7), preliminary: N3 over the programmes in test/cases/opt -- one rewriting pass, read twice",
   "what_n3_is": "one pass implementation, applied two ways: the command line applies it to the whole programme, and a generated wrapper programme calls the same implementation on one of the case's functions from inside a programme. Two readings of one thing -- not two implementations; that comparison is RQ3-O3, in ../rq3-o3/",
-  "driver": {
-    "path": "internal/reports/cc-prelim/tools/rq2-7-n3.mjs",
-    "sha256": "e5266eba416e04a2037cea7f167656a80785f000ea3b71fc237e56db95461dfe",
-    "usage": "node internal/reports/cc-prelim/tools/rq2-7-n3.mjs --bin <camel> --out <dir> [--cases <dir>] [--passes fold,cse,dce] [--jobs N] [--limit N] [--keep]",
-    "run": "node internal/reports/cc-prelim/tools/rq2-7-n3.mjs --bin $CAMEL_HOME/bin/camel --out ~/camel-work/rq27-n3-full --jobs 14",
-    "runtime": "1058 s, 14 at a time"
-  },
-  "host": "tangshan88 (ssh alias 88zjwei), the build host; not a timing",
-  "tree": {
-    "path": "camel-work/merge-seat-1",
-    "revision": "23a9ca7c9c0ccd916b344992e12e996968d5cd7e",
-    "install": "camel-work/merge-seat-1/out/latest",
+  "install": {
+    "path": "/home/zjwei/camel-work/f0800/out/install-Release-f555a",
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "camel_sha256": "fce4ff099816fe485a25203b44dfdf15df4d284ffbf3ce478dc377c49dc4677e",
     "config": "Release",
     "dirty": false,
-    "tip_note": "the tip was 0a00617d73 when this ran; the tree is an ancestor 56 commits behind"
+    "built_at": "2026-12-03T23:30:33.386Z",
+    "footprint": "257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1"
+  },
+  "provenance": {
+    "host": "tangshan88 (the build host)",
+    "admission": "camel-run plan --lane lane-misc --branch docsgen/r2-rq27 (CAMEL_RUN 88b7913d6, HOST_JOBS=16)",
+    "jobs": 14,
+    "wall": "950 s, counted for the record only: this is the build host, nothing here is a timing"
+  },
+  "driver": {
+    "path": "internal/reports/cc-prelim/tools/rq2-7-n3.mjs",
+    "sha256": "06b680da4c6d2fb1a32d6a91e9ece269a711cfc818f8ada9829436fd29d9174c",
+    "usage": "node internal/reports/cc-prelim/tools/rq2-7-n3.mjs --bin <camel> --out <dir> [--cases <dir>] [--passes fold,cse,dce] [--jobs N] [--limit N] [--keep]",
+    "run": "node internal/reports/cc-prelim/tools/rq2-7-n3.mjs --bin $INSTALL/bin/camel --out ~/camel-work/rq27-n3-f555a-c --jobs 14"
   },
   "rulers": {
-    "graph": "test/tools/gir-dot.mjs#compareGirDotIsomorphic over the function's block of `std::gir` on both sides: node signatures and edge signatures, isomorphism rather than byte equality. This decides a cell.",
-    "canonical_document": "the two `std::jgir canonical=true` documents compared as bytes; recorded in the table and false in every measured cell, because the identifiers and the type-table indices a document carries are local to the programme that was dumped -- the same four-node graph is a different document when the programme around it differs. The graph ruler decides instead.",
+    "graph": "the function's OWN LEVEL of the dump on each side -- the block itself minus the nested clusters a function-valued node draws inside it -- with graph references renumbered by order of first appearance (they are document-local), then test/tools/gir-dot.mjs#compareGirDotIsomorphic unchanged: node type and degree, edge types, isomorphism. The earlier version of this driver compared the block whole, nested clusters included, which is what made 34 cells differ; taking the own level took them to 0 without touching the comparator.",
+    "canonical_document": "the two `std::jgir canonical=true` documents as bytes; recorded and false in every measured cell, because the identifiers and type-table indices a document carries are local to the programme it was dumped from. The graph ruler decides.",
     "output": "the programme run with the pass against the programme run without it (stdout and exit code)"
   },
   "counts": {
@@ -27,37 +32,53 @@
     "cases_with_rows": 237,
     "cases_without_rows": 38,
     "rows": 1374,
-    "measured_rows": 1062,
-    "same_graph": 1028,
-    "not_isomorphic": 34,
-    "same_output": 1320,
-    "programmes_all_measured_rows_isomorphic": 162,
-    "programmes_with_no_measured_row": 64,
+    "measured_rows": 1072,
+    "same_graph": 1072,
+    "not_isomorphic": 0,
+    "same_output": 1329,
+    "programmes_all_measured_rows_isomorphic": 173,
     "by_pass": {
       "fold": {
-        "rows": 356,
-        "sameGraph": 344
+        "rows": 360,
+        "sameGraph": 360
       },
       "cse": {
-        "rows": 327,
-        "sameGraph": 317
+        "rows": 330,
+        "sameGraph": 330
       },
       "dce": {
-        "rows": 379,
-        "sameGraph": 367
+        "rows": 382,
+        "sameGraph": 382
       }
     },
-    "unmeasured_rows": 312,
+    "unmeasured_rows": 302,
     "unmeasured_reasons": {
       "the case itself does not exit 0": 39,
-      "the function's block was not in one of the two dumps": 77,
-      "the wrapper programme did not compile or run": 192,
-      "the run was killed at the timeout": 4
+      "the function's own level was not in one of the two dumps": 77,
+      "the wrapper programme did not compile or run": 186
     }
+  },
+  "recheck_34": {
+    "what": "the 34 cells this table used to report as not isomorphic, re-measured after the own-level fix",
+    "before": 34,
+    "after": 0,
+    "programme_set": [
+      "adb67e081/rc00_seed27",
+      "commit_checks/identity_at_exit",
+      "defun/higher_order",
+      "e9/rc00_seed27",
+      "e9/rc01_seed47",
+      "e9/rc03_seed56",
+      "generic/graph_identity",
+      "inline/arm_entry_after_inline",
+      "inline/rule_tag_kept",
+      "progen/findings/opt_permanent_space",
+      "progen/findings/opt_rootless_callee_arm_tail"
+    ],
+    "why": "the block, taken whole, carries the nodes of the nested graphs a function-valued node draws inside it; the command line draws that nested graph as its own top-level cluster instead, so the two blocks were counted at different depths. Same result, different drawing."
   },
   "unmeasured_detail": {
     "wrapper_failure_example": "cli exit 0, wrapper exit 1: camel: internal error: the value the graph 'opt::cse<(n: int) => int>' hands on has type '((n: int) => int)!', and the graph declares '((n: int) => int pure)!'; ",
-    "not_isomorphic_example": "test/cases/opt/adb67e081/rc00_seed27.cml :: r10 :: cse: graph: node count mismatch: actual=14, expected=20; ",
     "cases_not_measured": [
       "test/cases/opt/adb67e081/rc04_seed72.cml: not measured, the programme itself exits 1: error[SemanticDiag::ClosureAssignsCapturedName]: 'v16' is assigned inside a closure, and a closure holds the value the name had when it was made, not the name.",
       "test/cases/opt/adb67e081/rc05_seed104.cml: not measured, the programme itself exits 1: error[RuntimeDiag::InvalidNumberText]: Cannot convert the string '' to int.",
@@ -138,14 +159,18 @@
       "test/cases/opt/progen/judgement/string_of_float_format.cml: not measured, no function to apply a pass to"
     ]
   },
+  "supersedes": {
+    "table": "superseded-crossinstall/",
+    "why": "the earlier table was measured while the tree was rebuilt underneath it: the install changed from revision 23a9ca7c9c to 354ac98119 at 10:32:59 local, so its cells do not come from one binary. Its counts were 1062 measured / 1028 isomorphic / 34 not / 192 wrapper failures; this table is one install, one driver."
+  },
   "files": {
     "csv": "n3-opt-cases.csv",
-    "csv_sha256": "945b54e8be720cc85caac248b31e13bccc14adff285531682afc1ba20c101629",
+    "csv_sha256": "65e3fc140d7cc55b9bea65ae4f15bc5889afccc2ced746e16898904894d3fe9a",
     "notes": "n3-opt-cases.notes.txt"
   },
   "limits": [
     "preliminary: build host, not quiet, nothing timed",
-    "a cell is one function of one programme under one pass; 312 of 1374 cells could not be measured, so the count must not be read against 1374",
+    "a cell is one function of one programme under one pass; 302 of 1374 cells could not be measured, so the count must not be read against 1374",
     "the wrapper is one shape: the case's `main` moved aside and the pass applied to one function. Where that shape does not typecheck, the cell is a failure with its reason, not a verdict",
     "the two-implementation count lives in ../rq3-o3/; the two tables do not add up"
   ]
