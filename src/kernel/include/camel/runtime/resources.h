@@ -690,9 +690,19 @@ clauseOfOperand(const GCGraph &graph, gc_node_ref_t node, const core::sem::Resou
 /// input.
 core::FunctionValueClause clauseOfCall(const GCGraph &graph, gc_node_ref_t node);
 
+/// The refusal worded as the diagnostic words it (`site` is the pass's name, or `graph::commit`),
+/// without recording anything. A commit that answers a value reports through that value: the graph
+/// module's `commit` answers the block's error value (design `graph-editing` 6.4), and a run-time
+/// diagnostic stored in a run's sink ends the run, which would take away the very value the block
+/// owes its program. The text is the report's own, because the report and the value must not word
+/// one refusal two ways.
+std::string commitViolationMessage(const std::string &site, const CommitViolation &violation);
+
 /// Records a refusal as the diagnostic both commit paths carry, and says who asked: `site` is the
 /// pass's name, or `graph::commit` for the graph module. The diagnostic is the report; the caller
-/// still has to stop, which is why this answers nothing.
+/// still has to stop, which is why this answers nothing. A commit that answers an error value uses
+/// `commitViolationMessage` instead: there the value is the report, and a recorded one would end
+/// the run before any program read it.
 void reportCommitViolation(
     const std::shared_ptr<camel::core::context::Context> &ctx, const std::string &site,
     const CommitViolation &violation);

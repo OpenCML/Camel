@@ -179,7 +179,7 @@
   ],
   "raw": {
     "log": "/tmp/abc-opt-run.log on host-88zjwei (copied to D:\\Temp\\cc-eval\\abc-opt\\abc-opt-run.log)",
-    "script": "D:\\Temp\\cc-eval\\abc-opt\\abc-opt.sh (shipped to /tmp/abc-opt.sh)",
+    "script": "benchmarks/cc/readings/abc-opt-correctness/abc-opt.sh (shipped to /tmp/abc-opt.sh)",
     "phases": "/tmp/abc-opt-correctness/<cell>-<variant>-<size>-<rep>.json on host-88zjwei",
     "stdout": "/tmp/abc-opt-correctness/<cell>-<variant>-<size>.out on host-88zjwei",
     "stats": "/tmp/abc-opt-correctness/<cell>-<variant>-<size>.stats on host-88zjwei",

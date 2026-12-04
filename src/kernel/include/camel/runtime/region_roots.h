@@ -33,9 +33,11 @@
  * it did before.
  */
 
+#include "camel/runtime/draft.h"
 #include "graph/graph_view.h"
 
 #include <cstdint>
+#include <span>
 
 namespace camel::runtime {
 
@@ -49,5 +51,21 @@ camel::graph::RegionId decidingRegionOf(const camel::graph::GraphView &graph, ca
 /// a part of (`RegionRecord::owner`), and `kNoNode` for the body, which runs whenever the graph
 /// does.
 camel::graph::NodeRef decidingOwnerOf(const camel::graph::GraphView &graph, camel::graph::RegionId region);
+
+/// Lays the exit `GATE` of one region (design principles 3.1): its first normal input is the value
+/// the region hands out and the writes the region owes wait on it as its sync predecessors, with no
+/// edge between one write and another. The region's value is re-pointed at the `GATE` -- the
+/// owner's input where the owner reads it (`RegionRecord::result` otherwise), and the body's own
+/// `exit`/`output`/`return` field for region 0 -- so the writes run when the value the region hands
+/// out is read.
+///
+/// Answers the node it laid, and `kInvalidNodeRef` when it laid none: the region has no exit, the
+/// value has no type, nothing the region hands out is read, or no write is left to carry. Laying is
+/// one mechanism with two callers -- the build (`Builder::layRegionWriteEdges`, once per body) and
+/// a rewrite that brings a region its first write (`graph.inline`, design `graph-editing` 7: the
+/// body a splice brings hangs its writes on the chosen region's exit `GATE`, "even when that region
+/// had no write before").
+gc_node_ref_t
+layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t> writes);
 
 } // namespace camel::runtime

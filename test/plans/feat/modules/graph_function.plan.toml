@@ -129,3 +129,45 @@ case = "../../../cases/modules/graph_function/edit_block_spelling.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "ok\n"
+
+[[tests]]
+name = "graph_function.commit_refused_is_the_blocks_value"
+desc = "A commit the order check refuses is the block's value, an error value naming the check and the two nodes, and the program that wrote the block goes on to read it: the draft is given up, the function the block tried to change keeps the nodes it had, and it still computes what it computed (design `graph-editing` 6.4)."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/commit_refused_is_the_blocks_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered", "no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other", "[unchanged] before=4 after=4", "[after] the program goes on"]
+
+[[tests]]
+name = "graph_function.inline_hands_the_body_the_value_at_the_node"
+desc = "A node argument of `inline` stands at the inserted body's parameter as the value that node carries, so the body reads the value at the place the splice stands instead of the handle that names it (design `graph-editing` 2); anchored on the chained statement, whose place the body takes over, the spliced print runs and the edited function answers what the function it was made from answered."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "result = 9.0\n[call] 9.0\nsquare 9.0\n[untouched] 9.0\n"
+
+# A5: a region that had no write when it was built gets its exit `GATE` from the splice that brings
+# its first one, and the write runs every time the region does. Design `graph-editing` 7: the body's
+# writes are added to the chosen region's exit `GATE`, "even when that region had no write before".
+[[tests]]
+name = "graph_function.inline_lays_the_region_exit_gate_it_was_missing"
+desc = "A body spliced at a pure node of a function that promised the write and made none: the splice lays the exit `GATE` the region was missing, so the inserted print runs and the edited function answers what it was made from."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_lays_the_region_exit_gate_it_was_missing.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "result = 9.0\n[call] 9.0\n[untouched] 9.0\n"
+
+# The other half: the writes a splice adds carry no order against the writes already there, so the
+# commit refuses the graph that cannot show one -- with the order check's own wording, not a rule
+# invented for splices.
+[[tests]]
+name = "graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses"
+desc = "The same splice into a function that already prints: both writes reach the console, nothing makes one wait for the other, so the commit is refused and the refusal is the block's value."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_leaves_the_writes_unordered_and_the_commit_refuses.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 4 of graph 'square' (:io/println), in one region of graph 'square', has no order against node 10 of graph 'square' (:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order\nsquare 9.0\n[untouched] 9.0\n"

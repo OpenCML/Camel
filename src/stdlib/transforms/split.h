@@ -227,11 +227,12 @@ struct SplitGraph {
 };
 
 /// The forward signature with its linear closure transposed. Residuals remain captures.
-camel::core::type::FunctionType *reverseCutType(
-    camel::core::type::FunctionType *forward, camel::core::type::FunctionType *backward);
+camel::core::type::FunctionType *
+reverseCutType(camel::core::type::FunctionType *forward, camel::core::type::FunctionType *backward);
 
 /// Stage the reverse graph and bind it at each invocation of the forward graph.
-camel::runtime::ProgramHold stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
+camel::runtime::ProgramHold
+stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
 
 /// Builds the two graphs of `split(f)` and prints what it built. `f`'s graph is read, never changed.
 SplitGraph buildSplitGraph(

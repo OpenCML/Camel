@@ -383,7 +383,10 @@ static const runtime::Program *specializePlacementCalls(
         for (const auto &call : indirectCalls) {
             if (contexts.at(call.callee) == 3)
                 changed |= runtime::devirtualizeStaticCallInDraft(
-                    session, session.edit(program.graph(call.caller.graph->id())), call.node, true);
+                    session,
+                    session.edit(program.graph(call.caller.graph->id())),
+                    call.node,
+                    true);
         }
         if (changed)
             return specializePlacementCalls(context, *session.commit(), false);

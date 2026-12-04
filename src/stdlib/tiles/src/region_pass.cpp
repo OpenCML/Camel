@@ -169,10 +169,14 @@ class RegionPass final : public RuntimeGraphRewritePass {
         const auto *compiled = settleDeclarations(*context_, result);
         if (count)
             compiled = carryRecursiveResidentInputs(
-                *context_, compiled, core::OperatorTable::instance().intern(preferred_.uploadUri));
+                *context_,
+                compiled,
+                core::OperatorTable::instance().intern(preferred_.uploadUri));
         if (count)
             compiled = shareHostCaptureReads(
-                *context_, compiled, core::OperatorTable::instance().intern(preferred_.downloadUri));
+                *context_,
+                compiled,
+                core::OperatorTable::instance().intern(preferred_.downloadUri));
         if (reportCalls_ && compiled)
             writeCallTargets(
                 *compiled,

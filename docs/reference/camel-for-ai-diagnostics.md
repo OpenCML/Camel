@@ -336,7 +336,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 | `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 50
+**Run time and passes — errors** (`RuntimeDiag`) — 51
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -387,6 +387,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `DeviceNotSelected` | No device to run '{0}' on: {1}. |
 | `GpuScopeMacroNotExpanded` | `#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
+| `JitExecHasNoKernel` | `jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here. |
 | `PassExclusiveOutsideAtomic` | '{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1} |
 
 **Run time and passes — warnings** (`RuntimeDiag`) — 6

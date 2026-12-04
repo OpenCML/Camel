@@ -257,7 +257,7 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
             "per output element: acc = +0, then acc = fma(a[i][k], b[k][j], acc) for k in "
             "ascending order, every fused multiply-add rounded once in f32 (design "
             "principles 7.2); contract has nothing to add");
-        product.faults = std::vector<FaultSpec>{{FaultKind::ShapeMismatch, 0xFF}};
+        product.faults    = std::vector<FaultSpec>{{FaultKind::ShapeMismatch, 0xFF}};
         product.key.minor = 2;
         t.emplace("matmul", std::move(product));
 

@@ -93,3 +93,19 @@ JAX 侧 `jax.value_and_grad` 与同函数无梯度版各调一次，结果 `bloc
 - 每次读数五个新进程；`ratio_median_range` 的宽度就是读数在本机上的可见抖动（最宽的是 `adaptive_ode` 的
   Lang 侧 [85.82, 95.52]）。
 - 本页只量**时间比**；两侧算出的数值是否相同是另一条读数（`mnist-grad-vs-jax` 与 `rq3-l6-probes`）。
+
+## 尖上重读（`--rounds 70`，每进程 60 轮入统）
+
+本页首段说过"12/04 的回归修好或钉版本之后，本表在尖上重读"。**这一节就是那次重读**：尖 `fbf7d977b6`（`origin/integration` `9c2d5f35a7` + 一笔文档），装 `Camel v0.2.50 (Build 4e7d1cf07d8b_promotion/130_1228_gfbf7d977b6)`、`build configuration: Release`、`bin/camel.exe` sha256 前 16 **`ac20eca092b56727`**，`--rounds 70 --warmup 10 --processes 5 --threads 1`（**每进程入统 60 轮**），窗口 `load` **27–48 %**。
+
+| 程序 | camel | `jax_eager` | `jax_scan` |
+|---|---|---|---|
+| `rnn_varlen` | **13.48** [12.90, 13.86] | 14.87 [14.50, 15.37] | 2.17 [1.80, 2.25] |
+| `adaptive_ode` | **80.56** [72.22, 82.24] | 18.28 [17.05, 21.24] | 2.30 [2.11, 2.72] |
+| `early_stop_train` | **8.05** [8.03, 8.12] | 14.90 [14.13, 15.20] | 1.38 [1.32, 1.38] |
+
+- **三格的相互关系一个都没翻**：camel 在 `rnn_varlen` 上 ≈ `jax_eager`，在 `adaptive_ode` 上是它的 **4.4 倍**（80.56 对 18.28），在 `early_stop_train` 上比它便宜一倍。
+- **`adaptive_ode` 那 4.4 倍照旧**：说的是"库这一侧的梯度比前向贵得多"，**不是**"比 JAX 慢 4 倍"，口径不换。
+- **与旧页（`f555af72e1`、60 轮请求 / 50 轮入统）对照**：camel 14.91 → 13.48（`rnn_varlen`）、86.27 → 80.56（`adaptive_ode`）、8.35 → 8.05（`early_stop_train`）。**入统轮数不同（50 对 60）且装不同，绝对比值不逐格对拼**，这一栏只判"有没有翻向"。
+- **`reps=300` 仍没碰**：那是崩溃参数（第 244 轮 `0xC0000005`），70 轮在崩溃点之下。
+- 数据：`c1-cost-tip70.csv`；完整 json（每进程每轮比值、IQR、p5–p95、`forward/gradient_ns_median`、装指纹 `d866350da256…`→本装 `999c0137ea6c`）留在 `D:\Temp\tiles\c1cost\timing-c1-tip.json`，**不入仓**。

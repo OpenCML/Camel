@@ -23,10 +23,10 @@
 #include "src/stdlib/transforms/node_operator.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
+#include "tiles/internal/closure_targets.h"
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/graph_values.h"
 #include "tiles/internal/lowering.h"
-#include "tiles/internal/closure_targets.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include "tiles/internal/resident_capture.h"
@@ -667,7 +667,10 @@ static const runtime::Program *outlineRegionsAttempt(
     std::unordered_map<rt::GCGraph *, SegmentAnalysis> analyses;
     for (auto *graph : graphs) {
         auto analysis = analyzeRegions(
-            *program, *graph, context.facts(), &analysisScopes,
+            *program,
+            *graph,
+            context.facts(),
+            &analysisScopes,
             refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities);
         if (placement && analysis.runtimeShape) {
             const auto [node, operand] = *analysis.runtimeShape;
@@ -759,10 +762,10 @@ static const runtime::Program *outlineRegionsAttempt(
                     target = calleeGraphOf(*program, *graph, id);
                 if ((!target || !scopes.scopeOf(*target)) &&
                     (!target || bodyPlacementOf(target->view()).fact != "cpu"))
-                    groupOf(*graph).noProgram.push_back({
-                        target ? std::string(target->name()) : "indirect call",
-                        "the callee has no proven device placement at this call",
-                        graph->nodeOrigin(id)});
+                    groupOf(*graph).noProgram.push_back(
+                        {target ? std::string(target->name()) : "indirect call",
+                         "the callee has no proven device placement at this call",
+                         graph->nodeOrigin(id)});
             }
             for (rt::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
                 if (graph->node(id)->kind != rt::GCNodeKind::Oper)

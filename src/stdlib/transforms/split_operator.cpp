@@ -86,7 +86,8 @@ class SplitResolver final : public FuncTypeResolver {
             norm[0]->code() != TypeCode::Function) {
             return std::nullopt;
         }
-        FunctionType *signature = splitOperatorSignature(tt::as_ptr<FunctionType>(norm[0]), reverse_);
+        FunctionType *signature =
+            splitOperatorSignature(tt::as_ptr<FunctionType>(norm[0]), reverse_);
         if (signature == nullptr) {
             return std::nullopt;
         }
@@ -115,7 +116,8 @@ class SplitResolver final : public FuncTypeResolver {
     /// comes from the graph (`residuals=`).
     std::string signature() const override {
         if (reverse_)
-            return "(f: (float, float) => (float, float)) => (float) => (float, (float) => (float,))";
+            return "(f: (float, float) => (float, float)) => (float) => (float, (float) => "
+                   "(float,))";
         return "(f: (float, float) => (float, float)) => (float, float) => (float, (float) => float)";
     }
 
@@ -128,8 +130,7 @@ class SplitResolver final : public FuncTypeResolver {
 };
 
 /// split(f) at run time: the forward half, as a function value. `f`'s graph is read, never changed.
-template <bool Reverse>
-slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     auto *function = norm.get<::Function *>(0);
     if (function == nullptr || function->graph() == nullptr) {
@@ -173,7 +174,10 @@ slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         forwardProgram = stageSplitPullback(ctx, built);
     }
     auto *forwardFunction = ::Function::create(
-        forwardProgram, built.forward->id(), function->tupleType(), mm::autoSpace());
+        forwardProgram,
+        built.forward->id(),
+        function->tupleType(),
+        mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             forwardFunction->tuple()->set<slot_t>(
@@ -192,7 +196,9 @@ slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 const std::vector<oper_group_ptr_t> &splitOperatorGroups() {
     static const std::vector<oper_group_ptr_t> groups = {
         OperatorGroup::create("split", {{"transforms:split", std::make_shared<SplitResolver>()}}),
-        OperatorGroup::create("split_transpose", {{"transforms:split_transpose", std::make_shared<SplitResolver>(true)}}),
+        OperatorGroup::create(
+            "split_transpose",
+            {{"transforms:split_transpose", std::make_shared<SplitResolver>(true)}}),
     };
     return groups;
 }
@@ -211,10 +217,11 @@ std::unordered_map<std::string, operator_t> splitOperatorKernels() {
 void registerSplitOperatorMetadata() {
     for (const std::string name : {"split", "split_transpose"}) {
         const auto uri = "transforms:" + name;
-        auto &table = camel::core::OperatorTable::instance();
+        auto &table    = camel::core::OperatorTable::instance();
         table.set(uri, {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
         table.declareCallForm(
-            uri, {.name = name, .minArgs = 1, .withCount = 0, .declaredByModule = true});
+            uri,
+            {.name = name, .minArgs = 1, .withCount = 0, .declaredByModule = true});
     }
 }
 

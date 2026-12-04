@@ -218,6 +218,18 @@ bool FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerF
     void *handle = hook.took(hook.host, call);
     if (handle == nullptr) {
         // The caller runs the call, in the order a run without a hook had.
+        if (worth) {
+            // The hook was there and said no: the pool had no thread for this call, or the
+            // recursion is past the level where a task is worth making. That answer is about the
+            // subtree below the call, and the subtree runs here, in order, on the thread that
+            // already has it (3.6, work-first). Asking again for every call under it would pay one
+            // offer per call of the recursion and move no work: a run inside the ceiling, or inside
+            // a pool with every thread spoken for, offered 2 692 537 times to be refused each time.
+            // The hook is the activation's (FastVmForkScope), and that scope puts back what it
+            // saved when the activation ends: what stops here is this subtree's offering, not the
+            // thread's.
+            fastVmForkHook() = FastVmForkHook{};
+        }
         return false;
     }
     callerFrame->setPendingFork(handle, site, call.resultSlot);
@@ -963,7 +975,14 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     } statsAtExit{this};
 
 #if ENABLE_FASTVM_JIT
-    if (jitConfig_.policy != JitPolicy::Disabled && !jitBackend_) {
+    // The code generator is made in every release that has one, also for the pass whose policy
+    // compiles none of its own call sites: `jit:exec` is the operator that runs a function's
+    // machine code (`src/stdlib/jit.cml`), so the graphs it names are compiled whatever the
+    // scheduling pass was asked to do. Under `Disabled` nothing else is compiled -- the tier policy
+    // still refuses every call site, and `compileTaggedGraphs` below is the one caller that asks
+    // for a graph -- so `std::fvm` runs exactly the program it ran before, and only the functions a
+    // `#jit` call names are machine code.
+    if (!jitBackend_) {
         jitBackend_ = createBackend();
     }
     for (const auto &[g, _] : offsetMap_) {
@@ -1046,10 +1065,16 @@ slot_t FastVMSchedPass::invoke(
     std::span<const slot_t> withArguments, std::span<const slot_t> closure) {
     GUARD(program != nullptr, "FastVM invoke needs the program the graph belongs to.");
     GUARD(graph != nullptr, "FastVM invoke needs a graph.");
-    // The run the values live in. `apply` opens this same scope around a whole program; here it is
-    // opened around one graph of it, because the graph, the arguments and the answer have to be
-    // roots while the collector may move them, and the call may reach a safepoint.
-    camel::execute::RunScope runScope(programs_, ctx ? *ctx : *context_, program);
+    // The run the values live in. `apply` opens this same scope around a whole program, and a call
+    // made from inside that run -- an operator that asks the scheduler for a graph, the way `jit:exec`
+    // does once per `#jit` call -- is already in it: opening a second run scans every graph of the
+    // program and roots it again, which is most of what such a call costs when the callee is a small
+    // graph. What has to hold is that the graph, the arguments and the answer are roots while the
+    // collector may move them, and the run that is open is that.
+    std::optional<camel::execute::RunScope> openedRun;
+    if (!programs_.hasRunFor(program)) {
+        openedRun.emplace(programs_, ctx ? *ctx : *context_, program);
+    }
 
     // What is prepared is the graph *version's*: the entry pc is stored on the version, so a
     // version that has one was compiled by an earlier call and this call compiles nothing. A
@@ -1845,16 +1870,13 @@ bool FastVMSchedPass::ensureJitCodeFor(
     if (graph == nullptr) {
         return false;
     }
-    // A back end whose policy is `Disabled` (`std::fvm`) has no JIT state prepared, so a compile
-    // here is a compile against a site that was never set up: it faults, and a fault has no
-    // position, so it cannot be reported the way a refusal can -- it takes down the walk that
-    // asked. The question this answers is "can this run compiled now", and of a back end that never
-    // compiles the answer is no, in the same named refusal a version the back end refused comes
-    // back as. `std::fvm` and a `std::jit` whose policy was switched off are one state and not two:
-    // both leave `jitConfig_.policy` `Disabled`, and the JIT back end is built only when that
-    // policy is not `Disabled`, so this guard answers for both, and a case for one of them is a
-    // case for the other as well.
-    if (!jitEnabled()) {
+    // The code generator is the pass's (`jitBackend_`, made by `apply` whenever the build has one),
+    // and a build without one answers no here: the caller states that as its refusal, which is the
+    // promise a `#jit` function makes. The policy is deliberately not consulted: what `jit:exec`
+    // asks is whether machine code for this graph exists, and `std::fvm` -- the arm a `#jit`
+    // program is measured on -- has the same code generator as `std::jit`, it only compiles no
+    // call sites of its own.
+    if (jitBackend_ == nullptr) {
         return false;
     }
     if (hasJitCodeFor(graph)) {

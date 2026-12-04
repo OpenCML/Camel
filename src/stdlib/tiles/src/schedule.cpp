@@ -484,7 +484,8 @@ unsigned gridStrideBlocks(const Program &p, const Launch &launch) {
 }
 } // namespace
 
-static void validateProgram(const Program &p, InputBindings bindings, std::vector<bool> *extentOnly) {
+static void
+validateProgram(const Program &p, InputBindings bindings, std::vector<bool> *extentOnly) {
     require(!p.nodes.empty() && !p.outputs.empty(), "missing output");
     auto &table                 = core::OperatorTable::instance();
     const auto declarationEpoch = table.declarationEpoch();
@@ -833,11 +834,11 @@ static void validateProgram(const Program &p, InputBindings bindings, std::vecto
             if (extentOnly && n.extentQueriesOnly && n.indexing->checks.empty()) {
                 // All declared shape faults have been discharged at this contraction's lowering.
                 // Unknown or additional faults keep the execution at its original position.
-                const auto *decl = p.contracts[n.semantic].declaration;
+                const auto *decl  = p.contracts[n.semantic].declaration;
                 (*extentOnly)[id] = decl->effect() == core::sem::Effect::Pure && decl->faults &&
-                    std::ranges::all_of(*decl->faults, [](const auto &fault) {
-                        return fault.kind == core::sem::FaultKind::ShapeMismatch;
-                    });
+                                    std::ranges::all_of(*decl->faults, [](const auto &fault) {
+                                        return fault.kind == core::sem::FaultKind::ShapeMismatch;
+                                    });
             }
         }
         if (n.op == "sum_to")
@@ -848,9 +849,7 @@ static void validateProgram(const Program &p, InputBindings bindings, std::vecto
     }
 }
 
-void validate(const Program &p, InputBindings bindings) {
-    validateProgram(p, bindings, nullptr);
-}
+void validate(const Program &p, InputBindings bindings) { validateProgram(p, bindings, nullptr); }
 
 static std::vector<bool> validatedExtentOnlyResults(const Program &p, InputBindings bindings) {
     std::vector<bool> omit(p.nodes.size());

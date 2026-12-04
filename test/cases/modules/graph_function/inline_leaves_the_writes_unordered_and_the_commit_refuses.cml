@@ -1,0 +1,55 @@
+// A5, second reading: the writes a splice adds carry no order among themselves or against the
+// writes already there, so a commit that cannot show one is refused -- by the order check, and not
+// by some rule invented for splices.
+//
+// `square` prints and answers its square, so its body already has an exit `GATE` (the front end laid
+// one when it built the body) and that gate already waits on the print the source wrote. The body
+// spliced at the pure `mul` node prints too. Both print the console -- one resource, two writes --
+// and nothing makes one wait for the other: the splice takes the pure node's place, which is on no
+// chain, and the gate it hangs the new write on joins neither write to the other. That is exactly
+// the shape the commit's order check exists for: "no data edge, no sync edge, no order edge and no
+// region's GATE input" makes one wait for the other, so the block's value is the refusal and the
+// program goes on.
+//
+// What a pass may not do is invent the order: design `graph-editing` 7 says where the writes run
+// among the accesses already there is `order`'s to say, so a splice leaves them unordered and the
+// commit says so. The function the edit was opened on is untouched and answers what it answered.
+
+import { Node, nodes, op, op_name, inline } from graph
+
+func square(x: float) => float uses var console {
+    let y = x * x
+    println(`square ${y}`)
+    return y
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'mul'>
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+func log_result(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
+    return edit d = f {
+        let value = firstWhere(nodes(d)->filter<isMul>)
+        let at = firstWhere(nodes(d)->filter<isMul>)
+        let w = inline(at, func (v: float) sync {
+            println(`result = ${v}`)
+            v
+        }, value)
+        w
+    }
+}
+
+func main() sync {
+    match log_result(square) {
+        case error e => println(`[refused] ${e.kind}: ${e.message}`)
+        case loud => println(`[call] ${loud(3.0)}`)
+    }
+    println(`[untouched] ${square(3.0)}`)
+}

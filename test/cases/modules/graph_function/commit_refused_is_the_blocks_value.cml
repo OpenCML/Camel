@@ -1,0 +1,53 @@
+// A commit that the commit's own checks refuse is the block's value, not a fault of the run
+// (design `graph-editing` 6.4): "any failure ... the block's value is an error value, saying which
+// step and why", and the program that wrote the block goes on to read it.
+//
+// The two spliced prints below are the reading. `target` declares the console write and the two
+// splices add writes to the same region with nothing ordering them: the order check refuses the
+// commit (`RuntimeDiag::PassEffectOrder`). Before this the refusal was recorded as a run-time
+// diagnostic, and a run-time diagnostic ends the run -- so the `match` never ran, the program
+// exited 1, and the only reading was the report. What the block answers now is the error value
+// naming the check and the pair of nodes, and the graph the block tried to change is untouched:
+// the draft is given up, `target` keeps the two nodes it had, and it still computes what it
+// computed.
+
+import { Node, NodeKind, nodes, kind, inline } from graph
+
+// The function the edit is opened on. It declares the console write, so the effect check has
+// nothing to say and the order check is the one that answers.
+func target() => int sync {
+    println('before')
+    return 1
+}
+
+// The body a splice puts into `target`'s region: one more write of the console.
+func announce(tag: int) => int sync {
+    println(`announced ${tag}`)
+    return tag
+}
+
+// A constant is a pure node that stands in no chain: the splice only picks a region and adds its
+// writes to that region's gate.
+func isConstant(n: Node) => bool {
+    return kind(n) == NodeKind::Data
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+func main() sync {
+    let before = view d = target { len(nodes(d)) }
+    let edited = edit d = target {
+        let at = firstWhere(nodes(d)->filter<isConstant>)
+        let one = inline(at, announce, 1)
+        let two = inline(at, announce, 2)
+    }
+    match edited {
+        case error e => println(`[refused] ${e.kind}: ${e.message}`)
+        case f => println('[refused] accepted')
+    }
+    let after = view d = target { len(nodes(d)) }
+    println(`[unchanged] before=${before} after=${after}`)
+    println('[after] the program goes on')
+}

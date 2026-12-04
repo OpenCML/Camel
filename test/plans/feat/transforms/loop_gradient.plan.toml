@@ -324,3 +324,15 @@ expect_refusal = ["jvp cause=signature"]
 expect_output_contains = ["back to the caller, so its answer is the result and the parameter"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.body_effect_runs_once_per_round"
+desc = "`loop p = x while p < 2.0 do { println(p); p * p }` differentiated by `vjp`, beside the same loop without the print. A print is a statement of the body, so it runs once per round and the rounds are the ones the loop's condition allows: at 1.2 the loop runs two rounds and the stdout is `1.2` then `1.44`, before any of the lines the case prints afterwards -- a print in the lifted half that ran twice, or in the reverse half that ran again per tape step, changes the count. The value and the reverse's answer are the plain loop's, bit for bit (`same_value` and `same_slope` compare floats, not a tolerance): an effect has no direction, so it belongs to the forward half alone, and the reverse half -- which walks the tape -- answers what the loop without the print answers."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_with_effect_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_exact = "1.2\n1.44\nquiet value=2.07359999999999989 slope=6.91199999999999992\nloud  value=2.07359999999999989 slope=6.91199999999999992\nsame_value=true same_slope=true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

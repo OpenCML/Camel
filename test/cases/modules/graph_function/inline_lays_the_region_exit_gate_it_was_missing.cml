@@ -1,0 +1,55 @@
+// A5, first reading: a region that had no write when it was built gets its exit `GATE` from the
+// splice that brings it the first one.
+//
+// `square` declares the console write the edit adds (`uses var console`) and writes nothing, so the
+// front end laid it no exit `GATE`: `Builder::layRegionWriteEdges` lays one only when there is a
+// value and a write. The body spliced at the pure `mul` node prints; that print is the region's
+// first write, and the promise of design `graph-editing` 7 is that the body's writes are added to
+// the chosen region's exit `GATE` "even when that region had no write before". A splice that left
+// it there would be a write on no chain: the print would never run, and the graph would answer 9.0
+// while the block reported success.
+//
+// So the splice lays the gate the front end would have: the value the region hands out first, the
+// write waiting on it, no edge between one write and another. The edited function prints the value
+// it answers and answers what the function it was made from answered; the function it was made from
+// is untouched -- it prints nothing -- and answers the same.
+
+import { Node, nodes, op, op_name, inline } from graph
+
+// The function the edit is opened on: it promises the console write and makes none, so its body has
+// no exit `GATE` for a splice to hang anything on.
+func square(x: float) => float uses var console {
+    let y = x * x
+    return y
+}
+
+func isMul(n: Node) => bool spelling {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->contains<'mul'>
+    }
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+func log_result(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
+    return edit d = f {
+        let value = firstWhere(nodes(d)->filter<isMul>)
+        let at = firstWhere(nodes(d)->filter<isMul>)
+        let w = inline(at, func (v: float) sync {
+            println(`result = ${v}`)
+            v
+        }, value)
+        w
+    }
+}
+
+func main() sync {
+    match log_result(square) {
+        case error e => println(`[refused] ${e.kind}: ${e.message}`)
+        case loud => println(`[call] ${loud(3.0)}`)
+    }
+    println(`[untouched] ${square(3.0)}`)
+}

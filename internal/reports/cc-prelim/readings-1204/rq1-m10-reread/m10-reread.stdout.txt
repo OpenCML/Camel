@@ -1,0 +1,8 @@
+CAMEL_RQ2 read train=40000 test=60000 features=784 classes=10 w1=200704 w2=2560
+CAMEL_RQ2 read ms=438.958467
+CAMEL_RQ2 scalar samples=40000 features_ms=323.482141 features_sum=(19994.816, 210326.3, 89885.805)
+CAMEL_RQ2 scalar ms=1568.690068
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463569490683
+CAMEL_RQ2 train ms=997.734653
+CAMEL_RQ2 eval samples=60000 classes=10 loss=1.6348611985954384 logits_sum=68120.06
+CAMEL_RQ2 eval ms=44.888567

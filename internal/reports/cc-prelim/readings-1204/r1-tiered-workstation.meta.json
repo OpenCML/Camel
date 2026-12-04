@@ -8,7 +8,7 @@
   "decision": "D-1204-93(3) / D-1204-100 / D-1204-104: the tiered column is read on the workstation inside the readings round, same-machine comparability accepted, no quiet window required and none claimed.",
   "instrument": {
     "driver": "benchmarks/cc/paper-data/e8-commit-cost.mjs, cost = median(with commit) - median(without commit) after the warm-up repetition is dropped",
-    "wrapper": "D:\\Temp\\r1repro\\run-r1.ps1: one 1 s sample of \\Processor(_Total)\\% Processor Time and \\System\\Processor Queue Length per E8-COST line, CSV + this meta beside the log, and the binary's own sha256 / revision / config recorded from build-info.json",
+    "wrapper": "benchmarks/cc/readings/r1-tiered-workstation/run-r1.ps1: one 1 s sample of \\Processor(_Total)\\% Processor Time and \\System\\Processor Queue Length per E8-COST line, CSV + this meta beside the log, and the binary's own sha256 / revision / config recorded from build-info.json",
     "sizes": "100,1000,10000,100000,1000000",
     "repetitions": 10,
     "commands": [
@@ -119,10 +119,10 @@
     "page": "internal/reports/cc-prelim/readings-1204/r1-tiered.cn.md",
     "raw": [
       { "path": "D:\\Temp\\r1repro\\f0800\\nvm\\runtime-cost.csv", "bytes": 448, "sha256_prefix": "1ef602c1c9c3" },
-      { "path": "D:\\Temp\\r1repro\\f0800\\nvm\\runtime-cost.meta.json", "bytes": 4957, "sha256_prefix": "c8ab86ac96ea" },
+      { "path": "原脚本已不在（f0800/nvm 的 runtime-cost.meta.json 只在本机）；复现命令：node benchmarks/cc/paper-data/e8-commit-cost.mjs --pass std::nvm", "bytes": 4957, "sha256_prefix": "c8ab86ac96ea" },
       { "path": "D:\\Temp\\r1repro\\f0800\\nvm\\runtime-cost.stdout.log", "bytes": 3798, "sha256_prefix": "c8420e12a7c0" },
       { "path": "D:\\Temp\\r1repro\\f0800\\fvm\\runtime-cost.csv", "bytes": 445, "sha256_prefix": "5f916f02084c" },
-      { "path": "D:\\Temp\\r1repro\\f0800\\fvm\\runtime-cost.meta.json", "bytes": 4957, "sha256_prefix": "a6a394655671" },
+      { "path": "原脚本已不在（f0800/fvm 的 runtime-cost.meta.json 只在本机）；复现命令：node benchmarks/cc/paper-data/e8-commit-cost.mjs --pass std::fvm", "bytes": 4957, "sha256_prefix": "a6a394655671" },
       { "path": "D:\\Temp\\r1repro\\f0800\\fvm\\runtime-cost.stdout.log", "bytes": 3795, "sha256_prefix": "9595b480125e" }
     ],
     "build_log": "D:\\Temp\\r1repro\\f0800-build.log"

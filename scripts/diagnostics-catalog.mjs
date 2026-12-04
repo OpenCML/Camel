@@ -66,7 +66,10 @@ import { fileURLToPath } from 'url'
 // The runner's own reading of a plan file: which tests it holds, what `[defaults]` gives them, and
 // which of them it marks `known_fail`. The examples below are taken from that reading, so the
 // reference page and the suite cannot disagree about what a test is.
-import { expandArgs, loadPlanTests } from '../test/tools/run-tests.mjs'
+// The plan reader is loaded below, only by the modes that read the test plans: the build runs
+// `--check`, which reads none, and runs it in trees that carry no tests.
+let expandArgs
+let loadPlanTests
 import { scopeFor } from './lib/plan-scope.mjs'
 import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
@@ -981,6 +984,10 @@ if (!['--check', '--write', '--generate', '--verify-doc', '--coverage', '--cover
         'usage: node scripts/diagnostics-catalog.mjs --check | --write | --generate | --verify-doc | --coverage | --coverage-check | --name-coverage | --name-coverage-check | --no-producer | --no-producer-check | --text-coverage | --text-coverage-check | --pinned-coverage | --pinned-coverage-check | --pin-examples [--root DIR]'
     )
     process.exit(2)
+}
+
+if (['--write', '--verify-doc', '--pin-examples'].includes(mode)) {
+    ;({ expandArgs, loadPlanTests } = await import('../test/tools/run-tests.mjs'))
 }
 
 const diagTypes = readDiagTypes(root)

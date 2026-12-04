@@ -830,6 +830,101 @@ class VmapHost final : public WalkHost {
     WalkState &st_;
 };
 
+/// What a loop's round count is computed from, as far as a batch can tell.
+enum class LoopCount {
+    /// The condition reads neither the example nor a value the loop carries: every row runs the
+    /// same
+    /// number of rounds.
+    Constant,
+    /// The condition reads the value the batch is spread over: each row would run its own number of
+    /// rounds.
+    TheExample,
+    /// The condition reads a value a round carries. Whether every row's state keeps the count equal
+    /// is not something a reading of the body settles.
+    TheCarried,
+};
+
+/// What the condition of `loop` is computed from: the dependency cone of the condition region's
+/// result, followed backwards to the ports it ends at.
+///
+/// A loop is a region of the graph and not a value: its condition and its body are control regions
+/// of the same graph, and the value a round carries is a port of those regions
+/// (`camel/runtime/graph.h#GCRegion`). A port the condition reaches is therefore either a parameter
+/// of the function -- the batch -- or a port of the loop's own regions -- a value the round
+/// carries.
+LoopCount loopCountSourceOf(const rt::GCGraph &function, gc_node_ref_t loop) {
+    const std::vector<gc_node_ref_t> parameters =
+        function.view().ports(camel::graph::PortGroup::Normal);
+    const auto isParameter = [&parameters](gc_node_ref_t ref) {
+        return std::find(parameters.begin(), parameters.end(), ref) != parameters.end();
+    };
+    gc_node_ref_t condition = rt::kInvalidNodeRef;
+    for (uint32_t r = 1; r < function.regionCount(); ++r) {
+        const rt::GCRegion *region = function.region(r);
+        if (region != nullptr && region->kind == rt::GCRegionKind::LoopCond &&
+            region->owner == loop) {
+            condition = region->result;
+            break;
+        }
+    }
+    if (condition == rt::kInvalidNodeRef || condition >= function.nodeCount()) {
+        return LoopCount::Constant;
+    }
+    std::vector<char> visited(function.nodeCount(), 0);
+    std::vector<gc_node_ref_t> pending{condition};
+    // Both answers are looked for before either is given: a condition can read the example *and* a
+    // value a round carries (`while i < int(x)`), and the cone's order is not the graph's order, so
+    // the answer must not depend on which input happened to be taken first.
+    bool readsTheExample = false;
+    bool readsCarried    = false;
+    while (!pending.empty()) {
+        const gc_node_ref_t ref = pending.back();
+        pending.pop_back();
+        if (ref >= function.nodeCount() || visited[ref] != 0) {
+            continue;
+        }
+        visited[ref]           = 1;
+        const rt::GCNode *node = function.node(ref);
+        if (node == nullptr) {
+            continue;
+        }
+        if (node->kind == rt::GCNodeKind::Port) {
+            if (isParameter(ref)) {
+                readsTheExample = true;
+                continue;
+            }
+            const uint32_t portRegion = function.nodeRegion(ref);
+            const rt::GCRegion *region =
+                portRegion < function.regionCount() ? function.region(portRegion) : nullptr;
+            if (region != nullptr && (region->kind == rt::GCRegionKind::LoopCond ||
+                                      region->kind == rt::GCRegionKind::LoopBody)) {
+                readsCarried = true;
+            }
+            // A capture or a `with` port reads the same at every row.
+            continue;
+        }
+        for (const gc_node_ref_t input : function.normInputsOf(ref)) {
+            pending.push_back(input);
+        }
+    }
+    if (readsTheExample) {
+        return LoopCount::TheExample;
+    }
+    return readsCarried ? LoopCount::TheCarried : LoopCount::Constant;
+}
+
+/// The first loop of the body, in the order the walk meets the body's nodes; absent when the body
+/// has no loop.
+std::optional<gc_node_ref_t> loopOf(const rt::GCGraph &function) {
+    for (const gc_node_ref_t ref : dependencyOrderOf(function)) {
+        const rt::GCNode *node = function.node(ref);
+        if (node != nullptr && node->kind == rt::GCNodeKind::Loop) {
+            return ref;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 // The reading of the ruleset's answers lives with the member that stopped; see `readStop`.
@@ -846,6 +941,52 @@ VmapGraph buildVmapGraph(
            << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
         noteRefusal(RefusalReading("vmap", function->name(), RefusalCause::Signature));
         return VmapGraph{};
+    }
+    // A loop is not batched here yet, and the refusal is written before the walk so that it names
+    // the loop. The walk copies node by node and the value a round carries is a port of the loop's
+    // own regions, so it reaches those ports before the `LOOP` node that owns them (the node takes
+    // the body's result): a refusal written where the walk stops names a port of the loop, which is
+    // true of the walk and says nothing about the program. What the condition of the loop is
+    // computed from is the fact that decides how far a batched loop has to go -- the same number of
+    // rounds at every row, or the slowest row with the finished rows masked out (the decision of
+    // 2026-12-02 recorded in `docs/design/program-transforms/README.cn.md`) -- and neither shape is
+    // built yet. The three sentences below say which shape this loop would need and that it is not
+    // built; they are a reading of the tier as it stands, not a statement that the design forbids
+    // the loop.
+    if (const std::optional<gc_node_ref_t> loop = loopOf(*function); loop.has_value()) {
+        std::string construct;
+        std::string why;
+        switch (loopCountSourceOf(*function, *loop)) {
+        case LoopCount::TheExample:
+            construct = "a loop whose round count depends on the example";
+            why       = "the loop's condition reads a value the batch is spread over, so the rows "
+                        "do not all run the same number of rounds: batching this one needs the "
+                        "masked loop (run to the slowest row, the rows that finished keep their "
+                        "state), and that is not built yet";
+            break;
+        case LoopCount::TheCarried:
+            construct = "a loop whose round count is computed from the values it carries";
+            why       = "the loop's condition reads a value a round carries, so whether every row "
+                        "runs the same number of rounds cannot be read off the body alone: the "
+                        "batched form of a loop that carries a batch is not built yet";
+            break;
+        case LoopCount::Constant:
+            construct = "a loop";
+            why = "the loop runs the same number of rounds at every row, so batching it needs "
+                  "no mask: the tier has no batched loop at all yet, and the values a round "
+                  "carries would have to be batched while the loop stays";
+            break;
+        }
+        os << "REINTERP vmap function=" << function->name()
+           << " skip=" << refusalCauseName(RefusalCause::Loop) << " construct=" << construct
+           << '\n';
+        noteRefusal(
+            RefusalReading("vmap", function->name(), RefusalCause::Loop).atConstruct(construct));
+        VmapGraph built;
+        built.refusedOrigin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(*loop));
+        built.refusedConstruct = construct;
+        built.refusedWhy       = why;
+        return built;
     }
     camel::runtime::GraphDraftGroup group(context, program);
     const GraphId member = group.reserve(

@@ -75,5 +75,19 @@
   },
   "no_timing": true,
   "note": "the tree that holds the program is the tip the binary was built from; the two files were taken from that commit byte-exactly (blob hashes recorded)",
-  "notes_extra": "edges 181 -> 180 after the macro pass: the evaluated call is gone"
+  "notes_extra": "edges 181 -> 180 after the macro pass: the evaluated call is gone",
+  "reread_at_a_later_tree": {
+    "when": "2026-12-04 16:2x +0800",
+    "tree_sha": "6b5a8630e7a1b7c0c25238fa27d13d67339fa832 (base f5e634f4f60c)",
+    "install_sha256_first16": "9d18fda7d3e2",
+    "install_config": "Release",
+    "what_changed": "std::macro std::stats std::nop now reads graphs 3 / nodes 32 / edges 29 / direct_calls 2, where this page records 15 / 164 / 180 / 11; its graph_names are __root__, main, score only",
+    "why": "the tree differs, not the counting basis and not the install: this page's tree 9e62d629ed does not contain 10cf8c3775 / 7ca25796b0 / c2618ddb66, the commits that make the macro drop the graphs the replaced call named, and they reached this branch through merge 191f122537 at 2026-12-04 02:41, after this page was taken at 00:34",
+    "evidence": [
+      "evidence-raw.txt",
+      "g2s-count-difference.cn.md"
+    ],
+    "numbers_above_unchanged": true,
+    "note_line_appended_at_end_of_capture": true
+  }
 }

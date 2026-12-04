@@ -6099,7 +6099,8 @@ bool buildTransposeMember(
     }
     // The member implements the linear source's body. Its root region carries
     // the same declaration tags as the source, as for the lifted and split members.
-    if (const auto *body = function->region(0); body && body->attrs != camel::core::attr::kNoAttrs) {
+    if (const auto *body = function->region(0);
+        body && body->attrs != camel::core::attr::kNoAttrs) {
         group.transaction(member).edit().setRegionAttrs(0, body->attrs);
     }
     std::string rhs;

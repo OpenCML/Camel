@@ -712,8 +712,7 @@ void throwTransposeRefusal(const TransposeRefusal &refusal) {
     }
     throwRuntimeFault(
         RuntimeDiag::RuntimeError,
-        "transforms: transpose has no transpose for this function: " +
-            refusalSentence(refusal));
+        "transforms: transpose has no transpose for this function: " + refusalSentence(refusal));
 }
 
 slot_t transposeFunctionValue(::Function *function, Context &ctx) {

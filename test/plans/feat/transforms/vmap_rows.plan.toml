@@ -1,0 +1,157 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# `transforms::vmap` (reinterp with the batching rules) against the per-row loop, on the programs of
+# benchmarks/rq3/n2. Each program batches one function over a row of inputs, runs the same function row
+# by row, and prints both results and their largest difference; a batched function that agrees with the
+# loop prints `maxdiff 0.0`. These are the programs the batching table reads, so a change that makes one
+# of them refuse or disagree shows here rather than only in a reading taken later.
+
+[[tests]]
+name = "vmap_rows.elementwise"
+desc = "An element-wise body (x * 2 + 1) batched over five rows agrees with the loop row by row."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_elementwise.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.branch_arms_differ"
+desc = "A branch whose condition depends on the row, with two pure arms: both arms are evaluated and the result is selected element by element, which agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_branch_arms_differ.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.branch_constant_arm"
+desc = "relu written as a branch whose else arm is the constant 0.0: the constant is broadcast to the batch before the element-wise selection, so the batched result has the batch's shape and agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_branch_constant_arm.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.relu_constant_else"
+desc = "relu written with the else arm x * 0.0, which already has the batch's shape: batched, it agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_relu_constant_else.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.function_value"
+desc = "The batched body calls a lambda it defines, twice: batching reads the graph the function value carries, and the result agrees with the loop."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_function_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.row_reduction"
+desc = "A body that reduces its own row to one value: batched over rows, each row reduces to its own value, as the loop does."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/n2/n2_row_reduction.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["maxdiff 0.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+# The two programs the table reads that are loops, and that `vmap` does not batch yet. A loop is a
+# region of the graph and the value a round carries is a port of that region, so a walk that copies
+# node by node meets the port before the `LOOP` node that owns it; the refusal is read from the loop's
+# condition instead, before the walk, and it names the construct the tier does not batch. The
+# sentences are a reading of the tier as it stands -- `vmap does not batch ... yet` -- not a statement
+# that the design forbids these loops: the design's answer to rounds that differ per row is the masked
+# loop (run to the slowest row, the rows that finished keep their state, the decision of 2026-12-02 in
+# `docs/design/program-transforms/README.cn.md`), and that loop is what is not built yet.
+#
+# What the entries assert about the refusal is the value the site recorded, not the sentence it
+# printed: `expect_refusal` names fields of the run's `READING_REFUSAL` record, which is the field
+# documented in `docs/test-plans.md` and read by `test/tools/reading-refusal.mjs`, and it is not new
+# to the plan tree -- `rulesets`, `transforms` and `loop_gradient` already use it, and these are the
+# fourth plan to (a rename of the wording is not a change of the transform, and an entry that pinned
+# the sentence was red for the rename).
+#
+# `--trace transforms` is not decoration: without it the transform prints the `error[...]` sentence
+# but *not* the `READING_REFUSAL` record, and `expect_refusal` then fails against no records at all --
+# a green that means "the run refused nothing", which is the failure mode the field exists to remove.
+# The flags come before the program because arguments after the target are read as passes.
+#
+# Read on the workstation at `58473d938d` (Release build, `out/latest`): `vmap_rows.plan.toml --tier
+# fast --jobs 4` with the tree's default back end gives `total: 16, pass: 8, fail: 0, skip: 8`
+# (nvm not selected), and the same command with `--backends nvm` gives `16 / 8 / 0 / 8` (fvm not
+# selected) -- the refusal is the same record and the same position on both back ends.
+[[tests]]
+name = "vmap_rows.loop_count_from_row"
+desc = "A loop whose round count is read from the example, batched: `n2_loop_count_from_row` runs `while i < int(x)` rounds, so the rows do not all run the same number of rounds and one batched loop would have to run to the slowest row with the finished rows masked out. `vmap` does not batch this loop yet, and the refusal names it -- `a loop whose round count depends on the example` -- with the loop's own source position (line 8, column 13), instead of naming a port of the region and pointing at the `vmap` call."
+kind = "negative"
+case = "../../../../benchmarks/rq3/n2/n2_loop_count_from_row.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_refusal = ["vmap cause=loop construct=\"a loop whose round count depends on the example\""]
+expect_stderr_contains = ["vmap does not batch a loop whose round count depends on the example yet"]
+# The position asserted is where the reader has to be sent: the `loop` keyword at 8:13, not the
+# `vmap` call -- the call is the site a refusal written from the walk's stop named, and it sends the
+# reader to `transforms.cml` instead of to the construct.
+verify_script = """
+({ input, assert }) => {
+const text = input.normalized.stderr
+const site = text.match(/n2_loop_count_from_row\.cml:(\d+):(\d+)/)
+assert(site !== null, `the refusal names no source position: ${text}`)
+const line = Number(site[1])
+const column = Number(site[2])
+assert(line === 8 && column === 13, `the position is ${line}:${column}, and the loop is written at 8:13: ${text}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.loop_constant_count"
+desc = "A loop whose round count is computed from the values it carries, batched: `n2_loop_constant_count` runs `while i < 3` rounds, where the 3 is read from the value a round carries, so whether every row runs the same number of rounds cannot be read off the body alone. `vmap` does not batch this loop yet, and the refusal names it -- `a loop whose round count is computed from the values it carries` -- with the loop's own source position (line 8, column 13). Batching it needs the batched loop itself, which the tier does not have yet."
+kind = "negative"
+case = "../../../../benchmarks/rq3/n2/n2_loop_constant_count.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_refusal = ["vmap cause=loop construct=\"a loop whose round count is computed from the values it carries\""]
+expect_stderr_contains = ["vmap does not batch a loop whose round count is computed from the values it carries yet"]
+# Same position rule as the entry above: 8:13 is the `loop` keyword, not the `vmap` call.
+verify_script = """
+({ input, assert }) => {
+const text = input.normalized.stderr
+const site = text.match(/n2_loop_constant_count\.cml:(\d+):(\d+)/)
+assert(site !== null, `the refusal names no source position: ${text}`)
+const line = Number(site[1])
+const column = Number(site[2])
+assert(line === 8 && column === 13, `the position is ${line}:${column}, and the loop is written at 8:13: ${text}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000

@@ -1,0 +1,15 @@
+{
+  "invocation": "--runs D:\\Temp\\m0-reread-out\\matrix-runs.csv --out D:\\Temp\\m0-reread-out\\agg --bootstrap 10000 --seed 1204 --drop-first 1",
+  "runs": "D:\\Temp\\m0-reread-out\\matrix-runs.csv",
+  "cells": 160,
+  "bootstrap": 10000,
+  "seed": 1204,
+  "drop_first": 1,
+  "metrics": [
+    "exec_ms",
+    "startup_ms",
+    "wall_ms"
+  ],
+  "interval": "percentile bootstrap of the median, mulberry32 over the seed, 2.5/97.5",
+  "node": "v24.21.0"
+}

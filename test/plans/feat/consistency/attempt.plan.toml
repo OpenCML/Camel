@@ -515,7 +515,7 @@ assert(input.normalized.stdout === '-1\n25\n', JSON.stringify(input.normalized.s
 
 [[tests]]
 name = "attempt.macro.marked_call"
-desc = "With std::macro the call is evaluated ahead of time, and the body's call of `attempt` is an ordinary function called from a macro body, which the evaluator runs (design principles 8: a macro body is a body, its callees are what it names), so the failing division answers the `!! -1` arm exactly as it does in the run. What stands in the way today is an implementation gap and not a behaviour of the language: the operator `attempt` marks its call with, `:mark/isolate`, is not in the executor set the macro evaluator runs with. Design principles 8 says a macro body executes as a body and an effect happens when the evaluation runs it, so a macro body's call of an operator that carries that mark is meant to execute like any other. The entry is marked known_fail for that gap: it turns green when the mark's operator is available at evaluation time, and it is not a statement that the refusal is right. The assertions say what must then be printed -- the same `-1` and `25` the program prints when it runs -- and the old refusal `Macro cannot call non-macro function at compile time` is asserted absent, so a return of it is visible."
+desc = "With std::macro the call is evaluated ahead of time, and the body's call of `attempt` is an ordinary function called from a macro body, which the evaluator runs (design principles 8: a macro body is a body, its callees are what it names), so the failing division answers the `!! -1` arm exactly as it does in the run. The mark `attempt` writes for its call is `:mark/isolate`, an operator with no function of its own: the operator table declares how it calls the function value it receives (`ElementShape::Isolate`) and every back end -- the node VM, the parallel scheduler, the macro evaluator -- runs that declaration, so there is one rule for whether an operator can run and no operator is named for the evaluator to allow. The assertions say what must be printed -- the same `-1` and `25` the program prints when it runs -- and the old refusal `Macro cannot call non-macro function at compile time` is asserted absent, so a return of it is visible."
 kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/in_macro.cml"
@@ -523,16 +523,6 @@ args = ["${case}", "std::macro"]
 expect_exit = 0
 expect_output_contains = ["-1", "25"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "Macro cannot call non-macro function"]
-# A marked entry is read by the run in both directions: known_fail_msg pins the refusal the case
-# meets today, so a third wording turns the run red instead of staying a quiet [XFAIL], and
-# known_fail_ends_when names the line that ends the mark, which is what the case prints once the
-# operator is available to the evaluator.
-known_fail = true
-known_fail_owner = "(hold/macro-evaluator-operator-set)"
-known_fail_reason = "the macro evaluator's executor set has no `:mark/isolate`: `Operator ':mark/isolate' is unavailable in macro execution` at `src/stdlib/std/macro/eval.cpp#MacroEvaluator::execute`, so a macro body's marked call cannot run at evaluation time although design principles 8 says it does"
-known_fail_msg = "Operator ':mark/isolate' is unavailable in macro execution"
-known_fail_ends_when = { prints = "-1" }
-known_fail_note = "The gap is the operator set, not the call: the call of the ordinary function `attempt(f)` is executed now (design principles 8, decision 810 took the refusal `Macro cannot call non-macro function at compile time` out), and what fails one step further in is the operator the mark stands for. Closing it means giving the evaluator that operator, which is a change to the executor set and not to this case; the case stays marked until then, and the pre-810 refusal is pinned absent so nothing about the old wall can come back unnoticed."
 
 # --- external resources when a run ends ---------------------------------------------------
 # A Python object that announces its release stands for an external resource. However the run

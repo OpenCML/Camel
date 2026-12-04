@@ -9,9 +9,11 @@
  * the fast VM's own entry for a graph and its arguments (`FastVMSchedPass::invoke`, the entry the
  * scheduler's pass calls, the JIT bindings call and `test::invoke_twice` reads). The kernel does
  * not open a second machine: it asks the backend that is running the program to run the callee's
- * graph, which is the one JIT entry that graph version's code is stored under, and a version the
- * back end declined to compile, a back end that is not the fast VM and a build with no code
- * generator run the original graph, which is what the operator means.
+ * graph, which is the one JIT entry that graph version's code is stored under -- under `std::fvm`
+ * too, which compiles no call site of its own and still holds the code generator the operator
+ * names. A version the back end declined to compile, a back end that is not the fast VM and a
+ * build with no code generator are refused, never replayed on the interpreter: that is the
+ * promise `stdlib/jit.cml` makes for `#jit`.
  *
  * The operator surface is declared, not exported here: `stdlib/jit.cml` declares `jit:exec` the way
  * `stdlib/onnx.cml` declares `onnx:run` -- one signature in one place -- and this module keeps the
@@ -33,6 +35,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -93,28 +96,79 @@ class JitModule final : public BuiltinModule {
 
 } // namespace
 
-/// The kernel of `jit:exec`: the callee's graph, run as machine code where there is some, and
-/// otherwise as the graph it is. The operator means "call the original graph": the machine code is
-/// that graph made faster, never a different meaning, so a program rewritten by `jit::compile` gives
-/// the answer the program gave before it, on every back end. The graph and the function value are
-/// the pass's (`compile_pass.cpp` writes the value as the operator's `with` 0); the answer and the
-/// errors are the callee's.
+/// The kernel of `jit:exec`: the callee's graph, run by the backend that is running this program.
+/// The graph and the function value are the pass's (`compile_pass.cpp` writes the value as the
+/// operator's `with` 0); the answer and the errors are the callee's. It is defined at namespace
+/// scope, where the declaration in `jit_exec.h` is: the operator node the pass writes, the executor
+/// table above and this body all name one function.
 ///
-/// Where the program runs on the fast VM and its code generator compiled the function, the call is
-/// that VM's own entry for a graph and its arguments (`FastVMSchedPass::invoke`), the one JIT entry
-/// the graph version's code is stored under. The code generator is asked before anything runs
-/// (`ensureJitCodeFor`), so a function it will not compile is learned before the first call and not
-/// by a replay. Every other case -- a build with no code generator, a back end that is not the fast
-/// VM, a graph the code generator declined -- calls the function through the call the running back
-/// end makes of any function value (`invokeFunction`). It is defined at namespace scope, where the
-/// declaration in `jit_exec.h` is: the operator node the pass writes, the executor table above and
-/// this body all name one function.
+/// The refusal it keeps is the promise (`src/stdlib/jit.cml`): a build whose JIT has no code
+/// generator, a program run by a backend that is not the fast VM, and a graph version the back end
+/// refused to compile are all "the machine code for this function is not there" -- so the call is
+/// reported, never replayed on the interpreter. The refusal is learned the one way it can be
+/// without either refusing a version the JIT has not warmed up yet or letting the interpreter run
+/// it once: **after a compile attempt and before any execution** (`ensureJitCodeFor`). There is one
+/// diagnostic for all three, and it names what could not be compiled: the function, and the
+/// operator when the backend named one (the refusal the fast VM records per graph version; a
+/// refusal after the blocker scan names none, and the message says so rather than guessing one).
 slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
-    ::Function *callee = with.size() >= 1 ? with.get<::Function *>(0) : nullptr;
-    GUARD(
-        callee != nullptr && callee->graph() != nullptr && callee->program() != nullptr,
-        "jit:exec was not given the function value jit::compile writes as its `with` 0.");
-    std::vector<slot_t> arguments(norm.size());
+    const auto refuse = [](const std::string &function, const std::string &operand) -> slot_t {
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::JitExecHasNoKernel,
+            function,
+            operand.empty() ? std::string("(the back end named no operator)") : operand);
+    };
+    if (with.size() < 1) {
+        return refuse("(no function value was written)", "");
+    }
+    ::Function *callee = with.get<::Function *>(0);
+    if (callee == nullptr || callee->graph() == nullptr || callee->program() == nullptr) {
+        return refuse("(the function value names no graph)", "");
+    }
+    const std::string function = callee->graph()->name();
+    // The back end that met the call, not a new one: `jit:exec` runs where the program runs, so the
+    // graph version's prepared state is the one this run already has (a `#jit` function called
+    // twice is compiled once), and a version the collector freed is gone with its entry.
+    FastVMSchedPass *backend = fastVmRunningPass();
+    if (backend == nullptr) {
+        // No fast VM on this thread: `std::nvm`, `std::prl`, or a pipeline whose scheduling pass
+        // does not run the program on this machine. The operator means the callee's machine code,
+        // and there is none to run here.
+        return refuse(function, "");
+    }
+    // The compile attempt, before any execution: asking "has this version code" before it would
+    // refuse a program the JIT has simply not warmed up yet (`hot_threshold`), and asking after the
+    // call would let the interpreter run it once -- with the function's effects. `ensureJitCodeFor`
+    // compiles this version now, whatever policy the scheduling pass was asked for (`std::fvm`
+    // compiles no call site of its own, yet the operator names a graph), and answers. A false
+    // answer is the whole refusal: the function is not run another way, and the names it reports
+    // are the backend's own record (`jitRefusalOf`, which `ensureJitCodeFor` fills when it refuses
+    // -- the nested type is the backend's, so the record is read through the accessor rather than
+    // named here).
+    if (!backend->ensureJitCodeFor(callee->graph(), nullptr)) {
+        std::string namedFunction = function;
+        std::string namedOperator;
+#if ENABLE_FASTVM_JIT
+        if (const auto refusal = backend->jitRefusalOf(callee->graph())) {
+            if (!refusal->function.empty()) {
+                namedFunction = refusal->function;
+            }
+            namedOperator = refusal->rejectedOperator;
+        }
+#endif
+        return refuse(namedFunction, namedOperator);
+    }
+    // The slots of the call, on the machine stack: a `#jit` function is called once per sample in a
+    // loop, and the call sites of the programs this operator is written for pass a handful of values
+    // (a row, an index, the function itself). Two vectors here were two allocations per call.
+    constexpr size_t kInlineSlots = 16;
+    std::array<slot_t, kInlineSlots> normInline{};
+    std::vector<slot_t> normHeap;
+    slot_t *arguments = normInline.data();
+    if (norm.size() > kInlineSlots) {
+        normHeap.resize(norm.size());
+        arguments = normHeap.data();
+    }
     for (size_t i = 0; i < norm.size(); ++i) {
         arguments[i] = norm.slot(i);
     }
@@ -124,26 +178,25 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
     // inputs in the callee's port order, and the callee binds them to its `with` ports the way a
     // call node binds its callee's. A call that bound none leaves the span empty, which is the same
     // run it always was.
-    std::vector<slot_t> withArguments(with.size() - 1);
+    std::array<slot_t, kInlineSlots> withInline{};
+    std::vector<slot_t> withHeap;
+    slot_t *withArguments = withInline.data();
+    if (with.size() - 1 > kInlineSlots) {
+        withHeap.resize(with.size() - 1);
+        withArguments = withHeap.data();
+    }
     for (size_t i = 1; i < with.size(); ++i) {
         withArguments[i - 1] = with.slot(i);
     }
-    // The back end that met the call, not a new one: `jit:exec` runs where the program runs, so the
-    // graph version's prepared state is the one this run already has (a `#jit` function called
-    // twice is compiled once), and a version the collector freed is gone with its entry.
-    FastVMSchedPass *backend = fastVmRunningPass();
-    if (backend != nullptr && backend->ensureJitCodeFor(callee->graph(), nullptr)) {
-        // A caller that holds the graph and not the function value leaves the body's captured
-        // values as the graph has them (`invoke`'s own contract).
-        return backend->invoke(
-            ctx.shared_from_this(),
-            callee->program(),
-            callee->graph(),
-            arguments,
-            withArguments,
-            std::span<const slot_t>());
-    }
-    return camel::execute::invokeFunction(ctx, callee, withArguments, arguments);
+    // A caller that holds the graph and not the function value leaves the body's captured values as
+    // the graph has them (`invoke`'s own contract).
+    return backend->invoke(
+        ctx.shared_from_this(),
+        callee->program(),
+        callee->graph(),
+        std::span<const slot_t>(arguments, norm.size()),
+        std::span<const slot_t>(withArguments, with.size() - 1),
+        std::span<const slot_t>());
 }
 
 } // namespace camel::jit

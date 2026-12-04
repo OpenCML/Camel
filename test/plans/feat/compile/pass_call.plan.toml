@@ -63,3 +63,36 @@ case = "../../../cases/compile/pass_call/jgir_canonical_from_a_call.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 golden = "golden/pass_call/jgir_canonical_from_a_call.txt"
 expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core"]
+# A pass called from inside a `#macro`, where the pass really rewrites the graph: the macro evaluator
+# runs the pass's own code, and a pass that rewrites builds its edit blocks around the operators the
+# edit-block lowering names -- `:mark/isolate` among them. Those operators have no kernel a caller can
+# run directly; the operator table declares instead *how they call the function value they receive*
+# (`elementCalls`), and the macro evaluator runs them by that declaration, the same one the
+# schedulers run them by. One rule, nothing named by hand: an operator is available to a macro exactly
+# when an executor answers it or the table says how it is called. The two cases below are the two
+# rewriting passes a macro body reached and failed to run, each measured on the value it computes.
+[[tests]]
+name = "cse_in_a_macro_body"
+desc = "`std::macro` evaluates a call to a `#macro` whose body runs `repeated->opt::cse` and calls the answer at 2.0. `opt::cse` rewrites the graph, so its edit blocks name `:mark/isolate`, and the call computes 16.0 only if the evaluator ran that operator by the table's declaration of how it calls the function value. Both back ends answer the same number."
+kind = "behavior"
+case = "../../../cases/compile/pass_call/cse_in_a_macro_body.cml"
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "cse_value=16.00000000000000000\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "inline_in_a_macro_body"
+desc = "The same claim for `opt::inline`: a `#macro` body runs `outer->opt::inline` and calls the answer at 3.0, which is 18.0 only if the inline pass really ran and its edit blocks -- and the marked operator they are built around -- reached an answer inside macro execution. The two arguments of the call are what the inlined body computes from, so a pass that was skipped rather than run would not carry them."
+kind = "behavior"
+case = "../../../cases/compile/pass_call/inline_in_a_macro_body.cml"
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "inline_value=18.00000000000000000\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

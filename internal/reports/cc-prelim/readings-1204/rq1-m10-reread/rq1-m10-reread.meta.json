@@ -1,0 +1,50 @@
+{
+  "reading": "RQ1-M10 re-read on the MNIST programme: the transpose graphs are built when the macro runs, so the loop transposes nothing",
+  "page": "README.cn.md",
+  "raw": ["m10-reread.stdout.txt", "m10-reread.stderr.txt"],
+  "what_it_is": "the queue item that says to re-read the macro chain on the MNIST programme once B lands. The programme is benchmarks/rq2/mnist/train.cml at 200 steps and batch 128, run as std::macro std::fvm with --trace transforms, plus std::macro std::stats std::nop for the static picture",
+  "provenance": {
+    "tip": "a4cc158c02b5afa17533d6e0be71dfee5c644f91",
+    "tip_note": "the required base is 9c2d5f35a7 (= origin/integration, carries the B and F1 repairs); this branch is two documentation commits above it and differs from it in no source file",
+    "branch": "lane/d1204-208-numeric-readings",
+    "worktree": "D:\\Projects\\Camel-wt\\cond-262",
+    "hostname": "tangshan88",
+    "host_checkout": "/home/zjwei/camel-work/cond-262",
+    "install": "/home/zjwei/camel-work/cond-262/out/latest",
+    "install_sha256_first16": "3055838cbbb6",
+    "install_build_config": "Release",
+    "install_build_info": {"config": "Release", "revision": "a4cc158c02b5afa17533d6e0be71dfee5c644f91", "dirty": false, "builtAt": "2026-12-04T15:37:47+08:00"},
+    "build_plan_totals": "total: 3, pass: 3, fail: 0 (the wrapper's exit 1 is check-doc-links)",
+    "data": "benchmarks/rq2/mnist/make_data.py on the host, seed 20261130, train 40000, test 60000; CAMEL_RQ2_OUT a temporary directory"
+  },
+  "command": "CAMEL_RQ2_DATA=<host>/benchmarks/artifacts/rq2/mnist CAMEL_RQ2_OUT=/tmp/m10reread-out CAMEL_RQ2_STEPS=200 CAMEL_RQ2_BATCH=128 camel --devices cpu --trace transforms benchmarks/rq2/mnist/train.cml std::macro std::fvm",
+  "result": {
+    "exit": 0,
+    "stdout_lines": 8,
+    "stderr_lines": 60,
+    "transpose_stdout": 0,
+    "transpose_stderr": 4,
+    "distinct_graph": ["835", "873", "908", "910"],
+    "distinct_function": ["split_of_jvp_of_cross_entropy__first_with_as_param_backward", "split_of_jvp_of_logits_backward"],
+    "reading": "two arms x two graphs = four transpositions, each done once while the macro-expanded programme is staged; the 200-step loop transposes nothing",
+    "before": {"stderr_lines": 857, "transpose_lines": 800, "transposes": 400, "per_step": 2, "source": "readings-1204/mnist-training/mnist-transposes.csv"}
+  },
+  "static_graphs": {
+    "command": "camel --devices cpu benchmarks/rq2/mnist/train.cml std::macro std::stats std::nop",
+    "graphs": 50,
+    "nodes": 1216,
+    "edges": 1457,
+    "opers": 601,
+    "branches": 52,
+    "loops": 1,
+    "bytes": 50508,
+    "transpose_graphs_in_graph_names": ["transpose_of_split_of_jvp_of_logits_backward x2", "transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward x2"],
+    "before": {"graphs": 41, "nodes": 867, "edges": 986, "opers": 408, "note": "the earlier reading found only one transforms:transpose operator statically; with B the four transposed graphs exist at macro time"},
+    "program_run": "train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463569490683; eval loss=1.6348611985954384"
+  },
+  "limits": [
+    "the stdout carries per-section times but the build host was busy with other lanes, so this page quotes no time",
+    "the pre-existing 'jit tag has no reader' warning is on the tip and unrelated to this reading",
+    "only the transpose leg is re-read; the other numbers of readings-1204/macro-chain and mnist-training are not touched"
+  ]
+}

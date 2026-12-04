@@ -1,0 +1,29 @@
+/**
+ * A loop whose round count is read from the example: `vmap` does not batch it yet, and names it.
+ *
+ * `counted` runs a loop whose condition compares the round counter with `int(x)`, and `x` is the
+ * value the batch is spread over: row `j` would run `int(xs[j])` rounds, so one batched loop would
+ * have to run to the slowest row with the rows that finished masked out -- the masked loop the
+ * design names (2026-12-02, `docs/design/program-transforms/README.cn.md`) -- and that shape is not
+ * built yet: this is a reading of the tier as it stands, not a rule of the design.
+ *
+ * The sentence has to name the loop, not a node inside it. A loop is a region of the graph and the
+ * value a round carries is a port of that region, so a walk that copies node by node reaches the
+ * ports before the `LOOP` node that owns them; a refusal written where the walk stops named the port
+ * (`vmap does not batch a port yet`), which is true of the walk and says nothing about the program;
+ * the refusal below is the loop's, and it is the loop's source position that is reported.
+ */
+import rulesets.vmap
+import { vmap } from transforms
+
+func counted(x: f32) => f32 {
+    let r = loop acc = f32(0.0), i = 0 while i < int(x) do {
+        (acc + x, i + 1)
+    }
+    return r.0
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    println(vmap(counted)(xs))
+}

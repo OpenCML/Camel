@@ -85,7 +85,7 @@ boundResidual(rt::RuntimeGraphDraftSession &session, rt::GraphTransaction &forwa
         return {};
     const auto callRegion = draft.nodeRegion(aggregate);
     const auto *body      = callee->region(0);
-    const auto inlined = rt::inlineCallableInDraft(session, forward, aggregate);
+    const auto inlined    = rt::inlineCallableInDraft(session, forward, aggregate);
     if (!inlined)
         return {};
     aggregate        = valueBeforeGate(draft, inlined.valueExit);

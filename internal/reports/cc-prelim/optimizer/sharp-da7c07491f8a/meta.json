@@ -1,6 +1,6 @@
 {
   "claim": "改写本身不在前两列里。改写遍在 `main` 之前就跑完了，程序里的 `time::timed` 框不住它（rewrite-eqsat.cn.md:16）",
-  "programs": "D:\\Temp\\cc-eval\\optimizer\\p1_fib.cml; D:\\Temp\\cc-eval\\optimizer\\p2_expr.cml; D:\\Temp\\cc-eval\\optimizer\\p3_call.cml; D:\\Temp\\cc-eval\\optimizer\\p2h.cml; D:\\Temp\\cc-eval\\optimizer\\p3h.cml; D:\\Temp\\cc-eval\\optimizer\\v1_direct.cml; D:\\Temp\\cc-eval\\optimizer\\v2_helper.cml; D:\\Temp\\cc-eval\\optimizer\\v3_loop.cml; D:\\Temp\\cc-eval\\optimizer\\v4_match.cml",
+  "programs": "benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p1_fib.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p2_expr.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p3_call.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p2h.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p3h.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v1_direct.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v2_helper.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v3_loop.cml; benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v4_match.cml",
   "tree_sha": "da7c07491f8a30da8849c8f2122fb70388202faa",
   "tree_path": "D:\\Projects\\Camel-wt\\read-install",
   "tree_clean": "yes",
