@@ -131,15 +131,13 @@
   "RQ2-1": {
     "status": "prelim",
     "files": [
+      "readings-1204/mnist-training/mnist-training-runs.csv",
       "readings-1204/fig8-segments/fig8-segments-all-summary.csv",
       "readings-1204/fig8-segments/fig8-segments-all-runs.csv",
       "readings-1204/fig8-c2/fig8-c2.csv"
     ],
-    "meta": "readings-1204/fig8-segments/fig8-segments.meta.json",
-    "note": "alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md; the C2 bar (fig8-c2): the repository program with #gpu on logits and the engine with_grad at the call site (from autodiff, four_stage.cml:32 and :116), Release, workstation, C2 and C0 alternating 5 each: train 600.6 vs 33.2 ms (18.6x slower), eval 239.4 vs 7.0 ms (36.2x), read and scalar about 3 ms faster each (the jit::compile part, not the device); device: 3809 kernels, 5 compiles (206 ms), 2215 transfers, 807 syncs for 200 steps; a second group in a high-load window is in the same file; only this writing of C2 runs (the Lang library vjp stops at jvp on the call-site form and at transpose on the top-level form)",
-    "rework": "figure 10 moves to the MNIST program: four segments by C0, C1, C3, Rjit (5 alternating runs) and C2 by the engine at the call site; ONNX only in C0",
-    "eta": "16:10",
-    "owner": "coordinator (D-1204-169)"
+    "meta": "readings-1204/mnist-training/mnist-training.meta.json",
+    "note": "figure 10 on the MNIST program (784-256-10, 40000 training and 60000 test samples, 5 alternating runs): C0 read 409.3 / scalar 526.5 / train 339.9 / eval 35.3 ms (train 1.70 ms a step); C1 and Rjit within noise of C0 (train -0.3% and +7.8%, ranges overlap); C2 (engine at the call site, not the same base) scalar 23589 ms because the per-sample feature pass becomes 40000 device round trips, train 1.57x, eval 9.0x; loss agrees to 7 digits. The earlier four_stage readings stay listed below as the small program"
   },
   "RQ2-2": {
     "status": "prelim",
@@ -231,13 +229,10 @@
   "RQ3-L2": {
     "status": "prelim",
     "files": [
-      "readings-1204/rq3l2/n2.csv"
+      "readings-1204/rq3-l2-reread/rq3-l2-reread.csv"
     ],
-    "note": "general batching corpus",
-    "meta": "readings-1204/rq3l2/n2.meta.json",
-    "rework": "Table 4 takes transforms::vmap (through reinterp), not array::vmap: re-read its 8 programs on the tip where the constant arm broadcasts; the 5 agree / 1 shape error / 2 refused of rq3l2 was before that fix",
-    "eta": "15:00",
-    "owner": "coordinator (D-1204-169)"
+    "note": "transforms::vmap (through reinterp) on its 8 programs, re-read on the tip where the constant arm broadcasts: 6 agree, 0 shape errors, 2 refused (was 5 / 1 / 2; the change is n2_branch_constant_arm); values on nvm and fvm, not timed. Table 4 takes this, not array::vmap",
+    "meta": "readings-1204/rq3l2/n2.meta.json"
   },
   "RQ3-L3": {
     "status": "prelim",
@@ -279,14 +274,13 @@
       "readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv",
       "readings-1204/macro-chain/macro-chain-graphs.csv",
       "readings-1204/macro-chain/macro-chain-transposes.csv",
-      "readings-1204/macro-chain/macro-chain-per-step.csv"
+      "readings-1204/macro-chain/macro-chain-per-step.csv",
+      "readings-1204/mnist-training/mnist-static-graphs.csv",
+      "readings-1204/mnist-training/mnist-transposes.csv"
     ],
     "meta": "readings-1204/rq1-m10-contrast/m10-contrast.meta.json",
-    "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately",
-    "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host",
-    "rework": "re-read the macro chain on the MNIST program (section 5.3 one-line form, the library with_grad) beside the four_stage page, which uses the engine",
-    "eta": "16:10",
-    "owner": "coordinator (D-1204-169)"
+    "note": "one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)",
+    "host_timing": "each pipeline row and its step time come from one run on one host; the contrast is within the host"
   },
   "RQ1-R7": {
     "status": "prelim",
@@ -407,12 +401,11 @@
   "RQ3-L9": {
     "status": "prelim",
     "files": [
+      "readings-1204/mnist-training/mnist-training-runs.csv",
       "readings-1204/fig8-c2/fig8-c2.csv"
     ],
-    "note": "C2 against C0 on the same program and window: loss_last 0.2999096386 vs 0.29990962848831626, a difference of about 1.0e-8 (relative 3.4e-8), within the last bits of f32; not bitwise equal, and two C2 runs differ in the last bits too",
-    "rework": "C2 against C0 on the MNIST program, from the same run as RQ2-1",
-    "eta": "16:10",
-    "owner": "coordinator (D-1204-169)"
+    "note": "on the MNIST program, C2 against C0 from the same runs: loss_last 1.548463566817333 against 1.548463569490683, the first 7 digits equal, the last differ. Earlier small program: 0.2999096386 against 0.29990962848831626",
+    "meta": "readings-1204/mnist-training/mnist-training.meta.json"
   },
   "RQ3-C1-JAX-REWRITE": {
     "status": "prelim",
@@ -428,10 +421,16 @@
     "note": "timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands"
   },
   "RQ3-C2-CHAIN": {
-    "status": "pending",
+    "status": "prelim",
     "owner": "coordinator (D-1204-169)",
-    "eta": "16:10",
-    "note": "on the MNIST program at bd83e5f520 (one-line form checked: 8 split products, no with_grad graph); the 4.4e-8 and 1024 outputs in the paper are the old small program and are replaced by this"
+    "eta": "15:30",
+    "note": "on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count). The gradient against JAX is not taken yet: the workstation had no JAX; a separate venv with jax 0.12.1 is being made",
+    "files": [
+      "readings-1204/mnist-training/mnist-onnx-check.csv",
+      "readings-1204/mnist-training/mnist-commits.csv"
+    ],
+    "meta": "readings-1204/mnist-training/mnist-training.meta.json",
+    "rework": "the gradient largest difference against JAX, once the JAX venv is on the workstation"
   },
   "RQ3-C2-GPU": {
     "status": "pending",

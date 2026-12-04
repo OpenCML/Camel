@@ -16,7 +16,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-M7 | prelim | `readings-1204/matrix-workstation/matrix.csv`<br>`readings-1204/matrix/matrix.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-M8 | prelim | `readings-1204/rq1m8/perf-bounds.csv`<br>`readings-1204/rq1m8/rq1-m8-structure.csv`<br>`readings-1204/prl-threads/prl-threads.csv`<br>`readings-1204/fig9-parallel/runs-c1-widths.csv`<br>`readings-1204/fig9-parallel/runs-fib-and-masks.csv` | 9e62d629ed | — | workstation | — | — |
 | RQ1-M9 | prelim | `readings-1204/m9-pytorch/m9-pytorch.csv` | b0d4ceb884 | — | workstation | — | — |
-| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv`<br>`readings-1204/macro-chain/macro-chain-graphs.csv`<br>`readings-1204/macro-chain/macro-chain-transposes.csv`<br>`readings-1204/macro-chain/macro-chain-per-step.csv` | 550498a39c | clean | workstation | — | — |
+| RQ1-M10 | prelim | `readings-1204/rq1-m10-contrast/m10-contrast-summary.csv`<br>`readings-1204/rq1-m10-contrast/m10-contrast-graphs.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time.csv`<br>`readings-1204/rq1-m10-contrast/contrast-step-time-f0800.csv`<br>`readings-1204/macro-chain/macro-chain-graphs.csv`<br>`readings-1204/macro-chain/macro-chain-transposes.csv`<br>`readings-1204/macro-chain/macro-chain-per-step.csv`<br>`readings-1204/mnist-training/mnist-static-graphs.csv`<br>`readings-1204/mnist-training/mnist-transposes.csv` | 550498a39c | clean | workstation | — | — |
 | RQ1-R1 | prelim | `readings-1204/r1-tiered-workstation.csv` | f555af72e1 | clean | workstation | — | — |
 | RQ1-R2 | prelim | `readings-1204/r2-lifetime/v1-100000-rounds.csv`<br>`readings-1204/r2-diagnosis/three-regimes-20k.csv` | 23a9ca7c9c | clean | HOST | — | — |
 | RQ1-R3 | prelim | `readings-rq1-r3.md` | 9603718858 | — | — | — | — |
@@ -24,7 +24,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ1-R5 | prelim | `readings-1204/r5/r5-runtime-cost.csv` | 05e5a36a90 | clean | HOST | 6A14E64C48A1 | — |
 | RQ1-R6 | prelim | `readings-1204/r6-frontend-share/r6-frontend-share.csv` | 9e62d629ed | — | workstation | 6e38f00d7d3a | — |
 | RQ1-R7 | prelim | `readings-1204/r7/r7-union-workstation.csv`<br>`readings-1204/r7/r7-union-host.csv` | 3c95c41494 | — | — | — | — |
-| RQ2-1 | prelim | `readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | f555af72e1 | clean | workstation | — | — |
+| RQ2-1 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-summary.csv`<br>`readings-1204/fig8-segments/fig8-segments-all-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
 | RQ2-2 | prelim | `readings-1204/rq2-2-onnx-vs-direct.csv` | 719a4b0f4c | clean | HOST | 9e619e7fc367 | — |
 | RQ2-3 | prelim | `readings-1204/rq2-3-consistency.csv` | 550498a39c | clean | HOST | 99bfc0c2cd9a | — |
 | RQ2-4 | prelim | `readings-1204/hotspot-segments/hotspot-segments.csv`<br>`readings-1204/hotspot-segments/hotspot-runs.csv`<br>`readings-1204/hotspot-release/hotspot-parts.csv`<br>`readings-1204/hotspot-release/hotspot-sweep.csv`<br>`readings-1204/hotspot-parts-profile/hotspot-parts.csv`<br>`readings-1204/hotspot/hotspot.csv` | f555af72e1 | clean | workstation | — | — |
@@ -35,7 +35,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | RQ3-O1 | prelim | `optimizer/sharp-da7c07491f8a/saturation.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-O2 | prelim | `optimizer/sharp-da7c07491f8a/phases.csv`<br>`optimizer/sharp-da7c07491f8a/L4-rules-reload-raw.csv` | da7c07491f | — | workstation | 49059bff082f | — |
 | RQ3-L1 | prelim | `lib-compare/redo/lib-compare-batching-redo-rev.csv` | da7c07491f | clean | workstation | 49059bff082f | — |
-| RQ3-L2 | prelim | `readings-1204/rq3l2/n2.csv` | 9e62d629ed | clean | workstation | — | — |
+| RQ3-L2 | prelim | `readings-1204/rq3-l2-reread/rq3-l2-reread.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L3 | prelim | `readings-1204/rq3-l3-commits/rq3-l3-commits.csv` | f555af72e1 | clean | HOST | — | — |
 | RQ3-L4 | prelim | `readings-1204/rq3l4/n1-quant.csv` | 9e62d629ed | clean | workstation | — | — |
 | RQ3-L5 | prelim | `readings-1204/rq3-l5/n4-chain.csv` | 750989087b | clean | HOST | — | — |
@@ -52,10 +52,10 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 | FAULT-1 | prelim | `readings-1204/fault-826/fault-shapes-by-stage-b3.csv` | acc7e4c376 | — | HOST | d43a744adaea | — |
 | FAULT-2 | prelim | — | — | — | — | — | — |
 | TILES-1 | prelim | `tiles-c2-standard-b100-20261203-225936.json` | 6122c362dd | clean | — | 47d06b22296f | — |
-| RQ3-L9 | prelim | `readings-1204/fig8-c2/fig8-c2.csv` | f555af72e1 | — | workstation | — | — |
+| RQ3-L9 | prelim | `readings-1204/mnist-training/mnist-training-runs.csv`<br>`readings-1204/fig8-c2/fig8-c2.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C1-JAX-REWRITE | prelim | `readings-1204/rq3-jax-rewrite/jax-rewrite.csv` | 7d7ac83d6d | — | — | — | — |
 | RQ3-C1-COST | pending | — | — | — | — | — | — |
-| RQ3-C2-CHAIN | pending | — | — | — | — | — | — |
+| RQ3-C2-CHAIN | prelim | `readings-1204/mnist-training/mnist-onnx-check.csv`<br>`readings-1204/mnist-training/mnist-commits.csv` | bd83e5f520 | clean | — | — | — |
 | RQ3-C2-GPU | pending | — | — | — | — | — | — |
 | RQ3-L6-PROBES | pending | — | — | — | — | — | — |
 
@@ -63,15 +63,11 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 | Due | ID | Now | What | Taken by |
 |---|---|---|---|---|
-| 15:00 | RQ3-L2 | prelim | Table 4 takes transforms::vmap (through reinterp), not array::vmap: re-read its 8 programs on the tip where the constant arm broadcasts; the 5 agree / 1 shape error / 2 refused of rq3l2 was before that fix | coordinator (D-1204-169) |
 | 15:00 | RQ3-L6-PROBES | pending | the earlier 9 equal / 10 refused / 1 wrong was on ea778b18ec (11-29); the wrong one (vector-matrix product: the other operand's cotangent spread along the wrong axis) was fixed in 228b9ad28c the same day with a case of its own. Re-run all 20 on the tip | coordinator (D-1204-169) |
 | 15:30 | RQ3-C1-COST | pending | timing.py on the workstation; the library still builds the transpose at run time each step, so this reading includes it and is read again after B lands | coordinator (D-1204-169) |
+| 15:30 | RQ3-C2-CHAIN | prelim | the gradient largest difference against JAX, once the JAX venv is on the workstation | coordinator (D-1204-169) |
 | 16:00 | RQ1-R2 | prelim | the fix is read on its branch; read again on the tip once it lands | coordinator (D-1204-169) |
 | 16:00 | RQ2-7 | prelim | after the purity fix (the SCC flag split, opt clauses corrected) lands, the 186 wrapper cells compile; re-run the whole table | coordinator (D-1204-169) |
-| 16:10 | RQ1-M10 | prelim | re-read the macro chain on the MNIST program (section 5.3 one-line form, the library with_grad) beside the four_stage page, which uses the engine | coordinator (D-1204-169) |
-| 16:10 | RQ2-1 | prelim | figure 10 moves to the MNIST program: four segments by C0, C1, C3, Rjit (5 alternating runs) and C2 by the engine at the call site; ONNX only in C0 | coordinator (D-1204-169) |
-| 16:10 | RQ3-L9 | prelim | C2 against C0 on the MNIST program, from the same run as RQ2-1 | coordinator (D-1204-169) |
-| 16:10 | RQ3-C2-CHAIN | pending | on the MNIST program at bd83e5f520 (one-line form checked: 8 split products, no with_grad graph); the 4.4e-8 and 1024 outputs in the paper are the old small program and are replaced by this | coordinator (D-1204-169) |
 | 16:30 | RQ3-C2-GPU | pending | until B and cross-step residency land, the reading is where C2 stops on the new program, quoted; the engine form runs at the call site only (autodiff:with_grad takes a function value, not a pass pipeline), and C2 cannot export ONNX (tiles:download_block is impure) | Tiles AI (residency), the owner's AI (B); coordinator reads |
 | after 17:00 | RQ1-M0 | prelim | jit columns after the entry-graph fix (landed). The a4 and b4 rows stay: the freshness rule found both initial values are parameters, so no copy is saved before the freeze | coordinator (D-1204-169) |
 | after 17:00 | TILES-1 | prelim | read again after cross-step residency | Tiles AI |
@@ -143,9 +139,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ1-M10 The gradient graph std::macro builds, and what std::opt does to it
 
-- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately
-- **To be read again:** re-read the macro chain on the MNIST program (section 5.3 one-line form, the library with_grad) beside the four_stage page, which uses the engine
-- **Taken by:** coordinator (D-1204-169), due 16:10
+- **Status:** prelim — one change at a time, counted per graph: A std::opt std::run (gradient graphs exist only at run time), B std::macro std::opt std::run (forward merged into __root__ 77 nodes; backward 2 graphs 62 nodes), C std::macro std::run (forward 4 graphs 52 nodes; backward 4 graphs 59 nodes); see m10-contrast.cn.md; the older whole-program m10/ files are superseded; re-read on the freeze install (contrast-step-time-f0800.csv, build host, step and chain times within one run); macro-chain page on benchmarks/rq2/four_stage.cml (the engine with_grad, not the section 5.3 listing): static graphs 20/376 -> 21/386 nodes with the macro chain, no transpose-family node in either; run-time transposes 0 on both, against the vjp form of the same program with 400 transposes over 200 steps (two new graphs a step); per step (one process, not steady state) 0.164 -> 0.696 ms; commit-check lines 1 -> 2. The section 5.3 program at MNIST scale is re-read separately; on the MNIST program (section 5 of mnist-training): the one-line form expands at macro time (8 split products, no with_grad graph), the two-line form does not; the engine cannot take the one-line form (it takes a function value); the library form transposes twice a step at run time (400 over 200 steps)
 - **Claim:** RQ1/§4: std::macro runs the library code ahead of the run and builds the gradient graph of `loss->opt::cse->with_grad`; std::opt then optimizes that graph, which it never sees when `with_grad` runs inside the run.
 - **Reproduce:** graph counts: `camel <prog> std::macro std::stats std::nop` and `camel <prog> std::macro std::opt std::stats std::nop`, plus the per-pass log of std::opt; step time: `camel <timed> std::run`, `std::macro std::run`, `std::macro std::opt std::run`.
 - **Output named by the spec:** `<batch>/macro-gradient-graph.csv` + meta.
@@ -205,16 +199,10 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ2-1 Training program, cumulative ablation
 
-- **Status:** prelim — alternating rounds, four segments by four pipelines (C0, C1, C3 prime = C1 plus onnx::run, Rjit), 5 runs each on the freeze install: only C3 prime changes its segment (inference 19.1 ms, 81x the direct call, magnitude only); C1 scalar is 6.8% below C0 but the ranges overlap (not established); train does not separate across pipelines; see fig8-segments.cn.md; the C2 bar (fig8-c2): the repository program with #gpu on logits and the engine with_grad at the call site (from autodiff, four_stage.cml:32 and :116), Release, workstation, C2 and C0 alternating 5 each: train 600.6 vs 33.2 ms (18.6x slower), eval 239.4 vs 7.0 ms (36.2x), read and scalar about 3 ms faster each (the jit::compile part, not the device); device: 3809 kernels, 5 compiles (206 ms), 2215 transfers, 807 syncs for 200 steps; a second group in a high-load window is in the same file; only this writing of C2 runs (the Lang library vjp stops at jvp on the call-site form and at transpose on the top-level form)
-- **To be read again:** figure 10 moves to the MNIST program: four segments by C0, C1, C3, Rjit (5 alternating runs) and C2 by the engine at the call site; ONNX only in C0
-- **Taken by:** coordinator (D-1204-169), due 16:10
+- **Status:** prelim — figure 10 on the MNIST program (784-256-10, 40000 training and 60000 test samples, 5 alternating runs): C0 read 409.3 / scalar 526.5 / train 339.9 / eval 35.3 ms (train 1.70 ms a step); C1 and Rjit within noise of C0 (train -0.3% and +7.8%, ranges overlap); C2 (engine at the call site, not the same base) scalar 23589 ms because the per-sample feature pass becomes 40000 device round trips, train 1.57x, eval 9.0x; loss agrees to 7 digits. The earlier four_stage readings stay listed below as the small program
 - **Claim:** "Applying `jit::compile` to the `#jit` function changes the scalar features from 1.9 ms to `\mock{?}` ms. Adding `tiles::compile` for the `#gpu` network changes tensor operators from 137 ms to `\mock{?}` ms and adds `\mock{?}` ms of device transfer." "The complete run takes `\mock{?}` ms." Answer: "The two tags change the training run from 143 ms to `\mock{?}` ms". tab:sup-parts, training rows C0--C3 and `std::jit` automatic, columns Read, Scalar, Tensor, Inference, Hand-off, Total.
 - **Reproduce:** C0 `camel P std::fvm` (tags ignored); C1 `camel P jit::compile std::fvm`; C2 `camel P jit::compile tiles::compile std::fvm`; C3 = C2 + in-program `onnx::run`; auto `camel P std::jit` (untagged). Same prefix in all.
 - **Output named by the spec:** `<batch>/local-rewrite.csv`.
-- **When citing:**
-  - **写进论文的那句**：在定版装上，分段 `time::timed` 的三档（C0/C1/Rjit）在 `train` 段分不开
-  - **只写量级**：至少是慢直调的 28 倍、另一端约 330 倍
-  - `onnx::run` 是**算子**不是 pass（`src/stdlib/onnx/module.cpp:704`；模块唯一注册的 pass 是 `onnx::export_model`，`passes/export.cpp:56`），所以它是 `eval` 段变体、不是一条流水线
 
 ### RQ2-2 `onnx::run` against the direct call
 
@@ -296,9 +284,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L2 N2, general batching (`transforms::vmap`)
 
-- **Status:** prelim — general batching corpus
-- **To be read again:** Table 4 takes transforms::vmap (through reinterp), not array::vmap: re-read its 8 programs on the tip where the constant arm broadcasts; the 5 agree / 1 shape error / 2 refused of rq3l2 was before that fix
-- **Taken by:** coordinator (D-1204-169), due 15:00
+- **Status:** prelim — transforms::vmap (through reinterp) on its 8 programs, re-read on the tip where the constant arm broadcasts: 6 agree, 0 shape errors, 2 refused (was 5 / 1 / 2; the change is n2_branch_constant_arm); values on nvm and fvm, not timed. Table 4 takes this, not array::vmap
 - **Claim:** "N2 compares batching with per-example evaluation on `\mock{?}` programs. ... programs with loops, branches, ReLU or reductions are rejected by name, `\mock{?}` in all, and the others agree within `\mock{?}`." Table libraries, Batching: "agree within `\mock{?}`". s4: "applies `transforms::vmap` ... to `\mock{?}` programs whose loop counts and selected branches can differ between examples."
 - **Reproduce:** —
 - **Output named by the spec:** `<batch>/n2.csv` (check=transform).
@@ -424,9 +410,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-L9 N1 chain against the C++ engine
 
-- **Status:** prelim — C2 against C0 on the same program and window: loss_last 0.2999096386 vs 0.29990962848831626, a difference of about 1.0e-8 (relative 3.4e-8), within the last bits of f32; not bitwise equal, and two C2 runs differ in the last bits too
-- **To be read again:** C2 against C0 on the MNIST program, from the same run as RQ2-1
-- **Taken by:** coordinator (D-1204-169), due 16:10
+- **Status:** prelim — on the MNIST program, C2 against C0 from the same runs: loss_last 1.548463566817333 against 1.548463569490683, the first 7 digits equal, the last differ. Earlier small program: 0.2999096386 against 0.29990962848831626
 - **Claim:** supplement s4:190: adding tiles::compile keeps the training chain's outputs within 1.0e-6 of the CPU run (C2 on the GPU against C0 on std::fvm, the autodiff engine).
 - **Reproduce:** —
 - **Output named by the spec:** —
@@ -448,8 +432,9 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 ### RQ3-C2-CHAIN Case 2: the whole chain on the MNIST-scale training program
 
-- **Status:** pending — on the MNIST program at bd83e5f520 (one-line form checked: 8 split products, no with_grad graph); the 4.4e-8 and 1024 outputs in the paper are the old small program and are replaced by this
-- **Taken by:** coordinator (D-1204-169), due 16:10
+- **Status:** prelim — on the MNIST program: onnx::run against std::fvm on the same input and parameters, largest absolute difference 2.62e-06 over 600000 numbers, sums equal to 6 decimals, not bitwise; every commit succeeds (each line encoded = asked: 5/5, 5/5, 6/6, 10/10, 29/29, the profile build count). The gradient against JAX is not taken yet: the workstation had no JAX; a separate venv with jax 0.12.1 is being made
+- **To be read again:** the gradient largest difference against JAX, once the JAX venv is on the workstation
+- **Taken by:** coordinator (D-1204-169), due 15:30
 - **Claim:** RQ3 case 2: on the section 5.3 program (`benchmarks/rq2/mnist`, the listing's one-line form, the library's `with_grad`), the gradient's largest difference from JAX, whether `onnx::run` agrees with `std::fvm`, and whether each commit succeeds and how many there are (the profile build's count, no prints in the program).
 - **Reproduce:** the training program with `std::macro`, `--trace transforms` off; the commit count from the profile build's `[commit-check-count]` lines.
 - **Output named by the spec:** one CSV row per check, with a meta.
