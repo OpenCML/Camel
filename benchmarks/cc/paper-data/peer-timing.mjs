@@ -125,14 +125,14 @@ const PEERS = {
         }
     },
     a3: {
-        cpython: { kind: 'external', file: 'benchmarks/Python/queens.py', entry: 'Queens().run', size: 'n' },
+        cpython: { kind: 'external', file: 'benchmarks/Python/queens.py', entry: 'Queens().inner_benchmark_loop(1)', size: 'n' },
         // AWFY own run harness calls the module newInstance and then the benchmark body; the same
         // two steps here, at the row's own size, with the module load outside the timed values.
         node: { kind: 'external', file: 'benchmarks/JavaScript/queens.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'n', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/queens.h', cxxClass: 'Queens' }
     },
     a4: {
-        cpython: { kind: 'external', file: 'benchmarks/Python/permute.py', entry: 'Permute().run', size: 'n' },
+        cpython: { kind: 'external', file: 'benchmarks/Python/permute.py', entry: 'Permute().inner_benchmark_loop(1)', size: 'n' },
         node: { kind: 'external', file: 'benchmarks/JavaScript/permute.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'n', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/permute.h', cxxClass: 'Permute' }
     },

@@ -1,0 +1,14 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\mandelbrot.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\mandelbrot.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\mandelbrot.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\mandelbrot.js"
+index 40ebd4bb0e..9030e7bd07 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\mandelbrot.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\mandelbrot.js"
+@@ -46,6 +46,7 @@ const { Benchmark } = require('./benchmark');
+ 
+ class Mandelbrot extends Benchmark {
+   verifyResult(result, innerIterations) {
++    if (innerIterations === 400) { return result === 137; }
+     if (innerIterations === 500) { return result === 191; }
+     if (innerIterations === 750) { return result === 50; }
+     if (innerIterations === 1) { return result === 128; }

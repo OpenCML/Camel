@@ -1,0 +1,23 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\sieve.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\sieve.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\sieve.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\sieve.js"
+index 73a30aed4a..abf2ec4250 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\sieve.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\sieve.js"
+@@ -41,13 +41,13 @@ class Sieve extends Benchmark {
+   }
+ 
+   benchmark() {
+-    const flags = new Array(5000);
++    const flags = new Array(2500);
+     flags.fill(true);
+-    return this.sieve(flags, 5000);
++    return this.sieve(flags, 2500);
+   }
+ 
+   verifyResult(result) {
+-    return 669 === result;
++    return 367 === result;
+   }
+ }
+ 

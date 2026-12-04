@@ -1,0 +1,980 @@
+# every peer file this batch runs, diffed against its pinned source; the order is by name
+
+######## a3-all-solutions.diff
+# a3 queens: the search counts every placement instead of stopping at the first one
+# left: the size-only copy (board 8 -> 10); right: the copy that is actually run (counts all, returns 724)
+
+### Python/queens.py
+warning: in the working copy of 'D:\Temp\peers-sizeonly\benchmarks\Python\queens.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\peers-sizeonly\\benchmarks\\Python\\queens.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\queens.py"
+index 717254ec5e..1c8b13f480 100644
+--- "a/D:\\Temp\\peers-sizeonly\\benchmarks\\Python\\queens.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\queens.py"
+@@ -1,7 +1,7 @@
+ # This code is based on the SOM class library.
+ #
+-# Copyright (c) 2001-2021 see AUTHORS.md file
++# Copyright (c) 2015-2016 Stefan Marr <git@stefan-marr.de>
+ #
+ # Permission is hereby granted, free of charge, to any person obtaining a copy
+ # of this software and associated documentation files (the 'Software'), to deal
+ # in the Software without restriction, including without limitation the rights
+@@ -11,33 +11,36 @@
+ #
+ # The above copyright notice and this permission notice shall be included in
+ # all copies or substantial portions of the Software.
+ #
+-# THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+-# THE SOFTWARE.
++# THE SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
++# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ from benchmark import Benchmark
+ 
+ 
+ class Queens(Benchmark):
++    # The search counts every placement instead of stopping at the first one: the Camel row counts
++    # them all, so the timed body has to be the same search, and the number returned is the count of
++    # solutions for this board size.
+     def __init__(self):
+         self._free_maxs = None
+         self._free_rows = None
+         self._free_mins = None
+         self._queen_rows = None
+ 
+     def benchmark(self):
+-        result = True
+-        for _ in range(10):
+-            result = result and self.queens()
+-        return result
++        return self.queens()
+ 
+     def verify_result(self, result):
+-        return result
++        return result == 724
+ 
+     def queens(self):
+         self._free_rows = [True] * 10
+         self._free_maxs = [True] * 20
+@@ -46,20 +49,21 @@ class Queens(Benchmark):
+ 
+         return self.place_queen(0)
+ 
+     def place_queen(self, c):
++        total = 0
+         for r in range(10):
+             if self.get_row_column(r, c):
+                 self._queen_rows[r] = c
+                 self.set_row_column(r, c, False)
+ 
+                 if c == 9:
+-                    return True
+-                if self.place_queen(c + 1):
+-                    return True
++                    total += 1
++                else:
++                    total += self.place_queen(c + 1)
+ 
+                 self.set_row_column(r, c, True)
+-        return False
++        return total
+ 
+     def get_row_column(self, r, c):
+         return (
+             self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 9]
+@@ -67,5 +71,5 @@ class Queens(Benchmark):
+ 
+     def set_row_column(self, r, c, v):
+         self._free_rows[r] = v
+         self._free_maxs[c + r] = v
+-        self._free_mins[c - r + 9] = v
++        self._free_mins[c - r + 9] = v
+\ No newline at end of file
+
+### JavaScript/queens.js
+warning: in the working copy of 'D:\Temp\peers-sizeonly\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\peers-sizeonly\\benchmarks\\JavaScript\\queens.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+index ec3d53ae07..247916adae 100644
+--- "a/D:\\Temp\\peers-sizeonly\\benchmarks\\JavaScript\\queens.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+@@ -33,17 +33,14 @@ class Queens extends Benchmark {
+     this.queenRows = null;
+   }
+ 
+   benchmark() {
+-    let result = true;
+-    for (let i = 0; i < 10; i += 1) {
+-      result = result && this.queens();
+-    }
+-    return result;
++    // One full search at this size: the count of every placement, as the Camel row counts them.
++    return this.queens();
+   }
+ 
+   verifyResult(result) {
+-    return result;
++    return result === 724;
+   }
+ 
+   queens() {
+     this.freeRows = new Array(10).fill(true);
+@@ -54,24 +51,24 @@ class Queens extends Benchmark {
+     return this.placeQueen(0);
+   }
+ 
+   placeQueen(c) {
++    let total = 0;
+     for (let r = 0; r < 10; r += 1) {
+       if (this.getRowColumn(r, c)) {
+         this.queenRows[r] = c;
+         this.setRowColumn(r, c, false);
+ 
+         if (c === 9) {
+-          return true;
++          total += 1;
++        } else {
++          total += this.placeQueen(c + 1);
+         }
+ 
+-        if (this.placeQueen(c + 1)) {
+-          return true;
+-        }
+         this.setRowColumn(r, c, true);
+       }
+     }
+-    return false;
++    return total;
+   }
+ 
+   getRowColumn(r, c) {
+     return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
+
+### C++\src/queens.h
+warning: in the working copy of 'D:\Temp\peers-sizeonly\benchmarks\C++\src\queens.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\queens.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\peers-sizeonly\\benchmarks\\C++\\src\\queens.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\queens.h"
+index 79c4b243cd..a13f41b9fc 100644
+--- "a/D:\\Temp\\peers-sizeonly\\benchmarks\\C++\\src\\queens.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\queens.h"
+@@ -11,9 +11,9 @@ class Queens : public Benchmark {
+   bool* free_rows{nullptr};
+   bool* free_mins{nullptr};
+   int32_t* queen_rows{nullptr};
+ 
+-  bool queens() {
++  int32_t queens() {
+     free_rows = new bool[10];
+     std::fill_n(free_rows, 10, true);
+     free_maxs = new bool[20];
+     std::fill_n(free_maxs, 20, true);
+@@ -21,9 +21,9 @@ class Queens : public Benchmark {
+     std::fill_n(free_mins, 20, true);
+     queen_rows = new int32_t[10];
+     std::fill_n(queen_rows, 10, -1);
+ 
+-    const bool result = place_queen(0);
++    const int32_t result = place_queen(0);
+ 
+     delete[] free_rows;
+     delete[] free_maxs;
+     delete[] free_mins;
+@@ -31,25 +31,25 @@ class Queens : public Benchmark {
+ 
+     return result;
+   }
+ 
+-  bool place_queen(int32_t c) {
++  int32_t place_queen(int32_t c) {
++    int32_t total = 0;
+     for (int32_t r = 0; r < 10; r += 1) {
+       if (get_row_column(r, c)) {
+         queen_rows[r] = c;
+         set_row_column(r, c, false);
+ 
+         if (c == 9) {
+-          return true;
++          total += 1;
++        } else {
++          total += place_queen(c + 1);
+         }
+ 
+-        if (place_queen(c + 1)) {
+-          return true;
+-        }
+         set_row_column(r, c, true);
+       }
+     }
+-    return false;
++    return total;
+   }
+ 
+   bool get_row_column(int32_t r, int32_t c) {
+     return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 9];
+@@ -62,15 +62,11 @@ class Queens : public Benchmark {
+   }
+ 
+  public:
+   std::any benchmark() override {
+-    bool result = true;
+-    for (int32_t i = 0; i < 10; i += 1) {
+-      result = result && queens();
+-    }
+-    return result;
++    return queens();
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return std::any_cast<bool>(result);
++    return 724 == std::any_cast<int32_t>(result);
+   }
+ };
+
+######## awfy-c++-queens.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\queens.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\queens.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\queens.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\queens.h"
+index 2bd983d55a..a13f41b9fc 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\queens.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\queens.h"
+@@ -12,17 +12,17 @@ class Queens : public Benchmark {
+   bool* free_mins{nullptr};
+   int32_t* queen_rows{nullptr};
+ 
+-  bool queens() {
+-    free_rows = new bool[8];
+-    std::fill_n(free_rows, 8, true);
+-    free_maxs = new bool[16];
+-    std::fill_n(free_maxs, 16, true);
+-    free_mins = new bool[16];
+-    std::fill_n(free_mins, 16, true);
+-    queen_rows = new int32_t[8];
+-    std::fill_n(queen_rows, 8, -1);
++  int32_t queens() {
++    free_rows = new bool[10];
++    std::fill_n(free_rows, 10, true);
++    free_maxs = new bool[20];
++    std::fill_n(free_maxs, 20, true);
++    free_mins = new bool[20];
++    std::fill_n(free_mins, 20, true);
++    queen_rows = new int32_t[10];
++    std::fill_n(queen_rows, 10, -1);
+ 
+-    const bool result = place_queen(0);
++    const int32_t result = place_queen(0);
+ 
+     delete[] free_rows;
+     delete[] free_maxs;
+@@ -32,45 +32,41 @@ class Queens : public Benchmark {
+     return result;
+   }
+ 
+-  bool place_queen(int32_t c) {
+-    for (int32_t r = 0; r < 8; r += 1) {
++  int32_t place_queen(int32_t c) {
++    int32_t total = 0;
++    for (int32_t r = 0; r < 10; r += 1) {
+       if (get_row_column(r, c)) {
+         queen_rows[r] = c;
+         set_row_column(r, c, false);
+ 
+-        if (c == 7) {
+-          return true;
++        if (c == 9) {
++          total += 1;
++        } else {
++          total += place_queen(c + 1);
+         }
+ 
+-        if (place_queen(c + 1)) {
+-          return true;
+-        }
+         set_row_column(r, c, true);
+       }
+     }
+-    return false;
++    return total;
+   }
+ 
+   bool get_row_column(int32_t r, int32_t c) {
+-    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 7];
++    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 9];
+   }
+ 
+   void set_row_column(int32_t r, int32_t c, bool v) {
+     free_rows[r] = v;
+     free_maxs[c + r] = v;
+-    free_mins[c - r + 7] = v;
++    free_mins[c - r + 9] = v;
+   }
+ 
+  public:
+   std::any benchmark() override {
+-    bool result = true;
+-    for (int32_t i = 0; i < 10; i += 1) {
+-      result = result && queens();
+-    }
+-    return result;
++    return queens();
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return std::any_cast<bool>(result);
++    return 724 == std::any_cast<int32_t>(result);
+   }
+ };
+
+######## awfy-cpp-mandelbrot.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\mandelbrot.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\mandelbrot.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\mandelbrot.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\mandelbrot.h"
+index f10cf536a4..faa5d37281 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\mandelbrot.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\mandelbrot.h"
+@@ -16,7 +16,11 @@ class Mandelbrot : public Benchmark {
+ 
+  private:
+   bool verify_result(int32_t result, int32_t inner_iterations) {
+-    if (inner_iterations == 500) {
++    if (inner_iterations == 400) {
++    return result == 137;
++  }
++
++  if (inner_iterations == 500) {
+       return result == 191;
+     }
+     if (inner_iterations == 750) {
+
+######## awfy-cpp-permute.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\permute.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\permute.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\permute.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\permute.h"
+index ae046a7376..b742a51db5 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\permute.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\permute.h"
+@@ -31,13 +31,13 @@ class Permute : public Benchmark {
+  public:
+   std::any benchmark() override {
+     count = 0;
+-    v = new int32_t[6];
+-    permute(6);
++    v = new int32_t[7];
++    permute(7);
+     delete[] v;
+     return count;
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return 8660 == std::any_cast<int32_t>(result);
++    return 69281 == std::any_cast<int32_t>(result);
+   }
+ };
+
+######## awfy-cpp-queens.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\queens.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\queens.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\queens.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\queens.h"
+index 2bd983d55a..79c4b243cd 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\queens.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\queens.h"
+@@ -13,14 +13,14 @@ class Queens : public Benchmark {
+   int32_t* queen_rows{nullptr};
+ 
+   bool queens() {
+-    free_rows = new bool[8];
+-    std::fill_n(free_rows, 8, true);
+-    free_maxs = new bool[16];
+-    std::fill_n(free_maxs, 16, true);
+-    free_mins = new bool[16];
+-    std::fill_n(free_mins, 16, true);
+-    queen_rows = new int32_t[8];
+-    std::fill_n(queen_rows, 8, -1);
++    free_rows = new bool[10];
++    std::fill_n(free_rows, 10, true);
++    free_maxs = new bool[20];
++    std::fill_n(free_maxs, 20, true);
++    free_mins = new bool[20];
++    std::fill_n(free_mins, 20, true);
++    queen_rows = new int32_t[10];
++    std::fill_n(queen_rows, 10, -1);
+ 
+     const bool result = place_queen(0);
+ 
+@@ -33,12 +33,12 @@ class Queens : public Benchmark {
+   }
+ 
+   bool place_queen(int32_t c) {
+-    for (int32_t r = 0; r < 8; r += 1) {
++    for (int32_t r = 0; r < 10; r += 1) {
+       if (get_row_column(r, c)) {
+         queen_rows[r] = c;
+         set_row_column(r, c, false);
+ 
+-        if (c == 7) {
++        if (c == 9) {
+           return true;
+         }
+ 
+@@ -52,13 +52,13 @@ class Queens : public Benchmark {
+   }
+ 
+   bool get_row_column(int32_t r, int32_t c) {
+-    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 7];
++    return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 9];
+   }
+ 
+   void set_row_column(int32_t r, int32_t c, bool v) {
+     free_rows[r] = v;
+     free_maxs[c + r] = v;
+-    free_mins[c - r + 7] = v;
++    free_mins[c - r + 9] = v;
+   }
+ 
+  public:
+
+######## awfy-cpp-sieve.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\C++\src\sieve.h', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\C++\src\sieve.h', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\sieve.h" "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\sieve.h"
+index 935a10e25e..f2da58975d 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\C++\\src\\sieve.h"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\C++\\src\\sieve.h"
+@@ -7,16 +7,16 @@
+ class Sieve : public Benchmark {
+  public:
+   std::any benchmark() override {
+-    const int32_t num_flags = 5000;
++    const int32_t num_flags = 2500;
+     std::array<bool, num_flags> flags{};
+ 
+     std::fill_n(flags.begin(), num_flags, true);
+ 
+-    return sieve<num_flags>(flags, 5000);
++    return sieve<num_flags>(flags, 2500);
+   }
+ 
+   bool verify_result(std::any result) override {
+-    return 669 == std::any_cast<int32_t>(result);
++    return 367 == std::any_cast<int32_t>(result);
+   }
+ 
+  private:
+
+######## awfy-javascript-queens.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\queens.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+index 67fd53bf4c..247916adae 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\queens.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+@@ -34,53 +34,50 @@ class Queens extends Benchmark {
+   }
+ 
+   benchmark() {
+-    let result = true;
+-    for (let i = 0; i < 10; i += 1) {
+-      result = result && this.queens();
+-    }
+-    return result;
++    // One full search at this size: the count of every placement, as the Camel row counts them.
++    return this.queens();
+   }
+ 
+   verifyResult(result) {
+-    return result;
++    return result === 724;
+   }
+ 
+   queens() {
+-    this.freeRows = new Array(8).fill(true);
+-    this.freeMaxs = new Array(16).fill(true);
+-    this.freeMins = new Array(16).fill(true);
+-    this.queenRows = new Array(8).fill(-1);
++    this.freeRows = new Array(10).fill(true);
++    this.freeMaxs = new Array(20).fill(true);
++    this.freeMins = new Array(20).fill(true);
++    this.queenRows = new Array(10).fill(-1);
+ 
+     return this.placeQueen(0);
+   }
+ 
+   placeQueen(c) {
+-    for (let r = 0; r < 8; r += 1) {
++    let total = 0;
++    for (let r = 0; r < 10; r += 1) {
+       if (this.getRowColumn(r, c)) {
+         this.queenRows[r] = c;
+         this.setRowColumn(r, c, false);
+ 
+-        if (c === 7) {
+-          return true;
++        if (c === 9) {
++          total += 1;
++        } else {
++          total += this.placeQueen(c + 1);
+         }
+ 
+-        if (this.placeQueen(c + 1)) {
+-          return true;
+-        }
+         this.setRowColumn(r, c, true);
+       }
+     }
+-    return false;
++    return total;
+   }
+ 
+   getRowColumn(r, c) {
+-    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 7];
++    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
+   }
+ 
+   setRowColumn(r, c, v) {
+     this.freeRows[r] = v;
+     this.freeMaxs[c + r] = v;
+-    this.freeMins[c - r + 7] = v;
++    this.freeMins[c - r + 9] = v;
+   }
+ }
+ 
+
+######## awfy-js-mandelbrot.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\mandelbrot.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\mandelbrot.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\mandelbrot.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\mandelbrot.js"
+index 40ebd4bb0e..9030e7bd07 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\mandelbrot.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\mandelbrot.js"
+@@ -46,6 +46,7 @@ const { Benchmark } = require('./benchmark');
+ 
+ class Mandelbrot extends Benchmark {
+   verifyResult(result, innerIterations) {
++    if (innerIterations === 400) { return result === 137; }
+     if (innerIterations === 500) { return result === 191; }
+     if (innerIterations === 750) { return result === 50; }
+     if (innerIterations === 1) { return result === 128; }
+
+######## awfy-js-permute.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\permute.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\permute.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\permute.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\permute.js"
+index 7c349b0d3b..24efb8fe9d 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\permute.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\permute.js"
+@@ -32,13 +32,13 @@ class Permute extends Benchmark {
+ 
+   benchmark() {
+     this.count = 0;
+-    this.v = new Array(6).fill(0);
+-    this.permute(6);
++    this.v = new Array(7).fill(0);
++    this.permute(7);
+     return this.count;
+   }
+ 
+   verifyResult(result) {
+-    return result === 8660;
++    return result === 69281;
+   }
+ 
+   permute(n) {
+
+######## awfy-js-queens.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\queens.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\queens.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+index 67fd53bf4c..ec3d53ae07 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\queens.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\queens.js"
+@@ -46,21 +46,21 @@ class Queens extends Benchmark {
+   }
+ 
+   queens() {
+-    this.freeRows = new Array(8).fill(true);
+-    this.freeMaxs = new Array(16).fill(true);
+-    this.freeMins = new Array(16).fill(true);
+-    this.queenRows = new Array(8).fill(-1);
++    this.freeRows = new Array(10).fill(true);
++    this.freeMaxs = new Array(20).fill(true);
++    this.freeMins = new Array(20).fill(true);
++    this.queenRows = new Array(10).fill(-1);
+ 
+     return this.placeQueen(0);
+   }
+ 
+   placeQueen(c) {
+-    for (let r = 0; r < 8; r += 1) {
++    for (let r = 0; r < 10; r += 1) {
+       if (this.getRowColumn(r, c)) {
+         this.queenRows[r] = c;
+         this.setRowColumn(r, c, false);
+ 
+-        if (c === 7) {
++        if (c === 9) {
+           return true;
+         }
+ 
+@@ -74,13 +74,13 @@ class Queens extends Benchmark {
+   }
+ 
+   getRowColumn(r, c) {
+-    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 7];
++    return this.freeRows[r] && this.freeMaxs[c + r] && this.freeMins[c - r + 9];
+   }
+ 
+   setRowColumn(r, c, v) {
+     this.freeRows[r] = v;
+     this.freeMaxs[c + r] = v;
+-    this.freeMins[c - r + 7] = v;
++    this.freeMins[c - r + 9] = v;
+   }
+ }
+ 
+
+######## awfy-js-sieve.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\JavaScript\sieve.js', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\JavaScript\sieve.js', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\sieve.js" "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\sieve.js"
+index 73a30aed4a..abf2ec4250 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\JavaScript\\sieve.js"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\JavaScript\\sieve.js"
+@@ -41,13 +41,13 @@ class Sieve extends Benchmark {
+   }
+ 
+   benchmark() {
+-    const flags = new Array(5000);
++    const flags = new Array(2500);
+     flags.fill(true);
+-    return this.sieve(flags, 5000);
++    return this.sieve(flags, 2500);
+   }
+ 
+   verifyResult(result) {
+-    return 669 === result;
++    return 367 === result;
+   }
+ }
+ 
+
+######## awfy-python-mandelbrot.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\Python\mandelbrot.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\Python\mandelbrot.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\mandelbrot.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\mandelbrot.py"
+index 715ba79d22..834257aa08 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\mandelbrot.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\mandelbrot.py"
+@@ -55,6 +55,8 @@ class Mandelbrot(Benchmark):
+ 
+     @staticmethod
+     def _verify_result(result, inner_iterations):
++        if inner_iterations == 400:
++            return result == 137
+         if inner_iterations == 500:
+             return result == 191
+         if inner_iterations == 750:
+
+######## awfy-python-permute.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\Python\permute.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\Python\permute.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\permute.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\permute.py"
+index 9000053b61..264d148dbc 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\permute.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\permute.py"
+@@ -29,8 +29,8 @@ class Permute(Benchmark):
+ 
+     def benchmark(self):
+         self._count = 0
+-        self._v = [0] * 6
+-        self._permute(6)
++        self._v = [0] * 7
++        self._permute(7)
+ 
+         return self._count
+ 
+@@ -50,4 +50,4 @@ class Permute(Benchmark):
+         self._v[j] = tmp
+ 
+     def verify_result(self, result):
+-        return result == 8660
++        return result == 69281
+
+######## awfy-python-queens.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\Python\queens.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\queens.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\queens.py"
+index c8b8b549a0..1c8b13f480 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\queens.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\queens.py"
+@@ -1,6 +1,6 @@
+ # This code is based on the SOM class library.
+ #
+-# Copyright (c) 2001-2021 see AUTHORS.md file
++# Copyright (c) 2015-2016 Stefan Marr <git@stefan-marr.de>
+ #
+ # Permission is hereby granted, free of charge, to any person obtaining a copy
+ # of this software and associated documentation files (the 'Software'), to deal
+@@ -12,17 +12,23 @@
+ # The above copyright notice and this permission notice shall be included in
+ # all copies or substantial portions of the Software.
+ #
+-# THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+-# THE SOFTWARE.
++# THE SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
++# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ from benchmark import Benchmark
+ 
+ 
+ class Queens(Benchmark):
++    # The search counts every placement instead of stopping at the first one: the Camel row counts
++    # them all, so the timed body has to be the same search, and the number returned is the count of
++    # solutions for this board size.
+     def __init__(self):
+         self._free_maxs = None
+         self._free_rows = None
+@@ -30,42 +36,40 @@ class Queens(Benchmark):
+         self._queen_rows = None
+ 
+     def benchmark(self):
+-        result = True
+-        for _ in range(10):
+-            result = result and self.queens()
+-        return result
++        return self.queens()
+ 
+     def verify_result(self, result):
+-        return result
++        return result == 724
+ 
+     def queens(self):
+-        self._free_rows = [True] * 8
+-        self._free_maxs = [True] * 16
+-        self._free_mins = [True] * 16
+-        self._queen_rows = [-1] * 8
++        self._free_rows = [True] * 10
++        self._free_maxs = [True] * 20
++        self._free_mins = [True] * 20
++        self._queen_rows = [-1] * 10
+ 
+         return self.place_queen(0)
+ 
+     def place_queen(self, c):
+-        for r in range(8):
++        total = 0
++        for r in range(10):
+             if self.get_row_column(r, c):
+                 self._queen_rows[r] = c
+                 self.set_row_column(r, c, False)
+ 
+-                if c == 7:
+-                    return True
+-                if self.place_queen(c + 1):
+-                    return True
++                if c == 9:
++                    total += 1
++                else:
++                    total += self.place_queen(c + 1)
+ 
+                 self.set_row_column(r, c, True)
+-        return False
++        return total
+ 
+     def get_row_column(self, r, c):
+         return (
+-            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 7]
++            self._free_rows[r] and self._free_maxs[c + r] and self._free_mins[c - r + 9]
+         )
+ 
+     def set_row_column(self, r, c, v):
+         self._free_rows[r] = v
+         self._free_maxs[c + r] = v
+-        self._free_mins[c - r + 7] = v
++        self._free_mins[c - r + 9] = v
+\ No newline at end of file
+
+######## awfy-python-sieve.diff
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\Python\sieve.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\Python\sieve.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\sieve.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\sieve.py"
+index 3a1d2ba061..230c414106 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\sieve.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\sieve.py"
+@@ -24,8 +24,8 @@ from benchmark import Benchmark
+ 
+ class Sieve(Benchmark):
+     def benchmark(self):
+-        flags = [True] * 5000
+-        return self._sieve(flags, 5000)
++        flags = [True] * 2500
++        return self._sieve(flags, 2500)
+ 
+     @staticmethod
+     def _sieve(flags, size):
+@@ -42,4 +42,4 @@ class Sieve(Benchmark):
+         return prime_count
+ 
+     def verify_result(self, result):
+-        return result == 669
++        return result == 367
+
+######## clbg-cspectralnorm.diff
+# spectralnorm.c: 与抽取件逐字节相同（未改一字），程序自身从 argv 取规模，故无规模常数可改
+
+######## clbg-python-binarytrees-single-threaded.diff
+warning: in the working copy of 'D:\Temp\refs\energy-languages\Python\binary-trees\binarytrees.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\clbg\Python\binarytrees.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\energy-languages\\Python\\binary-trees\\binarytrees.py" "b/D:\\Temp\\peers-scaled\\clbg\\Python\\binarytrees.py"
+index 0ed64f86ec..8967700418 100644
+--- "a/D:\\Temp\\refs\\energy-languages\\Python\\binary-trees\\binarytrees.py"
++++ "b/D:\\Temp\\peers-scaled\\clbg\\Python\\binarytrees.py"
+@@ -48,13 +48,11 @@ def get_argchunks(i, d, chunksize=5000):
+ def main(n, min_depth=4):
+ 
+     max_depth = max(min_depth + 2, n)
+     stretch_depth = max_depth + 1
+-    if mp.cpu_count() > 1:
+-        pool = mp.Pool()
+-        chunkmap = pool.map
+-    else:
+-        chunkmap = map
++    # Single-threaded: the built-in map, so the timed body is the same work the Camel row
++    # does, without handing it to worker processes.
++    chunkmap = map
+ 
+     print('stretch tree of depth {0}\t check: {1}'.format(
+           stretch_depth, make_check((0, stretch_depth))))
+ 
+@@ -72,5 +70,5 @@ def main(n, min_depth=4):
+           max_depth, check_tree(long_lived_tree)))
+ 
+ 
+ if __name__ == '__main__':
+-    main(int(sys.argv[1]))
+\ No newline at end of file
++    main(int(sys.argv[1]))
+
+######## clbg-python-spectralnorm-single-threaded.diff
+warning: in the working copy of 'D:\Temp\refs\energy-languages\Python\spectral-norm\spectralnorm.python3-5.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\clbg\Python\spectralnorm.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\energy-languages\\Python\\spectral-norm\\spectralnorm.python3-5.py" "b/D:\\Temp\\peers-scaled\\clbg\\Python\\spectralnorm.py"
+index 185f9e557c..5aa3806856 100644
+--- "a/D:\\Temp\\refs\\energy-languages\\Python\\spectral-norm\\spectralnorm.python3-5.py"
++++ "b/D:\\Temp\\peers-scaled\\clbg\\Python\\spectralnorm.py"
+@@ -7,9 +7,9 @@
+ # Dirtily sped up by Simon Descarpentries
+ # Concurrency by Jason Stitt
+ # 2to3
+ 
+-from multiprocessing import Pool
++# Single-threaded: no worker pool, so the timed body is the same work the Camel row does.
+ from math            import sqrt
+ 
+ from sys             import argv
+ 
+@@ -17,13 +17,13 @@ def eval_A (i, j):
+     return 1.0 / ((i + j) * (i + j + 1) / 2 + i + 1)
+ 
+ def eval_A_times_u (u):
+     args = ((i,u) for i in range(len(u)))
+-    return pool.map(part_A_times_u, args)
++    return list(map(part_A_times_u, args))
+ 
+ def eval_At_times_u (u):
+     args = ((i,u) for i in range(len(u)))
+-    return pool.map(part_At_times_u, args)
++    return list(map(part_At_times_u, args))
+ 
+ def eval_AtA_times_u (u):
+     return eval_At_times_u (eval_A_times_u (u))
+ 
+@@ -40,10 +40,9 @@ def part_At_times_u(xxx_todo_changeme1):
+     for j, u_j in enumerate(u):
+         partial_sum += eval_A (j, i) * u_j
+     return partial_sum
+ 
+-def main():
+-    n = int(argv[1])
++def main(n):
+     u = [1] * n
+ 
+     for dummy in range (10):
+         v = eval_AtA_times_u (u)
+@@ -57,6 +56,5 @@ def main():
+ 
+     print("%0.9f" % (sqrt(vBv/vv)))
+ 
+ if __name__ == '__main__':
+-    pool = Pool(processes=4)
+-    main()
+\ No newline at end of file
++    main(int(argv[1]))
+
+######## driver.diff
+diff --git a/benchmarks/cc/paper-data/peer-timing.mjs b/benchmarks/cc/paper-data/peer-timing.mjs
+index 3fa7c3485c..75efd7b77b 100644
+--- a/benchmarks/cc/paper-data/peer-timing.mjs
++++ b/benchmarks/cc/paper-data/peer-timing.mjs
+@@ -87,21 +87,9 @@ const PEERS = {
+         cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/a1_fib.h', entry: 'fib({n})' }
+     },
+     a2: {
+-        cpython: {
+-            kind: 'external',
+-            file: 'clbg/Python/binarytrees.py',
+-            entry: 'main(11)',
+-            collection: 'clbg-mirror',
+-            blocked: '未测：该镜像的 Python 实现在 Windows 上以 multiprocessing spawn 起子进程，本装载方式下不可用（子进程无法重启 peer 模块），改写其并发形态会超出只改规模常数的范围'
+-        },
++        cpython: { kind: 'external', file: 'clbg/Python/binarytrees.py', entry: 'main(11)', collection: 'clbg-mirror', single_threaded: true },
+         node: null,
+-        cpp: {
+-            kind: 'external',
+-            file: 'clbg/C++/binarytrees.c++',
+-            cxxPeerMain: '11',
+-            collection: 'clbg-mirror',
+-            blocked: '未测：该镜像的 C++ 实现包含 Apache Portable Runtime（apr_pools.h），本机没有该头文件，编不过'
+-        }
++        cpp: { kind: 'external', file: 'clbg/C++/binarytrees.cpp', cxxPeerMain: '11', collection: 'clbg-mirror', single_threaded: true }
+     },
+     a3: {
+         cpython: { kind: 'external', file: 'benchmarks/Python/queens.py', entry: 'Queens().inner_benchmark_loop(1)', size: 'n' },
+@@ -124,13 +112,7 @@ const PEERS = {
+         cpp: { kind: 'external', file: 'clbg/C++/nbody.c++', cxxPeerMain: '1800', collection: 'clbg-mirror' }
+     },
+     b3: {
+-        cpython: {
+-            kind: 'external',
+-            file: 'clbg/Python/spectralnorm.py',
+-            entry: 'main()',
+-            collection: 'clbg-mirror',
+-            blocked: '未测：该镜像的 Python 实现用 multiprocessing Pool 并行，本装载方式下不可用（Pool 在 __main__ 卸载后取不到），改写其并发形态会超出只改规模常数的范围'
+-        },
++        cpython: { kind: 'external', file: 'clbg/Python/spectralnorm.py', entry: 'main(160)', collection: 'clbg-mirror', single_threaded: true },
+         node: { kind: 'external', file: 'clbg/JavaScript/spectralnorm.js', entry: 'spectralnorm(160)', collection: 'clbg-mirror' },
+         cpp: {
+             kind: 'external',
+
+######## clbg/C++/binarytrees.cpp is a new file: the mirror ships only an Apache Portable Runtime version, so there is nothing to diff against; its sha256 is in peer-file-hashes.json

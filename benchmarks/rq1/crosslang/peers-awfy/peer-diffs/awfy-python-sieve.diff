@@ -1,0 +1,23 @@
+warning: in the working copy of 'D:\Temp\refs\awfy-23a67e76\benchmarks\Python\sieve.py', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'D:\Temp\peers-scaled\benchmarks\Python\sieve.py', CRLF will be replaced by LF the next time Git touches it
+diff --git "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\sieve.py" "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\sieve.py"
+index 3a1d2ba061..230c414106 100644
+--- "a/D:\\Temp\\refs\\awfy-23a67e76\\benchmarks\\Python\\sieve.py"
++++ "b/D:\\Temp\\peers-scaled\\benchmarks\\Python\\sieve.py"
+@@ -24,8 +24,8 @@ from benchmark import Benchmark
+ 
+ class Sieve(Benchmark):
+     def benchmark(self):
+-        flags = [True] * 5000
+-        return self._sieve(flags, 5000)
++        flags = [True] * 2500
++        return self._sieve(flags, 2500)
+ 
+     @staticmethod
+     def _sieve(flags, size):
+@@ -42,4 +42,4 @@ class Sieve(Benchmark):
+         return prime_count
+ 
+     def verify_result(self, result):
+-        return result == 669
++        return result == 367

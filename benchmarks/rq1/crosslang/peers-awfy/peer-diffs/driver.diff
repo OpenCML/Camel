@@ -1,0 +1,43 @@
+diff --git a/benchmarks/cc/paper-data/peer-timing.mjs b/benchmarks/cc/paper-data/peer-timing.mjs
+index 3fa7c3485c..75efd7b77b 100644
+--- a/benchmarks/cc/paper-data/peer-timing.mjs
++++ b/benchmarks/cc/paper-data/peer-timing.mjs
+@@ -87,21 +87,9 @@ const PEERS = {
+         cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/a1_fib.h', entry: 'fib({n})' }
+     },
+     a2: {
+-        cpython: {
+-            kind: 'external',
+-            file: 'clbg/Python/binarytrees.py',
+-            entry: 'main(11)',
+-            collection: 'clbg-mirror',
+-            blocked: '未测：该镜像的 Python 实现在 Windows 上以 multiprocessing spawn 起子进程，本装载方式下不可用（子进程无法重启 peer 模块），改写其并发形态会超出只改规模常数的范围'
+-        },
++        cpython: { kind: 'external', file: 'clbg/Python/binarytrees.py', entry: 'main(11)', collection: 'clbg-mirror', single_threaded: true },
+         node: null,
+-        cpp: {
+-            kind: 'external',
+-            file: 'clbg/C++/binarytrees.c++',
+-            cxxPeerMain: '11',
+-            collection: 'clbg-mirror',
+-            blocked: '未测：该镜像的 C++ 实现包含 Apache Portable Runtime（apr_pools.h），本机没有该头文件，编不过'
+-        }
++        cpp: { kind: 'external', file: 'clbg/C++/binarytrees.cpp', cxxPeerMain: '11', collection: 'clbg-mirror', single_threaded: true }
+     },
+     a3: {
+         cpython: { kind: 'external', file: 'benchmarks/Python/queens.py', entry: 'Queens().inner_benchmark_loop(1)', size: 'n' },
+@@ -124,13 +112,7 @@ const PEERS = {
+         cpp: { kind: 'external', file: 'clbg/C++/nbody.c++', cxxPeerMain: '1800', collection: 'clbg-mirror' }
+     },
+     b3: {
+-        cpython: {
+-            kind: 'external',
+-            file: 'clbg/Python/spectralnorm.py',
+-            entry: 'main()',
+-            collection: 'clbg-mirror',
+-            blocked: '未测：该镜像的 Python 实现用 multiprocessing Pool 并行，本装载方式下不可用（Pool 在 __main__ 卸载后取不到），改写其并发形态会超出只改规模常数的范围'
+-        },
++        cpython: { kind: 'external', file: 'clbg/Python/spectralnorm.py', entry: 'main(160)', collection: 'clbg-mirror', single_threaded: true },
+         node: { kind: 'external', file: 'clbg/JavaScript/spectralnorm.js', entry: 'spectralnorm(160)', collection: 'clbg-mirror' },
+         cpp: {
+             kind: 'external',
