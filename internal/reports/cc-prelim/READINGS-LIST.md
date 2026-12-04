@@ -7,7 +7,7 @@ measured yet) · **void** (measured something else, or under a defect; do not ci
 
 | ID | Status | Files | Tree | Clean | Machine | Binary | Problems |
 |---|---|---|---|---|---|---|---|
-| RQ1-M1 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv` | da01878ebe | clean | workstation | — | — |
+| RQ1-M1 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv`<br>`readings-1204/peers-batch-final4/work-units.csv`<br>`readings-1204/d2-new-constants/d2-new-constants.csv`<br>`readings-1204/d2-new-constants/d2-raw.csv`<br>`readings-1204/d2-new-constants/d2-cpp-refused.txt` | da01878ebe | clean | workstation | — | — |
 | RQ1-M2 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ1-M3 | prelim | `readings-1204/peers-scale/perf-peers.csv`<br>`readings-1204/peers-batch-final4/perf-peers.csv` | da01878ebe | clean | workstation | — | — |
 | RQ1-M4 | void | `readings-1204/m45/perf-prl.csv` | 05e5a36a90 | clean | workstation | — | — |
@@ -85,7 +85,7 @@ that waits for a fix or a setup is taken as soon as that lands.
 
 ### RQ1-M1 CPython peer, class A
 
-- **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix
+- **Status:** prelim — table 2 rescale, upper half: A1 n=35 (CPython 795.77 / Node 52.71 / clang 14.05 ms), A3 n=12 (681.90 / 56.90 / 33.90), A4 n=9 (1313.77 / 20.52 / 12.35) on the in-tree AWFY/CLBG copies (benchmarks/rq1/crosslang/peers-awfy/), B2 steps 33300 (CPython 174.59, clang 1.0032 ms); A2 unchanged; P cores 0x1500, columns interleaved, 5 reps + 1 warm-up; the Lang columns at the new sizes are still owed. Earlier: clean peers window (37 s); every cell does the same work as the Camel cell (work_units shared); a3 peers count all solutions as the Camel row does (a separate patch); a2/b3 Python and a2 C++ use the sequential versions; sizes are the protocol sizes of the matrix D2 under the new constant table (eye*0.5-0.015625): nvm 28.16 / fvm 28.02 / jit 28.14 ms (+opt 30.32 / 27.54 / 28.82), std::cpp refuses tensor:eye (TranslationRefused); against NumPy 107.39 ms the tensor peer cell is 28.16/107.39 = 0.262.
 - **To be read again:** B2 (NBody) CPython. The C rows (C0 Markov chain, C1 Monte Carlo, C2 Mandelbrot rows, C3 k-fold, C4 parallel fib) get CPython too, from single-threaded ports of the Lang programs
 - **Readings queue:** #2, ready
 - **Claim:** "On class A, `std::fvm` with `std::opt` runs 2.2--9.8x faster than ... `std::nvm`, while CPython runs `\mock{?}`x faster than that baseline." Table perf-matrix, column CPython, rows A1--A4 (`\mock{?}`). Answer RQ1: "the distance to the peers is `\mock{?}`".
