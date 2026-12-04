@@ -1,0 +1,27 @@
+// The same boundary as `cse_in_a_macro_body.cml` with a different pass: `opt::inline` rewrites the
+// graph by replacing calls with the bodies they call, which is a rewrite only a real graph change
+// reaches, and the answer is read inside the macro body. A pass that changes nothing would not tell
+// the two readings apart, so this one is chosen for the change it makes: `outer` calls `square` twice
+// and the optimized graph has the two bodies in place of the calls.
+//
+// `outer(3.0) = 3 * 3 + 3 * 3 = 18.0`.
+
+import opt
+
+func square(x: float) => float {
+    return x * x
+}
+
+func outer(x: float) => float {
+    return square(x) + square(x)
+}
+
+#macro
+func inline_value() => float {
+    let optimized = outer->opt::inline !! outer
+    return optimized(3.0)
+}
+
+func main() sync {
+    `inline_value=${inline_value():.17f}`->println
+}

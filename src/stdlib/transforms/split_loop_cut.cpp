@@ -258,10 +258,20 @@ bool readLoopStates(
     }
     // What the body hands the next round: the pair of a one-state loop, the tuple of the states'
     // members otherwise, each member of a state that is a pair being the pair itself.
-    const gc_node_ref_t bodyResult = view.region(cut.bodyRegion).result;
+    // The body's result may be a gate: a statement of the body (a print among them) sits on the
+    // order that hands the round's state on, and the gate forwards the value the body built. What
+    // the cut reads is the value, so it looks through the gate; the statement stays where it was
+    // written, in the forward half (`jvp` lifted the gate over the pair).
+    const gc_node_ref_t sourceBodyResult = view.region(cut.bodyRegion).result;
+    const gc_node_ref_t bodyResult = camel::runtime::valueBehindGates(*function, sourceBodyResult);
     if (bodyResult == camel::graph::kNoNode || !view.contains(bodyResult)) {
         why = "the loop's body yields no value";
         return false;
+    }
+    // The forward half rebuilds the gate the body waited behind, so the statement the round runs
+    // stays in it (see `LoopCut::bodyGate`).
+    if (sourceBodyResult != bodyResult) {
+        cut.bodyGate = sourceBodyResult;
     }
     std::vector<gc_node_ref_t> members;
     if (cut.collected != 0) {
@@ -1464,13 +1474,50 @@ SplitGraph cutLoopGraph(
                 bodyMembers.push_back(tt::as_ptr<ArrayType>(collectedArray)->elemType());
             }
             bodyMembers.push_back(tapeElementType);
+            Type *const forwardBodyType    = TupleType::create(bodyMembers);
             const gc_node_ref_t bodyResult = fillTuple(
                 draft,
-                TupleType::create(bodyMembers),
+                forwardBodyType,
                 std::span<const gc_node_ref_t>(nextMembers.data(), nextMembers.size()));
+            // The statement the round runs -- a print, a write -- is part of the forward half: the
+            // lifted graph put it on the order of the gate the body's result waits behind, and the
+            // gate forwards the pair. The forward half's loop hands the value half on, so the gate
+            // is rebuilt here over that value with the same waits, copied into this body. A round
+            // that ran the statement twice, or not at all, is what this keeps from happening, and
+            // the backward half -- which walks the tape -- carries none of it.
+            gc_node_ref_t forwardBodyResult = bodyResult;
+            if (cut.bodyGate != rt::kInvalidNodeRef && waitsOnAStatement(*function, cut.bodyGate)) {
+                const StatementPreds preds = statementPredsOf(*function, cut.bodyGate);
+                std::vector<gc_node_ref_t> order, sync;
+                const auto carry = [&](const std::vector<gc_node_ref_t> &from,
+                                       std::vector<gc_node_ref_t> &into) {
+                    for (gc_node_ref_t pred : from) {
+                        if (!forward.copyHalf(pred, built)) {
+                            return false;
+                        }
+                        into.push_back(forward.copyOf[pred]);
+                    }
+                    return true;
+                };
+                if (!carry(preds.order, order) || !carry(preds.sync, sync)) {
+                    draft.setInsertRegion(0);
+                    stopForward();
+                    return false;
+                }
+                const gc_node_ref_t gate =
+                    draft.addGateNode(forwardBodyType, draft.allocateRuntimeSlot(forwardBodyType));
+                draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
+                if (!order.empty()) {
+                    draft.setOrderInputs(gate, order);
+                }
+                if (!sync.empty()) {
+                    draft.setSyncInputs(gate, sync);
+                }
+                forwardBodyResult = gate;
+            }
             draft.setInsertRegion(0);
             draft.setRegionPorts(region, regionPorts);
-            draft.setRegionResult(region, bodyResult);
+            draft.setRegionResult(region, forwardBodyResult);
             // The loop's inputs: the array when it iterates, then the first value of each state --
             // which is the value half of the pair `jvp` made for it, not the pair.
             std::vector<gc_node_ref_t> forwardInputs;
@@ -1518,7 +1565,7 @@ SplitGraph cutLoopGraph(
                     draft.setSyncInputs(forwardLoop, sync);
                 }
             }
-            std::vector<gc_node_ref_t> forwardWith{bodyResult};
+            std::vector<gc_node_ref_t> forwardWith{forwardBodyResult};
             if (condResult != rt::kInvalidNodeRef) {
                 forwardWith.push_back(condResult);
             }

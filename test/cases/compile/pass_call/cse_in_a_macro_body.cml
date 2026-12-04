@@ -1,0 +1,27 @@
+// `std::macro` is an ordinary pass and a macro body is ordinary code (design principles 8): what the
+// body calls is what executes, at evaluation time. Applying a rewrite pass to a function value inside
+// a macro body is therefore the same call it is in the run -- `opt::cse` rewrites the graph it is
+// given and answers a function value of the same type.
+//
+// The `!!` is what makes the boundary visible: a pass answers `F!`, so the call goes through the fault
+// isolation node (`:mark/isolate`), an operator that carries no function of its own and that every back
+// end runs by the declaration the operator table holds for it (`ElementShape::Isolate`). The macro
+// evaluator runs that same declaration, so the marked call executes instead of stopping the
+// evaluation. The number printed is the answer of the function the pass answered, read inside the
+// macro body: `repeated(2.0) = (2 * 2) * (2 * 2) = 16.0`.
+
+import opt
+
+func repeated(x: float) => float {
+    return (x * x) * (x * x)
+}
+
+#macro
+func cse_value() => float {
+    let optimized = repeated->opt::cse !! repeated
+    return optimized(2.0)
+}
+
+func main() sync {
+    `cse_value=${cse_value():.17f}`->println
+}

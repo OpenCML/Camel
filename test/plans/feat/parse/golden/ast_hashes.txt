@@ -1682,7 +1682,9 @@ ced44dfeb76b2d48 ok test/cases/compile/param_defaults/stdlib_named_args.cml
 ce01b91e484f50ca ok test/cases/compile/param_defaults/stdlib_no_place_for_name.cml
 66fe37abe7ce09d2 ok test/cases/compile/param_defaults/stdlib_with_name_in_parens.cml
 a69f0bd26538855e ok test/cases/compile/param_defaults/unknown_name.cml
+61a0f30475b2d6fc ok test/cases/compile/pass_call/cse_in_a_macro_body.cml
 ed2e4b1a2fdd4f86 ok test/cases/compile/pass_call/cse_on_a_function.cml
+b39cbaa1c11f1444 ok test/cases/compile/pass_call/inline_in_a_macro_body.cml
 07130736c1a602d9 ok test/cases/compile/pass_call/jgir_canonical_from_a_call.cml
 b8ddc06c21c7a0e1 ok test/cases/compile/pass_guard/branch.cml
 bbc233b799159e67 ok test/cases/compile/pass_guard/plain.cml
@@ -2243,6 +2245,7 @@ dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cm
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
 4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 55908adac54bc1ad ok test/cases/compile/transforms/loop_while_gradient.cml
+1a472cf7ef8b3677 ok test/cases/compile/transforms/loop_with_effect_gradient.cml
 4f396cc30f958ebf ok test/cases/compile/transforms/math_scalar_gradient_through_the_library.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
 ad9257d399b5143a ok test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
@@ -2608,7 +2611,7 @@ c7253265c5c71714 ok test/cases/consistency/attempt/effects.cml
 4d87cfb96ae30a01 ok test/cases/consistency/attempt/fault_in_argument.cml
 f93be0ba33188a3e ok test/cases/consistency/attempt/fault_outside.cml
 c043a35322663980 ok test/cases/consistency/attempt/forms.cml
-bdb8774c0db775bd ok test/cases/consistency/attempt/in_macro.cml
+7cb912cbe25f363f ok test/cases/consistency/attempt/in_macro.cml
 c8323ffad27ef4b7 ok test/cases/consistency/attempt/kinds.cml
 3ee21b251ca3078e ok test/cases/consistency/attempt/library.cml
 75f8697063d794b9 ok test/cases/consistency/attempt/lowest_index.cml

@@ -1,0 +1,38 @@
+// A loop whose body prints. The print is a statement in the body, so it belongs to the run of the
+// loop: every round executes it once, over the round's state value. The derivative of the loop is
+// the derivative of the arithmetic alone -- a write to the console has no direction -- so the
+// lifted forward half is the only half the effect is in, and the reverse half, which walks the
+// tape, has no print in it and answers exactly what the same loop without the print answers.
+//
+// The numbers: `loop p = x while p < 2.0 do { println(p); p * p }` at 1.2 runs two rounds
+// (1.2 < 2.0, then 1.44 < 2.0), so the print prints 1.2 then 1.44, the loop's value is 1.44^2 =
+// 2.0736, and `d/dx` is 4x^3 = 6.912, the same two numbers the loop without the print answers.
+//
+// The case is the reading of both halves at once: the stdout lines say how many rounds ran and
+// what each round saw, and `same_value` / `same_slope` say the two loops answer one answer bit for
+// bit (the slopes are compared as floats, so an equality here is not a tolerance).
+
+import { vjp } from vjp
+
+func quiet(x: float) => float {
+    loop p = x while p < 2.0 do {
+        p * p
+    }
+}
+
+func loud(x: float) => float {
+    loop p = x while p < 2.0 do {
+        println(p)
+        p * p
+    }
+}
+
+func main() sync {
+    let (quietValue, quietPullback) = vjp(quiet)(1.2)
+    let quietSlope = quietPullback(1.0)
+    let (loudValue, loudPullback) = vjp(loud)(1.2)
+    let loudSlope = loudPullback(1.0)
+    `quiet value=${quietValue:.17f} slope=${quietSlope.0:.17f}`->println
+    `loud  value=${loudValue:.17f} slope=${loudSlope.0:.17f}`->println
+    `same_value=${quietValue == loudValue} same_slope=${quietSlope.0 == loudSlope.0}`->println
+}
