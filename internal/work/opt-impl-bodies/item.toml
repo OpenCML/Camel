@@ -1,0 +1,12 @@
+title = "std::opt 交回的程序不带 #impl 体，按需展开在优化之后拿不到体"
+owner = "coordinator"
+stage = "设计"
+since = "2026-12-04T20:57+08:00"
+branches = []
+criteria = [
+  "`std::opt test::impl` 与 `std::macro std::opt test::impl` 交回的程序里 `IMPL bodies` 不为 0（现状是 0；未优化时是 4），或给出“优化之后按需展开不需要体”的设计依据并写进 `docs/design-principles.cn.md` 的对应节",
+  "`jvp` / `pullback` 在 `std::opt` 之后的按需展开可用（以一条最小程序读出体是否拿得到，判据行进读数）",
+  "`feat/modules.autodiff` 的既有红按判词逐条归因：是这条缺陷，还是另有原因；归因写进本事项的 history",
+  "`std::macro` 那一笔不改（`#impl` 体要活下来，已由 `test/plans/feat/runtime/held_graphs.plan.toml` 钉住）",
+]
+links = []
