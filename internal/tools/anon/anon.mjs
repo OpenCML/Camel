@@ -160,16 +160,20 @@ function manifestPaths(manifest, out) {
     return [...found]
 }
 
-/** The scripts the build reaches from its entry points, by their relative require and import paths. */
-function buildScripts(out) {
+/**
+ * The scripts reached from the given ones by their static relative `require` and `import ... from`
+ * paths. A dynamic `import()` is not followed: it is how a script loads what only some of its modes
+ * need (the test runner, which a package does not carry).
+ */
+function buildScripts(out, starts = BUILD_ENTRIES) {
     const seen = new Set()
-    const queue = [...BUILD_ENTRIES]
+    const queue = [...starts]
     while (queue.length > 0) {
         const rel = queue.shift()
         if (seen.has(rel) || !fs.existsSync(path.join(out, rel))) continue
         seen.add(rel)
         const text = fs.readFileSync(path.join(out, rel), 'utf8')
-        for (const m of text.matchAll(/(?:require\(\s*|from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+        for (const m of text.matchAll(/(?:require\(\s*|from\s+)['"](\.{1,2}\/[^'"]+)['"]/g)) {
             let next = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]))
             if (!/\.(c|m)?js$/.test(next)) next += fs.existsSync(path.join(out, next + '.js')) ? '.js' : '.mjs'
             queue.push(next)
@@ -183,7 +187,10 @@ function buildScripts(out) {
  * included. Returns how many files went, for the summary.
  */
 function keepOnlyManifest(out, manifest) {
-    const keep = [...ALWAYS_KEEP, ...buildScripts(out), ...manifestPaths(manifest, out)]
+    const named = manifestPaths(manifest, out)
+    // A script the manifest carries brings the scripts it imports, as a build entry does.
+    const scripts = named.filter((p) => /\.(c|m)?js$/.test(p))
+    const keep = [...ALWAYS_KEEP, ...buildScripts(out, [...BUILD_ENTRIES, ...scripts]), ...named]
     const kept = (rel) => keep.some((k) => (k.endsWith('/') ? rel.startsWith(k) : rel === k))
     let removed = 0
     for (const file of walk(out)) {
