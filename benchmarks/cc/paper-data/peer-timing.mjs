@@ -142,13 +142,7 @@ const PEERS = {
         cpp: { kind: 'external', file: 'benchmarks/C++/src/mandelbrot.h', cxxClass: 'Mandelbrot' }
     },
     b2: {
-        cpython: {
-            kind: 'external',
-            file: 'public/program/nbody-python3-2.html',
-            page: true,
-            collection: 'clbg',
-            revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
-        },
+        cpython: { kind: 'external', file: 'clbg/Python/nbody.py', entry: 'main({steps})', size: 'steps', collection: 'clbg-mirror' },
         node: {
             kind: 'external',
             file: 'JavaScript/n-body/nbody.node',
@@ -320,9 +314,12 @@ function median(values) {
 }
 
 function cpythonDriver() {
-    return `import importlib.util, json, sys, time
+    return `import importlib.util, json, os, sys, time
 path, entry, reps, warmup = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 sys.argv = [sys.argv[0]]
+# The published peers import their own package (AWFY imports benchmark from its own directory), so
+# the peer file's own directory has to be importable; only that directory is added, not this repo.
+sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
 spec = importlib.util.spec_from_file_location("peer", path)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -437,26 +434,18 @@ function cppDriver(peer, id) {
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
-#include "harness.h"
+#include "benchmark.h"
 #include "${path.basename(peer.file)}"
-
-class Timed : public Benchmark {
-public:
-  bool innerBenchmarkLoop(int innerIterations) override {
-    return ${peer.cxxClass}().innerBenchmarkLoop(innerIterations);
-  }
-  const char* name() override { return "${id}"; }
-};
 
 int main(int argc, char** argv) {
   const int reps = argc > 1 ? std::atoi(argv[1]) : 5;
   const int warmup = argc > 2 ? std::atoi(argv[2]) : 1;
-  Timed benchmark;
-  for (int i = 0; i < warmup; i += 1) benchmark.innerBenchmarkLoop(1);
+  ${peer.cxxClass} peer;
+  for (int i = 0; i < warmup; i += 1) peer.inner_benchmark_loop(1);
   std::vector<long long> times;
   for (int i = 0; i < reps; i += 1) {
     const auto started = std::chrono::steady_clock::now();
-    benchmark.innerBenchmarkLoop(1);
+    peer.inner_benchmark_loop(1);
     times.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count());
   }
   std::printf("{\\"clock\\":\\"steady_clock\\",\\"times_ns\\":[");
@@ -951,9 +940,30 @@ function main() {
     const csv = [COLUMNS.join(','), ...csvRows.map((row) => COLUMNS.map((name) => row[name]).join(','))]
     fs.writeFileSync(path.join(out, 'perf-peers.csv'), `${csv.join('\n')}\n`, 'utf8')
 
+    // The per-step readings, for the same reason the CSV is written: a median a page quotes has to be
+    // auditable from the run itself, and a step that was not measured has to carry its reason.
+    const stepRows = results.map((one) => ({
+        program: one.program,
+        language: one.language,
+        size: one.size,
+        status: one.status,
+        clock: one.clock ?? null,
+        times_ns: one.times_ns ?? null,
+        median_ms: one.median_ns === undefined ? null : Number((one.median_ns / 1e6).toFixed(4)),
+        reason: one.reason ?? null
+    }))
+    const stepsFile = 'perf-peers.steps.json'
+    fs.writeFileSync(path.join(out, stepsFile), `${JSON.stringify({
+        reading: 'the steps of one run: status, clock, times_ns, median_ms, and the reason when a step was not measured',
+        rows: ROWS.join(','),
+        steps: stepRows
+    }, null, 2)}\n`, 'utf8')
+
+
     const meta = {
         reading: 'RQ1-M1/M2/M3',
         csv: 'perf-peers.csv',
+        steps: stepsFile,
         columns: COLUMNS,
         rows_the_run_covered: ROWS.join(','),
         metric: 'steady std::nvm / steady peer, same work segment, same size, paired by round; the peer half is measured by this runner, the Camel half comes from --camel-csv and is empty without it',

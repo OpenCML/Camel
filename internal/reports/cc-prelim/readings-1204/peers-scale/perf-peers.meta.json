@@ -172,10 +172,6 @@
             ]
         }
     },
-    "not_measured": {
-        "b2_cpython": "the current peer table points the CPython column at a published web page (public/program/nbody-python3-2.html), so it has no runnable body; final4's 5.6044 ms at 1800 steps extrapolates to ~104 ms at 33300 steps, which is an extrapolation and is called one",
-        "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured"
-    },
     "fastest_columns_for_the_other_lane": {
         "b3": {
             "old": "n=160",
@@ -236,10 +232,10 @@
         "reason": "the lower half is lane-backend-speed's; touching the same five rows would conflict at merge"
     },
     "what_this_does_not_prove": [
-        "the A3/A4 readings are preliminary (window load 65-71 %): the sizes and floors hold, the medians are to be re-read in the freeze window",
-        "the runner's CPython and clang external paths still fail on the carried copies; the A3/A4 columns were taken with three small harnesses on the same files and should be re-read through the runner once it is fixed",
+        "the A3/A4 readings of both sets are preliminary (windows at 65-87 % load): the sizes and floors hold, the medians are to be re-read in the freeze window",
+        "the two instruments agree to within 17 % except for A4's clang cell (1.6x); the explanation is cores, load and a new peer object per repetition, and the page quotes the runner's set because that is the reproduction path",
         "the minimality of n=12 and n=9 is estimated from the solution counts, not measured at n-1",
-        "B2's CPython figure at the new size is extrapolated from its 1800-step median",
+        "B2's Node column has no runnable peer in the pin, and its clang figure comes from an instrumented copy rather than a runner step",
         "the multipliers only make the timed interval long enough; whether each cell's lo/hi is tight enough is a question for the formal reading that follows"
     ],
     "inrepo_peers": {
@@ -359,5 +355,105 @@
         "caveat": "preliminary: the window was busier than the A1/B2 batch and the A3 CPython column scatters from 594 to 868 ms; the sizes and the floors do not depend on it, the medians are to be re-read in the freeze window",
         "runner_state": "with these copies peer-timing.mjs measures only the Node column (2 of 6 steps for a3+a4); its CPython and clang external paths still fail (the CPython driver does not put the peer's directory on sys.path, and the clang driver does not compile), which is a defect to fix and then re-read"
     },
-    "b4_footnote": "b4's num_flags=2500 and 367 are source constants; clang 22.1 did not fold them in this window, and a different compiler or optimisation level has to be re-judged"
+    "b4_footnote": "b4's num_flags=2500 and 367 are source constants; clang 22.1 did not fold them in this window, and a different compiler or optimisation level has to be re-judged",
+    "runner_reread": {
+        "command": "node benchmarks/cc/paper-data/peer-timing.mjs --rows a3,a4 --reps 5 --warmup 1 --refs benchmarks/rq1/crosslang/peers-awfy --window ws-t2-rr-a34 --out <dir>",
+        "result": "30 of 30 step(s) measured",
+        "window": {
+            "label": "ws-t2-rr-a34",
+            "load_percent": "66-87"
+        },
+        "mask": "0x1500 (cores 8, 10, 12), High",
+        "steps_file": "perf-peers.steps.json (this version writes every step's times_ns, clock, median and reason)",
+        "medians_ms": {
+            "a3": {
+                "cpython": 797.8438,
+                "node": 60.1473,
+                "clang": 37.4813
+            },
+            "a4": {
+                "cpython": 1197.1177,
+                "node": 19.8545,
+                "clang": 19.9347
+            }
+        },
+        "readings_ms": {
+            "a3": {
+                "cpython": [
+                    774.4418,
+                    797.8438,
+                    787.4358,
+                    864.6311,
+                    830.1119
+                ],
+                "node": [
+                    60.1383,
+                    64.8356,
+                    60.1473,
+                    60.1034,
+                    61.6451
+                ],
+                "clang": [
+                    35.066,
+                    35.7892,
+                    38.3892,
+                    40.3777,
+                    37.4813
+                ]
+            },
+            "a4": {
+                "cpython": [
+                    1041.3888,
+                    1081.3385,
+                    1197.1177,
+                    1212.2891,
+                    1263.2012
+                ],
+                "node": [
+                    24.0642,
+                    19.8545,
+                    26.8015,
+                    17.6714,
+                    18.0456
+                ],
+                "clang": [
+                    19.0869,
+                    18.9287,
+                    21.4059,
+                    21.0975,
+                    19.9347
+                ]
+            }
+        },
+        "why_the_two_sets_differ": [
+            "cores and load: the runner re-read ran pinned to 0x1500 in a 66-87 % load window, the harnesses ran unpinned in a 65-71 % window, and a cell of twelve to twenty milliseconds (A4 clang) is the most sensitive to both -- that pair differs by 1.6x",
+            "a new peer object per repetition: the runner evaluates Queens().inner_benchmark_loop(1), so every run constructs the object, while the harnesses reused one object -- A3 CPython differs the other way by 8 %, which bounds this term under ten percent",
+            "the driver layer: the runner goes through its driver.py / driver.js templates (importlib, createRequire), the harnesses import directly; process start and module load stay outside the clock either way, but module caching and GC phase differ"
+        ],
+        "which_set_the_page_quotes": "the runner's -- it is the same path the anonymous package's 02/01 reproduction scripts take; the harness set stays as a cross-check and neither set changes a floor decision (the smallest cell, A4 clang, clears 10 ms in both)"
+    },
+    "b2_cpython": {
+        "command": "node benchmarks/cc/paper-data/peer-timing.mjs --rows b2 --reps 5 --warmup 1 --refs benchmarks/rq1/crosslang/peers-awfy --window ws-t2-rr-b2 --out <dir>",
+        "result": "5 of 15 step(s) measured: the CPython column; the Node peer is not in the pin (JavaScript/n-body/nbody.node) and the clang peer is published as a web page",
+        "peer": "clbg/Python/nbody.py, entry main(33300), on the carried copy (the published table pointed this column at public/program/nbody-python3-2.html, a page with no runnable body)",
+        "window": {
+            "label": "ws-t2-rr-b2",
+            "load_percent": "87"
+        },
+        "times_ms": [
+            166.7173,
+            158.9784,
+            193.5196,
+            174.586,
+            178.0251
+        ],
+        "median_ms": 174.586,
+        "not_the_extrapolation": "the earlier page extrapolated ~104 ms from final4's 5.6044 ms at 1800 steps; the measured value is 174.586 ms, 1.7x higher (3.1 us per step at 1800 steps against 5.24 us per step measured), which is why the number is now measured and the extrapolation is gone",
+        "clang_unchanged": "1.0032 ms from the monotonic-clock-instrumented copy of clbg/C++/nbody.c++ (section 3 of the page, three readings): the runner still cannot compile that row's clang cell because its peer is a page"
+    },
+    "csv_note": "perf-peers.csv now carries the runner's medians for a3 and a4 and the measured B2 CPython; the harness medians stay in inrepo_peers, and B2's clang figure is the instrumented-copy reading of section 3 (three readings, its own instrument), not a runner step",
+    "not_measured": {
+        "b2_node": "the pin has no runnable JavaScript body at JavaScript/n-body/nbody.node, so the cell stays empty rather than carrying a number from another language or size",
+        "a3_a4_minimality": "n=12 and n=9 are the smallest estimated sizes, not proven minimal: queens(11) would put clang near 6.4 ms and permute(8) near 6.2 ms by the solution counts, both under the 10 ms floor, but neither was measured"
+    }
 }
