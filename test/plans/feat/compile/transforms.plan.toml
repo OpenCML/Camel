@@ -3942,3 +3942,12 @@ expect_exit = 1
 expect_stderr_contains = ["no-tangent-space", "tiles:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+[[tests]]
+name = "staged_pullback_captures"
+desc = "Two nested calls bind different residuals in each of two pullbacks. Calling them in reverse order uses each point's own values without running a transpose operator."
+kind = "behavior"
+case = "../../../cases/compile/transforms/staged_pullback_captures.cml"
+args = ["--trace", "transforms", "${case}", "std::macro", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["13.0 61.0 22.0 20.0"]
+expect_output_not_contains = ["TRANSPOSE op signature="]

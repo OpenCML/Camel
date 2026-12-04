@@ -644,7 +644,7 @@ c03765df1ed1080a ok src/stdlib/tiles.cml
 714e5939accdad3b ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 c40e10cb33d0378a ok src/stdlib/types.cml
-62ac7f1a4bb9b7de ok src/stdlib/vjp.cml
+b8be8f955e2d7f2e ok src/stdlib/vjp.cml
 7919f40268079c2b ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
@@ -656,7 +656,7 @@ f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
 5598d42e2915cf6c ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
-2bd1a7077000e1ba no src/stdlib/transforms/signatures/transforms.cml
+46f2a59055d3964c no src/stdlib/transforms/signatures/transforms.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
 2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml
@@ -2224,6 +2224,7 @@ bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
 b9d00ed8b7896b4f ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
 e68ad88d0995a780 ok test/cases/compile/transforms/split_residuals_destructured.cml
 9ad05c412be58990 ok test/cases/compile/transforms/sqrt_gradient_both_legs.cml
+ca3922caf7e2f301 ok test/cases/compile/transforms/staged_pullback_captures.cml
 8970f2403915531f ok test/cases/compile/transforms/stated_max_axis_gradient_tie.cml
 1c5b6eaaa6f2c68a ok test/cases/compile/transforms/stated_mean_axis_answered_by_the_engine.cml
 23b30e2cc0a48e48 ok test/cases/compile/transforms/stated_mean_axis_declares_the_extents.cml

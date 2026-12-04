@@ -17,6 +17,7 @@ add_camel_module(
     split.cpp
     split_loop_cut.cpp
     split_operator.cpp
+    split_reverse.cpp
     split_recursion.cpp
     reduce_loop.cpp
     tail_loop.cpp
