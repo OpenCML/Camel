@@ -23,3 +23,17 @@
   - **C 的备选写法**（若探针翻盘）：把 1/2/5/6 四处合成一条断言（同一 index 出现不同 (cls,name) 是内部不一致），`resource_semantics` 退回按 index 认（`covers` 去掉 `cls`/`name` 比较），并把 `gct/builder.cpp:1354-1361` 的静默丢弃改成诊断。
   - **三条待验探针（要构建机，等窗口批跑；探针文件已放 `D:\Temp\cw-tip` 的 untracked，仓库零改动）**：① 编“同一 `var` 句柄形参交给 `g`（clause 不点形参，出 `(Variable,"")`）与 `hh`（clause 点形参，出 `(Handle,"state::Ref")`）”的程序，看签名打印是一条（撞 `Unknown`）／两条／编译期报错；② `std::gir` 看实参的 Norm 输入是 **Port** 还是 Gate/load（不成立 A 翻回“不能”，依据 `builder_resources.cpp:434-442`）；③ clause 点形参而声明侧补了 `(Variable,"")` 时是否报 `UsesPromiseViolated`。
   - **只记不修的三条缺陷**：① `gct/builder.cpp:1354-1361` 静默丢弃 + 不并 mode（与 `:1397-1403` 不对等）；② `resources.cpp:1582-1598` 不标 `Unknown`、保留先到 (cls,name)；③ B 落地后 `toString` 在两条同 index 时打成 `uses #0, var #0`（同一个 index 两种类，显示口径要先解决）。`uses x, var x` 的 mode 丢失也只记不修。
+
+- 2026-12-05 00:1x（协调者） **探针读数（`lane-kinds-oper`，broker 修好后跑，8 条 entry）：判读反转——A = 能，且不是“量体吞掉”而是真相遇。**
+  - **决定性一条 P8**：`calibrate(var r){ return state::get(r) }` 外层若写 `uses var r, var console` **不报错**（形参条目 `(Handle, state::Ref)` 被 `uses var r` 覆盖）；而 `f(var r){ get(r); g1(r) }` **不被覆盖**，唯一一条 `UsesPromiseViolated`（`0x030001F1`）在 `35:1`（`caller_f: return f(r)`）⇒ 同一 index 上确有两条不同 `(cls,name)` 的记录，`addParamUse`（`builder_resources.cpp:241-261`，同 index 合并）把它们并成 `(Unknown, "state::Ref", RMW)`。
+  - **读数原文**：P1/P6 的签名都只打 `(var r: Ref<int>) => int uses var r, var console`；P2 `RESOURCES footprint f rmw variable norm 0 whole; rmw ambient console; result fresh; external`、`footprint hh read handle state::Ref norm 0 whole`；P5 `footprint f rmw handle state::Ref`；P7 `footprint f read handle state::Ref norm 0 whole; rmw variable norm 0 whole; rmw ambient console`；P3 `does not keep its resource promise … (UsesPromiseViolated)`。
+  - **显示当场失真（缺陷③坐实）**：类型打印器按**形参名**打、`sem::toString` 按 `#index` 打，两者都不带类 ⇒ “同一 index 两类”在输出里看不见。
+  - **“声明侧写不出两类”这半仍成立**：clause 点了该形参即把 `gct/builder.cpp:1429-1432` 的 `known`（按 index）置真，`:1436-1440` 的 `(Variable,"")` 被挤掉；`(Variable,"")` 只从声明侧来（P2 `footprint g1 result fresh` 证明体的测量里没有 var 形参）。所以“两类同处”只出现在**无 clause 的函数被测量**时，而这样的签名任何 clause 都覆盖不了。
+  - **两条新缺陷（不在本卡修，已记 backlog）**：① `C-1204-105` 串联调用**丢第二个 use**（`g1(r)` 后再 `hh(r)`，`f` 只剩 `rmw variable norm 0`，`hh` 的 handle 读没进签名；`walk.ports.find(operand)` 落空、`builder_resources.cpp:434-442` 丢弃，只剩 `noteValueTouch`）——callee 若写盒子则调用者签名漏写，correctness；② `C-1204-106` `Ref` 作 `var` 形参传再读触发 `state/module.cpp:106 RefBox::boxOf` 的 `!handle->disposed()`（8 条 entry 5 条被 signal 杀），与 `exec_plan.cpp` 的释放点问题同族。
+  - **状态**：本卡仍在“设计”阶段，**不开枝**（分支闸未合 34 条>20）；A 的判读已足够落笔，9 处改动面见上一条记录。
+
+- 2026-12-05 00:3x（协调者） **决策者 `D-1204-332`：`C-1204-106` 并进本卡作第二步。** 它与 `C-1204-105` 是**同一条规则的两个落点**——“把变量交给 `var` 形参，传的是调用者的槽（设计原则 `:823`），这次调用是该变量的一次使用，变量身份不因交接而变、之后的读仍是同一个值”；**签名侧**（`builder_resources.cpp:434-442` 的 `walk.ports`）与**释放计划侧**（`exec_plan.cpp:1415 planRefRows` 与喂它的 `ValueUses` 的 `usesAt`）必须按同一条认。
+  - **第一步**（在做）：立起 `(形参, 类, 名)` 与“`var` 交接不改身份”的判据（`C-1204-105` 的最小复现 + A 的合并键三元组 + `toString` 带类），修前红/修后绿各贴原文。
+  - **第二步**：按判据改 `usesAt`/`planRefRows`；**不动 `GiveBack` 的“末次使用”语义**（设计原则 10.5 定版）。机制：`main` 在 `state::ref(3)` take 一份 hold，`hr(x)` 被当末次使用 ⇒ `GiveBack` 落调用处 ⇒ `1−1=0` ⇒ 返回即 `dispose()`（`foreign.cpp:169-191` 唯一置真点），下一行撞 `module.cpp:103` 的 `!handle->disposed()`（发布构建也活着，主机 `SIGABRT rc=134`）。
+  - **用例收进仓库**：`min_var.cml`（四后端都跑）+ 五个对照组（`min_plain`、`min_var_readfirst`、`min_var_alias`、`min_var_nowrite_after`、`min_var_readonly`），它们把“只与 `var` 交接有关”钉住。
+  - **守卫文案**在第二步一并改：`state/module.cpp:103` 只说被违反的事实（盒子在最后一个持有者交还之后又被读），不猜原因、不点 LOOP 那条路。

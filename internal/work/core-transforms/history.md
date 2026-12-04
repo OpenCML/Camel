@@ -86,3 +86,9 @@
 
 - 2026-12-04 22:16（协调者） **`lane/core-transforms-loop-cuts` 的判定**（插件点名“交回后等 37.9 小时”）：它**已被取代**——`D-288` ⑤ 定的是把 `242a9e0c20`、`2f2d5695e9`、`f425fe1a18` 三笔换底到尖、推 `dm/review-transforms-loop-cuts` 给决策者读；那条 `dm/` 枝（现尖 `9774d09158`，检出在 `Camel-wt\cc-eval-readings`）就是这份内容的新去处。所以 `lane/` 这条**不进合并队列**，等决策者读完 `dm/` 枝再判“合入（用 `dm/` 枝）或删（打 `archive/` 标签）”。
 - 2026-12-04 22:16（协调者） **另记一条全局事实**：本队共享仓库 `D:\Projects\Camel\.git` 是**浅克隆**（`.git/shallow` 43 行），今晚 `22:15` 已 `git fetch --unshallow` 修好（根数 43→1 = `b2cdbf68ee`，D: 63.43→63.27 GB）。**浅历史会让 `merge-base`/`branch -d`/`git cherry`/`--changed` 全部判偏**，今晚据此做过的“已合/未合”结论要按完整历史重核；删掉的枝都有 `archive/` 标签，可逆。
+
+- 2026-12-05 00:2x（协调者） **`lane/core-transforms-loop-cuts`（`f425fe1a18`）按“四问”判为已由 `dm/review-transforms-loop-cuts` 取代，不再单列合并**：
+  - **问一（它想做什么）**：FUNC 节点不再带写掩码、`exec` 的 direct-invoke bind 归位、`core` 的“这个值带不带梯度”改在 tangent space 声明处问、AST 记录相应两行——四件事。
+  - **问二（谁做了同样的事）**：`dm/review-transforms-loop-cuts @ bfe2412139`（四笔 `a6cf7df063`/`9d7ceccfb6`/`9774d09158`/`bfe2412139`，第三笔的标题与 `f425fe1a18` 的标题逐字相同），且按其交回：相对 133 红表**新增 0**、唯一自引红 `frontend.ast_record_changed` 已修绿、⑧ 的 11 条经控制组验为既有（底 `410935132b69` 上同样红）、面 42 files +92/−639。
+  - **问三（原枝还缺什么）**：原枝领先 integration 7 笔、**落后 581 笔**，两枝内容相差 2947 个文件——差异全在“落后”里，不是原枝独有的活；原枝四笔已按笔序重放进 `dm` 枝。
+  - **问四（怎么处置）**：**不合并、不删**（工作树 `D:/Temp/loop-cuts` 仍占着它，决策者已定“那棵树的车用完再删”）；存档标签 `archive/core-transforms-loop-cuts -> f425fe1a18` 已打。**队列里这一条读作 `dm/review-transforms-loop-cuts`**，排在 `dm/split-reds` 之后。
