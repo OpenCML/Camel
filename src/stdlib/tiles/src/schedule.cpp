@@ -140,6 +140,13 @@ bool scalar64(const std::string &op) {
            op == "scalar_div" || op == "scalar_neg" || op == "scalar_sqrt";
 }
 bool orderedAxis(const std::string &op) { return op == "sum_axis" || op == "mean_axis"; }
+bool exportedPointwisePair(const Program &p, size_t first, size_t second) {
+    const auto &a = p.nodes.at(first), &b = p.nodes.at(second);
+    return a.dtype == DType::F32 && b.dtype == DType::F32 && a.shape == b.shape &&
+           elementwise(a.op) && elementwise(b.op) && kernel::canonicalPointwise(p, a) &&
+           kernel::canonicalPointwise(p, b) && std::ranges::count(b.inputs, first) == 1 &&
+           std::ranges::find(p.outputs, first) != p.outputs.end();
+}
 bool orderedEpilogue(const Program &p, size_t reduction, const Node &member) {
     const auto &reducer = p.nodes[reduction];
     if (member.shape != reducer.shape)
@@ -1002,6 +1009,16 @@ void schedule(Program &p, ScheduleOptions options, InputBindings bindings) {
             if (size_t(n.attributes[0]) + 1 == shape.size() && shape.back() >= 128)
                 launch.implementation = "parallel_max";
         }
+        // When both values are observed, keep both stores. With identical iteration
+        // domains the same lane computes and stores the producer and its consumer.
+        if (options.fuseElementwise && launch.members.size() == 1 && !p.launches.empty()) {
+            const auto &previous = p.launches.back();
+            if (previous.members.size() == 1 && exportedPointwisePair(p, previous.node, id)) {
+                launch.members.insert(launch.members.begin(), previous.node);
+                launch.outputs = launch.members;
+                p.launches.pop_back();
+            }
+        }
         p.launches.push_back(std::move(launch));
     }
     if (options.fuseElementwise && options.parallelMax) {
@@ -1134,9 +1151,16 @@ void validatePlan(const Program &p, InputBindings bindings, const StoragePlan *a
             }
         } else {
             require(launch.members.back() == launch.node, "invalid stage root");
-            require(
-                launch.outputs.size() == 1 && launch.outputs.front() == launch.node,
-                "stage output mismatch");
+            if (launch.outputs.size() == 2) {
+                require(
+                    launch.implementation == "standard" && launch.outputs == launch.members &&
+                        exportedPointwisePair(p, launch.outputs.front(), launch.node),
+                    "invalid exported pointwise pair");
+            } else {
+                require(
+                    launch.outputs.size() == 1 && launch.outputs.front() == launch.node,
+                    "stage output mismatch");
+            }
         }
         require(
             launch.implementation == "standard" || launch.implementation == "parallel_max" ||
