@@ -994,6 +994,26 @@ expect_output_contains = ['"downloads":1,"graph":"step","per_round":0,"uploads":
 timeout_ms = 30000
 
 [[tests]]
+name = "placement.compiles_only_device_nodes"
+desc = "An untagged tensor function and a CPU block keep their host addition; only the multiply inside the GPU function becomes a device submission."
+kind = "behavior"
+case = "../../../cases/modules/tiles/host_region_selection.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["[4.0, 6.0]", "[8.0, 18.0]"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split(String.fromCharCode(10))
+    const data = JSON.parse(lines.slice(lines.indexOf('{'), lines.lastIndexOf('}') + 1).join(' '))
+    const ops = name => data.graphs.find(graph => graph.name === name).nodes.map(node => node.label)
+    assert(ops('host').includes('tensor:add') && !ops('host').includes('tiles:exec_block'))
+    assert(ops('device').includes('tensor:add') && ops('device').includes('tiles:exec_block'))
+    const segments = data.graphs.filter(graph => graph.name.includes('/tiles.region/'))
+    assert(segments.length === 1 && ops(segments[0].name).includes('tensor:multiply'))
+}
+"""
+
+[[tests]]
 name = "placement.query"
 desc = "The placement query resolves a node from its own fact, then the nearest tagged region, then the function body. `tiles::compile` prints the answer as one TILES_PLACEMENT JSON line per graph; the pass still does not choose an executor. A nested `#cpu` block overrides an outer `#gpu` block, an untagged function is the host, and a `#gpu` body is a device unit with a host escape inside it."
 kind = "behavior"

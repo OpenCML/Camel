@@ -1,0 +1,20 @@
+import tensor
+
+func host(x: f32[2]) => f32[2] {
+    return x + x
+}
+
+#gpu
+func device(x: f32[2]) => f32[2] {
+    let y = x * x
+    #cpu
+    {
+        return y + y
+    }
+}
+
+func main() sync {
+    let x = [2.0, 3.0] as f32[2]
+    println(host(x))
+    println(device(x))
+}

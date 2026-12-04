@@ -90,14 +90,13 @@ struct SegmentAnalysis {
     std::optional<RuntimeShapeInput> runtimeShape;
     std::vector<runtime::gc_node_ref_t> hostShapeNodes;
 };
-/// The regions of one graph, and why the nodes that are in none are in none. With `scopes`, a
-/// node the `#gpu` scope covers is not excluded for the control edge that orders it in its block
-/// (docs/design/gpu/plan.cn.md 2.4, 2.5): the arm or the loop it is written in is where it runs, so it becomes a
-/// segment of that region. Without `scopes` — every graph outside a device scope — the analysis
-/// is the one the pass has always taken.
+/// A capability census can examine every operator. Compilation may only replace nodes
+/// selected by the program's placement and specializes their shapes at invocation.
+enum class RegionSelection { Capabilities, PlacedDevice };
+
 SegmentAnalysis analyzeRegions(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::fact::FactStore &facts,
-    const GpuScopes *scopes = nullptr, bool specializeShapes = false);
+    const GpuScopes *scopes = nullptr, RegionSelection selection = RegionSelection::Capabilities);
 std::string loopEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
     runtime::fact::FactStore &facts);
