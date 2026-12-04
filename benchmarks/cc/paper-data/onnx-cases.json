@@ -26,6 +26,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_minimal.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_minimal.onnx",
@@ -44,6 +45,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_not_equal.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_not_equal.onnx",
@@ -62,6 +64,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_fold.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_fold.onnx",
@@ -78,6 +81,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_array_fold.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -95,6 +99,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -123,6 +128,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_each_map.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -144,6 +150,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_each_map_dynamic.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -161,6 +168,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -191,6 +199,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/refuse_each_if.onnx",
    "timeout_ms": 30000,
@@ -213,6 +222,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/refuse_each_range.onnx",
    "timeout_ms": 30000,
@@ -235,6 +245,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/refuse_each_string_element.onnx",
    "timeout_ms": 30000,
@@ -251,6 +262,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -279,6 +291,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_member_by_name.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_member_by_name.onnx",
@@ -295,6 +308,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_unsupported.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -312,6 +326,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/export_impure.onnx",
    "timeout_ms": 10000,
@@ -327,6 +342,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_mixed_width_refused.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -347,6 +363,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_branch.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -366,6 +383,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_dynamic.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -381,6 +399,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_import_order.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -396,6 +415,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -412,6 +432,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_conv.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -428,6 +449,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_frozen.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -444,6 +466,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_adam.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -460,6 +483,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_bn.onnx"
    ],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -476,6 +500,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_branch.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -492,6 +517,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_branch_scalar.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -508,6 +534,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_branch_tensor.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -524,6 +551,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_branch_disjoint.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -540,6 +568,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_gated_gru_step.onnx"
    ],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -554,6 +583,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -584,6 +614,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_dynamic.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -600,6 +631,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_dynamic_mean.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -616,6 +648,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_gated_gru_forward.onnx"
    ],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -634,6 +667,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_dynamic_recursion.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_dynamic_recursion.onnx",
@@ -651,6 +685,7 @@
     "ONNX_OUT=${test_tmp}/export_capability.onnx",
     "ONNX_OUT_UNCHECKED=${test_tmp}/export_capability_unchecked.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "expect_stdout_contains": "written without the check",
@@ -669,6 +704,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -692,6 +728,7 @@
     "branch"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -714,6 +751,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "milestone",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -738,6 +776,7 @@
     "resnetbn"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -760,6 +799,7 @@
     "dynamic"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -783,6 +823,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -809,6 +850,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_fold.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_fold.onnx",
@@ -828,6 +870,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_refused_a.onnx",
    "timeout_ms": 10000,
@@ -852,6 +895,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_refused_b.onnx",
    "timeout_ms": 10000,
@@ -872,6 +916,7 @@
     "bytes"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -898,6 +943,7 @@
     "equiv"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -929,6 +975,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_ctrl_effect.onnx",
    "timeout_ms": 10000,
@@ -948,6 +995,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/pass_export_ctrl_effect_callee.onnx",
    "timeout_ms": 10000,
@@ -965,6 +1013,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step.fuse.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -984,6 +1033,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step.fuse_simplify.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1002,6 +1052,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step.fuse_fvm.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1020,6 +1071,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/stage_no_dynamic_axes.onnx",
    "timeout_ms": null,
@@ -1042,6 +1094,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1067,6 +1120,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1092,6 +1146,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1116,6 +1171,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_var_local.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_var_local.onnx",
@@ -1134,6 +1190,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_var_arm.onnx",
    "timeout_ms": 8000,
@@ -1157,6 +1214,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_var_outer.onnx",
    "timeout_ms": 8000,
@@ -1180,6 +1238,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_fused_linear.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1197,6 +1256,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_fused_linear_nofuse.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1215,6 +1275,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_canonical_kernel.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1240,6 +1301,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_strict.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1264,6 +1326,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_unclassified.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1287,6 +1350,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -1302,6 +1366,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "expect_stdout_contains": "UNCLASSIFIED ATTRIBUTE \"test.mark\"",
@@ -1320,6 +1385,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_float_array.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_float_array.onnx",
@@ -1339,6 +1405,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_branch_tensor.macro_simplify.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1359,6 +1426,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_branch_tensor.macro_opt_fold.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1376,6 +1444,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_grad_mean.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1396,6 +1465,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_grad_mean.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_grad_mean.onnx",
@@ -1413,6 +1483,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_grad_matmul_vector.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1433,6 +1504,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_grad_matmul_vector.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_grad_matmul_vector.onnx",
@@ -1450,6 +1522,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_loop.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1468,6 +1541,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/export_nontail_recursion.onnx",
    "timeout_ms": 8000,
@@ -1485,6 +1559,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "milestone",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/export_tree_recursion.onnx",
    "timeout_ms": 120000,
@@ -1501,6 +1576,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_slice_loop.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1515,6 +1591,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1539,6 +1616,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1565,6 +1643,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_core_slice.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1579,6 +1658,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1605,6 +1685,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_core_slice_grad.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1623,6 +1704,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1649,6 +1731,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_slice_grad_stride.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1665,6 +1748,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_tangent_init_arr.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1681,6 +1765,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_tangent_init_arr_dynamic.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1697,6 +1782,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_tangent_last_arr.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -1711,6 +1797,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1735,6 +1822,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1759,6 +1847,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1783,6 +1872,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1807,6 +1897,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1831,6 +1922,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1855,6 +1947,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1882,6 +1975,7 @@
     "for"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "onnx::loop node for: PASS",
@@ -1905,6 +1999,7 @@
     "cond"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "onnx::loop node cond: PASS",
@@ -1927,6 +2022,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1953,6 +2049,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -1979,6 +2076,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2007,6 +2105,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_loop_values_array.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2026,6 +2125,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_loop_tuple_argument.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -2042,6 +2142,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_loop_carried_array.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -2058,6 +2159,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_loop_carried_array_field.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2074,6 +2176,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_train_step_vjp.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -2094,6 +2197,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_train_step_vjp.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_train_step_vjp.onnx",
@@ -2112,6 +2216,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_export_var_compound.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_var_compound.onnx",
@@ -2130,6 +2235,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_forward.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward.onnx",
@@ -2146,6 +2252,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_forward_alone.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward_alone.onnx",
@@ -2166,6 +2273,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_forward_bound.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward_bound.onnx",
@@ -2184,6 +2292,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_tuple.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_tuple.onnx",
@@ -2202,6 +2311,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_constant.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_constant.onnx",
@@ -2220,6 +2330,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_weights.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_weights.onnx",
@@ -2240,6 +2351,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_weights_init.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_weights_init.onnx",
@@ -2260,6 +2372,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_train_step.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_train_step.onnx",
@@ -2277,6 +2390,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/entry_train_step_refused.onnx",
    "timeout_ms": 8000,
@@ -2301,6 +2415,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/entry_unknown_shape.onnx",
    "timeout_ms": 8000,
@@ -2327,6 +2442,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/entry_unknown_shape_given.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_unknown_shape_given.onnx",
@@ -2345,6 +2461,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/entry_effect.onnx",
    "timeout_ms": 8000,
@@ -2366,6 +2483,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2390,6 +2508,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2419,6 +2538,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2449,6 +2569,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2466,6 +2587,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/refusal_growth_budget.onnx",
    "timeout_ms": 8000,
@@ -2486,6 +2608,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2514,6 +2637,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2537,6 +2661,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2559,6 +2684,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -2583,6 +2709,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2612,6 +2739,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2639,6 +2767,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2671,6 +2800,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/as_unproven.onnx",
    "timeout_ms": 20000,
@@ -2691,6 +2821,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2708,6 +2839,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": null,
@@ -2732,6 +2864,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/as_always_fails.onnx",
    "timeout_ms": null,
@@ -2751,6 +2884,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2768,6 +2902,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -2790,6 +2925,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2810,6 +2946,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2831,6 +2968,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2853,6 +2991,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2876,6 +3015,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2896,6 +3036,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -2912,6 +3053,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -2943,6 +3085,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 60000,
@@ -2963,6 +3106,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 60000,
@@ -2985,6 +3129,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 60000,
@@ -3007,6 +3152,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 60000,
@@ -3030,6 +3176,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_var_append.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 6000,
@@ -3055,6 +3202,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_take.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_take.onnx",
@@ -3071,6 +3219,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_input_element_read.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3090,6 +3239,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_struct_element_read_refused.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -3105,6 +3255,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_grad_matmul_batched.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3119,6 +3270,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3146,6 +3298,7 @@
     "ONNX_OUT_A=${test_tmp}/export_index_axis_a.onnx",
     "ONNX_OUT_B=${test_tmp}/export_index_axis_b.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3164,6 +3317,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/export_with_after_norm.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_with_after_norm.onnx",
@@ -3180,6 +3334,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_trace.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_trace.onnx",
@@ -3201,6 +3356,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_dump.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_dump.onnx",
@@ -3220,6 +3376,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_prep_stats.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_prep_stats.onnx",
@@ -3240,6 +3397,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/pass_quiet.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_quiet.onnx",
@@ -3263,6 +3421,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": "${test_tmp}/impure_recursion.onnx",
    "timeout_ms": 20000,
@@ -3286,6 +3445,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_refusal_is_visible.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 10000,
@@ -3301,6 +3461,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_collect_reverse.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 30000,
@@ -3320,6 +3481,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/export_transform_refused.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 30000,
@@ -3346,6 +3508,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 8000,
@@ -3371,6 +3534,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/dynamic_axes.onnx",
@@ -3390,6 +3554,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/dynamic_axes_absent.onnx",
@@ -3406,6 +3571,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/model_save_in_program.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3420,6 +3586,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "cannot open 'package.json/model_save_refused.onnx' for writing",
@@ -3434,6 +3601,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 30000,
@@ -3453,6 +3621,7 @@
     "std::fvm"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "direct 0.3125runtime 0.3125same",
@@ -3471,6 +3640,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "timeout_ms": 30000,
@@ -3488,6 +3658,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "model input 'input' is f32[1,2], the argument is f32[2]",
@@ -3507,6 +3678,7 @@
     "std::nvm"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3525,6 +3697,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3551,6 +3724,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3582,6 +3756,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -3595,6 +3770,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 1,
    "expected_output": null,
    "timeout_ms": 20000,
@@ -3609,6 +3785,7 @@
     "std::nvm"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3629,6 +3806,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3657,6 +3835,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/loop_collect_for.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3673,6 +3852,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/loop_collect_static.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3689,6 +3869,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/loop_collect_while.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3705,6 +3886,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/loop_collect_for_while.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3721,6 +3903,7 @@
    "envs": [
     "ONNX_OUT=${test_tmp}/loop_collect_outside.onnx"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": "exported",
@@ -3735,6 +3918,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3757,6 +3941,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3779,6 +3964,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3800,6 +3986,7 @@
     "ONNX_OUT=${test_tmp}/forward_collect.onnx",
     "NPY_DIR=${test_tmp}"
    ],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3817,6 +4004,7 @@
     "${case}"
    ],
    "envs": [],
+   "tier": "slow",
    "expect_exit": 0,
    "expected_output": null,
    "expect_stdout_contains": [
@@ -3844,6 +4032,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/with_forms_all_defaults.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/with_forms_all_defaults.onnx",
@@ -3862,6 +4051,7 @@
     "std::nop"
    ],
    "envs": [],
+   "tier": "fast",
    "expect_exit": 0,
    "expected_output": "${test_tmp}/with_forms_only_target.onnx",
    "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/with_forms_only_target.onnx",
@@ -3873,6 +4063,8 @@
   "entries": 190,
   "distinct_cases": 161,
   "with_expected_output": 49,
+  "fast": 150,
+  "slow": 40,
   "with_envs": 62,
   "with_expect_exit_0": 140,
   "with_skip_unless": 45,

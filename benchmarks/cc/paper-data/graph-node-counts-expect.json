@@ -1,7 +1,7 @@
 {
  "_what": "the nodes figure 3 quotes, keyed by the row's shape, for 04-graph-node-counts.sh --expect (that option compares the nodes column only)",
- "_from": "the paper draft's figure 3, training-residual-chain: what std::macro builds, and what is left after std::opt",
- "_read": "read on this branch's own build on 2026-12-04: graphs 15 -> 3, nodes 359 -> 139, same as the figure",
+ "_from": "the paper draft's figure 3, training-residual-chain: what std::macro builds, and the graphs that remain after std::opt",
+ "_read": "read on this branch's own build on 2026-12-04: std::macro 15 graphs / 359 nodes; after std::opt 3 graphs / 139 nodes, the three being __root__ and the two *__backward graphs (the forward ones are fused into them)",
  "std::macro": 359,
  "std::macro std::opt": 139
 }
