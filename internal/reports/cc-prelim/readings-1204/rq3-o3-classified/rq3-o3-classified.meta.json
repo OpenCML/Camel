@@ -1,47 +1,51 @@
 {
   "reading": "RQ3-O3 at whole-graph level: for the fold and cse cells where the two implementations disagree, which of the three kinds the difference is, counted; plus the inline row on the same basis",
   "page": "README.cn.md",
-  "files": ["o3-cells-classified.csv", "rows.jsonl", "cells.tsv", "classify-cells.mjs", "rq3-o3-classified.meta.json"],
-  "what_it_is": "the 141 cells (89 fold, 52 cse) that readings-1204/rq3-o3/o3-opt-cases.csv counted as not isomorphic, plus one inline cell for each of the 268 programmes that exit 0, are re-run at the current tip on both implementations (std::cxx::<rule> against <rule>::opt, each followed by std::gir std::nop), compared with the repository's own comparator (test/tools/gir-dot.mjs#compareGirDotIsomorphic, the same function the counts came from), and then attributed to a kind by classify-cells.mjs from the operator inventory and the scaffolding counts",
+  "files": ["o3-cells-classified.csv", "rows-after-a4-withdrawal.jsonl", "rows.jsonl", "cells.tsv", "cells-after-a4-withdrawal.tsv", "classify-cells.mjs", "rq3-o3-classified.meta.json"],
+  "what_it_is": "the 141 cells (89 fold, 52 cse) that readings-1204/rq3-o3/o3-opt-cases.csv counted as not isomorphic, plus one inline cell for each of the 268 programmes that exit 0, are re-run at the tip on both implementations (std::cxx::<rule> against <rule>::opt, each followed by std::gir std::nop), compared with the repository's own comparator (test/tools/gir-dot.mjs#compareGirDotIsomorphic, the same function the counts came from), and then attributed to a kind by classify-cells.mjs from the operator inventory and the scaffolding counts",
   "provenance": {
-    "tip": "6e1627ddb98535d78a5031ac09598e1d03a184d1",
-    "tip_note": "the base is 9c2d5f35a7 (= origin/integration, carries B and F1); this branch is documentation-only above it",
+    "tip": "e3055fce9df5fe0d848fab0fa1280a624fbde426",
+    "tip_base": "f5e634f4f60c (the commit that withdraws A4); this branch is documentation-only above it, so the install carries the source of f5e634f4f60c",
     "branch": "lane/d1204-208-numeric-readings",
     "worktree": "D:\\Projects\\Camel-wt\\cond-262",
     "hostname": "tangshan88",
     "host_checkout": "/home/zjwei/camel-work/cond-262",
     "install": "/home/zjwei/camel-work/cond-262/out/latest",
-    "install_sha256_first16": "3055838cbbb6",
+    "install_sha256_first16": "9d18fda7d3e2",
     "install_build_config": "Release",
-    "install_build_info": {"config": "Release", "revision": "a4cc158c02b5afa17533d6e0be71dfee5c644f91", "dirty": false, "builtAt": "2026-12-04T15:37:47+08:00"},
+    "install_built_at": "2026-12-04T15:59:34+08:00",
+    "camel_version_line": "Camel v0.2.50 (Build ebe66916b529_archive/bare_integration_20261128_8303_ge3055fce9d)",
     "comparator": "test/tools/gir-dot.mjs#compareGirDotIsomorphic (node signature = type|shape|style|in:N|out:M; edge signatures from those plus linktype and label)"
   },
   "method": {
     "commands": ["camel <program> std::cxx::fold std::gir std::nop", "camel <program> opt::fold std::gir std::nop", "the same two for cse and for inline"],
     "kinds": {
-      "rule-lacks": "the multiset of operator labels (nodes typed OPER, FUNC, CALL) differs: one side holds operators the other lacks, with the names and counts in the row's only_left/only_right columns",
+      "rule-lacks / missing-operator": "an operator label (nodes typed OPER, FUNC, CALL) is present on one side only; the row names it",
+      "rule-lacks / count-differing": "both sides hold the same operator set, with different multiplicities: a rule applied a different number of times",
       "rule-order": "same operator multiset AND same scaffolding counts: only the wiring or the order differs",
       "normalisation": "the same operators, differing only by the spelling of constants or operator names",
-      "scaffolding": "same operator multiset, but different numbers of ARGS/EXIT/GATE/PORT/BRCH/DATA nodes: the rewrites agree and the two sides build their graphs with different scaffolding (this is a fourth bucket, not one of the specification's three)",
+      "scaffolding": "same operator multiset, but different numbers of ARGS/EXIT/GATE/PORT/BRCH/DATA nodes: the rewrites agree and the two sides build their graphs with different scaffolding (a fourth bucket, not one of the specification's three)",
       "not-run": "either side exits non-zero"
     },
-    "runtime": "409 cells, both sides each, about 75 s on the build host"
+    "runtime": "409 cells, both sides each, about 92 s on the build host"
   },
   "counts": {
-    "fold": {"differing": 89, "rule_lacks": 55, "scaffolding": 24, "rule_order": 0, "normalisation": 0, "not_run": 10},
-    "cse": {"differing": 52, "rule_lacks": 7, "scaffolding": 35, "rule_order": 0, "normalisation": 0, "not_run": 10},
-    "fold_and_cse_total": {"differing": 141, "rule_lacks": 62, "scaffolding": 59, "rule_order": 0, "normalisation": 0, "not_run": 20},
-    "inline": {"cells": 268, "same": 195, "rule_lacks": 56, "scaffolding": 4, "not_run": 13},
-    "fold_rule_lacks_operators": {"tensor:reshape": 8, ":str/format": 8, ":op/tag_is_null + :op/tag_null_value": "3 + 3", ":op/fill": 3, ":op/enter": 2, ":op/sub_l": 2, ":op/add_l": 2},
-    "inline_rule_lacks_functions": {"prelude::range_upto": 5, "prelude::__iter__": 5, "counted": 4, "prelude::to_array": 3, "k21": 3}
+    "fold": {"differing": 89, "missing_operator": 47, "count_differing": 17, "scaffolding": 25, "rule_order": 0, "normalisation": 0, "not_run": 0},
+    "cse": {"differing": 52, "missing_operator": 4, "count_differing": 5, "scaffolding": 43, "rule_order": 0, "normalisation": 0, "not_run": 0},
+    "fold_and_cse_total": {"differing": 141, "missing_operator": 51, "count_differing": 22, "scaffolding": 68, "rule_order": 0, "normalisation": 0, "not_run": 0},
+    "inline": {"cells": 268, "same": 199, "missing_operator": 42, "count_differing": 22, "scaffolding": 4, "not_run": 1},
+    "fold_missing_operators": {":str/format": 9, "tensor:reshape": 8, ":op/fill": 4, ":op/enter": 4, ":op/tag_is_null": 3, ":op/tag_null_value": 3, ":op/cast": 2, ":op/add_l": 2, ":op/idx_arr": 2, ":op/lt_l": 2},
+    "cse_missing_operators": {"tensor:add/divide/exp/log (two programmes, only on the Lang side)": 2, ":op/le_l (only on the C++ side)": 1, "FUNC:r18, FUNC:f1, :op/fill (only on the C++ side)": 1},
+    "inline_missing_functions": {"prelude::to_array": 5, "prelude::range_upto": 5, "prelude::__iter__": 5, "counted": 4, "opt::constant_operands": 3, "opt::copy_cost": 3, "array::find_index<Node>": 3, "k21": 3}
   },
-  "verdict": "the specification asks which of three kinds the differing cells are; the reading gives two kinds and one empty one. fold's differences are mostly real (55 of 89 hold an operator the other side folded away), cse's are mostly not rule differences at all (35 of 52 have identical operator inventories and differ only in how many scaffolding nodes each side builds), and no cell in either rule is a strict rule-order difference. A page that quotes 89 and 52 side by side without saying that has to read them as the same kind of thing, which they are not.",
-  "not_run_note": "20 fold/cse cells and 13 inline cells exit non-zero on both sides at this tip, with PassEffectContainment or PassInternalError (for example test/cases/opt/analysis/hot_functions.cml names 'std::cxx::fold returned a program whose call site reaches past the type it declares'; test/cases/opt/defun/effect_place_after_inline.cml gives PassInternalError). This is not the old reading's seven diagnostic fixtures: it is the toolchain refusing these programmes on both sides, in the same family as the PassEffectContainment that blocks macro-reads-config.cml for SUP-1",
-  "relationship_to_the_old_count": "this page does not recompute the old page's 179/89, 216/52, 268/0 counts; it takes its 141 differing cells from that CSV and attributes them, so the 20 not-run cells make this page's attributable set 121 rather than 141",
+  "verdict": "the specification asks which of three kinds the differing cells are; the reading gives two kinds and one empty one. fold's differences are mostly real (64 of 89 are a missing rule, 47 of those a missing operator), cse's are mostly not rule differences at all (43 of 52 have identical operator inventories and differ only in how many scaffolding nodes each side builds), and no cell of either rule is a strict rule-order difference. The two columns must not be quoted as if they were the same kind of difference.",
+  "a4_note": "the first pass of this reading ran on 9c2d5f35a7, where A4 was in: 20 fold/cse cells and 13 inline cells were refused on both sides with PassEffectContainment (for example 'Pass std::cxx::fold returned a program whose call site reaches past the type it declares') and PassInternalError. A4 was withdrawn at f5e634f4f60c; after the withdrawal all 33 cells run again, so this page's numbers are the post-withdrawal ones and 141 of 141 cells are attributable. The pre-withdrawal output is kept as rows.jsonl for comparison",
+  "one_cell_still_refused": "test/cases/opt/algebra_rules/measure.cml with std::cxx::inline exits 1 with RuntimeDiag::PassBoundaryResources: \"Pass 'std::cxx::inline' changed the ambient resources the program touches: before console (write), after nothing.\", while opt::inline on the same programme exits 0. This is one side only, and it is not the A4 family; it is reported, not worked around",
+  "relationship_to_the_old_count": "this page does not recompute the old page's 179/89, 216/52, 268/0 counts; it takes its 141 differing cells from that CSV and attributes them",
   "limits": [
     "the attribution reads the operator inventory and the scaffolding counts, not a per-node diff, so it does not say which side is right",
     "rule-order being zero may be a consequence of the definition requiring the scaffolding counts to agree as well; the definition is in classify-cells.mjs and can be tightened or loosened",
-    "the old counts came from a tree 56 commits behind the tip; this page's cells are the same 275 programmes at this tip",
+    "the old counts came from a tree behind the tip; this page's cells are the same 275 programmes at this tip",
     "all commands ran on the build host, which was not quiet; nothing is timed"
   ]
 }
