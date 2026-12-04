@@ -12,3 +12,4 @@
 - 2026-12-04 21:35（协调者） **多资源签名那笔按“规则一致、零行为变化”收**（同一裁定）：`builder_diagnostics.cpp:806-812` 一处三元组比较照落，交回里附“今天在 `.cml` 层不可观察”的实测证据（`func f(a: Stream, b: Stream)` 只点一个名是对的；同一形参两种资源名写不出来）。
 - 2026-12-04 21:35（协调者） **优先级**：在 `opt-impl-bodies` 之后；开枝前先在 history 写清第一步的问答结论。
 - 2026-12-04 21:50（协调者） **等闸位，不派车道**：决策者 `D-286` ② 定“除 `opt-impl-bodies` 那一条，其余新活等 `lane/` 未合回落到 20 以下再开”，现未合 63 条。本卡排在 `opt-impl-bodies` → `slow-cases` 之后，闸位一到就开。
+- 2026-12-04 23:1x（协调者） **本轮仍不派车道**：插件提醒“空槽 3 个、这两件事项没人经手”，但**分支闸仍在**（`lane/` 未合 32 条，决策者 `D-286` ② 定“除 `opt-impl-bodies` 一条，其余新活等未合回落到 20 以下”）。所以这两件**继续等闸位**，不占槽；闸位一到先开 `resource-param-identity` 的第一步（先在 history 写清“一个形参能否在不同路径上带两种（类,名）”的结论），再开 `prl-element-grain`（它要先并 `internal/reports/cc-prelim/readings-1204/element-grain/README.cn.md` 那页进 integration）。
