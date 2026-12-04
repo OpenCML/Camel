@@ -540,24 +540,31 @@ function main() {
         if (absentInTree.length === 0) ok('every in-tree peer file exists', inTree.map((step) => step.peer.file).join(', '))
         else fail('in-tree peer files are missing', absentInTree.map((step) => step.peer.file).join(', '))
 
-        // Syntax only: `py_compile`, `node --check`, and the C++ header compiled alone. Nothing runs.
-        for (const peer of [PEERS.a1.cpython, PEERS.a1.node]) {
+        // Syntax only, for every in-tree peer this repository carries: `py_compile`, `node --check`,
+        // and the C++ files compiled alone. Nothing runs, so a peer whose library is not installed
+        // (the CPython cell of the D rows is PyTorch) is still checked here.
+        const seenPeers = new Set()
+        let cxxSyntaxMissing = false
+        for (const peer of inTree.map((step) => step.peer)) {
             const file = peerPath(peer)
-            if (!fs.existsSync(file)) continue
-            const result = peer.file.endsWith('.py')
-                ? ask(python, ['-m', 'py_compile', file])
-                : ask(process.execPath, ['--check', file])
-            const check = peer.file.endsWith('.py') ? 'python -m py_compile' : 'node --check'
-            if (result.ok) ok(`${check} reads ${peer.file}`)
-            else fail(`${check} rejects ${peer.file}`, (result.err || result.why || '').split('\n')[0])
+            if (seenPeers.has(peer.file) || !fs.existsSync(file)) continue
+            seenPeers.add(peer.file)
+            if (peer.file.endsWith('.py')) {
+                const result = ask(python, ['-m', 'py_compile', file])
+                if (result.ok) ok(`python -m py_compile reads ${peer.file}`)
+                else fail(`python -m py_compile rejects ${peer.file}`, (result.err || result.why || '').split('\n')[0])
+            } else if (peer.file.endsWith('.js')) {
+                const result = ask(process.execPath, ['--check', file])
+                if (result.ok) ok(`node --check reads ${peer.file}`)
+                else fail(`node --check rejects ${peer.file}`, (result.err || result.why || '').split('\n')[0])
+            } else if (peer.file.endsWith('.h') || peer.file.endsWith('.cpp')) {
+                const result = ask(cxx, ['-fsyntax-only', '-x', peer.file.endsWith('.h') ? 'c++-header' : 'c++', '-std=c++20', file])
+                if (result.ok) ok(`${path.basename(cxx)} -fsyntax-only reads ${peer.file}`)
+                else if (result.why) cxxSyntaxMissing = true
+                else fail(`${cxx} rejects ${peer.file}`, (result.err || '').split('\n')[0])
+            }
         }
-        const cppHeader = peerPath(PEERS.a1.cpp)
-        if (fs.existsSync(cppHeader)) {
-            const result = ask(cxx, ['-fsyntax-only', '-x', 'c++-header', '-std=c++20', cppHeader])
-            if (result.ok) ok(`${path.basename(cxx)} -fsyntax-only reads ${PEERS.a1.cpp.file}`)
-            else if (result.why) lines.push(`note  ${cxx} not found (${result.why}); the C++ peer's syntax is checked on the machine that has it`)
-            else fail(`${cxx} rejects ${PEERS.a1.cpp.file}`, (result.err || '').split('\n')[0])
-        }
+        if (cxxSyntaxMissing) lines.push(`note  ${cxx} not found; the C++ peers' syntax is checked on the machine that has it`)
 
         // The toolchains the columns are named after, reported even when absent: this is a driver check,
         // not a reading, so a missing interpreter is a note here and a named reason at run time.
