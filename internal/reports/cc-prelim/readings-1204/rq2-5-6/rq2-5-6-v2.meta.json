@@ -1,0 +1,135 @@
+{
+  "reading": "rq2-5-6-v2",
+  "supersedes": "rq2-5-6-v1",
+  "supersedes_why": "v1's local column could not show a local gain: its chain was applied to a closure whose callee was a parameter (`func (f: (x: int) => int) => int`), so folding, cse and inlining all had a parameter to look at and nothing to substitute -- the loop kept its call and the local span came out 0.1 ms above the indirect one (141.098 against 141.004). The chain was measured, but its effect could not be.",
+  "title": "The local chain against whole-program std::opt, with a local target that can actually be inlined",
+  "label": "prelim",
+  "not_a_timing_reading_why": "taken on the build host, which decides correctness only; the machine is shared and was not quiet, so these numbers are order-of-magnitude and the paired difference between two spans of one process is the part that stands",
+  "definition": {
+    "t_indirect": "the loop called through the callee handed to it as a function value -- a real indirect call that nothing optimized; time::timed around the loop",
+    "t_local": "the loop whose callee is a name the chain can see, timed after fold -> cse -> inline -> dce returned: the callee's body is inlined, so the loop's call is gone",
+    "t_whole": "the same named-callee loop in a run whose command line carries std::opt",
+    "chain": "the chain's own time, second call and later",
+    "chain_first": "the chain's first call, reported apart because it carries the module's setup",
+    "whole_opt": "the pass std::opt row of the run's timeline (depth 0, detail std::opt)",
+    "t_indirect_minus_t_local": "per round, indirect minus local from the same process; its min and max are the range over the rounds",
+    "unit": "nanoseconds in value_ns/min_ns/max_ns, milliseconds in value_ms",
+    "checked_value": "the loop sum the program printed; 499999500009 in every row, so no variant changed the answer"
+  },
+  "program": {
+    "path": "benchmarks/rq2/opt_local.cml",
+    "what_changed_from_v1": "the hot body now calls a named function (`hot_named`, whose loop calls `next(i)`), so the chain has a callee to inline; the indirect column stays a separate body that takes the callee as a value (`hot_value(f, steps)`), because a direct call nothing has optimized is not the unoptimized route this row is about, and a chain over a parameter has nothing to substitute",
+    "steps_arg": 1000000,
+    "commands": [
+      "<camel> benchmarks/rq2/opt_local.cml std::fvm --arg steps=1000000 --time-phases=<file>",
+      "<camel> benchmarks/rq2/opt_local.cml std::opt std::fvm --arg steps=1000000 --time-phases=<file>"
+    ],
+    "engines": [
+      "fvm",
+      "nvm"
+    ],
+    "rounds": 5,
+    "reduction": "median over rounds; min and max over the same rounds"
+  },
+  "driver": {
+    "path": "benchmarks/cc/paper-data/rq2-5-6-chain-opt.py",
+    "command": "python rq2-5-6-chain-opt.py --camel <camel> --program <program> --steps 1000000 --rounds 5 --engines fvm,nvm --out rq2-5-6-v2.csv",
+    "this_round_adds": "min_ns/max_ns per variant and a paired-difference row"
+  },
+  "build": {
+    "binary": "/home/zjwei/camel-work/merge-seat-1/out/latest/bin/camel",
+    "binary_sha256_prefix": "b799f1fa7866eb12",
+    "revision": "23a9ca7c9c0ccd916b344992e12e996968d5cd7e",
+    "config": "Release",
+    "builtAt": "2026-12-03T22:55:19.748Z",
+    "dirty": false,
+    "host": "tangshan88"
+  },
+  "reproduction": {
+    "output_sha256": "aa2833ecf093c70fec8f434a743aa5c94987e54dc016c769e46688b7218a2a62"
+  },
+  "result": {
+    "fvm": {
+      "t_indirect_ms": {
+        "median": 141.475,
+        "min": 140.92,
+        "max": 150.353
+      },
+      "t_local_ms": {
+        "median": 51.045,
+        "min": 51.016,
+        "max": 53.825
+      },
+      "t_whole_ms": {
+        "median": 51.024,
+        "min": 48.894,
+        "max": 53.893
+      },
+      "t_indirect_minus_t_local_ms": {
+        "median": 90.359,
+        "min": 89.904,
+        "max": 97.406
+      },
+      "chain_ms": {
+        "median": 0.795,
+        "min": 0.773,
+        "max": 1.011
+      },
+      "chain_first_ms": {
+        "median": 1.781,
+        "min": 1.47,
+        "max": 2.551
+      },
+      "whole_opt_ms": {
+        "median": 338.151,
+        "min": 331.328,
+        "max": 361.233
+      }
+    },
+    "nvm": {
+      "t_indirect_ms": {
+        "median": 667.632,
+        "min": 664.208,
+        "max": 689.583
+      },
+      "t_local_ms": {
+        "median": 434.055,
+        "min": 429.801,
+        "max": 462.714
+      },
+      "t_whole_ms": {
+        "median": 433.628,
+        "min": 428.019,
+        "max": 453.238
+      },
+      "t_indirect_minus_t_local_ms": {
+        "median": 232.723,
+        "min": 213.24,
+        "max": 241.71
+      },
+      "chain_ms": {
+        "median": 1.227,
+        "min": 1.213,
+        "max": 1.323
+      },
+      "chain_first_ms": {
+        "median": 3.679,
+        "min": 3.593,
+        "max": 4.199
+      },
+      "whole_opt_ms": {
+        "median": 332.278,
+        "min": 329.619,
+        "max": 337.076
+      }
+    },
+    "value_all_rows": "499999500009",
+    "local_beats_indirect_in_every_round": true
+  },
+  "what_the_numbers_say": [
+    "on fvm the local chain takes the loop from 141.5 ms to 51.0 ms (paired -90.4 ms, range -89.9 to -97.4), and the whole-program pass lands on the same 51.0 ms: the local chain reaches what the whole-program pass reaches, for 0.8 ms instead of 338 ms",
+    "on nvm the same pair is 667.6 ms to 434.1 ms (paired -232.7 ms)",
+    "the chain's effect is now visible in the span as well as in the time: the local span equals the whole-program span, which is the check that the inlining happened",
+    "nothing here is a comparable timing: the build host only decides correctness, and these spans are a single machine's shared, unquiet state"
+  ]
+}

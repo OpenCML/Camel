@@ -119,26 +119,50 @@ def main(argv: list[str] | None = None) -> int:
 
             whole_opt.append(entry.get("whole_opt_ns"))
 
-        def row(variant: str, ns: int | None, source: str, value: str | None = None) -> dict:
+        def spread(key: str, rows_in: list[dict]) -> tuple[int | None, int | None, int | None]:
+            vals = [r[key] for r in rows_in if r.get(key) is not None]
+            if not vals:
+                return None, None, None
+            return int(statistics.median(vals)), min(vals), max(vals)
+
+        def row(
+            variant: str,
+            got: tuple[int | None, int | None, int | None],
+            source: str,
+            value: str | None = None,
+        ) -> dict:
+            med, lo, hi = got
             return {
                 "program": os.path.basename(args.program),
                 "engine": engine,
                 "variant": variant,
-                "value_ns": ns if ns is not None else "",
-                "value_ms": f"{ns / 1e6:.3f}" if ns is not None else "",
+                "value_ns": med if med is not None else "",
+                "value_ms": f"{med / 1e6:.3f}" if med is not None else "",
+                "min_ns": lo if lo is not None else "",
+                "max_ns": hi if hi is not None else "",
                 "source": source,
                 "rounds": args.rounds,
                 "steps": args.steps,
                 "checked_value": value or "",
             }
 
+        # The paired difference: both spans of one round come from the same process, so per round
+        # `indirect - local` is the local route's gain without the machine's round-to-round drift.
+        diffs = [
+            a["t_indirect_ns"] - b["t_local_ns"]
+            for a, b in zip(plain_rows, plain_rows)
+            if "t_indirect_ns" in a and "t_local_ns" in a
+        ]
+        diff_got = (int(statistics.median(diffs)), min(diffs), max(diffs)) if diffs else (None, None, None)
+
         v = plain_rows[0].get("value")
-        rows.append(row("t_indirect", median_of(plain_rows, "t_indirect_ns"), "program: time::timed around the loop", v))
-        rows.append(row("t_local", median_of(plain_rows, "t_local_ns"), "program: time::timed around the loop after the chain", v))
-        rows.append(row("t_whole", median_of(opt_rows, "t_whole_ns"), "program: time::timed around the loop in a std::opt run", v))
-        rows.append(row("chain", median_of(plain_rows, "chain_ns"), "program: time::timed around the chain, second call", v))
-        rows.append(row("chain_first", median_of(plain_rows, "chain_first_ns"), "program: the chain's first call, reported apart", v))
-        rows.append(row("whole_opt", median_of(opt_rows, "whole_opt_ns"), "timeline: the pass std::opt row", v))
+        rows.append(row("t_indirect", spread("t_indirect_ns", plain_rows), "program: time::timed around the loop", v))
+        rows.append(row("t_local", spread("t_local_ns", plain_rows), "program: time::timed around the loop after the chain", v))
+        rows.append(row("t_whole", spread("t_whole_ns", opt_rows), "program: time::timed around the loop in a std::opt run", v))
+        rows.append(row("chain", spread("chain_ns", plain_rows), "program: time::timed around the chain, second call", v))
+        rows.append(row("chain_first", spread("chain_first_ns", plain_rows), "program: the chain's first call, reported apart", v))
+        rows.append(row("whole_opt", spread("whole_opt_ns", opt_rows), "timeline: the pass std::opt row", v))
+        rows.append(row("t_indirect_minus_t_local", diff_got, "paired: same round, plain run", v))
 
     with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
