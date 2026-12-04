@@ -5081,6 +5081,8 @@ fb0ded8f776e5246 ok test/cases/regress/nested_loop_counter_in_index.cml
 033a2196e8695e77 ok test/cases/resources/conflict_per_resource.cml
 1d8195e737281964 ok test/cases/resources/effects.cml
 c45ab6f734e65bc5 ok test/cases/resources/names.cml
+981f90e90fad2370 ok test/cases/resources/var_handle_identity.cml
+7c896116a187ef28 ok test/cases/resources/var_handle_identity_clause.cml
 79d6e33486f81e93 ok test/cases/runtime/jit_direct_call.cml
 37de25ae84612a73 ok test/cases/runtime/jit_native_rounds.cml
 e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
