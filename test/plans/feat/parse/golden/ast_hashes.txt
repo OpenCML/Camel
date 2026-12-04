@@ -1766,6 +1766,12 @@ de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 46654139253589d0 ok test/cases/compile/ref/ref_struct_field_read_twice.cml
 ba64a5b5ebecda38 ok test/cases/compile/ref/ref_tuple_member_read_twice.cml
 cf3eb17546070ae0 ok test/cases/compile/ref/ref_two_tuples_one_box.cml
+05687a0bf61837b2 ok test/cases/compile/ref/ref_var_param_alias.cml
+b5a9a2d9538046b8 ok test/cases/compile/ref/ref_var_param_not_written.cml
+a928f6ded3297a17 ok test/cases/compile/ref/ref_var_param_plain.cml
+e1b85c7be9e26ebe ok test/cases/compile/ref/ref_var_param_read_after.cml
+70c6ddf2c23f65ef ok test/cases/compile/ref/ref_var_param_read_before.cml
+2bced5bbd0facfe4 ok test/cases/compile/ref/ref_var_param_twice.cml
 c2d75c82706167d5 ok test/cases/compile/ref/refs_unrelated.cml
 6157edc40b854099 ok test/cases/compile/ref/refwrite_dead_arm.cml
 078da2518ca9c73a ok test/cases/compile/ref/refwrite_shapes.cml
