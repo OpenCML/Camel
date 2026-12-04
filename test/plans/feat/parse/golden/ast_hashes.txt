@@ -3495,7 +3495,7 @@ bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
 6bd3b8e7ed31c769 ok test/cases/modules/autodiff/library_reduce_loop.cml
-14997930196ae684 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
+f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 0df70651477b5ec3 ok test/cases/modules/autodiff/library_refuses_reduce.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
@@ -3819,6 +3819,7 @@ eb3b7232c2379f60 ok test/cases/modules/onnx/export_gated_gru_step.cml
 6247316d834eca50 ok test/cases/modules/onnx/export_impure.cml
 383081ab67a51a97 ok test/cases/modules/onnx/export_index_axis.cml
 33b021d1711897d2 ok test/cases/modules/onnx/export_input_element_read.cml
+a55e3e846953c271 ok test/cases/modules/onnx/export_library_gradient.cml
 eb3e6a1c4aa4ade4 ok test/cases/modules/onnx/export_linear_recursion.cml
 42e76ea695408072 ok test/cases/modules/onnx/export_loop.cml
 3d8cd01b7e074f58 ok test/cases/modules/onnx/export_loop_carried_array.cml
@@ -3858,7 +3859,7 @@ fb979532342617f0 ok test/cases/modules/onnx/export_train_step_frozen.cml
 df29ae5060ca8716 ok test/cases/modules/onnx/export_train_step_model.cml
 3455afda0a660630 ok test/cases/modules/onnx/export_train_step_vjp.cml
 dab558015b1a5e8f ok test/cases/modules/onnx/export_train_step_vjp_model.cml
-5446df951812d6c1 ok test/cases/modules/onnx/export_transform_refused.cml
+6bc7d753e4987bf7 ok test/cases/modules/onnx/export_transform_refused.cml
 d9551eb635ffdb9d ok test/cases/modules/onnx/export_tree_recursion.cml
 577f404b27129672 ok test/cases/modules/onnx/export_unclassified.cml
 6f6015eebbdd68fb ok test/cases/modules/onnx/export_unsupported.cml

@@ -12,6 +12,8 @@
 
 #include "split_internal.h"
 
+#include "camel/facts/arrangeable.h"
+
 namespace camel::transforms {
 
 namespace {
@@ -23,6 +25,36 @@ ReduceLoop notRewritten(std::string why) {
 }
 
 constexpr const char *kReduceArray = ":mark/reduce_arr";
+
+/// Whether the function holds a statement: a node with an effect of the program's own
+/// (`camel::facts::nodeIsStatement`). The order and sync edges an inline writes on a node that may
+/// fault, and the gates that carry them, order a fault and are not statements, so they do not
+/// count. A call is answered by the wait it carries, because what it runs is another graph's.
+bool holdsAStatement(const rt::GCGraph &graph) {
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const rt::GCNode *node = graph.node(ref);
+        if (node == nullptr || node->kind == rt::GCNodeKind::Gate ||
+            node->kind == rt::GCNodeKind::Dead) {
+            continue;
+        }
+        if (node->kind == rt::GCNodeKind::Call || node->kind == rt::GCNodeKind::Func) {
+            if (waitsOnAStatement(graph, ref)) {
+                return true;
+            }
+            continue;
+        }
+        // A fold is as effectful as the function it folds, which is asked of that function
+        // (`reduceLoopOf`) and not of the operator that hands the function on.
+        if (node->kind == rt::GCNodeKind::Oper &&
+            graph.nodeBodyAs<rt::GCOperBody>(ref)->uri() == kReduceArray) {
+            continue;
+        }
+        if (camel::facts::nodeIsStatement(graph.view(), ref)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 } // namespace
 
@@ -53,14 +85,8 @@ ReduceLoop reduceLoopOf(
     }
     // The loop form moves the fold into a region, and a statement written beside the computation
     // would not move with it: a function with an effect is left as it is.
-    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
-        if (function.node(ref) == nullptr) {
-            continue;
-        }
-        const bool gate = function.node(ref)->kind == rt::GCNodeKind::Gate;
-        if (waitsOnAStatement(function, ref) || (gate && !gateWaitsOf(function, ref).empty())) {
-            return notRewritten("the function has an effect");
-        }
+    if (holdsAStatement(function)) {
+        return notRewritten("the function has an effect");
     }
     const std::span<const gc_node_ref_t> sequences = function.normInputsOf(fold);
     const std::span<const gc_node_ref_t> handed    = function.withInputsOf(fold);
@@ -91,14 +117,8 @@ ReduceLoop reduceLoopOf(
         callee->normPorts().size() != 2 || !callee->view().ports(camel::graph::PortGroup::Context).empty()) {
         return notRewritten("the fold's function does not take an accumulator and an element");
     }
-    for (gc_node_ref_t ref = 0; ref < callee->nodeCount(); ++ref) {
-        if (callee->node(ref) == nullptr) {
-            continue;
-        }
-        const bool gate = callee->node(ref)->kind == rt::GCNodeKind::Gate;
-        if (waitsOnAStatement(*callee, ref) || (gate && !gateWaitsOf(*callee, ref).empty())) {
-            return notRewritten("the fold's function has an effect");
-        }
+    if (holdsAStatement(*callee)) {
+        return notRewritten("the fold's function has an effect");
     }
     Type *stateType = function.node(fold)->dataType();
     Type *sequenceType = function.node(sequence)->dataType();

@@ -1645,6 +1645,17 @@ Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &
     return walk.at(view, node);
 }
 
+bool nodeIsStatement(const graph::GraphView &view, NodeId node) {
+    const graph::NodeKind kind = view.kindOf(static_cast<graph::NodeRef>(node));
+    if (kind == graph::NodeKind::Gate || kind == graph::NodeKind::Call ||
+        kind == graph::NodeKind::Func) {
+        return false;
+    }
+    ReadLog log;
+    const Arrangeable terms = nodeArrangeable(view, node, log);
+    return !(terms.pure && terms.noExternalEffect && terms.noAccessToWrittenResource);
+}
+
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node) {
     // A node the graph's own face does not have -- a merge, a place that was removed -- is
     // not a node this fact can be asked about: the store rejects an anchor whose node the view does
