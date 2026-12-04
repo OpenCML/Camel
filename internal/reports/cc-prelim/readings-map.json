@@ -52,9 +52,10 @@
   "RQ1-M6": {
     "status": "prelim",
     "files": [
-      "readings-1204/m6-peers/startup-peers.csv"
+      "readings-1204/m6-peers/startup-peers.csv",
+      "readings-1204/startup-row/startup-peers.csv"
     ],
-    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used",
+    "note": "the whole start-up row (Lang engines, prl, cpp, peers) from this one file, one window; M7 per-row start-up values are not used; startup-row (workstation, 10 rounds each, through AWFY's own harness at 23a67e7): peer start-up Node 137-148 ms, CPython 51-58 ms, C++ 15-17 ms, the bodies in milliseconds or less, so a peer's start-up is almost all process start; a window of its own, not the M6 window",
     "meta": "readings-1204/m6-peers/startup-peers.meta.json",
     "rework": "the start-up row lacks five cells: std::nvm, std::fvm, std::jit and std::prl each with std::opt, and the tensor peer (PyTorch: import torch, then an empty program); take them in one window the way M6 took the rest, and put them under readings-1204/m6-peers",
     "order": 2
