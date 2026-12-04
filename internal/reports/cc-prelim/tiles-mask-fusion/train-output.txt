@@ -1,0 +1,24 @@
+C0 profile
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463569490683
+CAMEL_RQ2 train ms=360.7243
+C0 wall
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463569490683
+CAMEL_RQ2 train ms=338.3532
+Native profile
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=476.3167
+Native wall
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=494.8123
+Lang-before profile
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=782.6783
+Lang-before wall
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=742.0386
+Lang-after profile
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=758.2701
+Lang-after wall
+CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333
+CAMEL_RQ2 train ms=946.2275
