@@ -196,19 +196,23 @@ function dropInternalNumberLines(text) {
 // so the line still reads and still parses; a line that states what a test expects is left as it is
 // and reported, because changing it changes the test.
 const CJK_RUN = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+(?:[^\S\n]*[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+)*/g
+const FULLWIDTH = { '\uff08': '(', '\uff09': ')', '\uff1a': ': ', '\uff0c': ', ', '\uff1b': '; ', '\u3001': ', ', '\u3002': '. ', '\uff01': '!', '\uff1f': '?' }
 const EXPECTATION = /^\s*(expect[a-z_]*|stdout|stderr|golden)\b/
 function omitChinese(text) {
     let n = 0
     const kept = []
     const out = text.split('\n').map((line, i) => {
-        if (!CJK_RUN.test(line)) return line
-        CJK_RUN.lastIndex = 0
+        if (!/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(line)) return line
         if (EXPECTATION.test(line)) {
-            kept.push(i + 1)
+            if (/[\u4e00-\u9fff]/.test(line)) kept.push(i + 1)
             return line
         }
-        n += 1
-        return line.replace(CJK_RUN, '(text in the original language omitted)')
+        // Only a run that holds Chinese characters is text in another language; full-width
+        // punctuation around English words is punctuation, and becomes its ASCII spelling.
+        let changed = line.replace(CJK_RUN, (run) => (/[\u4e00-\u9fff]/.test(run) ? '(text in the original language omitted)' : run))
+        changed = changed.replace(/[\uff08\uff09\uff1a\uff0c\uff1b\u3001\u3002\uff01\uff1f]/g, (c) => FULLWIDTH[c])
+        if (changed !== line) n += 1
+        return changed
     })
     return { text: out.join('\n'), n, kept }
 }
@@ -576,7 +580,7 @@ function anonymiseTree(out, commit) {
             }
             text = cjk.text
         }
-        if (!rel.startsWith('test/') && (DOC_EXT.has(path.extname(file).toLowerCase()) || path.extname(file).toLowerCase() === '.svg') && CJK_RUN.test(text)) {
+        if (!rel.startsWith('test/') && (DOC_EXT.has(path.extname(file).toLowerCase()) || path.extname(file).toLowerCase() === '.svg') && /[一-鿿]/.test(text)) {
             CJK_RUN.lastIndex = 0
             fs.rmSync(file, { force: true })
             counts.set('document(s) still holding Chinese, left out', (counts.get('document(s) still holding Chinese, left out') || 0) + 1)

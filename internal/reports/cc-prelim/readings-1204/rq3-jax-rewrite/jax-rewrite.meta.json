@@ -1,0 +1,10 @@
+{
+  "reading": "what JAX's reverse mode needs changed in each of the three programs whose loop count the data decides: the natural form (a Python while loop, as the Lang programs are written) against the lax.scan form jax.jit needs",
+  "tree": { "sha": "7d7ac83d6d" },
+  "source_file": "benchmarks/rq3/autodiff/jax_programs.py at a5916897de",
+  "clean": true,
+  "machine": "none: line counts, not time",
+  "method": "the body of each <name>_eager and <name>_scan function, blank and comment lines dropped, compared with diff; lines_added and lines_removed are diff's > and < lines. bound_given_ahead: whether the scan form needs a loop count fixed before the run",
+  "lang_side": "the Lang programs are differentiated as written (from vjp import with_grad); no line of them changes",
+  "status": "prelim"
+}

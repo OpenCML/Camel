@@ -17,7 +17,8 @@
  *
  * It writes READINGS-LIST.md beside the spec. A listed file that does not exist, a meta that names
  * no tree, a dirty tree, a reading timed on the build host, a spec entry the map leaves out, a reading
- * not taken yet that names nobody and no time (`owner`, `eta` in the map), or anything waiting for
+ * not taken yet that names nobody and no time (`owner`, `eta` in the map), a reading to be taken again
+ * (`rework` in the map: why and after what) that names nobody and no time, or anything waiting for
  * a measurement window is printed under "problems" for that entry; --check exits 1 when any entry has one, so the list is
  * never silently wrong about its own provenance.
  */
@@ -99,6 +100,7 @@ lines.push('')
 lines.push('| ID | Status | Files | Tree | Clean | Machine | Binary | Problems |')
 lines.push('|---|---|---|---|---|---|---|---|')
 const detail = []
+const open = []
 for (const e of entries) {
     const m = map[e.id]
     const problems = []
@@ -156,6 +158,8 @@ for (const e of entries) {
     // a window: a preliminary reading is taken now, on whatever machine is free, and the window only
     // re-reads it. So an entry, or a cell in one of its files, that says it waits for one is a problem.
     if ((status === 'pending' || status === 'void') && !(m?.owner && m?.eta)) problems.push('not measured yet, and the map names no owner and ETA')
+    if (m?.rework && !(m?.owner && m?.eta)) problems.push('to be read again, and the map names no owner and ETA')
+    if (status === 'pending' || status === 'void' || m?.rework) open.push({ id: e.id, title: e.title, status, what: m?.rework ?? m?.note ?? '', owner: m?.owner ?? '—', eta: m?.eta ?? '—' })
     const waiting = /(待静窗|等静窗|等窗口|等净窗|待净窗|official window|quiet window|wait\w* for (?:a |the )?(?:quiet |clean |official )?window)/i
     if (waiting.test(`${m?.note ?? ''} ${m?.eta ?? ''}`)) problems.push('waits for a window: take a preliminary reading now; the window only re-reads it')
     for (const f of files) {
@@ -164,7 +168,7 @@ for (const e of entries) {
     }
     lines.push(`| ${e.id} | ${status} | ${files.map((f) => `\`${f}\``).join('<br>') || '—'} | ${first.tree || '—'} | ${first.clean || '—'} | ${first.machine || '—'} | ${first.binary || '—'} | ${problems.join('; ') || '—'} |`)
     if (problems.length > 0) allProblems.push(`${e.id}: ${problems.join('; ')}`)
-    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.owner || m?.eta ? [`- **Taken by:** ${m.owner ?? '—'}, due ${m.eta ?? '—'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
+    detail.push(`### ${e.id} ${e.title}`, '', `- **Status:** ${status}${m?.note ? ` — ${m.note}` : ''}`, ...(m?.rework ? [`- **To be read again:** ${m.rework}`] : []), ...(m?.owner || m?.eta ? [`- **Taken by:** ${m.owner ?? '—'}, due ${m.eta ?? '—'}`] : []), `- **Claim:** ${e.claim || '—'}`, `- **Reproduce:** ${e.command || '—'}`, `- **Output named by the spec:** ${e.output || '—'}`)
     if (m?.host_timing) notes.unshift(`Timed on the build host (preliminary): ${m.host_timing}`)
     if (notes.length > 0) detail.push('- **When citing:**', ...notes.map((q) => `  - ${q.replace(/\s+/g, ' ')}`))
     detail.push('')
@@ -172,6 +176,11 @@ for (const e of entries) {
 for (const id of Object.keys(map)) {
     if (!entries.some((e) => e.id === id) && !id.startsWith('_')) allProblems.push(`${id}: in the map but not in the spec`)
 }
+// What is still owed: readings not taken, and readings to be taken again, by due time. The paper cites a
+// preliminary reading until its re-read lands; this table is what to chase.
+open.sort((a, b) => String(a.eta).localeCompare(String(b.eta)))
+lines.push('', '## Still owed (not taken, or to be read again), by due time', '', '| Due | ID | Now | What | Taken by |', '|---|---|---|---|---|')
+for (const o of open) lines.push(`| ${o.eta} | ${o.id} | ${o.status} | ${String(o.what).replace(/\|/g, '/').replace(/\s+/g, ' ')} | ${o.owner} |`)
 lines.push('', '## Entries', '', ...detail)
 if (allProblems.length > 0) lines.push('## Problems', '', ...allProblems.map((p) => `- ${p}`), '')
 
@@ -181,5 +190,5 @@ for (const e of entries) {
     const s = map[e.id]?.status ?? 'pending'
     counts[s] = (counts[s] ?? 0) + 1
 }
-console.log(`readings-list: ${entries.length} entries — ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}; ${allProblems.length} with problems`)
+console.log(`readings-list: ${entries.length} entries — ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}; ${open.length} still owed; ${allProblems.length} with problems`)
 process.exit(checkOnly && allProblems.length > 0 ? 1 : 0)
