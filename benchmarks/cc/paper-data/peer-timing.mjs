@@ -26,10 +26,11 @@
  *             discarded run is not a slow first sample kept as data.
  *   timeout   a run that does not finish is "not measured" with its reason: never 0, never a sentinel.
  *   peers     A1's three implementations are this repository's own (`benchmarks/rq1/peers/a1_fib.*`,
- *             written for the row the spec says "to write"); the other rows are the published ports the
- *             manifest names, and they are read from the pinned checkouts (`--refs`), never copied in.
- *             A row whose peer file is absent is "not measured" with the file named, not a number from
- *             somewhere else.
+ *             written for the row the spec says "to write"), and so are A2's Node port, the C rows'
+ *             three ports each (`benchmarks/rq1/peers/`) and the D rows' Node and C++ ports; the
+ *             remaining rows are the published ports the manifest names, read from the pinned
+ *             checkouts (`--refs`), never copied in. A row whose peer file is absent is "not
+ *             measured" with the file named, not a number from somewhere else.
  *
  * The Camel side of the ratio is not run here: it is the `perf-matrix` reading's `std::nvm` column, and
  * this runner takes it from a `--camel-csv` when one is given, leaving the ratio empty when it is not.
@@ -200,11 +201,34 @@ const PEERS = {
         cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.py', entry: 'fib_unit({n}, {cutoff})' },
         node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.js', entry: 'fibUnit({n}, {cutoff})' },
         cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.cpp', entry: 'fib_unit({n}, {cutoff})' }
+    },
+    // The D rows are the tensor programs of `benchmarks/cc/paper-data/`. Their CPython cell is not a
+    // plain-Python loop -- a loop port of the n=2048 MLP is hours, and the row is about the cost of the
+    // n*n product, not about Python -- so the cell is the peer beside the program that the paper
+    // already reads: `mlp-e-size.pytorch.py` for the two MLP rows, `image-pipeline.numpy.py` for the
+    // pipeline. Their Node and C++ cells are this repository's own ports, plain loops over typed
+    // arrays and vectors, no library. The pipeline's numbers are exact: every weight is one power of
+    // two and every input a multiple of 1/4, so the output's sha256 equals the Camel run's; the MLP's
+    // loss agrees to f32 rounding, because the products' sums accumulate in a different order.
+    d1: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/cc/paper-data/mlp-e-size.pytorch.py', entry: 'main({n})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.js', entry: 'mlpRun({n})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.cpp', entry: 'mlp_run({n})' }
+    },
+    d2: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/cc/paper-data/image-pipeline.numpy.py', entry: 'bench({steps}, 1)' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/image_pipeline.js', entry: 'imagePipeline({steps})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/image_pipeline.cpp', entry: 'image_pipeline({steps})' }
+    },
+    d3: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/cc/paper-data/mlp-e-size.pytorch.py', entry: 'main({n})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.js', entry: 'mlpRun({n})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/mlp.cpp', entry: 'mlp_run({n})' }
     }
 }
 
-const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4', 'c0', 'c1', 'c2', 'c3', 'c4']
-const CLASS_OF = (id) => ({ a: 'A', b: 'B', c: 'C' })[id[0]]
+const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4', 'c0', 'c1', 'c2', 'c3', 'c4', 'd1', 'd2', 'd3']
+const CLASS_OF = (id) => ({ a: 'A', b: 'B', c: 'C', d: 'D' })[id[0]]
 const COLUMNS = ['program', 'class', 'size', 'cpython_ms', 'node_ms', 'clang_ms', 'camel_nvm_ms', 'cpython_x', 'node_x', 'clang_x', 'reps']
 
 function readPrograms() {
