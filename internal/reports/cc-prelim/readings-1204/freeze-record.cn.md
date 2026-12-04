@@ -62,6 +62,10 @@
 | `fsh-dev` 九笔 | `3320f409b816` | 无构建（文档/工具/脚本） |
 | **A4 撤回** `d88bd9d03c` | `f5e634f4f60c`（15:56 落；第二父 `d88bd9d03c`） | `5350672fca673b01`（`Release (-Build release)`，`BUILD_EXIT=0`） |
 
+| `fsh-dev` 六笔（`by-ten` 计划） | `72783565effa` | 无构建（文档/计划） |
+| 对端 C/D 三端口（`179-peers`） | `f8eefe5365` → 落尖 `da47e1ccee` | 无构建（`benchmarks/` 对端程序与驱动） |
+| 八条一键复现脚本（`191-prl-speed` 前一半） | `c5ceaa0a2e` → 落尖 `6da3ee0056` | 无构建（`benchmarks/`） |
+| **Tiles 两笔之一 `ef7b6efec9`**（region plan 复用已编译的形状） | **`3a7260a1d9`**（16:23 落；第二父 `755eb47cea`） | **`c7f7855948065166`**（`Release (-Build release)`、`dirty=false`、`Build bc25194699dd_promotion/129_1427_g3a7260a1d9`；构建窗口 `load 36.38 37.28 38.64`） |
 **两张表不混算**：上表是“定版尖那一轮读数实际用的装”，前一张是 12-03 的读数轮；**页与清单引哪一枚，以那一页自己 meta 里的 sha 为准**（第 4 节）。
 
 两份的 `_g` 都是 `f555af72e1`：在构建机 `tangshan88` 的检出里，起构建前后各跑一次 `git status --porcelain -uall` 都是 0 行，`build-info.json` 记 `revision=f555af72e116656057da9d51fd55aca1002e489b`；Release 建在 23:30:33Z、profile 建在 23:29:49Z，首次构建 `373` 个 CXX 目标 / `419` 步 / `45` 次 link、`"no work to do"` 计 0。构建期宿主 load 62–82 ⇒ **构建时长不可比**（只解释“别拿编译时间说事”，与对错和计数无关）。
