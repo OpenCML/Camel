@@ -185,7 +185,7 @@ function anonPath(p) {
             if (ext !== '.lang') name = (stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem) + ext
         } else {
             const parent = i > 0 ? parts[i - 1] : ''
-            name = seg === 'n2' ? 'vmap' : seg === 'cml' ? 'lang_src' : seg === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(seg).text.replace(/^cml_/, 'lang_src_')
+            name = seg === 'n2' ? 'vmap' : seg === 'cml' ? 'lang_src' : seg === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(seg).text.replace(/^cml_/, 'lang_src_').replace(/(^|_)cml(_|$)/g, '$1lang$2')
             for (const [from, to] of NAME_TOKENS) name = name.split(from).join(to)
         }
         return name
@@ -348,9 +348,13 @@ function omitChinese(text, keepCode = false) {
                 .replace(/[\uff08\uff09\uff1a\uff0c\uff1b\u3001\u3002\uff01\uff1f]/g, (c) => FULLWIDTH[c])
         const changed = keepCode ? line.split(/(`[^`]*`)/).map((part) => (part.startsWith('`') && part.endsWith('`') && part.length > 1 ? part : rewrite(part))).join('') : rewrite(line)
         if (changed !== line) n += 1
-        return changed
+        // A line whose words were all in the other language goes whole rather than standing as a
+        // placeholder; a line that keeps English words keeps them and loses only the runs.
+        const words = changed.replace(/\(text in the original language omitted\)/g, '')
+        if (changed !== line && !/[A-Za-z0-9]/.test(words.replace(/[`*_>#|\-\s.,:;()[\]]/g, ''))) return DROP_LINE
+        return changed.replace(/\s*\(text in the original language omitted\)/g, '')
     })
-    return { text: out.join('\n'), n, kept }
+    return { text: out.filter((l) => l !== DROP_LINE).join('\n'), n, kept }
 }
 
 // The experiment and check codes of the paper's drafts, written bare in the benchmark programs and
@@ -387,6 +391,9 @@ const KEEP_BENCHMARKS = ['cc', 'rq1', 'rq2', 'rq3', 'classic', 'parallel', 'pipe
 const DROP_FILES = ['AGENTS.md']
 
 const TEXT_LIMIT = 4 * 1024 * 1024
+
+/** A line a rewrite removes whole; filtered out before the text is joined again. */
+const DROP_LINE = "<<drop-line>>"
 
 // The one word list. `check.mjs` imports these two arrays instead of keeping a copy: a gate with
 // its own list is a second truth, and the two drift -- the gate starts passing trees the
@@ -613,11 +620,13 @@ function stripChineseComments(text, ext) {
         const tail = line.slice(at)
         if (!/[\u4e00-\u9fff]/.test(tail)) { outside += 1; return line }
         stripped += 1
-        // One placeholder per run of Chinese, not per character: a comment that was all Chinese
-        // reads as one sentence that is gone, and the English words around it keep their places.
-        return head + tail.replace(/[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e][\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e\s]*/g, '(removed for the anonymous copy)')
+        // The Chinese runs go; a comment left with no words goes whole, and a line left with
+        // nothing but the comment it lost goes too, so no placeholder stands where text was.
+        const rest = tail.replace(/[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e][\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e\s]*/g, ' ').replace(/[ \t]+$/, '')
+        if (/[A-Za-z0-9]/.test(rest.replace(/^\s*(\/\/+|#+|\/\*+|\*+|--|;+)/, ''))) return head + rest
+        return /\S/.test(head) ? head.replace(/[ \t]+$/, '') : DROP_LINE
     })
-    return { text: out.join('\n'), stripped, outside }
+    return { text: out.filter((l) => l !== DROP_LINE).join('\n'), stripped, outside }
 }
 
 function isText(file) {
@@ -737,6 +746,9 @@ function anonymiseTree(out, commit) {
                 text = switched
             }
         }
+        // References to what the package does not carry, once the switch lines (which are such
+        // references themselves) are gone.
+        for (const [re, to] of TEXT_SCRUBS) text = text.replace(re, to)
         // Chinese inside code -- a fenced block or an inline span -- is a document's data (the reference
         // shows how a string of Chinese characters is indexed), not its language; only prose counts.
         const prose = DOC_EXT.has(kindOf(file)) ? text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '') : text
@@ -791,6 +803,46 @@ function scrubCommitIds(out, known) {
  * `rq3/n2/`). One table renames the file and every reference to it, so a script still finds the
  * program it runs. Longest first, so a longer name is not cut by a shorter one inside it.
  */
+/**
+ * The package carries no tests: of `test/` it keeps only the files a reproduction script, its data,
+ * or the reproduction guide names (a program a figure runs, the corpus a comparison reads), and the
+ * directories those names point into. Returns how many files went.
+ */
+function keepNamedTests(out, reproduce) {
+    const sources = walk(path.join(out, 'benchmarks')).concat(walk(path.join(out, 'scripts')))
+    // The build names test sources too (a check tool compiled from `test/cases/...`); those stay.
+    for (const file of walk(out)) {
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (!rel.startsWith('test/') && /(^|\/)CMakeLists\.txt$|\.cmake$/.test(rel)) sources.push(file)
+    }
+    if (reproduce && fs.existsSync(reproduce)) sources.push(reproduce)
+    const named = new Set()
+    for (const file of sources) {
+        if (!isText(file)) continue
+        const build = /(^|[\\/])CMakeLists\.txt$|\.cmake$/.test(file)
+        for (const m of fs.readFileSync(file, 'utf8').matchAll(/test\/(?:cases|plans|tools)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_]/g)) {
+            // A source the build compiles brings the directory it includes its headers from.
+            named.add(build && /\.(c|cc|cpp|h|hpp)$/.test(m[0]) ? path.posix.dirname(m[0]) : m[0])
+        }
+    }
+    const keep = [...named]
+    let removed = 0
+    const testRoot = path.join(out, 'test')
+    if (!fs.existsSync(testRoot)) return 0
+    for (const file of walk(testRoot)) {
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (keep.some((k) => rel === k || rel.startsWith(k + '/'))) continue
+        fs.rmSync(file, { force: true })
+        removed += 1
+    }
+    const prune = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) prune(path.join(dir, entry.name))
+        if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir)
+    }
+    prune(testRoot)
+    return removed
+}
+
 const ABOUT_BANNER = String.raw`R"(
  _
 | |     __ _  _ __    __ _
@@ -803,6 +855,20 @@ Copyright (c) 2024 Lang contributors
 Lang is licensed under the MIT license.
 )"
 `
+
+/** Rewrites of text only (never of a file's name): references to what the package does not carry. */
+const TEXT_SCRUBS = [
+    [/\[([^\]\n]+)\]\([^)\n]*\.cn\.md[^)\n]*\)/g, '$1'],
+    [/[\w./-]*\.cn\.md(#[\w-]+)?/g, 'the design notes'],
+    [/\bAGENTS\.md\b/g, 'the contributor guide'],
+    [/\bagents\/[\w./-]+/g, 'the contributor guide'],
+    [/\bruling A\d+\b/g, 'design rule'],
+    [/\borigin\/develop\b/g, 'HEAD'],
+    [/\bmain-dev\b/g, 'main'],
+    [/\b[\w-]*-WORKSTAT\b/g, 'reference-machine'],
+    [/\/home\/user\/lang-work\//g, '/path/to/build/'],
+    [/\b[A-Z]:[\\/](?:Projects|Temp)[\\/][^\s`'")\]]+/g, '<path>'],
+]
 
 const CODE_NAMES = [
     [/\be8-program-commit-(cost|gen)\b/g, 'program-commit-$1'],
@@ -887,7 +953,7 @@ function renamePaths(out) {
     for (const dir of dirs.sort((a, b) => b.length - a.length)) {
         let name = path.basename(dir)
         const parent = path.basename(path.dirname(dir))
-        let renamed = name === 'n2' ? 'vmap' : name === 'cml' ? 'lang_src' : name === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(name).text.replace(/^cml_/, 'lang_src_')
+        let renamed = name === 'n2' ? 'vmap' : name === 'cml' ? 'lang_src' : name === 'e9' && parent === 'opt' ? 'reduced_programs' : codeNamed(name).text.replace(/^cml_/, 'lang_src_').replace(/(^|_)cml(_|$)/g, '$1lang$2')
         for (const [from, to] of NAME_TOKENS) renamed = renamed.split(from).join(to)
         if (renamed !== name && fs.existsSync(dir)) {
             fs.renameSync(dir, path.join(path.dirname(dir), renamed))
@@ -905,10 +971,23 @@ function renamePaths(out) {
         const renamed =
             ext === '.lang' || ext === '.cml'
                 ? stem.startsWith('cml') ? 'lang' + stem.slice(3) : stem
-                : stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem
+                : stem.endsWith('.cml')
+                  ? stem.slice(0, -4) + '.lang'
+                  : stem === 'cml' ? 'lang_src' : stem.startsWith('cml_') ? 'lang_src_' + stem.slice(4) : stem
         if (renamed !== stem) {
             fs.renameSync(file, path.join(path.dirname(file), renamed + ext))
             n += 1
+        }
+    }
+    // Vendored code keeps its text, except the notes the project wrote into it under its own name.
+    const vendored = path.join(out, 'third_party')
+    if (fs.existsSync(vendored)) {
+        for (const file of walk(vendored)) {
+            if (!isText(file)) continue
+            const text = fs.readFileSync(file, 'utf8')
+            let next = text
+            for (const [from, to] of NAME_TOKENS) next = next.split(from).join(to)
+            if (next !== text) fs.writeFileSync(file, next)
         }
     }
     return n
@@ -1172,6 +1251,31 @@ function main() {
     const aboutFile = path.join(out, 'ABOUT')
     if (fs.existsSync(aboutFile)) {
         fs.writeFileSync(aboutFile, ABOUT_BANNER)
+    }
+    if (manifestIdx >= 0) {
+        const overlayAt = argv.indexOf('--overlay')
+        const reproduce = overlayAt >= 0 ? path.join(argv[overlayAt + 1], 'REPRODUCE.md') : null
+        dropped.push(`${keepNamedTests(out, reproduce)} test file(s) no reproduction names`)
+    }
+    // A document's example of a multi-byte string is written in Latin letters with the same counts.
+    for (const file of walk(out)) {
+        if (!file.endsWith('.md') || !isText(file)) continue
+        const text = fs.readFileSync(file, 'utf8')
+        if (!/[一-鿿]/.test(text)) continue
+        const next = text
+            .split('\\xE4\\xB8\\xAD').join('\\xC3\\xA9')
+            .split("'\\xE4'").join("'\\xC3'")
+            .replace(/中/g, 'é').replace(/文/g, 'ß').replace(/字/g, 'ø')
+            .replace(/[一-鿿]+/g, '')
+        fs.writeFileSync(file, next)
+    }
+    // The build files' notes of when a change was made by hand are the project's history.
+    for (const file of walk(out)) {
+        const rel = path.relative(out, file).split(path.sep).join('/')
+        if (!/(^|\/)CMakeLists\.txt$|\.cmake$/.test(rel) || rel.startsWith('third_party/')) continue
+        const text = fs.readFileSync(file, 'utf8')
+        const next = text.split('\n').filter((l) => !(/^\s*#/.test(l) && /\b20\d\d-\d\d-\d\d\b|BY HAND/.test(l))).join('\n')
+        if (next !== text) fs.writeFileSync(file, next)
     }
     // The package's own front documents (its README and the reproduction guide) are written for the
     // package and laid over the tree's root as they are, replacing the project's README.
