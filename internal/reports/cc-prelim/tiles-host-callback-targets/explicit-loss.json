@@ -1,0 +1,109 @@
+{
+  "build": "0b2bbb95fc5a2fd5d3f0e28658441c4e03bd89c7",
+  "camel_exe_sha256": "e574e145629e8714f303404e5b6f7f7d796631c6f5d9d21a2faa512e6c0a54a8",
+  "device": "RTX 4060 Ti",
+  "batch": 128,
+  "steps": 200,
+  "source": "benchmarks/rq2/mnist/train_gpu_lib.cml",
+  "variants": {
+    "base-topcse": "original source",
+    "direct-int-topdirect": "GPU loss with integer labels, conversion at calls, direct top-level with_grad",
+    "direct-int-topcse": "GPU loss with integer labels, conversion at calls, original top-level opt::cse and fallback"
+  },
+  "runs": [
+    {
+      "variant": "direct-int-topdirect",
+      "fold": false,
+      "host_calls": {
+        "nn:softmax_cross_entropy_labels": 0,
+        "nn:softmax_cross_entropy_labels_grad": 0
+      },
+      "kernels": 5612,
+      "syncs": 2606,
+      "transfers": 4026,
+      "to_device_bytes": 821896320,
+      "to_host_bytes": 162826416,
+      "params": {
+        "b1": "2ef043274493e767a0c8c3f7365da184c771fc9eee54d8598ec5d71e8fbf96ef",
+        "b2": "e5e5a6d7bb553771a882bc896cbfff81b2f9c3bfabcdd2b485e5b54779d12662",
+        "w1": "fd2fdb478bb7a8c79c0257a6819e1b22d630fb423a801fbeee7391d1257c5234",
+        "w2": "5752f16ff372b2ced579b38d07b6ae838e0f2bc560568ccda142e010b1305e7f"
+      },
+      "loss": "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+      "ms": "CAMEL_RQ2 train ms=1144.4232"
+    },
+    {
+      "variant": "base-topcse",
+      "fold": false,
+      "host_calls": {
+        "nn:softmax_cross_entropy_labels": 202,
+        "nn:softmax_cross_entropy_labels_grad": 200
+      },
+      "kernels": 4008,
+      "syncs": 7604,
+      "transfers": 8614,
+      "to_device_bytes": 1169209048,
+      "to_host_bytes": 676795200,
+      "params": {
+        "b1": "2ef043274493e767a0c8c3f7365da184c771fc9eee54d8598ec5d71e8fbf96ef",
+        "b2": "e5e5a6d7bb553771a882bc896cbfff81b2f9c3bfabcdd2b485e5b54779d12662",
+        "w1": "fd2fdb478bb7a8c79c0257a6819e1b22d630fb423a801fbeee7391d1257c5234",
+        "w2": "5752f16ff372b2ced579b38d07b6ae838e0f2bc560568ccda142e010b1305e7f"
+      },
+      "loss": "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+      "ms": "CAMEL_RQ2 train ms=1261.1506"
+    },
+    {
+      "variant": "direct-int-topcse",
+      "fold": false,
+      "diagnostic": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward': operator 'indirect call' has no device program (the callee has no proven device placement at this call); `#gpu` scope 'transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward': operator 'indirect call' has no device program (the callee has no proven device placement at this call)."
+    },
+    {
+      "variant": "direct-int-topdirect",
+      "fold": true,
+      "host_calls": {
+        "nn:softmax_cross_entropy_labels": 0,
+        "nn:softmax_cross_entropy_labels_grad": 0
+      },
+      "kernels": 5612,
+      "syncs": 2606,
+      "transfers": 4055,
+      "to_device_bytes": 821896436,
+      "to_host_bytes": 162826416,
+      "params": {
+        "b1": "2ef043274493e767a0c8c3f7365da184c771fc9eee54d8598ec5d71e8fbf96ef",
+        "b2": "e5e5a6d7bb553771a882bc896cbfff81b2f9c3bfabcdd2b485e5b54779d12662",
+        "w1": "fd2fdb478bb7a8c79c0257a6819e1b22d630fb423a801fbeee7391d1257c5234",
+        "w2": "5752f16ff372b2ced579b38d07b6ae838e0f2bc560568ccda142e010b1305e7f"
+      },
+      "loss": "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+      "ms": "CAMEL_RQ2 train ms=1069.2491"
+    },
+    {
+      "variant": "base-topcse",
+      "fold": true,
+      "host_calls": {
+        "nn:softmax_cross_entropy_labels": 202,
+        "nn:softmax_cross_entropy_labels_grad": 200
+      },
+      "kernels": 4008,
+      "syncs": 2204,
+      "transfers": 3645,
+      "to_device_bytes": 822073172,
+      "to_host_bytes": 168072000,
+      "params": {
+        "b1": "2ef043274493e767a0c8c3f7365da184c771fc9eee54d8598ec5d71e8fbf96ef",
+        "b2": "e5e5a6d7bb553771a882bc896cbfff81b2f9c3bfabcdd2b485e5b54779d12662",
+        "w1": "fd2fdb478bb7a8c79c0257a6819e1b22d630fb423a801fbeee7391d1257c5234",
+        "w2": "5752f16ff372b2ced579b38d07b6ae838e0f2bc560568ccda142e010b1305e7f"
+      },
+      "loss": "CAMEL_RQ2 train steps=200 batch=128 lr=0.05 loss_first=2.5254541135158117 loss_last=1.548463566817333",
+      "ms": "CAMEL_RQ2 train ms=884.5116"
+    },
+    {
+      "variant": "direct-int-topcse",
+      "fold": true,
+      "diagnostic": "error[RuntimeDiag::UnhandledError]: An error value reached the exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'transpose_of_split_of_jvp_of_cross_entropy__first_with_as_param_backward': operator 'indirect call' has no device program (the callee has no proven device placement at this call)."
+    }
+  ]
+}
