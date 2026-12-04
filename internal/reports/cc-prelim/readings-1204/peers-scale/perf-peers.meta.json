@@ -1,0 +1,107 @@
+{
+  "reading": "RQ1 table 2 scale-up (upper half) and the two clang cells below 1 ms",
+  "csv": "perf-peers.csv",
+  "columns": ["program", "class", "size", "cpython_ms", "node_ms", "clang_ms", "camel_nvm_ms", "cpython_x", "node_x", "clang_x", "reps"],
+  "install": {
+    "path": "D:\\Projects\\Camel-wt\\backend-speed\\out\\latest",
+    "revision": "da01878ebedd6af579adaa9559677983942b22db",
+    "config": "Release",
+    "dirty": false,
+    "camel_exe_sha256_16": "ec0130a73961a3c1",
+    "note": "the tip ee36c7d823 differs from this install by the Tiles fusion (src/stdlib/tiles/src/schedule.cpp, 4 lines) plus benchmarks/ and documentation, none of which is on either group's timed path"
+  },
+  "cores": {
+    "this_lane_mask": "0x1500 (cores 8, 10, 12)",
+    "priority": "High",
+    "readings_lane_mask": "0x0055",
+    "d1_long_run_mask": "0x4000 (core 14)",
+    "rule": "no reading of this batch shared a core with another lane's run"
+  },
+  "protocol": {
+    "reps": 5,
+    "warmup": 1,
+    "order": "round-robin by repetition",
+    "reported": "median with lo/hi",
+    "runner": "benchmarks/cc/paper-data/peer-timing.mjs --rows <id> --size <id>=<k=v,...> --reps 5 --warmup 1"
+  },
+  "window": {
+    "machine": "KOGLER-WORKSTAT",
+    "load_percent": "43-55",
+    "started_at": "2026-12-04T09:16:51Z",
+    "ended_at": "2026-12-04T09:41:00Z"
+  },
+  "scale_table": {
+    "a1": { "old": "n=33", "new": "n=35", "fastest_column": "clang", "fastest_ms": 5.1185, "slowest_ms": 273.4827, "multiplier_time": 2.34, "reason": "n=34 measured clang 8.5766 ms, below the 10 ms floor; n=35 measured 14.0494 ms" },
+    "a2": { "old": "max_depth=11", "new": "max_depth=11", "fastest_column": "clang", "fastest_ms": 6.5834, "slowest_ms": 14.9405, "multiplier_time": 1.0, "reason": "already satisfies both floors" },
+    "a3": { "old": "n=10", "new": "n=12", "fastest_column": "clang", "fastest_ms": 1.2836, "slowest_ms": 19.7734, "multiplier_time": 19.61, "reason": "queens(12)/queens(10) = 14200/724 = 19.61, so clang ~25.2 ms; not re-measured in this window (see not_measured)" },
+    "a4": { "old": "n=7", "new": "n=9", "fastest_column": "node", "fastest_ms": 0.1702, "slowest_ms": 8.1918, "multiplier_time": 72.0, "reason": "the published C++ peer has no size input (fixed permute(6), fixed 8660), so its clang cell is judged not-to-scale: counted as 1 ms, multiplier a lower bound, excluded from the choice; the node column is the fastest that does scale, and 9!/7! = 72" },
+    "b2": { "old": "steps=1800", "new": "steps=33300", "fastest_column": "clang", "fastest_ms": 0.06, "slowest_ms": 5.6044, "multiplier_time": 18.5, "reason": "clang runs for real (4x steps gives 3.98x time), and 33300 steps measured 1.0032 ms" }
+  },
+  "clang_verdicts": {
+    "a4": {
+      "cell": "A4 permute / clang",
+      "original_scale_ms": 0.1926,
+      "four_times_scale_ms": 0.1926,
+      "verdict": "not to scale: the published C++ Permute has no size input -- benchmark() always permutes 6, allocates int32_t[6] and verify_result expects 8660 -- so the cell does not measure the row's n. Under D-240 it counts as 1 ms, its multiplier is written as a lower bound and it takes no part in choosing the multiplier",
+      "measured_with_pinned_class": [
+        "value=8660 ns=18700/24800/24300/25400/24700/24900/18100 at arg=7",
+        "value=8660 ns=26300/16900/16400/16700/16400/16500/16600 at arg=28"
+      ],
+      "source_lines": [
+        "benchmarks/C++/src/permute.h: permute(6); new int32_t[6]; return count;",
+        "benchmarks/C++/src/permute.h: bool verify_result(std::any result) { return 8660 == std::any_cast<int32_t>(result); }"
+      ],
+      "why_the_cell_reads_higher": "the table cell goes through the AWFY harness path, which adds its setup and verify overhead; the peer's absence of a size input is what the verdict rests on"
+    },
+    "b2": {
+      "cell": "B2 nbody / clang",
+      "original_scale_ms": 0.06,
+      "four_times_scale_ms": 0.2158,
+      "ratio": 3.98,
+      "checksum": "the first printed energy is -0.169075164 on every run; the closing energy follows the step count (-0.169037577 at 1800 steps, -0.169056533 at 7200)",
+      "verdict": "runs for real: four times the steps costs 3.98 times the time and the checksum moves with the step count",
+      "steps": [
+        { "steps": 1800, "ns": [54200, 54300, 54100] },
+        { "steps": 7200, "ns": [215800, 221600, 215800] },
+        { "steps": 33300, "ns": 1003200 },
+        { "steps": 40000, "ns": 1188500 }
+      ],
+      "ns_per_step": 30.1,
+      "instrument": "a copy of the pinned CLBG nbody C source with four inserted lines (a steady clock around the advance loop and a stderr print); the pinned file is untouched and the printed energies are unchanged"
+    }
+  },
+  "evidence": {
+    "a1": {
+      "command": "node benchmarks/cc/paper-data/peer-timing.mjs --rows a1 --size a1=n=<n> --reps 5 --warmup 1 --window ws-t2-a1n<n>",
+      "rows": [
+        { "size": "n=33", "cpython_ms": 273.4827, "node_ms": 19.1996, "clang_ms": 5.1185, "source": "peers-batch-final4 (5-rep median, same protocol)" },
+        { "size": "n=34", "cpython_ms": 468.7016, "node_ms": 32.887, "clang_ms": 8.5766, "source": "measured here" },
+        { "size": "n=35", "cpython_ms": 795.7677, "node_ms": 52.7079, "clang_ms": 14.0494, "source": "measured here" }
+      ]
+    }
+  },
+  "not_measured": {
+    "a3_cpython_and_clang": "with --refs D:\\Temp\\crosslang-refs\\awfy mounted, the node column answers 0.03-0.04 ms (the 'no work in the window' reading final6 recorded) and the CPython and clang columns produce nothing; running the same benchmarks/Python/permute.py by hand fails with ModuleNotFoundError: No module named 'benchmark' (the published package imports it relatively). So A3's multiplier rests on final4's medians and on the solution counts 724 -> 14200.",
+    "a4_cpython_and_clang_through_the_runner": "same failure as A3; the verdict in clang_verdicts.a4 rests on the pinned class itself, measured directly, not on the runner",
+    "b2_cpython": "the current peer table points the CPython column at a published web page (public/program/nbody-python3-2.html), so it has no runnable body; final4's 5.6044 ms at 1800 steps extrapolates to ~104 ms at 33300 steps, which is an extrapolation and is called one"
+  },
+  "fastest_columns_for_the_other_lane": {
+    "b3": { "old": "n=160", "fastest_column": "clang", "fastest_ms": 0.7511, "slowest_ms": 93.7511, "suggested": "node 1.2167 needs x8.2 -> n ~ 480 under the n-squared law", "source": "peers-batch-final4" },
+    "b4": { "old": "size=2500 rounds=5", "fastest_column": "clang", "fastest_ms": 0.0098, "slowest_ms": 1.0283, "suggested": "node 0.0719 needs x139 -> rounds ~ 700", "source": "peers-batch-final4" },
+    "c0": { "old": "states=64 steps=50", "fastest_column": "clang", "fastest_ms": 0.0561, "slowest_ms": 11.8934, "suggested": "node 0.5842 needs x17.1 and clang needs x17.8 -> steps ~ 900", "source": "peers-identity 15-cell reading tonight" },
+    "c1": { "old": "streams=8 m=4000", "fastest_column": "clang", "fastest_ms": 1.3083, "slowest_ms": 680.7638, "suggested": "already satisfies both floors; m ~ 30600 only if every cell must reach 10 ms", "source": "peers-identity 15-cell reading tonight" },
+    "c4": { "old": "n=33 cutoff=25", "fastest_column": "clang", "fastest_ms": 6.3011, "slowest_ms": 373.333, "suggested": "already satisfies both floors; n=34 only if every cell must reach 10 ms", "source": "peers-identity 15-cell reading tonight" }
+  },
+  "programs_tsv_change": {
+    "file": "benchmarks/rq1/matrix/programs.tsv",
+    "rows_touched": ["a1", "a3", "a4", "b2"],
+    "rows_left_alone": ["b3", "b4", "c0", "c1", "c4"],
+    "reason": "the lower half is lane-backend-speed's; touching the same five rows would conflict at merge"
+  },
+  "what_this_does_not_prove": [
+    "A3 and A4's CPython and clang columns were not re-measured in this window; their multipliers rest on final4's medians and on workload ratios, not on fresh runs",
+    "A4's clang cell does not measure the row's n at all -- the published C++ peer fixes its own size at 6; whether the paper wants a size-carrying C++ implementation for that cell is a decision, not a measurement",
+    "B2's CPython figure at the new size is extrapolated from its 1800-step median, not measured",
+    "the multipliers only make the timed interval long enough; whether each cell's lo/hi is tight enough is a question for the formal reading that follows"
+  ]
+}

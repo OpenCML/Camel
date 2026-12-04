@@ -39,10 +39,14 @@
  *   node benchmarks/cc/paper-data/peer-timing.mjs [--self-check | --dry-run] [--out <dir>]
  *        [--refs <pinned checkouts>] [--python <exe>] [--cxx <exe>] [--camel-csv <file>]
  *        [--reps 5] [--warmup 1] [--timeout-ms 600000] [--size <id>=<k=v,...>]... [--window <label>]
+ *        [--rows <id>,<id>,...]
  *
  *   --self-check  reads the table, the tree and the toolchains; checks syntax of the in-tree peers and
  *                 the CSV header; runs nothing and writes nothing. Exit 1 when a check fails.
  *   --dry-run     prints the whole plan -- order, argv, sizes, timeouts -- and writes nothing.
+ *   --rows        covers only the named rows, in the order given, so one row whose size makes
+ *                 it an hours-long entry does not swallow the window of the others; the CSV and
+ *                 the meta then describe that subset, and the meta says which rows it covered.
  *   --identity    runs the d2 row's identity criterion and prints it as two lines with their numbers: a
  *                 sha256 over the conv path, which is exact and so has to be equal on every side, and a
  *                 relative tolerance on the output against the float64 ground truth, because the three
@@ -262,7 +266,10 @@ const PEERS = {
     }
 }
 
-const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4', 'c0', 'c1', 'c2', 'c3', 'c4', 'd1', 'd2', 'd3']
+// The table's rows, in the order a full run covers them. `--rows` narrows this list for one run: a
+// row whose size makes it take hours (the 8000-step MLP) would otherwise decide how long every other
+// row's window has to last. The table in this file stays whole either way.
+let ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4', 'c0', 'c1', 'c2', 'c3', 'c4', 'd1', 'd2', 'd3']
 const CLASS_OF = (id) => ({ a: 'A', b: 'B', c: 'C', d: 'D' })[id[0]]
 const COLUMNS = ['program', 'class', 'size', 'cpython_ms', 'node_ms', 'clang_ms', 'camel_nvm_ms', 'cpython_x', 'node_x', 'clang_x', 'reps']
 
@@ -591,6 +598,14 @@ function main() {
     const warmup = Number(argValue(argv, '--warmup', '1'))
     const timeoutMs = Number(argValue(argv, '--timeout-ms', '600000'))
     const windowLabel = argValue(argv, '--window', '')
+    const rowFilter = argValue(argv, '--rows')
+    if (rowFilter !== '') {
+        const wanted = rowFilter.split(',').map((id) => id.trim()).filter(Boolean)
+        if (wanted.length === 0) die('--rows was given but names no row')
+        const unknown = wanted.filter((id) => !ROWS.includes(id))
+        if (unknown.length > 0) die(`--rows names row(s) the table does not have: ${unknown.join(', ')}`)
+        ROWS = wanted
+    }
     const sizeOverrides = new Map(
         argValues(argv, '--size').map((word) => {
             const at = word.indexOf('=')
@@ -940,6 +955,7 @@ function main() {
         reading: 'RQ1-M1/M2/M3',
         csv: 'perf-peers.csv',
         columns: COLUMNS,
+        rows_the_run_covered: ROWS.join(','),
         metric: 'steady std::nvm / steady peer, same work segment, same size, paired by round; the peer half is measured by this runner, the Camel half comes from --camel-csv and is empty without it',
         tip: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
         tree_clean: execFileSync('git', ['-C', ROOT, 'status', '--porcelain'], { encoding: 'utf8' }).trim() === '',
