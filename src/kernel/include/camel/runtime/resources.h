@@ -293,6 +293,17 @@ std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t r
 std::optional<gc_node_ref_t>
 handedBackPlaceOf(const Program &program, const GCGraph &graph, gc_node_ref_t value);
 
+/// The graph a FUNC node calls, answered by whoever holds the graphs: `Program::calleeOf` when a
+/// caller holds one, the owner's own resolver when it does not (a fact computation is anchored on
+/// a graph and reads another through the store, `facts::GraphAccess::callee`).
+using CalleeGraphOf = std::function<const GCGraph *(const GCGraph &, gc_node_ref_t)>;
+
+/// The same answer for a caller that reaches the callee through `calleeOf` rather than through a
+/// program. The two entries read one implementation, so a reader that has a program and one that
+/// has only the graphs' owner cannot disagree about which part of a pack is a place.
+std::optional<gc_node_ref_t>
+handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf &calleeOf);
+
 // ---- Effect containment, the first commit check of the effect analysis --------------------------
 //
 // docs/design/effects/analysis.cn.md 4.1: "at each call site, the footprint of the function value

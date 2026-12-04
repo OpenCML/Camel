@@ -89,8 +89,11 @@ std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t r
     return std::nullopt;
 }
 
-std::optional<gc_node_ref_t> handedBackPlaceOf(
-    const Program &program, const GCGraph &graph, gc_node_ref_t value) {
+/// One implementation for both entries below: `calleeOf` answers the graph a FUNC node calls, so a
+/// caller that holds a program and one that has only the graphs' owner answer the same question.
+template <typename CalleeOf>
+std::optional<gc_node_ref_t>
+handedBackPlaceIn(const GCGraph &graph, gc_node_ref_t value, const CalleeOf &calleeOf) {
     // A member read of a packed call's value is one part of that pack (node_operator.h,
     // `memberReadOf`). Which part is the `var` argument's place, and which is the result, is the
     // pack's own order: the result first, then the `var` arguments as the declaration writes them,
@@ -106,7 +109,7 @@ std::optional<gc_node_ref_t> handedBackPlaceOf(
         // worse than the conservative reading this leaves in place.
         return std::nullopt;
     }
-    const GCGraph *const callee = program.calleeOf(graph, read->value);
+    const GCGraph *const callee                = calleeOf(graph, read->value);
     const core::type::FunctionType *const type = callee != nullptr ? callee->funcType() : nullptr;
     if (type == nullptr || type->varParamCount() == 0) {
         return std::nullopt;
@@ -151,6 +154,21 @@ std::optional<gc_node_ref_t> handedBackPlaceOf(
         ++normAt;
     }
     return std::nullopt;
+}
+
+std::optional<gc_node_ref_t>
+handedBackPlaceOf(const Program &program, const GCGraph &graph, gc_node_ref_t value) {
+    return handedBackPlaceIn(graph, value, [&program](const GCGraph &from, gc_node_ref_t call) {
+        return program.calleeOf(from, call);
+    });
+}
+
+std::optional<gc_node_ref_t>
+handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf &calleeOf) {
+    if (!calleeOf) {
+        return std::nullopt;
+    }
+    return handedBackPlaceIn(graph, value, calleeOf);
 }
 
 namespace {
