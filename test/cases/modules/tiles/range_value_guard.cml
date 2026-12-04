@@ -1,0 +1,10 @@
+import { relu } from tensor
+
+#gpu
+func payload_guard(x: f32[...], value: int) => f32[...] {
+    return if value >= 0 then relu(x) else fail('InvalidArgument', 'value below zero')
+}
+
+func main(value: int) {
+    return payload_guard([2.0] as f32[1], value)->println
+}
