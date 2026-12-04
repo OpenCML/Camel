@@ -54,7 +54,8 @@
     "docs/design/graph-editing/README.cn.md 第 2 节的 log_result 例子 run 起来被拒：graph.inline argument 1 has type Node, the function value's parameter is float；对应 sec2_log.cml 只被 check 过、从没被 run 过",
     "nodes(d) 不覆盖区域内部节点 ⇒ 插桩遍够不到训练循环体内",
     "（已修，A1）提交拒绝此前是当场故障、不是值；现在是 {kind: GraphInvalid, ...} 的值（见 6(a)）",
-    "含 sync { } 的函数无法如实声明 uses var console（UsesPromiseViolated 0x030001F1）",
+    "（已修，A4）含 sync { } 的函数无法如实声明 uses var console：A4 之后可声明（ids 0 / [answer] 0, EXIT=0）；声明成 pure 仍按承诺拒，判词精确到 console",
+    "标准库 numel::<T> 只有声明、没有体、也没写资源子句（src/stdlib/array.cml:304）=> 保守读成任何资源，把声明了 uses var console 的 train_loop 整支拒在提交处（GraphInvalid）；同类的还有 step 调用链；归 A6 还是补标准库声明，等决策者定",
     "运行期造出的草稿图不可导出：std::gir 只打静态程序",
     "（待核 API，不是缺陷）replace(out, w) 拒绝是对的（成环）；要的是把 out 的其他使用者改接到 w 的那个操作，定版后核 API，没有就立项，不放宽 replace",
     "inline 块的插入契约：插入的 println 不被执行时应当接线或拒绝（D-1204-185，已派 A 组第二批 A5）。设计页 7:125 把挂 GATE 派给 inline 自己（哪怕该区域此前一个写也没有）；现行实现没兑现：at 是纯节点、区域里原本没有写这一支，块提交通过、println 不执行（静态 prints=1，运行期只打 [call] 9.0 / [untouched] 9.0）。修法：编辑 API 在提交前把插入的外部写接进所在区域出口 GATE（与编译时建图同一规则，不靠插桩者手接），接进后与已有输出无先后，缺先后时提交按顺序检查拒绝。判据：(i) 提交成功时插入的 println 每次执行；(ii) 缺先后时提交被拒。修好后改记已修，A5"
