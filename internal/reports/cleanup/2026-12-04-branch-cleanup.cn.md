@@ -159,3 +159,19 @@ stash@{15} | branch=wzj-dev | base-not-in-develop | base=88b8e31c66a6117dde41365
 ## 7. 盘
 
 清场途中 \D:\ 一度 **free 0 GB**：起因是 208 个工作树各留一份 \uild/\（每棵约 2.9 GB）。按“无活进程提到该树 + 树根 20 分钟无改动”删掉 **105 个 \uild/\ + \out/\ 目录**（可重建的构建产物，源码与提交零改动），\D:\ 空闲 **0.49 GB → 50.8 GB**；日志 \C:\Temp\disk-clean-20261204-2025.log\。此后并发构建仍会瞬时吃满，**提交失败就停、不反复撞**。
+## 8. 夜班续批（第五批 ~ 收尾）
+
+第五批之后按"事项归属 + 打标签留底"逐批判，共再删 **9 条**；`lane/`+`dm/` **71 → 62**（期间别的车道新开 2 条，读数 63）、工作树 **180 → 173**、本地标签 **678**、`D:` **59.23 GB**。记录逐条在 `C:\Temp\cleanup-batch6.txt`。
+
+| 批 | 删的枝 | 标签 | 依据 |
+|---|---|---|---|
+| 五 | `lane/core-transforms-b1`（`2c202495`）、`lane/rq2-5-6-a`（`acb3a3cb`） | `archive/core-transforms-b1-2c202495`、`archive/rq2-5-6-a-acb3a3cb` | 无主 + 无树 + 落后 1051/633 + 末次 12:00 前 |
+| 六 | `lane/prl-timed-cpu`（`9a2534d9`）、`lane/misc-crosslang`（`a13d55cc`） | `archive/prl-timed-cpu-9a2534d9`、`archive/misc-crosslang-a13d55cc` | 主人（协调者）明说不要 |
+| 七 | `lane/vmap-branch-support`（`43156470`）、`…-branch-arms`（`39f450fb`）、`lane/vmap-rules-only`（`45edddad`） | `archive/vmap-branch-support-43156470` 等三条 | 事项主人判删；`git cherry` 全减号、补丁已以孪生提交进尖 |
+| 八 | `lane/tools-pass-counts-def1`（`1ef4166f`）、`lane/tools-phase-entries`（`51baf506`）、`lane/core-jit-classb-rebase`（`d8852134`） | `archive/tools-pass-counts-def1-1ef4166f` 等三条 | 决策者 `D-288` 逐条判删；`core-jit-classb-rebase` 的理由是**与已裁定的 `jit:exec` 契约相反**，不是"没人要" |
+| 九 | `lane/case-threads`（`b9a30538`） | `archive/case-threads-b9a30538` | 决策者 `D-290` ②：与尖上 `docs/test-plans.md:451-457` 那套重复（plan 写 `cores = N`、命令自己写 `--threads ${cores}`、runner 不加 `-t`） |
+
+**这一轮学到了三条判据**：
+1. **"有主"不只在 `item.toml` 的 `branches` 里**——`internal/backlog.md` 点名的也算（`lane/tiles-backward-c2` 就是靠这条从删除边缘恢复回来的，`C-1204-96` 仍 `todo`）。
+2. **枝名—事项前缀（铁律 30）也是归属**：先前判成"无主"的 6 条，按前缀全都有主（`core-jit-classb-rebase → core-jit-classb` 等）；`C-1202-74` 里"已在尖 0"只说明内容进了尖，**不是**"没人要那张纸"的凭据。
+3. **未合枝删不掉也不需要删**：`branch -d` 对未合枝必拒；把树删了只会"树没了、枝还在"。未合枝腾闸位只有两条路——主人交回，或逐条 `archive/` 留底后 `-D`（后者要决策者点头，`D-286` ③ 只放行"无主 + 无树 + 落后 ≥1000 + 末次 ≤12-03"）。
