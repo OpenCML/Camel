@@ -13,6 +13,10 @@ class Program;
 
 namespace camel::tiles {
 
+/// A range (possibly mapped by scalar arithmetic) used only to build plan attributes.
+std::optional<runtime::gc_node_ref_t>
+planRange(const runtime::Program &program, const runtime::GCGraph &graph);
+
 std::optional<std::vector<runtime::gc_node_ref_t>> shapeMetadataNodes(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
