@@ -124,19 +124,33 @@ func section_read(dir: string) => int sync {
 // ---- 2. scalar features ------------------------------------------------------------------
 
 /// One sample's hand features, computed sample by sample: the mean of that sample's 784 values,
-/// its maximum, and its mean square about its own mean (the variance's numerator). `#jit` is on
-/// the function because the per-sample work is the point of the section -- it is not a reduction
-/// over the whole matrix, and the three sums are three passes over that sample.
+/// its maximum, and its mean square about its own mean (the variance's numerator). One pass: the
+/// sum, the maximum and the sum of squares are three names the loop writes, so the pass is
+/// arithmetic over f32 values rather than a call to a tensor operator, and the mean and the mean
+/// square follow from the three as `sum / n` and `sumsq / n - mu * mu`. `#jit` is on the function
+/// because that per-value pass is the section's cost.
 #jit
-func sample_features(row: f32[...]) => (f32, f32, f32) {
-    let n = f32(float(numel(row)))
-    let mu = sum(row) / n
-    let centred = row - mu
-    return (mu, max(row), sum(centred * centred) / n)
+func sample_features(x: f32[...], sample: int, features: int) => (f32, f32, f32) {
+    let base = sample * features
+    var sum_v = f32(0.0)
+    var max_v = x[base]
+    var sum_sq = f32(0.0)
+    loop j = 0 while j < features do {
+        let v = x[base + j]
+        sum_v = sum_v + v
+        if v > max_v then {
+            max_v = v
+        }
+        sum_sq = sum_sq + v * v
+        j + 1
+    }
+    let n = f32(float(features))
+    let mu = sum_v / n
+    return (mu, max_v, sum_sq / n - mu * mu)
 }
 
-func add_features(s: (f32, f32, f32), x: f32[...], i: int) => (f32, f32, f32) {
-    let f = sample_features(reshape<[-1]>(take(x, [i])))
+func add_features(s: (f32, f32, f32), x: f32[...], i: int, features: int) => (f32, f32, f32) {
+    let f = sample_features(x, i, features)
     return (s.0 + f.0, s.1 + f.1, s.2 + f.2)
 }
 
@@ -144,10 +158,11 @@ func section_scalar(dir: string, out: string) => int sync {
     let x = load_npy::<f32>(dir + '/x_train.npy')
     let xt = load_npy::<f32>(dir + '/x_test.npy')
     let n = numel(x) / numel(reshape<[-1]>(take(x, [0])))
+    let width = numel(x) / n
 
     let (features, features_ns) = timed(func (u: int) {
         loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
-            add_features(s, x, i),
+            add_features(s, x, i, width),
             i + 1
         )
     }, 0)
