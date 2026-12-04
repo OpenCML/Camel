@@ -1,0 +1,39 @@
+## provenance
+tip: e3055fce9df5fe0d848fab0fa1280a624fbde426
+install: 9d18fda7d3e24107   (sha256 first 16 of out/latest/bin/camel)
+built: Release 2026-12-04T07:59:35.608Z e3055fce9df5fe0d848fab0fa1280a624fbde426
+Camel v0.2.50 (Build ebe66916b529_archive/bare_integration_20261128_8303_ge3055fce9d)
+
+## (1) in-program residual graph, n5-inproc.cml, std::fvm
+$ camel internal/reports/cc-prelim/n5-inproc.cml std::fvm
+macro effect once
+residual nonempty: true
+opt changed it: true
+sizes: 18 -> 13
+macro effect once
+effect once
+value: 99
+99
+EXIT=0
+--- stderr ---
+
+## (2) CLI chain, one stats line per step, n5-cli.cml
+$ camel internal/reports/cc-prelim/n5-cli.cml std::stats std::nop
+GRAPH_STATS {"graphs":4,"nodes":30,"edges":25,"opers":11,"direct_calls":2,"indirect_calls":1,"closures":0,"branches":0,"loops":0,"eaches":0,"bytes":1140,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","bump","work"],"macro":[false,false,true,false]}
+EXIT=0
+$ camel internal/reports/cc-prelim/n5-cli.cml std::macro std::stats std::nop
+GRAPH_STATS {"graphs":3,"nodes":24,"edges":20,"opers":9,"direct_calls":1,"indirect_calls":1,"closures":0,"branches":0,"loops":0,"eaches":0,"bytes":912,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","work"],"macro":[false,false,false]}
+EXIT=0
+$ camel internal/reports/cc-prelim/n5-cli.cml std::macro std::opt std::stats std::nop
+GRAPH_STATS {"graphs":1,"nodes":6,"edges":4,"opers":2,"direct_calls":0,"indirect_calls":0,"closures":0,"branches":0,"loops":0,"eaches":0,"bytes":216,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__"],"macro":[false]}
+EXIT=0
+
+## (3) CLI chain end to end
+$ camel internal/reports/cc-prelim/n5-cli.cml std::macro std::opt std::fvm
+macro effect once
+effect once
+99
+EXIT=0
+--- stderr ---
+
+## (4) the same in-program reading was taken on the A4 tip as well (9c2d5f35a7, install 3055838cbbb6) and printed the same pair, sizes: 18 -> 13
