@@ -8,11 +8,9 @@
 #include "camel/core/mm/gen.h"
 #include "camel/passes/opt/inline.h"
 #include "camel/runtime/draft_session.h"
-#include "camel/runtime/resources.h"
 #include "graph/graph_view.h"
 #include "tiles/device.h"
 #include "tiles/internal/closure_targets.h"
-#include "tiles/internal/placement.h"
 
 #include <algorithm>
 #include <optional>
@@ -51,12 +49,18 @@ bool demands(const rt::GCGraph &graph, Node user, Node sought) {
     return false;
 }
 
-// Only a single value use in a normal parameter position. A second use, a context capture
-// or a host observation would each require an independent residence and alias proof.
-std::optional<std::pair<Node, size_t>>
-consumer(const rt::GCGraph &graph, Node parameter, Node except = rt::kInvalidNodeRef) {
-    if (!graph.view().users(parameter, Group::Context).empty())
-        return {};
+// A BIND with no possible invocation cannot observe the input. Reject any other
+// capture: a called closure could make a host read through that input on a later trip.
+std::optional<std::pair<Node, size_t>> consumer(
+    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &graph,
+    Node parameter, Node except = rt::kInvalidNodeRef) {
+    for (auto user : graph.view().users(parameter, Group::Context)) {
+        if (graph.node(user)->kind != Kind::Bind)
+            return {};
+        const auto *target = program.graph(graph.calleeIdOf(user));
+        if (!target || !targets.uninvoked(*target))
+            return {};
+    }
     std::optional<std::pair<Node, size_t>> result;
     for (auto user : graph.view().users(parameter, Group::Normal)) {
         if (user == except)
@@ -84,7 +88,8 @@ std::vector<Use> pathToRetain(
     std::vector<Use> path;
     while (visited.insert(graph).second) {
         const bool outer = graph == &owner;
-        const auto use   = consumer(*graph, parameter, outer ? recur : rt::kInvalidNodeRef);
+        const auto use =
+            consumer(program, targets, *graph, parameter, outer ? recur : rt::kInvalidNodeRef);
         if (!use)
             return {};
         const auto [node, ordinal] = *use;
@@ -94,9 +99,11 @@ std::vector<Use> pathToRetain(
         if (graph->node(node)->kind == Kind::Oper &&
             graph->nodeBodyAs<rt::GCOperBody>(node)->oper == retain)
             return path;
-        const auto *callee = calleeGraphOf(program, *graph, node);
+        // A captured constant function can become a direct call only once its owner
+        // has been inlined. The splice still has to resolve that actual carrier.
+        const auto *callee = targets.at(*graph, node);
         if (!callee || ordinal >= callee->normPorts().size() || targets.escapes(*callee) ||
-            targets.callers(*callee).size() != 1 || !callee->closureNodes().empty())
+            targets.callers(*callee).size() != 1)
             return {};
         graph     = callee;
         parameter = graph->normPorts()[ordinal];
@@ -185,7 +192,10 @@ const runtime::Program *carryRecursiveResidentInputs(
                     std::ranges::count(arguments, parameter) != 1)
                     continue;
                 if (!targets)
-                    targets.emplace(*program, *program->root());
+                    targets.emplace(
+                        *program,
+                        *program->root(),
+                        ClosureTargetScope::GraphDependencies);
                 const auto path =
                     pathToRetain(*program, *targets, *graph, parameter, recur, retain);
                 if (path.empty() || mayWriteCapturedObjects(*program, *targets, *graph))

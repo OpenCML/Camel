@@ -30,14 +30,16 @@ def check_unforwarded(camel):
     for caller, callee in (
         ("forked", "forked"), ("changed", "changed"), ("shared", "shared"),
         ("written", "written"), ("left", "right"), ("right", "left"),
+        ("observed", "observed"), ("dormant", "dormant"),
     ):
         graph = graphs[caller]
         nodes = {node["id"]: node for node in graph["nodes"]}
         call = next(node for node in nodes.values() if node["kind"] == "FUNC" and node["label"] == callee)
         edge = next(edge for edge in graph["edges"] if edge["target"] == call["id"]
                     and edge["kind"] == "normal" and edge["targetIndex"] == 0)
-        assert nodes[edge["source"]]["label"] != "tiles:retain_block", caller
-    assert run.stdout.splitlines()[-5:] == ["20.0", "40.0", "10.0", "20.0", "10.0"], run.stdout
+        retained = nodes[edge["source"]]["label"] == "tiles:retain_block"
+        assert retained == (caller == "dormant"), caller
+    assert run.stdout.splitlines()[-7:] == ["20.0", "40.0", "10.0", "20.0", "10.0", "10.0", "11.0"], run.stdout
 
 
 def main():
