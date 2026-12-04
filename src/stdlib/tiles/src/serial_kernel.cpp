@@ -52,6 +52,7 @@ class Lowerer {
 
   public:
     size_t reduction = SIZE_MAX;
+    size_t retained  = SIZE_MAX;
     Lowerer(const Program &program, const Launch &stage) : p(program), launch(stage) {}
     std::string name() { return "k_value" + std::to_string(next++); }
     ScalarExpr bind(Block &body, ScalarExpr expr) {
@@ -98,6 +99,8 @@ class Lowerer {
                                    : broadcast(p.nodes[n.inputs.at(side)].shape, n.shape, at);
     }
     ScalarExpr value(Block &body, size_t id, const IndexExpr &at) {
+        if (id == retained)
+            return ScalarExpr::symbol("k_retained", p.nodes[id].dtype);
         if (id == reduction)
             return ScalarExpr::symbol("k_reduced", p.nodes[id].dtype);
         if (!member(id))
@@ -137,7 +140,8 @@ class Lowerer {
             for (size_t side = 0; side < 2; ++side) {
                 const auto productId = n.inputs[side];
                 const auto &product  = p.nodes[productId];
-                if (product.op != "multiply" || !member(productId) || !contract(product))
+                if (productId == retained || product.op != "multiply" || !member(productId) ||
+                    !contract(product))
                     continue;
                 const auto atProduct = operand(n, side, q);
                 auto a = value(body, product.inputs[0], operand(product, 0, atProduct));
@@ -212,14 +216,10 @@ ReportFault firstBadIndex(
 KernelBody serialBody(const Program &p, Launch &launch) {
     const auto &root   = p.nodes.at(launch.node);
     const size_t count = elements(root.shape);
-    KernelBody kernel;
-    for (size_t i = 0; i < p.nodes.size(); ++i)
-        kernel.buffers.push_back(
-            {MemorySpace::Global,
-             p.nodes[i].dtype,
-             i,
-             elements(p.nodes[i].shape),
-             i == launch.node});
+    auto kernel        = kernelBuffers(
+        p,
+        launch.outputs.empty() ? std::span<const size_t>(&launch.node, 1)
+                               : std::span<const size_t>(launch.outputs));
     if (launch.implementation == "empty_axis_mean_fault") {
         kernel.faultSlot = p.nodes.size();
         const auto first = firstLaneItem(launch);
@@ -247,6 +247,15 @@ KernelBody serialBody(const Program &p, Launch &launch) {
     Lowerer lower(p, launch);
     const auto row = IndexExpr::variable("k_row"), r = IndexExpr::variable("k_r");
     Block body;
+    if (launch.outputs.size() == 2) {
+        const auto retained = launch.outputs.front();
+        body.push_back(ScalarBinding{"k_retained", lower.value(body, retained, row)});
+        lower.retained = retained;
+        body.push_back(
+            Store{
+                {retained, row, Predicate(true)},
+                ScalarExpr::symbol("k_retained", p.nodes[retained].dtype)});
+    }
     const Node *reducer = &root;
     if (launch.implementation == "ordered_reduce") {
         for (auto member : launch.members)

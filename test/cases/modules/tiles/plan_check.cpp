@@ -314,6 +314,50 @@ size_t elementWidth(kernel::ScalarType type) {
                                                                                    : 8;
 }
 
+void checkExportedPointwise() {
+    Program p;
+    p.nodes = {
+        {.op = "input", .shape = {2, 3}, .data = {-0.f, -2.f, 4.f, 0.f, 7.f, NAN}},
+        {.op = "input", .shape = {3}, .data = {-0.f, 1.f, -1.f}},
+        {.op = "add", .shape = {2, 3}, .inputs = {0, 1}},
+        {.op = "relu", .shape = {2, 3}, .inputs = {2}}};
+    p.outputs     = {3, 2, 2};
+    auto separate = p;
+    generate(separate, {.fuseElementwise = false});
+    generate(p);
+    if (separate.launches.size() != 2 || p.launches.size() != 1 ||
+        p.launches[0].outputs != std::vector<size_t>{2, 3} ||
+        p.storage.slots[2] == p.storage.slots[3])
+        throw std::runtime_error("exported pointwise values require distinct live outputs");
+    auto evaluate = [](const Program &program) {
+        std::vector<kernel::SerialBuffer> buffers;
+        for (const auto &node : program.nodes)
+            buffers.push_back(
+                {node.dtype,
+                 node.op == "input" ? hostStorage(node) : std::vector<std::byte>(bytes(node))});
+        for (auto launch : program.launches) {
+            auto body = kernel::serialBody(program, launch);
+            buffers   = kernel::serialExecute(
+                            body,
+                            {launch.blockX, launch.blockY, launch.gridX, launch.gridY},
+                            std::move(buffers))
+                            .buffers;
+        }
+        return buffers;
+    };
+    const auto both = evaluate(p), reference = evaluate(separate);
+    for (auto index : p.outputs)
+        if (both[index].bytes != reference[index].bytes)
+            throw std::runtime_error("exported pointwise value changed its representation");
+    auto broadcast            = p;
+    broadcast.nodes[2].inputs = {1, 1};
+    broadcast.nodes[2].shape  = {3};
+    broadcast.nodes[3]        = {.op = "add", .shape = {2, 3}, .inputs = {0, 2}};
+    generate(broadcast);
+    if (broadcast.launches.size() != 2)
+        throw std::runtime_error("broadcast producer cannot share one store per consumer lane");
+}
+
 // One pointwise program over three elements, multiplied either by the constant two or by itself, with
 // the product stored in `store`: the store's type is what decides whether the narrowing happens. The
 // values are the source case's own when a reading is meant to be tied to that program.
@@ -470,6 +514,7 @@ int main() {
         checkCountedWhile();
         checkCastLikeBoundary();
         checkHostStorage();
+        checkExportedPointwise();
         checkNarrowSerialRun();
         using kernel::ScalarExpr;
         using kernel::ScalarValue;
