@@ -47,7 +47,7 @@ WHAT A COUNT MEANS (the columns of `internal/reports/cc-prelim/stage-faults-inje
                 not see a fault that was there.
     no_point    the check itself printed `no injection point`: it found nothing to draft, so no
                 fault reached the program and this cell says nothing about refusal. A check that
-                cannot inject says so (D-1202-274); it never returns silently.
+                cannot inject says so; it never returns silently.
     absent      the tree has no device for the shape at all (a rule the engine will not compile, a
                 run that did not finish). An absent cell is judged, not only counted: its own column
                 says which of two things it is --
@@ -160,7 +160,7 @@ SHAPES = [
     },
 ]
 
-# What an absent cell is, one shape at a time (D-1202-274). An absent cell is not one thing: either
+# What an absent cell is, one shape at a time. An absent cell is not one thing: either
 # the program holds no place the shape could inject into, or it holds one and the device the driver
 # has cannot reach it. The driver does not guess which: it probes the program (`std::gir std::nop`)
 # for the place the shape needs and names the node when it is there, so `absent_unseen` is a reading
@@ -307,7 +307,7 @@ def inject(shape, backend, opt):
     finish); `absent_kind` is then `absent_no_point` (the program holds no place: a real absence) or
     `absent_unseen` (it holds one and the device cannot reach it: a limitation of the device), and it
     is "" otherwise. Neither is a miss: a miss is a fault that was in the program and a check that
-    did not see it (D-1202-274).
+    did not see it.
     """
     if "fixture" in shape:
         fixture = os.path.join(FIXTURES, shape["fixture"])
@@ -520,7 +520,7 @@ def main():
           f"no_point={totals['no_point']} absent={totals['absent']} "
           f"(absent_no_point={totals['absent_no_point']} absent_unseen={totals['absent_unseen']})")
 
-    # One judgement line per absent cell (D-1202-274): an absent cell is either a program with no
+    # One judgement line per absent cell: an absent cell is either a program with no
     # place to inject or a place the device cannot reach, and the two are different readings.
     judged = [(shape, row) for shape, row in zip(SHAPES, rows) if row["absent"]]
     if judged:

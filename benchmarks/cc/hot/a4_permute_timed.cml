@@ -1,4 +1,4 @@
-// Permute (A)/(B), D-1201-107 ①: `var` parameters written back inside the recursion; the whole
+// Permute (A)/(B): `var` parameters written back inside the recursion; the whole
 // permutation count is one `time::timed` span (whole nanoseconds, design principles 3.4).
 //   camel a4_permute_timed.cml std::fvm --arg n=7              // (A)
 //   camel a4_permute_timed.cml std::opt std::fvm --arg n=7     // (B)

@@ -7,10 +7,10 @@
 # count divided by each sample's own span -- not the count divided by a median span, which would be
 # a rate of a median rather than the median of the rates.
 #
-#   pwsh benchmarks/w10/summarize_w10.ps1 -Dir internal/reports/cc-eval-w10/2026-11-30
+#   pwsh benchmarks/w10/summarize_w10.ps1 -Dir benchmarks/w10/data
 
 param(
-    [string]$Dir = 'internal/reports/cc-eval-w10/2026-11-30',
+    [string]$Dir = 'benchmarks/w10/data',
     [double]$DriftThreshold = 20.0
 )
 

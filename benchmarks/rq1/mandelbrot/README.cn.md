@@ -1,7 +1,6 @@
 # mandelbrot（RQ1 用）
 
-本目录是评估用的基准程序，不是产品代码：`benchmarks/` 不进 `src/`，不改变任何产品行为（决策者
-`D-1128-207` ②）。
+本目录是评估用的基准程序，不是产品代码：`benchmarks/` 不进 `src/`，不改变任何产品行为。
 
 ## 程序与参数
 
@@ -21,7 +20,7 @@ camel benchmarks/rq1/mandelbrot/model.cml std::fvm --arg size=500
 （`git grep -n -E "write_bytes|ofstream|\bwrite\b" -- src/stdlib`，2026-11-28）里唯一的字节出口是
 `src/stdlib/fs.cml#write_bytes` 的 `write_bytes(content: Bytes) => void!`（写**文件路径**），标准输出一侧
 只有文本的 `print`/`println`/`eprintln`（`src/stdlib/prelude.cml#println`），没有"往 stdout 写
-Bytes"的算子。按决策者 `D-1128-207` ② 的口径：**不为此改 `src/`、不给 stdlib 加函数**，本程序写
+Bytes"的算子。按那条口径：**不为此改 `src/`、不给 stdlib 加函数**，本程序写
 **P1**，图像内容与迭代与参照相同，只是像素用 ASCII `0`/`1` 而不是位打包。
 
 因此**不能**与参照做逐字节比对；**P1 与 P4 只能比解码后的位图**——同一 `size` 下把两侧都解成

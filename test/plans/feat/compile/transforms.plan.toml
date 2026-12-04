@@ -1726,7 +1726,7 @@ expect_stdout_contains = ["6.0", "[2.0, 3.0]"]
 timeout_ms = 15000
 
 # The same read with the extent written in the parameter's type -- `float[3]`, which is the half of
-# the author's 2026-11-03 16:15 ruling a reader can act on today ("转置需要参数的形状：在类型里写出来").
+# the language's own rule, which a reader can act on today ("转置需要参数的形状：在类型里写出来").
 # The numbers are hand arithmetic and every position is its own assertion, because the third one is
 # what tells a cotangent built from the read positions from one built from the array: `d/dxs[2]` is
 # zero and nothing reads it.
@@ -3214,7 +3214,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_refuses_maximum"
-desc = "The same refusal for `maximum`, and the case that `transpose_laws_of_maximum_and_minimum_are_refused` became: that entry pinned `skip=rule-ranks`, an instantiation that could never be made, waiting for a law that the author's 2026-11-04 ruling answered should not exist at all. This one pins a language rule instead of a gap -- the family holds no rule, `transpose` is for linear functions, take the gradient with `vjp` -- so the day the law is (wrongly) restored, this entry fails and names it."
+desc = "The same refusal for `maximum`, and the case that `transpose_laws_of_maximum_and_minimum_are_refused` became: that entry pinned `skip=rule-ranks`, an instantiation that could never be made, waiting for a law that the language answers should not exist at all. This one pins a language rule instead of a gap -- the family holds no rule, `transpose` is for linear functions, take the gradient with `vjp` -- so the day the law is (wrongly) restored, this entry fails and names it."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_refuses_maximum.cml"
 args = ["${case}"]

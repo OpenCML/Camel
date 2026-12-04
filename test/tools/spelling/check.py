@@ -4,7 +4,7 @@
 
 """Every generator whose output is Camel source, handed back to the parser.
 
-The notation ruling of 2026-11-23 (design principles 4.4, 5.9) changed what a person writes:
+The notation rule (design principles 4.4, 5.9) changed what a person writes:
 
     1. a result type after `=>`, never after `:`      `func f(x: int) => int`
     2. a composition `<>`; `..` is the interval        `f <> g`

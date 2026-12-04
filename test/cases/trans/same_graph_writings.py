@@ -172,7 +172,7 @@ def main():
             failures.append("two_writes_swapped: the criterion's pair was not decided at all")
         elif decided:
             say("reading: the two writes are ONE canonical form on this build "
-                "(the region rule of the ruling of 2026-11-17 is in force)")
+                "(the region rule is in force)")
             if code != 0:
                 failures.append(f"two_writes_swapped: exit {code} for a `true` verdict")
         else:

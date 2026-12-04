@@ -16,7 +16,7 @@ tags = ["feat", "linear", "runtime", "effects", "gir"]
 #      the data path already orders the `BRCH` and no order edge is needed at all;
 #   2. a read the condition does not feed: in the cell model this needed an order edge on the
 #      `BRCH`, so that the read of the cell happened before the arm wrote it. The value model has
-#      no cell (design principles 3.5, the ruling of 2026-11-15): the read is the value the nearest
+#      no cell (design principles 3.5, the rule): the read is the value the nearest
 #      write made, the arm writes a new value that joins at the merge, and there is nothing left
 #      for such an edge to order -- so the graph has no order edge on a `BRCH` now;
 #   3. a read before a loop whose body writes the same variable: no order edge at all. A write to a
@@ -171,7 +171,7 @@ crosses.length === 0,
 }
 const onBrch = edges.filter((edge) => edge.toKind === 'BRCH')
 const onLoop = edges.filter((edge) => edge.toKind === 'LOOP')
-assert(onLoop.length === 0, `expected no order edge on a LOOP, got ${onLoop.length}: a write to a var is not a resource (design principles 3.1, the ruling of 2026-11-16), so the loop orders nothing`)
+assert(onLoop.length === 0, `expected no order edge on a LOOP, got ${onLoop.length}: a write to a var is not a resource (design principles 3.1, the rule), so the loop orders nothing`)
 // The read before the branch is not a cell read any more. In the cell model the branch had to
 // wait for that read, and the edge hung on the `BRCH` (once on the read's node, then on the
 // constant that carried its value); with the cell gone the read is the value the nearest write

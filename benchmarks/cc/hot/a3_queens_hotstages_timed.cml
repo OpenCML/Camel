@@ -1,4 +1,4 @@
-// Queens (C), D-1201-107 ①: the chain runs on `place` inside `main` and is one `time::timed` span;
+// Queens (C): the chain runs on `place` inside `main` and is one `time::timed` span;
 // the search that follows is another. Both are whole nanoseconds (design principles 3.4).
 //   camel a3_queens_hotstages_timed.cml std::fvm --arg n=8
 //

@@ -227,7 +227,7 @@ const GENERATORS = {
         expected: 'benchmarks/rq1/matrix/expected/<id>-bench.txt, first line'
       },
       // Two different reasons live in these cells, and neither is "the reading is missing" for a row
-      // the table never had one for (D-1202-059, the mock's own shape): the reference columns exist
+      // the table never had one for (the mock's own shape): the reference columns exist
       // for the classes the paper compares them in, and nowhere else.
       unreadable: {
         name: 'programs.tsv carries an id and a size, not a display name',
@@ -246,7 +246,7 @@ const GENERATORS = {
   },
 
   'perf-startup': (options) => {
-    // The table's rows are the matrix's nine columns (D-1202-050): the five Camel back ends
+    // The table's rows are the matrix's nine columns: the five Camel back ends
     // (`nvm`, `fvm`, `jit`, `prl`, `cpp`) are read at both settings; the four reference columns
     // (`cpython`, `node`, `gxx`, `tensor`) are read once and have no optimizer setting, so their
     // `ms_opt` is empty -- that is the contract's own shape, not a missing reading.
@@ -263,7 +263,7 @@ const GENERATORS = {
         // The reading spells the setting `plain`/`opt`; an earlier revision wrote `0`/`1`, and a
         // reader that accepted only the old spelling emitted two rows per column and no `ms_opt`.
         const setting = /^(1|opt|true|yes)$/i.test(cell(reading, row, 'opt').trim()) ? 'opt' : 'plain'
-        // `cpp`'s cell is the three segments of one run (D-1202-050): the translation process, the
+        // `cpp`'s cell is the three segments of one run: the translation process, the
         // C++ compiler, and the built program outside its own `main`. The matrix keeps them in three
         // columns, so the column's number is their sum -- no clock is started here.
         const parts = column === 'cpp' ? ['startup_ms', 'translate_ms', 'compile_ms'] : ['startup_ms']
@@ -290,13 +290,13 @@ const GENERATORS = {
       inputs: [options.matrixBench],
       columnsFrom: {
         column: 'one of the table\'s nine columns: the five Camel back ends (nvm, fvm, jit, prl, cpp) and the four reference columns (cpython, node, gxx, tensor)',
-        // One definition for every row, cpp included (D-1202-008): the matrix column is the whole
+        // One definition for every row, cpp included: the matrix column is the whole
         // process wall minus the interval the program spends inside its `main` body -- for the Camel
         // back ends the scheduling stage, for `cpp` the instrumented copy's `CAMEL_MAIN_BODY_NS`
         // (`main-body.mjs`, the same insertion as `cpp-three-part.mjs`). `startup-reading.mjs` reads
         // the same quantity; its rows run the check sizes while these run the bench sizes.
         ms: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 0, median over the programs; for cpp the three segments of the run (translate_ms + compile_ms + startup_ms), so the row carries the generation and the compiler run',
-        ms_opt: 'the same quantity at opt 1, for the five Camel back ends only; empty for the four reference columns, which have no optimizer setting (D-1202-050)',
+        ms_opt: 'the same quantity at opt 1, for the five Camel back ends only; empty for the four reference columns, which have no optimizer setting',
         programs: `${programs.size} matrix program(s): ${[...programs].join(', ')}`,
         reps: `${reps} repetition(s) per program, column and setting; the row takes the median over every repetition of every program`
       },
@@ -630,11 +630,11 @@ function implementationNoteOf(name) {
 
 // ---------------------------------------------------------------- writing
 
-// The second batch's timing plan for the reference columns (D-1202-056, D-1202-064): what will be
+// The second batch's timing plan for the reference columns: what will be
 // timed, in which language the program frames it, and how often. **No number here is a reading**: it
 // exists so a reader of the meta knows what the empty cells wait for, and so the second batch measures
 // the thing the caption says it measures. The `tensor` column has no plan: the table carries no tensor
-// reference for the A, B and C rows (D-1202-059), and nothing in this tree implements these six
+// reference for the A, B and C rows, and nothing in this tree implements these six
 // algorithms in PyTorch or NumPy.
 const CROSSLANG_TIMING = {
   state: 'planned, not measured: the reference columns wait for the second batch\'s window',

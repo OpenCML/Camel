@@ -78,7 +78,7 @@ const IS_WINDOWS = process.platform === 'win32'
 // reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
 // nothing more. When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are
 // `--jobs` and a lane runs as it always did.
-// The pool's taker is the *installed* copy, not this checkout's (D-1204-58). The serve a run starts is
+// The pool's taker is the *installed* copy, not this checkout's. The serve a run starts is
 // the host's serve for every lane at once, so the copy it starts has to be the one every lane is the same
 // version as: the installed copy `camel-run.sh install` put there. A serve started from a checkout is how
 // tonight's runs came to lease against a pool they could not be handed tokens from -- `[TOKEN] no token
@@ -5791,7 +5791,7 @@ function leaveInFlight(id) {
  * waits for it; a test marked serial (`isSerial`) holds every slot while it runs.
  */
 async function executePlans(plans, options, sharedVars, logDir) {
-    // A pool was asked for and there is no installed taker to serve it: nothing here starts one (D-1204-58),
+    // A pool was asked for and there is no installed taker to serve it: nothing here starts one,
     // so the run stops with that sentence instead of reporting every case `notoken`.
     if (POOL_ASKED && !TOKEN_POOL) {
         noInstalledTaker()
