@@ -1796,6 +1796,15 @@ at the top of this file.
 
 - Example: `let step = split`
 
+#### `split_transpose`
+
+```camel
+split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
+```
+
+Cut a lifted function and transpose its linear half while its graph is available.
+The forward call returns the primal and a pullback bound to that call's residuals.
+
 #### `transpose`
 
 ```camel
@@ -1955,12 +1964,12 @@ pullback's cotangents are too (lib/types/types.cml), and `<...ws> (...xs)` takes
 instantiated `Vjp<F>` has -- the `with` list and the parameters, each from the position the lambda
 stands in. The packs are values in the
 body: `xs` is the tuple of the parameters and `ws` the tuple of `f`'s `with` values, so
-`split(jvp(f))<...ws>(...xs)` hands the forward half the list it declares and the parameters it
-takes. `transpose(lin)` takes no `with` argument and none is written for it: `lin` has no `with`
+`forward<...ws>(...xs)` hands the forward half the list it declares and the parameters it
+takes. The pullback takes no `with` argument: the linear function has no `with`
 list, because the `with` value the backward half reads is a residual the cut captured in its
 closure (`Pullback<F>` in lib/types/types.cml is
 `(ct) => (...Tangent<ParamsOf<F>>)`, no list). So the `with` values are written once, where the
-lambda receives them, and `split(jvp(f))<...ws>(...xs)` is the only place they appear. The lambda
+lambda receives them, and `forward<...ws>(...xs)` is the only place they appear. The lambda
 writes the pack rather than naming the `with` parameters: `Vjp<F>` splices `WithOf<F>` as types,
 and a body that read a name from there would depend on what the caller of `vjp` called its own
 parameters.
@@ -1969,7 +1978,7 @@ program of its own -- `y` is `x * x` at 3, and the pullback read at `ct = 1.0` a
 derivative there, one member per parameter.
 
 **Where the cut happens** (`grad` hands back the differentiated graph, not a graph that
-transforms itself when it runs). `split(jvp(f))` is written *here*, in the body of
+transforms itself when it runs). `split_transpose(jvp(f))` is written *here*, in the body of
 `vjp`, and not inside the lambda it answers: the cut is made once, when `vjp(f)` is evaluated,
 and every call of the reading calls the graph that cut handed back instead of cutting the lifted
 function again. Cutting inside the lambda, as `split(jvp(f))<...ws>(...xs)`, would redo the whole lift and
@@ -1977,26 +1986,9 @@ the whole cut on every step of a training loop, and an outer transform would mee
 that was not a graph yet.
 
 **Where the transposition happens**: the same reading, one step on.
-`transpose(lin)` is still written inside the lambda, because `lin` does not exist until the
-forward half has run -- but the *walk* is a function of the graph `lin` is of, and a call keeps
-asking about the same graph. So the module keeps the member it built for a graph version and a
-call names the stored one (`lib/transforms/transpose_operator.cpp#TransposeMember`, a fact of
-the source graph stamped by `closureRevision`), and a loop that steps a gradient many times pays
-for one transposition rather than one per step. What a call still does, and only it can, is make
-the function value closed over the residuals *that* call's `lin` carries: the residuals are
-values read off the body (`residualsOf`), not a position in a type, so they cannot be a parameter
-of the member and are not known before the forward half has run.
-
-What is **not** done here, and why: the residuals the linear half reads still travel in `lin`'s
-closure, so the member is a fresh function value per call even though its graph is not rebuilt.
-The design's next step is `split` answering `(fwd, lin)` with the residuals as explicit arguments
-(`fwd: x => (y, residuals)`, `lin: (residuals, tangents) => tangent`), which needs the residual
-*list* in a type: it is a property of the body (`residualsOf`), not of the signature, and no
-declaration can write it -- the `ResidualsOf<F>` / `_`-position hole is not an option
-for that reason. The operator resolver sees types only, so it
-gives `lin` an empty residual list while the graph has as many as the body reads, and a call site
-typed by the resolver hands the callee the wrong number of values. That ordering is open: a typed
-hole, or the `std::macro` stage evaluating the cut where the graph *is* in hand.
+The reverse cut builds the pullback graph together with the two halves, while the linear
+graph is available. Residuals still travel in its closure: no residual list occurs in a
+type. Each primal invocation binds that graph to its own residual values.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `let (y, pullback) = vjp(func (x: float) { x * x })(3.0)` gives `y = 9.0, and pullback(1.0) is (6.0)`
@@ -2034,7 +2026,7 @@ function with no ordinary parameter at all is `xs` with no member, and the line 
 a lambda's rest pack is a value in its body whether or not it has a member.
 
 **The cut is made here, once**, for the reason `vjp` above states and with
-the same limit: `split(jvp(first_with_as_param(f)))` is written in `grad`'s own body, so a call of
+the same limit: `split_transpose(jvp(first_with_as_param(f)))` is written in `grad`'s own body, so a call of
 the gradient calls the graph the cut built instead of lifting and cutting the function again. The
 body is the composition written out (`split`, then `transpose`) rather than `vjp` read at the seed
 1, because a `vjp` read would put the cut back inside the lambda it answers: the whole point is
@@ -2072,8 +2064,8 @@ The value and the gradient from one forward evaluation: `with_grad(f)` answers `
 answers, so a program switches `import { with_grad } from autodiff` to `from vjp` and changes
 nothing else. It is called the way `f` is -- `with_grad(weighted)<3.0>(2.0)`.
 
-It is `grad`'s composition keeping the value instead of dropping it: `split(jvp(first_with_as_param(f)))`
-read at the point answers `(value, lin)` in one pass, and `transpose(lin)` read at the seed 1
+It is `grad`'s composition keeping the value instead of dropping it: `split_transpose(jvp(first_with_as_param(f)))`
+read at the point answers `(value, lin_t)` in one pass, and the pullback read at the seed 1
 answers the cotangents, the first of which is the weight's. The cut is made here, once, for the
 reason `grad` states.
 
@@ -6333,6 +6325,8 @@ device_array: () => int[]
 
 An ordinary int array with CUDA storage for host-access diagnostic tests.
 
+- Example: `device_array()`
+
 <a id="this"></a>
 
 ## `this`
@@ -7830,6 +7824,8 @@ synchronize: () => void panic uses var driver
 Wait for previously issued CUDA work in this process's primary context on the
 selected device. This includes work on independent streams and copies no data.
 A run selecting the host cannot synchronize a CUDA device.
+
+- Example: `synchronize()`
 
 #### `compile`
 
@@ -9578,8 +9574,8 @@ A rule's right side takes the *lifted* operands and answers the *lifted* result.
 elementwise tier is therefore one rule per primitive, each of them the primitive itself: the
 batching of an elementwise operator is that operator.
 
-This round writes the elementwise tier, `matmul`, the six reductions along an axis, and the six
-over every axis. The first group need a rule that says *which* axis the batch is on: a batch of
+This round writes the elementwise tier, the conversions, `matmul`, the six reductions along an
+axis, and the six over every axis. The first group need a rule that says *which* axis the batch is on: a batch of
 rows under `matmul` is the axes before its last two, and a reduction along an axis keeps the axis
 it reduces and gains the batch axis in front, so its rule is written in terms of the operator's
 own axis argument (`batched_axis`). A reduction over every axis takes no axis at all -- there is
@@ -9741,6 +9737,30 @@ itself -- the two arrays under a mask -- and the rule below is what batches it.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `select_choice([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
+
+### The conversions
+
+A conversion is one spelling per *destination* type, whatever the source is (`f32(x: float)` and
+`f32(x: int)` are both `f32` at one operand), and the key is read from the operator's registration
+rather than from the letters of its URI (`camel/core/forward.h#ruleKeyOf`). So one rule per
+destination answers every source: the engine instantiates it at the operand's own type and the
+condition refuses the sources it does not admit, which is the same question the operator asks.
+
+A batched conversion is the conversion of each element and nothing else: the batch keeps its rank
+and its length, and only the element type moves. `f32` is the destination this tree's corpus
+needs -- the `:op/dtof` of a `float` constant -- and every other destination is a rule of its own
+with the same shape.
+
+#### `vmap_f32`
+
+```camel
+vmap_f32: (a: float[]) => f32[]
+```
+
+`f32(x)` of one row, batched: the same conversion, element by element.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `vmap_f32([1.5, -2.25] as float[])` gives `[1.5, -2.25]`
 
 ### The product of two arrays
 

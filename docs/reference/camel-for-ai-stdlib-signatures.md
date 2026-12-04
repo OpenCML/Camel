@@ -218,11 +218,12 @@ tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 tree_unzip: (r: R, s: S) => ?
 ```
 
-**`transforms`** — import { ... } from transforms — 8 name(s)
+**`transforms`** — import { ... } from transforms — 9 name(s)
 
 ```text
 reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
 split: (f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
+split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
 transpose: (f: F) => Transpose<F> when is_function::<F>()
 remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
@@ -934,7 +935,7 @@ bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
 bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
 ```
 
-**`rulesets.vmap`** — import { ... } from rulesets.vmap — 33 name(s)
+**`rulesets.vmap`** — import { ... } from rulesets.vmap — 34 name(s)
 
 ```text
 lift: (x: T) => Lift<T>
@@ -948,6 +949,7 @@ vmap_ge: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
 vmap_lt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
 vmap_le: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
 select_choice: (c: bool[], a: T[], b: T[]) => T[]
+vmap_f32: (a: float[]) => f32[]
 vmap_mul_tensor: (a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
 idx_batch: (xs: Lift<T[]>, i: int[]) => Lift<T>
 vmap_matmul: (lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>()
