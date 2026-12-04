@@ -1,0 +1,2967 @@
+{
+ "_what": "the ONNX table's cases: every [[tests]] entry of the five onnx plans under test/plans/feat/modules, with the programme it runs and the file it is expected to write",
+ "_generated_by": "one-off extraction on 2026-12-04, parsed from the plan files by field (the plans are not strict TOML: verify_script holds JavaScript); regenerate by hand when a plan changes",
+ "_fields": {
+  "plan": "repo-relative plan file the entry came from",
+  "name": "the entry's name",
+  "case": "repo-relative programme path (the plan's case, resolved against the plan's directory)",
+  "args": "the entry's args as written, placeholders ${case} and ${test_tmp} left for the runner",
+  "expect_exit": "the exit status the entry expects",
+  "expect_stdout_contains": "substrings the entry expects on stdout (absent when the entry pins stdout another way)",
+  "expect_stdout_exact": "the whole stdout the entry expects (absent unless pinned that way)",
+  "expected_output": "the model file the case writes, from an out= argument (null when the case writes none)",
+  "timeout_ms": "the entry's timeout",
+  "skip_unless": "the entry's condition, verbatim (null when unconditional)"
+ },
+ "cases": [
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_model_minimal",
+   "case": "test/cases/modules/onnx/export_minimal.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_minimal.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_minimal.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_minimal.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_not_equal",
+   "case": "test/cases/modules/onnx/export_not_equal.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_not_equal.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_not_equal.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_not_equal.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_fold",
+   "case": "test/cases/modules/onnx/export_fold.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_fold.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_fold.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_fold.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_array_fold",
+   "case": "test/cases/modules/onnx/export_array_fold.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "10.0",
+    "exported"
+   ],
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_array_fold",
+   "case": "test/cases/modules/onnx/ort_array_fold.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort array fold: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_each_map",
+   "case": "test/cases/modules/onnx/export_each_map.cml",
+   "args": [
+    "--comprehension",
+    "each",
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "[2.0, 4.0, 6.0, 8.0]",
+    "exported"
+   ],
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_each_map_dynamic",
+   "case": "test/cases/modules/onnx/export_each_map_dynamic.cml",
+   "args": [
+    "--comprehension",
+    "each",
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "[2.0, 4.0, 6.0, 8.0]",
+    "exported"
+   ],
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_each_map_dynamic",
+   "case": "test/cases/modules/onnx/ort_each_map_dynamic.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort each map dynamic: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "refuse_each_if",
+   "case": "test/cases/modules/onnx/refuse_each_if.cml",
+   "args": [
+    "--comprehension",
+    "each",
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=${test_tmp}/refuse_each_if.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/refuse_each_if.onnx",
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "refuse_each_range",
+   "case": "test/cases/modules/onnx/refuse_each_range.cml",
+   "args": [
+    "--comprehension",
+    "each",
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=${test_tmp}/refuse_each_range.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/refuse_each_range.onnx",
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "refuse_each_string_element",
+   "case": "test/cases/modules/onnx/refuse_each_string_element.cml",
+   "args": [
+    "--comprehension",
+    "each",
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=${test_tmp}/refuse_each_string_element.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/refuse_each_string_element.onnx",
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_each_map",
+   "case": "test/cases/modules/onnx/ort_each_map.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort each map: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_member_read_by_name",
+   "case": "test/cases/modules/onnx/export_member_by_name.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_member_by_name.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_member_by_name.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_member_by_name.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_unsupported_op",
+   "case": "test/cases/modules/onnx/export_unsupported.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_impure_op",
+   "case": "test/cases/modules/onnx/export_impure.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_impure.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/export_impure.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_mixed_width_refused",
+   "case": "test/cases/modules/onnx/export_mixed_width_refused.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_branch",
+   "case": "test/cases/modules/onnx/export_branch.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "camel gate=2.0 0.0 6.0 1.0",
+    "exported"
+   ],
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_dynamic_batch",
+   "case": "test/cases/modules/onnx/export_dynamic.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_import_order",
+   "case": "test/cases/modules/onnx/export_import_order.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step",
+   "case": "test/cases/modules/onnx/export_train_step.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_conv",
+   "case": "test/cases/modules/onnx/export_train_step_conv.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_frozen",
+   "case": "test/cases/modules/onnx/export_train_step_frozen.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_adam",
+   "case": "test/cases/modules/onnx/export_train_step_adam.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_bn",
+   "case": "test/cases/modules/onnx/export_train_step_bn.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_branch",
+   "case": "test/cases/modules/onnx/export_train_step_branch.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_branch_scalar",
+   "case": "test/cases/modules/onnx/export_train_step_branch_scalar.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_branch_tensor",
+   "case": "test/cases/modules/onnx/export_train_step_branch_tensor.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_branch_disjoint",
+   "case": "test/cases/modules/onnx/export_train_step_branch_disjoint.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_gated_gru_step",
+   "case": "test/cases/modules/onnx/export_gated_gru_step.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_gated_gru_step",
+   "case": "test/cases/modules/onnx/ort_gated_gru_step.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "onnx.checker ok",
+    "16 with the weight updates their gates imply",
+    "artifact (ORT vs Camel native): worst",
+    "reference (Camel native vs PyTorch): worst",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_dynamic",
+   "case": "test/cases/modules/onnx/export_train_step_dynamic.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_dynamic_mean",
+   "case": "test/cases/modules/onnx/export_train_step_dynamic_mean.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_gated_gru_forward",
+   "case": "test/cases/modules/onnx/export_gated_gru_forward.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_dynamic_recursion",
+   "case": "test/cases/modules/onnx/export_dynamic_recursion.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_dynamic_recursion.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_dynamic_recursion.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_dynamic_recursion.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_capability",
+   "case": "test/cases/modules/onnx/export_capability.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "expect_stdout_contains": "written without the check",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "capability_vs_torch",
+   "case": "benchmarks/capability_demo.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "camel:  export rejected",
+    "torch:  torch.onnx.export ok",
+    "capability comparison: REPRODUCED"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_branch",
+   "case": "test/cases/modules/onnx/ort_run.py",
+   "args": [
+    "${case}",
+    "branch"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "then arm: shape [4]",
+    "else arm: shape [4]",
+    "ort run: PASS"
+   ],
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_train_step_adam",
+   "case": "test/cases/modules/onnx/ort_adam.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort adam: worst",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "resnetbn_train_step_export",
+   "case": "benchmarks/train.py",
+   "args": [
+    "${case}",
+    "--check-onnx",
+    "--models",
+    "resnetbn"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "onnx.checker ok",
+    "onnx training-step check: PASS"
+   ],
+   "timeout_ms": 796000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_dynamic_batch",
+   "case": "test/cases/modules/onnx/ort_run.py",
+   "args": [
+    "${case}",
+    "dynamic"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "input dims ['batch', 2]",
+    "batch 1: shape [3]",
+    "batch 7: shape [21]",
+    "ort run: PASS"
+   ],
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_train_step_dynamic",
+   "case": "test/cases/modules/onnx/ort_train_dynamic.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "input dims ['batch', 2]",
+    "ort train dynamic: worst",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_fold",
+   "case": "test/cases/modules/onnx/export_fold.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_fold.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_fold.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_fold.onnx",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refuses_without_simplify",
+   "case": "test/cases/modules/onnx/export_train_step_model.cml",
+   "args": [
+    "${case}",
+    "onnx::export_model out=\"${test_tmp}/pass_export_refused_a.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/pass_export_refused_a.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refuses_without_macro",
+   "case": "test/cases/modules/onnx/export_train_step.cml",
+   "args": [
+    "${case}",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_refused_b.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/pass_export_refused_b.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_bytes_same",
+   "case": "test/cases/modules/onnx/pass_export.py",
+   "args": [
+    "${case}",
+    "bytes"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "two entries, one model: ",
+    "byte-identical: PASS",
+    "onnx::export_model bytes: PASS"
+   ],
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_equals_export_model",
+   "case": "test/cases/modules/onnx/pass_export.py",
+   "args": [
+    "${case}",
+    "equiv"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "export_fold.cml: pass: onnx.checker full_check ok",
+    "export_train_step.cml: pass: onnx.checker full_check ok",
+    "onnx::export_model equiv: PASS"
+   ],
+   "timeout_ms": 300000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_ctrl_effect_json",
+   "case": "test/cases/modules/onnx/export_ctrl_effect.cml",
+   "args": [
+    "--diag-format",
+    "json",
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_ctrl_effect.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/pass_export_ctrl_effect.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_ctrl_effect_in_callee_json",
+   "case": "test/cases/modules/onnx/export_ctrl_effect_callee.cml",
+   "args": [
+    "--diag-format",
+    "json",
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_ctrl_effect_callee.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/pass_export_ctrl_effect_callee.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step.fuse",
+   "case": "test/cases/modules/onnx/export_train_step.cml",
+   "args": [
+    "${case}",
+    "tensor::fuse",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step.fuse_simplify",
+   "case": "test/cases/modules/onnx/export_train_step.cml",
+   "args": [
+    "${case}",
+    "tensor::fuse",
+    "std::opt",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step.fuse.fvm",
+   "case": "test/cases/modules/onnx/export_train_step.cml",
+   "args": [
+    "${case}",
+    "tensor::fuse",
+    "std::fvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "stage_form_has_no_dynamic_axes_parameter",
+   "case": "test/cases/modules/onnx/dynamic_axes_absent.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/stage_no_dynamic_axes.onnx\" dynamic_axes=[5]",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/stage_no_dynamic_axes.onnx\" dynamic_axes=[5]",
+   "timeout_ms": null,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.target",
+   "case": "test/cases/modules/onnx/refusals/bad_target.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=tmp/test/onnx/refusal_target.onnx",
+    "target=no_such_target",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.output",
+   "case": "test/cases/modules/onnx/refusals/bad_output.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=tmp/test/onnx/refusal_output.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.write",
+   "case": "test/cases/modules/onnx/refusals/bad_path.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=package.json/refusal_path.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_var_local",
+   "case": "test/cases/modules/onnx/export_var_local.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_var_local.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_var_local.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_var_local.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_var_arm",
+   "case": "test/cases/modules/onnx/refusals/var_arm.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_var_arm.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_var_arm.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_var_outer",
+   "case": "test/cases/modules/onnx/refusals/var_outer.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_var_outer.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_var_outer.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_fused_linear",
+   "case": "test/cases/modules/onnx/export_fused_linear.cml",
+   "args": [
+    "${case}",
+    "tensor::fuse",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_fused_linear.nofuse",
+   "case": "test/cases/modules/onnx/export_fused_linear.cml",
+   "args": [
+    "${case}",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_canonical_kernel_refused",
+   "case": "test/cases/modules/onnx/export_canonical_kernel.cml",
+   "args": [
+    "${case}",
+    "tensor::fuse safe_fp=true",
+    "std::nvm"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_strict_refused",
+   "case": "test/cases/modules/onnx/export_strict.cml",
+   "args": [
+    "${case}",
+    "std::nvm"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_unclassified_attribute_refused",
+   "case": "test/cases/modules/onnx/export_unclassified.cml",
+   "args": [
+    "${case}",
+    "std::nvm"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "inspect_attribute_fates",
+   "case": "test/cases/modules/onnx/export_fused_linear.cml",
+   "args": [
+    "inspect",
+    "--attrs",
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "inspect_attribute_fates.unclassified",
+   "case": "test/cases/modules/onnx/export_unclassified.cml",
+   "args": [
+    "inspect",
+    "--attrs",
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "expect_stdout_contains": "UNCLASSIFIED ATTRIBUTE \"test.mark\"",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_float_array",
+   "case": "test/cases/modules/onnx/export_float_array.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_float_array.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_float_array.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_float_array.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_branch_tensor.macro_simplify",
+   "case": "test/cases/modules/onnx/export_train_step_branch_tensor.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_branch_tensor.macro_opt_fold",
+   "case": "test/cases/modules/onnx/export_train_step_branch_tensor.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "std::cxx::fold",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_grad_mean",
+   "case": "test/cases/modules/onnx/export_grad_mean.cml",
+   "args": [
+    "${case}",
+    "std::macro"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_grad_mean",
+   "case": "test/cases/modules/onnx/export_grad_mean_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_grad_mean.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_grad_mean.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_grad_mean.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_grad_matmul_vector",
+   "case": "test/cases/modules/onnx/export_grad_matmul_vector.cml",
+   "args": [
+    "${case}",
+    "std::macro"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_grad_matmul_vector",
+   "case": "test/cases/modules/onnx/export_grad_matmul_vector_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_grad_matmul_vector.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_grad_matmul_vector.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_grad_matmul_vector.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop",
+   "case": "test/cases/modules/onnx/export_loop.cml",
+   "args": [
+    "${case}",
+    "std::macro"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_nontail_recursion",
+   "case": "test/cases/modules/onnx/export_nontail_recursion.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_nontail_recursion.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/export_nontail_recursion.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_tree_recursion",
+   "case": "test/cases/modules/onnx/export_tree_recursion.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_tree_recursion.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/export_tree_recursion.onnx",
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_slice_loop",
+   "case": "test/cases/modules/onnx/export_slice_loop.cml",
+   "args": [
+    "${case}",
+    "std::macro"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_dynamic_params",
+   "case": "test/cases/modules/onnx/ort_dynamic_params.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort dynamic params: worst",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_time_axis",
+   "case": "test/cases/modules/onnx/ort_time_axis.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort time axis: 14 models, 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_core_slice",
+   "case": "test/cases/modules/onnx/ort_core_slice.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_core_slice",
+   "case": "test/cases/modules/onnx/ort_core_slice.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort core slice: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 150000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_core_slice_grad",
+   "case": "test/cases/modules/onnx/ort_core_slice_grad.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "exported",
+    "[-2.5]",
+    "[0.0, 0.25, -1.0, 0.0]"
+   ],
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_core_slice_grad",
+   "case": "test/cases/modules/onnx/ort_core_slice_grad.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort core slice grad: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_slice_grad_stride",
+   "case": "test/cases/modules/onnx/ort_slice_grad_stride.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_tangent_init_arr",
+   "case": "test/cases/modules/onnx/export_tangent_init_arr.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_tangent_init_arr_dynamic",
+   "case": "test/cases/modules/onnx/export_tangent_init_arr_dynamic.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_tangent_last_arr",
+   "case": "test/cases/modules/onnx/export_tangent_last_arr.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_slice_grad_stride",
+   "case": "test/cases/modules/onnx/ort_slice_grad_stride.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort slice grad stride: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_slice_bounds",
+   "case": "test/cases/modules/onnx/ort_slice_bounds.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort slice bounds: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_argmax",
+   "case": "test/cases/modules/onnx/ort_argmax.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort argmax: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_slice_start",
+   "case": "test/cases/modules/onnx/ort_slice_start.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort slice start: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_linear_recursion",
+   "case": "test/cases/modules/onnx/ort_linear_recursion.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort linear recursion: worst",
+    "PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_grad_loop",
+   "case": "test/cases/modules/onnx/ort_grad_loop.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort grad loop: worst",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_loop_values",
+   "case": "test/cases/modules/onnx/ort_loop_values.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort loop values: worst",
+    "steps [0, 1, 2, 3, 5, 6]",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop_for",
+   "case": "test/cases/modules/onnx/ort_loop_node.py",
+   "args": [
+    "${case}",
+    "for"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "onnx::loop node for: PASS",
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop_cond",
+   "case": "test/cases/modules/onnx/ort_loop_node.py",
+   "args": [
+    "${case}",
+    "cond"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "onnx::loop node cond: PASS",
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_struct_loop",
+   "case": "test/cases/modules/onnx/ort_struct_loop.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort struct loop: worst",
+    "steps [0, 1, 2, 3, 5, 6]",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_grad_loop_values",
+   "case": "test/cases/modules/onnx/ort_grad_loop_values.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort grad loop values: worst",
+    "steps [0, 1, 2, 3, 5, 6]",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_loop_values_dynamic",
+   "case": "test/cases/modules/onnx/ort_loop_values_dynamic.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort loop values dynamic: worst",
+    "batches [1, 2, 3, 5, 7]",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop_values_array",
+   "case": "test/cases/modules/onnx/export_loop_values_array.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "7",
+    "exported"
+   ],
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop_tuple_argument",
+   "case": "test/cases/modules/onnx/export_loop_tuple_argument.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop_carried_array",
+   "case": "test/cases/modules/onnx/export_loop_carried_array.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_loop_carried_array_field",
+   "case": "test/cases/modules/onnx/export_loop_carried_array_field.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_train_step_vjp",
+   "case": "test/cases/modules/onnx/export_train_step_vjp.cml",
+   "args": [
+    "${case}",
+    "std::macro"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_train_step_vjp",
+   "case": "test/cases/modules/onnx/export_train_step_vjp_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_train_step_vjp.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_train_step_vjp.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_train_step_vjp.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_var_compound",
+   "case": "test/cases/modules/onnx/export_var_compound.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/pass_export_var_compound.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_export_var_compound.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_export_var_compound.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.forward",
+   "case": "test/cases/modules/onnx/entry/forward.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_forward.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_forward.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.without_simplify",
+   "case": "test/cases/modules/onnx/entry/forward.cml",
+   "args": [
+    "${case}",
+    "onnx::export_model out=\"${test_tmp}/entry_forward_alone.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_forward_alone.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward_alone.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.bound_argument_is_initializer",
+   "case": "test/cases/modules/onnx/entry/forward.cml",
+   "args": [
+    "${case}",
+    "--arg",
+    "w=test/cases/compile/entry_args/w.npy",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_forward_bound.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_forward_bound.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_forward_bound.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.tuple",
+   "case": "test/cases/modules/onnx/entry/tuple.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_tuple.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_tuple.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_tuple.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.constant",
+   "case": "test/cases/modules/onnx/entry/constant.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_constant.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_constant.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_constant.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.weights_as_inputs",
+   "case": "test/cases/modules/onnx/entry/weights.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_weights.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_weights.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_weights.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.weights_as_initializers",
+   "case": "test/cases/modules/onnx/entry/weights.cml",
+   "args": [
+    "${case}",
+    "--arg",
+    "p=test/cases/compile/entry_args/model",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_weights_init.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_weights_init.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_weights_init.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.train_step",
+   "case": "test/cases/modules/onnx/entry/train_step.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_train_step.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_train_step.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_train_step.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.train_step_without_macro",
+   "case": "test/cases/modules/onnx/entry/train_step.cml",
+   "args": [
+    "${case}",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_train_step_refused.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/entry_train_step_refused.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.unknown_shape",
+   "case": "test/cases/modules/onnx/entry/unknown_shape.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_unknown_shape.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/entry_unknown_shape.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.unknown_shape_given",
+   "case": "test/cases/modules/onnx/entry/unknown_shape.cml",
+   "args": [
+    "${case}",
+    "--arg",
+    "x=test/cases/compile/entry_args/x.npy",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_unknown_shape_given.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/entry_unknown_shape_given.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/entry_unknown_shape_given.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_entry.effect",
+   "case": "test/cases/modules/onnx/entry/effect.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/entry_effect.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/entry_effect.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_entry_export",
+   "case": "test/cases/modules/onnx/entry/ort_entry_export.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort entry export: worst",
+    "PASS"
+   ],
+   "timeout_ms": 180000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_var_parameter",
+   "case": "test/cases/modules/onnx/ort_var_parameter.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "operator: max abs error",
+    "pass: max abs error",
+    "var parameter export: PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.growth_budget",
+   "case": "test/cases/modules/onnx/refusals/growth_budget.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt growth_budget=0",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.growth_budget_json",
+   "case": "test/cases/modules/onnx/refusals/growth_budget.cml",
+   "args": [
+    "--diag-format",
+    "json",
+    "${case}",
+    "std::macro",
+    "std::opt growth_budget=0",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.growth_budget_default_exports",
+   "case": "test/cases/modules/onnx/refusals/growth_budget.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/refusal_growth_budget.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/refusal_growth_budget.onnx",
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.main_reaches_loop",
+   "case": "test/cases/modules/onnx/refusals/main_reaches_loop.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.compute_nodes_two_shapes.spliced_after",
+   "case": "test/cases/modules/onnx/refusals/compute_nodes_two_shapes.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.compute_nodes_two_shapes.spliced_first",
+   "case": "test/cases/modules/onnx/refusals/compute_nodes_two_shapes.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::cxx::fold",
+    "std::cxx::devirtualize",
+    "std::cxx::inline",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_refusal_located.compute_nodes_over_limit",
+   "case": "test/cases/opt/inline/compute_node_size_over_limit.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::cxx::devirtualize",
+    "std::cxx::inline",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_const_under_as",
+   "case": "test/cases/modules/onnx/ort_const_under_as.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "operator affine: worst",
+    "operator checked: worst",
+    "operator step: worst",
+    "pass affine: worst",
+    "pass checked: worst",
+    "pass step: worst",
+    "const under as: PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_duplicate_outputs",
+   "case": "test/cases/modules/onnx/ort_duplicate_outputs.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "operator twice: worst",
+    "operator repeated: worst",
+    "pass constants: worst",
+    "pass computed: worst",
+    "duplicate outputs: PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_struct_casts",
+   "case": "test/cases/modules/onnx/ort_struct_casts.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "operator identity: worst",
+    "operator walk: worst",
+    "pass identity: worst",
+    "pass walk: worst",
+    "counters [0, 1, 3]",
+    "struct casts: PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.unproven.pass",
+   "case": "test/cases/modules/onnx/refusals/as_unproven_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/as_unproven.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/as_unproven.onnx",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.unproven.operator",
+   "case": "test/cases/modules/onnx/refusals/as_unproven.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.always_fails.pass",
+   "case": "test/cases/modules/onnx/refusals/as_always_fails_program.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": null,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.always_fails.stage",
+   "case": "test/cases/modules/onnx/refusals/as_always_fails_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/as_always_fails.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/as_always_fails.onnx",
+   "timeout_ms": null,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.always_fails.operator",
+   "case": "test/cases/modules/onnx/refusals/as_always_fails.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.arity_mismatch.pass",
+   "case": "test/cases/modules/onnx/refusals/bad_arity.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.constant_fails.pass",
+   "case": "test/cases/modules/onnx/refusals/as_constant_fails.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "as_refusal.constant_fails.operator",
+   "case": "test/cases/modules/onnx/refusals/as_constant_fails.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "example_refusal.tuple.pass",
+   "case": "test/cases/modules/onnx/refusals/tuple_example.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "example_refusal.tuple.operator",
+   "case": "test/cases/modules/onnx/refusals/tuple_example.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "example_refusal.shape.pass",
+   "case": "test/cases/modules/onnx/refusals/example_mismatch.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "example_refusal.shape.operator",
+   "case": "test/cases/modules/onnx/refusals/example_mismatch.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_loop_loaded_weights",
+   "case": "test/cases/modules/onnx/ort_loop_loaded_weights.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort loop loaded weights: worst",
+    "batches [1, 2, 3, 5, 7]",
+    "PASS"
+   ],
+   "timeout_ms": 240000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "typed_constant_ends_unrolling.pass",
+   "case": "test/cases/modules/onnx/refusals/unended_unrolling_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=tmp/test/onnx/refusal_unended_unrolling.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "typed_constant_ends_unrolling.operator",
+   "case": "test/cases/modules/onnx/refusals/unended_unrolling.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "function_branch.pass",
+   "case": "test/cases/modules/onnx/refusals/function_branch_model.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=tmp/test/onnx/refusal_function_branch.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "function_branch.operator",
+   "case": "test/cases/modules/onnx/refusals/function_branch.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_var_append",
+   "case": "test/cases/modules/onnx/export_var_append.cml",
+   "args": [
+    "${case}",
+    "std::macro"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 6000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_take",
+   "case": "test/cases/modules/onnx/export_take.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_take.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_take.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_take.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_input_element_read",
+   "case": "test/cases/modules/onnx/export_input_element_read.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "camel pick=2.5",
+    "exported"
+   ],
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_struct_element_read_refused",
+   "case": "test/cases/modules/onnx/export_struct_element_read_refused.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_grad_matmul_batched",
+   "case": "test/cases/modules/onnx/export_grad_matmul_batched.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "ort_grad_matmul_batched",
+   "case": "test/cases/modules/onnx/ort_grad_matmul_batched.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "ort grad matmul batched: 0 failing",
+    "PASS"
+   ],
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_index_axis",
+   "case": "test/cases/modules/onnx/export_index_axis.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_with_after_norm",
+   "case": "test/cases/modules/onnx/export_with_after_norm.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/export_with_after_norm.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/export_with_after_norm.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/export_with_after_norm.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_diagnostics_trace",
+   "case": "test/cases/modules/onnx/pass_diagnostics.cml",
+   "args": [
+    "${case}",
+    "onnx::export_model out=\"${test_tmp}/pass_trace.onnx\" trace=true",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_trace.onnx\" trace=true",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_trace.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_diagnostics_dump",
+   "case": "test/cases/modules/onnx/pass_diagnostics.cml",
+   "args": [
+    "${case}",
+    "onnx::export_model out=\"${test_tmp}/pass_dump.onnx\" dump=true",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_dump.onnx\" dump=true",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_dump.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_diagnostics_prep_stats",
+   "case": "test/cases/modules/onnx/pass_diagnostics.cml",
+   "args": [
+    "${case}",
+    "onnx::export_model out=\"${test_tmp}/pass_prep_stats.onnx\" prep_stats=true",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_prep_stats.onnx\" prep_stats=true",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_prep_stats.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_diagnostics_default_silent",
+   "case": "test/cases/modules/onnx/pass_diagnostics.cml",
+   "args": [
+    "${case}",
+    "onnx::export_model out=\"${test_tmp}/pass_quiet.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/pass_quiet.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/pass_quiet.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_entry_impure_recursion",
+   "case": "test/cases/modules/onnx/export_entry_impure_recursion.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/impure_recursion.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": "${test_tmp}/impure_recursion.onnx",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_refusal_is_visible",
+   "case": "test/cases/modules/onnx/export_refusal_is_visible.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_collect_reverse_refused_by_name",
+   "case": "test/cases/modules/onnx/export_collect_reverse.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_transform_refused_by_name",
+   "case": "test/cases/modules/onnx/export_transform_refused.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "pass_export_no_out",
+   "case": "test/cases/modules/onnx/refusals/no_out.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "std::nop"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 8000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_dynamic_axes",
+   "case": "test/cases/modules/onnx/dynamic_axes.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=${test_tmp}/dynamic_axes.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/dynamic_axes.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "export_dynamic_axes_absent",
+   "case": "test/cases/modules/onnx/dynamic_axes_absent.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model",
+    "out=${test_tmp}/dynamic_axes_absent.onnx",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/dynamic_axes_absent.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "model_save_in_program",
+   "case": "test/cases/modules/onnx/model_save.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "model_save_refused_in_program",
+   "case": "test/cases/modules/onnx/model_save_refused.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "cannot open 'package.json/model_save_refused.onnx' for writing",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "model_run_mlp",
+   "case": "test/cases/modules/onnx/model_run_mlp.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "model_mlp_run",
+   "case": "test/cases/modules/onnx/model_mlp_run.cml",
+   "args": [
+    "${case}",
+    "std::opt",
+    "std::fvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "direct 0.3125runtime 0.3125same",
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "model_run_scalar",
+   "case": "test/cases/modules/onnx/model_run_scalar.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx.plan.toml",
+   "name": "model_run_wrong_shape",
+   "case": "test/cases/modules/onnx/model_run_wrong_shape.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "model input 'input' is f32[1,2], the argument is f32[2]",
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+   "name": "cc_model_run_in_program.nvm",
+   "case": "test/cases/modules/onnx/cc/model_and_run.cml",
+   "args": [
+    "${case}",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "direct [5.5, -0.25, -1.5, 3.0]",
+    "via_ort [5.5, -0.25, -1.5, 3.0]",
+    "0"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+   "name": "cc_save_matches_export",
+   "case": "test/cases/modules/onnx/cc/save_matches_export.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "bytes equal: True",
+    "onnx.checker full_check ok for save:",
+    "onnx.checker full_check ok for export_model:",
+    "save matches export_model: PASS"
+   ],
+   "timeout_ms": 180000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+   "name": "cc_trained_mlp_as_model",
+   "case": "test/cases/modules/onnx/cc/trained_mlp.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "within 8 ulp: True",
+    "delta 2.220e-16 relative 4.705e-16 within 8 ulp: True",
+    "onnx.checker full_check ok",
+    "initializers:",
+    "trained_w1: 6 value(s), 6 found among initializer values",
+    "trained_b2: 1 value(s), 1 found among initializer values",
+    "trained_w2: 2 value(s), 2 found among initializer values",
+    "trained mlp as a model: PASS"
+   ],
+   "timeout_ms": 180000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+   "name": "cc_model_refuses_an_unlowered_operator",
+   "case": "test/cases/modules/onnx/cc/model_unsupported.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+   "name": "cc_model_refuses_an_absent_runtime",
+   "case": "test/cases/modules/onnx/cc/model_absent_runtime.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 1,
+   "expected_output": null,
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_cc_backward.plan.toml",
+   "name": "cc_backward_residuals.nvm",
+   "case": "test/cases/modules/onnx/cc/backward_collect.cml",
+   "args": [
+    "${case}",
+    "std::nvm"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "rounds 6",
+    "residuals [0.5, -0.5999999999999999",
+    "grad [21.841144000000007, 30.488768000000004, 41.035672000000005, 52.480416000000005]",
+    "hand_ok true",
+    "fd_ok true"
+   ],
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_cc_backward.plan.toml",
+   "name": "cc_backward_export.ort",
+   "case": "test/cases/modules/onnx/cc/backward_collect.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "onnx.checker full_check ok",
+    "loop body operators",
+    "cc backward ORT:",
+    "PASS"
+   ],
+   "timeout_ms": 180000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_for_scan_output",
+   "case": "test/cases/modules/onnx/loop_collect/for_collect.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_for_scan_output_shape",
+   "case": "test/cases/modules/onnx/loop_collect/for_collect_static.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_while_scan_output",
+   "case": "test/cases/modules/onnx/loop_collect/while_collect.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_for_while_stops_early",
+   "case": "test/cases/modules/onnx/loop_collect/for_while_collect.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_outside_loop_no_scan",
+   "case": "test/cases/modules/onnx/loop_collect/collect_outside.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": "exported",
+   "timeout_ms": 20000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_ort",
+   "case": "test/cases/modules/onnx/ort_loop_collect.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "camel [4] [1, 2, 3, 4] ort [4] [1, 2, 3, 4]",
+    "camel [6] [10, 20, 30, 40, 50, 60] ort [6] [10, 20, 30, 40, 50, 60]",
+    "ort loop collect: PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_while_ort",
+   "case": "test/cases/modules/onnx/ort_while_collect.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "camel [10] [0, 10, 20, 30, 40, 50, 60, 70, 80, 90] ort [10] [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]",
+    "camel [4] [0, 10, 20, 30] ort [4] [0, 10, 20, 30]",
+    "ort loop collect while: PASS"
+   ],
+   "timeout_ms": 120000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_forward_main.nvm",
+   "case": "test/cases/modules/onnx/loop_collect/forward_collect.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "rounds budget=0.5 2 budget=100 6",
+    "totals 0.8125 0.953125",
+    "0"
+   ],
+   "timeout_ms": 30000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_forward_main.export",
+   "case": "test/cases/modules/onnx/loop_collect/forward_collect.cml",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "rounds budget=0.5 2 budget=100 6",
+    "1"
+   ],
+   "timeout_ms": 60000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+   "name": "loop_collect_forward_main.ort",
+   "case": "test/cases/modules/onnx/ort_forward_collect.py",
+   "args": [
+    "${case}"
+   ],
+   "expect_exit": 0,
+   "expected_output": null,
+   "expect_stdout_contains": [
+    "onnx.checker full_check ok",
+    "budget 0.5: rounds camel 2 ort 2",
+    "budget 100.0: rounds camel 6 ort 6",
+    "cc forward ORT: PASS"
+   ],
+   "timeout_ms": 180000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_with_forms.plan.toml",
+   "name": "with_forms_all_defaults",
+   "case": "test/cases/modules/onnx/with_forms/all_defaults.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/with_forms_all_defaults.onnx\"",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/with_forms_all_defaults.onnx",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/with_forms_all_defaults.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  },
+  {
+   "plan": "test/plans/feat/modules/onnx_with_forms.plan.toml",
+   "name": "with_forms_only_target",
+   "case": "test/cases/modules/onnx/with_forms/only_target.cml",
+   "args": [
+    "${case}",
+    "std::macro",
+    "std::opt",
+    "onnx::export_model out=\"${test_tmp}/with_forms_only_target.onnx\" target=none",
+    "std::nop"
+   ],
+   "expect_exit": 0,
+   "expected_output": "${test_tmp}/with_forms_only_target.onnx\" target=none",
+   "expect_stdout_contains": "onnx::export_model: wrote ${test_tmp}/with_forms_only_target.onnx",
+   "timeout_ms": 10000,
+   "skip_unless": null
+  }
+ ],
+ "_counts": {
+  "entries": 190,
+  "distinct_cases": 161,
+  "with_expected_output": 49,
+  "with_expect_exit_0": 140,
+  "with_skip_unless": 0,
+  "note": "the owner's target was 148; this extraction finds what the five plans hold"
+ }
+}
