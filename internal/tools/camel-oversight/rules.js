@@ -693,9 +693,24 @@ export const RULES = [
             if (!p || !(p.open > 0) || !(p.oldestWaitSeconds > 30)) return null
             // With no serve running the cause is already named, by `token-serve-down`.
             if (p.serve === 'none') return null
+            // A ticket can wait with tokens free by the pool's own rule: while a funnel-class run holds
+            // or waits, the other classes run at most a few at a time, and a funnel ticket at the
+            // funnel share is ordered as build. Only a wait no rule explains is reported: a funnel
+            // ticket still ordered as funnel, or any ticket while no funnel run is about.
+            const tickets = Array.isArray(p.tickets) ? p.tickets : null
+            let stuck = null
+            if (tickets) {
+                const funnelAbout = (p.funnelHeld ?? 0) > 0 || tickets.some((one) => one.cls === 'funnel')
+                const unexplained = tickets.filter(
+                    (one) => one.waited > 30 && ((one.cls === 'funnel' && one.effective === 'funnel') || !funnelAbout),
+                )
+                if (unexplained.length === 0) return null
+                stuck = Math.max(...unexplained.map((one) => one.waited))
+            }
+            const waited = Math.round(stuck ?? p.oldestWaitSeconds)
             return {
                 key: 'idle',
-                text: `令牌池有空票而票据在等：可发的空位 ${p.open} 个、最老一张已等 ${Math.round(p.oldestWaitSeconds)} s（${p.pool || '池'}）。serve 在跑：先看排序（funnel 占用是否在 share 以上、等的是哪种票），再看树里副本与已装版本是否不同（\`D-1202-579\`）。`,
+                text: `令牌池有空票而票据在等，且池自己的规则解释不了：可发的空位 ${p.open} 个、最老一张没有理由的票已等 ${waited} s（funnel 占用 ${p.funnelHeld ?? '?'} / ${p.funnelShare ?? '?'}）。贴 \`host-tokens.sh show\` 原文，看那张票的 class 与 effective。`,
             }
         },
     },
