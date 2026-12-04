@@ -14,6 +14,23 @@ On the small 200-step workload on an RTX 4060 Ti, tagging SGD alongside logits
 reduced transfers from 2215 to 823. Adding an explicit loss region brought device-to-host
 traffic from 830104 to 4328 bytes, while synchronizations rose from 809 to 1211.
 The logits-only control is retained so these effects can be remeasured independently.
+
+Subtracting the 1-step row from the 2-step row excludes setup and final checkpoint costs.
+Before loop-invariant batch residency, the per-step (upload, download) totals in bytes were
+(23184, 6800) for logits, (20488, 4096) with SGD, and (20496, 8) with loss and SGD.
+
+The lowered graph accounts for these boundaries. Host SGD reads the four gradient leaves
+(2704 bytes in total). Host cross entropy reads scores (4096 bytes) and supplies a cotangent
+of the same size to the device pullback. With loss and SGD on the device, a host-visible
+loss takes 8 bytes. The other per-step traffic is a 16384-byte batch, two 2048-byte label
+buffers and two 8-byte scalar uploads. Hoisting the batch retain removes its steady-state
+upload. A CUDA memcpy trace of this last variant confirmed the payload sizes and directions
+for the remaining five copies. The graph identifies the corresponding values.
+
+TILES_RESIDENCY describes static placement before outlining. Its crossings cover local
+normal-input edges. Calls, closure captures and tuple leaves can transfer values even when
+that list is empty. The profiler counts payloads copied. Driver argument tables and fault
+buffers appear separately in CUDA traces and are outside this count.
 """
 
 import argparse
