@@ -36,32 +36,32 @@
 
 ### 表 1：四段用时（每组 5 次的中位，方括号内是最小..最大）
 
-| 段 | C0 组一 | C2 组一 | C0 组二（高负荷窗口） | C2 组二（高负荷窗口） |
+| 段 | C0 组二 | C2 组二 | C0 组一 | C2 组一 |
 |---|---|---|---|---|
-| `read` | 5.860 [5.541..5.928] | 2.433 [2.204..7.078] | 6.135 [5.925..11.405] | 3.791 [3.405..4.576] |
-| `scalar` | 4.918 [4.560..6.309] | 2.391 [1.913..2.886] | 6.752 [5.949..10.501] | 3.550 [3.416..4.608] |
-| `train` | 33.248 [32.270..34.981] | 600.558 [579.705..701.100] | 67.288 [55.824..429.605] | 1571.306 [1294.244..1939.125] |
-| `inference` | 7.040 [5.391..10.628] | 239.401 [238.123..283.262] | 8.699 [7.402..10.678] | 708.313 [381.876..973.678] |
+| `read` | 5.962 [4.365..8.127] | 2.287 [2.239..2.604] | 5.860 [5.541..5.928] | 2.433 [2.204..7.078] |
+| `scalar` | 5.257 [4.086..6.122] | 2.142 [2.121..3.172] | 4.918 [4.560..6.309] | 2.391 [1.913..2.886] |
+| `train` | 34.584 [31.249..37.250] | 611.997 [576.035..705.902] | 33.248 [32.270..34.981] | 600.558 [579.705..701.100] |
+| `inference` | 6.400 [5.621..6.858] | 251.460 [238.967..256.388] | 7.040 [5.391..10.628] | 239.401 [238.123..283.262] |
 
 单位毫秒。`read`、`scalar`、`inference` 三段都在十毫秒以下、`train` 段在数十到数百毫秒，
 所以表不换单位：换单位的列读者要来回换算。
 
 ### 表 2：L9 的 `C2 − C0`，同一轮配对
 
-| 段 | 组一 差中位 [最小..最大] | 组一 比 | 组二（高负荷窗口） 差中位 [最小..最大] | 组二（高负荷窗口） 比 |
+| 段 | 组二 差中位 [最小..最大] | 组二 比 | 组一 差中位 [最小..最大] | 组一 比 |
 |---|---|---|---|---|
-| `read` | **-3.108** [-3.682..1.150] ms | 0.44× | **-2.730** [-7.818..-1.852] ms | 0.56× |
-| `scalar` | **-3.004** [-3.543..-2.169] ms | 0.46× | **-3.336** [-6.899..-2.399] ms | 0.51× |
-| `train` | **568.288** [545.709..666.119] ms | 18.61× | **1403.040** [1141.701..1882.643] ms | 21.85× |
-| `inference` | **232.731** [228.465..276.448] ms | 36.20× | **699.614** [371.197..965.252] ms | 81.42× |
+| `read` | **-3.358** [-5.887..-2.078] ms | 0.44× | **-3.108** [-3.682..1.150] ms | 0.44× |
+| `scalar` | **-3.136** [-3.987..-0.914] ms | 0.40× | **-3.004** [-3.543..-2.169] ms | 0.46× |
+| `train` | **575.523** [542.278..671.318] ms | 17.06× | **568.288** [545.709..666.119] ms | 18.61× |
+| `inference` | **244.602** [232.109..250.242] ms | 39.51× | **232.731** [228.465..276.448] ms | 36.20× |
 
 “比”是同一轮里 `C2 ÷ C0` 的五次中位。差与比都在同一轮内算，不跨轮、不跨窗口。
 
 ### 结论
 
-- **训练段：C2 比 C0 慢 18.6 倍**（组一 568.288 ms；组二（高负荷窗口） 1403.040 ms、21.9 倍）。
-- **推理段：C2 比 C0 慢 36.2 倍**（组一 232.731 ms；组二（高负荷窗口） 699.614 ms、81.4 倍）。
-- **`read`/`scalar` 两段 C2 反而快**：-3.108 ms（0.44×）与 -3.004 ms（0.46×）。
+- **训练段：C2 比 C0 慢 17.1 倍**（组二 575.523 ms；组一 568.288 ms、18.6 倍）。
+- **推理段：C2 比 C0 慢 39.5 倍**（组二 244.602 ms；组一 232.731 ms、36.2 倍）。
+- **`read`/`scalar` 两段 C2 反而快**：-3.358 ms（0.44×）与 -3.136 ms（0.40×）。
   这两段是**不执行 `logits` 的段**，设备上什么都没有发生（第 3 节的计数里它们是 0），
   差来自 C2 的遍序列比 C0 多了 `jit::compile`——**是 JIT 的收益，不是设备的收益**。
   图 8 里把这一格算给 C2 就等于把 C1 的收益记在设备账上。
@@ -93,16 +93,27 @@
 1 次 compile（五十八毫秒）、12 次传输。`logits` 只有 15 个节点，每一次算子都单独上传、单独等——
 这是逐算子的设备形态，不是 region 级的一次提交。表 1 里 `train` 段的两个数量级就是它。
 
-## 4. 数值：损失的末几位，不是“逐位一致”
+## 4. 数值：损失的末几位，不是“完全一致”
 
 C0 五轮的 `loss_last` 恒为 `0.29990962848831626`；C2 五轮恒为 `0.2999096386390183`。
-绝对差 1.015e-8、相对 3.4e-8，在 f32 的末几位内。**不写“与 C0 逐位一致”**——
+绝对差 1.015e-8、相对 3.4e-8，在 f32 的末几位内。**不写“与 C0 完全一致”一类说法**——
 设备上的算子与宿主的算子求和次序不同，末几位本来就不会相同；写“同一次训练、差值在相对 3e-8 以内”即可。
 
 ## 5. 三层写法：C2 只有一种能跑
 
 同一份程序、同一个 `#gpu` 行（都在 `with <m: Net>` 之上、紧贴 `func logits`），换 autodiff 的写法，
-C2 的结局分三种；C0 三种都跑通：
+C2 的结局分三种；C0 三种都跑通。
+
+**先说清哪一份文件是哪一份**（表 1、表 2 的 C0/C2 用的是**引擎形**那一份，不是下面第 1、2 行的）：
+
+| 页内位置 | C0 文件 | C2 文件 | 是什么 |
+|---|---|---|---|
+| 表 1、表 2、第 3 节 | `benchmarks/rq2/four_stage.cml`，8749 B，`8beb8dcc3af823504217e8d52cd9227d1e13b2c2dbcce2e0c62ecce0c720078a` | 同树文件的副本 + 一行 `#gpu`，8755 B，`6cc979b0f8770a760aba86ddc2c4fd68378521b759432b6da6538c124cc84565` | 调用点 `with_grad`，`with_grad` 来自 `autodiff`（引擎形） |
+| 表 3 第 1 行 | `D:\Temp\fig8-c2\four_stage.cml`（同一份文件的**派生件**，12854 B，`becc6a61a76c30ef8e1be373056e887ed11257732a06c380c121f7cd8dda8fb3`）：无 `#gpu`，`--devices cpu` 时全在宿主 | 同一份文件加 `--devices 0`（`tiles::compile` 把块放进设备域） | `with_grad` 来自 `vjp`，且在顶层 `let dloss = with_grad(cross_entropy)` |
+| 表 3 第 2 行 | `D:\Temp\fig8-c2\four_stage_vjp_c0.cml`，8745 B，`f2207369d54f55f535ccfc40d4712871fda1f2443f0cc8dc19afc9957f8d0844` | `four_stage_vjp_c2.cml`，8750 B，`17220c1829f7256f7848b2640886af76367d1e1f39d7e1833f5d71dd028b3add`（= 表 1/2 的 C2 文件只把 `autodiff` 换成 `vjp` 一处） | 调用点 `with_grad`，`with_grad` 来自 `vjp` |
+
+`D:\Temp\fig8-c2\four_stage.cml` 是 12854 B 那一族（`vjp` 顶层写法），**不是**表 1/2 的 C0（8749 B、
+引擎形）；两族文件不是同一份程序，只是同一套四段结构。
 
 | 写法 | C0 | C2 | 停在哪 |
 |---|---|---|---|
@@ -110,21 +121,35 @@ C2 的结局分三种；C0 三种都跑通：
 | `with_grad` 来自 `vjp`，调用点 `with_grad(cross_entropy)<m>(x, y)` | 跑通（`exit 0`） | **停在 `train`，更早** | `jvp`：`logits` 的 `tangent` 读不出来，`TRANSPOSE` 一行都没有 |
 | `with_grad` 来自 `autodiff`（引擎），调用点 | 跑通 | **跑通**：`cuda:0`、3809 kernels | — |
 
-前两行的原样拒因（`train` 段，Release 装，`--devices 0`，`std::macro jit::compile tiles::compile std::fvm`）：
+两段拒因都是**原样**（`train` 段，`--devices 0`，`std::macro jit::compile tiles::compile std::fvm`，
+装 `fc-fetch/out/latest`，`bin/camel` sha256 前 16 `8df31f87b8d2325e…`，rev `f555af72e1`，`dirty=false`；
+两段在同一次窗口、同一枚装上取，没有跨装拼接）。第一段：
 
 ```
-error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function:
-a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`)
-is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space,
-and the family holds no rule for the step.
+TRANSPOSE function=split_of_jvp_of_cross_entropy__first_with_as_param_backward skip=rule uri=tiles:exec_block node=20 port=20 reason=no-tangent-space
+error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function: a step of `split_of_jvp_of_cross_entropy__first_with_as_param_backward` (node 20, operator `tiles:exec_block`) is one the transpose family `rulesets.transpose` cannot turn around: the value it answers has no cotangent space, and the family holds no rule for the step.
+    --> D:\Projects\Camel-wt\fc-fetch\out\latest\stdlib\vjp.cml:222:26
+     |
+ 222 |         let cotangents = transpose(lin)(seed_of(value))
+     |                          ^^^^^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
 ```
+
+第二段：
 
 ```
 READING_REFUSAL {"transform":"jvp","function":"logits","cause":"tangent"}
 error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: jvp has no forward transform for this function.
---> stdlib/transforms.cml:25:20
-25 |     return reinterp<jvp_rules>(f)
+   --> D:\Projects\Camel-wt\fc-fetch\out\latest\stdlib\transforms.cml:25:20
+    |
+ 25 |     return reinterp<jvp_rules>(f)
+    |                    ^^^^^^^^^^^
+help: The runtime has no diagnostic of its own for this fault: every fault falls back to this code, so the message is all there is.
 ```
+
+两行机器行是判因的关键：第一段的 `skip=rule … reason=no-tangent-space` 说的是转置族里**没有这条规则**、
+原因是**没有余切空间**；第二段的 `skip=tangent` 说的是 `jvp` 在 `logits` 上**读不出切向**——不是没注册变换，
+而是这个函数的 `tangent` 拿不到。`-->` 是运行时装自己的路径，照原样保留。
 
 第三行就是表 1 与表 2 的那一档。第一行与图 8 另一条读数对得上：那一条预期点名诊断是
 `transpose has no transpose for this function`，这里就是这一句，且被拒的步是 `tiles:exec_block`——
@@ -133,19 +158,20 @@ error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: jvp has no 
 这一节回答的是“图 8 的 C2 为什么只有一个数”：不是 C2 慢，而是**另外两种写法根本跑不到训练段**。
 写成“C2 被拒”会把三种结局压成一句错话；正确的说法是“C2 只有引擎 + 调用点这一种写法能跑”。
 
-顺带一条，放在这里只是因为它与“为什么图 8 用引擎形”有关：**`vjp` 形的 C0 自己也慢**——同一 `train` 段的
-`pass[std::fvm]` 跨度 668.5 ms（引擎形的 C0 同段是 33.248 ms，约二十倍），这一条不参与图 8 的
-任何比值，只是说清“C0 三种写法都跑通”不等于“三种写法一样快”。
+顺带一条，放在这里只是因为它与“为什么图 8 用引擎形”有关：**`vjp` 形的 C0 自己也慢**——表 3 第 2 行那份
+C0（`four_stage_vjp_c0.cml`）的 `train` 段 `pass[std::fvm]` 跨度 **668.5 ms**，而引擎形的 C0 同段是
+33.248 ms（约二十倍），这一条不参与图 8 的任何比值，只是说清“C0 三种写法都跑通”不等于“三种写法一样快”。
 
 ## 6. 限制
 
 - 每组 5 对，两组合计 10 对。表里的区间是这 5 个数的最小到最大，不是置信区间；表支持的差别是两个数量级的
   `train`/`inference`，不支持十毫秒以下的精度。
-- 组一的窗口：0/40 次运行启动时另有 `camel` 在场、`load` 4–74%；
-  组二（高负荷窗口）：1/40 次、`load` 71–100%。
-  **静窗组没有取到**：工作站上有一个不属于本车道的本地 `clang++` 编译在跑（`load` 100%、没有 `camel` 进程），
-  等不到 `load` 低于 25 的窗口。因此读数取组一，组二只作“高负荷下方向不变、倍数更高”的重复：
-  负荷压在宿主侧的等待上，C2 比 C0 更吃亏（`train` 21.9× vs 18.6×）。
+- 组二的窗口：0/40 次运行启动时另有 `camel` 在场、`load` 0–80%；
+  组一：0/40 次、`load` 4–74%。
+  两组同向、量级一致（两个窗口的最低 `load` 都是 0，但都有尖峰）。读数取组二。
+- 脚注：另有同协议的一次 5 轮跑在 `load` 71–100% 的窗口里（工作站上的本地编译），同一配对给出 
+  `train` 21.9×、`inference` 81.4×——方向不变、倍数更高；
+  它只说明比值对负荷敏感，不进读数，也不进表。
 - 计时在 Release 装上取；profile 装只用来取第 3 节的计数，profile 装的时间不引用。
 - `read`/`scalar` 的差值很小（三毫秒量级），它的来源是遍序列而不是设备；引用时按“JIT 的收益”说。
 
