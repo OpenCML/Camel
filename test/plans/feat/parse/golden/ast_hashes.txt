@@ -4372,6 +4372,7 @@ e9f2eff70185c1c0 ok test/cases/modules/tiles/native_parallel.cml
 537157fb2376a0d5 ok test/cases/modules/tiles/numeric_benchmark.cml
 cfd81567c2ff8713 ok test/cases/modules/tiles/numeric_permissions.cml
 b440e15e057fbe15 ok test/cases/modules/tiles/outputs.cml
+fdc6560d52177ca3 ok test/cases/modules/tiles/placed_library_pullback.cml
 a85010141f0df004 ok test/cases/modules/tiles/placement_hash_cpu.cml
 1dcb128d7bd5ae4d ok test/cases/modules/tiles/placement_hash_gpu.cml
 55602b6fb0793d41 ok test/cases/modules/tiles/placement_query.cml
