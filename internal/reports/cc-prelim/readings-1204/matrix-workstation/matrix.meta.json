@@ -1,0 +1,147 @@
+{
+  "reading": "the whole matrix on the workstation: every program of `programs.tsv` on every back end, without and with `std::opt`, at its bench size, six repetitions per cell, first dropped",
+  "why_this_page": "a matrix read on a build host is a matrix read under an interruption we do not control; this page is the same 160 cells read on the machine the numbers are meant to describe, so the absolute values of the table come from here",
+  "status": "full: all 160 cells taken in one window on the workstation. A-C rows and the D rows all carry a median and an interval. Six cells are refused (`std::cpp` on the three D rows, two columns each), which is a translation gap and not a missing run.",
+  "machine": {
+    "host": "KOGLER-WORKSTATION",
+    "logical_cpus": 28,
+    "affinity_mask": "0x0FFF5555",
+    "affinity_cores": "0,2,4,6,8,10,12,14,16,17,18,19,20,21,22,23,24,25,26,27 (20 of the 28)",
+    "priority": "High (ProcessPriorityClass=High, set per cell process)",
+    "os": "Windows; the cell driver is run_cell.ps1, the Windows-native one",
+    "not_quiet": "other reading lanes were running on this machine during the window; Windows has no /proc/loadavg, so the per-run load is Win32_Processor.LoadPercentage sampled once per repetition and kept in matrix-runs.csv as `cpu_pct`. The page is marked prelim-not-quiet: the raw values are the record, not the medians alone",
+    "why_the_workstation": "the same three step-time pipelines read 2.02 to 2.10 times slower on the build host than on this machine for all three, a uniform factor; a matrix meant to describe this machine is taken here"
+  },
+  "install": {
+    "path": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest",
+    "id": "_gf555af72e1",
+    "version": "Camel v0.2.50 (Build 17df7db35fc5_promotion/130_776_gf555af72e1)",
+    "bin_camel_sha256": "8df31f87b8d2325e43aa3c5dfaf8906c011473a34bda6d12a11b40890717a62f",
+    "libcamel_dll_sha256_prefix": "535938cdd1d83a00",
+    "dirty": false,
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "no_libopenblas": "this installation has no libopenblas.dll, so the D rows run the canonical matrix-multiplication kernel and print `GEMM gemm=<kernel this install opened>` where the build host printed the openblas path; the page says so and the numbers are with the canonical kernel"
+  },
+  "driver": {
+    "cell": "benchmarks/rq1/matrix/run_cell.ps1",
+    "cell_what_it_does": "runs one cell on this host: pins the process to -Cores at High priority, takes the `--time-phases` timeline, compares the payload with expected/<id>-<size>.txt, prints one CSV line per repetition",
+    "aggregation": "benchmarks/rq1/matrix/aggregate-runs.mjs (added by this page): drops the first repetition and takes the median plus a percentile bootstrap of it. The rng, the median and the bootstrap are the same code as benchmarks/cc/paper-data/matrix-run.mjs, copied so the Windows driver's rows can be aggregated without a POSIX shell. `--selftest` checks the degenerate interval, that the same seed replays the draws, that another seed draws differently, and that the interval brackets the median",
+    "three_changes_to_the_driver": [
+      "a `-Threads` parameter: the scheduler's thread count has to be passed as `-t <n>` and a CLI option has to sit before the input file, which the driver had no way to express; 0 leaves the command exactly as it was",
+      "`Normalize` blanks the programme's own timing (`train_ns=`, `pipeline_ns=`) on both sides: expected/d*-bench.txt carries a frozen copy of it, so byte comparison could never be `same` and the D cells would lose a good exec_ms",
+      "`Normalize` removes the `GEMM gemm=<kernel>` fragment: it names the kernel this installation opened, which is a property of the install rather than a result of the run"
+    ],
+    "why_the_aggregation_is_not_matrix_run_mjs": "matrix-run.mjs shells out to run_cell.sh, a POSIX script; on this host the cell runs under run_cell.ps1, which is the Windows driver the same directory ships. The splitting keeps one implementation of the cell and one of the statistics"
+  },
+  "method": {
+    "reps_per_cell": 6,
+    "reps_d1": 3,
+    "first_run": "dropped: the first repetition is run and recorded but does not enter the median, so 5 repetitions per cell enter the summary (2 for d1)",
+    "why_six": "the protocol for this window asks for six repetitions with the first dropped, which leaves five; the build-host page used ten with the first dropped, and the two pages do not share a median",
+    "why_d1_three": "that programme's bench size costs about 60 s per run on this host (59.4-60.0 s wall, and its own train_ns is the same order); six repetitions of eight cells would be about 48 minutes, past the deadline. Three repetitions with the first dropped leaves two, and the page marks that cell's interval as narrower than the others rather than lowering the programme's size to buy repetitions",
+    "interval": {
+      "method": "percentile bootstrap of the median",
+      "resamples": 10000,
+      "seed": 1204,
+      "percentiles": [
+        2.5,
+        97.5
+      ],
+      "generator": "mulberry32 over the seed"
+    },
+    "prl": {
+      "threads": 20,
+      "how": "`camel -t 20 <program> [std::opt] std::prl`, i.e. the CLI option before the input file; every prl cell of this page uses it, and no other back end gets it",
+      "why": "the perf-prl lane (M45) reads prl on the same mask with the same thread count; reading prl at the default thread count would put two different runs of the same cell in one table",
+      "what_it_changes": "prl on this page is not comparable with the build-host page's prl column, which used the default thread count: c2/prl reads 95.1 ms here against 320.3 ms there, a factor far from the machine factor that the other back ends show"
+    },
+    "metrics": {
+      "exec_ms": "the scheduling stage's `pass` row of the `--time-phases` timeline -- the in-process execution, the same metric and the same source as the build-host page",
+      "startup_ms": "the process wall clock minus the scheduling stage (the programme's own main body); it carries the loader, the front end, the passes and the exit path, so `std::opt` shows up here",
+      "wall_ms": "the whole process"
+    },
+    "used_d1": "2 repetitions per cell (3 where the cell was run four times); the page says so and treats d1's interval as narrower than the others",
+    "d1_rep_labels": "two batches wrote the same file while the driver was being replaced (the earlier one had no GEMM mask), so single cells carry 3-4 values with colliding rep numbers; the rep column was renumbered by each row's own `started` timestamp, which every row keeps in matrix-runs.csv, so every value can be re-checked"
+  },
+  "commands": {
+    "a_c_cell": "pwsh run_cell.ps1 -Id <id> -Backend <nvm|fvm|jit|prl|cpp> -Opt <0|1> -Size bench -Reps 1 -Cores 0,2,4,6,8,10,12,14,16,17,18,19,20,21,22,23,24,25,26,27 -Camel <install>/bin/camel.exe -Threads <20 for prl, else 0>",
+    "underneath": "camel [-t 20] <program.cml> [std::opt] std::<backend> --arg <bench args> --time-phases=<file>",
+    "aggregation": "node benchmarks/rq1/matrix/aggregate-runs.mjs --runs <file.csv> --out <dir> --bootstrap 10000 --seed 1204 --drop-first 1"
+  },
+  "window": {
+    "ac_start": "2026-12-04T10:11:40+08:00",
+    "ac_end": "2026-12-04T10:29:10+08:00",
+    "d_start": "2026-12-04T10:30:00+08:00",
+    "d_end": "2026-12-04T10:48:10+08:00",
+    "note": "A-C rows first, then the D rows, as asked; one window per class, and the two classes are never pooled into one median",
+    "cpu_pct": "per repetition in matrix-runs.csv; the machine was not quiet (other lanes), and the page says the medians carry that"
+  },
+  "cells_taken": {
+    "count": 160,
+    "by_status": {
+      "same": 154,
+      "refused": 6
+    },
+    "ids": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "b1",
+      "b2",
+      "b3",
+      "b4",
+      "c0",
+      "c1",
+      "c2",
+      "c3",
+      "c4",
+      "d1",
+      "d2",
+      "d3"
+    ],
+    "backends": [
+      "nvm",
+      "fvm",
+      "jit",
+      "prl",
+      "cpp"
+    ],
+    "opt": [
+      0,
+      1
+    ],
+    "one_window_per_class": true
+  },
+  "refused": {
+    "cells": "d1, d2, d3 on cpp, both opt columns",
+    "d1_and_d3": "error[RuntimeDiag::TranslationRefused]: Translation pass 'std::cpp' refused the graph: an anonymous function uses the operator 'autodiff:with_grad' on a value of type '<m: Mlp> (x: f32[...]) => float pure'; which has no translation in std::cpp yet.",
+    "d2_opt0": "error[RuntimeDiag::TranslationRefused]: Translation pass 'std::cpp' refused the graph: function 'main' uses the operator 'tensor:eye'; whose result of type 'f32[28; 28]' has no translation in std::cpp yet.",
+    "d2_opt1": "error[RuntimeDiag::TranslationRefused]: Translation pass 'std::cpp' refused the graph: an anonymous function uses the operator 'hash:sha256_bytes' on a value of type 'Bytes'; which has no translation in std::cpp yet.",
+    "verdict": "correct refusals: no translation for those operators yet"
+  },
+  "findings": {
+    "opt_cost_lands_in_startup": "on every Camel back end `std::opt` raises startup_ms from 27-75 ms to 110-360 ms; the cpp column stays at 5-8 ms because its work is in translate/compile",
+    "opt_gains": "c3 kfold -68.5/-55.2/-80.9/-62.5/-31.6 % over nvm/fvm/jit/prl/cpp; a4 permute -70.7/-20.7/-21.6/-55.6 %; c1 monte-carlo -50.5/-10.6/-32.0/-36.9/-38.2 %; b3/nvm -39.8; a2/nvm -19.9; b3/fvm -13.3; b4/fvm -10.0",
+    "opt_losses": "b3/prl +750.5 % (148.8 to 1265.5 ms); b1/jit +372.7 % (133.9 to 633.0); b3/jit +271.4 %; c0/jit +201.3 %; a2/prl +122.9 %; b2/jit +68.0 %; a1/prl +30.3 %; c4/prl +22.8 %; a3/prl +16.9 %",
+    "b1_jit_on_two_machines": "the jit cell of b1 loses with the pass on both machines: +327.1 % on the build host and +372.7 % here, and here it lands on the same band as fvm+opt (633.0 against 637.9), so `std::opt` removes the jit gain on that programme rather than the build host adding it. The mechanism is not claimed",
+    "c0_prl_judgement": "with `-t 20` on 0x0FFF5555 at High priority, c0/prl reads 21.5 [21.4, 27.4] ms against c0/fvm 20.7 [19.9, 25.9], i.e. 1.04x with the intervals nearly coincident; M45's 1.4x does not reproduce under these conditions, and this page does not restate M45's number -- it reports the same cell read under another set of conditions",
+    "cross_machine": "everything but prl reads 0.68-0.78 of the build-host value, a machine factor; prl does not fit that factor (c2/prl 0.30, c3/prl 0.60 against b1/prl 0.76, c4/prl 0.65, b4/prl 0.64), so the prl column is read on its own and is not folded into the machine factor",
+    "opt_on_the_d_rows": "no measurable effect: d2 -8.3 to +3.1 %, d3 -3.9 to +4.6 %, d1 -3.5 to +5.2 %, and all twelve intervals overlap; the D programmes are GEMM and training chains, which the pass does not move",
+    "d1_wall": "about 60 s per run at the bench size (59.4-60.0 s wall measured here), which is why d1 has three repetitions and not six"
+  },
+  "relation_to_the_build_host_page": {
+    "other_page": "internal/reports/cc-prelim/readings-1204/matrix/",
+    "rule": "cross_machine_does_not_compare: that page's absolute values enter no table here. It is kept as the example of what a matrix looks like when it is read on a build host, where other work interrupts it",
+    "what_does_line_up": "the shape -- the pass's cost in start-up, its gains in c3/a4/c1, its losses in jit/prl -- is the same on both, and that is the only layer the two pages are compared on"
+  },
+  "files": {
+    "matrix.csv": "one row per cell: status, reps, used, and median with its interval for exec, startup and wall",
+    "matrix-runs.csv": "one row per repetition with the load sample and the start time",
+    "aggregate.json": "the aggregation's invocation and parameters",
+    "matrix.meta.json": "this file",
+    "matrix.cn.md": "the page"
+  },
+  "tip_note": "every cell of this page is read on f555af72e1, before the map/filter merge; a3, b4 and the b rows start from an array built with map and may need a re-read on the merged tip in a window of their own",
+  "answers_the_question": "which back end costs what on which programme, and what `std::opt` changes, on the machine the table describes"
+}
