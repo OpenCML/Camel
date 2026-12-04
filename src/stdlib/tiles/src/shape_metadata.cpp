@@ -129,6 +129,13 @@ class MetadataProof {
         return true;
     }
 
+    bool guard(Node node) {
+        return graph_.node(node)->dataType() == ty::Type::Bool() &&
+               scalar(node) == Provenance::Extents;
+    }
+
+    bool extentScalar(Node node) { return scalar(node) == Provenance::Extents; }
+
     std::vector<Node> nodes;
 
   private:
@@ -164,7 +171,7 @@ class MetadataProof {
 
     Provenance classify(Node node) {
         const auto *header = graph_.node(node);
-        if (header->dataType() != ty::Type::Int64())
+        if (header->dataType() != ty::Type::Int64() && header->dataType() != ty::Type::Bool())
             return Provenance::Unknown;
         if (graph_.view().constantOf(node) ||
             (header->kind == Kind::Port &&
@@ -172,9 +179,11 @@ class MetadataProof {
                  return caller.view().constantOf(value).has_value();
              })))
             return Provenance::Constant;
+        if (header->kind == Kind::Brch)
+            return combine(graph_.normInputsOf(node));
         if (header->kind != Kind::Oper)
             return Provenance::Unknown;
-        if (query(node, "numel"))
+        if (hostExtent(graph_, node))
             return Provenance::Extents;
         if (const auto indexed = staticIndexSource(graph_, node))
             return query(*indexed, "shape") ? Provenance::Extents : Provenance::Constant;
@@ -255,6 +264,80 @@ std::optional<Node> planRange(const rt::Program &program, const rt::GCGraph &gra
             });
         });
     return metadata ? std::optional<Node>{range} : std::nullopt;
+}
+
+void appendShapeGuards(
+    const rt::Program &program, const rt::GCGraph &graph, std::vector<Node> &metadata) {
+    MetadataProof proof(program, graph);
+    std::vector<bool> guards(graph.nodeCount());
+    const auto live = rt::liveNodesOf(graph);
+    bool any        = false;
+    for (auto id : live) {
+        if (graph.node(id)->kind != Kind::Brch)
+            continue;
+        const auto args = graph.normInputsOf(id);
+        if (!args.empty() && proof.guard(args.front())) {
+            guards[id] = true;
+            any        = true;
+        }
+    }
+    if (!any)
+        return;
+    // Follow a rank expression towards all of its consumers. It may only guide a branch
+    // or an already-proven plan argument. A rank also returned as program data stays data.
+    std::vector<std::optional<bool>> controls(graph.nodeCount());
+    const auto controlsOnly = [&](const auto &self, Node value) -> bool {
+        auto &answer = controls[value];
+        if (answer)
+            return *answer;
+        answer = false;
+        if (value == graph.outputNodeRef() || value == graph.returnNodeRef() ||
+            value == graph.exitNodeRef())
+            return false;
+        const auto users = graph.view().successors(value, camel::graph::EdgeKind::Data);
+        if (users.empty())
+            return false;
+        for (auto user : users) {
+            if (std::ranges::find(metadata, user) != metadata.end())
+                continue;
+            const auto args = graph.normInputsOf(user);
+            if (guards[user] && !args.empty() && args.front() == value &&
+                std::ranges::count(args, value) == 1)
+                continue;
+            if (!proof.extentScalar(user) || !self(self, user))
+                return false;
+        }
+        return *(answer = true);
+    };
+    for (auto id : live) {
+        const auto *node = graph.node(id);
+        if (node->kind != Kind::Oper)
+            continue;
+        if (proof.extentScalar(id) && controlsOnly(controlsOnly, id)) {
+            metadata.push_back(id);
+            continue;
+        }
+        if (node->dataType() != ty::Type::Never() || graph.nodeRegion(id) == 0)
+            continue;
+        const auto op     = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
+        const auto inputs = rt::kernelArgumentsOf(graph, id);
+        if (!touchesNothing(op) || !inputs.with.empty() || inputs.norm.empty() ||
+            !std::ranges::all_of(inputs.norm, [&](Node n) {
+                return graph.view().constantOf(n).has_value();
+            }))
+            continue;
+        // The original fault stays in its own arm. Every enclosing decision must be a shape
+        // guard; a data-dependent branch cannot have its faults evaluated on the host this way.
+        auto region = graph.nodeRegion(id);
+        while (region != 0) {
+            const auto r = graph.view().region(region);
+            if (r.kind != camel::graph::RegionKind::Arm || !guards[r.owner])
+                break;
+            region = r.parent;
+        }
+        if (region == 0)
+            metadata.push_back(id);
+    }
 }
 
 std::optional<std::vector<Node>>

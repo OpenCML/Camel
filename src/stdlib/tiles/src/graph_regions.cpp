@@ -152,6 +152,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
         result.inputs.push_back(*input);
         result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
     }
+    appendShapeGuards(program, graph, result.nodes);
     return result;
 }
 
