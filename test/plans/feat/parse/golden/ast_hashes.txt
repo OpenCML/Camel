@@ -3590,6 +3590,8 @@ b3a29a17602316af ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
 a572e603ef05eb03 ok test/cases/modules/graph_function/commit_effect.cml
 36a4c3a621a5defb ok test/cases/modules/graph_function/commit_refused_is_the_blocks_value.cml
+d6cf123fb0ec50d9 ok test/cases/modules/graph_function/declared_effect_covers_a_callback_it_hands_in.cml
+cc5b1be2602271fa ok test/cases/modules/graph_function/declared_pure_still_refuses_a_callback_write.cml
 256f9e371d784e7b ok test/cases/modules/graph_function/edit.cml
 43b57542103384b7 ok test/cases/modules/graph_function/edit_block_spelling.cml
 a610548882b4fdd2 ok test/cases/modules/graph_function/edit_nothing.cml
@@ -3603,7 +3605,7 @@ a4b333c1f881767c ok test/cases/modules/graph_function/inline_arity_refused.cml
 3b2cb9e127489051 ok test/cases/modules/graph_function/inline_call_place.cml
 42220127d8745f6e ok test/cases/modules/graph_function/inline_edge_type_kept.cml
 fc92a4a56847431b ok test/cases/modules/graph_function/inline_edge_type_refused.cml
-3f4ea91dea2c1cc6 ok test/cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml
+b5164c12cd6abe41 ok test/cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml
 49971b3da7becdc5 ok test/cases/modules/graph_function/loop_return_in_edit.cml
 be4349345c3b6c4e ok test/cases/modules/graph_function/nested_view_println.cml
 5d3f572de6bf96dc ok test/cases/modules/graph_function/open_not_function.cml
