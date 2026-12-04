@@ -1,0 +1,72 @@
+{
+  "reading": "the three M10 step-time pipelines re-taken on the fixed install, after the same programme's counts were re-read there",
+  "why": "the page in this directory was taken on the install before the transpose fix and on the workstation; the matrix round ran on the fixed install and this host, so the same five-run protocol is repeated here to have one page per install rather than a cross-install mix",
+  "program": {
+    "step_time": "benchmarks/cc/paper-data/training-residual-chain-timed.cml",
+    "path_on_host": "~/camel-work/f0800/benchmarks/cc/paper-data/training-residual-chain-timed.cml",
+    "data": "benchmarks/artifacts/rq2/{x,y,w1,b1,w2,b2}.npy, copied from /tmp/rq2data; that directory is gitignored, so nothing enters the tree",
+    "sha256_timed_program": "not recorded: the program file is the tree's (see the tree revision below); the counts page records the sha256 of the untimed `training-residual-chain.cml` (12b96efd00e3c7daf5617965564cbaae7f650b0422e24bf329a173a5a86c9408)"
+  },
+  "install": {
+    "id": "_gf555af72e1",
+    "path": "/home/zjwei/camel-work/f0800/out/install-Profile-f555a",
+    "version": "Camel v0.2.50 (Build fcad783bbe20_archive/bare_integration_20261128_7829_gf555af72e1)",
+    "config": "RelWithDebInfo (profile)",
+    "dirty": false,
+    "dirtyCount": 0,
+    "bin_camel_sha256": "e3986880c75b9751bbd30eca91e131c22e65341330c16d36c069c7f1a6af0458",
+    "libcamel_so_sha256": "cfe01d43dcda6805a424de103d4ae2e370271816b4670bf36fcfec66a801b36f",
+    "tree_revision": "f555af72e116656057da9d51fd55aca1002e489b"
+  },
+  "machine": {
+    "host": "tangshan88",
+    "cpu": "AMD EPYC 7343, 32 cores",
+    "not_the_same_machine_as_the_other_page": "the page beside this one is on the workstation (Intel Core i7-14700K, affinity mask 0x0FFF5555); the two are different machines and different installs, so the absolute step times are not comparable across them, and the page says so"
+  },
+  "commands": {
+    "A": "camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::opt std::run",
+    "B": "camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::macro std::opt std::run",
+    "C": "camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::macro std::run",
+    "baseline_added": "camel benchmarks/cc/paper-data/training-residual-chain-timed.cml std::run (5 runs too, so this window has the same baseline the older M10 page has)",
+    "metric": "`TRAIN-STEP-STEADY ns=` -- the programme's own `time::timed` span around exactly one call of the built step, after the twenty warm-up steps; not the process wall clock and not a phase decomposition of start-up",
+    "also_kept": "`TRAIN-CHAIN ns=` and `TRAIN-MAIN ns=` from the same run, and the `TRAIN steps=…` payload line"
+  },
+  "protocol": {
+    "rounds": "5 per pipeline, pipelines interleaved A B C baseline inside each round",
+    "values_kept": "every run is a row of contrast-step-time-f0800.csv",
+    "payload_check": "the `TRAIN steps=… last_loss=… w1_sum=… w2_sum=…` line is identical in all 20 runs (one distinct line), so the four pipelines compute the same thing"
+  },
+  "window": {
+    "start": "2026-12-04T09:48:21+08:00",
+    "end": "2026-12-04T09:48:29+08:00",
+    "load1_per_run": [12.57, 12.57, 12.57, 12.57, 12.57, 12.57, 12.57, 12.57, 12.57, 11.96, 11.96, 11.96, 11.96, 11.96, 11.96, 11.96, 11.96, 11.96, 11.96, 11.96]
+  },
+  "result_ns": {
+    "A_opt_plus_run": {"runs": [370028, 405577, 398653, 383775, 387332], "median": 387332, "range": "370.028 to 405.577 us"},
+    "B_macro_opt_run": {"runs": [355521, 360269, 368766, 362714, 345021], "median": 360269, "range": "345.021 to 368.766 us"},
+    "C_macro_run": {"runs": [388975, 389435, 394625, 400036, 415095], "median": 394625, "range": "388.975 to 415.095 us"},
+    "baseline_run": {"runs": [459319, 400297, 784232, 406839, 445854], "median": 445854, "range": "400.297 to 784.232 us, with one 784.232 outlier"}
+  },
+  "reading_of_the_numbers": {
+    "the_one_separation_this_window_supports": "B (macro+opt+run) is below the plain baseline: 360.269 against 445.854 us, -19.2%, and the ranges do not overlap (B ends at 368.766, the baseline's other four runs start at 400.297)",
+    "not_separated": "A against C (387.3 against 394.6 us, -1.9%) and C against the baseline (-11.5%) have overlapping ranges; five runs per pipeline do not separate them",
+    "against_the_other_page": "on the other install A/B/C read 184.8/175.6/195.0 us; here they read 387.3/360.3/394.6 us. The three ratios are 2.10, 2.05 and 2.02 -- a uniform factor, which points at the machine (i7-14700K against EPYC 7343) rather than at the install. The shape (B lowest, C highest) is the same on both, and only that shape is compared",
+    "what_this_does_not_say": "nothing here says the fix made the step faster or slower; the factor is uniform across the three pipelines, and a per-pipeline effect of an install would not be uniform"
+  },
+  "files": {
+    "per_run": "contrast-step-time-f0800.csv",
+    "meta": "contrast-f0800.meta.json",
+    "pointed_to_from": "m10-contrast.meta.json (`second_install_reading`) and the section appended to m10-contrast.cn.md"
+  },
+  "criterion_not": [
+    "the step time is the programme's own `time::timed` span, not the process wall clock",
+    "no cross-machine absolute comparison: the 2.0x factor is the machine, and the page states that it is not read as an install effect",
+    "no mixing of the two installs into one median",
+    "the counts are not a timing and the timing is not a count; the counts live in the rq3-l3-counts directory and the M10 counts page"
+  ],
+  "artifacts_on_the_host": {
+    "runs": "/tmp/m10c/runs.csv and /tmp/m10c/train-lines.txt",
+    "data_dir_used": "~/camel-work/f0800/benchmarks/artifacts/rq2 (gitignored; copied from /tmp/rq2data)"
+  },
+  "taken_at": "2026-12-04T09:48:21+08:00 .. 2026-12-04T09:48:29+08:00"
+}

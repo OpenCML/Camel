@@ -1,0 +1,5 @@
+program,path,sha256,pipeline,graphs,nodes,edges,opers,direct_calls,indirect_calls,closures,branches,loops,bytes,specializations
+"section-5.3 training program (full chain, ONNX tail included)",benchmarks/cc/paper-data/training-chain-n4.cml,18c337b9a35934b10197440ec876a04d57c2ac3a0e7f2cf52520941dab83074c,std::macro,12,199,211,99,6,7,3,3,0,8152,0
+"section-5.3 training program (full chain, ONNX tail included)",benchmarks/cc/paper-data/training-chain-n4.cml,18c337b9a35934b10197440ec876a04d57c2ac3a0e7f2cf52520941dab83074c,std::macro std::opt,4,182,215,105,0,4,2,2,0,7700,0
+"derived small chain (counts only)",benchmarks/cc/paper-data/training-residual-chain.cml,12b96efd00e3c7daf5617965564cbaae7f650b0422e24bf329a173a5a86c9408,std::macro,15,359,413,175,5,6,5,3,1,14664,0
+"derived small chain (counts only)",benchmarks/cc/paper-data/training-residual-chain.cml,12b96efd00e3c7daf5617965564cbaae7f650b0422e24bf329a173a5a86c9408,std::macro std::opt,3,139,177,67,0,2,2,1,1,5720,0
