@@ -702,28 +702,7 @@ slot_t NodeVMSchedPass::call(
                     slot_t callResult = call(runtimeTarget, funcFrame, currProgram);
 
                     if (n->dataIndex != 0) {
-                        slot_t value = callResult;
-                        const uint32_t written =
-                            camel::runtime::funcWriteMaskOf(*currRuntimeGraph, nodeRef);
-                        if (written != 0) {
-                            // The call hands on the new version of each captured variable it wrote
-                            // beside the return value: its With inputs are the callee's declared
-                            // `with` arguments and then those captures.
-                            const auto withInputs = en.withInputs();
-                            withValuesOf.clear();
-                            withValuesOf.reserve(withInputs.size());
-                            for (auto input : withInputs) {
-                                withValuesOf.push_back(
-                                    currFrame->get<slot_t>(planDataIndex(*currPlan, input)));
-                            }
-                            value = camel::execute::runtimeFuncValue(
-                                n->dataType(),
-                                runtimeTarget,
-                                written,
-                                withValuesOf,
-                                callResult);
-                        }
-                        currFrame->set(n->dataIndex, value);
+                        currFrame->set(n->dataIndex, callResult);
                     }
                 } break;
 

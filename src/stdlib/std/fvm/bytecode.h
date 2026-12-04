@@ -416,11 +416,11 @@ struct BytecodeHeader {                  // 16 bytes
         return reinterpret_cast<const uint64_t *>(this + opsize) - directCallExtraWordCount() + 2;
     }
 #endif
-    inline uint64_t *directCallExtraWriteMask() {
+    inline uint64_t *directCallExtraFlags() {
         GUARD(isDirectCallOpcode(opcode), "Bytecode is not a direct call.");
         return reinterpret_cast<uint64_t *>(this + opsize) - directCallExtraWordCount() + 3;
     }
-    inline const uint64_t *directCallExtraWriteMask() const {
+    inline const uint64_t *directCallExtraFlags() const {
         GUARD(isDirectCallOpcode(opcode), "Bytecode is not a direct call.");
         return reinterpret_cast<const uint64_t *>(this + opsize) - directCallExtraWordCount() + 3;
     }
@@ -456,30 +456,12 @@ inline const camel::runtime::ExecLoop *BytecodeHeader::loopPayload() const {
 // - extra()  : runtime callee graph pointer
 // - extra2() : [targetPc:32 | directCallCount:32]
 // - extra3() : JIT entry pointer (JIT builds only; 0 means interpreter entry)
-// - extra4() : which captured variables the callee writes, as a bitmask over its capture ports,
-//              which is what the call hands on the new version of beside its return value
+// - extra4() : the shape of the callee's compiled code (JIT builds only)
 inline camel::runtime::GCGraph *getFuncExtraRuntimeGraph(const BytecodeHeader *bc) {
     return bc->directCallExtra()->runtimeGraph;
 }
 inline void setFuncExtraRuntimeGraph(BytecodeHeader *bc, camel::runtime::GCGraph *graph) {
     bc->directCallExtra()->runtimeGraph = graph;
-}
-
-// The captured variables the callee writes: bit k is the callee's k-th capture, in capture-table
-// order. The call's value is a tuple of its return value and the new version of each of them, so
-// the mask says both which with-inputs are handed the versions and how many items the call's
-// value has. A callee that writes none has 0 and its call's value is the return value alone.
-//
-// The word above the mask's 32 bits holds the shape of the callee's compiled code (the bit below):
-// a capture mask is a port bitmask, so the two never meet.
-inline uint32_t getFuncExtraWriteMask(const BytecodeHeader *bc) {
-    return static_cast<uint32_t>(*bc->directCallExtraWriteMask() & 0xFFFFFFFFull);
-}
-inline void setFuncExtraWriteMask(BytecodeHeader *bc, uint32_t writeMask) {
-    // The word's 32 bits above the mask hold the shape of the compiled code (below): a write here
-    // is the link writing the capture mask, and it must not clear them.
-    *bc->directCallExtraWriteMask() =
-        (*bc->directCallExtraWriteMask() & ~0xFFFFFFFFull) | static_cast<uint64_t>(writeMask);
 }
 
 #if defined(ENABLE_FASTVM_JIT) && ENABLE_FASTVM_JIT
@@ -493,10 +475,10 @@ inline void setFuncExtraWriteMask(BytecodeHeader *bc, uint32_t writeMask) {
 inline constexpr uint64_t kFuncExtraFramedBit = 1ull << 63;
 
 inline bool getFuncExtraFramed(const BytecodeHeader *bc) {
-    return (*bc->directCallExtraWriteMask() & kFuncExtraFramedBit) != 0;
+    return (*bc->directCallExtraFlags() & kFuncExtraFramedBit) != 0;
 }
 inline void setFuncExtraFramed(BytecodeHeader *bc, bool framed) {
-    uint64_t &word = *bc->directCallExtraWriteMask();
+    uint64_t &word = *bc->directCallExtraFlags();
     word           = framed ? (word | kFuncExtraFramedBit) : (word & ~kFuncExtraFramedBit);
 }
 #endif

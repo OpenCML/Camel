@@ -318,8 +318,7 @@ void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
     }
     const auto *site   = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
     const slot_t raw   = takePendingFork(frame);
-    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(site, frame, raw);
-    forkWriteSlot(frame, index, value);
+    forkWriteSlot(frame, index, raw);
 }
 
 void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
@@ -329,8 +328,7 @@ void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
     const data_idx_t slot = frame->pendingForkSlot();
     const auto *site      = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
     const slot_t raw      = takePendingFork(frame);
-    const slot_t value    = ::camel::passes::sched::fastvm::funcValueForCall(site, frame, raw);
-    forkWriteSlot(frame, slot, value);
+    forkWriteSlot(frame, slot, raw);
 }
 
 void FastVMSchedPass::abandonPendingFork(ctx::Frame *frame) {
@@ -1899,7 +1897,10 @@ bool FastVMSchedPass::ensureJitCodeFor(
 bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *jitCtx) {
     // The entry and the shape of the code, from the call's own bytecode, as the driver reads them.
     auto *fn = reinterpret_cast<JitEntryFn>(getFuncExtraFn(&bc));
-    if (fn == nullptr || getFuncExtraFramed(&bc) || *bc.directCallExtraWriteMask() != 0) {
+    // A call whose callee writes no captured variables is the only one a frameless direct call
+    // suits, and a call hands on its callee value alone now (a FUNC node carries no write mask):
+    // nothing of what the callee writes travels beside that value.
+    if (fn == nullptr || getFuncExtraFramed(&bc)) {
         return false;
     }
     camel::runtime::GCGraph *target = getFuncExtraRuntimeGraph(&bc);

@@ -361,8 +361,7 @@ inline constexpr uint32_t kNoLoopGraph = UINT32_MAX;
 /// Payload of a FUNC node: the index of the callee in the graph's reference table (a draft has
 /// one too, GraphDraft::payloadGraphs), kNoLoopGraph for none yet.
 struct GCFuncRef {
-    uint32_t ref      = kNoLoopGraph;
-    uint32_t reserved = 0;
+    uint32_t ref = kNoLoopGraph;
 };
 static_assert(std::is_trivially_copyable_v<GCFuncRef>);
 
@@ -1352,22 +1351,6 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     mutable std::atomic<FactSlotTable *> retiredFactSlotTables_{nullptr};
     mutable std::atomic<FactNodeArray *> factNodeArrays_{nullptr};
 };
-
-/// Which of a FUNC node's callee's captured variables the call writes, as a bit per capture of
-/// the callee's capture table in the order its captures were made (GCFuncRef::reserved). It is
-/// what the value the call hands on carries the new version of, so the builder that made the
-/// node and every reader of it agree on the same set. 0 for a node without a FUNC payload.
-uint32_t funcWriteMaskOf(const GCGraph &graph, gc_node_ref_t ref);
-
-/// The type of the value a FUNC node hands on: the callee's exit type alone when the callee
-/// writes no captured variable, and otherwise the tuple of the exit value (absent for a `void`
-/// exit) and the new version of each written variable, in the callee's capture order (the
-/// callee's capture ports, after its declared `with` ports). A `void` callee that writes
-/// exactly one variable has that version for its value, not a tuple of one element: the version
-/// of a variable is a cell, and that is what a read of it takes. Builder::callValueTypeOf
-/// decides the same thing where the node is made; this is the same rule read back from a
-/// frozen graph, which is what the box check and the backends have.
-camel::core::type::Type *callValueTypeOf(const GCGraph &callee, uint32_t writtenCaptures);
 
 /// The payload of the LOOP node `ref` of a frozen graph, as values.
 inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {

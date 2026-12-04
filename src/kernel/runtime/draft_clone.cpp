@@ -72,9 +72,7 @@ std::vector<std::byte> clonePayloadBytes(
     }
 
     if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
-        // The index is into the source graph's reference table: the owner's has its own. The rest
-        // of the payload is the node's own and says which captured variables the call writes, so
-        // that its value carries their new versions (GCFuncRef::reserved).
+        // The index is into the source graph's reference table: the owner's has its own.
         GCFuncRef callee{
             .ref = owner.payloadGraphIndexOf(sourceGraph->calleeIdOf(sourceRef))};
         const auto sourceBytes = sourceGraph->nodePayloadBytes(sourceRef);
@@ -152,8 +150,7 @@ std::vector<std::byte> clonePayloadBytes(
     }
 
     if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
-        // The node's own payload travels with it: which captured variables the call writes, and so
-        // which new versions its value carries (GCFuncRef::reserved).
+        // The index is into the source draft's reference table: the owner's has its own.
         GCFuncRef callee{.ref = owner.payloadGraphIndexOf(sourceDraft.calleeIdOf(sourceRef))};
         const auto sourceBytes = sourceDraft.payloadOf(sourceRef);
         if (sourceBytes.size() >= sizeof(callee)) {
