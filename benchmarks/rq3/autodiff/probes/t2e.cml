@@ -1,0 +1,10 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+with <x: float>
+func w1() => float {
+    return loop s = x while s > 1.0 do s / 2.0 + 0.01 * x
+}
+func main() sync {
+    'ENG while1 {}'->format<ewg(w1)<16.0>()>->println
+    'LIB wg while1 {}'->format<lwg(w1)<16.0>()>->println
+}

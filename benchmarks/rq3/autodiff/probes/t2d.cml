@@ -1,0 +1,8 @@
+import { with_grad as lwg } from libwg
+with <x: float>
+func over_range() => float {
+    return loop s = x for i in 0 .. 3 do s * x + 1.0
+}
+func main() sync {
+    'LIB wg range {}'->format<lwg(over_range)<2.0>()>->println
+}

@@ -1,0 +1,43 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+import { reshape, sum, tanh } from tensor
+
+type P = { w: f32[...] }
+
+with <m: P>
+func iterate(i: int, n: int, v: f32[...]) => f32[...] {
+    return if i >= n then v else iterate<m>(i + 1, n, tanh(v @ m.w) + v * 0.5)
+}
+
+with <m: P>
+func loss_a(x: f32[...]) => float {
+    return float(sum(iterate<m>(0, int(float(sum(x * x)) * 0.5), x)))
+}
+
+with <m: P>
+func iterate_b(i: int, n: int, v: f32[...]) => f32[...] {
+    return if i >= n then v else iterate_b<m>(
+        i + 1,
+        n,
+        if sum(v) > 0.0 then tanh(v @ m.w) + v * 0.5 else v * 0.8 - (v @ m.w) * 0.1
+    )
+}
+
+with <m: P>
+func loss_b(x: f32[...]) => float {
+    return float(sum(iterate_b<m>(0, int(float(sum(x * x)) * 0.5), x)))
+}
+
+func main() sync {
+    let w = reshape<[3, 3]>([f32(0.3), f32(-0.2), f32(0.1), f32(0.05), f32(0.4), f32(-0.3), f32(0.2), f32(0.1), f32(0.25)])
+    let x = reshape<[3]>([f32(1.7), f32(1.5), f32(-1.3)])
+    let m = { w: w }
+    let a = ewg(loss_a)<m>(x)
+    'ENG A value={} gradw={}'->format<a.0, a.1.w>->println
+    let b = ewg(loss_b)<m>(x)
+    'ENG B value={} gradw={}'->format<b.0, b.1.w>->println
+    let la = lwg(loss_a)<m>(x)
+    'LIB A value={} gradw={}'->format<la.0, la.1.w>->println
+    let lb = lwg(loss_b)<m>(x)
+    'LIB B value={} gradw={}'->format<lb.0, lb.1.w>->println
+}

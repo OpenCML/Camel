@@ -1,0 +1,20 @@
+import { with_grad as ewg } from autodiff
+import { with_grad as lwg } from libwg
+
+// while loop: count decided by data (halve until <= 1, scaled by weight)
+with <x: float>
+func w_halve() => float {
+    let (s, t) = loop s = x, t = 0.0 while s > 1.0 do (s / 2.0, t + x)
+    return s * t
+}
+
+with <x: float>
+func over_range() => float {
+    return loop s = x for i in 0 .. 3 do s * x + 1.0
+}
+
+func main() sync {
+    'ENG while {}'->format<ewg(w_halve)<16.0>()>->println
+    'ENG range {}'->format<ewg(over_range)<2.0>()>->println
+    'LIB wg while {}'->format<lwg(w_halve)<16.0>()>->println
+}

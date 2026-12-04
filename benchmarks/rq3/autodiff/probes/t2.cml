@@ -1,0 +1,34 @@
+import { with_grad as ewg } from autodiff
+import { grad as lg } from vjp
+import { with_grad as lwg } from libwg
+
+with <x: float>
+func fixed() => float {
+    return loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i
+}
+
+// fixed count through a range-ish product, state multiplied
+with <x: float>
+func fixed_mul() => float {
+    return loop s = 1.0 for i in [1.0, 2.0, 3.0] do s * x + i
+}
+
+// count depends on data: tail recursion over an int counter derived from the weight
+with <x: float>
+func rec_scalar_go(i: int, n: int, v: float) => float {
+    return if i >= n then v else rec_scalar_go<x>(i + 1, n, v * x + 0.5)
+}
+with <x: float>
+func rec_scalar() => float {
+    return rec_scalar_go<x>(0, int(x), 1.0)
+}
+
+func main() sync {
+    'ENG fixed {}'->format<ewg(fixed)<3.0>()>->println
+    'ENG fixed_mul {}'->format<ewg(fixed_mul)<3.0>()>->println
+    'ENG rec_scalar {}'->format<ewg(rec_scalar)<3.0>()>->println
+    'LIB grad fixed {}'->format<lg(fixed)<3.0>()>->println
+    'LIB grad fixed_mul {}'->format<lg(fixed_mul)<3.0>()>->println
+    'LIB wg fixed {}'->format<lwg(fixed)<3.0>()>->println
+    'LIB wg fixed_mul {}'->format<lwg(fixed_mul)<3.0>()>->println
+}
