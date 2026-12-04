@@ -62,9 +62,10 @@
     "status": "prelim",
     "files": [
       "readings-1204/rq1m8/perf-bounds.csv",
-      "readings-1204/rq1m8/rq1-m8-structure.csv"
+      "readings-1204/rq1m8/rq1-m8-structure.csv",
+      "readings-1204/prl-threads/prl-threads.csv"
     ],
-    "note": "bound = work / critical path, both in graph nodes, computed by the Lang library through view (spec RQ1-M8); the structure file is the graph statistics beside it",
+    "note": "the graph figure is renamed structural parallelism (static nodes, an EACH body counted once) and is not a bound: C2 measures 6.87x/7.12x at 16 threads (two windows) against 2.54; c0 has no node-count row (its time ratio moved to the meta); thread sweep C0-C4 x 1/2/4/8/16 on the freeze install in prl-threads.csv, speed-up against fvm -t1; C4 at t=4 is 0.46x in both windows (unexplained, kept as read)",
     "meta": "readings-1204/rq1m8/perf-bounds.meta.json"
   },
   "RQ1-M9": {
