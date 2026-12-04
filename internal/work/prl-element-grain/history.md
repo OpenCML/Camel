@@ -10,3 +10,4 @@
 **结论（病灶）**：元素循环那一层——每元素一次 `evalGraph`、每个图各自起一个流。要在不碰语义的前提下治它，只能把元素循环换成 `runElements` 的“一个流 + helpers”，那要动 `handoff.cpp` 与字节码解释器的循环驱动，**不是 `runScope` 的形状问题**。判据见 `item.toml`；三列读数（改前 / 版 A / 版 B）与探针原文在 `internal/reports/cc-prelim/readings-1204/element-grain/README.cn.md`（枝 `lane/cc-eval-readings-element-grain`）。开工前先把这张页并进 integration。
 
 - 2026-12-04 21:50（协调者） **等闸位，不派车道**：同上（`D-286` ②，未合 63 条）。排 `opt-impl-bodies` → `slow-cases` → `resource-param-identity` 之后；旧的探针枝 `lane/d254-elem-grain-probe` 已绑进本事项的 `branches`。
+- 2026-12-04 23:1x（协调者） **本轮仍不派车道**：插件提醒“空槽 3 个、这两件事项没人经手”，但**分支闸仍在**（`lane/` 未合 32 条，决策者 `D-286` ② 定“除 `opt-impl-bodies` 一条，其余新活等未合回落到 20 以下”）。所以这两件**继续等闸位**，不占槽；闸位一到先开 `resource-param-identity` 的第一步（先在 history 写清“一个形参能否在不同路径上带两种（类,名）”的结论），再开 `prl-element-grain`（它要先并 `internal/reports/cc-prelim/readings-1204/element-grain/README.cn.md` 那页进 integration）。
