@@ -1,0 +1,43 @@
+{
+  "reading": "prelim-not-quiet: the RQ1 matrix in two columns, std::fvm and std::opt std::fvm",
+  "metric": "work: the scheduling stage own row of --time-phases, that is the time::timed execution segment; not the wall clock and not start-up",
+  "columns": [
+    "std::fvm",
+    "std::opt std::fvm"
+  ],
+  "rows": "all sixteen rows of benchmarks/rq1/matrix/programs.tsv at the tip: a1-a4, b1-b4, c0-c4, c3, d1-d3",
+  "sizes": "the bench_args of that file at the tip (a1 n=33, a2 11, a3 10, a4 7, b1 400, b2 1800, b3 160, b4 2500x5, c0 64x50, c1 8x4000, c2 340, c4 33/25, c3 2000x100, d1 2048, d2 steps=64, d3 64); an empty bench_args column means the program takes no size",
+  "order": "row by row, and inside a row the two columns alternate rep by rep (plain, opt, plain, opt, ...), so drift in the machine reaches both columns alike",
+  "reps": 6,
+  "reported": "median over the six repetitions with min-max, never a single sample",
+  "machine": "this workstation (not the build host): the host only judges right and wrong and does not time",
+  "build": "Camel v0.2.50 (Build 17df7db35fc5_promotion/130_776_gf555af72e1)",
+  "build_built_at": "2026-12-04T01:16:14Z",
+  "build_install": "D:\\Projects\\Camel-wt\\fc-fetch\\out\\latest (Release, dirty=false)",
+  "build_binary_sha256": "8df31f87b8d2325e43aa3c5dfaf8906c011473a34bda6d12a11b40890717a62f",
+  "build_dirty": false,
+  "same_install_as": "the matrix, A1/B1/C2 and the prl thread scan read this same install, so the columns can be placed beside those readings",
+  "measurement_tree_tip": "58e15d597181b9cb0e8ddc3e1480d4cbe645e09a",
+  "measurement_tree_note": "this lane tree is older than origin/integration: the sixteen rows, their sizes and their expected outputs come from origin/integration (programs.tsv, and expected/<id>-bench.txt), and the program files themselves are the ones this tree already had",
+  "window": "workstation window 2026-12-04 09:55:44-10:11:06 for fourteen rows; d1 and d3 re-taken 10:12:19-10:21:35 after their status label was wrong",
+  "window_first_run": "09:55:44.850",
+  "window_last_run": "10:21:34.840",
+  "load_proxy": "Windows has no load average: 1 Hz samples of Processor(_Total)% Processor Time and System Processor Queue Length are in load.log, and each run carries its own sample in the raw csv",
+  "load_cpu_min_pct": 2.4,
+  "load_cpu_max_pct": 41.0,
+  "queue_max": 14.0,
+  "load_caveat": "the machine was not quiet: other lanes were working, so this is the prelim-not-quiet reading and not a quiet-window reading",
+  "status_values": "same = the output equals expected/<id>-bench.txt (a line the program prints with its own timing, matching *_ns=, is left out of the comparison on both sides); ran-no-reference = no expected file for that row; refused = non-zero exit; empty = no output",
+  "d_rows_note": "D1 (n=2048) and D3 (n=64) are the MLP at the design size and D2 the image pipeline at steps=64; D1 is the only heavy cell here, about 36 s per run, and it rests on the same six repetitions as every other row",
+  "old_wall_clock_does_not_compare": "rq1m7/perf-matrix-ci.csv carried whole-process wall clock for the D rows (D2 nvm 71.5 ms against the 29.9 ms work segment); those values are a different metric and are not joined with this table",
+  "discarded_attempts": "an earlier run on this workstation used the stale build ee528e75cd72 and this tree stale bench sizes (a1 n=42 and so on); it is discarded and is not part of this reading",
+  "files": [
+    "fvm-opt-column.raw.csv (one line per run, with its own load sample)",
+    "fvm-opt-column.csv (median and min-max per cell)",
+    "fvm-opt-column.md (the table)",
+    "fvm-opt-column.cn.md (this page in Chinese)",
+    "load.log (1 Hz)",
+    "fvm-opt-column.sh and summarize.mjs (the runner and the summariser, so the numbers can be taken again)"
+  ],
+  "load_per_run_note": "the load figures are the per-run samples in fvm-opt-column.raw.csv (192 runs); load.log carries the 1 Hz series for 09:55:44-10:11:04, and the d1/d3 re-take at 10:12-10:22 is covered by its per-run samples and one load.log line"
+}
