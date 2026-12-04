@@ -2,6 +2,8 @@
 
 **一句话**：换成**训练循环上卡的 `c2_timed.cml`**（`b6214999af` 那一支）后，在 `standard` 规模（`batch 100`、`129` 步、`warmup 4`、10 对交替）上，**Camel 的整环中位 `542.64 ms`、PyTorch eager CUDA `1086.23 ms`（Camel 快约 2.00×）**；**但驱动自己判"整环不可比"**，理由原文见 §3——**这一条按"有保留可引"读，不当成干净的定版格**。
 
+**口径先说清（页头三句）**：① **数据是合成替身，不是 MNIST 真数据**——本机没有 `mnist.npz`，`make_data.py` 用 `--source synthetic` 写确定性替身，`dataset_id` = **`c2-synthetic-train10000-val2000-hidden128-0b0379be8e48df8d`**，页里所有数都在这份数据上；② 判据 `atol=rtol=1e-4`、`seed=20261203`、`steps=129`（含 `warmup=4`）、`batch=100`、`lr=0.001`、10 对交替；③ **两枚装分开管**：计时 Release **`5f76e14489080e87`**、计数 profile **`405f62a6a0e6bd86`**，两 rev 只差本车道报告文件、`source_fingerprint` 同为 `e910fe1de1a9`。
+
 **装（两枚，各管一件事，不混）**
 | 用途 | 装 | sha256 前 16 | rev | 配置 |
 |---|---|---|---|---|
