@@ -1,0 +1,25 @@
+import { permute, reshape, shape } from tensor
+
+func reverse_axes(rank: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int { rank - 1 - i }>
+}
+
+#gpu
+func reverse(x: f32[...]) => f32[...] {
+    return permute<reverse_axes(len(shape(x)))>(x)
+}
+
+func reshape_to(x: f32[...], extents: int[]) => f32[...] {
+    return reshape<extents>(x)
+}
+
+#gpu
+func like(x: f32[...], model: f32[...]) => f32[...] {
+    return reshape_to(x, shape(model))
+}
+
+func main() sync {
+    println(like([1.0, 2.0, 3.0, 4.0] as f32[4], [[0.0, 0.0], [0.0, 0.0]] as f32[2, 2]))
+    println(reverse([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3]))
+    println(reverse([[[1.0, 2.0], [3.0, 4.0]]] as f32[1, 2, 2]))
+}
