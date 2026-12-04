@@ -1,0 +1,188 @@
+{
+  "reading": "A1 / B1 / C2: what std::opt does to the graph, and what the cell costs with and without it",
+  "decision": "D-1204-70 checkpoint; the precondition for filling the matrix's three +opt cells",
+  "machine": "host-88zjwei (Linux 6.8.0-138-generic, 32 cores, shared build host)",
+  "install": {
+    "config": "Release",
+    "footprint": "257a01ced6cd_archive/bare_integration_20261128_7829_gf555af72e1",
+    "revision": "f555af72e116656057da9d51fd55aca1002e489b",
+    "builtAt": "2026-12-03T23:30:33.386Z",
+    "dirty": false,
+    "note": "the install the matrix cells use (F_0800). No profile build was used: nothing here is a GPU item."
+  },
+  "measure": {
+    "exec": "the scheduling stage's own depth-0 row (pass[std::fvm]) of the camel --time-phases timeline: the in-process execution of the program body, not the process wall clock",
+    "reps": 5,
+    "statistic": "median of the five, with min and max beside it",
+    "opt_compile": "opt_passes_ms = the sum of every depth-0 pass row except the scheduling one: that is std::opt's own cost in the same run",
+    "output": "plain and +opt each run in their own process, stdout compared byte for byte with cmp; the answer is also compared with benchmarks/rq1/matrix/expected/<id>-<size>.txt",
+    "counts": "std::stats prints GRAPH_STATS on the graph after std::opt and before the scheduling pass; the numbers below are that line, not a re-derivation"
+  },
+  "qualification": {
+    "label": "prelim-not-quiet",
+    "load1": 31.15,
+    "cores": 32,
+    "why": "the shared build host was carrying other work (load1 31.15 of 32 cores) at 09:17-09:35 local; the numbers are good enough to decide boundedness and the direction of each pair, and are not a paper timing",
+    "what_may_be_read": "within one cell, plain against +opt, measured minutes apart on the same host and install",
+    "what_may_not_be_read": "across machines; as a paper timing; as a difference smaller than the rep spread shown in the CSV"
+  },
+  "verdict": {
+    "all_three_bounded_and_identical": "yes",
+    "bounded_copies": "yes",
+    "output_identical": "yes",
+    "one_line": "A1/B1/C2: the graph stays bounded and the output is identical with and without std::opt (all six size/variant pairs byte-identical, all equal to the reference), so the three +opt cells may be filled with prelim numbers.",
+    "caveat": "A1's copies are bounded but the specialization makes the cell slower, not faster; that is reported as it is."
+  },
+  "copies_evidence": {
+    "question": "does std::opt make a copy of a self-recursive function per call, so that the copies grow with the size",
+    "answer": "no: the copies are a fixed set of seven specializations, identical at both sizes",
+    "plain": "graphs 3, nodes 18, specializations 0 at both sizes",
+    "opt_n20": "graphs 9, nodes 423, specializations 7 at n=20",
+    "opt_n33": "graphs 9, nodes 423, specializations 7 at n=33",
+    "names": "fib$spec129, fib$spec131, fib$spec135, fib$spec143, fib$spec159, fib$spec191, fib$spec255",
+    "why_the_same": "n is a runtime --arg, so the compile-time graph is the same graph at both sizes; the seven specializations are the bounded set the optimizer chooses for the recursion, not one per call site or per size",
+    "compile_cost": "std::opt's own cost stays in the same band at both sizes (275.5 ms at n=20, 282.7 ms at n=33), so the optimization time does not grow with n either"
+  },
+  "cells": [
+    {
+      "cell": "A1",
+      "program": "a1_fib.cml",
+      "bench_arg": "n=33",
+      "check_arg": "n=20",
+      "plain": {
+        "graphs": 3,
+        "nodes": 18,
+        "edges": 18,
+        "opers": 5,
+        "direct_calls": 3,
+        "specializations": 0
+      },
+      "opt": {
+        "graphs": 9,
+        "nodes": 423,
+        "edges": 525,
+        "opers": 196,
+        "direct_calls": 201,
+        "specializations": 7,
+        "graph_names": "__root__|fib|fib$spec135|fib$spec143|fib$spec159|fib$spec191|fib$spec129|fib$spec131|fib$spec255"
+      },
+      "exec_ms": {
+        "bench_plain_median": 839.826,
+        "bench_plain_min": 773.782,
+        "bench_plain_max": 944.313,
+        "bench_opt_median": 964.815,
+        "bench_opt_min": 902.564,
+        "bench_opt_max": 1006.67,
+        "check_plain_median": 1.659,
+        "check_opt_median": 2.517,
+        "bench_ratio_opt_over_plain": 1.149,
+        "opt_passes_ms_median_bench": 282.676
+      },
+      "stdout": {
+        "bench_plain_equals_opt": "yes",
+        "check_plain_equals_opt": "yes",
+        "bench_sha256": "9070ada597fc65ad43146cb36606cd34df31c734a65a7aa34448a16a137a136d",
+        "equals_reference": "yes"
+      },
+      "verdict": "bounded and identical"
+    },
+    {
+      "cell": "B1",
+      "program": "b1_mandelbrot.cml",
+      "bench_arg": "size=400",
+      "check_arg": "size=500",
+      "plain": {
+        "graphs": 4,
+        "nodes": 137,
+        "edges": 146,
+        "opers": 49,
+        "direct_calls": 2,
+        "specializations": 0
+      },
+      "opt": {
+        "graphs": 1,
+        "nodes": 106,
+        "edges": 136,
+        "opers": 46,
+        "direct_calls": 0,
+        "specializations": 0,
+        "graph_names": "__root__"
+      },
+      "exec_ms": {
+        "bench_plain_median": 891.306,
+        "bench_plain_min": 858.887,
+        "bench_plain_max": 959.579,
+        "bench_opt_median": 847.12,
+        "bench_opt_min": 840.101,
+        "bench_opt_max": 867.711,
+        "check_plain_median": 1517.259,
+        "check_opt_median": 1412.42,
+        "bench_ratio_opt_over_plain": 0.95,
+        "opt_passes_ms_median_bench": 91.036
+      },
+      "stdout": {
+        "bench_plain_equals_opt": "yes",
+        "check_plain_equals_opt": "yes",
+        "bench_sha256": "e3b9c2844b5a5c2677b3a2279db2ec8487491dd9a23d6b22fac153391b3bb63c",
+        "equals_reference": "yes"
+      },
+      "verdict": "bounded and identical"
+    },
+    {
+      "cell": "C2",
+      "program": "c2_mandelbrot_rows.cml",
+      "bench_arg": "size=340",
+      "check_arg": "size=500",
+      "plain": {
+        "graphs": 7,
+        "nodes": 158,
+        "edges": 168,
+        "opers": 57,
+        "direct_calls": 4,
+        "specializations": 0
+      },
+      "opt": {
+        "graphs": 2,
+        "nodes": 103,
+        "edges": 133,
+        "opers": 46,
+        "direct_calls": 0,
+        "specializations": 0,
+        "graph_names": "__root__|__g_245__"
+      },
+      "exec_ms": {
+        "bench_plain_median": 660.907,
+        "bench_plain_min": 638.24,
+        "bench_plain_max": 692.515,
+        "bench_opt_median": 621.99,
+        "bench_opt_min": 619.631,
+        "bench_opt_max": 709.156,
+        "check_plain_median": 1407.062,
+        "check_opt_median": 1393.6,
+        "bench_ratio_opt_over_plain": 0.941,
+        "opt_passes_ms_median_bench": 86.353
+      },
+      "stdout": {
+        "bench_plain_equals_opt": "yes",
+        "check_plain_equals_opt": "yes",
+        "bench_sha256": "32c2643e0dc65524c9f1f6f9f00937322fd68d59986bc381d9ff2285d23e353d",
+        "equals_reference": "yes"
+      },
+      "verdict": "bounded and identical"
+    }
+  ],
+  "not_claimed": [
+    "no paper timing: the host was not quiet",
+    "no cross-machine comparison",
+    "no claim that std::opt makes a cell faster in general: it is faster on B1 and C2 here and slower on A1",
+    "the matrix's own matrix-check.csv rows for these cells are a different reading (check size, status only) and are not overwritten"
+  ],
+  "raw": {
+    "log": "/tmp/abc-opt-run.log on host-88zjwei (copied to D:\\Temp\\cc-eval\\abc-opt\\abc-opt-run.log)",
+    "script": "D:\\Temp\\cc-eval\\abc-opt\\abc-opt.sh (shipped to /tmp/abc-opt.sh)",
+    "phases": "/tmp/abc-opt-correctness/<cell>-<variant>-<size>-<rep>.json on host-88zjwei",
+    "stdout": "/tmp/abc-opt-correctness/<cell>-<variant>-<size>.out on host-88zjwei",
+    "stats": "/tmp/abc-opt-correctness/<cell>-<variant>-<size>.stats on host-88zjwei",
+    "command": "CAMEL_HOME=<install> camel <program> [std::opt] [std::stats] std::fvm --arg <args> [--time-phases=<json>]"
+  }
+}
