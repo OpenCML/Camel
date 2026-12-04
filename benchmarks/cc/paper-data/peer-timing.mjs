@@ -163,11 +163,41 @@ const PEERS = {
         cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().run', size: 'size' },
         node: { kind: 'external', file: 'benchmarks/JavaScript/sieve.js', entry: 'new Sieve().run()', size: 'size' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/sieve.h', cxxClass: 'Sieve' }
+    },
+    // The C rows are the scalar programs of `benchmarks/parallel` and `benchmarks/rq1/matrix`. Their
+    // three peers are this repository's own single-threaded ports, one per language, beside A1's: the
+    // rows exist to measure scheduling, so the port must do the same work with none of the scheduling,
+    // and there is no published implementation of these programs to take instead. Each entry answers
+    // exactly the value its Camel program prints.
+    c0: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/markov_chain.py', entry: 'markov_chain({states}, {steps})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/markov_chain.js', entry: 'markovChain({states}, {steps})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/markov_chain.cpp', entry: 'markov_chain({states}, {steps})' }
+    },
+    c1: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c1_monte_carlo.py', entry: 'monte_carlo({streams}, {m})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c1_monte_carlo.js', entry: 'monteCarlo({streams}, {m})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c1_monte_carlo.cpp', entry: 'monte_carlo({streams}, {m})' }
+    },
+    c2: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c2_mandelbrot_rows.py', entry: 'sweep_sums({size})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c2_mandelbrot_rows.js', entry: 'sweepSums({size})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c2_mandelbrot_rows.cpp', entry: 'sweep_sums({size})' }
+    },
+    c3: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/kfold.py', entry: 'kfold({n}, {epochs})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/kfold.js', entry: 'kfold({n}, {epochs})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/kfold.cpp', entry: 'kfold({n}, {epochs})' }
+    },
+    c4: {
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.py', entry: 'fib_unit({n}, {cutoff})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.js', entry: 'fibUnit({n}, {cutoff})' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/peers/c4_pfib.cpp', entry: 'fib_unit({n}, {cutoff})' }
     }
 }
 
-const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4']
-const CLASS_OF = (id) => (id.startsWith('a') ? 'A' : 'B')
+const ROWS = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4', 'c0', 'c1', 'c2', 'c3', 'c4']
+const CLASS_OF = (id) => ({ a: 'A', b: 'B', c: 'C' })[id[0]]
 const COLUMNS = ['program', 'class', 'size', 'cpython_ms', 'node_ms', 'clang_ms', 'camel_nvm_ms', 'cpython_x', 'node_x', 'clang_x', 'reps']
 
 function readPrograms() {
