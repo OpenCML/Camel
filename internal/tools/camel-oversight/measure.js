@@ -376,11 +376,23 @@ async function tokenPoolOf(host) {
     if (!free) return { unreadable: 'the pool printed no free count' }
     const waits = [...out.matchAll(/waited=(\d+)s/g)].map((one) => Number(one[1]))
     const serve = /^pool: .*\bserve=(\S+)/m.exec(out)
+    // The queue as `show` lists it: each ticket's declared class, the class it is ordered as, and its
+    // wait. Together with the funnel count they say whether a ticket waits by the pool's own rule
+    // (a funnel run holds the other classes to their cap) or for nothing.
+    const tickets = [...out.matchAll(/^\s*ticket \S+ class=(\S+) effective=(\S+) waited=(\d+)s/gm)].map((one) => ({
+        cls: one[1],
+        effective: one[2],
+        waited: Number(one[3]),
+    }))
+    const funnel = /^funnel holders: (\d+) of share (\d+)/m.exec(out)
     return {
         serve: serve ? serve[1] : null,
         open: Math.max(0, Number(free[1]) - 1),
         free: Number(free[1]),
         oldestWaitSeconds: waits.length ? Math.max(...waits) : 0,
+        tickets,
+        funnelHeld: funnel ? Number(funnel[1]) : null,
+        funnelShare: funnel ? Number(funnel[2]) : null,
     }
 }
 
