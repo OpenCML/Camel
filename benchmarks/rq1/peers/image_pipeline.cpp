@@ -175,9 +175,11 @@ Tensor image_pipeline_output(int steps) {
 
 long long image_pipeline(int steps) {
     const Tensor y = image_pipeline_output(steps);
+    // The entry the driver sums must read every value of the last pass's output; folding them with a
+    // multiplier keeps the answer from cancelling, which a plain sum of signed values would.
     long long checksum = 0;
     for (std::size_t i = 0; i < y.data.size(); i += 1) {
-        checksum += static_cast<long long>(y.data[i] * 1000000.0f);
+        checksum = checksum * 31 + static_cast<long long>(y.data[i] * 1000000.0f);
     }
     return checksum;
 }

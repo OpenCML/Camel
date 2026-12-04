@@ -115,7 +115,7 @@ function linear(t, inFeatures, outFeatures, weight, withRelu) {
 function forward(x) {
     const c1 = maxPool2(relu(conv2dConstant(x, BATCH, 1, SIZE, SIZE, 6, 5, 5, 2, CONV1_W)))
     const c2 = maxPool2(relu(conv2dConstant(c1.data, BATCH, 6, 14, 14, 16, 5, 5, 0, CONV2_W)))
-    const flat = { data: c2.data, n: BATCH, c: BATCH ? c2.c * c2.h * c2.w : 0, h: 1, w: 1 }
+    const flat = { data: c2.data, n: BATCH, c: c2.c * c2.h * c2.w, h: 1, w: 1 }
     const f1 = linear(flat, flat.c, 120, FC1_W, true)
     const f2 = linear(f1, 120, 84, FC2_W, true)
     return linear(f2, 84, CLASSES, FC3_W, false)
