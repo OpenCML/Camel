@@ -98,9 +98,9 @@
   },
   "source_files_outside_tree": {
     "csv": { "path": "D:\\Temp\\rq2-2-batch\\onnx-run-vs-direct.csv", "sha256": "ccd706a88402b413ae4f2595d32a04a278655707fcb8b16d69ef3046dcce119c" },
-    "meta": { "path": "D:\\Temp\\rq2-2-batch\\meta.json", "sha256": "676f08fea1c396a27ccd26c7158a162a870b2f3cd7d7ce713ac1ba4035f846bd" },
+    "meta": { "path": "原脚本已不在（rq2-2-batch/meta.json 只在本机）；复现命令：internal/tools/camel-remote.ps1 -Plan benchmarks/cc/paper-data/rq2-2-onnx-vs-direct.plan.toml -Tier all -Jobs 2", "sha256": "676f08fea1c396a27ccd26c7158a162a870b2f3cd7d7ce713ac1ba4035f846bd" },
     "profile_csv": { "path": "D:\\Temp\\rq2-2-batch\\onnx-run-vs-direct.profile.csv", "sha256": "35494d54c79433b726516061aa8c60a919946928ec8f56e250c14c55ea7ccd25" },
-    "profile_meta": { "path": "D:\\Temp\\rq2-2-batch\\meta.profile.json", "sha256": "13ff99bd7c53760324990e0b7334a71a6c871078597f1688cf628cc1ab6135a8" },
+    "profile_meta": { "path": "原脚本已不在（rq2-2-batch/meta.profile.json 只在本机）；复现命令同上，-Build profile", "sha256": "13ff99bd7c53760324990e0b7334a71a6c871078597f1688cf628cc1ab6135a8" },
     "raw_stdout": "test/results/fetched/20261204_040639_4968_bwny/pass/rq2-2-onnx-vs-direct/onnx_vs_direct/stdout.txt — stays outside the tree; the CSV above is the transcription of its seven rows"
   },
   "failures": [],

@@ -43,7 +43,7 @@
     "venv": "D:\\Temp\\venvs\\d169-jax (independent venv on the workstation; G:\\DevEnvs\\ml-cu130 untouched; the venv is not in the repository)"
   },
   "reproduce": {
-    "command": "python D:\\Temp\\wt-fig8c2\\benchmarks\\rq3\\autodiff\\timing.py --camel <install>\\bin\\camel.exe --home <install> --rounds 60 --warmup 10 --processes 5 --threads 1 --out D:\\Temp\\d169\\timing-c1.json",
+    "command": "python D:\\Temp\\wt-fig8c2\\benchmarks\\rq3\\autodiff\\timing.py --camel <install>\\bin\\camel.exe --home <install> --rounds 60 --warmup 10 --processes 5 --threads 1 --out 原脚本已不在（timing-c1.js 只在本机）；复现命令：python benchmarks/rq3/autodiff/timing.py --rounds 60 --warmup 10 --processes 5 --threads 1on",
     "camel_side_per_round": "camel <prog>.cml std::fvm --arg mode=1 --arg reps=<rounds>",
     "not_reps_300": "the page does not run reps=300: that is the parameter under which the 12-04 builds crash (see build.why_this_build) and the defect lane-witness is repairing"
   },

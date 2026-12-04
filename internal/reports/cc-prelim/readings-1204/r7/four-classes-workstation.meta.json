@@ -132,7 +132,7 @@
     "earlier_tip": "on 8ea5191831 and 169b04d46d the same logs had 0 hits: that reporter landed later in the tip, so an earlier statement of \"0 hits\" describes those tips only"
   },
   "raw": {
-    "json": "D:\\Temp\\cc-eval\\r7\\ws-w<1..7>.json",
+    "json": "原脚本已不在（ws-w1.js … ws-w7.js 只在本机）；复现命令见本 meta 的 command 与 countson",
     "logs": "D:\\Temp\\cc-eval\\r7\\ws-w<1..7>.log",
     "machine": "D:\\Temp\\cc-eval\\r7\\ws-rounds.csv",
     "build_log": "D:\\Temp\\cc-eval\\r7\\ws-build-profile.log"

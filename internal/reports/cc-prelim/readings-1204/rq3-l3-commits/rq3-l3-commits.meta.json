@@ -142,7 +142,7 @@
   ],
   "raw": {
     "log": "/tmp/rq3-l3-run.log on host-88zjwei (copy: D:\\Temp\\cc-eval\\rq3-l3\\rq3-l3-run.log)",
-    "script": "D:\\Temp\\cc-eval\\rq3-l3\\rq3-l3.sh (shipped to /tmp/rq3-l3.sh)",
+    "script": "benchmarks/cc/readings/rq3-l3-commits/rq3-l3.sh (shipped to /tmp/rq3-l3.sh)",
     "per_case": "/tmp/rq3-l3/<p{n}-{tier}>.out and .err on host-88zjwei"
   }
 }
