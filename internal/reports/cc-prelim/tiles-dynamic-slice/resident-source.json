@@ -1,0 +1,241 @@
+{
+  "scope": "Compact axis-0 unit-stride slices with checked runtime bounds. Only prior device-region outputs qualify. The ordinary host inputs of TILES-1 keep their original host path.",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "driver": "630.20",
+  "workload": {
+    "source": "benchmarks/e16gpu/c2_cuda.py",
+    "generator": "camel_source('pipeline','step',step_windows=True,cold=(warmup==0))",
+    "devices": "0",
+    "threads": 1,
+    "batch": 100,
+    "lr": 0.001,
+    "timing": "One preliminary non-quiet sample per arm. Device counters are full process totals. Subtract the run with zero timed steps and the same warmup to recover the 16-step window. Times are not a performance comparison."
+  },
+  "builds": {
+    "base": {
+      "revision": "bd7a2495b218ed01cb5a4ddd14c8ee6d6706744e",
+      "dirty": false,
+      "config": "RelWithDebInfo",
+      "source_sha256": "1606143cae1815b9b6397903d2de32e75d57d6288af01fa92586936c277600f2",
+      "camel_exe_sha256": "6530f2f95af0467b394751413df6c74c48179652564fa77e3e2bfe87e5661070"
+    },
+    "view": {
+      "revision": "3d111c44a17fd6f15835538c22eca3789cc12739",
+      "dirty": false,
+      "config": "RelWithDebInfo",
+      "source_sha256": "cc4697006bf3dab1d50bdf825083a389a49e7cf056e144201cc178f1bff2e033",
+      "camel_exe_sha256": "f163f6576b851147a672640f367a0842915cf9be639b48ec299c54db8aac0c4a"
+    }
+  },
+  "training_runs": [
+    {
+      "build": "base",
+      "warmup": 0,
+      "steps": 0,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 64328300",
+        "C2_TRAIN_NS 27300",
+        "C2_LOSSES []"
+      ],
+      "device_work": {
+        "kernels": 0,
+        "kernel_ns": 0,
+        "to_device_bytes": 0,
+        "to_host_bytes": 0,
+        "transfers": 0,
+        "syncs": 2,
+        "compiles": 0,
+        "compile_ns": 0
+      }
+    },
+    {
+      "build": "base",
+      "warmup": 0,
+      "steps": 16,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 59696000",
+        "C2_TRAIN_NS 472727600",
+        "C2_LOSSES [2.347312395029595, 2.2652394486588983, 2.17064812436876, 2.0436467622262997, 1.985859611200443, 1.8717629157607374, 1.7918830896841826, 1.7582637115816053, 1.6004808276351037, 1.6239688413937918, 1.4839769068210844, 1.3988201155209672, 1.4236949257262796, 1.3858944946893315, 1.2178683240726633, 1.2191526357084177]"
+      ],
+      "device_work": {
+        "kernels": 452,
+        "kernel_ns": 0,
+        "to_device_bytes": 6251684,
+        "to_host_bytes": 407208,
+        "transfers": 70,
+        "syncs": 53,
+        "compiles": 6,
+        "compile_ns": 308585900
+      }
+    },
+    {
+      "build": "base",
+      "warmup": 4,
+      "steps": 0,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 60909300",
+        "C2_TRAIN_NS 19900",
+        "C2_LOSSES [2.347312395029595, 2.2652394486588983, 2.17064812436876, 2.0436467622262997]"
+      ],
+      "device_work": {
+        "kernels": 116,
+        "kernel_ns": 0,
+        "to_device_bytes": 2478884,
+        "to_host_bytes": 1221280,
+        "transfers": 43,
+        "syncs": 18,
+        "compiles": 6,
+        "compile_ns": 355159300
+      }
+    },
+    {
+      "build": "base",
+      "warmup": 4,
+      "steps": 16,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 64226500",
+        "C2_TRAIN_NS 19424700",
+        "C2_LOSSES [2.347312395029595, 2.2652394486588983, 2.17064812436876, 2.0436467622262997, 1.985859611200443, 1.8717629157607374, 1.7918830896841826, 1.7582637115816053, 1.6004808276351037, 1.6239688413937918, 1.4839769068210844, 1.3988201155209672, 1.4236949257262796, 1.3858944946893315, 1.2178683240726633, 1.2191526357084177, 1.137424103861123, 1.2027320184595398, 1.1327276347077786, 1.0054015935954892]"
+      ],
+      "device_work": {
+        "kernels": 564,
+        "kernel_ns": 0,
+        "to_device_bytes": 9142732,
+        "to_host_bytes": 1628488,
+        "transfers": 113,
+        "syncs": 69,
+        "compiles": 6,
+        "compile_ns": 283943300
+      }
+    },
+    {
+      "build": "view",
+      "warmup": 0,
+      "steps": 0,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 81032700",
+        "C2_TRAIN_NS 24700",
+        "C2_LOSSES []"
+      ],
+      "device_work": {
+        "kernels": 0,
+        "kernel_ns": 0,
+        "to_device_bytes": 0,
+        "to_host_bytes": 0,
+        "transfers": 0,
+        "syncs": 2,
+        "compiles": 0,
+        "compile_ns": 0
+      }
+    },
+    {
+      "build": "view",
+      "warmup": 0,
+      "steps": 16,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 50938000",
+        "C2_TRAIN_NS 428570900",
+        "C2_LOSSES [2.347312395029595, 2.2652394486588983, 2.17064812436876, 2.0436467622262997, 1.985859611200443, 1.8717629157607374, 1.7918830896841826, 1.7582637115816053, 1.6004808276351037, 1.6239688413937918, 1.4839769068210844, 1.3988201155209672, 1.4236949257262796, 1.3858944946893315, 1.2178683240726633, 1.2191526357084177]"
+      ],
+      "device_work": {
+        "kernels": 452,
+        "kernel_ns": 0,
+        "to_device_bytes": 6251684,
+        "to_host_bytes": 407208,
+        "transfers": 70,
+        "syncs": 53,
+        "compiles": 6,
+        "compile_ns": 285428500
+      }
+    },
+    {
+      "build": "view",
+      "warmup": 4,
+      "steps": 0,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 54290700",
+        "C2_TRAIN_NS 22700",
+        "C2_LOSSES [2.347312395029595, 2.2652394486588983, 2.17064812436876, 2.0436467622262997]"
+      ],
+      "device_work": {
+        "kernels": 116,
+        "kernel_ns": 0,
+        "to_device_bytes": 2478884,
+        "to_host_bytes": 1221280,
+        "transfers": 43,
+        "syncs": 18,
+        "compiles": 6,
+        "compile_ns": 275313700
+      }
+    },
+    {
+      "build": "view",
+      "warmup": 4,
+      "steps": 16,
+      "exit": 0,
+      "stdout": [
+        "C2_READY 48764000",
+        "C2_TRAIN_NS 22393600",
+        "C2_LOSSES [2.347312395029595, 2.2652394486588983, 2.17064812436876, 2.0436467622262997, 1.985859611200443, 1.8717629157607374, 1.7918830896841826, 1.7582637115816053, 1.6004808276351037, 1.6239688413937918, 1.4839769068210844, 1.3988201155209672, 1.4236949257262796, 1.3858944946893315, 1.2178683240726633, 1.2191526357084177, 1.137424103861123, 1.2027320184595398, 1.1327276347077786, 1.0054015935954892]"
+      ],
+      "device_work": {
+        "kernels": 564,
+        "kernel_ns": 0,
+        "to_device_bytes": 9142732,
+        "to_host_bytes": 1628488,
+        "transfers": 113,
+        "syncs": 69,
+        "compiles": 6,
+        "compile_ns": 282253800
+      }
+    }
+  ],
+  "targeted_fixture": {
+    "program": "test/cases/modules/tiles/resident_dynamic_slice.cml",
+    "pipeline": [
+      "std::macro",
+      "tiles::compile",
+      "std::profile",
+      "std::fvm"
+    ],
+    "build": "view",
+    "offset_2": {
+      "device": "0",
+      "exit": 0,
+      "values": [
+        "[6.0, 8.0, 10.0]",
+        "[8.0, 10.0]",
+        "[]",
+        "[8.0, 10.0, 12.0]",
+        "[10.0, 12.0]",
+        "[]",
+        "[3, 4, 5]"
+      ],
+      "device_work": {
+        "kernels": 2,
+        "kernel_ns": 0,
+        "to_device_bytes": 48,
+        "to_host_bytes": 40,
+        "transfers": 6,
+        "syncs": 6,
+        "compiles": 1,
+        "compile_ns": 41029500
+      }
+    },
+    "offset_4": {
+      "device": "0",
+      "exit": 1,
+      "stderr": [
+        "error[RuntimeDiag::SliceOutOfRange]: The range 4 to 7 is out of range for an array of length 6.",
+        "--> test/cases/modules/tiles/resident_dynamic_slice.cml:6:17"
+      ]
+    }
+  }
+}
