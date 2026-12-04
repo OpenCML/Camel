@@ -1,5 +1,6 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
+
 """Compare stateful Transformer SGD in fresh Camel and PyTorch processes."""
 import argparse
 from contextlib import nullcontext

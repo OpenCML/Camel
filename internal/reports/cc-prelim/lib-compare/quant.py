@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Quantization reading for the paper (D-1202-261): a small trained network, its weights replaced
 by s/2 fixed point, and the two errors asked for -- the largest weight relative error and the
 largest output error against the f32 outputs.

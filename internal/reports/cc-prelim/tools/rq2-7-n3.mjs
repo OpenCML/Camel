@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // N3 over the case programmes: one rewriting pass, applied two ways.
 //
 // The command line applies the pass to the whole programme; a generated wrapper programme calls the

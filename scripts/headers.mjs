@@ -141,6 +141,11 @@ const RULES = [
         reason: 'external code, a ported reference program: its own authors and licence stay as they are, and no SPDX header is added',
     },
     {
+        path: /^benchmarks\/rq1\/crosslang\//,
+        member: false,
+        reason: 'ported reference programs from are-we-fast-yet and The Computer Language Benchmarks Game: their own authors and licences stay as they are',
+    },
+    {
         path: /^docs\//,
         member: false,
         reason: 'documentation, including the source snippets quoted inside it',
@@ -184,6 +189,11 @@ const RULES = [
         member: false,
         reason: 'a plan-selection fixture: a list of paths the selection reads as data, and a header would change what it reads',
     },
+    {
+        path: /\.(?:onnx|err|load|pid)$/,
+        member: false,
+        reason: 'a run artifact (an exported model, a training chain log, its load history or its pid file): read as data, and a header would change what it reads',
+    },
 
     // Allow: C/C++ that ships in the product. One rule, because the blocks are what the layout names
     // and the four container directories of an unmoved tree are the same files: `AT_BLOCK_ROOT` is
@@ -201,6 +211,18 @@ const RULES = [
         member: true,
         kind: 'C/C++',
         reason: 'a C helper of the test tooling (the allocator shim), not a test case',
+    },
+    {
+        path: /^benchmarks\/rq1\/peers\//,
+        ext: CPP_EXT,
+        member: true,
+        reason: 'a peer implementation this repository wrote to time Camel against C or C++: source, and no line number of it is pinned',
+    },
+    {
+        path: /^test\/probe\//,
+        ext: CPP_EXT,
+        member: true,
+        reason: 'a probe program kept to reproduce one reading: source, and no line number of it is pinned',
     },
 
     // Deny: programs ported from public repositories, kept beside our own harness. Each is somebody

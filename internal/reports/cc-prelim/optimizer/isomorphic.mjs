@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Compare two GIR DOT files the way the project's own tool does: test/tools/gir-dot.mjs#compareGirDotIsomorphic.
 // Usage: node isomorphic.mjs <a.dot> <b.dot>
 import { readFileSync } from 'node:fs'

@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Third redo item, stages 1-3, driven from here:
   1. run quant_train.cml (training in Lang) and read the trained weights it prints;
   2. compute the weight error against the rule's own scale -- the formula is the rule's, quoted from

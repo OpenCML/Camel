@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Classifies why two GIR DOT texts from the two implementations of one rewriting rule differ.
 //
 // Used for RQ3-O3: for each programme and each rule pair (std::cxx::<rule> against <rule>::opt) the
