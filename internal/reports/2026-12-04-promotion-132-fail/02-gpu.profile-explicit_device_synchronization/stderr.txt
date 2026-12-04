@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/home/zjwei/camel-work/prl-parallel-bisect-child/test/cases/modules/tiles/synchronize.py", line 36, in <module>
+    assert run.returncode == 0 and 'fences complete' in text, text
+AssertionError: (synchronize)/home/zjwei/camel-work/prl-parallel-bisect-child/tmp/test/run-2467316/gpu.profile/explicit_device_synchronization/tmphedhq9m0/synchronize.cml:?:?: [Error]: CUDA device 0 was named by --devices but is not available: this machine has no CUDA device. Name a device this machine has (--devices <ordinal>), or run on the host with --devices cpu. Without --devices a missing device is not an error: the program runs on the host. (name=RuntimeDiag::DeviceUnavailable, code=0x04000070)
+

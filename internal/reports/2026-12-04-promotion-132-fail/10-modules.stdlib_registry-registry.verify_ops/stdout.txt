@@ -1,0 +1,45 @@
+src/stdlib/transforms/signatures/transforms.cml:87: 'split_transpose' has no @example
+the declared result type was not compared for 34 operator(s) -- a type variable, a named type or a sentence on one side, or an element type the operator takes from its argument: attempt, tree_leaves, first_with_as_param, reinterp, remat, split, split_transpose, transpose, from_bytes, load_npy, effects, download, and 22 more
+    declaration states a type variable: 13
+    rule states a function type: 4
+    rule states a generic application: 1
+    rule states a gradient-of result: 2
+    rule states a named type: 18
+    rule states a record: 1
+    rule states a tuple: 6
+    rule states a type variable: 1
+    rule states no result: 1
+    attempt (:mark/attempt): declares `F!`, the operator says `((...args: A) => T!)`
+    tree_leaves (ckpt:tree_leaves): declares `L`, the operator says ``
+    first_with_as_param (transforms:first_with_as_param): declares `FirstWithAsParam<F>`, the operator says `((the first `with` parameter, then the parameters) => any)`
+    reinterp (transforms:reinterp): declares `Lifted<F>`, the operator says `the function `h` makes of it`
+    remat (transforms:remat): declares `F`, the operator says `float`
+    split (transforms:split): declares `(v: float, d: float) => (float, (float, float) => float)`, the operator says `(float, (float) => float)`
+    split_transpose (transforms:split_transpose): declares `(v: float) => (float, (float) => (float,))`, the operator says `(float, (float) => (float,))`
+    transpose (transforms:transpose): declares `Transpose<F>`, the operator says `(...Tangent<ParamsOf<F>>,)`
+    from_bytes (tensor:from_bytes_bf16): declares `T[...]`, the operator says `bfloat16[...]`
+    from_bytes (tensor:from_bytes_bool): declares `T[...]`, the operator says `bool[...]`
+    from_bytes (tensor:from_bytes_f16): declares `T[...]`, the operator says `float16[...]`
+    from_bytes (tensor:from_bytes_f32): declares `T[...]`, the operator says `float32[...]`
+the declared parameter types was not compared for 23 operator(s) -- a parameter that is a function type, a module's own type, a nameless pack or a bare type variable on one side: attempt, eprintln, print, println, slice, tree_leaves, first_with_as_param, reinterp, remat, split, split_transpose, timed, and 11 more
+    declared arity differs from rule arity: 4
+    function-typed parameter: 11
+    grad of P: 2
+    named-type parameter: 5
+    rule states no parameter list: 1
+    untyped pack ..rest: 4
+    attempt (:mark/attempt): parameter 1: the operator takes `(...args: A) => T`, which is not a type this checker reads
+    eprintln (:io/eprintln): the registered signature `<fmt: string> (x: T, ...rest) => T uses var console` writes a pack without a type
+    eprintln (:io/eprintln): the registered signature `(x: T, ...rest) => T uses var console` writes a pack without a type
+    print (:io/print): the registered signature `(x: T, ...rest) => T uses var console` writes a pack without a type
+    print (:io/print): the registered signature `<fmt: string> (x: T, ...rest) => T uses var console` writes a pack without a type
+    println (:io/println): the registered signature `<fmt: string> (x: T, ...rest) => T uses var console` writes a pack without a type
+    println (:io/println): the registered signature `(x: T, ...rest) => T uses var console` writes a pack without a type
+    slice (:op/slice_bytes): the declaration states 1 parameter(s) and the operator 6
+    slice (:op/slice_str): the declaration states 1 parameter(s) and the operator 6
+    slice (:op/slice_sub): the declaration states 1 parameter(s) and the operator 6
+    tree_leaves (ckpt:tree_leaves): the registered signature `tree_leaves (type-directed)` is not a list of `name: type` positions
+    first_with_as_param (transforms:first_with_as_param): parameter 1: the operator takes `(...) => any`, which is not a type this checker reads
+entered: 'rule states a function type' + split_transpose (transforms:split_transpose)#result -- declares `(v: float) => (float, (float) => (float,))`, the operator says `(float, (float) => (float,))`
+entered: 'function-typed parameter' + split_transpose (transforms:split_transpose)#parameter -- parameter 1: the operator takes `(float, float) => (float, float)`, which is not a type this checker reads
+1 difference(s) between the declarations and the registered operators
