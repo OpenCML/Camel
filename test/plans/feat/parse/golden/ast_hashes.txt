@@ -5009,6 +5009,8 @@ ea6e9e3087683be6 ok test/cases/probe/editview/edit_value.cml
 21c822df1c93fd16 ok test/cases/probe/editview/names.cml
 853d54bfd90e61c6 ok test/cases/probe/editview/p_inline_after_the_fix.cml
 e63f245e8ef1b6b6 ok test/cases/probe/editview/p_replace_after_the_fix.cml
+e6971313e67963de ok test/cases/probe/editview/region_in_one_graph.cml
+36ba6a21357c6338 ok test/cases/probe/editview/region_nodes.cml
 fe5250bc58671203 ok test/cases/probe/editview/root_observable_as_function.cml
 21a047c45f6f1593 ok test/cases/probe/editview/root_observable_as_graph.cml
 8399e9c39682d980 ok test/cases/probe/editview/sec12_escape.cml
@@ -5043,8 +5045,6 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 c47e3df068b1753c ok test/cases/probe/inplace_append/arm_last_use.cml
 b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
-e6971313e67963de ok test/cases/probe/lane-editview-a3/region_in_one_graph.cml
-36ba6a21357c6338 ok test/cases/probe/lane-editview-a3/region_nodes.cml
 93f08fa3b4fc097c ok test/cases/probe/module-cache/gen.cml
 ccfb561ef72680d2 ok test/cases/probe/module-cache/lib.cml
 3986c387033a236f ok test/cases/probe/module-cache/main.cml
