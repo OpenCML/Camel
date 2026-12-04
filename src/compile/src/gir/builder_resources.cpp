@@ -1271,6 +1271,29 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys,
     std::vector<camel::core::sem::AccessMode> *valueModes) const {
+    // A body whose reach is being measured already: the call that asked for it again stands inside
+    // the very measurement it would start, so measuring it would measure the same statements until
+    // the stack ends -- a recursion, direct (`func f() { f() }`) or through a function value another
+    // body calls (`via(step, n)` reaching `step` again through its parameter). What re-entering
+    // contributes is what the body's own statements already contribute, so the re-entry answers
+    // "nothing" and the outer measurement stands as the whole of it: the least fixpoint, which is
+    // the same reading the fixpoint over a body's effects takes (`settleEffectfulGraphs`).
+    if (std::ranges::find(measuringReach_, graph) != measuringReach_.end()) {
+        if (valueKeys != nullptr) {
+            valueKeys->clear();
+        }
+        if (valueModes != nullptr) {
+            valueModes->clear();
+        }
+        camel::core::sem::ResourceSignature nothing;
+        nothing.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
+        return nothing;
+    }
+    measuringReach_.push_back(graph);
+    const struct PopMeasured {
+        std::vector<DraftGraphBuilder *> &stack;
+        ~PopMeasured() { stack.pop_back(); }
+    } popMeasured{measuringReach_};
     FunctionType *type = graph->funcType();
     if (type == nullptr) {
         return std::nullopt; // the body did not build (an error was reported)
