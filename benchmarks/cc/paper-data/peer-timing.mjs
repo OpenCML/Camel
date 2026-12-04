@@ -162,29 +162,13 @@ const PEERS = {
         }
     },
     b3: {
-        cpython: {
-            kind: 'external',
-            file: 'public/program/spectralnorm-python3-4.html',
-            page: true,
-            collection: 'clbg',
-            revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
-        },
-        node: {
-            kind: 'external',
-            file: 'benchmarks/JavaScript/spectralnorm.js',
-            collection: 'clbg',
-            entry: 'run({n})',
-            nodeMode: 'script',
-            revision: '23a67e76d396e0e28e877dbe3cff766f61b1b523',
-            note: 'the JS port the spec names for B3; where it sits in the AWFY checkout is read at run time, and an absent file is a named reason'
-        },
-        cpp: {
-            kind: 'external',
-            file: 'public/program/spectralnorm-clang-1.html',
-            page: true,
-            collection: 'clbg',
-            revision: '40296663ed350d5fe4a6ab5e367bab61cb77c219'
-        }
+        // The published three columns of this row are a web page (Python and clang) and a file the
+        // AWFY checkout on this machine does not carry (JavaScript), so the columns are read from the
+        // pinned collection's own programs copied into peers-awfy/clbg, single-threaded and taking the
+        // size from the row; clbg/SIZE-BUMP.diff says exactly what differs.
+        cpython: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/clbg/Python/spectralnorm.py', entry: 'main({n})' },
+        node: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/clbg/JavaScript/spectralnorm.js', nodeMode: 'evaluate', scriptArgs: ['{n}'], entry: '' },
+        cpp: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/clbg/C++/spectralnorm-entry.cpp', entry: 'run_spectralnorm({n})' }
     },
     b4: {
         cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().run', size: 'size' },
@@ -667,7 +651,7 @@ function main() {
             }
             if (step.language === 'node') {
                 if (!peer.nodeMode) return missingNodeMode(step)
-                return { ...step, kind: 'run', argv: [process.execPath, drivers.node, peer.nodeMode, file, entry, String(reps), String(warmup)], needs: peer.file }
+                return { ...step, kind: 'run', argv: [process.execPath, drivers.node, peer.nodeMode, file, entry, String(reps), String(warmup), ...(peer.scriptArgs ?? []).map((word) => substitute(word, step.size))], needs: peer.file }
             }
             const source = path.join(scratch, `${step.program}-${step.language}.cpp`)
             fs.writeFileSync(source, cppDriver({ ...peer, entry: substitute(peer.entry, step.size) }, step.program), 'utf8')

@@ -1,0 +1,14 @@
+row,kind,size,nvm,nvm_opt,fvm,fvm_opt,jit,jit_opt,cpp,cpp_opt,prl,prl_opt,cpython,node,clang,source
+A1,A,n=33,,,,,,,,,414.3,498.1,,,,not in this window
+A3,A,n=10,,,,,,,,,244.2,289.3,,,,not in this window
+A4,A,n=7,,,,,,,,,82.5,43.1,,,,not in this window
+B2,B,steps=1800,,,,,,,,,42.1,41.2,,,,not in this window
+B3,B,n=480,6614.7,4010.0,970.6,875.2,224.5,112.2,16.9,16.7,1056.3,8863.9,997.9026,11.2927,7.0479,cells-final.csv, peers-b3
+B4,B,size=2500 rounds=1800,31287.8,21394.7,17749.3,17806.5,17289.9,17035.9,10080.5,10382.7,27687.2,27367.3,,15.2176,,cells-b4-1800.csv, peers-b4-1800
+C0,C,states=64 steps=2400,2998.1,3324.7,998.9,1008.1,271.4,265.4,92.9,91.7,859.9,913.0,387.4308,10.3156,2.1818,cells-final.csv, peers-c2
+C1,C,streams=8 m=8000,613.5,322.4,234.5,193.3,207.4,149.5,21.7,13.4,332.7,236.9,1144.5384,68.2208,2.0985,cells-final.csv, peers-c2
+C3,C,n=2000 epochs=150,8747.8,2904.9,914.7,438.1,665.0,109.9,17.0,12.6,309.9,123.4,1163.4058,12.8162,9.9709,cells-final.csv, peers-c2
+C4,C,n=34 cutoff=25,7253.0,7947.4,678.4,724.5,22.9,23.4,13.4,13.5,659.0,703.8,469.9773,32.5776,8.7816,cells-final.csv, peers-c2
+D2,D,steps=64,,,,,,,refused,refused,20.2,21.3,,,,prl.csv only; cpp refused
+A2,A,max_depth=11,,,,,,,,,253.5,563.2,,,,control row: prl only
+C2,C,size=340,,,,,,,11.5,11.5,90.6,90.8,352.7367,11.9399,12.1432,cells-final.csv (cpp only), peers-c2

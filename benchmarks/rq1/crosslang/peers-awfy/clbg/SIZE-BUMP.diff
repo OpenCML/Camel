@@ -1,0 +1,15 @@
+The three peer files beside this note are the pinned collection's own programs, taken single-threaded.
+
+The Computer Language Benchmarks Game publishes these with a worker pool (Python: multiprocessing,
+Node: cluster, C: pthreads). This host reads a single-threaded window, and the Camel row does the same
+work in one thread, so the copies timed here are the single-process forms of the published programs:
+the worker pool is gone, the algorithm body is the published body, and the size comes from the row
+(python `main(int(argv[1]))`, node `process.argv[2]`, C `argv[1]`) instead of the published constant.
+
+  clbg/Python/spectralnorm.py      published algorithm, no worker pool
+  clbg/JavaScript/spectralnorm.js  published algorithm, size from the row's argument
+  clbg/C++/spectralnorm.c          published algorithm, size from argv[1], unchanged
+  clbg/C++/spectralnorm-entry.cpp  the same program with its main renamed and called by the runner's
+                                   C++ driver; the algorithm is the .c file's own, unchanged
+
+Nothing else differs: no loop was rewritten, no iteration count changed, no checksum recomputed.
