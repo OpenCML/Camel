@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The facts of the performance matrix: per-row sizes, graph counts and per-cell intervals.
 //
 // Two tables are written. The first says, for each row, what size the row was given and what the

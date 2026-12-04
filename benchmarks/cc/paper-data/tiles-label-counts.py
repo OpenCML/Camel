@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Count the labels a Tiles pass leaves in the graph, on the install the case runs against.
 
 The public pass case (`test/cases/modules/tiles/public_pass_graph.py`) asserts an exact number of

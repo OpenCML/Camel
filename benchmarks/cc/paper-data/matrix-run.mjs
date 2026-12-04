@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The formal matrix of the first question, run as repetitions with a bootstrap interval.
 //
 // One cell is one program on one back end with or without `std::opt`, at the bench size that

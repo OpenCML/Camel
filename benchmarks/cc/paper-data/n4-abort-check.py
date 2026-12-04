@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 # One check, for the dev-side defect the spec calls `opt-abort-grad`: "`std::opt` aborts 0xC0000409
 # on a program with `with_grad`, variant trace". The question is whether it still aborts on this
 # tree; the answer is the exit code and the error text, not a number.

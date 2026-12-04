@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """RQ1-R4: the first execution of a new version, and the executions after it.
 
 Runs `first-execution.cml` in a fresh process N times (`rounds=20` each) and keeps three numbers

@@ -1,5 +1,8 @@
-import '../test/tools/git-env.mjs';
 // Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+import '../test/tools/git-env.mjs';
+
 // SPDX-License-Identifier: MIT
 
 import assert from 'node:assert/strict'

@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Residual bytes: the same data-dependent loop at four trip counts, so the live-block bytes the
 allocator reports can be differenced per round.
 

@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 # The reading the spec's `RQ3-L5` names: the full Lang library chain with the ONNX run inside the
 # program. This driver runs the program once, keeps the `N4 ` lines it printed, and puts the
 # reference numbers beside them:

@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """The six steps of section 5.3's MNIST pipeline in PyTorch 2 (eager, torch.compile, export, JIT, ONNX).
 
 One mode per step: `--step 1` to `--step 6`. Where the Lang shape cannot be written as it stands,
