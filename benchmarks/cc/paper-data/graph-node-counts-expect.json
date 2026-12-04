@@ -3,7 +3,7 @@
  "_from": "the paper draft's figure 3, training-residual-chain: what std::macro builds, and the graphs that remain after std::opt",
  "_read_at": "303484adaf9e (2026-12-04, Release build of this tree, on the 88 build host)",
  "_read": "read at 303484adaf9e on 2026-12-04: std::macro 24 graphs / 708 nodes; after std::opt 4 graphs / 811 nodes",
- "_old_read": "at 394f544bea (this reading's earlier tip, same command, same programme, 2026-12-04): std::macro 15 graphs / 359 nodes; after std::opt 3 graphs / 139 nodes -- the figure's older numbers",
+ "_old_read": "at 394f544bea (the tree that contained A4 and neither the rollback nor Tiles B; same command, same programme, 2026-12-04): std::macro 15 graphs / 359 nodes; after std::opt 3 graphs / 139 nodes -- the figure's older numbers",
  "_differs": "the two tips disagree (359/139 against 708/811); the cause is not investigated here -- to be bisected after the version is frozen. The raw programme (no std::macro) reads 188 graphs / 1060 nodes at 303484adaf9e.",
  "std::macro": 708,
  "std::macro std::opt": 811
