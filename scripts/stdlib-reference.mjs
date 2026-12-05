@@ -3132,6 +3132,8 @@ const EXCEPTIONS = {
                 'the rule answers a function type -- the reinterpreted function, `((the first `with` parameter, then the parameters) => any)` -- and the declaration writes it `FirstWithAsParam<F>`, a type function this checker does not expand',
             'split (transforms:split)#result':
                 'the rule answers a pair whose second half is a function type, `(float, (float) => float)`; the declaration spells the same pair as text, and a function type is not compared',
+            'split_transpose (transforms:split_transpose)#result':
+                'the rule answers the transposed forward half, whose call result is a pair with a function type in it, `(float, (float) => (float,))`; the declaration writes the same half as the function type `(v: float) => (float, (float) => (float,))`, and a function type is not compared',
         },
         'rule states a tuple': {
             'batch_norm_train (nn:batch_norm_train)#result':
@@ -3280,6 +3282,8 @@ const EXCEPTIONS = {
                 'parameter 1 is `(float, float) => float`, a function type the declaration writes as a bare `F`',
             'split (transforms:split)#parameter':
                 'parameter 1 is `(float, float) => (float, float)`, a function type the declaration writes as a bare `F`',
+            'split_transpose (transforms:split_transpose)#parameter':
+                'parameter 1 is `(float, float) => (float, float)`, a function type; the declaration writes the same one, and this checker does not compare a function type',
             'with_grad (autodiff:with_grad)#parameter':
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'with_grad (autodiff:with_grad_aux)#parameter':
