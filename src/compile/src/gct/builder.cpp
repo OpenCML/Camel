@@ -1351,12 +1351,20 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             } else {
                 paramUse.cls = sem::ResourceClass::Object;
             }
-            const bool known = std::any_of(
+            // A resource of a parameter is named by the parameter's number, its class and its name:
+            // two writings of one clause name the same resource exactly when all three agree, and
+            // the promise is the wider access (`uses c, var c` says the call read-modify-writes the
+            // handle, not that it reads it). A writing of another class is another resource of the
+            // same parameter, and the parameter list keeps it as another entry.
+            const auto known = std::find_if(
                 signature.params.begin(),
                 signature.params.end(),
-                [&](const auto &other) { return other.index == paramUse.index; });
-            if (known) {
-                // One parameter is one resource: `uses x, x` says nothing twice.
+                [&](const auto &other) {
+                    return other.index == paramUse.index && other.cls == paramUse.cls &&
+                           other.name == paramUse.name;
+                });
+            if (known != signature.params.end()) {
+                known->mode = sem::uniteAccess(known->mode, paramUse.mode);
                 continue;
             }
             signature.params.push_back(std::move(paramUse));
@@ -1425,11 +1433,21 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         // body's measurement carries every `var` parameter whether its body reaches it or not, and
         // a caller reads this signature to know what calling it touches, so the declaration adds
         // them too. This is the one place they are written: a clause never names a variable.
+        //
+        // The cell is one resource of the parameter, not the parameter itself (design principles
+        // 3.5): a clause that names the parameter names what the cell holds -- a handle, for a
+        // `var` handle parameter -- and that is another resource of the same parameter, so the
+        // entry is added beside it. Matching on the number alone would drop the cell of every `var`
+        // handle parameter a clause names, and the declaration would promise less than its own body
+        // measures.
         for (const Parameter &param : parameters) {
             const bool known = std::any_of(
                 signature.params.begin(),
                 signature.params.end(),
-                [&](const auto &other) { return other.index == param.index; });
+                [&](const auto &other) {
+                    return other.index == param.index &&
+                           other.cls == sem::ResourceClass::Variable && other.name.empty();
+                });
             if (!param.isVar || known || param.runtime > 0xFF) {
                 continue;
             }
@@ -1439,10 +1457,22 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             paramUse.mode  = sem::AccessMode::ReadModifyWrite;
             signature.params.push_back(std::move(paramUse));
         }
+        // One order for a parameter's resources, the one `uniteReach` sorts by: the number, then
+        // the class, then the name. Two entries of one parameter are otherwise printed in the order
+        // the clause and the parameter list happened to add them, and the same declaration would
+        // read two ways depending on which half was written first.
         std::sort(
             signature.params.begin(),
             signature.params.end(),
-            [](const auto &a, const auto &b) { return a.index < b.index; });
+            [](const auto &a, const auto &b) {
+                if (a.index != b.index) {
+                    return a.index < b.index;
+                }
+                if (a.cls != b.cls) {
+                    return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+                }
+                return a.name < b.name;
+            });
     }
     // The resources the clause wrote are what it promises, and a resource the program does not own
     // brings its effect on the world with it (design principles 3.3): a clause that names one

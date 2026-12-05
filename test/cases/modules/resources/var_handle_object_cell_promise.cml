@@ -1,0 +1,21 @@
+// A cell that is not a `var` parameter's: the box a handle names is a resource of its own, so writing
+// it is an effect and the clause has to promise it. A `var` parameter's own cell needs no naming --
+// the value is handed in and handed back, and that is a move of a value, not an effect (design
+// principles 3.3, `var` is not a resource) -- but the box behind a handle is another thing, and a
+// body that writes it past its clause is refused where the call is written.
+//
+// This is the half of the rule that the `var` parameter's cell does not swallow: the promise check
+// still sees every resource that is not a value moving, on a handle, an object, or a capture.
+
+import state
+
+/// Names the console, and writes the box `r` names: the write is not promised.
+func leak(r: state::Ref<int>) => int uses var console {
+    state::set(r, 5)
+    return 0
+}
+
+func main() {
+    var x = state::ref(1)
+    println(leak(x))
+}

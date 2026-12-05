@@ -393,18 +393,87 @@ verify_script = """
   const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
   assert(said.length === 2, `two signatures were printed: ${said.join(' | ')}`)
   for (const line of said) {
-    assert(line.includes('uses var r variable'), `the cell of the parameter is one entry: ${line}`)
-    assert(line.includes('r handle state::Ref'), `the handle it names is another: ${line}`)
+    // The cell a `var` parameter hands back is a value moving, not an effect (design principles
+    // 3.3), so the signature names the handle and the console and no cell: two resources of one
+    // parameter are told apart by the class, which is printed because the parameter carries two.
+    assert(line.includes('r handle state::Ref'), `the handle the parameter names: ${line}`)
     assert(line.includes('var console'), `and the ambient resource the first callee names: ${line}`)
+    assert(!line.includes('variable'), `no cell of a parameter's own is printed: ${line}`)
   }
 }
 """
 
 [[tests]]
 name = "var_handle_identity_promise"
-desc = "The promise a caller can write names one resource of a parameter (`uses r` names the handle the place holds; no clause names the cell the place itself is), so a callee that reaches it both ways is refused where the call is made: the cell entry is not covered."
-kind = "negative"
+desc = "A `var` parameter hands back the value it was given, and writing that cell is a value moving, not an effect (design principles 3.3: `var` is not a resource, and `uses` lists external resources and handle parameters), so a body that reaches its `var` handle parameter as a cell and as the handle it holds keeps the promise its clause makes: `uses r, var console` names the handle and the console, the cell needs no naming, and the call is accepted."
+kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_identity_clause.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(out.trim() === '3', `the call runs and returns the sum it computes: ${JSON.stringify(out)}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "var_handle_declaration_names_both"
+desc = "A `var` handle parameter carries two resources -- the cell it names and the handle the cell holds -- and the declaration prints the one the clause reaches, with its class: a `var` parameter handing its value back is a value moving and not an effect (design principles 3.3), so the cell is named by `var` on the parameter and never in `uses`. `as_handle` names the parameter (`uses c handle state::Ref`) and `cell_only` names the console (`uses var console`); the class is printed because the parameter carries more than one resource, which is what keeps two entries of one parameter apart."
+kind = "behavior"
+case = "../../../cases/modules/resources/var_handle_declaration.cml"
+args = ["${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
+  assert(said.length === 2, `two declarations were printed: ${said.join(' | ')}`)
+  // The two declarations differ in which resource the clause reaches. The printed lines carry no
+  // function name, so they are told apart by that.
+  const named = said.find((l) => l.includes('handle'))
+  assert(named !== undefined, `the declaration that names the parameter is one of them: ${said.join(' | ')}`)
+  // The clause names the handle, and the parameter carries the cell too; the class is printed
+  // because the parameter carries two resources, and the cell is not printed because a `var`
+  // parameter handing its value back is not an effect (design principles 3.3).
+  assert(named.includes('uses c handle state::Ref'),
+    `the clause that names the parameter declares the handle, with its class: ${named}`)
+  assert(!named.includes('variable'), `and no cell of a parameter's own: ${named}`)
+  const other = said.find((l) => !l.includes('handle'))
+  assert(other !== undefined, `the declaration that names the console is one of them: ${said.join(' | ')}`)
+  assert(other.includes('uses var console'),
+    `the clause that names the console promises the console, and no cell: ${other}`)
+  assert(!other.includes('variable'), `and no cell of a parameter's own: ${other}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "var_handle_two_writes_widen"
+desc = "One parameter written and read in one clause: `uses c, var c` is one resource said twice, and the promise is the wider access. A declaration that keeps the first writing and drops the second reads as `uses c` -- a read of a place the clause writes -- which is a weaker promise than the clause makes."
+kind = "behavior"
+case = "../../../cases/modules/resources/var_handle_two_writes.cml"
+args = ["${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
+  assert(said.length === 1, `one declaration was printed: ${said.join(' | ')}`)
+  assert(said[0].includes('uses var c handle state::Ref'),
+    `the second writing widens the promise to a write of the handle: ${said[0]}`)
+  assert(!said[0].includes('variable'), `and no cell of a parameter's own is printed: ${said[0]}`)
+}
+"""
+timeout_ms = 10000
+[[tests]]
+name = "var_handle_object_cell_promise"
+desc = "The half of the rule that a `var` parameter's cell does not swallow: writing the box a handle names is an effect, so a body that writes it past its clause is refused where the call is written. A `var` parameter's own cell needs no naming (the value is handed in and handed back), but the box behind a handle is another resource, and the promise check still sees it."
+kind = "negative"
+case = "../../../cases/modules/resources/var_handle_object_cell_promise.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"

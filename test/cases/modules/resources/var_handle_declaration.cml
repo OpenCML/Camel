@@ -1,0 +1,29 @@
+// What a `var` handle parameter's own declaration says: the parameter carries two resources, and the
+// declaration names both. The cell the parameter names -- a `var` ordinary parameter is a value
+// handed in and handed back, so the call writes the caller's place -- and the handle that place
+// holds, which a clause naming the parameter promises.
+//
+// A declaration that says only one of them is a promise about the other resource that nothing keeps:
+// the body's measurement records both (a call of this function reaches the cell and the handle), and
+// a caller reads this signature to know what calling it touches.
+//
+// `cell_only` names the console in its clause, so no clause names the parameter and the cell is the
+// parameter's one resource; `as_handle` names the parameter, which is the handle. Both declarations
+// are printed and nothing is called: the box's give-back is another plan's subject.
+
+import state
+
+/// The clause names the parameter: the handle. The cell the parameter names is its other resource.
+func as_handle(var c: state::Ref<int>) => int uses c {
+    return state::get(c)
+}
+
+/// The clause names the console only, so the parameter itself is the resource.
+func cell_only(var c: state::Ref<int>) => int uses var console {
+    return 0
+}
+
+func main() {
+    println(as_handle)
+    println(cell_only)
+}
