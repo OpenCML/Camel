@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Check every timed cell of a reading against the table's floors.
 //
 // A cell has to be long enough that the clock's own overhead is not what it measures: the peer

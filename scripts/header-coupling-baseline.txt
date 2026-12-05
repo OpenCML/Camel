@@ -1,0 +1,21 @@
+   613 TUs      6.2k bytes      124 lines  src/kernel/include/camel/utils/assert.h
+   603 TUs       217 bytes       11 lines  src/kernel/include/camel/core/slot.h
+   600 TUs     20.3k bytes      390 lines  src/kernel/include/camel/core/type/base.h
+   600 TUs     14.0k bytes      375 lines  src/kernel/include/camel/core/type/extent.h
+   600 TUs       466 bytes       13 lines  src/kernel/include/camel/utils/debug.h
+   600 TUs      3.8k bytes      112 lines  src/kernel/include/camel/utils/str.h
+   599 TUs      2.6k bytes      107 lines  src/kernel/include/camel/core/func.h
+   597 TUs      3.8k bytes       92 lines  src/kernel/include/camel/utils/append_only_table.h
+   596 TUs      1.0k bytes       30 lines  src/kernel/include/camel/core/type/composite/composite.h
+   595 TUs      3.3k bytes       84 lines  src/kernel/include/camel/core/symbol.h
+   594 TUs     33.9k bytes      583 lines  src/kernel/include/camel/core/resource_semantics.h
+   594 TUs     21.9k bytes      436 lines  src/kernel/include/camel/core/type/composite/func.h
+   583 TUs     12.5k bytes      268 lines  src/kernel/include/camel/core/type/composite/tuple.h
+   582 TUs     18.1k bytes      336 lines  src/kernel/include/camel/core/type/composite/array.h
+   582 TUs      6.6k bytes      157 lines  src/kernel/include/camel/core/type/other.h
+   581 TUs     16.8k bytes      349 lines  src/kernel/include/camel/core/type/composite/struct.h
+   580 TUs     15.3k bytes      265 lines  src/kernel/include/camel/core/type/typecall.h
+   580 TUs      9.0k bytes      193 lines  src/kernel/include/camel/core/type/typevar.h
+   577 TUs       340 bytes       11 lines  src/kernel/include/camel/core/type.h
+   569 TUs     34.9k bytes      800 lines  src/kernel/include/camel/utils/number_text.h
+705 translation units, 745 headers in the tree read by at least one, 644 headers outside the tree
