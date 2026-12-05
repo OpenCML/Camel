@@ -205,20 +205,13 @@ host_cores() {
 pool_cores=$(( $(host_cores) - 2 ))
 [ "$pool_cores" -ge 1 ] || pool_cores=1
 POOL_SIZE="${CAMEL_TOKENS:-$pool_cores}"
-# A pool's size is the pool's own, not whatever the caller's shell leaves unset: `show` and every
-# diagnostic invocation run without `CAMEL_TOKENS`, and a default of thirty about a pool of twenty-four
-# both prints a ceiling the pool does not have and -- because `show` prepares -- adds files 25..30 to it
-# each time it is run by hand. When the caller names no size, the size the pool was made with is the
-# answer; thirty is the answer only for a pool that has not been made yet.
-if [ -z "${CAMEL_TOKENS:-}" ] && [ -r "$TOKEN_DIR/inodes.size" ]; then
-    POOL_SIZE_FILE=''
-    { read -r POOL_SIZE_FILE < "$TOKEN_DIR/inodes.size"; } 2> /dev/null || POOL_SIZE_FILE=''
-    case "$POOL_SIZE_FILE" in
-        ''|*[!0-9]*) ;;
-        *) POOL_SIZE="$POOL_SIZE_FILE" ;;
-    esac
-    unset POOL_SIZE_FILE
-fi
+# The number is the host's, and the pool's record follows it rather than deciding it: `prepare` writes
+# `inodes.size` from `POOL_SIZE` and makes or clears the files that number asks for, so a pool made on a
+# machine with fewer cores is raised the next time it is prepared. `inodes.size` is read for the record
+# of what the pool was, never adopted as the ceiling -- a number an older host wrote would otherwise be
+# the ceiling of a newer one: a pool of twenty-four on a machine with thirty cores stayed at twenty-four
+# for as long as an unnamed invocation took the record for the answer instead of the host (`show`
+# prepares, so it also writes the number it declares).
 # Who is asking, for the record and for the queue message. A lane sets these; a bare run says so.
 LANE="${CAMEL_LANE:-$(basename "$PWD")}"
 WHO="${CAMEL_TOKEN_WHO:-$$}"

@@ -66,7 +66,21 @@ INSTALL_DIR="${CAMEL_RUN_HOME:-$HOME/camel-work/bin}"
 INSTALLED="$INSTALL_DIR/camel-run"
 VERSION_FILE="$INSTALL_DIR/camel-run.sha"
 POOL_DIR="${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
-POOL_SIZE="${CAMEL_TOKENS:-24}"
+# The pool's size is the host's cores less two, the number the taker computes for itself; `CAMEL_TOKENS`
+# names one when a caller wants to say it (the self-test does). A written default here would print a
+# ceiling the pool does not have the moment this file and the taker disagree -- `status` printed
+# twenty-four about a machine of thirty cores until someone compared the two numbers. The rule is written
+# once, in `host-tokens.sh`; this copy is what `status` and `plan` report before a token moves.
+run_cores() {
+    local n
+    n=$(nproc 2>/dev/null) || n=''
+    case "$n" in
+        ''|*[!0-9]*) printf '32' ;;
+        *) printf '%s' "$n" ;;
+    esac
+}
+POOL_SIZE="${CAMEL_TOKENS:-$(( $(run_cores) - 2 ))}"
+[ "$POOL_SIZE" -ge 1 ] || POOL_SIZE=1
 LANE="${CAMEL_LANE:-$(basename "$PWD")}"
 BRANCH="${CAMEL_BRANCH:-}"
 
