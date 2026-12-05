@@ -260,7 +260,9 @@ A layer is defined by the rule above and not by how many tests are in it: the co
 case the tree gains, so a number written here would be a claim nobody re-measures. How many tests a
 run selected is what the run prints. `node scripts/test.js` ends with the runner's own count,
 `[SUMMARY] total: <n>, pass: <n>, fail: <n>`, with `, skip: <n>` when a `skip_unless` precondition
-held a test back and `, known failures: <n>` when a `known_fail` mark did; and
+held a test back, `, skipped by build: <n>` when an entry's own `build` list left this build out
+(see "An entry that asserts a whole stream"), and `, known failures: <n>` when a `known_fail` mark
+did; and
 `npm run release-gate` prints the batch it holds back for the milestone layer as
 `[gate] held by policy for the milestone layer: <n> plan files, <n> cases`, read from the same plan
 files through the runner's own loader.
@@ -442,6 +444,67 @@ the two apart.
 The field is the plan's, not the entry's: a case that needs one build's instrumentation is a
 property of what the plan measures, and the alternative -- a `skip_unless` probe in every entry --
 asks the same question once per case and answers it differently when one probe is mistyped.
+
+### An entry that asserts a whole stream: `build = [...]`
+
+A second question about the build has the opposite shape. Some entries compare a whole stream --
+`expect_stdout_exact`, or a `verify_script` that asserts `stderr === ''`, a line count, or every
+line -- and a Profile build prints its **readings** on stderr: `[camel] live-version-holders`,
+`[prl-join] join_wait_ns=...`, `[taskflow] threads=...`, and the exit report's `[camel] spaces:` /
+`blocks-at-peak:` lines. On such a build one of those entries is red for a line the build printed,
+not for anything the program did. The entry says which builds its assertion is meaningful on:
+
+```toml
+[[tests]]
+name = "warnings_none_stderr_empty"
+kind = "behavior"
+case = "test/cases/compile/diag_json/warnings_none_stderr_empty.cml"
+build = ["release"]
+```
+
+and it is skipped, with the reason, on every other build:
+
+```text
+[SKIP] warnings_none_stderr_empty                    build
+build: this entry declares build = [release]; this build is Profile
+```
+
+The list holds the build names the runner knows -- `release`, `profile`, `debug` -- and nothing
+else: a name outside them is a plan error, not a list that matches nothing. The reason it is a
+*list* and not a boolean is that the question is "which builds is this reading meaningful on", and
+an entry whose assertion survives one instrumented build but not another has to be able to say so.
+
+The field may be written on an entry, in `[defaults]`, or at the top of the plan file; the most
+specific one wins. A plan-level `build` covers every entry of the file, and an entry that writes its
+own list overrides it:
+
+```toml
+# every entry of this file is a whole-stderr assertion
+build = ["release"]
+
+[[tests]]
+name = "one_exception"
+case = "test/cases/compile/one_exception.cml"
+build = ["release", "profile"]   # this one reads only the program's own diagnostics
+```
+
+The build is read the same way `profile_build` reads it: from the measured binary's `--version`,
+once per run, not from `--build` and not from the install directory (see above).
+
+**What this field is not for.** It does not mean "skip this test on the build where it fails". An
+entry whose assertion is wrong on one build is a defect or a `known_fail`, not a `build` list; the
+list is for an assertion that is *meaningful* on one build and silent on another. Two neighbouring
+declarations are older than this field and are left where they are, to be folded in separately:
+`profile_build = true` (a plan that needs a Profile build, above) and `tier = "debug"` (a layer that
+runs only on the Debug binary). Both answer the same kind of question as `build` does; a tree that
+declares the same thing three ways is a defect of its own, recorded rather than fixed here.
+
+Skipped entries are counted on the summary line as their own number, beside `skip` and never inside
+`pass` or `fail`:
+
+```text
+[SUMMARY] total: 6203, pass: 6101, fail: 0, skip: 102, skipped by build: 88
+```
 
 ## Parallel Execution
 
@@ -1072,6 +1135,11 @@ Each plan file may define:
   `false` runs every test of the plan alone; a per-test `parallel` is narrower and preferred.
 - `tags`
   Free-form string array for indexing and search.
+- `build`
+  The builds every entry of the file is worth running on, as a list of `release`, `profile` and
+  `debug`; an entry that writes its own list overrides it (see "An entry that asserts a whole
+  stream"). An entry whose list does not hold this run's build is skipped with the reason and counted
+  as `skipped by build` on the summary line.
 - `desc`
   Optional plan description shown in logs.
 - `[defaults]`
@@ -1106,6 +1174,15 @@ Every `[[tests]]` entry may use these common fields:
   Required. Path to the `.cml` case, resolved relative to the plan file.
 - `args`
   Required in practice. Argument vector passed to `camel`. Variable tokens like `${case}` or `${run_jit}` are expanded before execution.
+- `build`
+  The builds this entry's assertion is meaningful on, as a list of `release`, `profile` and `debug`
+  (a name outside them is a plan error). An entry that lists this run's build runs as it does
+  without the field; one that does not is **skipped with the reason**, never started and never
+  counted as a pass or a red, and the run says how many on its `[SUMMARY]` line as
+  `, skipped by build: <n>`. Write it on an entry whose assertions read a whole stream -- byte-equal
+  stdout, empty stderr, a line count, every line matched -- because a Profile build prints its
+  readings on stderr (see "An entry that asserts a whole stream: `build = [...]`"). A `build` at the
+  top of the plan file covers every entry of the file; `[defaults]` and the entry override it.
 - `expect_exit`
   Optional integer expected process exit code, or the word `"script"` when the entry's
   `verify_script` judges the exit code and the signal itself (its payload carries `exit_code` and
