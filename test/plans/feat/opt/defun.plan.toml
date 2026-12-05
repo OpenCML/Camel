@@ -1,19 +1,19 @@
 # The tests below name `std::defunctionalize` to read its own report -- what it lowered, what it
-# refused and why. The pass is also a fixed step of the lowering: `std::opt` runs it whether or not
-# the program writes it (defun.fixed_before_opt pins that), so a program does not have to know the
-# name to get the form, and naming it is still allowed and still works where it is written.
+# refused and why. It is also the first step `std::opt` runs as part of its own definition: a program
+# that writes only `std::opt` gets the form without knowing the name (defun.fixed_before_opt pins
+# that), and naming it is still allowed and still works where it is written.
 
 [[tests]]
 name = "defun.fixed_before_opt"
 build = ["release"]
-desc = "The pass is a fixed step of the lowering and not an optional one: a program that writes only std::opt has its function values lowered before the optimizer runs, so no call through a value is left after it, the inserted step says nothing on the program's own output, and the program prints the same line as without it."
+desc = "The pass is a step of the optimizer's own definition and not an optional one: a program that writes only std::opt has its function values lowered before the optimizer's rounds run, so no call through a value is left after it, the step the optimizer runs inside itself says nothing on the program's own output, and the program prints the same line as without it."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nvm"]
 expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
-assert(!lines.some((line) => line.includes('DEFUNCTIONALIZE')), 'the inserted step reports nothing: ' + input.normalized.stdout)
+assert(!lines.some((line) => line.includes('DEFUNCTIONALIZE')), 'the step the optimizer runs inside itself reports nothing: ' + input.normalized.stdout)
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
 assert(stats.indirect_calls === 0, 'no call through a value is left when the optimizer starts: ' + JSON.stringify(stats))
 assert(stats.closures === 0, 'no closure is left: ' + JSON.stringify(stats))
