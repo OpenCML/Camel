@@ -236,30 +236,31 @@ expect_output_contains = ["Index 105 is out of range"]
 # --- the recursion limit across the boundary ------------------------------------------------
 #
 # depth_across: A levels of a recursion the scheduler evaluates (a map below it), then a map
-# element, then B levels of a serial recursion that runs as bytecode. A + B + 3 calls are open
-# at the bottom; the default limit of 1000 is reached at the same call on every back end, with
-# the hand-off and without it.
+# element, then B levels of a serial recursion that runs as bytecode. A + B + 4 calls are open
+# at the bottom -- the call of `map` itself counts, since `map` is a function of the prelude --
+# and the default limit of 1000 is reached at the same call on every back end, with the
+# hand-off and without it.
 
 [[tests]]
 name = "depth_across.fits"
 tier = "slow"
-desc = "Default limit: A = 10, B = 987 (1000 calls open) runs."
+desc = "Default limit: A = 10, B = 986 (1000 calls open) runs."
 case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-envs = ["A=10", "B=987"]
+envs = ["A=10", "B=986"]
 expect_exit = 0
-expect_stdout_starts_with = "start\n997\ndone\n"
+expect_stdout_starts_with = "start\n996\ndone\n"
 
 [[tests]]
 name = "depth_across.exceeds"
 tier = "slow"
-desc = "Default limit: A = 10, B = 988 stops with MaxRecursionDepthExceeded (1000) at the recursive call of the serial function, the same diagnostic on every back end."
+desc = "Default limit: A = 10, B = 987 stops with MaxRecursionDepthExceeded (1000) at the recursive call of the serial function, the same diagnostic on every back end."
 kind = "negative"
 case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-envs = ["A=10", "B=988"]
+envs = ["A=10", "B=987"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_diagnostic_line = 21
@@ -270,23 +271,23 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 [[tests]]
 name = "depth_across.bytecode_only.fits"
 tier = "slow"
-desc = "Default limit: A = 0, B = 997: the bottom of the recursion is all bytecode, entered from a map element."
+desc = "Default limit: A = 0, B = 996: the bottom of the recursion is all bytecode, entered from a map element."
 case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-envs = ["A=0", "B=997"]
+envs = ["A=0", "B=996"]
 expect_exit = 0
-expect_stdout_starts_with = "start\n997\ndone\n"
+expect_stdout_starts_with = "start\n996\ndone\n"
 
 [[tests]]
 name = "depth_across.bytecode_only.exceeds"
 tier = "slow"
-desc = "Default limit: A = 0, B = 998 stops at the same call on every back end."
+desc = "Default limit: A = 0, B = 997 stops at the same call on every back end."
 kind = "negative"
 case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-envs = ["A=0", "B=998"]
+envs = ["A=0", "B=997"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_diagnostic_line = 21
@@ -296,21 +297,21 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 [[tests]]
 name = "depth_across.prl_off.fits"
 tier = "slow"
-desc = "The same boundary with the hand-off off: A = 10, B = 987 runs."
+desc = "The same boundary with the hand-off off: A = 10, B = 986 runs."
 case = "../../../cases/para/handoff/depth_across.cml"
 args = ["${case}", "${run_prl_no_bytecode}"]
-envs = ["A=10", "B=987"]
+envs = ["A=10", "B=986"]
 expect_exit = 0
-expect_stdout_starts_with = "start\n997\ndone\n"
+expect_stdout_starts_with = "start\n996\ndone\n"
 
 [[tests]]
 name = "depth_across.prl_off.exceeds"
 tier = "slow"
-desc = "The same boundary with the hand-off off: A = 10, B = 988 stops."
+desc = "The same boundary with the hand-off off: A = 10, B = 987 stops."
 kind = "negative"
 case = "../../../cases/para/handoff/depth_across.cml"
 args = ["${case}", "${run_prl_no_bytecode}"]
-envs = ["A=10", "B=988"]
+envs = ["A=10", "B=987"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_diagnostic_line = 21
