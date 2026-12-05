@@ -1,6 +1,0 @@
-title = "审计里「没有程序或工具」的三条：HotSpot、故障注入、N3 驱动，先各给可跑的驱动与一条 prelim"
-owner = "coordinator"
-stage = "搁置"
-since = "2026-12-02T20:00+08:00"
-branches = []
-criteria = ["H1：Rodinia HotSpot 移植到 `benchmarks/rq2/hotspot/`——同一算法、两个部分（带 `#gpu` 的二维模板 + 标量控制），先在 `--devices cpu` 上与参照 C 版逐位或按声明容差一致", "H1：再验 `tiles::compile` 能否编它的模板；编不了就列出卡在哪个算子（一名一算子，不带推测）", "H2：13 种形状（10 无效 + 3 改义）各按参数变化注入，N 使总数到 60/40；驱动与计数进 `test/tools`，读数页记每种形状的拒绝/发现数", "H4：同一程序两种写法各一次——命令行 `std::opt`、程序内对单个函数用同一实现；各导出 jgir，做规范同构比较与执行结果比较（同构比较借 E3 的 `compareGirDotIsomorphic`）", "H4：修 jgir 导出丢循环状态端口那条（C11），用例进对应计划", "三件都**先给可跑的驱动 + 一条 prelim 读数**，读数头标 `prelim`，不冒充实测"]
