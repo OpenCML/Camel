@@ -2,39 +2,33 @@
 # Copyright (c) 2026 The Camel Authors. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-# One `serve` per host: the lock it takes, the stale one it takes over, `install` replacing it, and the
-# copy that is allowed to be the host's serve.
+# The broker is the pool's one server, and a run has a lease of its own: two commands, so `ps` says which
+# role a process has, and only the broker takes a lock. The lock is a kernel flock on a file in the pool,
+# held by the serving process; the record beside it (`$HOST_HOME/tokens/serve.lock`: pid, version, started,
+# cwd, script) is read by `show` and `install` to name the broker and is not a lock. Every reading here
+# starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own pool and broker are never
+# touched. The readings:
 #
-# Every reading here starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own lock,
-# pool and serve are never touched. Twelve readings:
-#
-#   1. a single start: the lock names its PID, version and the script that took it, `ready` arrives, and
-#      the lock is gone when the serve ends;
-#   2. a second start while the first runs: refused (exit 3), and the sentence names the first PID, its
-#      version and its script;
-#   3. `install` with an old serve running: the old PID is gone, a new serve runs the installed copy,
-#      and the lock names the new one;
-#   4. a lock whose PID no longer exists (a reboot, a killed serve): the new start says so and takes
-#      the lock over instead of being locked out for ever;
-#   5. the lock is released when the serve ends;
+#   1. a single start: the record names its PID, version and the script that took it, `ready` arrives, and
+#      the record is gone when the serve ends;
+#   2. a second start while the first runs: refused (exit 3), naming the first PID with its version and script;
+#   3. `install` with an old serve running: the old PID is gone, a new serve runs the installed copy, and the
+#      record names the new one;
+#   4. a record whose PID no longer exists (a reboot, a killed serve) does not keep the next broker from
+#      starting: the kernel's lock is free, and the new one writes its own record;
+#   5. the record is removed when the broker ends;
 #   6. `install` on a host that is not the expected one is refused before anything is written, and the
 #      refusal names both hosts;
-#   7. a copy that is not the installed one never becomes the host's serve: asked for the host's own home
+#   7. a copy that is not the installed one never becomes the host's broker: asked for the host's own home
 #      it refuses with the install sentence (exit 4) and starts nothing;
 #   8. two per-run leases at once, from two differently named trees, both take a token: the lock is the
-#      daemon's, and `lane=` is a label over one pool, not a pool per tree.
-#   9. `install` with a serve running that no lock describes: the copy that started it is said and that
-#      PID is stopped, and the install goes on instead of refusing;
-#  10. a running serve reads the lock every check interval and takes it back from a lock that names
-#      another copy's live serve -- stopping it by that PID; a lock naming the installed copy with
-#      another PID is a restart and is left alone.
-#  11. the host's broker does not end when its stdin does: started with `/dev/null` it is still up and
-#      holds the lock three seconds later, where it used to print `ready` and leave at once -- and it
-#      used no more than half a second of CPU while it waited, so it waits rather than spins;
-#  12. the serve `install` starts outlives the command that started it (its ppid is 1, which is what the
-#      setsid launcher is for), and while it runs a second start is refused naming it; stopped, the lock
-#      is free and the next start takes it.
-#
+#      broker's, and a lease that takes it is the run that exits at the lock;
+#   9. a lease starts beside a running broker and takes a token, without the broker's lock;
+#  10. the broker does not end when its stdin does: started with `/dev/null` it is still up three seconds
+#      later -- and used no more than half a second of CPU while it waited, so it waits rather than spins;
+#  11. the broker `install` starts outlives the command that started it (its ppid is 1, which is what the
+#      setsid launcher is for), and while it runs a second start is refused naming it; stopped, the next
+#      start takes the lock.
 # Run: bash test/tools/host-tokens-serve-lock.test.sh
 # Exit: 0 when every reading holds, 1 otherwise.
 set -u
@@ -127,11 +121,9 @@ else
 fi
 
 # 2. A second serve while the first runs is refused, naming the first.
-set +e
-second=$(env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
+second=$(timeout 10 env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
 second_code=$?
-set -e
-if [ "$second_code" -eq 3 ] && printf '%s' "$second" | grep -q "already running: pid $p1" && printf '%s' "$second" | grep -q "version $(version_of "$tool")" && printf '%s' "$second" | grep -q "script $tool"; then
+if [ "$second_code" -eq 3 ] && printf '%s' "$second" | grep -q "serve is already running (pid $p1)" && printf '%s' "$second" | grep -q "version $(version_of "$tool")" && printf '%s' "$second" | grep -q "script $tool"; then
     check ok 'a second serve is refused with the first one'"'"'s PID, version and script'
 else
     check fail 'a second serve is refused with the first one'"'"'s PID, version and script' "exit=$second_code text=$(printf '%s' "$second" | tr '\n' ' ')"
@@ -140,7 +132,7 @@ fi
 # 3. `install` stops the old serve and starts the new one.
 target="$h1/installed/host-tokens.sh"
 old_pid=$p1
-install_out=$(env CAMEL_HOST_HOME="$h1" CAMEL_RUN_HOME="$h1/installed/.." bash "$tool" install "$target" 2>&1)
+install_out=$(env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_RUN_HOME="$h1/installed/.." bash "$tool" install "$target" 2>&1)
 new_pid=$(printf '%s\n' "$install_out" | tail -n 1)
 lock_pid_after=$(cat "$h1/tokens/serve.lock/pid" 2>/dev/null)
 if [ -x "$target" ] && ! kill -0 "$old_pid" 2>/dev/null && [ "$lock_pid_after" = "$new_pid" ] && [ "$(version_of "$target")" = "$(version_of "$tool")" ] && [ "$(cat "$h1/tokens/serve.lock/script" 2>/dev/null)" = "$target" ]; then
@@ -168,10 +160,10 @@ printf '2026-01-01T00:00:00Z\n' >"$h4/tokens/serve.lock/started"
 printf '%s\n' "$h4" >"$h4/tokens/serve.lock/cwd"
 p4=$(start_serve "$h4")
 lock_pid4=$(cat "$h4/tokens/serve.lock/pid" 2>/dev/null)
-if [ "$lock_pid4" = "$p4" ] && grep -q 'which is gone; taking the stale lock over' "$h4/serve.log"; then
-    check ok 'a lock whose PID is gone is reported and taken over by the new serve'
+if [ "$lock_pid4" = "$p4" ]; then
+    check ok 'a record whose PID is gone does not keep a broker from starting: the new one writes its own'
 else
-    check fail 'a lock whose PID is gone is reported and taken over by the new serve' "lock_pid=$lock_pid4 serve=$p4 log=$(tr '\n' ' ' <"$h4/serve.log")"
+    check fail 'a record whose PID is gone does not keep a broker from starting: the new one writes its own' "lock_pid=$lock_pid4 serve=$p4 log=$(tr '\n' ' ' <"$h4/serve.log")"
 fi
 
 # 5. The lock is released when the serve leaves.
@@ -206,11 +198,9 @@ fi
 # before anything is prepared, and the reading is that nothing was -- no lock, no serve.
 h6=$(fresh_home)
 installed6="$h6/installed/bin/host-tokens.sh"
-set +e
 refused=$(env -u CAMEL_HOST_HOME HOME="$h6" CAMEL_TOKEN_DIR="$h6/pool" CAMEL_TOKENS=2 \
     CAMEL_RUN_HOME="$h6/installed/bin" bash "$tool" serve </dev/null 2>&1)
 refused_code=$?
-set -e
 if [ "$refused_code" -eq 4 ] &&
     printf '%s' "$refused" | grep -q '请在构建机执行 `camel-run.sh install`' &&
     printf '%s' "$refused" | grep -q "this is $tool" &&
@@ -222,11 +212,11 @@ else
 fi
 
 # 8. Two per-run leases at once, from two differently named trees, both hold their tokens.
-# The one-serve lock is the daemon's; a per-run lease turns it off (`CAMEL_TOKENS_SERVE_SINGLE=0`, which
-# `test/tools/lease.mjs` sets), because the second run of an evening to lease otherwise exited at the
-# lock and its cases were `notoken` after `tokenWaitSeconds=0.0` -- it never asked -- while the pool
-# showed free tokens. The `lane=` the pool prints is the reading process's own name (the directory it
-# runs in, or `CAMEL_LANE`), so two trees are two labels over one pool, never two pools.
+# `lease` is the run's own process and takes no lock: the broker lock belongs to the daemon, and a lock
+# here is what made the second run of an evening report `no token within the wait` after
+# `tokenWaitSeconds=0.0` -- it never asked -- while the pool showed free tokens. The `lane=`
+# the pool prints is the reading process's own name (the directory it runs in, or `CAMEL_LANE`), so two
+# trees are two labels over one pool, never two pools.
 h7=$(fresh_home)
 pool7="$h7/pool"
 mkdir -p "$pool7" "$h7/tree-a" "$h7/tree-b"
@@ -237,8 +227,8 @@ lease_7() {
     # `$1` is the tree to run in, `$2` where its answers go.
     ( cd "$1" && printf 'hold\nstate\nquit\n' |
         CAMEL_HOST_HOME="$h7" CAMEL_TOKEN_DIR="$pool7" CAMEL_TOKENS=2 \
-            CAMEL_TOKENS_SERVE_SINGLE=0 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_FUNNEL_RESERVE=0 \
-            CAMEL_LEASE_SILENCE_S=10 bash "$tool" serve >"$2" 2>&1 )
+            CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_FUNNEL_RESERVE=0 \
+            CAMEL_LEASE_SILENCE_S=10 bash "$tool" lease >"$2" 2>&1 )
 }
 lease_7 "$h7/tree-a" "$h7/lease-a.log" &
 lease_a=$!
@@ -269,10 +259,8 @@ chmod +x "$h8/wild/host-tokens.sh"
 p8=$(start_serve_of "$h8" "$h8/wild/host-tokens.sh" 30 "$h8/wild.log")
 rm -rf "$h8/tokens/serve.lock" # the serve keeps running; nothing describes it now
 target8="$h8/installed/bin/host-tokens.sh"
-set +e
-install8=$(env CAMEL_HOST_HOME="$h8" CAMEL_RUN_HOME="$h8/installed/bin" bash "$tool" install "$target8" 2>&1)
+install8=$(env CAMEL_HOST_HOME="$h8" CAMEL_TOKEN_DIR="$h8/pool" CAMEL_RUN_HOME="$h8/installed/bin" bash "$tool" install "$target8" 2>&1)
 install8_code=$?
-set -e
 new8=$(printf '%s\n' "$install8" | tail -n 1)
 if [ "$install8_code" -eq 0 ] &&
     printf '%s' "$install8" | grep -q "stopped $p8 started by $h8/wild/host-tokens.sh (cwd " &&
@@ -288,38 +276,23 @@ kill "$new8" 2>/dev/null
 kill "$(cat "$h8/copy.holder.$$" 2>/dev/null)" 2>/dev/null
 sleep 0.3
 
-# 9. A running serve reads the lock and takes it back from a copy that is not the installed one.
-# The installed copy serves; a lock is written to name another copy's live serve -- what a takeover by a
-# copy looks like -- and within the check interval the installed serve says so, stops that PID and writes
-# its own fields back. A lock that named the installed copy with another PID would be a restart, and is
-# not stopped: that is the one reading here that matters for safety.
+# 9. A lease starts while the broker is running: the broker holds the pool's lock, and the lease takes
+# none of it. This is the split's own reading -- the two roles used to be one command, told apart by an
+# environment variable, and a lease that takes the broker's lock is the run exiting at the lock,
+# its lease waits out, and `tokenWaitSeconds` reads 0.0 on a pool with free tokens.
 h9=$(fresh_home)
-mkdir -p "$h9/installed/bin" "$h9/wild" "$h9/wild-home"
-cp "$tool" "$h9/installed/bin/host-tokens.sh"
-cp "$tool" "$h9/wild/host-tokens.sh"
-chmod +x "$h9/installed/bin/host-tokens.sh" "$h9/wild/host-tokens.sh"
-p9=$(start_serve_of "$h9" "$h9/installed/bin/host-tokens.sh" 2 "$h9/installed.log")
-mkdir -p "$h9/wild-home/pool"
-p9w=$(start_serve_of "$h9/wild-home" "$h9/wild/host-tokens.sh" 30 "$h9/wild-home/serve.log")
-printf '%s\n' "$p9w" >"$h9/tokens/serve.lock/pid"
-printf '%s\n' "$h9/wild/host-tokens.sh" >"$h9/tokens/serve.lock/script"
-took=0
-while [ "$took" -lt 100 ] && [ "$(cat "$h9/tokens/serve.lock/pid" 2>/dev/null)" != "$p9" ]; do
-    sleep 0.1
-    took=$((took + 1))
-done
-if grep -q "lock held by $p9w running $h9/wild/host-tokens.sh; that is not the installed copy, stopping it and taking the lock back" "$h9/installed.log" &&
-    ! kill -0 "$p9w" 2>/dev/null &&
-    [ "$(cat "$h9/tokens/serve.lock/pid" 2>/dev/null)" = "$p9" ] &&
-    [ "$(cat "$h9/tokens/serve.lock/script" 2>/dev/null)" = "$h9/installed/bin/host-tokens.sh" ]; then
-    check ok 'a serve takes its lock back from a running copy that is not the installed one, and stops it'
+p9=$(start_serve "$h9")
+lease9=$(cd "$h9" && printf 'hold\nstate\nquit\n' |
+    CAMEL_HOST_HOME="$h9" CAMEL_TOKEN_DIR="$h9/pool" CAMEL_TOKENS=2 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_TOKEN_FUNNEL_RESERVE=0 CAMEL_LEASE_SILENCE_S=10 bash "$tool" lease 2>&1)
+if grep -q '^ready' "$h9/serve.log" && printf '%s\n' "$lease9" | grep -q '^ready' &&
+    printf '%s\n' "$lease9" | grep -q '^held 1' && ! printf '%s\n' "$lease9" | grep -q 'already running' &&
+    kill -0 "$p9" 2>/dev/null; then
+    check ok 'a lease starts beside a running broker and takes a token, without the broker lock'
 else
-    check fail 'a serve takes its lock back from a running copy that is not the installed one, and stops it' "wild_alive=$(kill -0 "$p9w" 2>/dev/null && echo yes || echo no) lock_pid=$(cat "$h9/tokens/serve.lock/pid" 2>/dev/null) lock_script=$(cat "$h9/tokens/serve.lock/script" 2>/dev/null) log=$(tr '\n' ' ' <"$h9/installed.log")"
+    check fail 'a lease starts beside a running broker and takes a token, without the broker lock' "broker_alive=$(kill -0 "$p9" 2>/dev/null && echo yes || echo no) lease=$(printf '%s' "$lease9" | tr '\n' '|') broker=$(tr '\n' ' ' <"$h9/serve.log")"
 fi
-kill "$p9" 2>/dev/null
-kill "$(cat "$h9/copy.holder.$$" 2>/dev/null)" 2>/dev/null
-kill "$(cat "$h9/wild-home/copy.holder.$$" 2>/dev/null)" 2>/dev/null
-sleep 0.3
+stop_serve "$h9"
 
 # 10. The host's broker does not end when its stdin does. Started with /dev/null -- what `setsid ... serve
 # </dev/null` gives it, and what a person starting one by hand writes -- it printed `ready` and exited at
@@ -327,7 +300,7 @@ sleep 0.3
 # from a pool nobody runs. Staying up is not the whole reading: the serve must also be *idle* while it
 # waits, so the second half of this reading is the CPU it used while nothing happened.
 h10=$(fresh_home)
-setsid env CAMEL_TOKENS_BROKER=1 CAMEL_HOST_HOME="$h10" CAMEL_TOKEN_DIR="$h10/pool" CAMEL_TOKENS=2 \
+setsid env CAMEL_HOST_HOME="$h10" CAMEL_TOKEN_DIR="$h10/pool" CAMEL_TOKENS=2 \
     bash "$tool" serve </dev/null >"$h10/serve.log" 2>&1 &
 broker=$!
 printf '%s\n' "$broker" >"$h10/serve.pid"
@@ -359,7 +332,7 @@ sleep 0.2
 # by name, and a stopped one frees it.
 h11=$(fresh_home)
 target11="$h11/installed/host-tokens.sh"
-out11=$(env CAMEL_HOST_HOME="$h11" CAMEL_RUN_HOME="$h11/installed/.." bash "$tool" install "$target11" 2>&1)
+out11=$(env CAMEL_HOST_HOME="$h11" CAMEL_TOKEN_DIR="$h11/pool" CAMEL_RUN_HOME="$h11/installed/.." bash "$tool" install "$target11" 2>&1)
 pid11=$(printf '%s\n' "$out11" | tail -n 1)
 ppid11=$(ps -o ppid= -p "$pid11" 2>/dev/null | tr -d ' ')
 if [ -n "$pid11" ] && kill -0 "$pid11" 2>/dev/null && [ "$ppid11" = 1 ]; then
@@ -367,11 +340,9 @@ if [ -n "$pid11" ] && kill -0 "$pid11" 2>/dev/null && [ "$ppid11" = 1 ]; then
 else
     check fail "the serve install starts is detached (ppid 1, pid $pid11)" "ppid=$ppid11 alive=$(kill -0 "$pid11" 2>/dev/null && echo yes || echo no) out=$(printf '%s' "$out11" | tr '\n' ' ')"
 fi
-set +e
-second11=$(env CAMEL_HOST_HOME="$h11" CAMEL_TOKEN_DIR="$h11/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
+second11=$(timeout 10 env CAMEL_HOST_HOME="$h11" CAMEL_TOKEN_DIR="$h11/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
 code11=$?
-set -e
-if [ "$code11" -ne 0 ] && printf '%s' "$second11" | grep -q "already running: pid $pid11"; then
+if [ "$code11" -ne 0 ] && printf '%s' "$second11" | grep -q "serve is already running (pid $pid11)"; then
     check ok "while the installed serve runs, a second start is refused (exit $code11, naming pid $pid11)"
 else
     check fail "while the installed serve runs, a second start is refused (exit $code11, naming pid $pid11)" "text=$(printf '%s' "$second11" | tr '\n' ' ')"

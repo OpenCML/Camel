@@ -96,7 +96,31 @@ sha_of() {
 
 digest_of() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
+# The two paths an install is made of, inside the checkout. They are names of the repository, not of the
+# install directory: an install copies these files out of a commit, and the record beside the installed
+# copies names that commit, so the bytes can be read again from it and compared.
+COMMIT_SELF='internal/tools/host/camel-run.sh'
+COMMIT_TAKER='internal/tools/host-tokens.sh'
+
 self_sha() { sha_of; }
+
+# The bytes of a path in a commit, as the commit holds them -- never as a working tree holds them. An
+# install that copied the working tree would install bytes no commit contains, and then write a record
+# saying they are that commit's, which is the one thing the record exists to prevent.
+commit_bytes() { # <checkout-or-subdirectory> <commit> <path>
+    git -C "$1" show "$2:$3" 2>/dev/null
+}
+
+repo_toplevel() { git -C "$1" rev-parse --show-toplevel 2>/dev/null; }
+
+# The checkout the installed copy's bytes can be checked against: an installed copy is a file in a
+# directory that is not a checkout, so it reads the recorded commit out of the tree the run is for
+# (`CAMEL_RUN_CHECKOUT`, or the directory this command was started in). Empty when there is none -- and
+# then the record cannot be checked against the commit, which `version_check` says rather than hides.
+verify_repo() {
+    local dir="${CAMEL_RUN_CHECKOUT:-$PWD}"
+    repo_toplevel "$dir" 2>/dev/null || printf ''
+}
 
 # The taker of the same version as this script. An install keeps it beside the installed copy, because
 # `install` copies the two together and records both. A checkout has one too, one directory above this
@@ -129,7 +153,7 @@ taker_path() {
 # digest is the digest the record was written for. A disagreement exits with both digests, because
 # "install did not keep up" is the finding, and "unknown version" would hide it.
 version_check() {
-    local dir have recorded want want_taker mine mine_taker taker
+    local dir have recorded want want_taker mine mine_taker taker repo commit_self commit_taker serve_v
     VERSION=''
     dir=$(dirname "$SELF")
     have=$(sha_of)
@@ -158,6 +182,36 @@ version_check() {
     if [ "$mine_taker" != "$want_taker" ]; then
         die "install did not keep up: $VERSION_FILE says $recorded, written for a taker $want_taker, but $taker is $mine_taker. Reinstall from that checkout (camel-run.sh install)"
     fi
+    # The digests in the record are numbers the install wrote; the bytes to compare them with are the
+    # commit's, read again. Comparing a digest with the number beside it only proves the record agrees
+    # with itself -- a file edited after it was written, or a record copied from another tree, passes
+    # that and is exactly what "the install is not the commit" looks like.
+    repo=$(verify_repo)
+    if [ -n "$repo" ]; then
+        if ! git -C "$repo" cat-file -e "${recorded}^{commit}" 2>/dev/null; then
+            die "the install names $recorded and this tree ($repo) cannot read that commit, so its bytes cannot be checked. Run from the checkout that commit is in, or install from the tip"
+        fi
+        commit_self=$(commit_bytes "$repo" "$recorded" "$COMMIT_SELF" | sha256sum | cut -d' ' -f1)
+        commit_taker=$(commit_bytes "$repo" "$recorded" "$COMMIT_TAKER" | sha256sum | cut -d' ' -f1)
+        if [ -n "$commit_self" ] && [ "$commit_self" != "$mine" ]; then
+            die "install does not match its commit: $SELF is $mine, and $COMMIT_SELF at $recorded is $commit_self. Reinstall from that checkout (camel-run.sh install)"
+        fi
+        if [ -n "$commit_taker" ] && [ "$commit_taker" != "$mine_taker" ]; then
+            die "install does not match its commit: $taker is $mine_taker, and $COMMIT_TAKER at $recorded is $commit_taker. Reinstall from that checkout (camel-run.sh install)"
+        fi
+    else
+        echo "[camel-run] the installed bytes were compared with the record only: ${CAMEL_RUN_CHECKOUT:-$PWD} is not a checkout, so $recorded cannot be read to compare them with the commit" >&2
+    fi
+    # The pool's serve is what the whole host leases through, and a serve started before this install
+    # runs the previous bytes: its version is in the pool's own `show`. Reported, not refused -- a
+    # restart under runs holding tokens would take the pool away from whoever is waiting, and the
+    # install says which command restarts it when nothing is held.
+    serve_v=$(bash "$taker" show 2>/dev/null | sed -n 's/^serve: pid [0-9][0-9]* version \([^ ]*\).*/\1/p' | head -1)
+    case "$serve_v" in
+        '') ;;
+        "$recorded"*) ;;
+        *) echo "[camel-run] the running serve is version $serve_v and the installed taker is $recorded: the pool is still served by the previous bytes. Restart it when the pool is idle: bash $taker install" >&2 ;;
+    esac
     VERSION="$recorded"
 }
 
@@ -307,45 +361,89 @@ cmd_status() {
 cmd_install() {
     # Idempotent: running it twice changes nothing after the first time, and it says so either way.
     mkdir -p "$INSTALL_DIR" || die "cannot create $INSTALL_DIR"
-    local here sha digest taker taker_digest changed=0 src dst head tip
+    local here root sha digest taker_digest changed=0 src dst head tip take fetch_out
+    local held served serve_v restart_out restart_code
     here=$(cd "$(dirname "$SELF")" && pwd)
+    root=$(repo_toplevel "$here")
+    [ -n "$root" ] || die "cannot take a commit from $here: it is not inside a git checkout, and an install is the bytes of a commit"
     sha=$(self_sha)
     [ -z "$sha" ] && die "cannot name this script's version; install from a checkout of origin/integration"
-    taker=$(taker_path)
-    [ -f "$taker" ] || die "the checkout at $here has no taker at $taker, so the install would be a script that cannot take a token. Install from a full checkout"
-    # The record names the bytes, so it may only be written for bytes its checkout actually holds. A
-    # copy edited on the way in would install under a commit it is not -- which is the one thing the
-    # record exists to prevent, and the reason `version_check` compares digests at all.
-    if [ -n "$(git -C "$here" status --porcelain --untracked-files=no -- "$SELF" "$taker" 2>/dev/null)" ]; then
+    # The record names the bytes, so it may only be written for bytes a commit holds. A copy edited on
+    # the way in would install under a commit it is not -- which is the one thing the record exists to
+    # prevent. The working tree is checked too, so a local edit is refused by name rather than silently
+    # ignored in favour of the commit's bytes.
+    if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- "$COMMIT_SELF" "$COMMIT_TAKER" 2>/dev/null)" ]; then
         die "the checkout at $here has uncommitted changes to this script or its taker, so $sha would name bytes that commit does not contain. Commit them, then install"
     fi
-    # Only the tip installs. The installed copy is the one every run on this host loads, so an install from
-    # a lane's tree would put that lane's bytes where every lane reads them. `CAMEL_RUN_INSTALL_ANY_REF=1`
-    # is the deliberate exception, and the refusal names both commits so the reason is checkable.
+    # The commit has to be in this checkout before its files are taken from it: it comes from the host's
+    # mirror through `origin`, and a mirror that never carried it fails here -- with git's own words --
+    # instead of an install that quietly copies whatever the working tree holds. `CAMEL_RUN_INSTALL_ANY_REF=1`
+    # installs a commit on purpose, from a tree that may have no mirror at all, so it takes the commit as
+    # the checkout has it and the check that it is readable stands for both paths.
     if [ "${CAMEL_RUN_INSTALL_ANY_REF:-0}" != 1 ]; then
+        if ! fetch_out=$(git -C "$here" fetch --quiet origin integration 2>&1); then
+            die "cannot take the commit to install: git fetch origin integration failed in $here${fetch_out:+ -- }${fetch_out:-}"
+        fi
+        # Only the tip installs. The installed copy is the one every run on this host loads, so an install from
+        # a lane's tree would put that lane's bytes where every lane reads them. The refusal names both commits
+        # so the reason is checkable.
         head=$(git -C "$here" rev-parse HEAD 2>/dev/null)
         tip=$(git -C "$here" rev-parse --verify -q 'refs/remotes/origin/integration^{commit}' 2>/dev/null)
         [ -n "$tip" ] || die "not installing: $here cannot read origin/integration, so there is no tip to check this checkout against. Fetch it, then install (or set CAMEL_RUN_INSTALL_ANY_REF=1 to install a non-tip on purpose)"
         [ "$head" = "$tip" ] || die "not installing: this checkout's HEAD ($head) is not the tip of origin/integration ($tip), and the installed copy is what every run on this host loads. Install from a checkout of the tip, or set CAMEL_RUN_INSTALL_ANY_REF=1 to install a non-tip on purpose"
     fi
-    digest=$(digest_of "$SELF")
-    taker_digest=$(digest_of "$taker")
+    git -C "$here" cat-file -e "${sha}^{commit}" 2>/dev/null || die "cannot take the commit to install: $here cannot read $sha after fetching from the mirror, so the files of that commit do not exist here"
+    take=$(mktemp -d) || die "cannot make a temporary directory to take the commit's files into"
+    commit_bytes "$here" "$sha" "$COMMIT_SELF" > "$take/camel-run" || die "cannot take $COMMIT_SELF from $sha"
+    commit_bytes "$here" "$sha" "$COMMIT_TAKER" > "$take/host-tokens.sh" || die "cannot take $COMMIT_TAKER from $sha"
+    [ -s "$take/camel-run" ] && [ -s "$take/host-tokens.sh" ] || die "the commit $sha holds an empty $COMMIT_SELF or $COMMIT_TAKER, and an empty file cannot be the installed copy"
+    digest=$(digest_of "$take/camel-run")
+    taker_digest=$(digest_of "$take/host-tokens.sh")
     if [ -z "$digest" ] || [ -z "$taker_digest" ]; then
-        die "cannot compute a digest of $SELF or $taker, so the record could not be checked. Refusing to install"
+        die "cannot compute a digest of the commit's $COMMIT_SELF or $COMMIT_TAKER, so the record could not be checked. Refusing to install"
     fi
     # The script and its taker travel together: a run resolves the taker beside the installed copy,
-    # and a taker of another version would admit runs by rules this version does not hold. `mv` over
-    # the destination replaces whatever is there, a link included, with a file of these bytes.
-    for src in "$SELF" "$taker"; do
-        if [ "$src" = "$SELF" ]; then dst="$INSTALLED"; else dst="$INSTALL_DIR/host-tokens.sh"; fi
+    # and a taker of another version would admit runs by rules this version does not hold. `cmp` against
+    # the destination is what makes the second install of the same commit say `unchanged`: the bytes
+    # compared are the commit's, never the already installed copy's.
+    for src in "$take/camel-run" "$take/host-tokens.sh"; do
+        if [ "$src" = "$take/camel-run" ]; then dst="$INSTALLED"; else dst="$INSTALL_DIR/host-tokens.sh"; fi
         if [ -f "$dst" ] && [ ! -L "$dst" ] && cmp -s "$src" "$dst"; then continue; fi
         cp "$src" "$dst.tmp" && chmod 755 "$dst.tmp" && mv -f "$dst.tmp" "$dst" || die "install failed at $dst"
         changed=$((changed + 1))
     done
+    rm -rf "$take"
     # `<version> <sha256 of this script> <sha256 of its taker>`: the version, and the bytes it is a
     # version of.
     printf '%s %s %s\n' "$sha" "$digest" "$taker_digest" > "$VERSION_FILE"
     echo "installed $sha (camel-run $digest, host-tokens.sh $taker_digest) at $(date -u +%Y-%m-%dT%H:%M:%SZ) (from $here; $([ "$changed" = 0 ] && echo 'unchanged' || echo "$changed file(s) replaced"))"
+    # The pool's serve is what the whole host leases through, and the one running was started with the
+    # bytes that were installed before these. The taker's own install is the one implementation of
+    # "stop it by its lock and start the copy that is there now", so it is called rather than copied
+    # here. A pool somebody is holding tokens of is not restarted under them: the line says which
+    # command does it when the pool is idle.
+    served=$(bash "$INSTALL_DIR/host-tokens.sh" show 2>/dev/null | sed -n 's/.*held=\([0-9][0-9]*\).*/\1/p' | head -1)
+    serve_v=$(bash "$INSTALL_DIR/host-tokens.sh" show 2>/dev/null | sed -n 's/^serve: pid [0-9][0-9]* version \([^ ]*\).*/\1/p' | head -1)
+    if [ -z "$serve_v" ]; then
+        : # No serve is running: the pool starts one on the next install or run; nothing to replace.
+    else
+        case "$serve_v" in
+            "$sha"*) : ;; # Already the bytes just installed.
+            *)
+                if [ -n "$served" ] && [ "$served" -gt 0 ]; then
+                    echo "[camel-run] the serve is still version $serve_v and $served token(s) are held: the pool is not restarted under them. Run bash $INSTALL_DIR/host-tokens.sh install when the pool is idle, or the next install once nothing holds a token" >&2
+                else
+                    restart_out=$(bash "$INSTALL_DIR/host-tokens.sh" install 2>&1)
+                    restart_code=$?
+                    if [ "$restart_code" = 0 ]; then
+                        printf '%s\n' "$restart_out" | sed -n 's/^host-tokens: /[camel-run] taker: /p' >&2
+                    else
+                        echo "[camel-run] the serve was not restarted (the taker's install exited $restart_code): the pool is still served by version $serve_v. Run bash $INSTALL_DIR/host-tokens.sh install when the pool is idle" >&2
+                    fi
+                fi
+                ;;
+        esac
+    fi
 }
 
 # The plan admission, against a pool of this test's own (four tokens in a temporary directory, so
@@ -366,6 +464,10 @@ cmd_self_test() {
         return 0
     fi
     taker=$(taker_path)
+    # In a checkout `taker_path` resolves to the *installed* copy, which is what a run must use -- but a
+    # test runs what the checkout holds, so it falls back to the taker beside the checkout's copy of this
+    # script. The runtime rule is unchanged; only the test reads the tree it is testing.
+    [ -x "$taker" ] || taker="$(cd "$(dirname "$SELF")" && pwd)/../host-tokens.sh"
     [ -x "$taker" ] || die "self-test needs $taker"
     version_check
     root=$(mktemp -d "${TMPDIR:-/tmp}/camel-run-selftest.XXXXXX") || die "cannot make a test directory"
@@ -486,7 +588,9 @@ cmd_self_test() {
     #    tree it is in, so it says so with `CAMEL_RUN_INSTALL_ANY_REF=1` rather than pretending to be the tip.
     if [ -n "$(sha_of)" ]; then
         checks=$((checks + 2))
-        out=$(CAMEL_RUN_HOME="$root/bin" CAMEL_RUN_INSTALL_ANY_REF=1 bash "$SELF" install 2>&1 && CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
+        out=$(CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" \
+            CAMEL_RUN_HOME="$root/bin" CAMEL_RUN_INSTALL_ANY_REF=1 bash "$SELF" install 2>&1 \
+            && CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
         code=$?
         case "$code:$out" in
             0:*'CAMEL_RUN '*)
@@ -499,12 +603,71 @@ cmd_self_test() {
             *) echo "FAIL  an install from this checkout: exit $code: $out"; bad=$((bad + 1)) ;;
         esac
         echo '# changed after the install' >> "$root/bin/host-tokens.sh"
-        out=$(CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
+        out=$(CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
         code=$?
         case "$code:$out" in
             3:*'written for a taker'*) echo 'ok    an installed copy refuses a taker that is not the one its record names' ;;
             *) echo "FAIL  a changed taker was not refused: exit $code: $out"; bad=$((bad + 1)) ;;
         esac
+    else
+        echo 'skip  the install checks: this copy is not in a checkout, and only a checkout can install'
+    fi
+
+    # 7 and 8. The install's own two facts, measured in a checkout made here: changing the taker a
+    # checkout holds must replace it, and a mirror that does not carry the commit must stop the install.
+    # A fake checkout is used because the change has to be a commit, and this test must not edit the tree
+    # it is running in; it needs git and nothing else, so it runs from an installed copy too.
+    if command -v git >/dev/null 2>&1 && [ -f "$(dirname "$SELF")/../host-tokens.sh" ]; then
+        checks=$((checks + 3))
+        local fake
+        # 7. an install replaces a taker the checkout changed, and records the commit's digest. The
+        #    defect this exists for read the taker out of the *installed* directory while installing from
+        #    a checkout, so the second install compared the installed copy with itself and answered
+        #    `unchanged` -- while recording the new commit next to the old taker's digest.
+        fake="$root/fake"
+        mkdir -p "$fake/internal/tools/host"
+        cp "$(dirname "$SELF")/camel-run.sh" "$fake/internal/tools/host/camel-run.sh"
+        cp "$(dirname "$SELF")/../host-tokens.sh" "$fake/internal/tools/host-tokens.sh"
+        ( cd "$fake" && git init -q . && git add -A \
+            && git -c user.name=test -c user.email=test@example.invalid commit -qm 'the first version' )
+        inst() {
+            CAMEL_HOST_HOME="$root/fhome" CAMEL_TOKEN_DIR="$root/fpool" CAMEL_RUN_HOME="$root/fakebin" \
+                CAMEL_RUN_INSTALL_ANY_REF=1 bash "$fake/internal/tools/host/camel-run.sh" install 2>&1
+        }
+        inst_tip() { # the tip path: no ANY_REF, so the mirror is asked for the commit
+            CAMEL_HOST_HOME="$root/fhome" CAMEL_TOKEN_DIR="$root/fpool" CAMEL_RUN_HOME="$root/fakebin" \
+                bash "$fake/internal/tools/host/camel-run.sh" install 2>&1
+        }
+        inst >/dev/null
+        printf '# the taker of the second version\n' >> "$fake/internal/tools/host-tokens.sh"
+        ( cd "$fake" && git add -A && git -c user.name=test -c user.email=test@example.invalid commit -qm 'the second version' )
+        want_taker=$(sha256sum "$fake/internal/tools/host-tokens.sh" | cut -d' ' -f1)
+        out=$(inst)
+        case "$out" in
+            *'1 file(s) replaced)'*) said=1 ;;
+            *) said='' ;;
+        esac
+        got_taker=$(awk 'NR == 1 { print $3 }' "$root/fakebin/camel-run.sha" 2>/dev/null)
+        installed_taker=$(sha256sum "$root/fakebin/host-tokens.sh" 2>/dev/null | cut -d' ' -f1)
+        if [ "$said" = 1 ] && [ "$got_taker" = "$want_taker" ] && [ "$installed_taker" = "$want_taker" ]; then
+            echo 'ok    an install of a commit whose taker changed replaces it and records the taker of that commit'
+        else
+            echo "FAIL  the install of a changed taker: replaced='$said' (needs 1) record='${got_taker:-}' checkout='$want_taker' installed='${installed_taker:-}'"; bad=$((bad + 1))
+        fi
+
+        # 8. an install fails when the host's mirror does not carry the commit, rather than installing
+        #    the old files: the bare mirror is made to hold no `integration`, which is what a mirror
+        #    left behind looks like from the checkout, and the install has to say so and stop.
+        mirror="$root/mirror.git"
+        git init -q --bare "$mirror"
+        ( cd "$fake" && git remote remove origin 2>/dev/null; git remote add origin "$mirror" \
+            && git push -q origin HEAD:refs/heads/somewhere-else )
+        out=$(inst_tip 2>&1); code=$?
+        case "$code:$out" in
+            3:*'cannot take the commit to install'*) echo 'ok    an install from a mirror that does not carry the commit fails and says so' ;;
+            *) echo "FAIL  a mirror without the commit did not stop the install: exit $code: $out"; bad=$((bad + 1)) ;;
+        esac
+        inst >/dev/null 2>&1 # put the install back for the checks after this one
     else
         echo 'skip  the install checks: this copy is not in a checkout, and only a checkout can install'
     fi
