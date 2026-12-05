@@ -1,12 +1,14 @@
 /**
- * A closure mentions `x`, and `x` is then handed to a call whose parameter is `var`: the callee writes
- * it back where the call stands, which is an assignment to `x` written at the call (design principles
- * 3.5, 192). The closure is used again after that call, so the write lands between the making of the
- * closure and its last use -- a compile error (3.5, 198).
+ * A closure mentions `x`, and `x` is then handed to a call whose parameter is `var`: allowed. The
+ * callee writes the name back where the call stands, which is an assignment to `x` written at the
+ * call (design principles 3.5, 192) -- and an assignment binds the name to a new value. The closure
+ * holds the value `x` had when it was made, so the write-back does not reach it: `g()` reads 1, the
+ * value the capture took, and not 11.
  *
  * Read it against `ok_update_reads_captured.cml`: there the closure is written at the call's own
- * argument position, so its last use is that call and the write-back counts after it. Here the
- * closure outlives the call that writes the name.
+ * argument position, so its last use is that call. Here the closure outlives the call that writes
+ * the name, and that is no longer a refusal (the design principles' log retires the rule that made it
+ * one, 3.5): what the closure reads is the value it took when it was made.
  */
 
 func bump(var p: int) => void {

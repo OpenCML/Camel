@@ -536,9 +536,8 @@ state kept the way this language can keep it:
   - every local that lives across a `yield` is a cell of the function's own body. That is the
     machine's own bookkeeping and not the meaning of `var`: `var` is a name that may be bound
     again, and a closure captures the value the name held where the closure is written (design
-    principles 3.5). A closure the body makes never gets the cell through a capture port, and a
-    write of the name after the closure is made and before its last use is refused where it stands
-    (`SemanticDiag::CapturedVarWrittenAfterTheClosure`, 198);
+    principles 3.5). A closure the body makes never gets the cell through a capture port, and the
+    cell the machine writes is the body's own, so the capture rule is not asked about it;
   - `step` is one function: a `loop` while the round it was handed has not answered, around a
     branch on `pc`. A stretch with
     no `yield` runs inside one round of that loop, so a `yield` is the only thing that leaves;

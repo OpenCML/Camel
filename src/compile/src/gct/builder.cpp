@@ -612,7 +612,10 @@ void Builder::compileImportedModules() {
         }
         if (!failure) {
             // A module that was found and is in error is not a module that was not found:
-            // its own diagnostics say what is wrong with it.
+            // its own diagnostics say what is wrong with it. The report exists twice, and each
+            // pass has its own half: this one answers for the errors the front end's own pass
+            // finds, and the gir's answers for the errors the module's bodies give, which are
+            // found after this pass is done -- a module with an error here is never built.
             failure = DiagnosticBuilder::of(SemanticDiag::ImportedModuleHasErrors)
                           .commit(mod->name(), mod->path());
         }

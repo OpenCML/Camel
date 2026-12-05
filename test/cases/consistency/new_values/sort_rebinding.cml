@@ -5,14 +5,12 @@
  * local variable, the call written `sort(xs)`, a `var` parameter, a name read from inside a
  * closure, and an array of floats.
  *
- * The closure form used to *write* `fs` and read the length back from it. A closure holds the
- * value a name had when it was made and not the name (design principles 3.5, 197), so it can no
- * longer be written that way -- `ClosureAssignsCapturedName` (0x03000213) refuses the write.
- * Binding the sorted array back to `fs` is refused too, by the next rule (198): a name a closure
- * mentions may not be assigned from the closure's creation to its last use
- * (`CapturedVarWrittenAfterTheClosure`, 0x03000214). So the closure returns the sorted array and
- * the caller binds it to a name of its own, which is the first way out the diagnostic names; the
- * closure still captures `fs` by value, and what is printed for the rebindings is unchanged.
+ * The closure form returns the sorted array and the caller binds it to a name of its own: a closure
+ * cannot write the `var` outside it (design principles 3.5, `ClosureAssignsCapturedName`,
+ * 0x03000213), so writing `fs` inside the closure is refused. Binding the sorted array back to
+ * `fs` from the outside is allowed, and the closure would keep the value `fs` had when it was
+ * made; the case returns the array instead so the value the capture took stays visible. What is
+ * printed for the rebindings is unchanged.
  *
  * The captured form's sort is a copying one now, and the case says so: `fs` still holds the array
  * it had, so the sorted array the closure returns is a new one, and the line prints both. The

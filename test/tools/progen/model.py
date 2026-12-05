@@ -1204,12 +1204,13 @@ def capture_write_violations(prog: N) -> list:
 
     A closure holds the value a name had when it was made, not the name, so an assignment inside
     a closure to a name declared outside it writes a place the closure does not hold -- the front
-    end refuses it with SemanticDiag::ClosureAssignsCapturedName -- and a name a closure read that
-    is assigned afterwards (or handed to a `var` parameter afterwards) is refused with
-    SemanticDiag::CapturedVarWrittenAfterTheClosure / SemanticDiag::CapturedVarHandedToVarParameter,
-    because the closure goes on holding the value it read. The reference evaluator answers for
-    both shapes with the old by-reference reading, so a program the language would refuse is
-    discarded here instead: a program the compiler does not accept is not a finding of any pass.
+    end refuses it with SemanticDiag::ClosureAssignsCapturedName. A name a closure read that is
+    assigned afterwards (or handed to a `var` parameter afterwards) is legal in the language: the
+    closure goes on holding the value it read, and the assignment binds the name to another value.
+    The reference evaluator answers both of those with the old by-reference reading, so a program
+    whose answer would depend on which reading is meant is discarded here as unmeasurable, not as
+    refused: the model cannot judge it, and a program the compiler and the evaluator read
+    differently is not a finding of any pass.
 
     Reads of a captured name stay: a closure that only reads a value outside it is the shape the
     language keeps. Names are unique in a generated program, so a name identifies a binding."""

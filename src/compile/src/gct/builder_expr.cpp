@@ -1402,7 +1402,10 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
             const auto &argNode = argsNode->at(ai);
             if (const AST::node_ptr_t literal = spreadLiteral(argNode); literal != nullptr) {
                 if (ai + 1 != argsNode->size()) {
-                    // `..e` stands for every argument it leaves: nothing can follow it.
+                    // `..e` stands for every argument it leaves: nothing can follow it. This half
+                    // of the rule answers only for the spread whose elements are known here, where
+                    // it is expanded (`spreadLiteral`); a spread that stays a node is the gir's
+                    // half, and it reports the same code.
                     const auto &operand = argNode->atAs<AST::DataLoad>(0);
                     diags_->of(SemanticDiag::RestArgumentNotLast)
                         .atOrigin(operand->load()->origin())

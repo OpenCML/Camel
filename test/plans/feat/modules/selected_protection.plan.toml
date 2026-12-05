@@ -403,10 +403,9 @@ expect_output_contains = [":io/println"]
 
 [[tests]]
 name = "dead_write.direct.answer"
-desc = "On the graph the rewrite returns the judgement says the write may go. The engine still leaves it, and for a reason this change does not touch: the engine's own rule still keeps a dead write the rewrite says may go. The shape this entry reads is refused -- `h` is put into the tuple `(1, h)` and `c` is written after it, which design principles 3.5 (198) runs to the rest of the scope (the rule, item 3) -- so the entry is a negative one and the judgement's reading lives on `dead_write_held.direct.kept`."
-kind = "negative"
+desc = "The program runs and prints 1: `h` is put into the tuple `(1, h)` and `c` is written after it, the closure holds the value `c` had when it was made, so the write binds the name and does not reach it. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'). The dead write it used to be read as -- `w * 0` is its only reader -- is the shape the judgement's reading lives on, `dead_write_held.direct.kept`."
+kind = "behavior"
 case = "../../../cases/modules/selected_protection/dead_write.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::CapturedVarWrittenAfterTheClosure"
-expect_diagnostic_code = "0x03000214"
+expect_exit = 0
+expect_stdout_exact = "1\n"

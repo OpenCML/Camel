@@ -128,7 +128,7 @@ inline std::vector<std::pair<size_t, node_handle_t>> constructionValuesOf(node_h
 /// The name a place starts at: the DREF reached from `place` through fields (`v.f`, ACCS) and
 /// elements (`v[i]`, a call of `__idx__`), or `place` itself when it is a name; nullptr when the
 /// place starts at anything else (`f().x`, `{ x: 1 }.x`). A path that starts at a `var` is what a
-/// write and a `var` argument may name (design principles 3.5, 198 and 210).
+/// write and a `var` argument may name (design principles 3.5 and 210).
 inline const GCT::Node *placeRootOf(const GCT::Node *place) {
     while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
         const bool element = place->type() == GCT::NodeKind::LINK && place->size() == 3 &&
