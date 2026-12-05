@@ -2164,7 +2164,7 @@ case = "../../cases/modules/tiles/stated_extents.cml"
 args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::TensorDimensionMismatch", "Array shape mismatch in 'sum_stated': states 1 extents and the tensor has 2"]
+expect_stderr_contains = ["RuntimeDiag::DimensionMismatch", "Array shape mismatch in 'sum_stated': states 1 extents and the tensor has 2"]
 
 [[tests]]
 name = "refuse_wrong_extents_for_add_stated"
@@ -2173,7 +2173,7 @@ case = "../../cases/modules/tiles/stated_extents.cml"
 args = ["--devices", "0", "--arg", "mode=2", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::TensorDimensionMismatch", "Array shape mismatch in 'add_stated': states 1 extents and the tensor has 2"]
+expect_stderr_contains = ["RuntimeDiag::DimensionMismatch", "Array shape mismatch in 'add_stated': states 1 extents and the tensor has 2"]
 
 [[tests]]
 name = "refuse_wrong_extents_for_matmul_stated"
@@ -2182,4 +2182,4 @@ case = "../../cases/modules/tiles/stated_extents.cml"
 args = ["--devices", "0", "--arg", "mode=3", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::TensorDimensionMismatch", "Array shape mismatch in 'matmul_stated': states 1 extents and the tensor has 2"]
+expect_stderr_contains = ["RuntimeDiag::DimensionMismatch", "Array shape mismatch in 'matmul_stated': states 1 extents and the tensor has 2"]

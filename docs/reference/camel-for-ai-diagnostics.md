@@ -343,7 +343,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `IndexOutOfRange` | Index {0} is out of range for {1} of length {2}. |
 | `ProgramFault` | {0} |
 | `MaxRecursionDepthExceeded` | Maximum recursion depth ({1}) exceeded when evaluating graph '{0}'. |
-| `TensorDimensionMismatch` | Array shape mismatch in '{0}': {1}. |
+| `DimensionMismatch` | Array shape mismatch in '{0}': {1}. |
 | `UnrecognizedGraphPass` | Unrecognized graph rewriting/scheduling/translation pass '{0}'. |
 | `TranslationRefused` | Translation pass '{0}' refused the graph: {1}. |
 | `PassInternalError` | Pass '{0}' failed with an internal error: {1}. |

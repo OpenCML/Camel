@@ -32,7 +32,7 @@ def check(domain, first, second, backward, device):
         correct = result.returncode == 0 and not errors and output == [GRADIENT if backward else LOSS]
     else:
         if domain == 3:
-            name = 'RuntimeDiag::TensorDimensionMismatch'
+            name = 'RuntimeDiag::DimensionMismatch'
             message = f"Array shape mismatch in '{op}': requires one label per logits row."
         elif domain == 1:
             kernel = 'softmax_cross_entropy_labels_grad' if backward else 'softmax_cross_entropy_labels'

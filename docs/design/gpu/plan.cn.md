@@ -547,7 +547,7 @@ Draft §1 记下的缺口是"设备 64 MiB / 32 项"：训练规模下每步的�
 ### 5.1 输出类型与形状
 
 - 端口类型保留 extent form；调用点绑定实际 extents 后，静态已知的部分写进 exec 节点的 `dataType()`，运行期构造返回值时用绑定期算出的 extents，不再重新推断。符号维（`constas n`）在调用点代换成具体值。
-- 形状不符（调用点给的 extents 与静态结果类型矛盾）→ `RuntimeDiag::TensorDimensionMismatch = 0x000009`，消息含参数序号与两边的形状。
+- 形状不符（调用点给的 extents 与静态结果类型矛盾）→ `RuntimeDiag::DimensionMismatch = 0x000009`，消息含参数序号与两边的形状。
 - `tiles::inspect` 的 JSON 增加每个段的入口/出口类型与形状（测试与缓存校验都读它）。
 
 ### 5.2 反向图的类型

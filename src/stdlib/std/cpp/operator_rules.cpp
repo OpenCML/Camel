@@ -1083,7 +1083,7 @@ Rules buildRules() {
                     c.norm(0).text,
                     c.with(0).text,
                     c.site(
-                        RuntimeDiag::TensorDimensionMismatch,
+                        RuntimeDiag::DimensionMismatch,
                         {"reshape",
                          std::format(
                              "reshape changes tensor element count: [{}] -> [{}]",
@@ -1102,7 +1102,7 @@ Rules buildRules() {
                 count *= extent.constant();
             }
             const std::string site = c.site(
-                RuntimeDiag::TensorDimensionMismatch,
+                RuntimeDiag::DimensionMismatch,
                 {"reshape",
                  std::format(
                      "reshape changes tensor element count: [{}] -> [{}]",

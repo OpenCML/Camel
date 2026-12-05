@@ -324,7 +324,7 @@ prints one entry.
 | `0x04000001` | [RuntimeDiag::DivisionByZero](#divisionbyzero) | Error | no |
 | `0x04000002` | [RuntimeDiag::IndexOutOfRange](#indexoutofrange) | Error | no |
 | `0x04000004` | [RuntimeDiag::MaxRecursionDepthExceeded](#maxrecursiondepthexceeded) | Error | no |
-| `0x04000009` | [RuntimeDiag::TensorDimensionMismatch](#tensordimensionmismatch) | Error | no |
+| `0x04000009` | [RuntimeDiag::DimensionMismatch](#tensordimensionmismatch) | Error | no |
 | `0x0400000A` | [RuntimeDiag::UnrecognizedGraphPass](#unrecognizedgraphpass) | Error | no |
 | `0x0400000B` | [RuntimeDiag::TranslationRefused](#translationrefused) | Error | no |
 | `0x0400000C` | [RuntimeDiag::PassInternalError](#passinternalerror) | Error | no |
@@ -10705,9 +10705,9 @@ func main() sync {
 }
 ```
 
-### TensorDimensionMismatch
+### DimensionMismatch
 
-`0x04000009` · Error · `RuntimeDiag::TensorDimensionMismatch`
+`0x04000009` · Error · `RuntimeDiag::DimensionMismatch`
 
 **Fix**
 

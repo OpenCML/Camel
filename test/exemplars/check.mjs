@@ -16,7 +16,7 @@
  *   exit = 0
  *   stdout = "expected/dump.dot"      # exact (normalized) stdout
  *   output_contains = ["..."]         # substrings of stdout + stderr
- *   diagnostic = "RuntimeDiag::TensorDimensionMismatch"  # the reported diagnostic ...
+ *   diagnostic = "RuntimeDiag::DimensionMismatch"  # the reported diagnostic ...
  *   diagnostic_line = 11              # ... and its source position
  *   diagnostic_column = 25
  *   onnx = "{tmp}/model.onnx"         # a written model to inspect:

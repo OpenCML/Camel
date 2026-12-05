@@ -128,7 +128,7 @@ leftSideConstantsOf(const camel::compile::gir::GenericRuleInstance &instance) {
 /// and its right side then writes `[2, 2]` into the tangent of a rank-three reshape. A law written
 /// for one configuration therefore answers only the node that carries that configuration, which is
 /// the defect this closes: `reshape<[8, 2, 8]>` would match the law written for `[2, 2]` and the
-/// run would die with `TensorDimensionMismatch: [6] -> [2, 2]` (`probes/06_layout.cml`).
+/// run would die with `DimensionMismatch: [6] -> [2, 2]` (`probes/06_layout.cml`).
 ///
 /// A law that writes **no** `<>` value is not asked about the node's configuration here: what such
 /// a law says about it is nothing, and `namesTheNode` already settles how many ports it must name.
@@ -297,7 +297,7 @@ RuleChoice chooseRuleAmong(
         // node of that operator however the node spelled its configuration -- and its right side
         // would then write the law's constant into the answer. For example `jvp_reshape`'s left
         // side is `reshape<[2, 2]>(x)`, a `reshape<[8, 2, 8]>` node matched it, and the tangent
-        // came out as `[2, 2]` -- `TensorDimensionMismatch: [6] -> [2, 2]`. Design principles 9.9:
+        // came out as `[2, 2]` -- `DimensionMismatch: [6] -> [2, 2]`. Design principles 9.9:
         // the right derivative, or a refusal at compile time that names the operator; running and
         // answering a wrong value is not allowed.
         //

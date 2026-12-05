@@ -264,7 +264,7 @@ bool isIsolatableFault(RuntimeDiag diag) {
     // Checked before the call that does not fit: unwinding gives everything back.
     case RuntimeDiag::MaxRecursionDepthExceeded:
     // An operator refused its operands.
-    case RuntimeDiag::TensorDimensionMismatch:
+    case RuntimeDiag::DimensionMismatch:
     case RuntimeDiag::InvalidNumberText:
     case RuntimeDiag::FormatFailed:
     case RuntimeDiag::OperandTypeUnsupported:

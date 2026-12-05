@@ -2844,7 +2844,7 @@ Layer normalization of x with gamma and beta, whose extents are the trailing one
 the trailing axes; eps is 1e-5 by default. The result is `f32`.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when gamma or beta does not match the trailing extents of x.
+- Failure: fault `DimensionMismatch` when gamma or beta does not match the trailing extents of x.
 - Example: `layer_norm(x, gamma, beta)`
 
 #### `layer_norm`
@@ -2857,7 +2857,7 @@ The same normalization of `f64` tensors, in `f64`: x, gamma and beta are `f64` a
 is one too.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when gamma or beta does not match the trailing extents of x.
+- Failure: fault `DimensionMismatch` when gamma or beta does not match the trailing extents of x.
 - Example: `layer_norm(x, gamma, beta)`
 
 #### `layer_norm_grad`
@@ -2872,7 +2872,7 @@ dy of the normalization's result. `eps` is the normalization's own and is 1e-5 b
 same default the forward call has. The result has the shape of the operand `which` names.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input.
+- Failure: fault `DimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input.
 - Failure: fault `RuntimeError` when `which` is not 0, 1 or 2.
 - Example: `layer_norm_grad(x, gamma, dy, 0)`
 
@@ -2886,7 +2886,7 @@ The same gradient of `f64` operands, in `f64`: x, gamma and dy are `f64` and the
 too.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input.
+- Failure: fault `DimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input.
 - Failure: fault `RuntimeError` when `which` is not 0, 1 or 2.
 - Example: `layer_norm_grad(x, gamma, dy, 0)`
 
@@ -2902,7 +2902,7 @@ The matrix product of lhs and rhs: per output element acc = +0, then acc = fma(a
 b[k][j], acc) for k ascending, every fused multiply-add rounded once in `f32`.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when the inner extents do not agree.
+- Failure: fault `DimensionMismatch` when the inner extents do not agree.
 - Example: `matmul([[1.0, 2.0]] as float[1, 2], [[3.0], [4.0]] as float[2, 1])` gives `[[11.0]]`
 
 #### `linear`
@@ -2915,7 +2915,7 @@ The affine transform of x by a rank-2 weight [in, out] whose rows are the featur
 a rank-1 bias [out] when given.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent.
+- Failure: fault `DimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent.
 - Example: `linear(x, weight, bias)`
 
 #### `linear`
@@ -2928,7 +2928,7 @@ The same transform of `f64` operands, in `f64`: it takes the element type of its
 (the `f32` path is the fused one, the other element types go through `matmul` and the addition).
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent.
+- Failure: fault `DimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent.
 - Example: `linear(x, weight, bias)`
 
 ### Gradient
@@ -3013,7 +3013,7 @@ copied: reading `bf16` or `f16` here passes the stored values through without ro
 needs no numeric permission.
 
 - Pure.
-- Failure: fault `TensorDimensionMismatch` when the number of bytes does not fit the shape and the element type.
+- Failure: fault `DimensionMismatch` when the number of bytes does not fit the shape and the element type.
 - Example: `from_bytes::<f32>(to_bytes([1.0, 2.0] as float[]), [2])`
 
 #### `to_bytes`
@@ -9238,7 +9238,7 @@ reshape_jvp: (dx: T[...], dims: int[]) => T[...] when is_float::<T>()
 the right side as an ordinary value (the protocol stated over `jvp_sum`, and the one
 `vmap_rule_reshape` already uses). It is not written for one constant -- `reshape<[2, 2]>` --
 which would put the *law's* shape on the tangent of every reshape: `reshape<[8, 2, 8]>` would answer
-`reshape<[2, 2]>` of a 128-element tangent, which is the `TensorDimensionMismatch` read at
+`reshape<[2, 2]>` of a 128-element tangent, which is the `DimensionMismatch` read at
 `showcase/c3-char-transformer/probes/06_layout.cml` and the reason `attention` could not be
 lifted at all.
 

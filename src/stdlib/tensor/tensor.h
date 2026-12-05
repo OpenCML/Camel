@@ -35,7 +35,7 @@ using Shape = std::vector<int64_t>;
 /**
  * Thrown by kernels when operand shapes are incompatible (broadcasting,
  * contraction, element-count, or concatenation conflicts). Operator wrappers
- * report it as RuntimeDiag::TensorDimensionMismatch; other std::invalid_argument
+ * report it as RuntimeDiag::DimensionMismatch; other std::invalid_argument
  * errors (bad axis, bad dtype, ...) are reported as generic runtime errors.
  */
 class ShapeError : public std::invalid_argument {

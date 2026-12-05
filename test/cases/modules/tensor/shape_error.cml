@@ -1,5 +1,5 @@
 /**
- * Negative case: incompatible broadcast reports TensorDimensionMismatch.
+ * Negative case: incompatible broadcast reports DimensionMismatch.
  */
 
 import { ones, sum } from tensor

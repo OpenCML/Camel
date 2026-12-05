@@ -38,7 +38,7 @@ void checkFault(const Program &program, const FaultRecord &fault) {
             gradient ? "softmax_cross_entropy_grad" : "softmax_cross_entropy";
         if (labels.at(0) != logits.at(0))
             throw core::error::RuntimeFault(
-                core::error::RuntimeDiag::TensorDimensionMismatch,
+                core::error::RuntimeDiag::DimensionMismatch,
                 {operation, "requires one label per logits row"},
                 "",
                 nullptr,

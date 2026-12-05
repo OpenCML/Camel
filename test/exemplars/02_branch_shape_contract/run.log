@@ -87,5 +87,5 @@ exit 0
 
 $ FLAG=false camel test/exemplars/02_branch_shape_contract/program.cml std::nvm
 exit 1
-(program)test/exemplars/02_branch_shape_contract/program.cml:18:53: [Error]: Array shape mismatch in 'matmul': matmul inner dimensions differ: 2 vs 3. Check the shapes of all operands involved in the operation and ensure they are compatible for broadcasting or direct computation. (name=RuntimeDiag::TensorDimensionMismatch, code=0x04000009)
+(program)test/exemplars/02_branch_shape_contract/program.cml:18:53: [Error]: Array shape mismatch in 'matmul': matmul inner dimensions differ: 2 vs 3. Check the shapes of all operands involved in the operation and ensure they are compatible for broadcasting or direct computation. (name=RuntimeDiag::DimensionMismatch, code=0x04000009)
 

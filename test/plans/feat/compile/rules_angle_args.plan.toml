@@ -30,7 +30,7 @@
 # a law that stated it. `rules_angle_args.reshape_shape` reshapes to `[8, 2, 8]` -- a shape no law's
 # text could have stated -- and is the reading that separates them (measured 2026-11-20: the law as
 # written answered `reshape<[2, 2]>(dx)` and the program stopped at
-# `TensorDimensionMismatch: [128] -> [2, 2]`).
+# `DimensionMismatch: [128] -> [2, 2]`).
 #
 # Every number below is derived by hand in its case's own header, not read off any run.
 #
@@ -54,7 +54,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.reshape_shape"
-desc = "The reading `rules_angle_args.reshape` cannot take: `jvp` of `f(x) = sum(reshape<[8, 2, 8]>(x))` on x = [1.0 ... 128.0] along dx = [0.5] * 128, with the number derived by hand in the case's own header -- f = 128 * 129 / 2 = 8256.0, and a reshape moves no element, so f' = 128 * 0.5 = 64.0. `[2, 2]` is the one shape a law's text could have stated, so `reshape<[2, 2]>` answered `rules_angle_args.reshape` whether the pattern bound the operator's second port or wrote a constant there; `[8, 2, 8]` is a shape only a law that names the port can answer, and the law that stated it handed back `reshape<[2, 2]>(dx)` and stopped the program at `TensorDimensionMismatch: [128] -> [2, 2]`."
+desc = "The reading `rules_angle_args.reshape` cannot take: `jvp` of `f(x) = sum(reshape<[8, 2, 8]>(x))` on x = [1.0 ... 128.0] along dx = [0.5] * 128, with the number derived by hand in the case's own header -- f = 128 * 129 / 2 = 8256.0, and a reshape moves no element, so f' = 128 * 0.5 = 64.0. `[2, 2]` is the one shape a law's text could have stated, so `reshape<[2, 2]>` answered `rules_angle_args.reshape` whether the pattern bound the operator's second port or wrote a constant there; `[8, 2, 8]` is a shape only a law that names the port can answer, and the law that stated it handed back `reshape<[2, 2]>(dx)` and stopped the program at `DimensionMismatch: [128] -> [2, 2]`."
 kind = "behavior"
 # The case sits under `test/cases/compile/transforms/` and not beside its three siblings: when it was
 # added, the autodiff migration ledger recorded `total`, `library` and `array` as numbers
