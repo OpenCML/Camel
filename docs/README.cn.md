@@ -19,7 +19,7 @@
 [快速开始](#快速开始) ·
 [教程](tutorial/tutorial.cn.md) ·
 [文档](#文档) ·
-[路线图](../internal/ROADMAP.md) ·
+[路线图](roadmap.cn.md) ·
 [English](../README.md)
 
 </div>
@@ -186,7 +186,7 @@ y = stats.normalize(x)               # NumPy 数组零拷贝进出
 
 ## 状态
 
-Camel 在积极开发中，尚未到 1.0。语言变化时不留兼容层：一种写法被取代，旧写法就直接没有了。发布说明见 [CHANGELOG.md](../CHANGELOG.md)，计划见[路线图](../internal/ROADMAP.md)。
+Camel 在积极开发中，尚未到 1.0。语言变化时不留兼容层：一种写法被取代，旧写法就直接没有了。发布说明见 [CHANGELOG.md](../CHANGELOG.md)，计划见[路线图](roadmap.cn.md)。
 
 ## 参与贡献
 
