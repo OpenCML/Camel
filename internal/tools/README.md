@@ -316,6 +316,11 @@ has that priority only while funnel-class holders hold fewer tokens than `CAMEL_
 (default two thirds of the pool, rounded down, and at least one); at or above it the ticket orders as `build`, so two seats
 that each ask for most of the pool cannot keep every other class out. The holder's class is the last
 field of the record beside each token. The class also sets the `nice` value of the command (0, 0, 10, 19).
+`show` prints the session and the parent of each holder beside the token it holds, and whether the sweep
+before the next take would take that token back. A record written before the record carried those two fields
+has five, and an older pool can carry a token with no record at all, so `session ?`, `ppid ?` and `record:
+none` in that listing are what the pool's history looks like rather than fields a reader lost: a take of
+this version writes all seven.
 `host-tokens.sh show` lists the queue with each ticket's declared and effective class, and says in its
 header how many tokens funnel holders have against the share.
 
