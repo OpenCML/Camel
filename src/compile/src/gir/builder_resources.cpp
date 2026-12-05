@@ -79,18 +79,15 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
     for (const auto &use : b.params) {
         const auto found =
             std::find_if(united.params.begin(), united.params.end(), [&](const auto &other) {
-                return other.index == use.index;
+                return other.index == use.index && other.cls == use.cls && other.name == use.name;
             });
         if (found == united.params.end()) {
             united.params.push_back(use);
             continue;
         }
-        if (found->cls != use.cls) {
-            found->cls = ResourceClass::Unknown;
-        }
-        if (found->name.empty()) {
-            found->name = use.name;
-        }
+        // Two readings of one resource of one parameter are one use, with the wider mode; a use of
+        // another class or another resource is another entry (one parameter can carry more than
+        // one resource: the place, and what a `var` cell holds).
         found->mode = sem::uniteAccess(found->mode, use.mode);
     }
     for (const auto &use : b.ambient) {
@@ -116,7 +113,13 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
     // spelling makes the whole body reach it, whichever round found it (design principles 9.5).
     united.spelling = united.spelling || b.spelling;
     std::sort(united.params.begin(), united.params.end(), [](const auto &left, const auto &right) {
-        return left.index < right.index;
+        if (left.index != right.index) {
+            return left.index < right.index;
+        }
+        if (left.cls != right.cls) {
+            return static_cast<int>(left.cls) < static_cast<int>(right.cls);
+        }
+        return left.name < right.name;
     });
     std::sort(
         united.ambient.begin(),
@@ -239,7 +242,7 @@ void Builder::addParamUse(
     }
     ResourceSignature &out = walk.reach;
     const auto found = std::find_if(out.params.begin(), out.params.end(), [&](const auto &use) {
-        return use.index == static_cast<uint8_t>(index);
+        return use.index == static_cast<uint8_t>(index) && use.cls == cls && use.name == name;
     });
     if (found == out.params.end()) {
         out.params.push_back(
@@ -250,13 +253,11 @@ void Builder::addParamUse(
                 .mode  = mode});
         return;
     }
-    // One parameter, one resource: two uses of it are one use, with the wider mode.
-    if (found->cls != cls) {
-        found->cls = sem::ResourceClass::Unknown;
-    }
-    if (found->name.empty()) {
-        found->name = name;
-    }
+    // One parameter can carry more than one resource: the value handed to it is one place, and a
+    // `var` parameter is read both as the cell it names and as what the cell holds (a `var` handle
+    // parameter handed to a callee that declares its cell, then used as a handle). Two uses of the
+    // same resource are one use, and the wider mode is the promise; a use of another class or
+    // another resource is another entry, which the signature numbers by the same parameter.
     found->mode = sem::uniteAccess(found->mode, mode);
 }
 
@@ -420,6 +421,12 @@ bool Builder::readCalleeSignature(
                 return false;
             }
             operand = norm[at];
+        }
+        // A value handed back for a `var` argument is the argument's own place (a `var` parameter
+        // is a value handed in and handed back), so a use through it is a use of the parameter the
+        // body was handed, not of a value the body made: read it as that place.
+        if (draft_node_ref_t place = 0; placeOfHandedBack(transaction, operand, place)) {
+            operand = place;
         }
         if (use.cls == sem::ResourceClass::Handle) {
             handleAccessKey(walk, graph, transaction, operand, use.name, use.mode);
@@ -773,6 +780,33 @@ void Builder::handleAccessKey(
     walk.valueModes.push_back(mode);
 }
 
+bool Builder::placeOfHandedBack(
+    const runtime::GraphTransaction &transaction, draft_node_ref_t value,
+    draft_node_ref_t &place) const {
+    // A `var` parameter is a value handed in and handed back (design principles 3.5): what a call
+    // hands back for one of its `var` arguments is the caller's own place, not a value the callee
+    // made. The builder knows the place -- it is the node the call received for that argument --
+    // and records it when the call is built (handedBackPlaces_), because nothing in the returned
+    // value says which argument it came from: it is a part of the call's pack, and a pack part of a
+    // `var` argument reads as a value made here unless it is read back as the place it is.
+    //
+    // Followed to the end of the chain: `g(r)` then `h(r)` hands the same place back twice, and a
+    // body that reads it after either call reads the parameter.
+    const auto &draft = transaction.graph();
+    draft_node_ref_t at = value;
+    bool followed         = false;
+    for (size_t hops = 0; hops < 64 && draft.alive(at); ++hops) {
+        const auto found = handedBackPlaces_.find(draft.ref(at));
+        if (found == handedBackPlaces_.end()) {
+            break;
+        }
+        at       = nodeIdOf(found->second);
+        followed = true;
+    }
+    place = at;
+    return followed;
+}
+
 bool Builder::handleKeyOf(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string &key, draft_node_ref_t *root) const {
@@ -830,6 +864,13 @@ bool Builder::handleKeyOf(
                 return false;
             }
             value = in[0];
+            continue;
+        }
+        // A value handed back for a `var` argument is the argument's place (a `var` parameter is a
+        // value handed in and handed back): the box it names is the caller's, so the key is the
+        // parameter's, not a key of a box the body made (placeOfHandedBack).
+        if (draft_node_ref_t place = 0; placeOfHandedBack(transaction, value, place)) {
+            value = place;
             continue;
         }
         const auto alias = resultAliasOf(graph, transaction, value);
@@ -979,12 +1020,19 @@ bool Builder::reachOfOper(
         if (at >= inputs.size()) {
             return false;
         }
+        // A value handed back for a `var` argument is the argument's own place (a `var` parameter
+        // is a value handed in and handed back), so an access through it is an access through the
+        // parameter it was handed, not through a value this body made (placeOfHandedBack).
+        draft_node_ref_t operand = inputs[at];
+        if (draft_node_ref_t place = 0; placeOfHandedBack(transaction, operand, place)) {
+            operand = place;
+        }
         if (access.resource.cls == sem::ResourceClass::Handle) {
             handleAccessKey(
                 walk,
                 graph,
                 transaction,
-                inputs[at],
+                operand,
                 access.resource.name,
                 access.mode);
         }
@@ -1000,30 +1048,30 @@ bool Builder::reachOfOper(
         // between them can be ordered; two cells stay two keys and keep no order, as they keep none
         // today.
         if (access.resource.cls == sem::ResourceClass::Variable) {
-            const node_handle_t cell = draft.ref(inputs[at]);
+            const node_handle_t cell = draft.ref(operand);
             // A `var` cell is a port of the body that made it, which is what the draft keeps it as
             // (a `let` binds a value and stays a Data node, so it is no cell of anybody), and the
             // two exclusions after that test are the ones the tests below make: a cell this body
             // was handed as a parameter or took as a capture is placed by them.
             const bool localCell = nodeGraphOf(cell) == graph &&
                                    nodeKindOf(cell) == runtime::GCNodeKind::Port &&
-                                   walk.ports.find(inputs[at]) == walk.ports.end() &&
-                                   !walk.captured.contains(inputs[at]);
+                                   walk.ports.find(operand) == walk.ports.end() &&
+                                   !walk.captured.contains(operand);
             if (localCell) {
                 std::string key;
-                const bool keyed = handleKeyOf(walk, graph, transaction, inputs[at], key);
+                const bool keyed = handleKeyOf(walk, graph, transaction, operand, key);
                 walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
                 continue;
             }
         }
-        noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, inputs[at]);
-        if (walk.captured.contains(inputs[at])) {
-            if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
+        noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, operand);
+        if (walk.captured.contains(operand)) {
+            if (!placeCapturedUse(walk, graph, transaction, operand, access.mode)) {
                 return false;
             }
             continue;
         }
-        const auto port = walk.ports.find(inputs[at]);
+        const auto port = walk.ports.find(operand);
         if (port == walk.ports.end()) {
             // a value the body computed, not one of its caller's; a draft is the exception
             if (access.resource.cls == sem::ResourceClass::Handle &&
@@ -1269,7 +1317,13 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         *valueModes = std::move(walk.valueModes);
     }
     std::sort(walk.reach.params.begin(), walk.reach.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
     });
     std::sort(
         walk.reach.ambient.begin(),

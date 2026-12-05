@@ -26,6 +26,7 @@
 #include "camel/facts/facts.h"
 #include "camel/ops/oper_shape.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/resources.h"
 
 #include <algorithm>
 #include <atomic>
@@ -626,7 +627,14 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 
 /// Computes the plan of `graph` (a frozen graph with nodes). The kind `std.execPlan`'s computation;
 /// a reader asks `execPlanOf`, which keeps the result.
-std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph);
+///
+/// `calleeOf` answers the graph a FUNC node calls, for the one question the plan asks across a
+/// call: which part of a packed call's value is the place a `var` argument was handed in at
+/// (`runtime::handedBackPlaceOf`). A computation is anchored on one graph and reads another through
+/// whoever holds it (`facts::GraphAccess::callee`), so it is handed in; a caller that has none
+/// leaves every such part reading as a value the callee made, which is what the plan did before it
+/// could tell them apart.
+std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
 
 /// ---- The anchor, asked from an executor -------------------------------------------------------
 //

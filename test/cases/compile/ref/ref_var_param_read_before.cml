@@ -1,0 +1,18 @@
+/**
+ * A box read before the call that hands it over and after it: two uses on either side of one call.
+ * The first read is the caller's own, the second goes through the value the call handed back, and
+ * the box has to be alive for both -- the release point is after the later of the two.
+ */
+
+import state
+
+func bump(var cell: state::Ref<int>) {
+    state::set(cell, 2)
+}
+
+func main() sync {
+    var box = state::ref(3)
+    println(state::get(box))
+    bump(box)
+    println(state::get(box))
+}

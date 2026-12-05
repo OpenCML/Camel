@@ -3234,6 +3234,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 continue;
             }
             node_handle_t returned = callValuePartOf(targetNode, part++);
+            // What the call handed back for this argument is the argument's own place (a `var`
+            // parameter is a value handed in and handed back), so a use the body makes through
+            // this value is a use of the place it was handed, not of a value the callee made: the
+            // resource walk reads it back that way (placeOfHandedBack).
+            if (arg.node != nullptr) {
+                handedBackPlaces_[returned] = arg.node;
+            }
             if (arg.place == nullptr) {
                 continue;
             }

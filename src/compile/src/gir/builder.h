@@ -1191,6 +1191,11 @@ class Builder {
     /// The access node of each part of a call's value made so far (callValuePartOf): a call of a
     /// function with `var` parameters hands on a tuple, its result first.
     std::unordered_map<node_handle_t, std::vector<node_handle_t>> callParts_;
+    /// The place each value handed back for a `var` argument stands for: the node the call received
+    /// for that argument. A `var` parameter is a value handed in and handed back (design principles
+    /// 3.5), so the part a call hands back is the caller's own place and not a value the callee
+    /// made; a use through it is a use of the argument (placeOfHandedBack, builder_resources.cpp).
+    std::unordered_map<node_handle_t, node_handle_t> handedBackPlaces_;
     // What the compiler knows about a node's value beyond static data, for operators whose
     // result type follows constant arguments (StaticArg). `typeFoldedValues_`: the value of an
     // operator result that its argument types fix (its type folder), e.g. the shape
@@ -2673,6 +2678,13 @@ class Builder {
     // The access node of part `part` of the value a call hands on: the pack of a function with
     // `var` parameters, its result first.
     node_handle_t callValuePartOf(node_handle_t call, uint32_t part);
+    // The place `value` stands for when it is a value handed back for a `var` argument
+    // (handedBackPlaces_): followed to the end of the chain, because a call of a call hands back
+    // the same place again. True when it is one of those, and `place` is then that place; false and
+    // `place` unchanged for any other value.
+    bool placeOfHandedBack(
+        const runtime::GraphTransaction &transaction, draft_node_ref_t value,
+        draft_node_ref_t &place) const;
     // Whether running `node` of `graph` is an effect: an operator that is neither pure nor
     // state-only, a call of a function whose clause names a resource or whose exit depends on one,
     // a branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5):

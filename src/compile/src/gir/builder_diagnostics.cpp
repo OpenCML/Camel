@@ -805,7 +805,10 @@ void Builder::reportResourceViolation(
         }
         const bool promisedUse =
             std::any_of(promised.params.begin(), promised.params.end(), [&](const auto &other) {
-                return other.index == use.index;
+                // The promise is the resource, not the parameter: one parameter can carry more than
+                // one (`var r` names the place it was handed and the box the place holds), so a use
+                // is promised only by an entry of its own class and name.
+                return other.index == use.index && other.cls == use.cls && other.name == use.name;
             });
         if (!promisedUse && !use.name.empty()) {
             unnamed.push_back(use.name);

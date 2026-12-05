@@ -1,0 +1,31 @@
+// The promise a `var` handle parameter can be given names one resource: `uses r` names the handle
+// the place holds, and no clause can name the cell the place itself is. A body that reads the
+// parameter both ways therefore reaches a resource its caller's clause does not promise, and the
+// caller is refused where it makes that call.
+//
+// This is the refusal that keeps the two resources apart: with one entry per parameter the cell and
+// the handle met in one entry and the promise check could not see either of them.
+
+import state
+
+/// The cell the parameter names: its clause names the console only.
+func cell_only(var c: state::Ref<int>) => int uses var console {
+    return 0
+}
+
+/// Reaches the parameter as a cell and as a handle.
+func both(var r: state::Ref<int>) => int {
+    let a = cell_only(r)
+    let b = state::get(r)
+    return a + b
+}
+
+/// Names the handle and the console: the cell `both` reaches through `r` is not promised.
+func caller(var r: state::Ref<int>) => int uses r, var console {
+    return both(r)
+}
+
+func main() {
+    var x = state::ref(3)
+    println(caller(x))
+}
