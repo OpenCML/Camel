@@ -97,14 +97,16 @@ WORDS_FILE = _the_only(WORD_FN, "word table")
 SENTENCE_FILE = _the_only(SENTENCE_FN, "sentence")
 REFUSE_FILE = _the_only(REFUSE_FN, "refusal lambda")
 
-# The files a refusal site may be written in: every file of the transposition's own directory,
-# whatever it is called. The walk and the table are files there now; the site that decides a cause
-# after the walk -- `buildTransposeGraph` -- is the transform's entry point and lives there too. The
+# The files a refusal site may be written in: every file of the transposition's own directory at any
+# depth, whatever it is called. The walk and the table are files there now; the site that decides a
+# cause after the walk -- `buildTransposeGraph` -- is the transform's entry point and lives there too;
+# and the walk has been split, so most sites are in `members/`. A site in a member's file is still a
+# site, and reading the directory at one level read the split as eight causes nothing records. The
 # check is the same relation either way -- every cause has a site, and a cause nothing records is
-# red -- and it reads the directory, so a file added to it is read as a site the day it appears
-# instead of the day someone remembers this list.
+# red -- and it reads the directory tree, so a file added anywhere under it is read as a site the day
+# it appears instead of the day someone remembers this list.
 SITES = TRANSFORMS / "transpose"
-SITE_FILES = sorted(path for path in SITES.iterdir() if path.is_file())
+SITE_FILES = sorted(path for path in SITES.rglob("*") if path.is_file())
 
 # The causes whose sentence is the one that names the shape. This is not a defect list: a sentence
 # that would repeat the word adds nothing, and the catch-all still prints the word. It is pinned so
