@@ -2786,6 +2786,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                 gct,
                 combiner.join,
                 sequence,
+                runtimeRange ? rangeValue : nullptr,
                 elementType,
                 resultType,
                 bodyPart,
@@ -4652,9 +4653,9 @@ camel::core::OperId appendArrayOper() {
 }
 
 node_handle_t Builder::buildCollectedLoop(
-    const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence, Type *elementType,
-    Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
-    std::vector<draft_node_ref_t> &made, const std::string &reason) {
+    const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
+    node_handle_t rangeValue, Type *elementType, Type *resultType, const arm_ptr_t &bodyPart,
+    const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made, const std::string &reason) {
     {
         // The EACH draft is given up before the LOOP is made. The nodes go first (they still name
         // the regions), then the regions end: a region's kind cannot change once it is made, so the
@@ -4764,9 +4765,24 @@ node_handle_t Builder::buildCollectedLoop(
                     part.ports.push_back(port);
                     return port;
                 };
-                add(gct->eachElementName(), elementType);
+                // The sequence is the array of the rounds, so the port is the round's number and
+                // never the range's element: when the space is a range that is a value, the name
+                // the arm writes is `range_nth` of that number, the same pair the EACH's own port
+                // declares (visitEachNode). Without it the arm was handed the round's index where
+                // the EACH gives the range's integer, and a callback the arm calls with the name
+                // read the index -- a wrong answer nothing reports.
+                const std::string elementPortName =
+                    rangeValue != nullptr ? std::string("$round") : gct->eachElementName();
+                node_handle_t elementPort = add(elementPortName, elementType);
+                if (rangeValue != nullptr) {
+                    insertNode(
+                        gct->eachElementName(),
+                        rangeHelperCall(rangeNthGraph_, {rangeValue, elementPort}, gct));
+                }
                 statePort = add(stateName, loopType);
                 FunctionTypeFactory params;
+                // The region's parameter keeps the name the program writes -- the port's own name
+                // is `$round` only so the graph tells the two apart, as the EACH's port does.
                 params.addNormArg(gct->eachElementName(), elementType, false);
                 params.addNormArg(stateName, loopType, false);
                 params.setExitType(Type::Void());
