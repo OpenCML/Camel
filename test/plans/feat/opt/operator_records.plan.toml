@@ -7,34 +7,35 @@ tier = "fast"
 tags = ["feat", "compile", "graph_read"]
 desc = """
 The one reading the four node kinds make two steps. `graph_view.h` folds CAST, COPY, FILL and ACCS
-into `NodeKind::Oper` while the front end and the passes still build them, and `operatorOf` answers
-`kNoOper` for those four, so a caller that wants "which operator is this" writes
-`kindOf(ref) == NodeKind::Oper && operatorOf(ref) != kNoOper` today. `test::operator_records` walks
-**every** graph of a program, asks the view for every node it calls an OPER, and asks each of those
-which operator it names:
+into `NodeKind::Oper`: a CAST and a COPY are stored OPER records, so `operatorOf` answers for them,
+while a FILL and an ACCS are still built as node kinds by the front end and by the passes, and the
+adapter folds each into `NodeKind::Oper` with `operatorOf` answering `kNoOper` for one of the two.
+A caller that wants "which operator is this" therefore writes `kindOf(ref) == NodeKind::Oper &&
+operatorOf(ref) != kNoOper`. `test::operator_records` walks **every** graph of a program, asks the
+view for every node it calls an OPER, and asks each of those which operator it names:
 
     [OO] oper=N answered=M missing=K graphs=G ok=<0|1>
 
 `ok` is 1 only when N > 0. `M == N == 0` is what a probe that walked nothing prints, so an empty set
 does not read as agreement; a run that asked no OPER node says `ok=0` and the entry is red.
 
-**N is the denominator, and this flip does not move it.** A CAST, a COPY, a FILL and an ACCS are
-already reported as `NodeKind::Oper` (the adapter folds them), so turning them into stored OPER
-records raises `answered` and leaves `oper` where it is. That is the property the entries below pin:
-the four numbers are a baseline, `missing` goes to 0, and `oper`/`graphs` staying the same across
-that work is the proof that no node was dropped to make the ratio look better.
+**N is the denominator, and the answer is counted against it.** A node the adapter folds into
+`NodeKind::Oper` is counted in `oper` whether or not it carries an operator, so a program whose four
+kinds are all answered reads `answered == oper` without `oper` moving. The entries below pin both
+halves: `missing=0` on all four programs, and the four denominators `11`, `22`, `28` and `13` over
+`4`, `8`, `9` and `2` graphs. A reading that reached every node of a smaller population would not
+print the same numbers.
 
-Each node that names no operator is printed with the origin its construction point registered on it,
+A node that names no operator is printed with the origin its construction point registered on it,
 which is the half a bare count cannot say -- not that something is missing, but who built it:
 
     [OO] missing graph=<id> ref=<ref> origin=<label|none> at <file>:<line> norm=<n> with=<m>
 
-Today's six, across the four programs below: one member read with **no origin** (`norm=1 with=1`, the
-shape of an `access` call), two **copies** that carry the `gir.data` label of the constant they copy
-(`norm=1 with=0`), and three **static-expansion constructions** (`gir.static.comprehension.fill`,
-`gir.static.tuple.fill`; `norm=1 with=2`, the shape of a `fill` call). Conversions are already all
-answered (`missing=0`), which is the control: the readings do move, and they move by construction
-point, not by program.
+No program below reaches it: each of the four readings is `missing=0` and the form prints no line.
+It stays the form to read when one is there, because the count says how many and this says which
+node, which construction point left it, and what shape of call it was -- `norm=1 with=1` an `access`
+call, `norm=1 with=2` a `fill` call -- so a reading that grows a line here says which kind stopped
+answering rather than only that the ratio moved.
 """
 
 [[tests]]
@@ -51,7 +52,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.member_reads"
-desc = "Struct and tuple member reads, by place and by name (`fields_and_access.cml`): 24 OPER nodes over 8 graphs, all 24 of which name an operator. The two copies this program makes are calls of `:op/copy` now, so the reading that used to single them out -- `gir.data` labels where an operator was expected -- has nothing left to report, and the entry pins that absence."
+desc = "Struct and tuple member reads, by place and by name (`fields_and_access.cml`): 22 OPER nodes over 8 graphs, all 22 of which name an operator. The two copies this program makes are calls of `:op/copy`, so no node here carries a `gir.data` label where an operator was expected, and the entry pins that absence."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/fields_and_access.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
