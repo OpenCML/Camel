@@ -117,8 +117,8 @@ await withServer(async (ls) => {
         position: warned?.range?.start ?? { line: 6, character: 6 },
     })
     const wtext = wh?.contents?.value ?? ''
-    check(wtext.includes('SemanticDiag::UnusedAssignedValue') && wtext.includes('--explain'),
-        'the code of a diagnostic is explained', wtext)
+    check(wtext.includes('SemanticDiag::UnusedAssignedValue') && wtext.includes('camel explain'),
+        'the code of a diagnostic is explained by `camel explain`', wtext)
 
     // ---- definition ----
     const def = async (needle, nth, delta) =>
