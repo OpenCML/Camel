@@ -22,17 +22,18 @@
  *   - a **cap** (`check-internal-files` and `check-internal-lines`, the two counts of the internal
  *     tree): a **fixed ceiling**, not a ratchet. A count **at or under** the cap passes, whatever the
  *     count was before; a count **above** it is red in every mode, and the sentence says by how much
- *     and what the cleanup is (the retention rules of the internal tree): a finished `backlog.md` entry
- *     is deleted after seven days, a finished `history.md` entry moves to the archive repository with
- *     a pointer left here, and a dated report is deleted after fourteen days. A reading never moves a
- *     cap: `--update-baseline` does not write one, and the merge batch neither raises nor lowers one.
+ *     and what the cleanup is (the retention rules of the internal tree): a finished entry of the work
+ *     item's list is deleted after seven days, a finished entry of its history page moves to the archive
+ *     repository with a pointer left here, and a dated report is deleted after fourteen days. A reading
+ *     never moves a cap: `--update-baseline` does not write one, and the merge batch neither raises nor
+ *     lowers one.
  *
  * The caps hold the **whole** internal tree, records included, rather than only the pages that
  * describe code. The reason is the history: the tree reached 1.12 million lines under a baseline that
- * was raised to the reading, and the records -- `history.md`, `backlog.md`, the dated reports, the
- * reports of individual readings -- are most of what grew it. Excluding the records from the count
- * would put the gate back where it was, so when a cap is reached the tree is lowered by the retention
- * rules, never the number.
+ * was raised to the reading, and the records -- the work items' own lists and history pages, the dated
+ * reports, the reports of individual readings -- are most of what grew it. Excluding the records from
+ * the count would put the gate back where it was, so when a cap is reached the tree is lowered by the
+ * retention rules, never the number.
  *
  * **Which cap binds first is the file count, not the line count.** The caps were set from readings of
  * 243 of the 300 files and 79 698 of the 85 000 lines: 57 files of headroom (19% of the cap) against
