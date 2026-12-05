@@ -749,46 +749,9 @@ class Builder {
     // The origin of each capture port, and the name each origin was first captured by (a
     // variable is named by it in diagnostics).
     std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
-    // Where each `var` was first captured by a closure of the program, in source offset, and the
-    // closure that did it, by the name the closure is shown with. Design principles 3.5 (198) makes
-    // the name unassignable from the making of the closure to its last use; the report of a write
-    // that lands in that stretch names the closure whose value the write does not reach, so the
-    // place and the name are kept together. A capture whose offset is unknown is not kept here: a
-    // report needs both ends of the stretch to say what it is about.
-    struct CapturedVar {
-        size_t capturedAt = 0;
-        // The source offset of the closure's last use, or `kNoSourceOffset` where the scan could
-        // not answer it. Nothing is reported over a stretch whose end is unknown: a report that
-        // guessed the end would refuse a program the design allows (3.5, 198 -- the rule runs from
-        // the making of the closure to its last use, and not one byte further).
-        size_t lastUse = 0;
-        // The one end the design names without an offset: a closure the program put into another
-        // value -- a tuple, a struct, an array, a `Ref`, a return -- runs to the rest of the scope
-        // (design principles 3.5, 198, third case). Every write that stands after the making is
-        // then inside the stretch.
-        bool stretchToEnd = false;
-        std::string closure;
-    };
-    std::unordered_map<node_handle_t, CapturedVar> capturedVarOf_;
-    // The last use of a closure the program binds to a name, by the FUNC node the closure is
-    // written as, with the name it is bound to. A closure written at a call's argument position is
-    // used by that call (3.5, 198) and is not a binding, so it is not here; one the program puts
-    // into another value is used to the end of the scope, which no offset here stands for, and is
-    // carried as `stretchToEnd` instead.
-    struct ClosureUse {
-        size_t lastUse    = 0;
-        bool stretchToEnd = false;
-        // The name the program binds the closure to (`let g = () => ...` gives `g`), which is how a
-        // report shows it: the graph's own name of an anonymous function is one the compiler made.
-        std::string boundName;
-    };
-    std::unordered_map<const GCT::Node *, ClosureUse> closureUseOf_;
     // The construction node of each graph (the FUNC node it was written as), so that a capture can
-    // ask the scan above what the closure's last use is.
+    // ask whether the program wrote that block or the compiler made it for a body of its own.
     std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
-    /// Fills `closureUseOf_` out of every module's construction tree: for each closure the program
-    /// binds to a name, the offset of the last place the block that binds it names it.
-    void scanClosureLastUses();
     // Whether the graph's name is one the compiler made for a body of its own (the generator
     // machine's step function, `__gen_step__`): the rule of design principles 3.5 is about a
     // closure the PROGRAM writes, and the compiler's own closures are not asked about (the case
@@ -886,32 +849,20 @@ class Builder {
     /// The name a capture of `origin` is shown with: the qualified name of a top-level value
     /// (with its module when it is not the current module's), `fallback` otherwise.
     std::string captureNameOf(node_handle_t origin, const std::string &fallback) const;
-    /// Design principles 3.5 (197, 198): a closure holds the VALUE a name had when it was made,
-    /// not a place, so the name may not be written from then until the closure's last use. Three
-    /// ways a write is written, and three reports, all made here:
-    ///   - the closure's own body writes the name (`throughCall` false, the cell is one of the
-    ///     graph's capture ports);
-    ///   - the body that declares the name assigns it again (`throughCall` false, the cell is the
-    ///     declared one and a closure captured it earlier);
-    ///   - the body hands the name to a call whose `var` parameter writes it back (`throughCall`
-    ///     true: design principles 3.5, 192 -- the write-back is an assignment written at the
-    ///     call).
-    /// A name of the top level of a module is left alone: its rule is the module `var`'s, not this
-    /// one. Throws BuildAbortException after reporting.
+    /// Design principles 3.5, "闭包不能给外面的名字赋值": a closure holds the VALUE a name had when
+    /// it was made, not a place, so nothing inside the closure writes a name it captured from the
+    /// body around it. The one write this reports: the closure's own body writing the name (the
+    /// cell is one of the graph's capture ports). A name of the top level of a module is left alone:
+    /// its rule is the module `var`'s, not this one. Throws BuildAbortException after reporting.
     void requireCapturedNameWritable(
-        node_handle_t cell, const std::string &name, bool throughCall,
-        camel::source::origin_id_t at);
+        node_handle_t cell, const std::string &name, camel::source::origin_id_t at);
     /// Whether `node` is a name the closure being built captured from a body around it (design
-    /// principles 3.5, 197): the closure holds the value the name had when it was made, so nothing
-    /// is written through it -- neither the name itself nor a path that starts at it. The closures
-    /// the compiler makes for itself, a decorated block and a name of a module's top level are not
+    /// principles 3.5): the closure holds the value the name had when it was made, so nothing is
+    /// written through it -- neither the name itself nor a path that starts at it. The closures the
+    /// compiler makes for itself, a decorated block and a name of a module's top level are not
     /// asked about (`requireCapturedNameWritable` says why). The one answer both the capture rule's
     /// report and `isWritableNameRoot` read.
     bool closureCapturedName(node_handle_t node) const;
-    /// Whether `value` is what the `var` name `name` stands for now (a value, not a cell):
-    /// the one question the capture asks of a name it captures, so that the rule of design
-    /// principles 3.5 (198) holds for a name that has no cell to be keyed by.
-    bool isSsaValue(node_handle_t value, const std::string &name) const;
     /// Records that the port `port`, made by a machine for a region of a loop, stands for the
     /// value `origin` the machine was handed (the sequence it iterates, the state it starts
     /// from). Written where a capture origin is written, so one table says what value a port is
@@ -924,8 +875,7 @@ class Builder {
     void addCaptureSite(node_handle_t call, const compile_graph_ptr_t &callee);
     /// The value the call is handed for one capture of the callee, as the current graph sees it: a
     /// capture of a cell is that cell's nearest write (`valueVersionOf`), and a capture of a value
-    /// is a read of the variable where the call stands, never the cell (design principles 3.5,
-    /// 197).
+    /// is a read of the variable where the call stands, never the cell (design principles 3.5).
     node_handle_t captureValueOf(const CapturedValue &captured);
     /// The link step for captures: puts the captures a call was given while it was built behind its
     /// declared `with` arguments (the callee's with-ports in order), then passes every direct call
@@ -2665,9 +2615,6 @@ class Builder {
     /// block is lowered and consumed by the ordering pass, which runs once the whole graph is
     /// built; emptied when that pass is done with the graph.
     std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
-    static constexpr size_t kNoSourceOffset = static_cast<size_t>(-1);
-    // The byte offset `origin`'s source span starts at, or `kNoSourceOffset` when it has none.
-    size_t sourceOffsetOf(camel::source::origin_id_t origin) const;
     // The cell of `origin` in `graph`, when `graph` already captured it: the port a read of the
     // variable there takes. Null when the graph has not captured it yet.
     node_handle_t capturedCellIn(DraftGraphBuilder *graph, node_handle_t origin) const;
@@ -3195,7 +3142,7 @@ class Builder {
     // the graph built as a value (`ssaAssignmentOf`), or a `var` a loop head carries as state
     // (`loopStateAssignmentOf`) -- and not a name the closure being built captured
     // (`closureCapturedName`). The path assignment and the `var` argument side ask this one
-    // question (design principles 3.5, 197 and 198).
+    // question (design principles 3.5).
     bool isWritableNameRoot(const std::string &name);
     // Refuses a `var` argument, or the target of a write, that starts at a name the program may not
     // write (`s`, `s.x`, `xs[i]` with `s`, `xs` bound by `let`; `isWritableNameRoot` says which
@@ -3209,11 +3156,11 @@ class Builder {
     // handed to a parameter that may be a `var` (argumentMayWriteBack) has each of its indices
     // evaluated here, once, and named, so that the read the call is handed and the write-back after
     // the call address the same element even when the call writes a name an index reads (design
-    // principles 3.5, 198: the place is fixed where the call is written, as Swift's `inout` fixes
+    // principles 3.5: the place is fixed where the call is written, as Swift's `inout` fixes
     // it). Any other argument is returned as it is.
     GCT::node_ptr_t argumentPlaceOf(
         const GCT::node_ptr_t &argument, const GCT::node_ptr_t &call, size_t at);
-    // The write-back of a path handed to a `var` parameter (design principles 3.5, 198): the
+    // The write-back of a path handed to a `var` parameter (design principles 3.5): the
     // parameter's final value is what the callee left in `cell`, read after the call, and it is
     // assigned to `place` the way `place = value` is written (pathAssignmentOf, 3.5, 210), so the
     // whole variable the path starts at is rebound.

@@ -1870,22 +1870,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::CapturedVarWrittenAfterTheClosure,
-            {
-                "CapturedVarWrittenAfterTheClosure",
-                "'{0}' is assigned after the closure '{1}' was made from it, and the closure goes on holding the value it read.",
-                "The closure holds the value `{0}` had when it was made, so this assignment cannot reach it. Three ways out: return the new value as the closure's result; write the state as a loop's carried state (`loop state = init while ... do step(state, ...)`) or a `fold`; or hold it in a `Ref` (`ref`, `get`, `set`), which the closure captures as a handle. To keep the value the closure saw and go on assigning a name of its own, bind it first (`let x0 = x`) and let the closure mention `x0`.",
-            },
-        },
-        {
-            SemanticDiag::CapturedVarHandedToVarParameter,
-            {
-                "CapturedVarHandedToVarParameter",
-                "'{0}' is handed to a `var` parameter of a call after the closure '{1}' was made from it, and the write the call hands back does not reach the closure.",
-                "The write stands in the callee and is handed back to `{0}` where the call is, so it changes a name the closure already holds the value of. Three ways out: return the new value instead of writing it back; write the state as a loop's carried state (`loop state = init while ... do step(state, ...)`) or a `fold`; or hold it in a `Ref` (`ref`, `get`, `set`), which the closure captures as a handle. To keep the value the closure saw and go on handing the name to a call, bind it first (`let x0 = x`) and hand `x0` on.",
-            },
-        },
-        {
             SemanticDiag::VarContextParameterCannotBeBound,
             {
                 "VarContextParameterCannotBeBound",

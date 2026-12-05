@@ -117,11 +117,6 @@ node_handle_t Builder::captureInto(
             currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u));
     (void)captureInto(graph->outerGraph(), origin, name, capturingGraph);
 
-    // A name the program declares with `var` is a name even where it stands for a value: design
-    // principles 3.5 (198) refuses assigning it from the making of this closure to its last use,
-    // and that rule is about the name. The value the name stood for where the capture is written is
-    // what the closure holds.
-    const bool namedVar = isSsaValue(origin, name);
     // A function value holds the captures its graph had when it was made; a direct call is
     // given a capture made later at the link step (linkCaptureSites). Function bodies are built
     // before they are used (ensureFunctionBuilt), so a late capture is only met in recursion.
@@ -141,7 +136,7 @@ node_handle_t Builder::captureInto(
     const std::string shown = captureNameOf(origin, name.empty() ? originNames_[origin] : name);
     // A capture is a value port: it carries the value the name had where the capture is written,
     // its type is that value's, and nothing that reads the port can write the name (design
-    // principles 3.5, 197).
+    // principles 3.5).
     Type *portType = valueTypeOf(nodeTypeOf(origin));
     node_handle_t port = graph->addPortNode(portType != nullptr ? portType : nodeTypeOf(origin), shown, false);
     graph->edit().removeNormPort(nodeIdOf(port));
@@ -172,34 +167,6 @@ node_handle_t Builder::captureInto(
         Type *valueType  = valueTypeOf(nodeTypeOf(origin));
         violation.what   = valueType != nullptr ? valueType->toString() : std::string("a stream");
         streamViolations_.push_back(std::move(violation));
-    }
-    if (namedVar && !compilerMadeClosure(graph->name()) && !decoratedBlockGraph(graph)) {
-        // Design principles 3.5 (198): from the making of this closure to its last use the name may
-        // not be assigned, or the closure would go on holding a value the name no longer has. Where
-        // the closure stands is the start of that stretch, and `closureUseOf_` (the scan before
-        // any body is built) gives its end; where the end is not known the stretch is not reported
-        // at all (requireCapturedNameWritable), because a stretch guessed wide refuses a program the
-        // design allows. A name of the top level of a module is another rule's, and a capture whose
-        // place is unknown cannot say where the stretch starts.
-        const size_t at = sourceOffsetOf(refOrigin_);
-        if (at != kNoSourceOffset && topLevelValues_.find(origin) == topLevelValues_.end()) {
-            const auto gct        = graphGctOf_.find(graph.get());
-            const auto knownUse   = gct != graphGctOf_.end() ? closureUseOf_.find(gct->second)
-                                                             : closureUseOf_.end();
-            CapturedVar &known = capturedVarOf_[origin];
-            if (known.closure.empty() || at < known.capturedAt) {
-                known.capturedAt = at;
-                // The name the report shows: the one the program bound the closure to, where the
-                // scan knows it, because an anonymous function's own name is one the compiler made.
-                known.closure = knownUse != closureUseOf_.end() && !knownUse->second.boundName.empty()
-                                    ? knownUse->second.boundName
-                                    : graph->name();
-                known.lastUse =
-                    knownUse != closureUseOf_.end() ? knownUse->second.lastUse : kNoSourceOffset;
-                known.stretchToEnd =
-                    knownUse != closureUseOf_.end() && knownUse->second.stretchToEnd;
-            }
-        }
     }
     return port;
 }
@@ -301,14 +268,6 @@ bool Builder::decoratedBlockGraph(const compile_graph_ptr_t &graph) const {
     return found != graphGctOf_.end() && found->second != nullptr && found->second->decoratedBlock();
 }
 
-bool Builder::isSsaValue(node_handle_t value, const std::string &name) const {
-    if (value == nullptr || name.empty()) {
-        return false;
-    }
-    const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
-    return entry != nullptr && ssa_.valueOf(entry) == value;
-}
-
 bool Builder::closureCapturedName(node_handle_t node) const {
     // The compiler's own closures are not the program's (visitGeneratorBody's `__gen_step__` writes
     // the cells of the body it was cut from), and a decorated block's write is the block's own: the
@@ -323,8 +282,7 @@ bool Builder::closureCapturedName(node_handle_t node) const {
 }
 
 void Builder::requireCapturedNameWritable(
-    node_handle_t cell, const std::string &name, bool throughCall,
-    camel::source::origin_id_t at) {
+    node_handle_t cell, const std::string &name, camel::source::origin_id_t at) {
     if (cell == nullptr) {
         return;
     }
@@ -333,47 +291,16 @@ void Builder::requireCapturedNameWritable(
         return;
     }
     // The write stands inside a closure, and the name it writes is one the closure captured from the
-    // body around it: a value has nowhere to write, so the assignment is refused (3.5, 197).
-    if (closureCapturedName(cell)) {
-        const node_handle_t origin = captureOriginOf_.at(cell);
-        const std::string shown =
-            originNames_.contains(origin) ? originNames_.at(origin) : name;
-        diags_->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(shown);
-        throw BuildAbortException();
-    }
-    // A captured name of the top level of a module: the module `var`'s own rule answers it.
-    if (captureOriginOf_.contains(cell)) {
+    // body around it: the closure holds the value the name had when it was made, so nothing is
+    // written through it, and the assignment is refused (design principles 3.5, "闭包不能给外面的
+    // 名字赋值"). A write the body that declares the name makes is not this rule's: the closure goes
+    // on holding the value it took, and the name stands for another value afterwards.
+    if (!closureCapturedName(cell)) {
         return;
     }
-    // A write the body that declares the name makes: it changes a name a closure of that body
-    // already holds the value of, and the write does not reach the closure (3.5, 198).
-    const auto captured = capturedVarOf_.find(cell);
-    if (captured == capturedVarOf_.end()) {
-        return;
-    }
-    const CapturedVar &known = captured->second;
-    const size_t writtenAt   = sourceOffsetOf(at);
-    if (writtenAt == kNoSourceOffset || writtenAt <= known.capturedAt) {
-        return;
-    }
-    // The rule runs to the closure's last use and not one byte further: a name assigned after the
-    // closure is done with is a name nothing holds any more, and the design keeps that legal. Where
-    // the end of the stretch is not known the report stays off -- see `CapturedVar::lastUse`. The one
-    // end design principles 3.5 (198) names without an offset is a closure the program put into
-    // another value: it runs to the rest of the scope, so a write anywhere after the making is
-    // inside it (`CapturedVar::stretchToEnd`).
-    if (!known.stretchToEnd && (known.lastUse == kNoSourceOffset || writtenAt >= known.lastUse)) {
-        return;
-    }
-    const std::string shown = known.closure;
-    if (throughCall) {
-        // The write is a call's: a `var` parameter is the caller's cell, and its write-back is the
-        // assignment written at the call (3.5, 192). Named apart from the assignment written here so
-        // that the reader is told where the write actually stands.
-        diags_->of(SemanticDiag::CapturedVarHandedToVarParameter).atOrigin(at).commit(name, shown);
-    } else {
-        diags_->of(SemanticDiag::CapturedVarWrittenAfterTheClosure).atOrigin(at).commit(name, shown);
-    }
+    const node_handle_t origin = captureOriginOf_.at(cell);
+    const std::string shown = originNames_.contains(origin) ? originNames_.at(origin) : name;
+    diags_->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(shown);
     throw BuildAbortException();
 }
 

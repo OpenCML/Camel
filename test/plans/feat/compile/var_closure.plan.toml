@@ -22,8 +22,8 @@
 #     an assignment to a `let` captured from the graph around it has no cell to write even where the
 #     capture is of a cell, which is the general assignment rule (`ImmutablePassedToVarParam`,
 #     `0x0300001D`). A closure assigning a captured name is `ClosureAssignsCapturedName`
-#     (`0x03000213`), and a write after the closure is `CapturedVarWrittenAfterTheClosure`
-#     (`0x03000214`).
+#     (`0x03000213`). A write of the name in the body that declares it, after the closure was made, is
+#     allowed: it binds the name and the closure keeps the value it took.
 
 [[tests]]
 name = "ok.update_reads_a_captured_var"
@@ -62,25 +62,15 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ImmutablePassedToVarParam"
 expect_diagnostic_code = "0x0300001D"
 expect_output_contains = ["'k' is immutable and cannot be passed to a var parameter"]
-# ---- The rule's other half -------------------------------------------------------------------
-# Design principles 3.5 (197, 198): a closure may not write a name it captured, and a `var` a closure
-# mentions may not be assigned from the making of the closure to its last use. The three entries below
-# are the three ways that write is written.
+# ---- The rule's remaining half ---------------------------------------------------------------
+# Design principles 3.5: a closure may not write a name it captured. The entries below are the three
+# ways that write is written.
 #
-# Which of the two ends 3.5 (198) names without a source offset are reported, and which is not:
-#
-#   - a closure the program puts into another value IS reported: the value is used to the end of the
-#     scope, `scanClosureLastUses` records that end as `CapturedVar::stretchToEnd`, and every write
-#     after the making is inside it. The tuple shape is read on
-#     `test/cases/opt/effects/dead_write_dropped_closure.cml` and the array
-#     shape on `err_captured_var_put_into_an_array` below. A write built and then erased for having no
-#     reader left is no node and no diagnostic, which is the class of defect this rule exists to
-#     remove.
-#   - a closure written at a call's argument position is NOT reported when the callee's result type
-#     can hold a function (3.5, 198 gives that shape the rest of the scope too). `scanClosureLastUses`
-#     reads the GCT before any body is built, so it cannot resolve a callee, and the shape falls to
-#     the "used by that call" end. Measured on this tree, and it is the shape in which the defect
-#     the tuple and array entries pin is still open:
+# A write of the name in the body that declares it, after the closure was made, is allowed (the rule
+# that refused it was retired): the closure keeps the value it took. The entries
+# `ok.a_captured_var_assigned_after_the_closure` and
+# `ok.a_captured_var_written_after_its_closure_is_put_into_an_array` below read that answer, and so
+# does the shape a closure written at a call's argument position gives:
 #
 #         func take(f: () => int): () => int { return f }
 #         func probe(): int {
@@ -91,9 +81,7 @@ expect_output_contains = ["'k' is immutable and cannot be passed to a var parame
 #             return kept()
 #         }
 #
-#     exits 0 and prints `0` with an empty stderr: no node, no diagnostic. No entry below reads it,
-#     because an entry that asserts the refusal would be red on this tree, and one that asserts the
-#     silence would pin the defect as the behaviour. Reported, not papered over.
+# It exits 0 and prints `0`: the closure holds the value `c` had when it was made.
 
 [[tests]]
 name = "err.a_closure_assigns_a_captured_var"
@@ -106,7 +94,7 @@ expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 
 [[tests]]
-name = "err.a_captured_var_assigned_after_the_closure"
+name = "ok.a_captured_var_assigned_after_the_closure"
 desc = "A closure is bound to a name, the `var` it read is assigned, and the closure is used after that write: allowed. The closure holds the value the name had when it was made (design principles 3.5, '闭包捕获的是值'), so the write binds the name to a new value and does not reach the closure -- `show()` prints 0, the value the capture took, and not 5. The rule that refused this write was retired (the design principles' log, 3.5); what the program does is the promise that rule kept."
 kind = "behavior"
 case = "../../../cases/compile/var_closure/err_captured_var_written_after_the_closure.cml"
@@ -115,7 +103,7 @@ expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
-name = "err.a_captured_var_handed_to_a_var_parameter"
+name = "ok.a_captured_var_handed_to_a_var_parameter"
 desc = "The same window, with the write written by a callee: a `var` parameter is the caller's cell and its write-back is the assignment written at the call (design principles 3.5, 192) -- an assignment that binds the name to a new value. The closure holds the value `x` had when it was made, so the write-back does not reach it: `g()` reads 1. `ok.update_reads_a_captured_var` above is the other side of this line -- there the closure is written at the call's argument position, so its last use is that call."
 kind = "behavior"
 case = "../../../cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml"
@@ -181,7 +169,7 @@ expect_diagnostic_code = "0x0300000F"
 # (design principles 3.5, and its log); what the program does is what the design says a capture is:
 # the value the name had when the closure was made.
 [[tests]]
-name = "err.a_captured_var_written_after_its_closure_is_put_into_an_array"
+name = "ok.a_captured_var_written_after_its_closure_is_put_into_an_array"
 desc = "The name a closure read is assigned after the closure's value is put into another value -- the array `many` -- and the write does not reach the closure: `many[0]()` reads 0, the value `c` had when `h` was made, and not 41. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'); the tuple shape in `test/cases/opt/effects/dead_write_dropped_closure.cml` reads the same answer."
 kind = "behavior"
 case = "../../../cases/compile/var_closure/err_captured_var_put_into_an_array.cml"

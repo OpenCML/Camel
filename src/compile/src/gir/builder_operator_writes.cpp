@@ -168,8 +168,7 @@ struct PathStep {
 
 /// Whether a name can be written back into through a path that starts at it: a `var`
 /// (`ssaAssignmentOf`). The path assignment and the `var` argument side ask this one
-/// question, so a writable path and a writable argument cannot drift apart (design principles 3.5,
-/// 198).
+/// question, so a writable path and a writable argument cannot drift apart (design principles 3.5).
 bool Builder::isWritableNameRoot(const std::string &name) {
     // A name without a node is a function or an operator.
     if (!nodeAt(name).has_value()) {
@@ -177,7 +176,7 @@ bool Builder::isWritableNameRoot(const std::string &name) {
     }
     const node_handle_t variable = resolveNodeByRef(name);
     // A name the closure being built captured holds the value it had when the closure was made
-    // (3.5, 197): whatever its declaration is, nothing is written through it here. Asked first,
+    // (3.5): whatever its declaration is, nothing is written through it here. Asked first,
     // because the declaration's own answers -- the `var` built as a value is found through the
     // scopes around the closure -- are about the body that declares it, not about this one.
     if (closureCapturedName(variable)) {
@@ -407,16 +406,12 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
         return nullptr;
     }
     // A write inside a closure of a name the body around it declared: the closure holds the value
-    // the name had where it was made, and a value has nowhere to write (3.5, 197). The name the
-    // closure reads is its capture port, and the capture's rule answers the write.
+    // the name had where it was made, and a value has nowhere to write (design principles 3.5). The
+    // name the closure reads is its capture port, and the capture's rule answers the write.
     if (ssa_.valueOf(binding) != nullptr &&
         nodeGraphOf(ssa_.valueOf(binding)) != currGraph_.get()) {
-        requireCapturedNameWritable(resolveNodeByRef(name), name, false, gct->origin());
+        requireCapturedNameWritable(resolveNodeByRef(name), name, gct->origin());
     }
-    // Design principles 3.5 (198): from the making of a closure to its last use the name may not be
-    // assigned. The rule is about the name, so the check takes the value the binding holds now --
-    // which is the value the closure captured.
-    requireCapturedNameWritable(ssa_.valueOf(binding), name, false, gct->origin());
     const GCT::node_ptr_t &written = gct->assignmentValue();
     Type *held                     = binding->type;
     node_handle_t value{};

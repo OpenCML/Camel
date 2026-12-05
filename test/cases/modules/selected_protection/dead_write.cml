@@ -1,13 +1,13 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Refused (design principles 3.5, 198): `h` is put
-// into the tuple `(1, h)` and `c` is written after it, so the stretch of the captured name runs to
-// the rest of the scope and the write is `CapturedVarWrittenAfterTheClosure`. The program used to be
-// the shape this plan read a dead write on: `w * 0` is the write's only reader, so folding it left a
+// Allowed (design principles 3.5): `h` is put
+// into the tuple `(1, h)` and `c` is written after it, and the closure holds the value `c` had when
+// it was made, so the write binds the name and does not reach the closure. The program is the shape
+// this plan used to read a dead write on: `w * 0` is the write's only reader, so folding it left a
 // write no root holds and no port reads, and `main` printed 1 whether or not the write ran. The plan
-// entries that name this case read the refusal now; `dead_write_held.cml` is the shape the judgement
-// is read on.
+// entry that names this case reads it running; `dead_write_held.cml` is the shape the judgement is
+// read on.
 
 func probe() => int sync {
     var c = 0

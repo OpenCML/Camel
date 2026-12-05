@@ -330,23 +330,18 @@ expect_stdout_exact = ""
 #
 #   dead_write_dropped_closure  the closure that captured the cell reaches nothing the program keeps
 #                               (`p.0` reads the tuple's first member alone), and `x * 0 => 0` folds
-#                               away the write's only reader. Refused: the closure is
-#                               bound to a name and put into a tuple, and design principles 3.5 (198)
-#                               runs the stretch of a value put into another value to the rest of the
-#                               scope, so the write after it is inside the stretch. The entries that
-#                               read this case are negative ones now.
+#                               away the write's only reader. A write after the closure was made is
+#                               allowed (design principles 3.5): it binds the name and the closure keeps
+#                               the value it took, so the program runs and prints 1. The entries that
+#                               read this case expect that.
 #   dead_write_rooted_closure   the same write, with the closure called in the same `sync` block: the
 #                               value is still read, so it must run, and the program prints the 41
 #                               it wrote
 #
-# The write of `dead_write_rooted_closure` is written **before** the closure is made. It used to be
-# written after it, and that program is refused now: a closure holds the value the name had when it
-# was made (design principles 3.5, item 198), so a write written
-# after the closure is `SemanticDiag::CapturedVarWrittenAfterTheClosure` (0x03000214). The dropped
-# sibling keeps its write after the closure and was read as legal, because the rule
-# was read as running to the closure's last use and that closure is never called; the rule's third
-# item reads the same shape as the design's third case instead -- the closure's value is put into
-# another value, so the stretch is the scope's rest -- and the case is refused.
+# The write of `dead_write_rooted_closure` is written **before** the closure is made, because the
+# probe wants the write to reach what the closure reads: a write after the making would bind the name
+# and the closure would go on printing the old value. The dropped sibling keeps its write after the
+# closure and prints the value the capture took (1), which is the answer the design gives.
 #
 # What the dead-write judgement still reads is the program the graph keeps a root for
 # (`dead_write.opt.still_there`), which is not refused: its write reaches a cell the graph names. The
