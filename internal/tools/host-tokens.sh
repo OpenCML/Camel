@@ -922,8 +922,18 @@ yield_to_funnel() {
 
 # What a taker says while it gives way. One line, once per taker: a run that sits in the queue for the
 # merge seat must not read like a run that hung.
+#
+# The line goes to `CAMEL_TOKEN_NOTE_FILE` when a caller names one, and to stderr otherwise. A run's
+# stderr is whatever its starter happened to give it -- the self-test's own check of this line found
+# the stream at /dev/null -- so a reader that has to see the note names the file it wants it in, and
+# the stream keeps the line for a person watching a run by hand.
 yield_note() {
-    echo "[tokens] giving way to the merge seat: $NONFUNNEL_RUNS run(s) of other classes are running and a funnel-class run is active or queued, so at most $NONFUNNEL_MAX of them run at a time (lane=$LANE, class=$TOKEN_CLASS, re-reading every ${RECHECK_S}s)" >&2
+    local line="[tokens] giving way to the merge seat: $NONFUNNEL_RUNS run(s) of other classes are running and a funnel-class run is active or queued, so at most $NONFUNNEL_MAX of them run at a time (lane=$LANE, class=$TOKEN_CLASS, re-reading every ${RECHECK_S}s)"
+    if [ -n "${CAMEL_TOKEN_NOTE_FILE:-}" ]; then
+        printf '%s\n' "$line" >> "$CAMEL_TOKEN_NOTE_FILE" 2>/dev/null || printf '%s\n' "$line" >&2
+    else
+        printf '%s\n' "$line" >&2
+    fi
 }
 
 # Order key of a ticket: its effective class, then its sequence number. The class has moved one step
@@ -2885,8 +2895,8 @@ self_test() {
     st_tick '23. the merge seat goes first: while a'
     # 23. the merge seat goes first: while a funnel-class run holds a token, at most
     # CAMEL_TOKEN_NONFUNNEL_MAX (2 here) runs of any other class run at once. The third run waits --
-    # and says on stderr that it is giving way -- and goes on as soon as the seat's run ends, which is
-    # the moment the kernel gives back the lock on its marker.
+    # and says, in the file it was told to write, that it is giving way -- and goes on as soon as the
+    # seat's run ends, which is the moment the kernel gives back the lock on its marker.
     #
     # The pool is its own, empty: the checks before this one leave holders behind on purpose (a lease
     # that was asked to keep its tokens), and a token another check still holds would make this one
@@ -2906,6 +2916,7 @@ self_test() {
     stopd=$(mktemp -d)
     log=$(mktemp); : > "$log"
     errf=$(mktemp)
+    notef=$(mktemp)
     CAMEL_TOKEN_CLASS=funnel bash "$0" run 1 -- timeout "${ST_PROBE_S:-300}" sh -c "while [ ! -e '$stopd/seat' ]; do sleep 0.1; done" > /dev/null 2>&1 &
     seat=$!
     settle 'free=4 held=1'
@@ -2917,7 +2928,7 @@ self_test() {
     done
     i=0
     while [ "$(st_starts "$log")" -lt 2 ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
-    CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_WAIT_S=60 bash "$0" run 1 -- \
+    CAMEL_TOKEN_NOTE_FILE="$notef" CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_WAIT_S=60 bash "$0" run 1 -- \
         sh -c "echo \"start n3 1 0\" >> '$log'" > /dev/null 2> "$errf" &
     third=$!
     sleep 3
@@ -2927,7 +2938,8 @@ self_test() {
     i=0
     while [ "$(st_starts "$log")" -lt 3 ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
     late=$(st_starts "$log")
-    said=$(grep -c 'giving way to the merge seat' "$errf" 2> /dev/null || true)
+    said=$(grep -c 'giving way to the merge seat' "$notef" 2> /dev/null || true)
+    onstream=$(grep -c 'giving way to the merge seat' "$errf" 2> /dev/null || true)
     : > "$stopd/n1"; : > "$stopd/n2"
     for p in $pids "$third"; do wait "$p" 2> /dev/null || true; done
     rm -rf "$stopd"
@@ -2939,12 +2951,15 @@ self_test() {
         echo "FAIL  the merge seat first: $early run(s) of another class ran while it held (needs 2), $late after it ended (needs 3)"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
-    if [ "$said" -ge 1 ]; then
-        echo 'ok    the taker that waited says on stderr that it is giving way to the merge seat'
+    if [ "$said" -ge 1 ] && [ "$onstream" -eq 0 ]; then
+        echo "ok    the taker that waited says it is giving way to the merge seat, in the file it was told to write: '$(head -c 200 "$notef")'"
+    elif [ "$said" -ge 1 ]; then
+        echo "FAIL  the giving-way note went to the stream as well as the file: '$(head -c 200 "$errf")'"; bad=$((bad + 1))
     else
-        echo "FAIL  the taker that waited said nothing about giving way: '$(head -c 200 "$errf")'"; bad=$((bad + 1))
+        echo "FAIL  the taker that waited said nothing about giving way: file '$(head -c 200 "$notef")', stream '$(head -c 200 "$errf")'"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
+    rm -f "$log" "$log.lock" "$errf" "$notef"
 
     st_tick '24. no funnel run: the cap is the seat'
     # 24. no funnel run: the cap is the seat's and not the pool's, so three runs of another class run at
