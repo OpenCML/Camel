@@ -488,7 +488,7 @@ python3 test/tools/cppexec/run.py [--passes "std::cxx::inline"] [--jobs N] 程�
 
 **默认测试集**：`test/plans/feat/trans/cpp.plan.toml` 增加一个用例，用 `cppexec` 跑一份精选清单（`test/cases/trans/cpp/exec/` 下专为它写的程序，加上语料里各类构造有代表性的程序），全部必须与 `std::fvm` 相同。编译是测试时间的大头：清单的规模按“整个用例在负载下不超过一分钟”定，阶段 1 量出单个程序的编译时间后确定。现有的 4 个用例保留它们检查的内容（拒绝的诊断），`exec_mod_scalar` 改为真的编译运行。
 
-**全语料对照**：`cppexec` 对 `test/cases benchmarks examples exemplars` 全部跑一遍，给出 12.1 那张表的数字。它不进默认测试集（几百个程序的编译要十几分钟），每个阶段结束时跑，数字记在本稿。
+**全语料对照**：`cppexec` 对 `test/tools/corpora.txt` 里列的目录全部跑一遍，给出 12.1 那张表的数字。它不进默认测试集（几百个程序的编译要十几分钟），每个阶段结束时跑，数字记在本稿。
 
 **引用计数的检查**（还没有做）：头文件在 `CAMEL_STANDALONE_CHECK` 宏下记录分配与释放的次数，程序结束时不相等就报告（不算环，5.4）；`cppexec --check` 用它编译清单。另可用地址消毒器（`-fsanitize=address`）编译清单，捕捉释放后使用。
 
@@ -522,7 +522,7 @@ python3 test/tools/cppexec/run.py [--passes "std::cxx::inline"] [--jobs N] 程�
 | 变基到算子线（`append` 返回新值）之后，译 `:op/assn_owned`（`append` 的原地形式） | 879 | 574 | 574 | 566 | 521 |
 | 同上，先 `std::cxx::inline` | 879 | 574 | 574 | 566 | 521 |
 
-语料是 `test/cases benchmarks examples exemplars`（基线时 1,096 个程序，阶段 3 时 1,106 个），`python3 test/tools/cppexec/run.py --jobs 4 <这四个目录>` 量出【实测】。“写出 C++”之后没有一个编译不过、运行崩溃。阶段 3 时写出了 C++ 却与 `std::fvm` 不同的 9 个：5 个打印计时或当前时间；4 个依赖运行时今天“在原地追加”的 `append`（`xs->append<x>` 写成语句，见 5.2：11.3 裁定之后它们会是编译期错误，`cppexec` 把它们单独列为 `differs: in-place append (11.3)`）。
+语料是 `test/tools/corpora.txt` 里列的目录（基线时 1,096 个程序，阶段 3 时 1,106 个），`python3 test/tools/cppexec/run.py --jobs 4 <那几目录>` 量出【实测】。“写出 C++”之后没有一个编译不过、运行崩溃。阶段 3 时写出了 C++ 却与 `std::fvm` 不同的 9 个：5 个打印计时或当前时间；4 个依赖运行时今天“在原地追加”的 `append`（`xs->append<x>` 写成语句，见 5.2：11.3 裁定之后它们会是编译期错误，`cppexec` 把它们单独列为 `differs: in-place append (11.3)`）。
 
 仍被拒绝的 319 个里，按第一个理由：张量（返回、形参、算子，约 200 个，走第 9 节的桥转换）、映射与集合、带参数的 `main`（27 个，等 Q7）、`any`、`PyObject`。
 
