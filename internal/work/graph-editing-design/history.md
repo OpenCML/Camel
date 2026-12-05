@@ -74,3 +74,15 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-06T04:10+08:00 负责人：裁定
 
 体的表示定为函数变量（含义是函数，不设"体"这一新概念）；写法：规则形参里 `body 名字(入口: 类型, …) => 类型` 声明，两边只写名字、入口按名字接上，代入写 `B where 入口 = 值, …`。见 `open-questions.cn.md`"已定"。
+
+## 2026-12-06T04:40+08:00 决策者：安排
+
+今天与负责人讨论到此，明天接着。已定（见 `open-questions.cn.md`"已定"）：体就是函数、写法 `body`/`where`；规则里与函数有关的三种匹配；规则右边在改写时实例化、`static` 标出现在就算；规则与效应（9.11 已改写）；三件套与 `edit`/`view` 作逃生口。下次从这里接着讨论，按顺序：
+1. 全局决策（内联预算、挑特化点）：B 的挑选参数（score/cost/budget/key）、C 的 `view` 算计划加 `rewrite<…, at: 计划>`、通用 `choose`，与 12-05"全局信息放事实、由条件查询"的关系。
+2. 换表示（E5）：C 的声明式"表示的改变"与 B 的 `reinterp` 换表示宿主。
+3. `edit` 与规则的衔接：`edit f { 规则 }` 简写、单点施加 `apply<r>(n)`。
+4. 调度标签（`#unroll`、`#tile`、`#fuse`、`#inline`/`#noinline`、`#columns`）。
+5. 去函数化的 `Foreign` 变体与最终去向。
+6. "同样出故障"是否要求同一个故障。
+7. 循环变换合法性做到多细（排期）。
+之后按已定各条把 `designs/proposal.cn.md` 与 `c-r2.cn.md` 合成最终方案，交负责人审，再写进 `docs/design/release/`。
