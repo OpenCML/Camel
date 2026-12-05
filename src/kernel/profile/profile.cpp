@@ -188,6 +188,12 @@ std::atomic<bool> gVariantTrace{false};
 /// program.
 std::atomic<bool> gCommitCheckCounts{false};
 
+/// The live-version holders (`std::profile live_version_holders=true`): the collector's line about
+/// what a sweep still finds rooted, read inside the sweep, so an atomic like the three above. Off
+/// means the sweep prints nothing at all -- the line is a reading of the collector, not a part of
+/// every profile run's stderr.
+std::atomic<bool> gLiveVersionHolders{false};
+
 /// In-place updates, as the execution plan decided them and as the array answered at run time
 /// (docs/design/arrays-memory/README.cn.md 4.3.1): `gUpdatePlannedReuse` and
 /// `gUpdatePlannedByCount` are the marks of every plan built during the run, and
@@ -808,6 +814,10 @@ bool variantTrace() noexcept { return gVariantTrace.load(std::memory_order_relax
 void setCommitCheckCounts(bool on) { gCommitCheckCounts.store(on, std::memory_order_relaxed); }
 
 bool commitCheckCounts() noexcept { return gCommitCheckCounts.load(std::memory_order_relaxed); }
+
+void setLiveVersionHolders(bool on) { gLiveVersionHolders.store(on, std::memory_order_relaxed); }
+
+bool liveVersionHolders() noexcept { return gLiveVersionHolders.load(std::memory_order_relaxed); }
 
 double measurementOverheadNs() {
     measureOverhead();
