@@ -934,3 +934,78 @@ concurrency/README.cn.md：
 7. **诊断格式的来源**：原则 9.3 把诊断格式列为全局选项，又说改变输出的设置不进环境变量；`camel` 与生成的程序都读 `CAMEL_ERROR_FORMAT`（`docs/cli.md:131` 也这样写）。诊断写在标准错误上，算不算"输出"没有定。
 8. **复数除以零**：原则 7.1 说浮点除以零得无穷或 NaN、不是故障，没提复数；生成的程序与解释器目前把复数的零除数当故障（旧稿第 4 节"复数的零是故障"）。按"浮点一律按 IEEE"推应当也不是故障，请在 7.1 或 5.1 写明。
 9. **`main` 返回值的写法**：原则 9.8 说驱动在 `main` 之后把返回值"写出去"，没说写成什么样（照 `println` 的文字？`void` 什么也不写？）。我在 backends 第 8 节写成写到标准输出、`void` 不写，请确认。
+
+## pipeline/
+
+核对基于 `Camel-fsh-dev` 工作树（a7794af4b7）。行号是读到时的行号。
+
+### 一、与实现的差距（实现欠账）
+
+#### 流水线与 `.opencmlrc`
+
+1. **`.opencmlrc` 的键不对**：实现读 `passes.prefix`、`passes.suffix`、`passes.fallback`、`passes.run`，流水线 = prefix + 命令行 + suffix，跑完没空再跑 fallback 列表（`src/tools/camel-cli/opencmlrc.cpp:34-40, 154-167, 213-246`；`main.cpp:977-998`）。设计：只有 `passes.default`（命令行一个遍都没写时用）与 `passes.run`；跑完没空交给的永远是 `std::run`。
+2. **`.opencmlrc` 从哪里读**：实现先读当前目录，再读入口文件所在目录并逐键覆盖（`opencmlrc.cpp:182-207`），在哪个目录下敲命令会改变流水线。设计：从入口文件所在目录往上最近的一个，只读一个，不合并。
+3. **`.opencmlrc` 写错被静默忽略**：读不了、不是 JSON、`passes` 不是对象都返回空配置（`opencmlrc.cpp:132-152`），列表里的非字符串被跳过（`opencmlrc.cpp:61-69`），不认识的键不报。设计：开跑前报错，位置指向文件里那一处。
+4. **驱动程序往流水线里插遍**：`std::opt` 之前固定插入 `std::defunctionalize report=false`（`src/kernel/execute/pass.cpp:2585-2630`，`applyPassesDetailed` 在 `pass.cpp:2989` 调用；`src/stdlib/std.cml:39-41` 的说明也这样写）。违反原则 9.1、9.2；去函数化应写进 `std::opt` 自己的定义（12-05 裁定）。
+5. **流水线按遍的类别做判断**：类别由 C++ 类表示（`GraphSchedulePass`/`GraphTranslatePass`，`src/kernel/include/camel/execute/pass/sched.h:8-37`、`trans.h`），读它的有：`firstConsumingPass`（`pass.cpp:2730-2746`）与开跑前的 `PassesNeverRun` 警告（`pass.cpp:2804-2818`，`main.cpp:805-811`）；`passListEndsWithoutExecuting` 按名字 `std::nop` 决定入口模块要不要有 `main`（`pass.cpp:2748-2761`，`main.cpp:402-405`）；`requireRunPassTarget` 用 `dynamic_cast` 查 `passes.run` 是不是调度遍（`pass.cpp:2688-2711`）；诊断的阶段名 `run` 与 `pass:<名字>` 按类别分（`pass.cpp:3037-3044`）；`executesTheProgram` 决定要不要查 `main` 的实参（`pass.cpp:3030-3069`）。设计：流水线只看遍交回的值；"图变空之后的遍不运行"的警告在图变空时给；`passes.run` 指向的遍跑完图没空时报错；实参与可执行状态由执行或消费程序的遍在自己的入口查。
+6. **遍驱动认识具体的遍**：`std::profile opstats=true` 要在编译前读出（`pass.cpp:2763-2802`，`main.cpp:431-434`）；`std::nop` 按名字（上条）；`std::opt` 按名字（第 4 条）。违反目标架构核心抽象第 9 节"调遍的驱动不认识具体的遍"。`opstats` 的时机问题要换一种做法（例如内核计时的跳板改成运行时可开），不能靠驱动程序预读某个遍的参数。
+7. **只在命令行流水线上查、源码调用里不查的条件**：可执行状态（写法附加表非空时拒绝，`pass.cpp:3070-3079`）与 `main` 的实参齐全（`pass.cpp:3045-3069`）只在 `applyPassesDetailed` 里查；源码调用走的 `applyRegisteredPass`（`pass.cpp:2495-2577`）不查。设计：这些是遍自己入口的检查，在哪里调用都一样（passes 第 5 节）。另外可执行状态的检查以遍上的标志 `acceptsWritings`（`base.h`）开关，是驱动程序替遍查。
+8. **源码里调用 `std::fvm`、`std::jit` 被按名字封掉**：`src/stdlib/std/exec/pass_call_operator.cpp:136-146`（`PassCalledFromInsideItsOwnRun`）。组合遍 `f->std::macro->tiles::compile->std::fvm`（原则 9.2 的例子）今天写不成。
+9. **源码里调用调度遍交回原函数的副本**：`pass_call_operator.cpp:176-191`，执行之后交回的函数再调用会把效应做第二遍。设计：交回只交出执行结果、不再带效应的函数（pipeline 3.1，这条是我按 `(f: F) => F!` 与原则 9.1"返回部分求值后剩下的子图"推出的，见第三部分第 6 条）。
+10. **源码里施加遍是对整个程序施加再按图编号挑回来**：`pass_call_operator.cpp:107-123, 152-170`。原则 9.1 要"对单个函数施加遍就是普通的调用，不经包装"；实现里遍看到的是整个程序，结果取决于这个函数属于哪个程序。
+11. **用 Camel 写的遍只认泛型签名**：`src/kernel/execute/camel_pass.cpp:84-135`，非泛型的 `(f: T) => T!` 报"不是遍"。设计：形参类型能收根函数的就是遍。另：注释说遍所在的模块"按自己的程序编译"（`camel_pass.cpp:110-117`），与 `modules/` units 第 6 节"一个进程里一个单位只编一次"不符。
+12. **遍参数的类型不全**：只支持 `bool`、`int`、`float`、`string`、`int[]`、函数（`src/kernel/include/camel/execute/pass/params.h:45`）。原则 9.3 的 `std::opt rules=[mylaws::negate]` 要规则数组；`std::opt` 也没有 `rules` 参数（`std.cml:200-222`）；参数值里的限定名不会按需加载模块。
+13. **`std::macro` 的上限是全局选项**：`--max-macro-depth`、`--max-macro-rounds`（`src/tools/camel-cli/config.cpp:839-843`，`src/kernel/include/camel/execute/limits.h:44-56`），`std.cml:23-30` 上 `std::macro` 只有 `report`。设计：轮数是参数 `max_rounds`；深度不单设，用进程级的 `--max-recursion-depth`。宏求值器每次调用都在原生栈上嵌套、不做尾调用（`limits.h:44-46` 的注释，`std/macro/eval.cpp:67-74` 的报错），与各后端的计数不同，要改成读同一份计划、同一个计数。
+14. **"标签没有效果"只看流水线上的名字**：`tagsNeverReadWarnings`（`pass.cpp:2887-2982`）只比对流水线里写的遍名（含前缀匹配），组合遍在函数体里调用的读者、程序自己在源码里调用的读者都不算，会误报。
+15. **`passes.run` 指向非调度遍要在开跑前查出**：今天靠类别（第 5 条）。按设计改成"`std::run` 跑完图没空就报错"之后，指向一个会打印的转译遍时，打印会先发生再报错；可以接受，记在这里供决策者知道代价。
+
+#### 命令行
+
+16. **还在的第二种写法**：`--passes`、`--input`（`config.cpp:887-893`，解析在 `config.cpp:1225-1253`）；`--timeit pass/N` 代替 `camel bench`（`config.cpp:890-891`，`timeit.cpp`），并借用诊断格式出 JSON。
+17. **没人读的选项**：`-S/--scheduler` 解析了没人用（`config.cpp:368, 834`）；`check -c/--config`、`-e/--ignore` 没人读（`config.cpp:427-428, 937-939`）。
+18. **第二个读数开关**：`-P/--profile` 与 `--profile-mode` 只在调试构建里起作用的追踪器（`config.cpp:831-833, 880-882`；`main.cpp:838-848, 1045-1049` 的 `EXEC_WHEN_DEBUG`）。设计：删，读数只归 `std::profile` 与 profile 构建。
+19. **`--reuse`** 作为运行选项与 `inspect` 选项（`config.cpp:903-906, 995-1001`；`main.cpp:1025-1027`）：运行时的那一半是 `std::profile` 的读数，编译期的那一半与 `--copies` 重复。
+20. **`-o/--output`** 代替 `--result`（`config.cpp:900-902`）。
+21. **`main` 的值写不写看返回类型是否"写出来"**：`main.cpp:901-902` 用 `entryDeclaresReturnType` 读语法树（`src/parse/src/entry.cpp:44`）。设计：`void` 不写，其余都写，写出来的类型与推出来的类型同一个意思（原则 9.8）。驱动程序也因此读了语法树。
+22. **`--gpu-info`** 是运行的选项（`config.cpp:918-919`），设计是子命令 `camel devices`。
+23. **`check`**：`-i/-s` 两个互斥开关代替 `--stage`（`config.cpp:932-935`）；`-o/--output` 写报告（`config.cpp:940`）；只读第一个输入文件、不收目录（`config.cpp:1225-1231`）。
+24. **`inspect`**：单字母 `-t -T -s -S -a -A -c -C -g -G`（`config.cpp:947-952`），其中 `-t` 与全局 `-t/--threads` 一词两义、`-s`/`-S` 在别处另有意思；长名是 `--tok/--token-stream` 等而不是 `--tokens`；`--gct`、`--gir`、`--tns`、`--instances`、`--tags`、`--facts`、`--fact`、`--attrs`、`--ties`、`--gen`、`-p/-P/--pass-until` 都还在（`config.cpp:953-1003`）。设计里图的转储都是遍，编译器内部的树不是接口；`--tags`、`--facts`、`--instances`、`--ties` 要变成遍（或进 `std::jgir` 的选项），`--attrs` 是测试用的自检，应归测试工具。
+25. **未实现的子命令**：`camel docs` 打印 "Not implemented yet"（`config.cpp:1190-1192`）；`camel bench`、`camel check-module`（原则 10.5）、`camel devices` 不存在。
+26. **改变输出的环境变量**：`CAMEL_ERROR_FORMAT`（`config.cpp:482-490`）、`CAMEL_STARTUP_PROFILE`（`config.cpp:780`）、`CAMEL_TIME_PHASES`（`src/kernel/utils/phase_timer.cpp:219`）。12-05 裁定已要求改成命令行选项。环境变量的检查脚本不看命令行程序（`test/tools/check-env-switches.mjs:53-54`："a tool's own switches are its command line"），与原则 9.3"读环境变量的地方都登记在台账里"不符。
+27. **JSON 格式的诊断写到标准输出**：`main.cpp:225`（`diagOut = useJsonFormat ? os : std::cerr`），违反原则 3.9"诊断一律写到标准错误"。
+28. **程序可以从标准输入读**：没给文件时读 `stdin`，模块名记成 `stdin`、导入从当前目录找（`main.cpp:184-187, 244`）。设计不收：模块名与导入的起点都来自文件（原则 10.2），合成来源的名字也该是 `<stdin>`。
+29. **发布构建里要读数时打一行普通文字**：`src/kernel/profile/profile.cpp:547-561`，不是登记过的诊断（不能 `explain`、不进 JSON）。
+30. **用户文档过时**：`docs/cli.cn.md:176` 说转译遍消耗图、`:251` 说 ONNX 导出之后不执行（实现已改为原样交下去，`src/stdlib/onnx/passes/export.cpp:865-866`）；`:180` 说 `autodiff` 要求先跑 `std::macro`（违反原则 9.9）；`:84, 126` 还写 `-E/--error-format` 与 `CAMEL_ERROR_FORMAT`；`:222` 写流水线在 `std::opt` 前插入去函数化。语言参考与用户文档最后从本组重写时一并换掉。
+
+### 二、旧文档里丢掉的
+
+旧组只有 `docs/design/cli/README.cn.md` 一页；另把 `docs/cli.cn.md` 与实现里出现、新文档没写的也列在这里。
+
+- 旧组：`std::macro max_depth=…`（`cli/README.cn.md:42`）——不设，`std::macro` 与执行共用 `--max-recursion-depth`（原则 3.9、目标架构 README 2.2"宏求值器也是一个后端"）；轮数保留为 `max_rounds`。
+- 旧组：`check --report <file>`（`:72`）——删，诊断写标准错误，要文件用重定向；`check -o` 也一并删。
+- 旧组：`check --rules <file>`、`--no-rules`（`:73`）——删，背后没有任何功能（`-c`、`-e` 没人读）。
+- 旧组：`inspect tokens|cst|ast|gct|ops` 不带横线的词（`:74-75`）——改成选项 `--tokens|--cst|--ast|--ops|--copies`，与原则 10.5 写的 `camel inspect --copies` 同一种形式；`gct` 删（编译器是黑盒，核心抽象第 8 节）。
+- 旧组：`inspect --copies` 删、改成遍（`:76`）——保留在 `inspect`：原则 10.5 与 `arrays/`、`evaluation/` 两组的初稿都写 `camel inspect --copies`，且它看的是执行计划不是图。见第三部分第 1 条。
+- 旧组：`camel bench` 的输出"不再借用诊断格式"（`:44`）——保留，并补 `--json`。
+- 旧组其余各条（`--input`、`--passes`、`-S`、`-P`、`--timeit`→`bench`、`--diag-format`、`--max-warnings`、`--gc`/`--spaces` 键值化、`--no-cache`、子命令化、单字母一览）都写进了新文档，没有丢。
+- `docs/cli.cn.md`、实现：`.opencmlrc` 的 `prefix`、`suffix`、`fallback`——删（原则 9.2 只记默认流水线与 `std::run` 的目标）。
+- 实现：流水线以 `std::nop` 结尾时入口模块可以没有 `main`（`pass.cpp:2748-2761`）——删。它按遍名开例外；看一个库的图可以给它写一个小的 `main`，或用 `camel check` 查。若要保留"没有 `main` 的模块也能转储"，应定义没有 `main` 时根函数是什么，而不是按遍名放行。
+- 实现：开跑前的 `PassesNeverRun` 警告——改成图变空时给（理由见第一部分第 5 条）。
+- 实现：`--reuse`、`-P`、`--profile-mode`、`--gpu-info`、标准输入读程序、`inspect` 的图转储类选项——见第一部分第 16–28 条。
+- `docs/cli.cn.md:221`：`std::opt` 之外的旧遍名"不是别名"——不必写，原则第 1 节已经说删掉的写法就是普通的未知名字。
+- `docs/cli.cn.md:228-230`：`std::macro` 要写在内联遍之前、内联遍不往未展开的宏算子要变换的函数里内联——这是内联遍自己按图的性质做的选择，归 `optimizer/`，流水线不立顺序规则。
+
+### 三、原则里的问题
+
+1. **10.5 写死了命令行的拼法 `camel inspect --copies`**。本组照写（cli 2.3），但它只能看到编译出来的程序的计划，看不到 `std::opt` 内联之后的；若负责人要的是"流水线改写之后哪里退化成复制"，它该是一个转译遍。建议 10.5 只说"复制提示工具"，拼法留给本组。
+2. **9.2"别名由模块登记"** 与"同一件事只有一种写法"、第 1 节"不留别名"相抵，实现里也没有别名机制（`docs/cli.cn.md:208` 写"一个遍只有一个名字，没有短别名"）。本组写成"短名字就是模块导出的一个只有一步的组合遍"（passes 第 2 节）。建议删去这半句，或改成这个意思。
+3. **9.8 的例子 `camel x.cml std::macro std::opt onnx::export_model`** 在现行规则下导出之后还会运行程序（转译遍原样交下去，9.1、9.2）。如果例子的本意是只导出，应在末尾加 `std::nop`；裁定记录第 193 行的同一个例子同理。
+4. **9.4"流水线中没有这个遍时，编译器警告"** 在有组合遍与源码里调用遍之后不够准：读者可能在组合遍的函数体里，也可能是程序自己调用。本组写成"这次运行里可能调用读者的地方都没有"（passes 第 6 节），建议 9.4 改成这个说法。
+5. **9.1 的调度遍举例没有 `std::macro`**，而它按定义（执行程序的一部分、可有效应、交出余图）正是调度遍；"把 `std::macro` 当编译期或当重写遍"是反复出现的误读。建议在 9.1 的调度遍里点出它。
+6. **原则没有定义"空图"在函数值上是什么，也没说源码里调用调度遍交回什么**。按 `(f: F) => F!` 与 9.1"返回部分求值后剩下的子图或空图"，本组推出：执行过的计算换成结果、已发生的效应不再留下；`main` 的值由驱动程序作为输出效应写出，所以命令行上执行完是空图；源码里 `f->std::nvm` 交回只交出结果的同类型函数（pipeline 3.1）。请决策者确认，或交给 `graph-model/` 在模型里定义。
+7. **递归上限与 `std::macro`**：3.9 说"各后端默认值相同、按同一规则计数"，没说 `std::macro`；第 8 节"`std::macro` 里的循环有轮数上限，与递归上限一样可调"读起来像 `std::macro` 另有一个递归上限。本组按目标架构 README 2.2"宏求值器也是一个后端"写成同一个上限，建议 3.9 或第 8 节明说。
+8. **"诊断读数只有一个开关（profile 构建）"不在原则里**，只在负责人 12-01 的口头裁定里；原则第 1 节"检查机制"说运行时检查可以"只在调试构建开"，与"附加的诊断代码只挂在 profile 构建上"的边界没有写清（检查归调试构建，读数归 profile 构建，是本组的理解）。建议记进原则第 1 节或裁定记录。
+9. **9.3 全局选项的括号列表**（回收器、内存上限、设备、模块搜索路径、诊断格式）读起来像全集，漏了日志、线程、递归上限、`--trace`、`--time-phases`、`--commit-check`。建议加"如"，或改成判据（"说的是整个进程而不是某一个遍"）。
+10. **9.3 与别人的约定变量**：`NO_COLOR`（`src/kernel/core/error/diagnostics/render.cpp:77`）会改变诊断的输出字节，`CUDA_PATH` 决定去哪里找工具链。检查脚本把非 `CAMEL_*` 的名字当作"别人的约定"放过。原则没说这类变量算不算"改变输出的设置"；建议明说：业界通行的约定变量可以读，登记在台账里。
+11. **9.2 没说 `.opencmlrc` 从哪里找**。本组定为"从入口文件所在目录往上最近的一个，与当前目录无关"，依据是 9.3"同一条命令行在哪台机器上都得到同样的结果"的精神；请决策者确认。
+12. **9.8 没说推出来的 `main` 返回类型要不要写出**；实现按"写出来的才写出"。本组按"不论什么类型都是同一个意思"定为"非 `void` 都写出"，请确认。

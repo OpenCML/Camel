@@ -42,7 +42,7 @@
 | `backends/` 执行后端与 `std::cpp`（初稿，决策者审阅中） | cpp-standalone | — |
 | `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
 | `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
-| `pipeline/` 命令行与流水线 | cli | — |
+| `pipeline/` 命令行与流水线（初稿，决策者审阅中） | cli | — |
 | `testing/` 检验与测试 | testing | — |
 
 不进 0.3.0 设计的：`incremental`（归 0.4.0）；`showcase`、`public-repo`（不是设计，移出 `docs/design`）。
