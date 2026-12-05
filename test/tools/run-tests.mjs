@@ -6500,6 +6500,13 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     result,
                     metric: formatMetric(result),
                     failures: result.failures,
+                    // The third answer's own two fields: the sentence a reader is shown in place of a
+                    // verdict, and the window it was withheld for. Carried on the outcome because the
+                    // roster under the summary is printed from the outcomes, not from the run's
+                    // figures -- a roster that re-read the host there would state a load the case did
+                    // not see (the run may be hours long, and the case's window is its own).
+                    notComparable: result.notComparable || null,
+                    load: result.load || null,
                 }
             } finally {
                 active.delete(entry)
@@ -7216,16 +7223,19 @@ async function main() {
     // this on purpose: a change whose plans hold no case in this layer. Refusing to call that a pass
     // is the point -- a run that proves nothing is not a run that found nothing wrong.
     //
-    // The count is the summary's own five fields, the same sum `printRunSummary` prints as `total`:
+    // The count is the summary's own six fields, the same sum `printRunSummary` prints as `total`:
     // the summary has no `total` field, and reading one would have made this condition always false
     // -- the run would have exited 0 while these words said 2.
+    // `notcomparable` is one of them: a case that started and whose verdict was withheld is not a
+    // run that measured nothing, and exit 2 would say it was -- a run whose every case the host's
+    // scheduling left unread then reports `not comparable: N` (the gate's own reading) and exit 0.
     // A run the test-time cap ended before any case completed started cases and measured what it
     // could: its unrun cases count as green, so it is never the exit-2 "nothing measured" (2 stays
     // for refusals and argument errors).
     const nothingStarted =
         outcome.summary.capReached !== true &&
         outcome.summary.pass + outcome.summary.fail + outcome.summary.skip + outcome.summary.xfail +
-            outcome.summary.flaky === 0
+            outcome.summary.flaky + outcome.summary.notcomparable === 0
     if (nothingStarted) {
         // Before the `[provenance]` line, which has to stay right before `[SUMMARY]`
         // (test/cases/tools/provenance.mjs pins the pair): the sentence explains the numbers that

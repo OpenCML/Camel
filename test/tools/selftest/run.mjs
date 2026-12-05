@@ -1949,6 +1949,7 @@ if (emptyFlakyRun.status === 0) {
 // the very figure it measures -- seconds against a bound (13.0 s of work plus a 0.5 s band) that this
 // file's own runs are judged by. A measurement that moves the thing it measures is worse than the
 // number it replaces, so the reading stays where the runner makes it.
+const spentWall = Number(process.hrtime.bigint() - cost.wallStart) / 1e9
 // --- the third state: a reading the host's scheduling made unreadable ---------------------------
 // `notcomparable` is neither a pass nor a red: the case went neither wrong nor right,
 // and the run says so with the two figures that decided it (`loadClassOf`: `load1 < nproc`). Both
@@ -1983,7 +1984,6 @@ for (const [label, run] of [['quiet host', tightBound], ['busy host', unreadable
     console.log(`[load-class] ${label}: ${summaryLine(run.output) || '(no [SUMMARY] line)'}`)
 }
 
-const spentWall = Number(process.hrtime.bigint() - cost.wallStart) / 1e9
 // `width` is what was appended, taken from the set of values actually passed at the spawn; with the
 // constant blanked the set is empty and the line says `inherited`. Four buckets that add up to the
 // child count printed beside them: `fixed` took our `--jobs`, `own` named one in the call, `cli` only

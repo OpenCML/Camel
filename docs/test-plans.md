@@ -1250,7 +1250,7 @@ Every `[[tests]]` entry may use these common fields:
   `CAMEL_AVAILABLE_CORES` where the invoice step exported it) are recorded in the `load` block of `summary.json`
   and in the roster rows, so the verdict can be re-read against the window it was taken in. The
   old form of this rule was an absolute load figure, which on a 32-core host calls an idle machine
-  busy and on a 4-core host calls an overloaded one quiet ; a host that reports no
+  busy and on a 4-core host calls an overloaded one quiet; a host that reports no
   load or no core count is not called busy, and the run says which figure it could not read.
   Any red reached some other way (a real timeout, a failed assertion) stays red: this only
   withholds the margin verdict.
