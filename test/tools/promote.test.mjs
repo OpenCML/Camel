@@ -37,6 +37,22 @@ const IS_WINDOWS = process.platform === 'win32'
 
 const checks = []
 
+// The file is one long run of independent scenarios, and a plan entry that splits it names the
+// sections it runs (`--sections worker,compare`); naming none runs them all, which is what a
+// person running the file by hand gets. A name no section carries is a typo the entry is refused
+// for, not an entry that runs nothing.
+const SECTIONS = (() => {
+    const at = process.argv.indexOf('--sections')
+    if (at < 0) return null
+    const named = (process.argv[at + 1] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    if (named.length === 0) {
+        console.error('promote: --sections needs the sections to run, e.g. --sections worker')
+        process.exit(2)
+    }
+    return new Set(named)
+})()
+const want = (name) => SECTIONS === null || SECTIONS.has(name)
+
 // A run that has to say where its time went: with `CAMEL_SELFCHECK_TRACE=1` each check is printed as
 // it is recorded, with the seconds since the previous one, so a run that ends in a timeout names the
 // check it stopped inside instead of ending in silence.
@@ -279,6 +295,7 @@ function hardKill(pid) {
 const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [path.basename(file).replace(/^\d{4}-\d{2}-\d{2}-/, ''), file]))
 
 // ---- 1. a run whose only new red is a timeout that passes alone
+if (want('worker')) {
 {
     const s = scenario({})
     const begun = promote('start', s.args)
@@ -305,7 +322,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the lock is free and no publish happened', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && !fs.existsSync(s.file('published.json')))
 }
 
+}
 // ---- 1b. the trees come from the tree-maker, with the hooks only where something is pushed from
+if (want('worker')) {
 {
     const s = scenario({})
     promote('start', [...s.args, '--publish'])
@@ -322,7 +341,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('and nothing ran after it, the lock is free and the remote run is cleaned', !fs.existsSync(s.file('pids.jsonl')) && !job.phases?.measure && !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && fs.existsSync(s.file('cleanup.log')))
 }
 
+}
 // ---- 2. new reds: a timeout that fails again, and a plain new red
+if (want('compare')) {
 {
     const s = scenario({ rows: [...TWICE, row('p', 'brand_new', 'fail')] })
     promote('start', s.args)
@@ -334,7 +355,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the record of a promotion with new reds says so and its timeout is still red', record.comparison.new_reds === 2 && record.timeouts_rerun.still_red_not_timeout[0]?.case === 'q/slow' && /timed out again/.test(record.timeouts_rerun.still_red_not_timeout[0].reason), JSON.stringify(record.comparison))
 }
 
+}
 // ---- 2b. the record names the tier the summary says it measured, and a reading of another tier
+if (want('compare')) {
 // than the previous promotion's is not compared against it
 {
     const s = scenario({ tier: 'all' })
@@ -391,7 +414,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the record names the tier its summary measured', record.tier === 'fast', JSON.stringify(record.tier))
 }
 
+}
 // ---- 3. a --publish with a new red publishes nothing; with none, exactly the measured sha
+if (want('publish')) {
 {
     const s = scenario({ rows: TWICE })
     promote('start', [...s.args, '--publish'])
@@ -408,7 +433,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the publish tree carries the record above the tip, and the tip is what was published', recordCommit && recordCommit !== tip && git(repo, ['merge-base', '--is-ancestor', tip, recordCommit]) === '' && git(repo, ['show', '--name-only', '--format=', recordCommit]).includes('promotion-5.record.json'), `${recordCommit}`)
 }
 
+}
 // ---- 4. cancel leaves no process of the job alive
+if (want('cancel')) {
 {
     const s = scenario({ layerMs: 120000 })
     promote('start', s.args)
@@ -427,7 +454,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     promote('cancel', ['--repo', repo, '--state-dir', s.state])
 }
 
+}
 // ---- 5. a worker killed with no chance to clean up
+if (want('worker')) {
 {
     const s = scenario({ layerMs: 120000 })
     promote('start', s.args)
@@ -449,7 +478,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     promote('cancel', ['--repo', repo, '--state-dir', s.state])
 }
 
+}
 // ---- 6. a start does not wait for a dead holder of the lock
+if (want('worker')) {
 {
     const s = scenario({ layerMs: 120000 })
     promote('start', s.args)
@@ -463,7 +494,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     void pids
 }
 
+}
 // ---- 7. a worker that stops beating is dead even though its process is alive
+if (want('worker')) {
 {
     const s = scenario({ layerMs: 120000 })
     const args = s.args.map((a, i, all) => (all[i - 1] === '--heartbeat-interval' ? '60' : a))
@@ -475,7 +508,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('and its processes are ended', await gone(pids))
 }
 
+}
 // ---- 7b. what a dead worker leaves is ended by the recorded pids, whatever started it
+if (want('worker')) {
 {
     const lonely = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { detached: true, stdio: 'ignore' })
     lonely.unref()
@@ -490,7 +525,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     killProcessTree(reused)
 }
 
+}
 // ---- 2b. every status but pass, skip and known is red
+if (want('compare')) {
 {
     const s = scenario({ rows: [...BASE_ROWS, row('p', 'odd', 'error'), row('p', 'crashed', 'crash')] })
     promote('start', s.args)
@@ -498,7 +535,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('a status other than pass, skip and known counts as red', job.verdict === 'new red' && job.newReds.includes('p odd') && job.newReds.includes('p crashed'), `${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`)
 }
 
+}
 // ---- 2c. a reading that is not complete publishes nothing and names what is missing
+if (want('compare')) {
 {
     // The layer is cut short (exit 2: nothing started or the transcript is short) after two rows.
     const s = scenario({ rows: BASE_ROWS.slice(0, 2), layerExit: 2 })
@@ -522,7 +561,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('a case deleted on purpose is let through when it is named, and the record lists it', accepted.job.phase === 'done' && (record.accepted_missing_cases || []).join() === 'q/skipped', `${accepted.job.phase} ${accepted.job.error}`)
 }
 
+}
 // ---- 2c'. three kinds of absence from a reading
+if (want('compare')) {
 {
     const without = (...names) => BASE_ROWS.filter((r) => !names.includes(r.test))
     const read = (job) => {
@@ -562,7 +603,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('when the plan tree cannot be listed the case stays absent and the message says so', unlisted.job.phase === 'failed' && /q\/skipped/.test(unlisted.job.error || '') && /could not be listed/.test(unlisted.job.error || ''), `${unlisted.job.phase} ${unlisted.job.error}`)
 }
 
+}
 // ---- 2c''. every red line says why it is red, and the table says what it is a part of
+if (want('compare')) {
 {
     const rows = [
         ...BASE_ROWS.slice(0, 4),
@@ -584,7 +627,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the table opens with the denominator: failed in the layer, taken in as known and as flaky, left', table[0] === '# 8 failed in this layer; 1 taken in as known, 1 as flaky; 6 left in this table', table[0])
 }
 
+}
 // ---- 2d. a child that hangs past its limit ends the job in that phase, with no process left
+if (want('worker')) {
 {
     const s = scenario({ layerMs: 120000 })
     promote('start', [...s.args, '--layer-timeout', '3'])
@@ -601,7 +646,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('and nothing ran after it and the lock is free', !job.phases?.measure && !fs.existsSync(path.join(s.state, 'promotion', 'lock')))
 }
 
+}
 // ---- 2e. a process whose start time was never recorded is not killed
+if (want('worker')) {
 {
     const lonely = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { detached: true, stdio: 'ignore' })
     lonely.unref()
@@ -612,7 +659,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     killProcessTree(lonely)
 }
 
+}
 // ---- 2f. two contenders that both saw the same dead holder: exactly one takes the lock
+if (want('cancel')) {
 {
     const lockDir = path.join(root, 'race-lock')
     fs.mkdirSync(lockDir, { recursive: true })
@@ -633,7 +682,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check("of two contenders for a dead holder's lock only the one that removed it first holds it", second?.ok === true && first.ok === false && holder.jobId === 'b', `${JSON.stringify(first)} ${JSON.stringify(second)} ${JSON.stringify(holder)}`)
 }
 
+}
 // ---- 8. the comparison is against the immediately previous promotion
+if (want('compare')) {
 {
     // Promotion 5 has a record but no red table: promotion 4's table is not the previous promotion's.
     git(repo, ['checkout', '--quiet', '-b', 'gap'])
@@ -648,7 +699,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('a failed job frees the lock and cleans the remote run', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && fs.existsSync(s.file('cleanup.log')))
 }
 
+}
 // ---- 9. a start reads the layer itself, on the tip, and says so
+if (want('cancel')) {
 {
     // A normal start records the layer run as the source.
     const u = scenario({})
@@ -659,7 +712,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('a start runs the layer and records it as the reading source', ranRecord.reading_source === 'layer run' && fs.existsSync(u.file('pids.jsonl')), JSON.stringify(ranRecord.reading_source))
 }
 
+}
 // ---- 10. `publish --job` publishes a finished job on the reading it already has
+if (want('publish')) {
 {
     const finished = async (overrides = {}, extra = []) => {
         const s = scenario(overrides)
@@ -781,7 +836,9 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     }
 }
 
+}
 // ---- 11. `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's
+if (want('publish')) {
 {
     check('the promote script lists the files that decide its verdict', names.includes('scripts/promote.mjs') && names.length >= 4, names.join(','))
     const withTools = (name, edit) => {
@@ -808,6 +865,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('a differing imported library refuses the start and names it, not the files that agree', refusedLib.code === 2 && refusedLib.err.includes(lib) && !refusedLib.err.includes('scripts/promote.mjs') && !fs.existsSync(c.file('pids.jsonl')), `${refusedLib.code} ${refusedLib.err}`)
 }
 
+}
 const failed = checks.filter((c) => !c.holds)
 for (const c of checks) console.log(`${c.holds ? 'ok  ' : 'FAIL'} ${c.name}${c.holds ? '' : `  [${c.detail}]`}`)
 console.log(`promote: ${checks.length} checks, ${failed.length} failed`)

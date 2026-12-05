@@ -99,8 +99,15 @@
  * Usage:
  *
  *   node test/tools/backend-differential.mjs [--camel <path>] [--jobs N] [--limit N]
- *                                            [--only <text>] [--report <file.json>]
+ *                                            [--only <text>] [--plans <prefix[,prefix]>]
+ *                                            [--report <file.json>]
  *                                            [--quiet] [--strict] [--self-test] [--list]
+ *
+ * `--plans` keeps the programs whose block is declared by a plan under one of the prefixes (a prefix
+ * is a plan directory such as `test/plans/feat/linear/`), which is how the plan splits this reading
+ * into entries per family of plans; naming none measures every program. A prefix written `!prefix`
+ * takes those programs out again, so an entry can say "every plan under `test/plans/feat/` except
+ * the compile ones" without listing the rest of the tree.
  *
  * `--list` prints the selection -- one line per program, then the exclusion counts -- and exits
  * without running anything, which is how the size of the reading is audited before it is taken.
@@ -725,23 +732,45 @@ async function selfTest(programs, camel, env, options, out) {
 // Neither the back end nor the pipeline differs, so the only difference is the one planted, and a
 // comparator that reads "agree" here cannot be trusted with a real pair.
     const preferred = programs.find((program) => program.caseRel === 'test/cases/linear/nvm/hello.cml')
-    const source = preferred || programs.find((program) => program.prefix.length === 0) || programs[0]
-    const text = fs.readFileSync(source.casePath, 'utf8')
-    const real = await commandFor(source, SIDES[0], camel, env, options.timeoutMs)
+    // The case the difference is planted in must be one whose output can be tied to its source, and
+    // which case that is changes with the selection: splitting this reading into entries by family of
+    // plans made the first program of one family a case that prints no line of its own. So the
+    // candidates are tried in order -- the hello case, a program with no passes in front, then the
+    // first ones of the selection -- and the control passes on the first that gives a line to plant.
     // What the case printed and what the source says: a line that is in both can be changed in one
     // place of the source and is certain to move the output. Where the program prints nothing of its
     // own (a dump, a diagnostic), fall back to the first quoted string of the source, and if there is
-    // none either, say so rather than pass the control by luck.
-    const printed = real.stdout
-        .split('\n')
-        .map((line) => line.trim())
-        // A `FOREIGN_RESOURCES` line is the side's read of its own counts, not a line the case prints,
-        // so it cannot carry this control: the source does not contain it.
-        .find((line) => line.length >= 3 && !FOREIGN_RESOURCES_LINE.test(line) && text.includes(line))
-    const literal = printed ? null : /'([^'\\\n]{3,})'/.exec(text)
-    const from = printed || (literal && literal[0])
-    if (!from) {
-        out(`[self-test] planted difference: no line of ${source.caseRel}'s output can be found in its source: FAIL`)
+    // none in any candidate, say so rather than pass the control by luck.
+    const candidates = [
+        ...new Set(
+            [preferred, ...programs.filter((program) => program.prefix.length === 0), ...programs.slice(0, 20)].filter(Boolean)
+        )
+    ].slice(0, 20)
+    let source = null
+    let from = null
+    let text = ''
+    let real = null
+    for (const candidate of candidates) {
+        const candidateText = fs.readFileSync(candidate.casePath, 'utf8')
+        const candidateRun = await commandFor(candidate, SIDES[0], camel, env, options.timeoutMs)
+        const printed = candidateRun.stdout
+            .split('\n')
+            .map((line) => line.trim())
+            // A `FOREIGN_RESOURCES` line is the side's read of its own counts, not a line the case
+            // prints, so it cannot carry this control: the source does not contain it.
+            .find((line) => line.length >= 3 && !FOREIGN_RESOURCES_LINE.test(line) && candidateText.includes(line))
+        const literal = printed ? null : /'([^'\\\n]{3,})'/.exec(candidateText)
+        const found = printed || (literal && literal[0])
+        if (found && candidateText.replace(found, `${found.slice(0, -1)}?`) !== candidateText) {
+            source = candidate
+            from = found
+            text = candidateText
+            real = candidateRun
+            break
+        }
+    }
+    if (!source) {
+        out(`[self-test] planted difference: no case in the selection prints a line that is also in its source: FAIL`)
         return false
     }
     const changed = text.replace(from, `${from.slice(0, -1)}?`)
@@ -776,6 +805,7 @@ function parseArguments(argv) {
         jobs: Math.max(1, Math.min(8, os.cpus().length)),
         limit: 0,
         only: null,
+        plans: null,
         report: null,
         quiet: false,
         strict: false,
@@ -797,6 +827,16 @@ function parseArguments(argv) {
         if (word === '--jobs') options.jobs = Math.max(1, Number(valueOf(argv, (index += 1))))
         else if (word === '--limit') options.limit = Math.max(0, Number(valueOf(argv, (index += 1))))
         else if (word === '--only') options.only = valueOf(argv, (index += 1))
+        else if (word === '--plans') {
+            options.plans = valueOf(argv, (index += 1))
+                .split(',')
+                .map((prefix) => prefix.trim())
+                .filter(Boolean)
+            if (!options.plans.length) {
+                process.stderr.write('--plans needs at least one plan prefix\n')
+                process.exit(2)
+            }
+        }
         else if (word === '--report') options.report = valueOf(argv, (index += 1))
         else if (word === '--timeout-ms') options.timeoutMs = Math.max(1000, Number(valueOf(argv, (index += 1))))
         else if (word === '--quiet') options.quiet = true
@@ -832,6 +872,18 @@ async function main(argv) {
     const selection = selectPrograms()
     let programs = selection.programs
     if (options.only) programs = programs.filter((program) => program.caseRel.includes(options.only))
+    if (options.plans) {
+        const wanted = options.plans.filter((prefix) => !prefix.startsWith('!'))
+        const unwanted = options.plans.filter((prefix) => prefix.startsWith('!')).map((prefix) => prefix.slice(1))
+        const declaredUnder = (program, prefix) => program.blocks.some((block) => block.startsWith(prefix))
+        const before = programs.length
+        programs = programs.filter(
+            (program) =>
+                !unwanted.some((prefix) => declaredUnder(program, prefix)) &&
+                (wanted.length === 0 || wanted.some((prefix) => declaredUnder(program, prefix)))
+        )
+        out(`[differential] --plans ${options.plans.join(',')}: ${programs.length} of ${before} program(s)`)
+    }
     if (options.limit > 0) programs = programs.slice(0, options.limit)
     out(
         `[differential] tree ${treeIdentity()} | install ${install} | ` +
@@ -844,7 +896,8 @@ async function main(argv) {
     }
     out(
         `[differential] ${programs.length} program(s) over ${new Set(programs.map((program) => program.casePath)).size} case(s)` +
-            `${options.only ? ` (--only ${options.only})` : ''}${options.limit ? ` (--limit ${options.limit})` : ''}`
+            `${options.only ? ` (--only ${options.only})` : ''}${options.plans ? ` (--plans ${options.plans.join(',')})` : ''}` +
+            `${options.limit ? ` (--limit ${options.limit})` : ''}`
     )
     if (options.list) {
         for (const program of programs) {
