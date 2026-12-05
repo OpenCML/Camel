@@ -3904,12 +3904,31 @@ cleanup_host_checkouts() {
             echo "[camel-remote] keeping host checkout $n: no creation record ($root/.records/$n); run -Clean on its worktree when you know it is done"
             continue
         fi
+        # Measured before the removal, because after it there is nothing left to measure: the
+        # record this sweep leaves is for the question "who removed that tree, and what did the
+        # four readings say when it happened".
+        dup=$(du -sh "$dd" 2>/dev/null | cut -f1)
+        newest=$(find "$dd" -maxdepth 3 -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)
+        [ -n "$newest" ] || newest=$(date +%s)
+        quiet_s=$(( $(date +%s) - newest ))
+        # The number that goes in the record is measured here, a moment before the removal, and not
+        # taken from the decision above: "no process was found when the candidate was judged" and
+        # "no process points at it now" are two readings, and the record is for the second one.
+        cwd_now=$(ls -l /proc/[0-9]*/cwd 2>/dev/null | grep -c -F -e " -> $dd" -e " -> $dd/")
+        [ -n "$cwd_now" ] || cwd_now='unknown (the process list could not be read)'
         # The lock is taken again for the removal itself: a run that grabbed it in the last
         # millisecond must not have its checkout disappear underneath it.
         if flock -n "$lockf" rm -rf "$dd" 2>/dev/null; then
             reclaimed=1
             rm -f "$root/.records/$n"
             echo "[camel-remote] removing host checkout $n, its worktree is gone"
+            # The console says a tree went; this says which run watched it go and on what reading.
+            # Appended, never rewritten: two removals are two lines. The run id is `unknown` and
+            # says why -- the sweep runs on the host and nothing exports the id into it; the lane
+            # is exported (`CAMEL_LANE`) and falls back to `unknown` the same way.
+            printf '%s\t%s\trun=%s lane=%s\ttree=%s\tsize_before=%s\treadings: record=%s lock=%s cwd_processes=%s last_change=%ss\n' \
+                "$(date -Iseconds)" "$(uname -n)" "${CAMEL_RUN_ID:-unknown (not exported into the cleanup sweep)}" "${CAMEL_LANE:-unknown}" \
+                "$n" "${dup:-unknown}" "yes" "FREE" "${cwd_now:-unknown}" "$quiet_s" >> "$root/.records/cleanup.log"
         else
             echo "[camel-remote] keeping host checkout $n: a run took its lock while it was being removed"
         fi
@@ -4456,6 +4475,9 @@ echo "HOST_JOBS_REQUESTED=`$requested_jobs"
 export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
 export CAMEL_TOKENS="`${CAMEL_TOKENS:-24}"
 export CAMEL_LANE='$name'
+# Which run this is, so a cleanup line can say which run watched the tree go instead of unknown:
+# the id is the scratch name this run already carries (pid-stamp, the same one in the run panel).
+export CAMEL_RUN_ID='$($run.runId)'
 export CAMEL_BRANCH='$branch'
 # The patch this run carries, by content (empty for a clean tree): the run's record writes it as
 # `patch=<sha256>` beside `dirty=<n>`, so a reading of HEAD plus a change says which change.
