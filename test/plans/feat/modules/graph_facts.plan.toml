@@ -132,7 +132,16 @@ for (const l of [
   'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
   'FACTS graph kind main core.resources valid=0 revalidated=0 stale=5',
   'FACTS graph kind main core.shape valid=0 revalidated=6 stale=3',
-  'FACTS gone 12',
+  // What the check pass counts gone here is of two kinds. Twelve are the facts of the callees
+  // inlining removed: their graphs are no graphs of the program afterwards. Fourteen more name a
+  // graph the program *holds* -- the body of an `#impl` function, the graph of a type
+  // specialization, a graph a commit carried -- which no walk from the root reaches. The check
+  // builds its table of graphs from the root (`facts.cpp`, `collectReachableGraphs`), so a fact
+  // anchored on a held graph is counted as its anchor went, although the graph is still the
+  // program's and still readable: a program holds more than it reaches. The number is the reachable
+  // face's twelve plus the held graphs' fourteen (nine `core.shape`, three `core.instance`, two
+  // `core.reorder`, on `layer`, `total` and `twice`); the steady state below is the twelve.
+  'FACTS gone 26',
   '60.0',
 ]) line(l)
 // Inlining adds no operator declaration: the epoch is the same seed and check, and on the graphs
@@ -148,6 +157,11 @@ for (const g of ['countdown']) {
 }
 const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
 assert(after && after[2] === '0', 'a fact a consumer can read stayed stale after the recompute')
+// The steady state is the reachable face alone: the fourteen facts of the held graphs are not gone
+// from the program, and the recompute asks for what it needs again, so what remains gone here is
+// the twelve the inlining removed -- the same twelve this case read before any graph was held.
+assert(after && after[1] === '31' && after[3] === '12',
+  `the steady state after the recompute moved: ${after ? `valid=${after[1]} gone=${after[3]}` : 'no line'}`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals a fresh computation')
 assert(!out.includes('shared id'), 'one graph per GraphId')
 }

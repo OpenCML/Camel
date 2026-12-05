@@ -1871,8 +1871,39 @@ const Program *RuntimeGraphDraftSession::runCommit(
         closureCache_.valid = false;
     }
 
-    const std::vector<GCGraph *> closure = collectCommitClosure();
+    std::vector<GCGraph *> closure = collectCommitClosure();
     ASSERT(!closure.empty(), "Runtime draft commit received an empty closure.");
+    // What this commit rewrote: the graphs the rewrite made, before the carry below adds the ones
+    // the program merely holds. The retraction at the end of the commit asks its question about
+    // these and not about the carried ones -- a carried graph came out of the program, and what
+    // such a graph refers to nested (the body of an `#impl` function, a callee behind that entry)
+    // is read on demand rather than reached by the walk an ordinary pass takes, so asking a carried
+    // graph's neighbours whether the new program still reaches them answers no for graphs that are
+    // still read.
+    const size_t rewrittenCount = closure.size();
+    {
+        // A commit hands back a program of the graphs its closure named, and a program holds more
+        // than the root reaches: the semantic body of an `#impl` function, the graph of a type
+        // specialization, and the graphs a static entry table names are read on demand rather than
+        // called from the root (design principles 10.4), so no walk from the root reaches them. A
+        // program that loses them loses what a consumer that looks inside reads -- `jvp` and
+        // `pullback` expand a body when they need it, and a pass that handed on a program without
+        // the bodies made the next pass answer from the kernel instead. `Program::holders` is the
+        // one list of the graphs that hold what the program holds (the root included), so the
+        // commit carries what each of them reaches.
+        std::unordered_set<uint32_t> carried;
+        carried.reserve(closure.size());
+        for (const auto *graph : closure) {
+            carried.insert(toValue(graph->id()));
+        }
+        for (GCGraph *holder : program_->holders()) {
+            for (GCGraph *graph : program_->heldGraphs(holder)) {
+                if (carried.insert(toValue(graph->id())).second) {
+                    closure.push_back(graph);
+                }
+            }
+        }
+    }
     for (auto *graph : closure) {
         // Rewrites may leave gates that wait on nothing; they are plain forwarding.
         const bool drafted = drafts_.contains(graph);
@@ -1951,6 +1982,18 @@ const Program *RuntimeGraphDraftSession::runCommit(
     }
     // The program this commit produces carries the specializations the session made (and the ones
     // it found in the program it started from), so the next session over it finds them again.
+    // The table a commit encodes against has to answer for every id its graphs name -- a FUNC
+    // node's callee, a payload graph a rewrite reached: a graph delivered that names an id the
+    // program does not hold cannot be run. So the session table is bound here, whole, and what the
+    // delivery turns out to name is kept when the encoding is done (below): the program handed on
+    // holds the ids its graphs name and no other.
+    std::vector<uint32_t> tableBound;
+    for (GCGraph *graph : work_->graphs()) {
+        if (committed->graph(graph->id()) == nullptr) {
+            committed->bind(graph->id(), graph);
+            tableBound.push_back(toValue(graph->id()));
+        }
+    }
     committed->specializations() = work_->specializations();
     std::unordered_map<GCGraph *, GCGraph *> fresh; // a graph -> the commit's encoding of it
     std::unordered_map<GCGraph *, size_t> allocatedBytes;
@@ -2152,6 +2195,50 @@ const Program *RuntimeGraphDraftSession::runCommit(
     for (auto *graph : order) {
         if (auto it = fresh.find(graph); it != fresh.end()) {
             validateRuntimeGraphPortTypes(*committed, it->second, graphState_);
+        }
+    }
+    // Only what the delivery names stays: the table above was bound so that the encoding could
+    // resolve every id, and a graph nothing in the delivery names is not one the program holds. The
+    // walk is a fixpoint over the ids the encoded graphs carry -- reflections through `refs()` and
+    // through a FUNC node's callee -- and it reads the version this commit encodes where there is
+    // one.
+    {
+        std::unordered_set<uint32_t> named;
+        std::vector<GCGraph *> worklist;
+        const auto name = [&](GraphId id) {
+            if (isValid(id) && named.insert(toValue(id)).second &&
+                committed->graph(id) != nullptr) {
+                worklist.push_back(committed->graph(id));
+            }
+        };
+        for (GCGraph *graph : closure) {
+            if (graph == nullptr) {
+                continue;
+            }
+            const auto at = fresh.find(graph);
+            worklist.push_back(at != fresh.end() ? at->second : graph);
+            named.insert(toValue(graph->id()));
+        }
+        for (size_t head = 0; head < worklist.size(); ++head) {
+            GCGraph *graph = worklist[head];
+            if (graph == nullptr || !graph->hasNodePayload()) {
+                continue;
+            }
+            for (const GraphId id : graph->refs()) {
+                name(id);
+            }
+            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                if (const auto *node = graph->node(it.ref());
+                    node != nullptr && node->kind == GCNodeKind::Func) {
+                    name(graph->calleeIdOf(it.ref()));
+                }
+            }
+        }
+        for (const uint32_t id : tableBound) {
+            if (named.contains(id)) {
+                continue;
+            }
+            committed->bind(static_cast<GraphId>(id), nullptr);
         }
     }
     committed->setRoot(committed->graph(oldRuntimeRoot->id()));
@@ -2417,6 +2504,76 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 derivedFrom,
                 derivedNodes)) {
             throw GraphCommitRefused(*violation);
+        }
+    }
+
+    // The graphs this session's closure claimed and no holder of the encoded program reaches are
+    // retracted: a rewrite that removed the last reader of a graph leaves the graph in the
+    // session's table with nothing referring to it, and the declarations a program carries are the
+    // ones its graphs make. The walk is of the graphs this commit encoded, not of the drafts it
+    // read: the drafts say what the rewrite meant, the encoded graphs say what it did.
+    //
+    // SUP-1: `std::macro` folds a configuration read into a constant; the graph that read the file
+    // (`fs::read_text`) stayed in the published table with nothing calling it, and carried its
+    // `fs (read)` declaration there. The optimizer's boundary check reads a program's table,
+    // referenced or not, so `std::opt` -- which publishes the closure its own rewrite reaches --
+    // was refused for removing a resource this program no longer touched. Retracting what nothing
+    // reaches is what keeps a program's declarations equal to the program.
+    //
+    // Reachable from the root is not reachable at all: the walk from the root skips a graph only a
+    // nested reference leads to (design principles 10.4), and a program that holds such a graph
+    // still reads it on demand. So what is asked of each claimed graph is whether the program keeps
+    // it, and the program is asked through the one list of its holders (`Program::holders`: the
+    // root, the semantic body of each `#impl` function, the graph of each type specialization, the
+    // graphs a static entry table names) -- what the program holds is not this commit's to take.
+    // The judgement is the holder, not the kind of graph, and there is one such judgement.
+    // A graph is claimed when this commit rewrote it -- the closure before the carry -- and not
+    // because the program holds it: the carry widens the program's own table, and a graph that
+    // came out of that table is not one of this commit's to take.
+    {
+        std::unordered_set<uint32_t> claimed;
+        claimed.reserve(rewrittenCount);
+        for (size_t i = 0; i < rewrittenCount; ++i) {
+            claimed.insert(toValue(closure[i]->id()));
+        }
+        std::unordered_set<uint32_t> kept;
+        for (const auto *graph : committed->heldGraphs(committed->root())) {
+            kept.insert(toValue(graph->id()));
+        }
+        std::vector<uint32_t> candidates;
+        for (const uint32_t id : claimed) {
+            if (!kept.contains(id) && committed->graph(static_cast<GraphId>(id)) != nullptr) {
+                candidates.push_back(id);
+            }
+        }
+        if (!candidates.empty()) {
+            // The holders walked only when a candidate is on the table: most commits retract
+            // nothing, and this runs on every pass.
+            for (GCGraph *holder : committed->holders()) {
+                for (const auto *graph : committed->heldGraphs(holder)) {
+                    kept.insert(toValue(graph->id()));
+                }
+            }
+        }
+        // The program gives up the graph: a table that holds a version of it with nothing
+        // referring to it is the shape a commit exists to end. Binding nothing is how the table
+        // loses an entry (Program::bind, `graphs()` skips what is not bound).
+        std::vector<uint32_t> retracted;
+        for (const uint32_t id : candidates) {
+            if (kept.contains(id)) {
+                continue;
+            }
+            committed->bind(static_cast<GraphId>(id), nullptr);
+            retracted.push_back(id);
+        }
+        if (!retracted.empty()) {
+            // A function value names the program it resolves in, which must hold the graph it
+            // names: a graph this commit gave up is not a callee of anything the program holds, and
+            // a value in it that named a graph still held is retargeted below, on the graphs the
+            // program keeps.
+            std::erase_if(closure, [&](GCGraph *graph) {
+                return std::ranges::find(retracted, toValue(graph->id())) != retracted.end();
+            });
         }
     }
 

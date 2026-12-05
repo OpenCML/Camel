@@ -1167,3 +1167,133 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - 写提交消息时**照常写完整路径**——不许为了过闸把路径前缀删掉：那是把痕迹藏起来，不是去掉。正确做法是把文件挪到按特性命名的目录（`test/cases/probe/editview/`），计划文件里的路径与 `ast_hashes.txt` 那两行跟着改（生成模式，`-UpdateAstHashes`），`grep -rn "lane-<名字>" <树>` 应当 **0 命中**。
 - 判据自查：`node scripts/check-process-traces.mjs --root <你的树> --range <基>..HEAD` 要 **rc=0**；这条闸在 `-AsMerge` 传树前就会拒（`rc=2`、什么都没推、什么都没跑），交回前先跑一次，别让合并位替你发现。
 - 已有的按车道命名的目录/计划一旦被点出，**改名的代价由这条车道承担**（改名 + 计划路径 + 生成物一起，一笔提交），不要留着等下次。
+
+## 合并提交的消息：写合了什么、为什么，不写车道自称（2026-12-05）
+
+- 合并提交的**消息本身**也会被判（`check-process-traces` 读提交消息），而 `pre-push` 的整段判与逐笔判口径不同、合并提交在逐笔判里被跳过 —— 于是这类句子**能落地**：尖 `5f276dd560` 的正文就带着 “no new red held **against this lane**”。它已进 integration、不改历史，只是反例（卡 `C-1204-119`）。
+- 因此写合并消息时：写“合进来的车做了什么、为什么、读数是什么（数目与表名）”，**不写** “this lane / 排名 / 派工 / 裁定 / 谁让谁等” 这类自称；要指代这条车，就说“这条枝”“这一车”，并在读数行给出 `Lane-Reading: camel-read/<40 位>`。
+- 自查仍用 `node scripts/check-process-traces.mjs --root <树> --range <基>..HEAD`，但**起点用尖**（跨过别人已落地的合并提交会把不是你的痕迹算到你名下）。
+
+## 生成物写到哪：`--out` 按 shell 当前目录解析
+
+- `coverage-table.mjs --out <路径>` 的相对路径是**相对你 shell 的当前目录**，不是相对仓库根。在主检出里跑生成物会**写进负责人的检出**（一次实例：`--out test/selection/coverage-table.json` 写进了 `D:\Projects\Camel\test\selection\…`，靠 `git checkout --` 恢复）。
+- 规矩：生成物一律**给绝对路径**，或按 `internal/generated-files.json` 登记的口径跑（`node scripts/coverage-table.mjs --tier fast` 会写到仓库内的正确位置）；跑完 `git status` 要干净。
+
+## 起读数前先核二进制是从哪个提交构建的（2026-12-05，第二次踩）
+
+- `-AsMerge` 用的是宿主 checkout 里**已安装**的二进制。若 `install` 停在旧尖，读数就是**旧提交的行为**，而读数头/进度看起来一切正常 —— 这比红更危险。
+- 起跑前读 `out/latest/build-info.json` 的 `revision` 与 `builtAt`，与这一趟的树/尖对一遍；`plan.out` 头行还会打 `[camel-run] CAMEL_RUN <sha>`。两者任一与目标不符就**先 `camel-run.sh install` 到目标尖**，装完再看一遍，不是就**别起**。
+- **`build-info.json` 的 `revision` 是这一趟的“读数合并提交”**（`merge of <枝> onto <尖> as <sha>` 那颗 **commit**，不是它的 tree），**不是尖本身**；`builtAt` 是 **UTC**（`2026-12-04T21:55:13.819Z` = 本地 12-05 05:55:13）。
+- **核法两条，任一成立即可**：① `git cat-file -p <revision>` 的第一行 `tree <sha>` **等于**你在本地算的 `git merge-tree --write-tree <尖> <枝>`（注意 `merge-tree` 给的是 **tree**，`revision` 是 **commit**，拿两个直接比会误判成不一致——今晚我自己踩过一次）；② 那颗 commit 的两个父正好是 `<尖>` 与 `<枝>`。
+- **`plan.out` 头行 `[camel-run] CAMEL_RUN <sha>` 目前不可信**：它取的是 `camel-run.sh install` 时的旧标记，会与 `build-info.json` 的 `revision` 不一致，**拿它判会把新二进制当旧物**（实例：头行 `da1ca88af`、真 revision `2357966f8b`、`builtAt` 05:55:13 本地）。这条已报、待修（`CAMEL_RUN` 应取 `build-info.json` 的 `revision`）。
+- 宿主 staging 落后是根因（卡 `C-1204-108`）：谁移动 `integration` 谁把 staging 快进到新尖；`install` 报“HEAD 不是 origin/integration 的尖”就是这个病。
+
+## 合并树的 sha 只在无冲突时可比（2026-12-05，实测）
+
+`git merge-tree --write-tree <尖> <枝>` 在**有冲突**时，写出的树里冲突文件带标记行，**标记的标签是命令行里给的父名**（`<<<<<<< 240776d06648` vs `<<<<<<< origin/integration`，另一侧是枝的写法）。于是**同一个合并、换一种命名方式就得到不同的 tree sha**，而且都合法、都可复现（同参数两次相同）。实测三棵树：`3aa1cdd67415…`（两侧都用裸 sha）、`5f450b70a5d6…`（尖用 `origin/integration`）、`2864bee08db2…`（枝用 `lane/hook-guard`），`git diff` 三对之间只有那两个冲突文件、3 行差。
+
+因此：
+
+- **判“读数是否过期”只能用于无冲突的合并**：`merge-tree(尖, 枝) == 记录里的 tree=` 成立的前提是无 CONFLICT。
+- **有冲突的车**：判据是“**有没有 CONFLICT**”，不是树 sha；有冲突就停手换底重放，别拿三个 sha 之一去对记录。
+- **算采用判据时**：用**和读数工具相同的命名**重算，否则你算出的 sha 天生对不上。读数的 `tree=` 是工具在它自己的合并里写出来的，最稳的做法是直接看那条记录头的 `reading tree = merge of <枝> onto <尖> as <合并提交>`，再确认该合并提交的 `tree` 与本地重算一致。
+
+## 一次“小验”也要付 gpu 观测的代价（2026-12-05，实测）
+
+`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测：
+
+```
+[camel-remote] --- gpu-plans: node scripts/test.js test/plans/gpu --jobs 8 --tier fast,slow ---
+check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
+[camel-remote] gpu-plans: exit 1 (report only: does not decide the run, and is not one of the checks counted above)
+```
+
+它 **~150 秒、187 例**，`report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以：**一次 3 例的小验，整趟要 ~2.5 分钟**。排窗口时按这个算；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+
+## 什么时候必须 install 构建机（2026-12-05，读脚本+实测）
+
+读数一趟分两半：**本地那半是树里的 PowerShell/JS**（改了立即生效，不用 install）；**宿主那半用已装的那两份**：
+
+- `internal/tools/camel-remote.ps1:4762` `CAMEL_RUN="${CAMEL_RUN:-$HOME/camel-work/bin/camel-run}"`
+- `internal/tools/camel-remote.ps1:3918` `TOKENS_SH="${CAMEL_RUN_HOME:-$HOME/camel-work/bin}/host-tokens.sh"`
+- 同处注释（L3913）：`a run loads the installed copy of it -- 'bin/host-tokens.sh', put there by camel-run.sh install -- not the copy in whichever tree it was told to run`
+
+⇒ **触发条件**：车改了 `internal/tools/host/camel-run.sh` 或 `internal/tools/host-tokens.sh` ⇒ **必须 install**；只改本地 `.ps1` / `.mjs` / 测试 ⇒ **不用 install**（但新脚本若要调用宿主侧不存在的新行为，就是“树新宿主旧”的错配，要先 install 再说）。
+`host-tokens.sh` 树里那份与已装那份不同时，工具会打一行提示——那行提示就是"该 install 了"的信号，不是噪音。
+
+## 读数前先确认 staging bare 有那个尖（2026-12-05，两次实测）
+
+宿主 checkout 的 `origin` 是 staging bare（`~/camel-work/Camel.git`），**它不自己跟着 GitHub 走**：合并位往 GitHub 推了 `integration` 之后，bare 里的 `refs/heads/integration` 可能还停在旧尖。于是 `-AsMerge` 会在 30 秒内 exit 2：
+
+```
+[ERROR] --as-merge: cannot read <尖>; fetch it and rebase onto it first, the selection is unknown so nothing is selected
+```
+
+**读数前一条命令对齐**（只快进 bare 的 integration，不动任何车道 ref）：
+
+```bash
+git -C ~/camel-work/Camel.git fetch git@github.com:OpenCML/Camel.git integration:integration
+```
+
+对齐后核 `git -C ~/camel-work/Camel.git rev-parse --short integration` 与你要读的尖一致，再起读数。**别把这条当成"对象没推上去"**：对象在 GitHub 上、bare 只是没取。
+
+### 两层都要对齐（2026-12-05 修正：先写的“bare 落后”不是主因）
+
+`--as-merge` 报 `cannot read <尖>` 时，查**两层**，别只查 bare：
+
+```bash
+# ① bare：它跟着 GitHub 走，但只在有人 fetch 时
+git -C ~/camel-work/Camel.git rev-parse --short integration
+git -C ~/camel-work/Camel.git fetch git@github.com:OpenCML/Camel.git integration:integration
+
+# ② 宿主 checkout：它的 origin 就是那个 bare，得单独对齐，否则对象在 bare 里、checkout 里没有
+git -C ~/camel-work/<your-checkout> fetch origin
+git -C ~/camel-work/<your-checkout> rev-parse --short origin/integration   # 必须等于要读的尖
+git -C ~/camel-work/<your-checkout> cat-file -t <尖>                       # 必须是 commit
+```
+
+实测（`lane-misc` 的 `int-tip`，2026-12-05）：bare 早就有 `6a7f58f0a8`，但 checkout 的 `origin/integration` 停在 `a0ea84eb44b1`、连对象都没有 ⇒ 两趟读数各 190 秒 exit 2。**手工 `fetch origin` 之后才跳过去**；`run.sh` 里那次 `git fetch -q origin` 在失败的两趟里没报错却也没更新——原因未查清，**当它是“不可靠、要自己核”**。
+
+## `-AsMerge` 可能读了错的树（2026-12-05，实测，判读读数前必核）
+
+读数头写 `reading tree = merge of <枝> onto <尖> as <合并提交>`，**不等于**宿主真跑了那棵树。旧工具会把合并提交推到 bare 的 `refs/heads/<枝名>`（`camel-remote.ps1:2828` `${commit}:refs/heads/$branch`），**但宿主 checkout 不会跟着 fetch/切到它**：
+
+- bare：`refs/heads/lane/release-0-3-0-hook-guard = 033f30aa`（对象在）✅
+- checkout：`HEAD = 5075995f857b`、`HEAD^{tree} = a04676d8`、`cat-file -t 033f30aa` = Not a valid object name ❌
+- 取回的 `summary.json > reading_record`：`tree=a04676d8`（不是 `035ff4ae`）
+
+⇒ **实际跑的是 checkout 的 HEAD 树，选面却按尖的 `--changed` 算**（这趟 `-Changed` 30 个文件、整树 10557 条）。读数看起来正常、`reading-record-check` 也 rc=0，**但它度量的树是错的**。
+
+**判读前必核三行**（任何 `-AsMerge` 读数）：
+
+```bash
+git -C ~/camel-work/<checkout> rev-parse --short HEAD^{tree}     # 应等于读数头那个合并树的 tree
+git -C ~/camel-work/<checkout> cat-file -t <合并提交>            # 必须是 commit
+grep -o '"tree":"[0-9a-f]*"' <取回的 summary.json> | head -1      # 与上面一致
+```
+
+修法在工具层（读数推送改到 `refs/camel-scratch/<run id>` 后由宿主按名 fetch + checkout，即 `lane/misc-scratch-ref` 那车）；在它落尖之前，**手工 `fetch origin` 再 `checkout --detach <合并提交>`** 是唯一可靠的绕法。
+
+**成因（换底车道定位到行，2026-12-05）**：
+
+- `camel-remote.ps1:2826-2828`：`-AsMerge` 的推送源是 `${commit}:refs/heads/$branch`（注释自己写着 *the branch's own tip is not the tree being read*）。
+- `camel-remote.ps1:3988-3992`：宿主脚本的 fastpath 用 `$headSha` 判“已经在位”（`checkout already at this commit, clean, with nothing to apply`），**但传给它的 `$headSha` 是分支尖，不是那个合并提交** ⇒ 跳过 `git fetch` + `git checkout -f -B …`（3985-4017 整段没走）⇒ 跑的是 checkout 里旧的树。
+- 验收对照（`lane/misc-scratch-ref` 落尖后必拿这三行证明修掉）：`HEAD^{tree}`、`cat-file -t <合并提交>`、`summary.reading_record.tree` **三者同时等于合并树**。
+
+## 读数头什么时候**不**打 `as`/`tree=`（2026-12-05，实测）
+
+`reading tree = merge of <枝> onto <尖> as <合并提交> tree=<合并树>` 只在**枝不含尖、工具替它造一个合并提交**时打印。**枝已经包含尖**时，工具打的是：
+
+```
+[camel-remote] reading tree = the branch tip 52ec9f0ef0f7 (it already contains 1139d182a04b)
+```
+
+此时没有合并提交，也就没有 `as`/`tree=`——**这不是错树的证据**（今晚有人拿这一条误判过）。等价判据同样干净：
+
+```bash
+git -C <checkout> rev-parse --short 'HEAD^{tree}'      # = 枝尖的树
+git -C <checkout> cat-file -t <枝尖>                    # commit
+# 取回的 summary.json 里 reading_record.tree 与 reading_record.commit 与上面两个值一致
+```
+
+四条一致即有效读数；合并位采用时看记录 `base=` 是不是当时的尖（枝含尖时 `base` 就是尖本身或它的祖先）。

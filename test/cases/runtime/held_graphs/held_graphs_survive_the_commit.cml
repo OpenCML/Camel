@@ -1,0 +1,53 @@
+// The graphs a program holds survive a commit that retracts what nothing reads (SUP-1).
+//
+// `#impl` keeps a body the ordinary walk from the root does not reach (design principles 10.4), and
+// a commit may give up only a graph that no holder of the program reaches. `test::impl` lists what
+// the program holds through `Program::implBodies`, so the same program must list the same bodies
+// before and after the commit that publishes an expansion: the four bodies here (`add` from this
+// file, three from `str`) are what a consumer that looks inside reads, and the commit that folds the
+// macro's configuration read away is not allowed to take one of them with it.
+//
+// The held set is compared at the commit that retracts, not after `std::opt`: the optimizer hands
+// back a program of its own closure, which holds no `#impl` body at all (measured on both trees: 0
+// bodies after `std::opt`, whatever the program held before). What the retraction rule owns is the
+// commit that publishes an expansion, and that is where this case pins it.
+//
+//   camel held_graphs_survive_the_commit.cml test::impl std::nop
+//   camel held_graphs_survive_the_commit.cml std::macro test::impl std::nop
+//
+// and the program still runs: `std::macro std::run` and `std::macro std::opt std::run` print the
+// same three lines.
+//
+// Criterion ② of the decision, "the retracted set does not intersect the held set", is read off this
+// same pair rather than from a list: the retracted ids are internal to the commit and no pass prints
+// them, so a body that were taken would be a body missing from the second listing, which is what the
+// plan compares line by line.
+import { read_text } from fs
+import { lines, split, trim } from str
+
+#op(':op/add_l')
+func add_kernel(a: int, b: int) => int
+
+#impl(add_kernel)
+func add(x: int, y: int) => int {
+    return x - (0 - y)
+}
+
+#macro
+func weights(path: string) => float[] sync {
+    println('reading ' + path)
+    let rows = [l for l in lines(read_text(path) !! '') if len(trim(l)) > 0]
+    return [float((r->split<' '>)[1]) for r in rows]
+}
+
+func score(row: float[]) => float {
+    let w = weights('test/cases/runtime/held_graphs/weights.txt')
+    let (_, acc) = loop i = 0, acc = 0.0 while i < len(row) do (i + 1, acc + w[i] * row[i])
+    return acc
+}
+
+func main(a: int, b: int) sync {
+    let by_body = add
+    println(score([120.0, 3.0]))
+    println(by_body(a, b))
+}
