@@ -84,8 +84,10 @@ const EXAMPLES_REL = 'src/kernel/diagnostics/examples.tsv'
 // script prints: the generated tables do not depend on it. Every row has one -- an empty cell
 // would read as "not decided yet" rather than as a stage -- and the two sections that are not
 // compile stages name themselves: `runtime` for the run's own faults and `internal` for the
-// compiler's broken state.
-const OWNER_STAGES = new Set(['parse', 'gct', 'gir', 'library', 'runtime', 'internal'])
+// compiler's broken state. `names` is the shared name rule (`src/compile/src/name_layers.h`): the
+// one list of rows a written name is looked for in, and the one report of a name those rows
+// cannot tell apart, read by both builders and owned by neither.
+const OWNER_STAGES = new Set(['parse', 'gct', 'gir', 'library', 'names', 'runtime', 'internal'])
 
 // The number of semantic codes with no case that asserts them by name, which `--name-coverage-check`
 // refuses to see grow. It counts what is *not* done, so it is the one number here expected to fall,

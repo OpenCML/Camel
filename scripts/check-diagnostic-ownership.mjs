@@ -9,21 +9,26 @@
  *
  * Every row has a value; there is no empty stage, because an empty cell reads as "not decided
  * yet" rather than as "belongs to no compile stage". The values are the four stages a program is
- * compiled by, and the two sections of the registry that are not stages:
+ * compiled by, the shared name rule, and the two sections of the registry that are not stages:
  *
  *   parse    src/parse/**                       the scanner, the parser and the AST builder
  *   gct      src/compile/src/gct/**             the construction tree builder (the retiring half)
  *   gir      src/compile/src/gir/**             the graph builder (the half the rewrite keeps)
  *   library  src/stdlib/**                      a library pass's own refusals
+ *   names    src/compile/src/name_layers.h      what a written name means: the one list of rows,
+ *                                               and the one report of a name several rows cannot
+ *                                               tell apart -- used by gct and gir, owned by neither
  *   runtime  --                                 the run's own faults (RuntimeDiag)
  *   internal --                                 the compiler's broken state (InternalDiag)
  *
  * The rule for a compile stage is the strict one: a `SemanticDiag::Name`, `SyntaxDiag::Name` or
- * `LexicalDiag::Name` has to be written inside the directory of its stage. A mention anywhere
- * else -- src/kernel, src/compile/src/module_source.cpp (the loader between the stages),
- * src/bindings, src/tools -- is a violation: the rule has a home and this is it being written
- * somewhere else. The loader's two diagnostics (`ModuleNotFound`, `ModuleParseFailed`) are the
- * known example, and they are reported rather than excused.
+ * `LexicalDiag::Name` has to be written inside the directory of its stage. `names` is a place in
+ * the same sense rather than a directory: its names may be written in that one header and nowhere
+ * else, so a raise in gct or in gir is off the rule just as a raise outside `src/parse` is off
+ * parse's. A mention anywhere else -- src/kernel, src/compile/src/module_source.cpp (the loader
+ * between the stages), src/bindings, src/tools -- is a violation: the rule has a home and this is
+ * it being written somewhere else. The loader's two diagnostics (`ModuleNotFound`,
+ * `ModuleParseFailed`) are the known example, and they are reported rather than excused.
  *
  * The two non-stages:
  *   runtime  a `RuntimeDiag::Name` must not be written in the front end's directories
@@ -70,6 +75,12 @@ const STAGES = [
     ['library', 'src/stdlib/'],
 ]
 
+/// The shared name rule's one file. It is not a directory: the rows of the order and the report of
+/// an ambiguous name are written here once, both builders read them, and neither owns them -- so
+/// this file is the whole of the `names` stage's place, and a raise of one of its names in any
+/// other file is off the rule.
+const NAME_HOME = 'src/compile/src/name_layers.h'
+
 /// The values that are not stages. `runtime` forbids a mention only in the front end's
 /// directories; `internal` is not judged at all.
 const NOT_STAGES = ['runtime', 'internal']
@@ -97,6 +108,7 @@ const valueOf = (flag) => {
 }
 
 function stageOfFile(rel) {
+    if (rel === NAME_HOME) return 'names'
     for (const [stage, dir] of STAGES) {
         if (rel.startsWith(dir)) return stage
     }
@@ -156,7 +168,7 @@ function readRegistry() {
     const rows = []
     const problems = []
     const lines = fs.readFileSync(file, 'utf8').split('\n')
-    const known = [...STAGES.map(([name]) => name), ...NOT_STAGES]
+    const known = [...STAGES.map(([name]) => name), 'names', ...NOT_STAGES]
     for (let i = 0; i < lines.length; i++) {
         const raw = lines[i]
         if (!raw.trim() || raw.startsWith('#')) continue
