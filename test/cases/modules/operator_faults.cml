@@ -71,6 +71,12 @@ func div_int(a: int, b: int) => int {
     return a / b
 }
 
+// The float division declares no fault (design principles 7.1): a zero divisor is the IEEE
+// infinity or NaN, so the graph of this function may not fault either.
+func div_float(a: float, b: float) => float {
+    return a / b
+}
+
 func pow_int(a: int, b: int) => int {
     return a ^ b
 }
@@ -159,6 +165,7 @@ func main() sync {
     println(fault_bit(mul_f6))
     println(fault_bit(pow_bf))
     println(fault_bit(div_int))
+    println(fault_bit(div_float))
     println(fault_bit(pow_int))
     println(fault_bit(pow_f32))
     println(fault_bit(len_array))

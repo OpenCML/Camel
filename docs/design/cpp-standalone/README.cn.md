@@ -24,7 +24,7 @@
 
 | 问题 | 决定 | 节 |
 |---|---|---|
-| 标量 | `int64_t`、`int32_t`、`double`、`float`、`bool`、`std::complex<float>`、`std::complex<double>`；加减乘与取负按回绕写成 `rt::add` 等内联函数（C++ 的有符号溢出是未定义行为）；`/`、`%` 带故障位置（复数的 `/` 是 `rt::complexDiv`，复数的零是故障） | 4 |
+| 标量 | `int64_t`、`int32_t`、`double`、`float`、`bool`、`std::complex<float>`、`std::complex<double>`；加减乘与取负按回绕写成 `rt::add` 等内联函数（C++ 的有符号溢出是未定义行为）；整数的 `/`、`%` 带故障位置，浮点与复数的 `/` 不带（零除数是一个值，7.1） | 4 |
 | 字符串、数组、映射、集合、函数值、`Ref` 盒子 | 带引用计数的句柄（非原子），C++ 的拷贝构造加一、析构减一，最后一次使用处 `std::move` | 4、5 |
 | 元组、结构体、`T?`、`T!`、错误值 | C++ 的值类型（生成的 `struct`、`rt::Opt<T>`、`rt::Fallible<T>`），不上堆；里面的句柄照常计数 | 4 |
 | 身份 | 只有 10.5 列明的有身份：`Ref` 盒子、外部库包装的对象；其余的值按值语义处理，共享与拷贝由生成的代码自由选择。`append` 等返回新值（11.3），计数为 1 时就地追加只是优化 | 5.2 |
@@ -67,7 +67,7 @@
 裁定原文要求的三条：故障带源码位置终止、遵守递归上限、尾调用不使栈增长。此外按设计原则的一般要求：
 
 - 按依赖求值：只有活节点（从出口可达）执行（3.1）；同步块与 `wait` 的顺序就是图上的控制边（3.4）。
-- 整数加减乘回绕，最小整数除以 -1 回绕（5.1）；除零、越界、转换越界是故障（3.9、5.1）；浮点数转文字只有一种规则（7.7）。
+- 整数加减乘回绕，最小整数除以 -1 回绕（5.1）；整数除零、越界、转换越界是故障（3.9、5.1）；浮点除零按 IEEE 得无穷或 NaN，不是故障（7.1）；浮点数转文字只有一种规则（7.7）。
 - 只有显式声明了返回类型的 `main`，它的返回值才由驱动在 `main` 之后输出一次（设计原则 9.8：声明过的入口值是驱动接在 `main` 后面的一次输出效应，不是一个叫"程序的结果"的物）；没有被处理的错误值到达 `main` 的出口打印到标准错误、退出码非零（3.9、9.8）。
 - 输出在各平台是相同的字节，Windows 上不写 `\r\n`（11.5）。
 
@@ -201,10 +201,10 @@ int main(int argc, char **argv) { return camel::standalone::run(argc, argv, fib:
 | Camel | C++ | 说明 |
 |---|---|---|
 | `int`、`i32` | `int64_t`、`int32_t` | 加减乘、取负、`+=` 等用 `rt::add` 一类的内联函数：经无符号运算回绕，编译出来与 `+` 相同；比较直接写 `<` 等 |
-| `float`、`f32` | `double`、`float` | 直接写 `+ - *`；`/` 除以零是故障（与运行时一致【读码 `lib/std/builtin/operators/ops.cpp` 的 `__builtin__div__`】），所以写成 `rt::div(a, b, site)` |
-| `bf16`、`f16` | `rt::BF16`、`rt::F16` | 十六位存储；一次舍入就是存回时按就近取偶的那次（`lib/std/cpp/include/camel/standalone/half.h`，与 `camel/core/rtdata/half.h` 同一条规则）。`+`、`-`、`*` 与一元 `-` 直接写（在 `float` 里算、存回时舍入一次），`/` 是 `rt::div`（零是故障，与 f32 同一个），`^` 是 `rt::pow`；比较按加宽后的值（两个零相等，NaN 与任何值都不等、也不成序；`==`、`!=` 直接写，序用 `<=>`）；文字是该类型自己的最短文本（`halfText`，7.7），`println`、`string(x)` 与空的 `{}` 用的是它，任何别的格式说明按加宽后的 f32 写；`bf16(x)`、`f16(x)` 与 `as` 是 `static_cast`（一次舍入），`bf16(s)`、`f16(s)` 是 `rt::halfFromText`，其报告与解释器逐字相同；常量写成 `fromBits`，NaN 的载荷也不丢 |
+| `float`、`f32` | `double`、`float` | 直接写 `+ - *`；`/` 是 `rt::div(a, b)`：浮点除零按 IEEE 得无穷或 NaN，不是故障（7.1），所以它不带 `site`（与运行时一致【读码 `lib/std/builtin/operators/ops.cpp` 的 `__builtin__div_f__`、`__builtin__div_d__`】） |
+| `bf16`、`f16` | `rt::BF16`、`rt::F16` | 十六位存储；一次舍入就是存回时按就近取偶的那次（`lib/std/cpp/include/camel/standalone/half.h`，与 `camel/core/rtdata/half.h` 同一条规则）。`+`、`-`、`*` 与一元 `-` 直接写（在 `float` 里算、存回时舍入一次），`/` 是 `rt::div`（在 f32 里算、存回时舍入一次；零除数得无穷或 NaN，与 f32 同一条规则、同样不带 `site`，7.1），`^` 是 `rt::pow`；比较按加宽后的值（两个零相等，NaN 与任何值都不等、也不成序；`==`、`!=` 直接写，序用 `<=>`）；文字是该类型自己的最短文本（`halfText`，7.7），`println`、`string(x)` 与空的 `{}` 用的是它，任何别的格式说明按加宽后的 f32 写；`bf16(x)`、`f16(x)` 与 `as` 是 `static_cast`（一次舍入），`bf16(s)`、`f16(s)` 是 `rt::halfFromText`，其报告与解释器逐字相同；常量写成 `fromBits`，NaN 的载荷也不丢 |
 | `bool` | `bool` | `&`、`\|` 两边都已求值，写 `&&`、`\|\|` 不改变语义；`&&`、`\|\|` 运算符在图上本来就是分支（4.2） |
-| `c64`、`c128` | `std::complex<float>`、`std::complex<double>` | 两个部分就是 `std::complex` 的两个 `float`/`double`：`+`、`-`、`*`、一元 `-`、`==`、`!=` 直接写，`/` 是 `rt::complexDiv`（复数的零是故障），整数指数的 `^` 是 `rt::pow`（反复平方，与运行时同一个算法）；`abs`、`re`、`im`、`conj`、`exp` 是 `rt::complexAbs`、`rt::complexReal`、`rt::complexImag`、`std::conj`、`std::exp`；文字是 `camel::utils::complexText`，格式说明按两个部分写（`camel/standalone/format.h`，与解释器同一条规则，NaN 的部分不写符号）；`main` 的这类参数从 `--arg` 读语言里的复数文字（`rt::EntryKind::C64` / `C128`），实数文本是实部、虚部为 0 的复数（`1.5` 是 `1.5+0i`） |\r\n| `string` | `rt::Str` | 一个指针大小的句柄，指向 `{计数, 长度, 容量, 字节}`；空串是空指针。字面量是静态存储的“永生”对象（计数从一个不会减到零的值开始），不分配 |
+| `c64`、`c128` | `std::complex<float>`、`std::complex<double>` | 两个部分就是 `std::complex` 的两个 `float`/`double`：`+`、`-`、`*`、一元 `-`、`==`、`!=` 直接写，`/` 是 `rt::complexDiv`（按分量的 IEEE 除法：复数的零不是故障，分量上的零除数得该分量的无穷或 NaN，7.1），整数指数的 `^` 是 `rt::pow`（反复平方，与运行时同一个算法）；`abs`、`re`、`im`、`conj`、`exp` 是 `rt::complexAbs`、`rt::complexReal`、`rt::complexImag`、`std::conj`、`std::exp`；文字是 `camel::utils::complexText`，格式说明按两个部分写（`camel/standalone/format.h`，与解释器同一条规则，NaN 的部分不写符号）；`main` 的这类参数从 `--arg` 读语言里的复数文字（`rt::EntryKind::C64` / `C128`），实数文本是实部、虚部为 0 的复数（`1.5` 是 `1.5+0i`） |\r\n| `string` | `rt::Str` | 一个指针大小的句柄，指向 `{计数, 长度, 容量, 字节}`；空串是空指针。字面量是静态存储的“永生”对象（计数从一个不会减到零的值开始），不分配 |
 | `T[]`、`T[...]`、`T[2, 2]` | `rt::Array<T>` | 句柄，指向 `{计数, 长度, 容量, 维数, 各维长度, T 元素}`；元素是 `T` 的 C++ 表示，`int[]` 是连续的 `int64_t`。维数是值的一部分（5.4）：字面量带着类型写明的各维长度，`shape` 读的就是它；`T[...]` 只固定元素类型，长度由值自己带着。张量就是这个类型——`tensor:ones` 的 `T[...]` 与 `[1.0, 2.0]` 是同一个 `rt::Array<T>`，打印、取维数、求元素数只有一个实现。计数为 1 时“返回新值”的算子在原处改（5.2） |
 | 元组 `(A, B)` | 生成的 `struct`（`Tuple_i64_str { int64_t _0; rt::Str _1; }`） | 按值。带 `==`（逐个元素，4.2）与打印 |
 | 结构体 `{ x: A }` | 生成的 `struct`，字段同名 | 按值。类型有别名时用别名作类型名 |
@@ -355,7 +355,7 @@ if (cond) {
 
 ### 7.1 故障
 
-可能故障的算子（除零、越界、转换越界、文字不是一个数、`slice` 越界、`head` 空数组……）在生成的代码里多一个实参：它的 `site`。`site` 是一个 `constexpr` 对象，带转译时渲染好的两种报告（默认格式与一行格式）、种类的名字、消息与位置（`lib/std/cpp/include/camel/standalone/core.h` 的 `Site`）。出故障时头文件里的函数抛出 `rt::Fault{种类, 实参, site}`。
+可能故障的算子（整数除零、越界、转换越界、文字不是一个数、`slice` 越界、`head` 空数组……）在生成的代码里多一个实参：它的 `site`。`site` 是一个 `constexpr` 对象，带转译时渲染好的两种报告（默认格式与一行格式）、种类的名字、消息与位置（`lib/std/cpp/include/camel/standalone/core.h` 的 `Site`）。出故障时头文件里的函数抛出 `rt::Fault{种类, 实参, site}`。**浮点除法不在这张表里**：它的零除数是一个值（无穷或 NaN），所以 `rt::div` 的浮点形式没有 `site`（7.1）。
 
 `rt::run` 接住它：先刷新标准输出，再按 `CAMEL_ERROR_FORMAT`（`text`，或测试用的 `short`）写出报告，退出码 1。**报告写在标准输出上**，因为解释器就写在那里【实测：用 `std::fvm` 跑一个会除零的程序，`2>/dev/null` 仍然打印出报告；`2>&1 >/dev/null` 什么也没有】。
 
@@ -367,7 +367,7 @@ if (cond) {
 
 颜色：解释器在终端上给报告上色；生成的程序不上色（测试与管道里两者都没有颜色）。
 
-**一个类型的故障报文是它契约的一部分：能算对而报错报得不一样，等于两个人对同一件事有两个说法。** 所以 `bf16`、`f16` 的三种转换报文与除零报文各有程序钉着（`test/cases/trans/cpp/fault_narrow_*.cml`），比的是整个标准输出与退出码，不是关键字。
+**一个类型的故障报文是它契约的一部分：能算对而报错报得不一样，等于两个人对同一件事有两个说法。** 所以 `bf16`、`f16` 的三种转换报文各有程序钉着（`test/cases/trans/cpp/fault_narrow_*.cml`），比的是整个标准输出与退出码，不是关键字。这两个类型的除法不再有报文：零除数是那个类型的无穷或 NaN（7.1），钉它的是 `test/cases/trans/cpp/narrow_div_zero.cml`，比的同样是四条后端各自的输出。
 
 **两份同类报告共用一个 site，等于让第二份替第一份说话；故障之间的差异必须作为实参传进去，不能靠 site 的名字区分。** 这一条是踩出来的：`SiteTable::siteFor` 按（节点，种类）建键，同一个转换的两份越界报告种类相同、位置也相同，于是第二份永远拿到第一份的文字——f16 越界时报的是 f32 的范围。改法就是把它当成一份报告：范围作为 `fault()` 的实参、在故障发生时填入，一份 site 的两种说法都与解释器逐字节相同。
 
@@ -429,7 +429,7 @@ rt::Fallible<int64_t> v7 = rt::attempt([&] { return risky(rt::call(depth, site_5
 | 调用子图的算子（`callsGraphs`） | `:mark/map_arr`、`:mark/reduce_arr`、`:mark/isolate` | C++ 循环与 `rt::attempt`（7.2） |
 | 运行时模块（桥） | `tensor:*`、`python:*`、`onnx:*`，以及还没有独立译法的模块算子 | 第 9 节 |
 
-表里每一项的行为以运行时的实现为准，按 URI 一一对照着写（例如整数乘方是 `static_cast<int64_t>(std::pow(base, exp))`【读码 `ops.cpp` 的 `__builtin__pow__`】，浮点除以零是故障）。打印的文字用 `camel/utils/number_text.h` 的 `floatText`，与运行时同一份代码。
+表里每一项的行为以运行时的实现为准，按 URI 一一对照着写（例如整数乘方是 `static_cast<int64_t>(std::pow(base, exp))`【读码 `ops.cpp` 的 `__builtin__pow__`】，浮点除法是 `rt::div` 的 IEEE 除法、零除数得无穷或 NaN，7.1）。打印的文字用 `camel/utils/number_text.h` 的 `floatText`，与运行时同一份代码。
 
 `random` 模块的算子（`rand:seed`、`rand`、`randn`、`randint`、`choice`、`sample`、`shuffle`）由 `camel/standalone/random.h` 译：与模块用同一个 `std::mt19937_64`（默认种子相同）和 `camel/utils/random.h` 的同一套分布（整数用 Lemire 的方法，正态用极坐标法与 fdlibm 的对数），洗牌与抽样的取下标方式也照模块写，所以种子相同时生成的程序与解释器打印相同的数【实测：`draws.cml`、`test/cases/modules/std/random/basic.cml`】。
 

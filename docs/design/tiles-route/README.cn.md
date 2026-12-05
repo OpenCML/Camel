@@ -285,7 +285,7 @@ T1–T3 不必等核心，可以立刻开始；T4 起与核心同步。
 
 以下五项与 `argmax`/`argmin` 已于 2026-10-16 由核心修复（分支 `lane/core-gaps`），不需要 Tiles 处理：
 
-- ~~空张量求 `mean` 时内核与定义图的故障种类不同~~：内核也报 `DivisionByZero`，与定义的除法同一诊断。（Tiles 自己的 `mean of empty tensor` 检查仍是另一种诊断，宜照此统一。）
+- ~~空张量求 `mean` 时内核与定义图的故障种类不同~~：按原则正文收口——`docs/design-principles.cn.md` 说 `sum` 的空归约得单位元 0、乘积得 1，而 `mean`、`min`、`max`、`argmax`、`argmin` 没有单位元，是故障 `InvalidArgument`；于是**空张量的 `mean` 报 `InvalidArgument`（"a reduction over no elements"），浮点与整数同一条口径**，与按轴形式同词同位，而不是 7.1 的浮点除零（那条律除的是两个写下来的值）。内核、声明与生成程序三处一致，`definitions` 计划的 `mean_empty_fault` / `mean_empty_int_fault` 钉住它。**已记录的缺口**：`stdlib/tensor_definitions.cml` 的定义图仍只能除（定义体里的拒绝要写 `fail(...)`，而定义构建器持不住 `never` 型节点，报 `Unknown TypeCode`），所以展开后的图上空张量仍是 `0.0 / 0.0` 的 NaN；`mean_empty_expanded` 把这条读数钉住并注明它是缺陷。（Tiles 自己的 `mean of empty tensor` 检查仍是另一种诊断，要不要跟着改是 Tiles 的账。）
 - ~~int64 求和以 f64 累加~~：全量与按轴的 int64、布尔求和都在 int64 里精确累加并回绕；全量的 `sum`/`mean` 最后一次转为 f64。声明的归约律 `sum_i64`、`mean_i64` 等的累加类型改为 int64。
 - ~~`exp` 对次正规结果冲刷为零~~：次正规结果在 2 ulp 内（实测正规 1.01 ulp、次正规 0.76 ulp），声明里去掉了 `not_ieee: subnormals`。Tiles 的 `exp` 也应给出次正规结果。
 - ~~可选的 CBLAS 后端不遵守规范算法~~：按 7.3，CPU 上按库实现的 f32 矩阵乘默认可用，条件是可复现（7.6）；图上仍是 `tensor:matmul`，实现选择记在节点的 `tensor.kernel` 属性上（`tensor::fuse` 写）。安全模式（`tensor::fuse safe_fp=true`）与 `#strict` 节点用规范算法。库只改累加的顺序与分组，不改算子身份（9.6）。

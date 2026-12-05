@@ -1,6 +1,17 @@
 /**
- * Floating-point division by zero, after a line of output.
+ * Floating-point division by zero, after a line of output: the quotient is the IEEE result of the
+ * division (an infinity or a NaN) and the program goes on with the next statement, so the exit code
+ * is 0. The tensor divided by zero this way before the scalar path did; design principles 7.1 makes
+ * it one rule, and 7.3 is the reduction that divides.
+ *
+ * The four lines before `after` are the same rule in the other shapes it has: an array (its
+ * elements divided one by one, so `inf` and `-inf`), a tensor (two lines: its shape survives and
+ * its sum is NaN, the elements it divides to), and a complex value (the two parts are the IEEE
+ * results of that division, one of them an infinity here and the other a NaN). None of them is a
+ * fault.
  */
+
+import { shape, sum, zeros } from tensor
 
 func div(a: float, b: float) => float {
     return a / b
@@ -10,5 +21,12 @@ func main() sync {
     println('before')
     println(div(1.0, 4.0))
     println(div(1.0, 0.0))
+    println(div(-1.0, 0.0))
+    println(div(0.0, 0.0))
+    println([1.0, -1.0]->map<func (x) { x / 0.0 }>)
+    let t = zeros::<f32>([2, 2])
+    println(shape(t / t))
+    println(sum(t / t))
+    println((1.0 + 0.0i) / (0.0 + 0.0i))
     println('after')
 }

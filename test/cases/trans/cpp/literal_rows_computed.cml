@@ -6,10 +6,18 @@
  * declaration was reported against it (`Cannot insert data of type 'float[]' into a(n) array with
  * element type 'float'`) instead of the program being the value it writes.
  *
- * The two divisions are the fault the language gives them (`RuntimeDiag::DivisionByZero`), so the
- * reading is that report, located at the first one; `agree_with_fvm` compares it with std::fvm
- * byte for byte, and the C++ program holds the value as one flat constant of four elements with
- * its shape (`rt::Array<double>{{1.0, 0.0, 0.0, 2.0}, {2, 2}}`).
+ * The two divisions are values the language gives them, a NaN each (design principles 7.1: a float
+ * division by zero is the IEEE result, not a fault), so there is no report to read: the program
+ * prints `[1, nan, nan, 2]` and exits 0, and `agree_with_fvm` compares its output with std::fvm
+ * byte for byte.
+ *
+ * One reading this card does not fix, and does not pin: the elements the value is written as in the
+ * generated program keep `0.0` where a zero divisor stands (`{1.0, 0.0, 0.0, 2.0}`), because the
+ * compile-time folder has no value for a float division by zero (`src/compile/src/literal.cpp`,
+ * `Value::div`) and the element falls back to its zero. The lines the program prints come from the
+ * run-time `rt::div(0.0, 0.0)` the same literal is also written as, so the two sides agree; the
+ * constant is a defect of the folder, reported with this card and left where it was (this case
+ * pinned that same constant before the zero divisor was a value).
  */
 func main() sync {
     let w: float[2, 2] = [[1.0, 0.0 / 0.0], [0.0 / 0.0, 2.0]]

@@ -134,7 +134,7 @@ for (const [uri, [cls, compute, sensitive]] of Object.entries(expect)) {
 }
 assert(byUri.get('tensor:exp').semantics.ulp === 2 && byUri.get('tensor:log').semantics.ulp === 2, 'exp and log are declared within 2 ulp')
 assert(byUri.get('tensor:exp').semantics.not_ieee === undefined && byUri.get('tensor:log').semantics.not_ieee === undefined, 'exp and log keep subnormal results (no departure from IEEE declared)')
-assert(JSON.stringify(byUri.get(':op/div_d').semantics.faults) === '["division_by_zero"]', 'scalar float division faults on a zero divisor')
+assert(JSON.stringify(byUri.get(':op/div_d').semantics.faults) === '[]', 'a scalar float division holds no fault: a zero divisor is the IEEE infinity or NaN (7.1)')
 assert(JSON.stringify(byUri.get(':op/add_d').semantics.faults) === '[]', 'scalar float addition never faults')
 // matmul declares the refusals a program can see on the declared, equal-element-type signature:
 // a rank, contracted-extent or batch-broadcast mismatch, on either operand (0xFF).

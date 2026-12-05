@@ -189,7 +189,7 @@ The operators of the following sections (except `&&`, `||` and `as`) are calls o
 | Operator | Types | Notes |
 |---|---|---|
 | `+` | The four real numeric types, `c64`, `c128`, `string` | Concatenation for strings |
-| `-` `*` `/` | The four real numeric types, `c64`, `c128` | Integer division truncates towards zero; a zero divisor is a fault (the complex zero for complex numbers) |
+| `-` `*` `/` | The four real numeric types, `c64`, `c128` | Integer division truncates towards zero and a zero divisor is a fault; a float or complex division by zero is not a fault -- IEEE gives the infinity or NaN of the part (7.1) |
 | `%` | `int`, `i32` | The remainder has the sign of the dividend; a zero divisor is a fault. Never defined for complex numbers |
 | `^` | The four real numeric types, `c64`, `c128` | Power: an integer exponent of a complex number is repeated squaring (exact), a complex exponent is the platform's `pow` ([3.2](03_data_model.md#32-numbers)) |
 | `@` | Defined by modules | `tensor` module: matrix multiplication |

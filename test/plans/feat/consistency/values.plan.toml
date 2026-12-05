@@ -107,6 +107,12 @@ case = "../../../cases/consistency/values/int_div_mod_sign.cml"
 golden = "golden/int_div_mod_sign.txt"
 
 [[tests]]
+name = "value.float_div_zero"
+desc = "A float divided by zero is the IEEE result, at the scalar, in an array, in a tensor and in the complex: 1.0/0.0 is `inf`, -1.0/0.0 is `-inf`, 0.0/0.0 is `nan`, the elements of `[1.0, -1.0]` divided by 0.0 are `[inf, -inf]`, the elements of a `[2, 2]` tensor divided by itself are NaN (so its shape is still `[2, 2]` and its sum is `nan`), and the two parts of `(1.0 + 0.0i) / (0.0 + 0.0i)` are the IEEE results of that division, one infinity and one NaN (`inf+nani` on this platform, the value of its `std::complex` division); the program goes on after each of them and exits 0, on four back ends (design principles 7.1, 7.3)."
+case = "../../../cases/consistency/values/float_div_zero.cml"
+golden = "golden/float_div_zero.txt"
+
+[[tests]]
 name = "value.int_literal_max"
 desc = "The largest int written as a literal (it was read back as the smallest: the literal went through a double)."
 case = "../../../cases/consistency/values/int_literal_max.cml"

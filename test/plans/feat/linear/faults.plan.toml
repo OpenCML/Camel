@@ -486,86 +486,83 @@ expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
+# The float division by zero is the IEEE division, not a fault (design principles 7.1): the
+# quotient of 1.0 and 0.0 is `inf` on every back end, the program goes on to print
+# `after`, and the exit code is 0. The integer division next to these entries is still the fault it
+# was, and the located DivisionByZero its entries pin is unchanged.
+
 [[tests]]
 name = "float_divide_by_zero_hot.nvm"
-desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (nvm)."
-kind = "negative"
+desc = "Float division by zero in a function the interpreters run (arithmetic and self recursion, already run once with a nonzero divisor): the quotient 1.0/0.0 is the IEEE `inf` the definition gives, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (nvm)."
+kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 29
-expect_output_contains = ["0.5", "Attempted division by zero."]
-expect_output_not_contains = ["not reached"]
+expect_exit = 0
+expect_stdout_exact = "0.5\ninf\nafter\n"
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.fvm"
-desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (fvm)."
-kind = "negative"
+desc = "Float division by zero in a function the bytecode VM runs (arithmetic and self recursion, already run once with a nonzero divisor): the FDIV instruction is the plain IEEE division, so the quotient is `inf`, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (fvm)."
+kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
 args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 29
-expect_output_contains = ["0.5", "Attempted division by zero."]
-expect_output_not_contains = ["not reached"]
+expect_exit = 0
+expect_stdout_exact = "0.5\ninf\nafter\n"
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.prl"
 tier = "slow"
-desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (prl)."
-kind = "negative"
+desc = "Float division by zero in a function the parallel scheduler runs (arithmetic and self recursion, already run once with a nonzero divisor): the quotient is `inf`, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (prl)."
+kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
 args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 29
-expect_output_contains = ["0.5", "Attempted division by zero."]
-expect_output_not_contains = ["not reached"]
+expect_exit = 0
+expect_stdout_exact = "0.5\ninf\nafter\n"
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.inline_fvm"
 tier = "slow"
-desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (inline_fvm)."
-kind = "negative"
+desc = "Float division by zero in a function std::cxx::inline has inlined into its caller, run on the bytecode VM: the quotient is `inf`, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (inline_fvm)."
+kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
 args = ["${case}", "${run_inline_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 29
-expect_output_contains = ["0.5", "Attempted division by zero."]
-expect_output_not_contains = ["not reached"]
+expect_exit = 0
+expect_stdout_exact = "0.5\ninf\nafter\n"
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.inline_jit"
 tier = "slow"
-desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (inline_jit)."
-kind = "negative"
+desc = "Float division by zero in a function std::cxx::inline has inlined into its caller, run on the JIT: the quotient is `inf`, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (inline_jit)."
+kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
 args = ["${case}", "${run_inline_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 29
-expect_output_contains = ["0.5", "Attempted division by zero."]
-expect_output_not_contains = ["not reached"]
+expect_exit = 0
+expect_stdout_exact = "0.5\ninf\nafter\n"
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "float_divide_by_zero_hot.jit_hot"
+desc = "Float division by zero in a function the JIT compiles on the first call (`hot_threshold=0`), so the division runs as a native round: the machine division has no divisor check to take, the quotient is `inf`, the program prints `after` and exits 0 -- there used to be a divisor check and a located DivisionByZero here (jit)."
+kind = "behavior"
+case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
+args = ["${case}", "${run_jit_hot_threshold0}"]
+expect_exit = 0
+expect_stdout_exact = "0.5\ninf\nafter\n"
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

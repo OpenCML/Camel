@@ -1,7 +1,8 @@
 /// Complex numbers in the program std::cpp writes: c128 and c64 values, arithmetic (including
-/// division, which faults on the complex zero), `^` with an integer and a complex exponent,
-/// comparisons, conversions, the math module's complex functions, printing without and with a
-/// format, string(z), arrays of complex numbers and a function that takes and gives one.
+/// division, whose zero divisor is the IEEE division of the two parts, not a fault), `^` with an
+/// integer and a complex exponent, comparisons, conversions, the math module's complex functions,
+/// printing without and with a format, string(z), arrays of complex numbers and a function that
+/// takes and gives one.
 
 import { abs, conj, exp, im, nan, re } from math
 
@@ -73,7 +74,8 @@ func main() sync {
     println(xs, xs[0] + xs[1])
     println(xs[1] * 2i)
     
-    // Division by the complex zero is a fault at the site, as in the interpreter.
+    // Division by the complex zero is the IEEE division of the two parts, not a fault (design
+    // principles 7.1): the parts come out an infinity or a NaN, and the program goes on.
     let zero = a - a
     println(a / zero)
 }

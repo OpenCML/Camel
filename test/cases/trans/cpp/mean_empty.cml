@@ -1,0 +1,19 @@
+/**
+ * The mean of a value with no element is a fault, not a division: `mean` has no unit element
+ * (design principles: the sum of no elements is 0 and the product is 1, but mean, min, max, argmax
+ * and argmin have none), so the reduction refuses -- `InvalidArgument`, "a reduction over no
+ * elements" -- for every element type, and it is not the float division 7.1 makes a value. The
+ * first line reduces the four elements of a [2, 2] value and prints 0.0; the second faults.
+ *
+ * A faulting program cannot sit in `test/tools/cppexec/expect.txt`, which compares programs that
+ * exit zero, so this one is checked by its translation: the generated call carries the same fault
+ * the interpreter raises (test/plans/feat/trans/cpp.plan.toml, mean_empty), and the runtime it is
+ * generated against is `test/cases/modules/definitions/mean_empty.cml`'s fault, checked on four
+ * back ends there.
+ */
+import { mean, zeros } from tensor
+
+func main() sync {
+    println(mean(zeros::<f32>([2, 2])))
+    println(mean(zeros::<f32>([0, 4])))
+}

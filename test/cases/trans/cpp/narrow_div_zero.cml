@@ -1,0 +1,18 @@
+/**
+ * A bf16 and an f16 divided by zero: the quotient is the IEEE infinity of the type and the program
+ * goes on, the same lines the interpreter, the bytecode VM and the JIT print (`/` on these types is
+ * the plain division -- `rt::div` in the generated program, which is no longer given a site because
+ * there is no report to make; design principles 7.1). `narrow_reductions_four_backends` compares the
+ * four readings byte for byte.
+ *
+ * The quotient of two values is computed in f32 and rounded once, as the other arithmetic is.
+ */
+func main() sync {
+    println(bf16(1.0) / bf16(2.0))
+    println(f16(1.0) / f16(4.0))
+    let zero_b: bf16 = 0.0
+    let zero_h: f16 = 0.0
+    println(bf16(1.0) / zero_b)
+    println(f16(-1.0) / zero_h)
+    println('after')
+}
