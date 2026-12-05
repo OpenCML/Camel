@@ -184,6 +184,20 @@ TOKEN_DIR="${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
 # that takes a token is a run that should not have to wait for a core, and a build opened at the width it
 # was granted (`-j $HOST_BUILD_JOBS`) is what keeps the pool's number and the compiler's number the same.
 POOL_SIZE="${CAMEL_TOKENS:-30}"
+# A pool's size is the pool's own, not whatever the caller's shell leaves unset: `show` and every
+# diagnostic invocation run without `CAMEL_TOKENS`, and a default of thirty about a pool of twenty-four
+# both prints a ceiling the pool does not have and -- because `show` prepares -- adds files 25..30 to it
+# each time it is run by hand. When the caller names no size, the size the pool was made with is the
+# answer; thirty is the answer only for a pool that has not been made yet.
+if [ -z "${CAMEL_TOKENS:-}" ] && [ -r "$TOKEN_DIR/inodes.size" ]; then
+    POOL_SIZE_FILE=''
+    { read -r POOL_SIZE_FILE < "$TOKEN_DIR/inodes.size"; } 2> /dev/null || POOL_SIZE_FILE=''
+    case "$POOL_SIZE_FILE" in
+        ''|*[!0-9]*) ;;
+        *) POOL_SIZE="$POOL_SIZE_FILE" ;;
+    esac
+    unset POOL_SIZE_FILE
+fi
 # Who is asking, for the record and for the queue message. A lane sets these; a bare run says so.
 LANE="${CAMEL_LANE:-$(basename "$PWD")}"
 WHO="${CAMEL_TOKEN_WHO:-$$}"
@@ -662,15 +676,34 @@ holder_identity() {
 prepare() {
     [ -d "$TOKEN_DIR/queue" ] || mkdir -p "$TOKEN_DIR/queue" || die "cannot make $TOKEN_DIR"
     [ -d "$TOKEN_DIR/funnel" ] || mkdir -p "$TOKEN_DIR/funnel" || die "cannot make $TOKEN_DIR"
-    # A pool that was configured at 24 and is now asked for 32 gets the extra files; a smaller pool
-    # keeps them on disk but never hands them out, so raising the size later does not start from a
-    # directory that disagrees with itself.
-    local j=1 f paths=() have=''
+    # A pool that was configured at 24 and is now asked for 32 gets the extra files; a pool asked for fewer
+    # clears the ones numbered past its size below, so the directory says what the pool is rather than what
+    # it once was.
+    local j=1 f paths=() have='' name num
     while [ "$j" -le "$POOL_SIZE" ]; do
         printf -v f '%s/token-%02d.lock' "$TOKEN_DIR" "$j"
         [ -e "$f" ] || : > "$f"
         paths[j]="$f"
         j=$((j + 1))
+    done
+    # A lock file numbered past the size this pool is at is the trace of a run that asked for a bigger
+    # pool and one after it that asked for a smaller one: the pool hands out 1..size only, so nobody ever
+    # takes it, and counting the files instead of the pool once read thirty files as a pool of thirty when
+    # the pool was twenty-four. Cleared here, one line each, and only while nobody holds it -- a file with
+    # a live lock on it is that holder's until it closes it.
+    for f in "$TOKEN_DIR"/token-*.lock; do
+        [ -e "$f" ] || continue
+        name="${f##*/}"
+        num="${name#token-}"
+        num="${num%.lock}"
+        case "$num" in ''|*[!0-9]*) continue ;; esac
+        [ "$num" -gt "$POOL_SIZE" ] || continue
+        exec 18>> "$f" || continue
+        if flock -n 18 2> /dev/null; then
+            rm -f "$f"
+            echo "host-tokens: cleared $name: its number is past this pool's $POOL_SIZE and nobody holds it" >&2
+        fi
+        exec 18>&-
     done
     # The inodes are the key /proc/locks is read by, and they change only when a token file is
     # replaced. Kept beside the pool, with the size they were taken at, so the freshness check is one
