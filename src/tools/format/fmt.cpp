@@ -1397,11 +1397,52 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
     // `case p when c => body`: the guard stands between the patterns and the arm, as it does
     // in the source the parser reads (node_kinds.def). Leaving it out changes the AST the text
     // parses to, so it is written where it stood.
-    string result = "case " + formatList(vec(context->all<cst::Pattern>()), context, " | ", " |");
-    if (const auto guard = context->get<cst::WhenClause>()) {
-        result += " " + any_cast<string>(visitWhenClause(guard));
+    //
+    // The pattern list writes the comments that stand between its patterns, and it takes their
+    // range from the list itself: with the arm as the context, the range of the last pattern ran
+    // to the arm's closing brace and every token of the body was written on a line of its own -
+    // `case m` followed by a run of blank lines, the comment that opens the body among them, then
+    // `=> {`. A text like that does not parse back to the same tree, and formatting it again grew
+    // the run: the arm had no fixed point. The ranges below end at the `=>`, which is the token
+    // before the body, so a comment inside the body is left to the body's statement list - where
+    // it stood - and the arm is written as `case m => { ... }`.
+    const vector<syn::Node> patterns = vec(context->all<cst::Pattern>());
+    const syn::Node body             = context->lastChild().node();
+    const auto guard                 = context->get<cst::WhenClause>();
+    const size_t arrowIndex          = body->firstToken().index() - 1;
+    // Where the patterns stop: at the guard when there is one, otherwise at the `=>`.
+    const size_t patternsEnd = guard ? guard->firstToken().index() : arrowIndex;
+    vector<pair<size_t, size_t>> patternRanges;
+    patternRanges.reserve(patterns.size() + 1);
+    for (size_t i = 0; i < patterns.size(); i++) {
+        const size_t end =
+            i + 1 < patterns.size() ? patterns[i + 1]->firstToken().index() : patternsEnd;
+        patternRanges.push_back({patterns[i]->lastToken()->index(), end});
     }
-    return result + " => " + any_cast<string>(visitBlockExpr(context->lastChild().node()));
+    // The reverse lookup: the gap before the first pattern, which starts after `case` and holds
+    // none. A list that starts its context steps back over a run of comments there (fmt.h); this
+    // one does not start the arm, the `case` keyword does.
+    patternRanges.push_back(
+        {context->firstToken().index(),
+         patterns.empty() ? context->firstToken().index() : patterns[0]->firstToken().index()});
+    string result = "case " + formatList(patterns, context, " | ", " |", 0, 2, patternRanges);
+    if (guard) {
+        result += " " + any_cast<string>(visitWhenClause(guard));
+        // A comment between the guard and the `=>` is in no list's range: it stands on the arm's
+        // own line, between two tokens the arm writes itself. Written here, it stays where it stood
+        // and no other range claims it.
+        const size_t guardEnd = guard->lastToken().index();
+        if (writeInlineComments(
+                result,
+                guardEnd,
+                arrowIndex,
+                tokens[guardEnd].line() + countLines(tokens[guardEnd].text()))) {
+            // A `//` comment ends its line: the `=>` goes on the next one instead of being
+            // commented out.
+            result += lineEnd();
+        }
+    }
+    return result + " => " + any_cast<string>(visitBlockExpr(body));
 }
 
 /*
