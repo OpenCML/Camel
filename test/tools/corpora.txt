@@ -1,0 +1,15 @@
+# The directories a corpus reading is taken over: one path per line, relative to the repository
+# root. A line starting with `#` is a comment; blank lines are ignored.
+#
+# Every instrument that reads "the corpus" reads this list: the diagnostic-coverage walk in
+# `scripts/diagnostics-catalog.mjs`, the W6 bucket count in `internal/tools/w6-bucket-count.ps1`,
+# and the cppexec census in `test/tools/cppexec/census.sh`. A copy of the list inside a script is
+# the defect this file ends. Three copies drifted from the tree, and the one that named a directory
+# which had already moved read nothing, counted nothing, and printed that nothing as a reading: a
+# smaller `programs:` line, a bucket table of zero records, a coverage number that looked better
+# than it was. A directory in this list that is not there is an error the instrument names and
+# stops on, not an empty corpus.
+test/cases
+test/exemplars
+benchmarks
+examples
