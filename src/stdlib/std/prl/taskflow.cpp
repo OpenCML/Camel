@@ -2328,33 +2328,60 @@ void TaskflowExecSchedPass::runLinearBody(
         // An EACH whose rounds may run at once: the whole repetition runs here, in blocks, and the
         // walk goes on at the node that ends it -- where the End event closes the loop on the stop
         // the blocks left in it.
+        //
+        // A fault the repetition raises while it counts its rounds or binds an element arrives
+        // here with no node behind it: no operator node ran, so nothing described it, and at the
+        // pass boundary it was reported as the pass's own internal error -- a defect of the
+        // compiler -- where every other back end names the repetition and the access. Described at
+        // the repetition's origin, it is that same report.
         if (!shared.loops.empty() && !plan.eachInBlocks.empty()) {
             const size_t loopIndex = eachStartingAt(shared, i);
-            if (loopIndex != SIZE_MAX && plan.eachInBlocks[loopIndex] != 0 &&
-                runEachInBlocks(plan, shared.loops[loopIndex], frame, region)) {
-                i = static_cast<size_t>(shared.loops[loopIndex].position) - 1;
-                continue;
+            if (loopIndex != SIZE_MAX && plan.eachInBlocks[loopIndex] != 0) {
+                const camel::runtime::ExecLoop &each = shared.loops[loopIndex];
+                bool ran                             = false;
+                try {
+                    ran = runEachInBlocks(plan, each, frame, region);
+                } catch (const Diagnostic &) {
+                    throw; // located where it was raised
+                } catch (const camel::core::error::RuntimeFault &fault) {
+                    raiseFault(fault, graph, kInvalidNodeRef, each.origin);
+                }
+                if (ran) {
+                    i = static_cast<size_t>(each.position) - 1;
+                    continue;
+                }
             }
         }
-        // A loop of the graph starts, tests its round, or ends one here (stepLoops).
+        // A loop of the graph starts, tests its round, or ends one here (stepLoops). The round's
+        // element is bound here too, for the repetitions that do not run in blocks, and binding it
+        // raises a fault of the same kind as the blocks path's: no node behind it, nothing having
+        // described it. It is described at the node the walk is at, which is the repetition's.
         if (!shared.loops.empty()) {
-            const size_t resume = camel::execute::stepLoops(
-                shared,
-                i,
-                *frame,
-                resumedLoop,
-                camel::execute::loopRoundSafepoint([&] {
-                    // The region is left only when a collector wants the regions empty: leaving and
-                    // entering it are sequentially consistent stores, and a round that pays for
-                    // them pays for them on every round of a repetition. The poll below finds
-                    // nothing to do when nobody is waiting, so the guard moves no wait -- it is the
-                    // same one the call and branch safepoints keep (`TaskflowGcRegion::safepoint`).
-                    if (region.collectorWanted()) [[unlikely]] {
-                        region.leave();
-                        region.poll("taskflow loop round");
-                        region.enter();
-                    }
-                }));
+            size_t resume = camel::execute::kNoLoopJump;
+            try {
+                resume = camel::execute::stepLoops(
+                    shared,
+                    i,
+                    *frame,
+                    resumedLoop,
+                    camel::execute::loopRoundSafepoint([&] {
+                        // The region is left only when a collector wants the regions empty: leaving
+                        // and entering it are sequentially consistent stores, and a round that pays
+                        // for them pays for them on every round of a repetition. The poll below
+                        // finds nothing to do when nobody is waiting, so the guard moves no wait --
+                        // it is the same one the call and branch safepoints keep
+                        // (`TaskflowGcRegion::safepoint`).
+                        if (region.collectorWanted()) [[unlikely]] {
+                            region.leave();
+                            region.poll("taskflow loop round");
+                            region.enter();
+                        }
+                    }));
+            } catch (const Diagnostic &) {
+                throw; // located where it was raised
+            } catch (const camel::core::error::RuntimeFault &fault) {
+                raiseFault(fault, graph, nodes[i]);
+            }
             if (resume != camel::execute::kNoLoopJump) {
                 i = resume - 1;
                 continue;
@@ -2961,12 +2988,17 @@ void TaskflowExecSchedPass::runNodesInRange(
 }
 
 void TaskflowExecSchedPass::raiseFault(
-    const RuntimeFault &fault, GCGraph *graph, gc_node_ref_t nodeRef) {
+    const RuntimeFault &fault, GCGraph *graph, gc_node_ref_t nodeRef, uint64_t origin) {
     auto site = makeGraphExecutionSite(context_->sourceContext(), graph, 0, "taskflow");
     if (nodeRef != kInvalidNodeRef) {
-        if (const uint64_t origin = graph->nodeOrigin(nodeRef)) {
-            site.cachedOrigin = origin;
+        if (const uint64_t atNode = graph->nodeOrigin(nodeRef)) {
+            site.cachedOrigin = atNode;
         }
+    }
+    // A repetition's bookkeeping has no node of its own: counting its rounds and binding an
+    // element are the repetition's, and the place to report is where the repetition stands.
+    if (site.cachedOrigin == 0 && origin != 0) {
+        site.cachedOrigin = origin;
     }
     // The fault is described and thrown, not recorded: element functions that run
     // concurrently can fault together, and which of their faults is *the* fault is decided
