@@ -1,7 +1,6 @@
 id = "compile.type_array"
 order = 341
 tier = "fast"
-debug_tier = true # also selected by --tier debug (Debug build)
 tags = ["feat", "compile", "types", "array", "intern", "selftest"]
 desc = "The core array type carries dimensions (docs/design/arrays-memory/plan.cn.md section 3.1): one interned object per shape, the relations (equality, assignability, the checked conversion, unification, widening) on the dimensioned type, the call-site binding of dimension names and packs, and the runtime shape check that moved in from the tensor module."
 

@@ -82,7 +82,7 @@ const PLANS_ROOT = path.join(ROOT, 'test', 'plans')
 const SELECTION_PATH = path.join(ROOT, 'test', 'plan-selection.json')
 const DEFAULT_OUT = path.join(ROOT, 'test', 'selection', 'coverage-table.json')
 const VERSION = 1
-const TIERS = ['fast', 'slow', 'milestone', 'debug', 'all']
+const TIERS = ['fast', 'slow', 'milestone', 'all']
 
 function die(why) {
     console.error(`coverage-table: ${why} (tree: ${ROOT})`)

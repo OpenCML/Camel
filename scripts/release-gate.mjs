@@ -58,8 +58,11 @@
 //
 //   * the milestone layer -- every test whose own tier says `milestone`, counted by reading
 //     the tree through the runner's own loaders and printed on every run -- not run by this
-//     gate and not claimed. `--tier milestone` is the layer that runs it;
-//   * the debug layer (`--tier debug`, a Debug build) -- never part of a Release gate.
+//     gate and not claimed. `--tier milestone` is the layer that runs it.
+//
+// An entry that needs another build is not a layer: it says `build = ["debug"]` (or `["profile"]`)
+// and a Release run of its own layer skips it with that reason, so the gate prints those skips with
+// the rest of them.
 //
 // Exit codes: 0 every selected phase passed; 1 a phase failed; 2 refused or not runnable
 // (a plan the gate cannot start, missing build, unknown argument). A refusal never runs anything.
@@ -379,7 +382,6 @@ function printSkipList() {
         console.log(`[gate]   and ${CANNOT_START.length} plan file(s) the commands cannot start at all:`)
         for (const entry of CANNOT_START) console.log(`[gate]   ${entry.file} -- ${entry.reason}`)
     }
-    console.log('[gate] not run here: the debug layer (`--tier debug`, a Debug build) -- never part of a Release gate')
 }
 
 // One phase runs one or more commands; the phase fails on the first non-mergeable command exit

@@ -6,10 +6,11 @@
 // Every plan file belongs to a layer, and the layers are read off the tree rather than written
 // down in a list. The fast layer is the whole tree at `--tier fast`; the slow layer is SLOW_PLANS,
 // by name, because a slow test is fast to name and long to run; the milestone layer is every test
-// whose own tier says `milestone`, which `--tier milestone` selects; the debug layer is out of the
-// release gate and says so. A plan file that names a tier nobody knows, a slow test that no slow
-// plan names, and a table entry that no longer exists are the problems left, and this check reports
-// them at the commit that lands them.
+// whose own tier says `milestone`, which `--tier milestone` selects. An entry that needs another
+// build is not a layer: it says `build = [...]` and is skipped with the reason on another build. A
+// plan file that names a tier nobody knows, a slow test that no slow plan names, and a table entry
+// that no longer exists are the problems left, and this check reports them at the commit that lands
+// them.
 //
 // Three ledgers, one question each, all of them "does something read this": a plan file has a layer
 // (`planInventoryProblems`, and `slowLayerReading` opens every file the slow list names instead of
@@ -481,9 +482,9 @@ export function planInventoryProblems() {
             continue
         }
         const planTier = plan.doc.tier ?? 'fast'
-        // A plan whose own file names a layer only that layer walks -- the debug layer, the
-        // milestone layer -- has its destination: the layer that selects it.
-        if (planTier === 'debug' || planTier === 'milestone') continue
+        // A plan whose own file names the milestone layer has its destination: the layer that
+        // selects it.
+        if (planTier === 'milestone') continue
         // The runner's own rule for a test's layer, so a plan file that names a layer nobody knows
         // is a problem here, at the commit that lands it, and not a stack trace in a release run.
         let slowTests = 0

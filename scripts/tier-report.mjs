@@ -50,7 +50,7 @@ import { expandArgs, expandSweeps, expandTextTokens, limitBackends, loadPlanTest
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PLANS_ROOT = path.join(ROOT, 'test', 'plans')
 const VARS_PATH = path.join(ROOT, 'test', 'vars.toml')
-const TIERS = ['fast', 'slow', 'milestone', 'debug']
+const TIERS = ['fast', 'slow', 'milestone']
 
 // The assertions that decide what a copy claims about the run it launches. Two copies that launch
 // the same command and assert the same fields are one assertion run twice; two that launch the
@@ -163,7 +163,7 @@ function assertionsOf(test) {
  * the field is missing are the same number and different facts -- and the default is `fast`, which is
  * also the largest layer, so the difference cannot be seen from the total (iron rule 6).
  */
-const LAYERS = new Set(['fast', 'slow', 'milestone', 'debug'])
+const LAYERS = new Set(['fast', 'slow', 'milestone'])
 function decidedBy(plan, test) {
     if (test.tier !== undefined) return 'test tier'
     if (plan.tier === undefined) return 'plan has no tier (fast by default)'

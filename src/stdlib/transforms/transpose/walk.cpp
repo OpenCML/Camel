@@ -2968,8 +2968,8 @@ bool buildTransposeMember(
                     // name. It exists so that a future law site which answers without passing
                     // through `ruleCotangent` -- a second entrance this file does not have today --
                     // cannot put a wrong shape in the pullback's tuple in silence. `npm run debug`
-                    // is the build that runs it; `test/plans/debug` is how the tree proves that
-                    // build reaches its assertions at all.
+                    // is the build that runs it; the abort cases of `feat/mm/blocks.plan.toml` are
+                    // how the tree proves that build reaches its assertions at all.
                     {
                         const camel::runtime::DraftNodeHeader *const answeredNode =
                             draft.header(cotangent[ports[port]]);

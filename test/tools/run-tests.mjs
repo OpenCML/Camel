@@ -112,7 +112,7 @@ const BUILDS = {
     release: { dir: 'latest', label: 'Release' },
     debug: { dir: 'debug', label: 'Debug' },
     // A Profile build lands in out/profile (scripts/collect-out.js). Only the cases that declare
-    // profile_build = true -- those that print instrumented output -- are worth running on it.
+    // build = ["profile"] -- those that print instrumented output -- are worth running on it.
     profile: { dir: 'profile', label: 'Profile' },
 }
 
@@ -123,7 +123,7 @@ const BUILDS = {
  * benchmark budget; both are accepted, and neither turns into an assertion.
  */
 const PLAN_FIELDS = new Set([
-    'id', 'desc', 'order', 'tier', 'debug_tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps', 'profile_build',
+    'id', 'desc', 'order', 'tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps',
     // The builds a file's entries are worth running on (`build = ["release"]`). The same word on an
     // entry, or in `[defaults]`, overrides it for that entry (`buildAnswer`).
     'build',
@@ -863,7 +863,7 @@ const TIMEOUT_SCALE = (() => {
 })()
 
 // A Debug build runs the same program through unoptimised C++: a loop of a million rounds takes
-// tens of seconds where the Release build takes under one. The debug layer multiplies a test's
+// tens of seconds where the Release build takes under one. A Debug build run multiplies a test's
 // own timeout by this, so a plan's budget still means "this is slow", not "this is Debug".
 const DEBUG_BUILD_TIMEOUT_SCALE = 4
 
@@ -1258,16 +1258,18 @@ const DEFAULT_JOBS = (() => {
 // layer" is only ever the release gate's slow layer (the plans named in SLOW_PLANS, run in full)
 // and never the unsampled copies of a sweep. `milestone` is what only runs at a milestone: the
 // unsampled copies of a sweep and the plans the policy holds back (benchmarks, soaks, fuzzing,
-// PyTorch comparisons, progen). `all` is everything but `debug`.
+// PyTorch comparisons, progen). `all` is every plan in the tree.
 //
-// `debug` is not a layer of an ordinary run: it selects the plans that exercise views, data
-// blocks and the executor on a Debug build, where the view-escape assertion exists at all.
-const TIERS = new Set(['fast', 'slow', 'milestone', 'all', 'debug'])
+// There is no `debug` layer. An entry that is only meaningful with assertions compiled in says
+// which builds it is worth running on -- `build = ["debug"]` -- and is selected by the layer it
+// lives in, where a Release run skips it with that reason. The build an entry needs is a property
+// of the entry, not a second way to walk the plan tree.
+const TIERS = new Set(['fast', 'slow', 'milestone', 'all'])
 
 // The layers a single `--tier` value may name, alone or as a comma-separated list (`fast,slow` is
 // what a merge reads: the fast entries against the promotion's table, the slow ones against the
-// all-layer table). `all` and `debug` are selections of their own and do not combine with a list.
-const LAYER_NAMES = ['fast', 'slow', 'milestone', 'debug']
+// all-layer table). `all` is a selection of its own and does not combine with a list.
+const LAYER_NAMES = ['fast', 'slow', 'milestone']
 
 // The id an approval is named by: `D-`, the four-digit date, `-`, a sequence number.
 const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
@@ -1306,13 +1308,12 @@ export function approvalRefusal(options, plans = []) {
 }
 
 /**
- * The layers a `--tier` value names, as a Set: `fast` -> {fast}, `all` -> every layer but `debug`,
- * `fast,slow` -> {fast, slow}. `debug` is its own selection, so it never combines. A name that is not
- * a layer, or a list that mixes a selection of its own with a layer, is an error.
+ * The layers a `--tier` value names, as a Set: `fast` -> {fast}, `all` -> every layer,
+ * `fast,slow` -> {fast, slow}. A name that is not a layer, or a list that mixes a selection of its
+ * own with a layer, is an error.
  */
 function tierLayers(tier) {
-    if (tier === 'all') return new Set(['fast', 'slow', 'milestone'])
-    if (tier === 'debug') return new Set(['debug'])
+    if (tier === 'all') return new Set(LAYER_NAMES)
     const layers = String(tier).split(',').map((one) => one.trim()).filter(Boolean)
     for (const layer of layers) {
         if (!LAYER_NAMES.includes(layer)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, or a comma-separated list of ${LAYER_NAMES.join('/')}, got '${tier}'`)
@@ -1328,7 +1329,7 @@ function tierLayers(tier) {
  * layers `all` means, and in which order" is a copy that drifts from `--tier`.
  */
 export function canonicalTier(tier) {
-    if (tier === 'all' || tier === 'debug') return tier
+    if (tier === 'all') return tier
     const layers = tierLayers(tier)
     return LAYER_NAMES.filter((layer) => layers.has(layer)).join(',')
 }
@@ -1354,7 +1355,7 @@ function positiveInteger(value, what) {
  */
 const KNOWN_ARGV = [
     'targets (a plan file, a plan directory, or a short name such as smoke)',
-    '--tier fast|slow|milestone|all|debug',
+    '--tier fast|slow|milestone|all',
     '--build release|debug|profile',
     '--camel <install>',
     '--jobs <n>',
@@ -1540,15 +1541,6 @@ function parseArgs(argv) {
             options.targets.push(path.resolve(process.cwd(), arg))
         }
     }
-    // The debug layer never runs on a Release binary: its whole point is the assertions that are
-    // compiled out of one, and the escape case aborts. `--tier debug` therefore selects the
-    // Debug build; saying `--build release` with it is a contradiction, not a preference.
-    if (options.tier === 'debug') {
-        if (options.buildExplicit && options.build !== 'debug') {
-            throw new Error(`--tier debug runs on the Debug build; --build ${options.build} was given`)
-        }
-        options.build = 'debug'
-    }
     // `--selection-empty` says this run's selection is a measured zero, so a target beside it is a
     // contradiction: the flag means nothing was selected and the target means something was.
     if (options.selectionEmpty && options.targets.length > 0) {
@@ -1588,7 +1580,7 @@ export function measuredInstall(options = {}) {
 
 /**
  * Refuse to run when the install this run measures is not built. `--camel <path>` names it; with
- * none it is `out/<build>`, written by `collect-out.js <build>`. The debug layer additionally
+ * none it is `out/<build>`, written by `collect-out.js <build>`. A Debug build run additionally
  * refuses anything but a Debug binary: a binary left there by another configuration is caught by
  * its own --version line, which names the build.
  */
@@ -2789,20 +2781,6 @@ export function buildWordOf(options) {
     return word
 }
 
-/**
- * What a plan that declares `profile_build = true` answers about the build this run measures: only a
- * Profile build prints the instrumented output such a case reads, so on any other build it is
- * skipped with the reason rather than started and reported red for a difference in the build. `null`
- * when the entry may run (it declares nothing, or this run measures the Profile build).
- */
-export function profileBuildAnswer(test, options) {
-    if (test.__profileBuild !== true) return null
-    const word = buildWordOf(options)
-    if (word === 'Profile') return null
-    const label = word === null ? 'a build whose version line names no kind of build' : BUILD_WORD_LABELS[word] ?? word
-    return { skip: `needs a profile build (the plan declares profile_build = true); this build is ${label}` }
-}
-
 // The name a field's `build` list uses for each word the binary answers. A Release build says
 // `Build` in its version line and `release` in a plan, because the plan is read by people who name
 // the configuration the way CMake does.
@@ -2835,12 +2813,10 @@ export function buildAnswer(test, options) {
 }
 
 async function checkPrecondition(test, sharedVars, scratch, scratchRelative, options) {
-    // The build comes before the profile declaration: an entry that says which builds it is worth
-    // running on has said more about the build than `profile_build = true` says for its file.
+    // The build comes before a precondition: an entry that says which builds it is worth running on
+    // is skipped with that reason whether or not the precondition would also have held.
     const declared = buildAnswer(test, options)
     if (declared) return declared
-    const profile = profileBuildAnswer(test, options)
-    if (profile) return profile
     if (!test.skip_unless || test.skip_unless.length === 0) {
         return null
     }
@@ -4462,7 +4438,6 @@ export function loadPlanEntries(planPath) {
             ...test,
             __planPath: planPath,
             __planId: planId,
-            __profileBuild: doc.profile_build === true ? true : undefined,
             // The entry's own list wins over `[defaults]`'s, which wins over the file's: a plan that runs
             // as a whole on one build except for two entries says so once and twice, and `[defaults]` is
             // an entry's list too — a `build` written there must be the one the entry gets, not a line the
@@ -4715,9 +4690,9 @@ export function negativeSweepLine(counts) {
 
 /**
  * The layer a plan's tests land in when the test says nothing: the plan's own `tier` when it names
- * one of the four, `fast` otherwise (`docs/test-plans.md`: "any `tier` other than `slow`,
- * `milestone` or `debug` is the fast layer" -- the old `smoke`/`feat`/`benchmark` labels included,
- * so a plan written before the split still runs by default).
+ * one of the three, `fast` otherwise (`docs/test-plans.md`: "any `tier` other than `slow` or
+ * `milestone` is the fast layer" -- the old `smoke`/`feat`/`benchmark` labels included, so a plan
+ * written before the split still runs by default).
  *
  * One function, because this question used to be answered in two places and the second answer was
  * different. Selection went through `testTier`, which normalises; the per-plan accounting read
@@ -4733,7 +4708,7 @@ export function negativeSweepLine(counts) {
  */
 export function planLayer(plan) {
     const tier = plan.tier
-    if (tier === 'fast' || tier === 'slow' || tier === 'milestone' || tier === 'debug') return tier
+    if (tier === 'fast' || tier === 'slow' || tier === 'milestone') return tier
     // Reached by a plan with no `tier` and by one whose value is not a layer name. Both are the fast
     // layer by rule; neither is a fact anyone can read off the file, which is why the report counts
     // them apart.
@@ -4743,17 +4718,17 @@ export function planLayer(plan) {
 /**
  * A test's layer: `tier` on the test first, then its plan (`planLayer`). `milestone` is the layer
  * that only runs at a milestone, either because the plan file says so or because a sweep left the
- * copy unsampled. `debug` is a further layer selected only by `--tier debug`: a test that aborts
- * when an assertion fires, or that is only meaningful with assertions compiled in, lives there and
- * is never part of an ordinary or `all` run.
+ * copy unsampled. A test that aborts when an assertion fires, or that is only meaningful with
+ * assertions compiled in, is a test like any other here: it says `build = ["debug"]` and a run on
+ * another build skips it with that reason (`buildAnswer`).
  *
- * A test's `tier` is strict: a value that is not one of the four is an error here, not a silent
+ * A test's `tier` is strict: a value that is not one of the three is an error here, not a silent
  * `fast`, because the test said which layer it wants and the runner cannot honour it.
  */
 export function testTier(plan, test) {
     const tier = test.tier !== undefined ? test.tier : planLayer(plan)
-    if (tier !== 'fast' && tier !== 'slow' && tier !== 'milestone' && tier !== 'debug') {
-        throw new Error(`test '${test.name}' of ${plan.id || plan.__planPath}: tier must be 'fast', 'slow', 'milestone' or 'debug'`)
+    if (tier !== 'fast' && tier !== 'slow' && tier !== 'milestone') {
+        throw new Error(`test '${test.name}' of ${plan.id || plan.__planPath}: tier must be 'fast', 'slow' or 'milestone'`)
     }
     return tier
 }
@@ -4764,18 +4739,16 @@ export function testTier(plan, test) {
  * one: a fast run must not fail because it left out the reference a selected test compares
  * against.
  *
- * `debug` is a plan-set layer: `debug_tier = true` on a plan selects its tests on a Debug build
- * while leaving their ordinary layer alone -- 22 plans, 319 tests, which run fast in Release and
- * again under `--tier debug`. The entries whose own layer *is* `debug` (35, all from plans whose
- * `tier = "debug"`; no test in this tree sets `tier = "debug"` itself) belong to no other layer.
- * `all` therefore leaves the debug layer out: it runs on the Release binary, where the abort case
- * would not abort.
+ * The build is not part of the selection. An entry that is only meaningful on one build -- the
+ * abort a Debug build gives, the instrumented output a Profile build prints -- is selected by its
+ * layer like any other and skipped by `buildAnswer` with the reason when this run measures another
+ * build. `all` reaches every entry in the tree, so a Debug build run of `--tier all` starts them.
  */
 // The layers a run of `tier` claims to cover: a plan of one of them that starts nothing in this run
 // is a failure, and a plan of another layer is expected to be empty here. `compileOnly` covers the
 // non-fast entries wherever they live, so no plan is "expected empty" in that mode.
 function coveredTiers(tier, compileOnly = false) {
-    if (compileOnly) return new Set(['fast', 'slow', 'milestone', 'debug'])
+    if (compileOnly) return new Set(LAYER_NAMES)
     return tierLayers(tier)
 }
 
@@ -4802,7 +4775,6 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
         // fast layer runs is compiled there already, and compiling it a second time is paying twice
         // for the same answer. What this sweep buys is the part nobody looks at.
         if (compileOnly) return testTier(plan, test) !== 'fast'
-        if (tier === 'debug') return plan.debug_tier === true || testTier(plan, test) === 'debug'
         return layers.has(testTier(plan, test))
     }
     const indexOfName = new Map()
@@ -6919,7 +6891,7 @@ async function main() {
         // started nothing because their own tier says they belong to another layer.
         console.log(
             `${COLORS.cyan}[INFO]${COLORS.reset} plans of another layer, started nothing here: ` +
-                `${selected.emptyByLayer.length} (their own tier selects them: --tier slow, --tier milestone, --tier debug)`
+                `${selected.emptyByLayer.length} (their own tier selects them: --tier slow, --tier milestone)`
         )
     }
     if (!CAN_READ_CHILD_CPU) {

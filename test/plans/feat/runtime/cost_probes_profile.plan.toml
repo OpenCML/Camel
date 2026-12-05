@@ -10,13 +10,13 @@ tags = ["feat", "runtime", "commit-checks", "profile"]
 # are about, so they are skipped with the reason rather than started and reported red for the build's
 # shape: a red there would name the entry's defect and mean the build's instrumentation.
 #
-# The declaration is the plan's rather than each entry's, as the field is
-# (`docs/test-plans.md`, "A plan that needs a Profile build"): a case that needs one build's
-# instrumented output is a property of what the plan measures. The other entries of
-# `runtime.cost_probes` read output every build gives -- refusals, exit codes, and the absence of this
-# line -- so they stay in that plan, which keeps their reading on every build; the two entries that
-# need the counters are here.
-profile_build = true
+# The declaration is the plan's rather than each entry's: a case that needs one build's
+# instrumented output is a property of what the plan measures, and `build` says which builds an entry
+# is worth running on (`docs/test-plans.md`, "The builds an entry is worth running on"). The other
+# entries of `runtime.cost_probes` read output every build gives -- refusals, exit codes, and the
+# absence of this line -- so they stay in that plan, which keeps their reading on every build; the
+# two entries that need the counters are here.
+build = ["profile"]
 desc = """
 The cost probes that only the instrumented build can answer: the counts a commit prints of the graphs
 it committed and asked, read on a program of several graphs one of whose commits re-encodes a single

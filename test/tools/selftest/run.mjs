@@ -771,21 +771,16 @@ if (tierLinesMilestone.join(', ') !== 'PASS tier.milestone') {
 if (!tierAll.output.includes('[SUMMARY] total: 22, pass: 22, fail: 0')) {
     problems.push(`--tier all (directory): unexpected summary (${summaryLine(tierAll.output)})`)
 }
-// `all` is the Release layers, fast, slow and milestone: the debug-layer test of the fixture must
-// stay out of it, because an aborting test would run against the Release binary and never abort.
-if (tierLinesAll.includes('PASS tier.debug')) {
-    problems.push('--tier all ran the debug test; the debug layer is opt-in')
+// There is no debug layer: an entry that needs a Debug build says `build = ["debug"]` and is skipped
+// with that reason on another build, and asking for the layer by name is refused before anything
+// starts. This one writes no run directory at all, which is why it is not a subject of any other run
+// here.
+const debugTier = runRunner(['--tier', 'debug', tierDir])
+if (debugTier.status === 0 || !debugTier.output.includes('--tier must be one of')) {
+    problems.push(`--tier debug: expected the name to be refused, got exit ${debugTier.status}: ${debugTier.output.slice(0, 200)}`)
 }
-// A debug layer runs on the Debug build; asking for it on the Release build is a contradiction
-// the runner refuses before it starts a test. This one writes no run directory at all, which is
-// why it is not a subject of any other run here.
-const debugOnRelease = runRunner(['--tier', 'debug', '--build', 'release', tierDir])
-if (debugOnRelease.status === 0 || !debugOnRelease.output.includes('--tier debug runs on the Debug build')) {
-    problems.push(`--tier debug --build release: expected a refusal, got exit ${debugOnRelease.status}: ${debugOnRelease.output.slice(0, 200)}`)
-}
-// A named plan file is read at the layer like a directory. The two layers below are named
-// explicitly, and each starts only the entry of its own layer; `--tier all` starts all but the
-// debug one.
+// A named plan file is read at the layer like a directory. The layers below are named explicitly,
+// and each starts only the entry of its own layer; `--tier all` starts every entry.
 for (const [label, run, only] of [
     ['--tier slow', runRunner(['--tier', 'slow', tierPlan]), 'PASS tier.slow'],
     ['--tier milestone', runRunner(['--tier', 'milestone', tierPlan]), 'PASS tier.milestone'],
@@ -1298,10 +1293,6 @@ function planExemption(planFile, planText) {
     }
     if (selfExcepted.some((entry) => rel === entry || rel.startsWith(entry))) {
         return 'the test/plans self rule deliberately excludes it (GC stress, progen)'
-    }
-    const topLevel = planText.split(/^\[\[/m)[0]
-    if (/^[ \t]*tier[ \t]*=[ \t]*"debug"/m.test(topLevel)) {
-        return 'it is in the debug layer, which `--changed` never runs'
     }
     if (planCasePaths(planFile).length === 0 && /^\[\[sweeps\]\]/m.test(planText)) {
         return 'it has no cases of its own: it sweeps the cases of other plans, and only its plan file selects it'

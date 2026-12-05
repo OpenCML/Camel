@@ -2226,6 +2226,27 @@
       "new": "var_closure/ok.a_captured_var_written_after_its_closure_is_put_into_an_array",
       "plan": "test/plans/feat/compile/var_closure.plan.toml",
       "derived": true
-    }
-  ]
+    },
+        {
+          "old": "debug.camel_pass_commit_checks/debug.camel_pass_commit_checks_asked_by_the_build",
+          "new": "opt.commit_checks/commit_checks.camel_pass_asked_by_the_build",
+          "plan": "test/plans/feat/opt/commit_checks.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "debug.view_escape/debug.view_escape_aborts",
+          "new": "mm.blocks/blocks.view_escape_aborts",
+          "plan": "test/plans/feat/mm/blocks.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "debug.view_escape/debug.view_escape_aborts_alias",
+          "new": "mm.blocks/blocks.view_escape_aborts_alias",
+          "plan": "test/plans/feat/mm/blocks.plan.toml",
+          "split": false,
+          "derived": true
+        }
+      ]
 }

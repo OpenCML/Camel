@@ -249,16 +249,11 @@ function parseArgs(argv) {
 
     return {
         runnerArgs,
-        // The debug layer is opt-in and its abort case lives in test/plans/debug, outside the
-        // ordinary smoke + feat default, so a debug run without a target scans the whole plan
-        // tree. A named target still narrows it.
         targets: targets.length > 0
             ? targets
             : changed
                 ? []
-                : debugTierRequested(runnerArgs)
-                    ? [PLANS_ROOT]
-                    : DEFAULT_TARGETS,
+                : DEFAULT_TARGETS,
         changed,
         asMerge,
         list,
@@ -279,15 +274,6 @@ function tierRequested(runnerArgs) {
         if (runnerArgs[i].startsWith('--tier=')) return runnerArgs[i].slice('--tier='.length)
     }
     return null
-}
-
-/** Whether the forwarded arguments ask for `--tier debug` (as `--tier debug` or `--tier=debug`). */
-function debugTierRequested(runnerArgs) {
-    for (let i = 0; i < runnerArgs.length; i++) {
-        if (runnerArgs[i] === '--tier' && runnerArgs[i + 1] === 'debug') return true
-        if (runnerArgs[i] === '--tier=debug') return true
-    }
-    return false
 }
 
 /** The `--backends` value the forwarded arguments carry (`--backends a,b` or `--backends=a,b`), or null. */

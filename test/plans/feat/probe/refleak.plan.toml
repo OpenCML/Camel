@@ -5,8 +5,9 @@
 #
 # They are probes and not cases under test/cases: the parse plan's golden lists every `.cml` there by
 # path and hash, so a new case there is a golden update as well, and this change's change is the count,
-# not the parser. `tier = "debug"` keeps them out of the fast and all layers so that a plan added
-# beside them cannot slow a gate down; naming this file runs it in any build.
+# not the parser. `build = ["debug"]` skips them on any Release run, so that a plan added beside
+# them cannot slow a gate down or go red for a build its reading is not about; a Debug build run of
+# this file reads them.
 #
 # Each entry asserts the four numbers the count is read from -- `created`, `released`, `live` and the
 # anchor's `missing` -- and not `balanced`: the plan's own balance is built from the rows it wrote, so
@@ -24,7 +25,7 @@
 
 id = "probe.refleak"
 order = 9990
-tier = "debug"
+build = ["debug"]
 tags = ["probe"]
 
 [defaults]
