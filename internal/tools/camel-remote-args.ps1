@@ -288,28 +288,53 @@ function Get-CamelChangedBase {
 #   build-not-requested -NoBuild asked for no build, and there was no earlier build of this tree to read;
 #   build-not-made      nothing built by this run, and none of the above said why.
 #
-# Answers `@{ State; Sentence }`: the state goes where `state=read` used to, and the sentence says the
-# same thing in words, because a state word alone is what misled two lanes in one night.
+# The first case is not a way of having built nothing: it is a run that never started, because another
+# run held the resource it needed. It is decided here, first, and it carries its own `Phase` -- the two
+# words a run publishes (`state` and `phase`) are decided in this one function, so no earlier stage may
+# write either. The parse that sees the refusal records the fact (`$run.checkoutHeld`) and writes
+# neither: two writers is how "the checkout was held" came out as `state=build-not-made phase=fail` six
+# times in one night, and how a held checkout read as a failed build on the panel.
+#
+# Answers `@{ State; Phase; Sentence }`: the state goes where `state=read` used to, `Phase` is the word
+# the record publishes (`$null` where the run's own ending decides it), and the sentence says the same
+# thing in words, because a state word alone is what misled two lanes in one night.
 function Get-CamelNotBuiltState {
-    param([switch]$BuildFailed, [int]$BuildExit = -1, [switch]$Cancelled, [switch]$NotRequested)
+    param(
+        [switch]$BuildFailed,
+        [int]$BuildExit = -1,
+        [switch]$Cancelled,
+        [switch]$NotRequested,
+        [string]$CheckoutHeld = ''
+    )
+    if ($CheckoutHeld) {
+        # The run did not start: the host refused it because another run holds the resource, and this
+        # run either did not ask to wait for it or waited out its deadline. `noslot` is the reading of
+        # "nothing was measured" -- not a red and not a green -- and it is the one case whose phase is
+        # not derived from the exit code.
+        return @{
+            State    = 'noslot'
+            Phase    = 'noslot'
+            Sentence = "state=noslot: the host did not start this run -- it could not take the $CheckoutHeld, which another run holds, so nothing was built and nothing here is a reading"
+        }
+    }
     if ($BuildFailed) {
         # A build ended for not finishing steps is not the same event as one that ran and failed: it ran
         # out of progress, not out of work. Saying "exit 124" left the reader to look up which of the two
         # it was, so the timeout says so itself, and the build's own lines carry how long it ran and
         # where it last moved.
         if ($BuildExit -eq 124) {
-            return @{ State = 'build-failed'; Sentence = 'state=build-failed: the build timed out (it stopped finishing steps and was ended, exit 124), so no plan ran and nothing here is a reading' }
+            return @{ State = 'build-failed'; Phase = $null; Sentence = 'state=build-failed: the build timed out (it stopped finishing steps and was ended, exit 124), so no plan ran and nothing here is a reading' }
         }
         $why = if ($BuildExit -ge 0) { "exit $BuildExit" } else { 'no exit code read' }
-        return @{ State = 'build-failed'; Sentence = "state=build-failed: the build ran and failed ($why), so no plan ran and nothing here is a reading" }
+        return @{ State = 'build-failed'; Phase = $null; Sentence = "state=build-failed: the build ran and failed ($why), so no plan ran and nothing here is a reading" }
     }
     if ($Cancelled) {
-        return @{ State = 'build-cancelled'; Sentence = 'state=build-cancelled: a build was running or waiting and this run ended before it finished, so no plan ran and nothing here is a reading' }
+        return @{ State = 'build-cancelled'; Phase = $null; Sentence = 'state=build-cancelled: a build was running or waiting and this run ended before it finished, so no plan ran and nothing here is a reading' }
     }
     if ($NotRequested) {
-        return @{ State = 'build-not-requested'; Sentence = 'state=build-not-requested: -NoBuild asked for no build and this tree has no build to read, so no plan ran and nothing here is a reading' }
+        return @{ State = 'build-not-requested'; Phase = $null; Sentence = 'state=build-not-requested: -NoBuild asked for no build and this tree has no build to read, so no plan ran and nothing here is a reading' }
     }
-    return @{ State = 'build-not-made'; Sentence = 'state=build-not-made: this run built nothing, so no plan ran and nothing here is a reading' }
+    return @{ State = 'build-not-made'; Phase = $null; Sentence = 'state=build-not-made: this run built nothing, so no plan ran and nothing here is a reading' }
 }
 # The layer a `-AsMerge` run reads: the merge selection's own, asked of the file that owns it
 # (`scripts/lib/merge-selection.mjs`, `MERGE_TIER`) rather than written here a second time. A copy of

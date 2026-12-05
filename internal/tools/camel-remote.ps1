@@ -2687,6 +2687,10 @@ $run = @{
     # Set when the build ran and made no step: the tree is already the latest and the install below it
     # is this tree's own, so a run that ends without its plan is not a build that failed to happen.
     buildUptodate   = $false
+    # The resource the host could not take, recorded as a fact by the parse that saw `HOST_NOSLOT=`
+    # and read by the classifier at the end: a run that never started is not a run that failed, and
+    # which word its summary carries is decided in that one place.
+    checkoutHeld    = $null
     # The install a `-NoBuild` run read when its own out/<tag> held none of these sources: found by
     # fingerprint in another checkout, and the one path the reading belongs to.
     install         = $null
@@ -5278,11 +5282,13 @@ exit `$code
             }
             if ($cleanLine -match '^HOST_NOSLOT=(\S+)$') {
                 # The host refused to start: the run's own checkout was held and this run either did not
-                # ask to wait for it or waited out the deadline. 'noslot' is the reading of "nothing was
-                # measured" -- not a red (no reading was taken) and not a green.
-                $run.state = 'noslot'
+                # ask to wait for it or waited out the deadline. What this line is evidence of is the
+                # *fact* -- which resource the host could not take -- and nothing more: `state` and
+                # `phase` are decided in one place at the end (`Get-CamelNotBuiltState`).
+                # Writing them here as well is how the summary came out `state=build-not-made
+                # phase=fail` for six refused runs, with the sentence that says why never printed.
+                $run.checkoutHeld = $Matches[1]
                 $run.noslotWaitedFor = $Matches[1]
-                $run.phase = 'noslot'
                 $held = if ($run.lockHolder) { " -- held by $($run.lockHolder)" } else { '' }
                 $run.lastLine = "[camel-remote] state=noslot: no host $($Matches[1]) within the wait$held"
                 Publish-Run
@@ -5694,10 +5700,11 @@ exit `$code
     # told a reader with a plan's [SUMMARY] above them that no plan had run. The plan stage's own
     # start is what says a reading exists; without it, and with nothing built, the state names the
     # way the run had nothing to read.
-    if ($null -eq $run.buildJobs -and $code -ne 0 -and $null -eq $planStartedAt -and -not $run.buildUptodate) {
+    if ($run.checkoutHeld -or ($null -eq $run.buildJobs -and $code -ne 0 -and $null -eq $planStartedAt -and -not $run.buildUptodate)) {
         $notBuilt = Get-CamelNotBuiltState -BuildFailed:($null -ne $buildExit -and $buildExit -ne 0) `
             -BuildExit $(if ($null -ne $buildExit) { [int]$buildExit } else { -1 }) `
-            -Cancelled:$streamTimedOut -NotRequested:($NoBuild -and $null -eq $buildExit)
+            -Cancelled:$streamTimedOut -NotRequested:($NoBuild -and $null -eq $buildExit) `
+            -CheckoutHeld ([string]$run.checkoutHeld)
         $run.state = $notBuilt.State
     }
     if ($null -eq $run.state) { $run.state = 'read' }
@@ -5706,6 +5713,9 @@ exit `$code
     # `unknown` is the third state and not a shade of either: a record that says `exit 0` or `exit 1`
     # is a claim about the run, and this one makes no claim -- the readings are what it has.
     $run.phase = if ($exitUnknown) { 'unknown' } elseif ($code -eq 0) { 'done' } else { 'fail' }
+    # ...unless the classifier above published a phase of its own: a run that never started is not a
+    # failed run, and its word comes from the same one place its state does.
+    if ($notBuilt -and $notBuilt.Phase) { $run.phase = $notBuilt.Phase }
     Publish-Run
 
     # The goldens a `-UpdateGolden` run rewrote, written as one set. The recording run is green

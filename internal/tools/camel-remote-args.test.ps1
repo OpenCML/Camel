@@ -360,6 +360,16 @@ $nbAll = @($nbFailed.Sentence, $nbCancelled.Sentence, $nbRequested.Sentence, $nb
 Check 'and none of the four says state=read' (-not ($nbAll -like '*state=read*')) $nbAll
 Check 'and each sentence says nothing here is a reading' (@($nbFailed, $nbCancelled, $nbRequested, $nbNone | Where-Object { $_.Sentence -notlike '*nothing here is a reading*' }).Count -eq 0) $nbAll
 
+# A run the host refused because another run held its checkout built nothing because it never
+# started. That case is decided here too -- first, before every build-* case -- and it is the one
+# case whose `phase` is not derived from the exit code: `fail` on that record is what read as "the
+# build failed" for six refused runs in one night, when the truth was "nothing ran".
+$nbHeld = Get-CamelNotBuiltState -CheckoutHeld 'checkout'
+Check 'a held checkout is state=noslot with phase=noslot' ($nbHeld.State -eq 'noslot' -and $nbHeld.Phase -eq 'noslot') ($nbHeld.State + ' / ' + $nbHeld.Phase)
+Check 'and its sentence names the resource another run holds' ($nbHeld.Sentence -like 'state=noslot:*could not take the checkout, which another run holds*nothing here is a reading') $nbHeld.Sentence
+Check 'a held checkout outranks every build-* answer' ((Get-CamelNotBuiltState -CheckoutHeld 'checkout' -BuildFailed -BuildExit 2).State -eq 'noslot') ''
+Check 'the four build-* states leave the phase to the run''s own ending' (@($nbFailed, $nbCancelled, $nbRequested, $nbNone | Where-Object { $null -ne $_.Phase }).Count -eq 0) ''
+
 # The two things the fixture above cannot see: that the tool's own summary prints the state it decided,
 # and that deciding it leaves the exit code alone (4 stays 4). Both are read off the source because the
 # block runs only after a host run, which no fixture here has.
@@ -370,6 +380,15 @@ Check 'the run summary prints the state after the not-built one was decided' ($d
 $assignAt = $remoteSource.IndexOf('$run.state = $notBuilt.State')
 $notBuiltBlock = if ($assignAt -gt $decidedAt) { $remoteSource.Substring($remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState'), $assignAt - $remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState') + 40) } else { '' }
 Check 'and deciding it does not touch the exit code, so exit 4 stays 4' ($notBuiltBlock -ne '' -and -not ($notBuiltBlock -match '\$code\s*=[^=]')) $notBuiltBlock
+
+# The other half of "one place": no earlier stage may write either word. The parse that sees a
+# refusal records the fact; the classifier above is the only writer of `state` and `phase`. Two
+# writers is what made six refused runs read `state=build-not-made phase=fail`, so the
+# invariant is asserted here rather than left to the reader.
+$noslotWrites = [regex]::Matches($remoteSource, "\`$run\.(state|phase)\s*=\s*'noslot'")
+Check 'no earlier stage writes state=noslot or phase=noslot' ($noslotWrites.Count -eq 0) ("$($noslotWrites.Count) write(s)")
+Check 'the refusal is recorded as a fact the classifier reads' ($remoteSource -match 'HOST_NOSLOT=\(\\S\+\)' -and $remoteSource -match '\$run\.checkoutHeld = \$Matches\[1\]') ''
+Check 'and the classifier is given that fact' ($remoteSource -match '-CheckoutHeld \(\[string\]\$run\.checkoutHeld\)') ''
 
 # --- what the selector says about a merge's selection -------------------------
 # `-AsMerge` reads what a merge would read, and the selector can name no plan. Two shapes mean that:
