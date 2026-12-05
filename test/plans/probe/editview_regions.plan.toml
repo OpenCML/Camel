@@ -6,6 +6,7 @@ desc = "What a draft names and what a graph lists: a region is not a graph of it
 [[tests]]
 name = "region_nodes_are_in_the_graph"
 desc = "The multiplication and the print sit in a `sync { }` region of the function's own body: the draft names 1 graph, and `nodes` of it lists 10 nodes with the multiplication and the print among them, so a region is not a graph of its own."
+kind = "behavior"
 case = "../../cases/probe/editview/region_in_one_graph.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -14,6 +15,7 @@ expect_stdout_contains = ["graphs 1", "nodes 10", "muls 1", "prints 1", "all 10"
 [[tests]]
 name = "region_body_nodes_listed"
 desc = "A function whose multiplication and print sit in a lambda body: the graph the draft names has 3 nodes of its own, `graphs` lists 2 graphs, and the node list over all of them carries 10 nodes, the body's multiplication among them; an edit at the body's print node lands in the body's graph and the program runs with it, while the function the edit was made from is unchanged."
+kind = "behavior"
 case = "../../cases/probe/editview/region_nodes.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
