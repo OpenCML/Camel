@@ -14,6 +14,7 @@
 #include "camel/profile/counters.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <exception>
 #include <future>
@@ -791,23 +792,29 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false,
         bool listCallerWaits = false);
     // A call the walk handed to a worker while the caller runs the item after it (design principles
-    // 3.6). One per walk: a second call is run by its caller, which is what keeps a thread from
-    // chaining one wait after another and, with it, from doing any work of its own -- the rule the
-    // hand-off this replaces kept, and the reason a step that is independent always has a sibling
-    // the walking thread runs while the activation is out.
+    // 3.6). The walk holds two of them, because the two child calls of a node are independent
+    // pieces of the same rule: handing out the first and running the second in place makes a thread
+    // dive into one subtree while the other waits for a reservation, and a reservation that is
+    // refused then runs two calls in a row on that one thread, so their waits add up instead of
+    // their work.
     struct PendingCall {
         std::future<slot_t> value;
         // The activation's frame: filled on the caller's thread, run on the worker's, and a GC root
         // (through the pool's tracer) until the caller has copied the value out of its return slot.
         ctx::Frame *callee = nullptr;
-        // The caller frame's slot the value belongs in, and the item it was handed out at.
+        // The caller frame's slot the value belongs in, the item it was handed out at, and the item
+        // the walk joins it before: the step after it when that step waits for it, else the one
+        // after that, where the plan stops promising that the value is not needed.
         camel::runtime::gc_slot_idx_t slot = 0;
         size_t item                        = 0;
+        size_t joinAt                      = 0;
         // The activation's frame is out and the call is counted open on the caller.
         bool live = false;
     };
-    // Hands the call `item` names to a worker and returns true when the caller has something else
-    // to run and a worker was free; false leaves everything as it was (the caller runs the call).
+    // How many calls one walk may have out: the two children of a node.
+    static constexpr size_t kMaxPendingCalls = 2;
+    // Hands the call `item` names to a worker and returns true when a worker was free; false leaves
+    // everything as it was (the caller runs the call).
     bool startPendingCall(
         GraphPlan &plan, const PlanItem &item, ctx::Frame *frame, TaskflowGcRegion &region,
         PendingCall &pending);
