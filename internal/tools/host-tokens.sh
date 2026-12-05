@@ -99,12 +99,39 @@
 # re-reads the load on every pass, gives back what it holds and keeps its place (the head does not
 # move).
 #
-# The limit is on *starting* work. A lease (`serve`) is the per-case taker of a run already under way,
-# so it waits only for its first token (`held=0`) and grows by whatever its run asks for once it is
-# holding one: a token it grows into replaces a case that has finished, and deferring it would push a
-# run's own cold build past the limit and then starve the run it just measured. The funnel class -- the
-# merge gate's own work -- is not deferred at all: a gate that cannot start because the host is busy is
-# the host never getting quieter. `CAMEL_TOKEN_LOAD_MAX=0` turns the reading off.
+# The pool's capacity is taken at the moment a ticket is issued, not once when the pool is
+# made. The machine is shared with work that takes no token, and a token handed out into a host already
+# carrying that work is a core spent competing with it:
+#
+#   available = nproc - 2 - max(0, 1m load - the tokens the pool is holding)
+#
+# clamped to [CAMEL_TOKEN_CAPACITY_FLOOR (8), nproc - 2]. `nproc - 2` is the pool's own size, and the
+# difference between the load and the pool's in-use count is the work the pool did not hand out --
+# another user's build, a service, a virtual machine. Only tickets not yet issued are counted against
+# the number: a token already held is a worker already running, and taking it back would measure the
+# machine it was cut on rather than the one it was started for. A taker that cannot be served keeps its
+# place and re-reads the capacity every CAMEL_TOKEN_RECHECK_S seconds, as it re-reads the load. Every
+# issuance appends one line to "$TOKEN_DIR/issue.log" with the capacity it was measured against, and
+# `show` prints the current one: "the pool issued 8 of 30 because the machine carried 14 cores of other
+# work" is a line a reader can check, not a number someone has to remember.
+#
+# There is no exemption from it. A `grow` of a lease, a `hold` of a new one and a plain
+# `take` are one rule, because they are one resource: a token is a core, and a lease that holds tokens
+# and asks for more is asking for cores the machine does not have free right now. It keeps the tokens it
+# already holds and runs on them; the growth is granted when the load falls, which is the same way the
+# load gate grants work. What a run loses to the capacity it loses without a line to appeal to, so
+# nothing here grows past the number.
+#
+# The load limit is on work starting, and it has no exemption either.
+# It used to let a lease that already held tokens grow without asking, on the argument that its growth
+# replaces cases that have finished. That argument holds for the lease's bookkeeping and not for the
+# machine: the token it grows into is a core running now, and a run's case that finished does not hand a
+# core to the next one until the token is actually grown. A run under the limit keeps the tokens it has
+# and runs on them; its growth is granted when the load falls. There is no deadlock in that: a holder
+# waiting for growth waits on the machine, not on another holder's tokens, and it never gives up what it
+# already has. The funnel class -- the merge gate's own work -- is not deferred at all: a gate that
+# cannot start because the host is busy is the host never getting quieter.
+# `CAMEL_TOKEN_LOAD_MAX=0` turns the reading off.
 #
 # Who holds a token is read from `/proc/locks`, not from `fuser`: `fuser` lists the processes with
 # the file *open*, which includes a process that has already released it and a `$( ... )` that will
@@ -431,6 +458,13 @@ broker_pid() {
 }
 
 serve_broker_lock() {
+    # A fixture's serve takes its own pool: the shared pool's broker lock belongs to the lane's broker,
+    # and a check that starts one there holds the lock every other run on the machine needs. The
+    # self-test names its own pools; a check that starts a serve without one is a defect in the check,
+    # and it is refused here rather than discovered as a lane that cannot install.
+    if [ "${CAMEL_SELFTEST:-0}" = 1 ] && [ "$TOKEN_DIR" = '/tmp/camel-tokens' ]; then
+        die "a self-test check started a serve on the shared pool /tmp/camel-tokens: a fixture's serve takes its own pool (CAMEL_TOKEN_DIR), the shared pool's broker lock is every run's"
+    fi
     mkdir -p "$TOKEN_DIR" 2>/dev/null || die "the pool directory $TOKEN_DIR cannot be made"
     exec {BROKER_FD}>>"$BROKER_LOCK" || die "the broker lock $BROKER_LOCK cannot be opened"
     if ! flock -n "$BROKER_FD" 2>/dev/null; then
@@ -474,9 +508,29 @@ now_ms() {
     fi
 }
 
+# The refusal a run gets when it could not join the pool: one line, naming the tree the run
+# is in, the client that tree is running, and what aligns it -- the same three things `camel-run`'s
+# refusal names, because a reader who sees the line once should not have to learn a second vocabulary for
+# the same finding. Exit 4, the code both refusals use: the run was not admitted.
+refuse_unjoined() {
+    local tree="${PWD}" ver
+    ver=$(git -C "$tree" rev-parse --short=12 HEAD 2>/dev/null || true)
+    if [ -z "$ver" ]; then
+        # The tree is not a checkout (a run started from a home directory): the client's version is then
+        # the taker's own bytes, which is the thing that would have to change for the run to join.
+        ver="md5 $(md5sum "${SELF_SCRIPT:-$0}" 2>/dev/null | cut -d' ' -f1)"
+    fi
+    echo "host-tokens: this run did not join the pool's lease: tree=$tree client=$ver -- align: git -C $tree merge origin/integration, then rerun (a run holds one lease for its cases, not one token per case)" >&2
+    exit 4
+}
+
 # The wait ran out: nothing was measured. `show` to stderr, because the caller's stdout is the
 # output of the command it never ran.
 die_wait() {
+    # A run that was taking its own admission (`CAMEL_TAKE_REFUSE=1`, set by `run-quiet`) is refused in the
+    # run's own words rather than in the pool's: the finding is "this run could not join the pool", and the
+    # line that says so names the tree and what aligns it.
+    [ "${CAMEL_TAKE_REFUSE:-0}" = '1' ] && refuse_unjoined
     echo "host-tokens: $*" >&2
     show >&2
     exit 6
@@ -575,6 +629,7 @@ defer_note() {
 # The wait for the load ran out: nothing was taken, so nothing is measured -- the same answer, and the
 # same exit code, as a wait for a token that ran out (see the header).
 die_load() {
+    [ "${CAMEL_TAKE_REFUSE:-0}" = '1' ] && refuse_unjoined
     load_sample
     echo "[tokens] refused after $(( $1 / 1000 )) s: 1m load $LOAD_RAW >= $LOAD_MAX (lane=$LANE, class=$TOKEN_CLASS): nothing was taken, so this exits 6" >&2
     exit 6
@@ -782,6 +837,135 @@ count_held() {
     done < "$TOKEN_DIR/inodes"
     [ "$held" -le "$POOL_SIZE" ] || held="$POOL_SIZE"
     HELD_N=$held
+}
+
+# The capacity a ticket may be issued into, into CAP_N: the host's cores less two, less the
+# work on the machine the pool did not hand out. The pool's own held tokens are `poolInUse`, so the rest
+# of the one-minute load is work from outside the pool, and a token issued into it is a core spent
+# competing with that work. Both sides of the reading move -- the load falls as work finishes, the pool's
+# in-use count falls with the tickets it gives back -- so it is taken at every issuance and on every pass
+# of a waiting taker, never once for a long-lived process.
+#
+#   available = nproc - 2 - max(0, 1m load - poolInUse)
+#
+# The floor is a pool that may still issue at all: eight cores is what a run makes progress on, and a
+# pool that stops issuing stops the runs whose load it is measuring -- the same reason the load gate
+# waits rather than refuses. The ceiling is the smaller of the host's cores less two and the pool's own
+# size: the rule may not hand out more than the pool has, and the pool is `nproc - 2` unless a caller
+# named a number. Only tickets not yet issued are counted against it.
+CAPACITY_FLOOR="${CAMEL_TOKEN_CAPACITY_FLOOR:-8}"
+case "$CAPACITY_FLOOR" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_CAPACITY_FLOOR is not a number of cores: '$CAPACITY_FLOOR'" ;;
+esac
+[ "$CAPACITY_FLOOR" -ge 1 ] || die "CAMEL_TOKEN_CAPACITY_FLOOR is $CAPACITY_FLOOR; a capacity under one core is no pool"
+CAP_N=0      # what the pool may issue up to, as of the last reading
+CAP_MAX=0    # the ceiling that reading was clamped to
+CAP_INUSE=0  # tokens the pool was holding when it was taken
+CAP_LOAD=''  # the one-minute load it was taken with
+# The verb an issuance is logged under: `take`, `take-up-to`, `hold` or `grow`. The caller says which one
+# it is, because the log line's reader is comparing widths asked for with widths given.
+ISSUE_VERB='take'
+
+# How many tokens the pool is holding, into INUSE_N: the kernel's table, and every token it names asked
+# once. The table names a token by inode number, and an inode number is unique on its device, not on the
+# host (`serve_locked_table` says the same about the same table): on a machine carrying several lanes'
+# work another file's lock reads as a token's, and a capacity computed from that over-count never issues
+# again -- the pool sits at "in use 12 of capacity 8" while eight tokens are free. The probe is what
+# decides, and the count is the tokens the probes found held, which is what `show` counts too.
+#
+# When the table lists no flock at all (WSL2 does not list a flock taken on an inherited descriptor) the
+# records beside the tokens are the reading: a record whose pid is alive and whose token's lock cannot be
+# taken is a token held; anything else is what a holder that released left behind.
+pool_inuse() {
+    local f pid n held=0
+    # The previous pass's conclusion does not outlive it. `grab` skips every token this set names, so a
+    # token that was held when a pass read the table would stay skipped for as long as this process lives
+    # -- including after its holder released it -- and the pool would show free tokens it never handed
+    # out (`show` says it in one line: "the pool has room it is not giving out"). The table is read again
+    # on every pass; a pass that reads it names the tokens held now, and a pass with nothing held leaves
+    # the set empty so `grab` probes the token itself.
+    LOCKED_SET=' '
+    count_held
+    if [ "$HELD_N" -gt 0 ] && [ -s "$TOKEN_DIR/inodes" ] && [ -r /proc/locks ]; then
+        serve_locked_table
+        set_size "$LOCKED_SET"
+        # A table that names our tokens, verified: this is the same count `show` prints.
+        if [ "$SET_N" -gt 0 ]; then
+            INUSE_N=$SET_N
+            return 0
+        fi
+    fi
+    for f in "$TOKEN_DIR"/token-*.holder; do
+        [ -e "$f" ] || continue
+        n="${f##*/token-}"
+        n="${n%.holder}"
+        pid=''
+        { read -r pid _ < "$f"; } 2> /dev/null || true
+        case "$pid" in ''|*[!0-9]*) continue ;; esac
+        [ -d "/proc/$pid" ] || continue
+        if ! ( flock -n 9 ) 9<> "$TOKEN_DIR/token-$n.lock" 2> /dev/null; then
+            held=$((held + 1))
+        fi
+    done
+    INUSE_N=$held
+}
+
+# Every pass counts only its own reading: a cache that outlives the pass is cleared with it, and the
+# tokens this acquisition already holds are counted in one place, not two. Both halves of that sentence
+# came from the same defect seen twice -- a `LOCKED_SET` that named freed tokens for `grab` to skip, and
+# a room that subtracted this acquisition's own tokens from a count that already includes them -- and
+# both showed the same way: a pool with room, a taker with a ticket, and nothing being issued.
+pool_capacity() {
+    local cores cap excess load_cores
+    cores=$(host_cores)
+    cap=$((cores - 2))
+    [ "$cap" -ge 1 ] || cap=1
+    [ "$cap" -le "$POOL_SIZE" ] || cap=$POOL_SIZE
+    CAP_MAX=$cap
+    pool_inuse
+    CAP_INUSE=$INUSE_N
+    load_sample
+    CAP_LOAD="$LOAD_RAW"
+    # The load is a number of cores in hundredths: the whole cores it names are the ones the machine is
+    # already busy with. The pool's own tokens are part of that count, so what is left over is the work
+    # the pool is not accounting for.
+    load_cores=$((LOAD_NOW / 100))
+    excess=$((load_cores - CAP_INUSE))
+    [ "$excess" -gt 0 ] || excess=0
+    cap=$((cap - excess))
+    [ "$cap" -ge "$CAPACITY_FLOOR" ] || cap=$CAPACITY_FLOOR
+    [ "$cap" -le "$CAP_MAX" ] || cap=$CAP_MAX
+    CAP_N=$cap
+}
+
+# The ticket log: one line per issuance, carrying the capacity that issuance was measured against. A
+# reading that lives only in the issuing process cannot be compared with yesterday's, and the question
+# this answers is always "how many cores were free when that token went out". Appended, never parsed
+# back: it is evidence, not state.
+issue_log() { # <verb> <want> <granted>
+    local stamp
+    stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    printf '%s %s want=%s granted=%s capacity=%s max=%s load1=%s inuse=%s lane=%s class=%s pid=%s\n' \
+        "$stamp" "${1:-take}" "${2:-0}" "${3:-0}" "$CAP_N" "$CAP_MAX" "${CAP_LOAD:-?}" "$CAP_INUSE" \
+        "$LANE" "$TOKEN_CLASS" "$$" >> "$TOKEN_DIR/issue.log" 2> /dev/null || true
+}
+
+# Whether the pool is at its capacity: no ticket goes out until the load falls or a token comes back.
+#
+# Only when the capacity is the *smaller* limit. A pool whose own size is thirty and whose capacity is
+# thirty is not at its capacity when it has handed out thirty tokens -- that is a full pool, and a full
+# pool is the queue's business; deferring there would turn ordinary queueing into a wait on a number that
+# is doing no work. The capacity is a limit on tickets only while it is below the pool's own size.
+capacity_full() {
+    [ "$CAP_N" -gt 0 ] || return 1
+    [ "$CAP_N" -lt "$POOL_SIZE" ] || return 1
+    [ "$CAP_INUSE" -ge "$CAP_N" ]
+}
+
+# What a taker says while the capacity holds it back: the two numbers the capacity is made of, so a reader
+# can check the arithmetic instead of trusting the wait.
+capacity_note() {
+    echo "[tokens] capacity $CAP_N of $CAP_MAX cores (1m load $CAP_LOAD, pool holds $CAP_INUSE): nothing issued until that frees (lane=$LANE, class=$TOKEN_CLASS)" >&2
 }
 
 # Raise the high-water mark without a lock: the mark is the largest N for which a marker file exists,
@@ -1152,6 +1336,11 @@ show() {
     fi
     count_funnel_held
     echo "funnel holders: $FUNNEL_HELD of share $FUNNEL_SHARE (a funnel ticket orders as build at or above the share)"
+    # The capacity a ticket would be issued into right now, with the two numbers it is made of:
+    # a reader who sees `capacity 8 of 30` and `1m load 44.2` can check the subtraction instead of asking
+    # the pool what it thought the machine looked like.
+    pool_capacity
+    echo "capacity: $CAP_N of $CAP_MAX cores (1m load $CAP_LOAD, pool holds $CAP_INUSE, floor $CAPACITY_FLOOR)"
     local table=''
     [ -r /proc/locks ] && table="$(< /proc/locks)" 2>/dev/null
     i=1
@@ -1218,13 +1407,27 @@ show() {
 # One pass is over the whole pool without blocking: waiting on the first token while the second
 # is free would make a pool of twenty-four run exactly one thing at a time.
 grab() {
-    local n fd f limit
+    local n fd f limit want="$1" room
+    # The capacity bounds what may be issued now. What is already held stays: a token held is
+    # a worker already running, and the rule only decides what goes out next. So what this pass may take
+    # is the capacity less the pool's in-use count less what this same acquisition has already taken.
+    if [ "$CAP_N" -gt 0 ]; then
+        # What this pass may reach. The held count includes the tokens this same acquisition already
+        # took, so the room left is the capacity less that count: adding this acquisition's tokens to
+        # both sides is the same number, and counting them on one side only would cut a second pass to
+        # nothing -- a taker holding one token of two would hold it until its wait ran out while the
+        # pool showed room. `want` is a target, not a step: the loop below stops at it.
+        room=$((CAP_N - CAP_INUSE))
+        [ "$room" -ge 0 ] || room=0
+        room=$((ACQ_N + room))
+        [ "$want" -le "$room" ] || want="$room"
+    fi
     # A run of another class stops short of the tokens reserved for the merge seat: the seat takes any
     # token, the other classes only the ones before the reserve.
     limit=$POOL_SIZE
     [ "$CLASS_RANK" -eq 0 ] || limit=$((POOL_SIZE - FUNNEL_RESERVE))
     n=1
-    while [ "$n" -le "$limit" ] && [ "$ACQ_N" -lt "$1" ]; do
+    while [ "$n" -le "$limit" ] && [ "$ACQ_N" -lt "$want" ]; do
         case "$HELD_SET" in *" $n "*) n=$((n + 1)); continue ;; esac
         # A token `serve` has handed to a running case stays locked on its descriptor: opening that
         # descriptor again here would drop the lock and hand the token out twice.
@@ -1447,6 +1650,9 @@ acquire() {
     MY_TICKET=''
     reap_gone
     reclaim_adopted
+    # The capacity is what the machine looks like now; a taker that read it once and waited on that
+    # number would wait behind a reading that stopped being true as the work it counted finished.
+    pool_capacity
     # A build run asks the pool for a width, and a build that takes the whole pool starves the next
     # build: the other lane's build then waits behind a run it cannot shorten, which has cost twenty
     # minutes of empty waiting three times in one day. So one build run holds at most BUILD_MAX tokens
@@ -1461,12 +1667,11 @@ acquire() {
     # would cancel the very job that may be what brings the load down, and the job a limit like this is
     # most likely to catch is the build that would install the limit.
     #
-    # The limit is on *starting* work, not on work already running. A lease that holds a token is a run
-    # in flight (or one about to be): its next token does not start anything new, it replaces a case
-    # that has finished, and stopping it would push a run's own cold build over the limit and then
-    # starve the very run it just measured. So a lease waits only for its first token (holding nothing),
-    # and grows without asking once it is holding one.
-    if load_refused && ! { [ -n "${SERVING:-}" ] && [ -n "${BUSY_SET// /}" ]; }; then
+    # No holder is exempt from it, a lease included. A lease that
+    # already holds tokens keeps them and runs on them; the growth it asks for is work starting now, and
+    # it is granted when the load falls. The wait cannot deadlock: what a lease waits on is the machine,
+    # not another holder's tokens, and it never gives back what it holds to wait.
+    if load_refused; then
         ACQ_MS=0
         defer_note
         holding=1
@@ -1500,13 +1705,34 @@ acquire() {
         # queue after the last taker leaves: the ticket is reaped here, on every pass a taker waits,
         # so the queue is clean once the waiters are gone and not only when the next one arrives.
         reap_gone
+        # The capacity, re-read on the same schedule as the load and for the same reason: both sides of it
+        # move while a taker waits. A taker held back by it keeps its place, gives back nothing it did not
+        # have to, and looks again in CAMEL_TOKEN_RECHECK_S seconds.
+        pool_capacity
+        if capacity_full; then
+            release_held
+            now_ms; tms=$((NOW_MS - t0))
+            if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
+                drop_ticket
+                if [ -n "${SERVING:-}" ]; then
+                    ACQ_MS=$tms
+                    echo "host-tokens: no $want token(s) of $POOL_SIZE within ${WAIT_S} s (lane=$LANE, class=$TOKEN_CLASS)" >&2
+                    return 6
+                fi
+                die_wait "no $want token(s) of $POOL_SIZE within ${WAIT_S} s ($((tms / 1000)) s waited, lane=$LANE, class=$TOKEN_CLASS): nothing was measured, so this exits 6"
+            fi
+            [ "${CAMEL_TOKEN_QUIET:-0}" = 1 ] || capacity_note
+            attempts=$((attempts + 1))
+            sleep "$RECHECK_S" 8>&-
+            continue
+        fi
         # A taker in the queue re-reads the load on every pass. Past the limit it hands back what it
         # holds and keeps its place -- the head does not move, and a token held while the host is over
         # the limit is the thing the limit exists to stop -- and it waits for the load to fall, which
         # it does as the runs on the machine finish. The wait runs out on its own clock, and only then
-        # is the answer a refusal. A lease holding a token is not deferred here: its next token
-        # continues work already started (see the entrance).
-        if load_refused && ! { [ -n "${SERVING:-}" ] && [ -n "${BUSY_SET// /}" ]; }; then
+        # is the answer a refusal. A lease holding tokens is deferred here like any other taker
+        #; it has the tokens it already holds, and what it asks for now is work starting.
+        if load_refused; then
             release_held
             now_ms; tms=$((NOW_MS - t0))
             if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
@@ -1629,6 +1855,10 @@ acquire() {
             flock -n 16
         } 2> /dev/null || true
     fi
+    # The issuance goes into the log with the capacity it was measured against: the log is what
+    # makes "the pool issued k of N because the machine carried m cores of other work" checkable after the
+    # fact, instead of a number the issuing process alone ever saw.
+    [ "$ACQ_N" -le 0 ] || issue_log "${ISSUE_VERB:-take}" "$want" "$ACQ_N"
     now_ms; ACQ_MS=$(( NOW_MS - t0 ))
     record_peak
     report_take "$ACQ_MS" "$ACQ_N"
@@ -1656,12 +1886,68 @@ signal_ready() {
     eval "exec $fd>&-" 2>/dev/null || true
 }
 
+# Whether this process really runs inside a token. `CAMEL_TOKENS_COVERED=1` is a claim, and a
+# claim is not a credential: an environment variable is whatever the last process to write it said, and a
+# shell that was handed `COVERED=1` by a caller who never took a token would run its cases outside the
+# pool while reading exactly like a covered run. What makes the claim true is a token held by a process in
+# this one's own ancestry: a holder record whose pid is on the chain, and whose `flock` the kernel still
+# says is taken. Answers COVERED_BY (that pid) and COVERED_TOKEN (that token) when the claim holds, 1 when
+# it does not -- and the caller then takes a token of its own instead of continuing uncovered.
+covered_holder() {
+    local f pid chain=' ' rpid n
+    COVERED_BY=''
+    COVERED_TOKEN=''
+    [ -r "/proc/$$/stat" ] || return 1
+    # This process and its ancestors, nearest first: bounded by the depth of the process tree, not by the
+    # pool. A host without /proc has no ancestry to prove, and then no claim is believed.
+    pid=$$
+    while :; do
+        { read -r _ _ _ rpid _ < "/proc/$pid/stat"; } 2> /dev/null || break
+        case "${rpid:-}" in ''|0|1|*[!0-9]*) break ;; esac
+        chain="$chain$rpid "
+        pid="$rpid"
+    done
+    for f in "$TOKEN_DIR"/token-*.holder; do
+        [ -e "$f" ] || continue
+        rpid=''
+        { read -r rpid _ < "$f"; } 2> /dev/null || true
+        case "$rpid" in
+            ''|*[!0-9]*) continue ;;
+            "$$") ;;
+            *) case "$chain" in *" $rpid "*) ;; *) continue ;; esac ;;
+        esac
+        n="${f##*/token-}"
+        n="${n%.holder}"
+        # The record is a name; the lock is the fact. A token whose lock this probe can take is a token
+        # nobody holds, and its record is what a holder that was killed left behind. The probe opens the
+        # token's lock file read-write (`<>`, not `>`): `9> file` would truncate the file it opens, and a
+        # record beside a token is not something a reader gets to empty.
+        if ( flock -n 9 ) 9<> "$TOKEN_DIR/token-$n.lock" 2> /dev/null; then
+            continue
+        fi
+        COVERED_BY="$rpid"
+        COVERED_TOKEN="$n"
+        return 0
+    done
+    return 1
+}
+
 take() {
     local want="$1"
-    [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ] && return 0
+    if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
+        # The claim is checked before it is believed: "covered" means a token is really held
+        # above this process, not that someone exported a number.
+        if covered_holder; then
+            [ "${CAMEL_TOKEN_QUIET:-0}" = '1' ] || echo "host-tokens: covered by token $COVERED_TOKEN held by pid $COVERED_BY; taking nothing" >&2
+            return 0
+        fi
+        unset CAMEL_TOKENS_COVERED
+        echo "[tokens] COVERED was claimed and is not true: no ancestor holds a token; taking one of this process's own (lane=$LANE)" >&2
+    fi
     [ "$want" -ge 1 ] || die "take needs at least one token"
     want=$(pool_width "$want")
     prepare
+    ISSUE_VERB='take'
     acquire "$want" all
     # One line per case would drown the run it is measuring: a caller that hands a token to every
     # case in a plan passes CAMEL_TOKEN_QUIET=1 and hears nothing, not even while it waits (the waiting
@@ -1687,7 +1973,7 @@ take_up_to() {
     shift
     [ "$want" -ge 1 ] || die "take-up-to needs at least one token"
     want=$(pool_width "$want")
-    if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
+    if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ] && covered_holder; then
         # Inside a covering token: nothing is taken, the width is that token's own, capped by the request.
         ACQ_N="${CAMEL_TOKENS_HELD:-$want}"
         case "$ACQ_N" in ''|*[!0-9]*) ACQ_N="$want" ;; esac
@@ -1695,7 +1981,14 @@ take_up_to() {
         [ "$ACQ_N" -ge 1 ] || ACQ_N=1
         ACQ_MS=0
     else
+        # The claim did not hold (or was never made): a width is taken here like any other taker's, and
+        # the claim is not passed on to the command.
+        if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
+            unset CAMEL_TOKENS_COVERED
+            echo "[tokens] COVERED was claimed and is not true: no ancestor holds a token; taking the width here (lane=$LANE)" >&2
+        fi
         prepare
+        ISSUE_VERB='take-up-to'
         acquire "$want" upto
     fi
     echo "host-tokens: running at $ACQ_N of $want worker(s) (lane=$LANE, $((ACQ_MS / 1000))s to take them)"
@@ -1804,13 +2097,13 @@ serve_adopt() {
 # More tokens, never waiting: as many as are free now, at most `$1`, and none while anybody is queued --
 # a taker that is waiting its turn is served before one that is only asking for more.
 serve_grow() {
-    local want="$1" room
+    local want="$1" room grew
     case "$want" in ''|*[!0-9]*) want=0 ;; esac
     # A lease holding nothing does not grow on a host past the limit: that is a run about to start work
-    # on a host already busy. Once it holds a token it grows without asking, because the tokens it grows
-    # into replace cases that have finished -- the same reason its `hold` is not deferred (see
-    # `acquire`). It never waits here: the caller is still there and needs an answer.
-    if load_refused && [ -z "${BUSY_SET// /}" ]; then
+    # on a host already busy. And a lease holding tokens is not exempt either: the tokens it
+    # grows into are cores running now, so past the limit it keeps what it has and grows nothing. It never
+    # waits here: the caller is still there and needs an answer.
+    if load_refused; then
         echo "[tokens] deferred: 1m load $LOAD_RAW >= $LOAD_MAX, no growth (lane=$LANE, class=$TOKEN_CLASS)" >&2
         return 0
     fi
@@ -1821,10 +2114,27 @@ serve_grow() {
         now_ms
         if ! find_pred "$((CLASS_RANK * 10000000000000 + 9999999999999))" ''; then
             serve_locked_table
+            pool_capacity
+            # Held to the capacity like everything else, and told so: a run that asked for four and got
+            # none should be able to read the two numbers the answer came from. The refusal is logged
+            # too -- a log that carried only the grants could not show a growth that was held back, and
+            # the held-back one is half the evidence that the number is doing the deciding.
+            if capacity_full; then
+                capacity_note
+                issue_log grow "$want" 0
+                return 0
+            fi
+            ISSUE_VERB='grow'
             HELD_SET=' '
             ACQ_N=0
             grab "$want"
-            [ "$ACQ_N" -eq 0 ] || serve_adopt
+            if [ "$ACQ_N" -gt 0 ]; then
+                # `serve_adopt` moves the tokens into BUSY_SET and clears ACQ_N, so the count is kept
+                # before it: the log line is read against the width the run asked for.
+                grew=$ACQ_N
+                serve_adopt
+                issue_log grow "$want" "$grew"
+            fi
         fi
     fi
 }
@@ -1925,8 +2235,9 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
             hold)
                 # A runner started inside a covering token (a test case that runs a plan of its own) takes
                 # nothing: the case's token already covers what it starts, and taking more while holding
-                # it would wait on the pool the outer run is using.
-                if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
+                # it would wait on the pool the outer run is using. The claim is checked, not believed
+                #: a `COVERED=1` with no token held above this process is not a cover.
+                if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ] && covered_holder; then
                     echo covered
                     continue
                 fi
@@ -1936,6 +2247,7 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
                 # on a thirty-core pool at once -- each one held "what was free" and no run was ever
                 # queued, so the machine was filled by halves of runs instead of by runs. A width larger
                 # than the pool is cut to the pool and said so (`pool_width`).
+                ISSUE_VERB='hold'
                 acquire "$(pool_width "${rest:-1}")" all
                 rc=$?
                 if [ "$rc" -ne 0 ]; then
@@ -2489,12 +2801,16 @@ self_test() {
     # 12b. inside a covering token nothing is taken: with every token held, a nested take returns at
     # once and a nested take-up-to runs at the covering token's width instead of waiting for the pool
     # (the width is CAMEL_TOKENS_HELD; the plan's CAMEL_JOBS, set beside it, is not the case's width).
-    ( take 3 >/dev/null; exec sleep 30 ) &
+    # The cover is real: this shell takes the third token, so the claim is a token an
+    # ancestor holds -- which is what a covered run can check for itself.
+    ( take 2 >/dev/null; exec sleep 30 ) &
     holder5=$!
+    take 1 >/dev/null
     settle 'free=0 held=3'
     CAMEL_TOKENS_COVERED=1 timeout 20 "$0" run 3 -- true >/dev/null 2>&1
     rc=$?
     nested=$(CAMEL_TOKENS_COVERED=1 CAMEL_TOKENS_HELD=2 CAMEL_JOBS=9 timeout 20 "$0" take-up-to 3 -- sh -c 'printf "w=%s\n" "$CAMEL_TOKENS_HELD"' 2>/dev/null | sed -n 's/^w=//p' | tail -1)
+    release_held
     if [ "$rc" -eq 0 ] && [ "$nested" = 2 ]; then
         echo 'ok    under a covering token a nested take finishes at once on a full pool, and take-up-to reports the token'"'"'s width'
     else
@@ -2516,6 +2832,34 @@ self_test() {
         "1:c=1 h=1 v=unset"*"fd7=closed") echo 'ok    run-quiet signals readiness once, closes the descriptor, and runs the command covered at width one' ;;
         *) echo "FAIL  run-quiet: $bytes readiness byte(s), command saw: $out"; bad=$((bad + 1)) ;;
     esac
+
+    st_tick '12d. a cover that is claimed and not real'
+    # 12d. `COVERED=1` is a claim, not a credential. With no ancestor holding a token, a
+    # run-quiet takes its own token (and says why) instead of running "covered" outside the pool.
+    out=$(CAMEL_TOKENS_COVERED=1 "$0" run-quiet -- sh -c 'ls -l /proc/$$/fd | grep -c "token-"' 2> "$root/claim.err")
+    claimed=$(tr '\n' ' ' < "$root/claim.err" 2>/dev/null)
+    case "$out" in
+        0) echo "FAIL  a claimed cover with no holder behind it ran with no token"; bad=$((bad + 1)) ;;
+        *) case "$claimed" in
+               *'COVERED was claimed and is not true'*)
+                   echo "ok    a claimed cover with no holder behind it takes its own token ($out lock(s)) and says so" ;;
+               *) echo "FAIL  a false cover did not say why: '$claimed'"; bad=$((bad + 1)) ;;
+           esac ;;
+    esac
+    checks=$((checks + 1))
+
+    st_tick '12e. a cover that is real is believed'
+    # 12e. And a real one is believed: this shell holds a token, the take beneath it returns at once on a
+    # request larger than the pool, taking nothing.
+    take 1 >/dev/null
+    out=$(CAMEL_TOKENS_COVERED=1 "$0" take 5 2>&1)
+    rc=$?
+    release_held
+    case "$rc:$out" in
+        0:*'covered by token'*) echo "ok    a cover whose holder exists is believed: $out" ;;
+        *) echo "FAIL  a real cover was not believed: rc=$rc out='$out'"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
 
     st_tick '13. two takers that each want more tha'
     # 13. two takers that each want more than half of the pool both finish, one after the other.
@@ -2606,10 +2950,19 @@ self_test() {
     for p in $pids; do wait "$p" || true; done
     eval "$(st_summary "$log")"
     order=$(st_order "$log")
-    if [ "$order" = 'F t1 t2 t3 ' ] && [ "$ends" -eq 4 ] && [ "$fails" -eq 0 ]; then
-        echo 'ok    a funnel waiter that arrived last is served before three test waiters'
+    # The reading is about the seat: the funnel waiter is served before the three test waiters, which is
+    # what makes the seat's measurement not wait on the machine's other runs. The order *among* the three
+    # is not a judgement and is not asserted: a free token is taken by a waiter before the queue order is
+    # read (holding a token nobody uses is the thing that stalls a pool), so which of three identical
+    # requests wakes first decides which of them starts. Measured: the tail order came back t1 t3 t2 in
+    # one run and t1 t2 t3 in others, with the funnel first in both. So the test compares the first name
+    # and the set of the rest, not the line.
+    first=${order%% *}
+    rest=$(printf '%s\n' "${order#* }" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')
+    if [ "$first" = 'F' ] && [ "$rest" = 't1 t2 t3 ' ] && [ "$ends" -eq 4 ] && [ "$fails" -eq 0 ]; then
+        echo "ok    a funnel waiter that arrived last is served before three test waiters (order '$order')"
     else
-        echo "FAIL  a funnel waiter behind three test waiters: order '$order' (needs 'F t1 t2 t3 '), $(st_summary "$log")"; bad=$((bad + 1))
+        echo "FAIL  a funnel waiter behind three test waiters: order '$order' (needs F first, then t1 t2 t3 in any order), $(st_summary "$log")"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
@@ -2754,7 +3107,13 @@ self_test() {
     # wait on each other.
     st_pool 24
     log=$(mktemp)
+    # The capacity is handed in as an idle host for this check: it asks whether a pair of large takers
+    # that cannot both fit resolves one after the other, and the machine at hand may be carrying other
+    # lanes' work. What the capacity does with a busy host is the business of its own checks below.
+    saved_load=${CAMEL_TOKEN_LOAD_NOW:-}
+    export CAMEL_TOKEN_LOAD_NOW=0.00
     ST_WAIT=120 two_takers_log "$log" 14 new
+    if [ -n "$saved_load" ]; then export CAMEL_TOKEN_LOAD_NOW="$saved_load"; else unset CAMEL_TOKEN_LOAD_NOW; fi
     eval "$(st_summary "$log")"
     if [ "$starts" -eq 2 ] && [ "$ends" -eq 2 ] && [ "$fails" -eq 0 ] && [ "$maxopen" -eq 1 ]; then
         echo 'ok    two requests for fourteen of twenty-four tokens both finish'
@@ -2953,11 +3312,11 @@ self_test() {
     # outer case's token covers what it starts, so the inner run does not wait on the pool the outer run
     # is using. The pool is held whole by another process while it runs.
     st_pool 1
-    ( take 1; exec sleep 30 ) >/dev/null 2>&1 &
-    holder=$!
-    sleep 1
+    # A real cover: this shell holds the pool's one token, so the lease is really inside a
+    # token instead of being told so by an environment variable with no holder behind it.
+    take 1 >/dev/null
     cover_out=$(printf 'hold\nquit\n' | CAMEL_TOKENS_COVERED=1 timeout 10 bash "$0" lease 2>/dev/null | tr '\n' '|')
-    kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
+    release_held
     if [ "$cover_out" = 'ready|covered|' ]; then
         echo 'ok    a lease under a covering token answers at once and takes nothing'
     else
@@ -3077,11 +3436,12 @@ self_test() {
     fi
     checks=$((checks + 1))
 
-    st_tick '26. the load gate is on *starting* wor'
-    # 26. the load gate is on *starting* work: a lease that already holds a token is a run in flight, so
-    # the tokens it grows into replace cases that have finished and are taken without waiting; only its
-    # first `hold`, holding nothing, waits. The load is a file the check writes: the lease's environment
-    # is fixed when it starts, and the machine at hand may be idle.
+    st_tick '26. the load gate is one rule, so a lease'
+    # 26. One resource, one rule: a lease that already holds a token is deferred past the limit
+    # like any other taker. It keeps what it holds and grows nothing; the same growth under the limit is
+    # granted. There is no deadlock in that -- it waits on the machine, not on another holder's tokens.
+    # The load is a file the check writes: the lease's environment is fixed when it starts, and the
+    # machine at hand may be idle.
     st_pool 4
     LOAD_MAX=1
     export CAMEL_TOKEN_LOAD_MAX=1
@@ -3096,6 +3456,8 @@ self_test() {
     echo hold >&"$srv_in"; read -r -t 20 lh <&"$srv_out"
     printf '40.00\n' > "$load_file"
     echo 'grow 2' >&"$srv_in"; read -r -t 20 lg <&"$srv_out"
+    printf '0.00\n' > "$load_file"
+    echo 'grow 2' >&"$srv_in"; read -r -t 20 lg2 <&"$srv_out"
     echo quit >&"$srv_in"
     wait "$SRV_PID" 2> /dev/null || true
     deferred=$(grep -c 'no growth' "$errf" 2> /dev/null || true)
@@ -3103,10 +3465,10 @@ self_test() {
     export CAMEL_TOKEN_LOAD_MAX=0
     LOAD_MAX=0
     case "$lh" in 'held 1 '*) held_one=1 ;; *) held_one=0 ;; esac
-    if [ "$held_one" -eq 1 ] && [ "$lg" = 'held 3' ] && [ "$deferred" -eq 0 ]; then
-        echo 'ok    past the load limit a lease that already holds a token grows without waiting, and was not deferred'
+    if [ "$held_one" -eq 1 ] && [ "$lg" = 'held 1' ] && [ "${deferred:-0}" -ge 1 ] && [ "$lg2" = 'held 3' ]; then
+        echo 'ok    past the load limit a lease that already holds a token grows nothing, and grows again once the load falls'
     else
-        echo "FAIL  a lease growing past the load limit: hold='$lh' grow='$lg' deferred lines=$deferred"; bad=$((bad + 1))
+        echo "FAIL  a lease growing past the load limit: hold='$lh' grow='$lg' deferred lines=${deferred:-0} after='$lg2'"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
     rm -f "$load_file" "$errf"
@@ -3342,7 +3704,133 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick 'the capacity a ticket is issued into'
+    # The capacity: nproc - 2 less the work the pool did not hand out, floored at eight. The
+    # pool here is the host's own size and the load is handed in (`CAMEL_TOKEN_LOAD_NOW`), because the
+    # machine at hand is not the machine this check is about.
+    local cap_pool="$root/cap-pool" cap_max cap_exp cap_holder
+    cap_max=$(( $(host_cores) - 2 ))
+    [ "$cap_max" -ge 1 ] || cap_max=1
+    mkdir -p "$cap_pool"
+    cap_line() { # <load1>
+        env CAMEL_TOKEN_DIR="$cap_pool" CAMEL_TOKENS="$cap_max" CAMEL_TOKEN_LOAD_MAX=0 \
+            CAMEL_TOKEN_LOAD_NOW="${1:-0}" bash "$0" show 2>/dev/null | sed -n 's/^capacity: \([0-9]*\).*/\1/p'
+    }
+    out=$(cap_line 0)
+    if [ "$out" = "$cap_max" ]; then
+        echo "ok    an idle host carries the pool's whole size: capacity $out of $cap_max"
+    else
+        echo "FAIL  an idle host's capacity is not the pool's size: '$out' (expected $cap_max)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    out=$(cap_line "$((cap_max + 10)).00")
+    if [ "$out" = 8 ]; then
+        echo 'ok    a host carrying more work than the pool can account for is cut to the floor of eight'
+    else
+        echo "FAIL  the capacity did not fall to the floor: '$out' (expected 8)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # The pool's own tokens are part of the sum: what is not the pool's is the load less what it holds.
+    # The holder keeps its tokens by running a command under them (`run`); a `take` in a child process
+    # would have handed them back when that process exited, and the check would read an idle pool.
+    ( env CAMEL_TOKEN_DIR="$cap_pool" CAMEL_TOKENS="$cap_max" bash "$0" run 6 -- sleep 30 >/dev/null 2>&1 ) &
+    cap_holder=$!
+    n=0
+    while [ "$n" -lt 100 ]; do
+        case "$(env CAMEL_TOKEN_DIR="$cap_pool" CAMEL_TOKENS="$cap_max" bash "$0" show 2>/dev/null)" in
+            *"free=$((cap_max - 6)) held=6"*) break ;;
+        esac
+        sleep 0.1; n=$((n + 1))
+    done
+    cap_exp=$((cap_max - 6))
+    [ "$cap_exp" -ge 8 ] || cap_exp=8
+    out=$(cap_line 12)
+    if [ "$out" = "$cap_exp" ]; then
+        echo "ok    six tokens held and a load of twelve leave $out of $cap_max: what the pool holds is in the sum"
+    else
+        echo "FAIL  the capacity does not subtract the pool's own tokens: '$out' (expected $cap_exp)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # And it decides only what goes out next: a wider request gets the room the capacity leaves, and the
+    # six tokens already held are not taken back.
+    out=$(env CAMEL_TOKEN_DIR="$cap_pool" CAMEL_TOKENS="$cap_max" CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW=12 \
+        bash "$0" take-up-to 100 -- sh -c 'printf "w=%s\n" "$CAMEL_TOKENS_HELD"' 2>/dev/null | sed -n 's/^w=//p')
+    cap_exp=$((cap_max - 12))
+    [ "$cap_exp" -ge 2 ] || cap_exp=2
+    if [ "$out" = "$cap_exp" ]; then
+        echo "ok    a wider request is issued only the room left ($out), and the tokens already held stay"
+    else
+        echo "FAIL  a wider request was not held to the room left: '$out' (expected $cap_exp)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    case "$(tail -1 "$cap_pool/issue.log" 2>/dev/null)" in
+        *'capacity='*) echo "ok    the issuance log carries the capacity it went out under: $(tail -1 "$cap_pool/issue.log")" ;;
+        *) echo "FAIL  no issue log line with a capacity in it: $(ls "$cap_pool" 2>/dev/null | tr '\n' ' ')"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    kill -9 "$cap_holder" 2>/dev/null
+    wait "$cap_holder" 2>/dev/null
+
+    # No exemption: a lease that already holds tokens asks for more and is held to the same
+    # capacity a new one is. A pool of ten with the capacity at eight: the lease takes eight, then grows
+    # nothing; and with the load back at zero the same growth is granted. Both readings are logged.
+    local cap_gpool="$root/cap-grow-pool"
+    mkdir -p "$cap_gpool"
+    cap_lease() { # <load1> <commands>
+        printf '%s' "$2" | env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$cap_gpool" \
+            CAMEL_TOKENS=20 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW="$1" bash "$0" lease 2>/dev/null | tr '\n' '|'
+    }
+    out=$(cap_lease 40 'hold 8
+grow 4
+quit
+')
+    case "$out" in
+        # The `hold` answer carries the census beside the width (`held 8 0 50`); the `grow` answer the
+        # width alone. The check reads the width out of both rather than the whole line.
+        *'held 8 '*) held_at_cap=1 ;;
+        *) held_at_cap=0 ;;
+    esac
+    case "$out" in
+        *'|held 8|'*) grow_at_cap=1 ;;
+        *) grow_at_cap=0 ;;
+    esac
+    if [ "$held_at_cap" -eq 1 ] && [ "$grow_at_cap" -eq 1 ]; then
+        echo "ok    a lease already holding eight grows nothing past the capacity: $out"
+    else
+        echo "FAIL  a lease holding eight grew past the capacity: '$out' (needs held 8 twice)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    echo "    $(grep ' grow ' "$cap_gpool/issue.log" 2>/dev/null | tail -1 || echo 'no grow line (nothing was issued)')"
+    rm -rf "$cap_gpool"; mkdir -p "$cap_gpool"
+
+    out=$(cap_lease 0 'hold 8
+grow 4
+quit
+')
+    case "$out" in
+        *'held 12'*) echo "ok    the same growth under a load of zero is granted: $out" ;;
+        *) echo "FAIL  the same growth was not granted once the load fell: '$out' (needs held 12)"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+
     st_tick 'end'
+    # A fixture's serve is not left running. The serves the checks start are detached so that they
+    # outlive the command that started them, which is right for `install` and wrong for a check: a check
+    # that ends early leaves a broker holding a pool's lock, and on a shared pool that is every lane's
+    # `install` failing with "serve is already running". Its record names it; stop it here.
+    if fields=$(serve_lock_fields 2>/dev/null); then
+        fixture_serve=$(printf '%s\n' "$fields" | sed -n '1p')
+        if [ -n "$fixture_serve" ] && kill -0 "$fixture_serve" 2>/dev/null; then
+            echo "    stopping the serve this self-test started (pid $fixture_serve)"
+            kill "$fixture_serve" 2>/dev/null
+            sleep 1
+            kill -9 "$fixture_serve" 2>/dev/null
+        fi
+    fi
     rm -rf "$root"
     if [ "$bad" -eq 0 ]; then echo "selftest: $checks checks, 0 failed"; return 0; fi
     echo "selftest: $bad failed"; return 1
@@ -3376,14 +3864,34 @@ case "$cmd" in
     run-quiet)
         [ "${1:-}" = '--' ] && shift
         [ "$#" -ge 1 ] || die 'run-quiet needs a command after --'
-        CAMEL_TOKEN_QUIET=1 take 1 >/dev/null
+        # The token is taken first and its answer is read: a take that does not come back 0 is
+        # a run that could not join the pool, and it is refused with the line that names the tree, the
+        # client and what aligns them -- not run under a cover it does not have. The cover is exported only
+        # after the take succeeded, so nothing below believes a claim this shell did not establish.
+        covered=0
+        if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
+            if covered_holder; then
+                covered=1
+            else
+                echo "[tokens] COVERED was claimed and is not true: no ancestor holds a token; taking one of this process's own (lane=$LANE)" >&2
+                unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD
+            fi
+        fi
         # Decided before the cover is set below: a case already inside a token keeps the priority it has.
         lower=0
-        if [ "$NICE_N" -gt 0 ] && [ "${CAMEL_TOKENS_COVERED:-0}" != 1 ]; then lower=1; fi
+        if [ "$NICE_N" -gt 0 ] && [ "$covered" = 0 ]; then lower=1; fi
+        if [ "$covered" = 0 ]; then
+            CAMEL_TOKEN_QUIET=1 CAMEL_TAKE_REFUSE=1
+            export CAMEL_TOKEN_QUIET CAMEL_TAKE_REFUSE
+            take 1 >/dev/null
+            rc=$?
+            unset CAMEL_TAKE_REFUSE
+            if [ "$rc" -ne 0 ]; then refuse_unjoined; fi
+        fi
         signal_ready
         # The command is inside this token: anything it starts that would take tokens must not wait for
         # more while holding this one, and a sweep under it runs at this one-token width.
-        if [ "${CAMEL_TOKENS_COVERED:-0}" != 1 ]; then
+        if [ "$covered" = 0 ]; then
             export CAMEL_TOKENS_COVERED=1 CAMEL_TOKENS_HELD=1
         fi
         # The per-case path pays the extra `exec` only when its class asks for a lower priority.
@@ -3391,5 +3899,5 @@ case "$cmd" in
         exec "$@"
         ;;
     self-test) self_test ;;
-    *) die "unknown command '$cmd' (take, take-up-to, run, run-quiet, serve, install, show, self-test)" ;;
+    *) die "unknown command '$cmd' (take, take-up-to, run, run-quiet, serve, lease, install, show, self-test)" ;;
 esac
