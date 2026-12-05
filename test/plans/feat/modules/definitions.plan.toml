@@ -163,7 +163,7 @@ assert(!byUri.get('tensor:matmul').semantics.definition, 'matmul has none')
 
 [[tests]]
 name = "mean_empty_fault"
-desc = "mean of a tensor without elements is a fault, not a value: the reduction has no unit element -- the sum of no elements is 0 and the product is 1, but mean, min, max, argmax and argmin have none (design principles), so there is no value the definition could give, and the element type does not change it. The kernel raises InvalidArgument with the axis form's words ('a reduction over no elements'), at the call; the line above it -- the same reduction over the four zeros of a [2, 2] tensor -- prints 0.0, and the program stops at the fault. It is not 7.1's float division by zero: that rule divides two written values, and here there is no value at all. The expanded definition refuses the same way (mean_empty_fault_expanded), on four back ends."
+desc = "mean of a tensor without elements is a fault, not a value: the reduction has no unit element -- the sum of no elements is 0 and the product is 1, but mean, min, max, argmax and argmin have none (design principles), so there is no value the definition could give, and the element type does not change it. The kernel raises InvalidArgument with the axis form's words ('a reduction over no elements'), at the call; the line above it -- the same reduction over the four zeros of a [2, 2] tensor -- prints 0.0, and the program stops at the fault. It is not 7.1's float division by zero: that rule divides two written values, and here there is no value at all. The expanded definition refuses the same way (mean_empty_expanded), on four back ends."
 kind = "behavior"
 case = "../../../cases/modules/definitions/mean_empty.cml"
 args = ["${case}", "${backend}"]
@@ -182,21 +182,23 @@ assert(err.includes('mean_empty.cml:18:13'), `located at the call: ${err}`)
 
 [[tests]]
 name = "mean_empty_expanded"
-desc = "The same program after test::expand_definitions: the definition graph divides 0.0 by 0.0 and answers the NaN of that division, printing 0.0 then nan and exiting 0 -- which is the one place this operator's two paths disagree, and the disagreement is RECORDED here, not asserted as correct: the declaration says an empty mean is InvalidArgument (mean_empty_fault), and the definition graph cannot say it because a refusal in a body is fail(...), a never-typed node the definitions builder refuses ('Unknown TypeCode'). This entry pins the current answer of the expansion so the gap is visible in every reading; when the builder can hold a refusal, the definition refuses too and this entry turns red and must be updated with it (src/stdlib/tensor_definitions.cml's comment names the same defect)."
+desc = "The same program after test::expand_definitions: the definition's own graph refuses an empty tensor instead of dividing it, so the expansion raises InvalidArgument with the kernel's words ('a reduction over no elements') at the definition's fail, and the program prints 0.0 for the [2, 2] mean and stops at the second call. This is what the definition being normative (design principles 7.1) buys: the declaration, the kernel and the expanded graph give one answer, not two."
 kind = "behavior"
 case = "../../../cases/modules/definitions/mean_empty.cml"
 args = ["${case}", "test::expand_definitions", "${backend}"]
 
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_stdout_exact = "0.0\nnan\n"
+expect_exit = 1
+expect_stdout_exact = "0.0\n"
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
-assert(err.includes('EXPANDED tensor:mean 2\n'), err)
-// The expansion's own NaN, not the declaration's fault: the recorded gap, see this entry's desc.
-assert(err === '' || !err.includes('RuntimeDiag::InvalidArgument'), `the expansion refused: ${err}`)
+assert(err.includes('EXPANDED tensor:mean 2'), err)
+assert(err.includes('[Error]: a reduction over no elements'), err)
+assert(err.includes('(name=RuntimeDiag::InvalidArgument,'), err)
+assert(err.includes('tensor_definitions.cml:67:34'), `at the definition's fail: ${err}`)
+assert(!input.normalized.stdout.includes('nan'), `the expansion answered nan: ${input.normalized.stdout}`)
 }
 """
 

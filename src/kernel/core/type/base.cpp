@@ -150,6 +150,11 @@ std::string Type::mangle() const {
         return "r";
     case TypeCode::EnumHole:
         return "H";
+    case TypeCode::Never:
+        // A refusal is a value of type `never`, and a definition graph can carry one (`fail` in a
+        // definition's body): the portable content hash of a graph hashes every node's type, so the
+        // mangling needs a spelling for it. No other type mangles to "n".
+        return "n";
     default:
         throw std::runtime_error("Unknown TypeCode");
         return "";
