@@ -529,19 +529,20 @@ expect_stdout_contains = ["perf-ratio: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
-# Fast: 1 s. What the pre-push hook asks of a push to `integration` beside the shape rule: every
-# merge in the pushed range carries a Lane-Reading trailer. The hook is the real one, run by git's
-# own sh over a throwaway repository.
+# Under 3 s. What the pre-push hook asks of a push to `integration` now that the reading is not one
+# of its conditions: a merge that arrives built needs no Lane-Reading line, and a merge that changes
+# a path the build reads still refuses without a build record. The hook is the real one, run by
+# git's own sh over a throwaway repository.
 [[tests]]
-name = "selfchecks.integration_readings"
+name = "selfchecks.pre_push_records"
 tier = "slow"
-desc = "`test/tools/integration-readings.test.mjs`: the real push hook allows merges that all carry a Lane-Reading trailer (one of them docs-only), refuses a push in which one merge lacks it and names that merge, and still refuses a single-parent commit as a lane commit that went straight in."
+desc = "`test/tools/pre-push-records.test.mjs`: the real push hook allows a built merge that carries no Lane-Reading line at all, still refuses a merge that changes a path the build reads while no build of it is recorded (naming the path), and allows a documentation merge with no record of either kind."
 kind = "behavior"
 tool = "node"
-case = "../../../../test/tools/integration-readings.test.mjs"
+case = "../../../../test/tools/pre-push-records.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["integration-readings: ", " checks, 0 failed"]
+expect_stdout_contains = ["pre-push-records: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 

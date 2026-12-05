@@ -953,10 +953,10 @@ if ($AsMerge -and $asMergeReading) {
     # the plan stage asserts the host checkout's `HEAD^{tree}` against, and a reader who has only the
     # commit name has to go and resolve it to know which tree a transcript measured -- which is how
     # the branch tip got compared against a merge commit's tree twice.
-    # The whole sha, and the record path beside it. A `Lane-Reading` line takes `camel-read/<sha>`, and
-    # `reading-record-check.mjs` matches that path exactly: a sha cut to twelve characters here is a line
-    # that names no record, and a reader who copies this line has no way to know. The short form read
-    # better; the long one is the only form that can be copied into a merge and stand.
+    # The whole sha, and the record path beside it. A `Lane-Reading` line takes `camel-read/<sha>` and
+    # the merge seat looks the record up by that exact path: a sha cut to twelve characters here is a
+    # line that names no record, and a reader who copies this line has no way to know. The short form
+    # read better; the long one is the only form that can be copied into a merge and stand.
     # The branch-tip form has no merge tree of its own: the tree read is HEAD, so that is the sha the
     # record is written under, and it is the one the line has to name.
     $asMergeSha = if ($asMergeTree) {
