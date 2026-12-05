@@ -45,6 +45,6 @@ func round(acc: float, i: int) => float {
 
 func main() sync {
     let rounds = 20;
-    let total = (0 .. rounds)->reduce<round, 0.0>;
+    let total = (0 .. rounds)->fold<round, 0.0>;
     `R4 rounds=${rounds} total=${total:.6f}`->println
 }

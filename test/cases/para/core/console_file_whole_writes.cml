@@ -42,7 +42,7 @@ func main() sync {
     let replaced = target('replaced.txt')
     let _ = 'a'->write_text<replaced>
     let torn = (0 .. 400)->map<replace_and_read>
-    let total = torn->reduce<func (x: int, y: int) => int {
+    let total = torn->fold<func (x: int, y: int) => int {
         x + y
     }, 0>
     println('torn reads {}'->format<total>)

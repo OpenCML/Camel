@@ -41,7 +41,7 @@ func graph_height::<F>(f: F) => int {
     return view d = f {
         nodes(d)->map<func (n: Node) => int {
             height(n)
-        }>->reduce<max, 0>
+        }>->fold<max, 0>
     }
 }
 func node_count::<F>(f: F) => int {

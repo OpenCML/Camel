@@ -13,14 +13,14 @@ import { get_env } from env
 with <w: float[]>
 func scaled(z: int) => float {
     let k = 10 / z
-    return w->reduce<func (acc: float, x: float) => float { acc + float(int(x)) }, 0.0> + float(k)
+    return w->fold<func (acc: float, x: float) => float { acc + float(int(x)) }, 0.0> + float(k)
 }
 
 with <w: float[]>
 func shown(z: int) => float sync {
     println('seen')
     let k = 10 / z
-    return w->reduce<func (acc: float, x: float) => float { acc * x + x }, 1.0> + float(k)
+    return w->fold<func (acc: float, x: float) => float { acc * x + x }, 1.0> + float(k)
 }
 
 func main() sync {
