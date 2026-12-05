@@ -1976,6 +1976,12 @@ if (!/, not comparable: 1/.test(summaryLine(unreadable.output) || '')) {
 if (!/not comparable: selftest\.load_class\.tight\/tight_bound \(load 40\.00 of 8 cores/.test(unreadable.output)) {
     problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
 }
+// The two readings themselves, printed and not only asserted: a check that says "pass" about a
+// verdict nobody saw is the shape that let a third state exist in a sentence and not in a run. One
+// line per run, each the runner's own summary line, so the gate's record of this case carries them.
+for (const [label, run] of [['quiet host', tightBound], ['busy host', unreadable]]) {
+    console.log(`[load-class] ${label}: ${summaryLine(run.output) || '(no [SUMMARY] line)'}`)
+}
 
 const spentWall = Number(process.hrtime.bigint() - cost.wallStart) / 1e9
 // `width` is what was appended, taken from the set of values actually passed at the spawn; with the

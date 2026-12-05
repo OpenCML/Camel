@@ -1247,7 +1247,7 @@ Every `[[tests]]` entry may use these common fields:
   `scripts/perf-run.mjs`), and a margin below four times the work taken while `load1 >= nproc` is
   `[NOTCOMPARABLE]` -- counted on the summary line as `, not comparable: N`, named with its window
   on the `[INFO]` roster, and neither in `pass` nor in `fail`. The figures (load, core count, and
-  `CAMEL_AVAILABLE_CORES` where the invoice step exported it) are recorded in `summary.json#load`
+  `CAMEL_AVAILABLE_CORES` where the invoice step exported it) are recorded in the `load` block of `summary.json`
   and in the roster rows, so the verdict can be re-read against the window it was taken in. The
   old form of this rule was an absolute load figure, which on a 32-core host calls an idle machine
   busy and on a 4-core host calls an overloaded one quiet ; a host that reports no

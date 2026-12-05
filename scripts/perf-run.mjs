@@ -127,7 +127,7 @@ function main() {
     if (!fs.existsSync(summaryPath)) usage(`the runner left no summary at ${summaryPath} (exit ${runner.status}); nothing was measured`)
     const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'))
     // The window this round was measured in, judged by the same one function the runner and the
-    // release gate use. The runner records it in `summary.json#load`; a round with no
+    // release gate use. The runner records it in the summary's `load` block; a round with no
     // recorded window (an older record) is judged on what it has -- `loadClassOf` calls an unreadable
     // host comparable, and says which figure it could not read.
     const loadClass = loadClassOf(summary.load || {})
