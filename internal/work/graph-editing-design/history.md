@@ -33,3 +33,11 @@
 ## 2026-12-06T01:20+08:00 决策者：安排
 
 各轮的过程稿（决策者草稿、第 1 轮两份方案、第 2 轮互审、第 3 稿与问题清单、第 4 轮互评）从工作树删去，按留存规则以 git 为准：都在提交 `e3da731dd0` 的 `internal/work/graph-editing-design/designs/` 下，用 `git show e3da731dd0:internal/work/graph-editing-design/designs/<文件>` 取。事项里只留现行的：`related-work.cn.md`、`open-questions.cn.md`，以及第 5 轮交回后的推荐方案。起因：这些过程稿让 `internal/` 超过 85000 行的上限。
+
+## 2026-12-06T01:45+08:00 决策者：交接
+
+第 5 轮定稿：`designs/proposal.cn.md`（B 执笔，A 审，B 按审查改定，文末附逐条回应与"定稿时另核的引用"）、`designs/proposal-questions.cn.md`（9 条要负责人拍板的问题，每条写"选另一个时要改的节"）。协调者那边一条车道的只读核查报了 5 处引用错，B 逐条核实：3 处属实已改，2 处不成立（车道读的是旧版原则，新版 `docs/design/release/principles.cn.md` 里有原句）。遮蔽一项两个候选都写进问题第 1 条，推荐"只在规则里允许"。
+
+## 2026-12-06T01:45+08:00 决策者：安排
+
+负责人问"万一其实都不需要体呢"：另起独立设计者 C，不读任何前人方案与本事项，不预设"体""洞""编辑算子"等概念，从需求出发论证最少需要哪些概念（任务书 scratchpad `ge/brief-c.md`）。C 交回后与本推荐方案并排对照，交负责人。
