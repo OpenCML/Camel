@@ -31,17 +31,17 @@
 |---|---|---|
 | `graph-model/` 图模型与存储（初稿，决策者审阅中） | graph-model、graph-store | — |
 | `evaluation/` 求值、效应与资源（初稿，决策者审阅中） | effects、state、concurrency | — |
-| `repetition/` 重复与并行调度 | repetition、parallel-scheduling | — |
+| `repetition/` 重复与并行调度（初稿，决策者审阅中） | repetition、parallel-scheduling | — |
 | `streams/` 流与驻留执行 | io-concurrency-streams | — |
 | `types/` 类型、泛型与类型函数（初稿，决策者审阅中） | generic-structure、generic-values | — |
 | `operators/` 算子语义与数值 | op-semantics | — |
-| `arrays/` 数组、张量与内存 | arrays-memory | — |
+| `arrays/` 数组、张量与内存（初稿，决策者审阅中） | arrays-memory | — |
 | `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
 | `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
 | `transforms/` 程序变换与训练 | program-transforms、training | — |
 | `backends/` 执行后端与 `std::cpp` | cpp-standalone | — |
 | `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
-| `modules/` 模块、编译单位与缓存 | module-cache、stdlib | — |
+| `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
 | `pipeline/` 命令行与流水线 | cli | — |
 | `testing/` 检验与测试 | testing | — |
 
