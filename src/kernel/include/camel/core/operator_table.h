@@ -161,6 +161,20 @@ inline constexpr std::string_view TangentLastArr       = ":tangent/last_arr";
     inline constexpr std::string_view SetIndex           = ":op/set_index";
     inline constexpr std::string_view SetIndexInPlace    = ":op/set_index_in_place";
     inline constexpr std::string_view IntToFloat         = ":op/ltod";
+    /// The conversions and the two-operand arithmetic a backend recognises by name when it
+    /// lowers a recipe: it keys its table by an operator, so the letters are this table's,
+    /// not the backend's. `IntToFloat` above is the same kind of name for `:op/ltod`.
+    inline constexpr std::string_view FloatToDouble  = ":op/ftod";
+    inline constexpr std::string_view DoubleToFloat  = ":op/dtof";
+    inline constexpr std::string_view MultiplyDouble = ":op/mul_d";
+    inline constexpr std::string_view SubtractDouble = ":op/sub_d";
+    inline constexpr std::string_view AddInt64       = ":op/add_l";
+    inline constexpr std::string_view EqualsInt64    = ":op/eq_l";
+    inline constexpr std::string_view LessThanInt64  = ":op/lt_l";
+    /// `:op/tag_unwrap`: the projection of a `T?` that faults where a null arrives.
+    inline constexpr std::string_view TagUnwrap = ":op/tag_unwrap";
+    /// `:io/println`: the print an effect-carrying test graph writes.
+    inline constexpr std::string_view Println = ":io/println";
 } // namespace uri
 
 /**

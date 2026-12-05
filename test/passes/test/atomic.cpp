@@ -83,7 +83,7 @@ Refusal commitRound(
     const gc_node_ref_t with[] = {round, roundPort};
     draft.setWithInputs(each, std::span<const gc_node_ref_t>(with, 2));
     const gc_node_ref_t shown =
-        draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+        draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
     draft.setNodeRegion(shown, 0);
     draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
     const gc_node_ref_t exit = draft.exitNode();

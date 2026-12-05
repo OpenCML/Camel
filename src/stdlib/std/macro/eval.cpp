@@ -188,8 +188,11 @@ std::optional<slot_t> constantSlotOf(
         const auto normInputs = graph->normInputsOf(nodeRef);
         if (body != nullptr && normInputs.size() == 1 && graph->withInputsOf(nodeRef).empty()) {
             const std::string_view uri = body->uri();
-            const bool isFallible      = uri == ":op/tag_error_value";
-            const bool isNullable      = uri == ":op/tag_null_value" || uri == ":op/tag_unwrap";
+            const bool isFallible =
+                uri == camel::core::kWellKnownOperatorUris[camel::core::oper::TagErrorValue];
+            const bool isNullable =
+                uri == camel::core::kWellKnownOperatorUris[camel::core::oper::TagNullValue] ||
+                uri == camel::core::uri::TagUnwrap;
             if (isFallible || isNullable) {
                 const auto inner = constantSlotOf(program, graph, normInputs.front(), depth + 1);
                 if (!inner.has_value()) {
