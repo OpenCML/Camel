@@ -30,10 +30,10 @@
 | 主题目录 | 取代的旧组 | 依赖未定的讨论 |
 |---|---|---|
 | `graph-model/` 图模型与存储（初稿，决策者审阅中） | graph-model、graph-store | — |
-| `evaluation/` 求值、效应与资源 | effects、state、concurrency | — |
+| `evaluation/` 求值、效应与资源（初稿，决策者审阅中） | effects、state、concurrency | — |
 | `repetition/` 重复与并行调度 | repetition、parallel-scheduling | — |
 | `streams/` 流与驻留执行 | io-concurrency-streams | — |
-| `types/` 类型、泛型与类型函数 | generic-structure、generic-values | — |
+| `types/` 类型、泛型与类型函数（初稿，决策者审阅中） | generic-structure、generic-values | — |
 | `operators/` 算子语义与数值 | op-semantics | — |
 | `arrays/` 数组、张量与内存 | arrays-memory | — |
 | `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
