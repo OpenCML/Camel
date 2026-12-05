@@ -166,7 +166,7 @@ function main(argv) {
 
     for (const problem of problems) console.log(`[moved-entries] ${problem}`)
     console.log(
-        `[moved-entries] ${map.length} map entr${map.length === 1 ? 'y' : 'ies'} (${splits} split), ` +
+        `[moved-entries] ${map.length} map entr${map.length === 1 ? 'y' : 'ies'} (${splits} split, ${merges} merged), ` +
             `${a.total} entries before, ${b.total} after: ${problems.length === 0 ? 'the batch holds' : `${problems.length} problem(s)`}`,
     )
     return problems.length === 0 ? 0 : 1
