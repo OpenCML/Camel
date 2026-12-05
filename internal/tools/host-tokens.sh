@@ -19,9 +19,14 @@
 #   self-test     check the properties this exists for, without a host
 #
 #   run-quiet -- CMD  take one token and `exec` CMD: the per-case path, used by `host-case.sh`
-#   serve             a lease for a caller that runs many cases at once (the test runner): one long-lived
-#                     process holds the tokens of the whole run, and the caller starts as many cases as it
-#                     holds tokens instead of asking the pool for one per case. Lines in:
+#   serve             the host's broker: one per pool. It takes the pool's lock and holds it until it
+#                     exits, so a second start says `serve is already running (pid N)` and leaves; it
+#                     takes no tokens, it does not end when its stdin does, and `install` is what starts
+#                     it. The pool is the file's directory, so the lock and the tokens are one thing.
+#   lease             a lease for a caller that runs many cases at once (the test runner): the same
+#                     protocol, and no lock -- two runs on one host both need their tokens. One
+#                     long-lived process holds the tokens of the whole run, and the caller starts as
+#                     many cases as it holds tokens instead of asking the pool for one per case. Lines in:
 #                       hold [N]     take N tokens (default 1) at once, waiting its turn in the queue
 #                                    like any taker: a run takes the width it asked for whole, or waits
 #                                    for it, so runs are accounted in cores and not in halves of runs
