@@ -31,7 +31,7 @@
 |---|---|---|
 | `graph-model/` 图模型与存储（初稿，决策者审阅中） | graph-model、graph-store | — |
 | `evaluation/` 求值、效应与资源（初稿，决策者审阅中） | effects、state、concurrency | — |
-| `repetition/` 重复与并行调度 | repetition、parallel-scheduling | — |
+| `repetition/` 重复与并行调度（初稿，决策者审阅中） | repetition、parallel-scheduling | — |
 | `streams/` 流与驻留执行 | io-concurrency-streams | — |
 | `types/` 类型、泛型与类型函数（初稿，决策者审阅中） | generic-structure、generic-values | — |
 | `operators/` 算子语义与数值 | op-semantics | — |
