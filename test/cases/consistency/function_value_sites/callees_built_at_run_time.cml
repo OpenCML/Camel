@@ -5,7 +5,7 @@
  * must run the graph it was given, never the one that stood at the same address before.
  */
 
-import { Node, Graph, nodes, inputs, op, op_name, open, commit, replace } from graph
+import { Node, Graph, nodes, inputs, op, op_name, replace } from graph
 
 func three(x: int) => int {
     return (x + 0) * 3
@@ -24,11 +24,11 @@ func isAddZero(n: Node) => bool spelling {
 }
 
 func fresh(f: (x: int) => int) => (x: int) => int spelling {
-    let d = open(f)
-    nodes(d)->filter<isAddZero>->foreach<func (n: Node) {
-        replace(n, inputs(n)[0])
-    }>
-    return commit::<(x: int) => int, (x: int) => int>(d) !! f
+    return (edit d = f {
+        nodes(d)->filter<isAddZero>->foreach<func (n: Node) => void {
+            replace(n, inputs(n)[0])
+        }>
+    }) !! f
 }
 
 func apply(f: (x: int) => int, x: int) => int {

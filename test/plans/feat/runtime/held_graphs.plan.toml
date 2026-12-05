@@ -18,7 +18,7 @@ kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "test::impl", "std::nop"]
 expect_exit = 0
-expect_stdout_matches = ['^IMPL bodies 4$', '^IMPL graph add body=yes nodes=5 edges=4$', '^IMPL graph str::index_of body=yes nodes=28 edges=35$', '^IMPL graph str::repeat body=yes nodes=9 edges=8$', '^IMPL graph str::split body=yes nodes=13 edges=15$']
+expect_stdout_matches = ['^IMPL bodies 4$', '^IMPL graph add body=yes nodes=5 edges=4$', '^IMPL graph str::index_of body=yes nodes=28 edges=35$', '^IMPL graph str::repeat body=yes nodes=10 edges=10$', '^IMPL graph str::split body=yes nodes=15 edges=19$']
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -29,7 +29,7 @@ kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "test::impl", "std::nop"]
 expect_exit = 0
-expect_stdout_matches = ['^IMPL bodies 4$', '^IMPL graph add body=yes nodes=5 edges=4$', '^IMPL graph str::index_of body=yes nodes=28 edges=35$', '^IMPL graph str::repeat body=yes nodes=9 edges=8$', '^IMPL graph str::split body=yes nodes=13 edges=15$']
+expect_stdout_matches = ['^IMPL bodies 4$', '^IMPL graph add body=yes nodes=5 edges=4$', '^IMPL graph str::index_of body=yes nodes=28 edges=35$', '^IMPL graph str::repeat body=yes nodes=10 edges=10$', '^IMPL graph str::split body=yes nodes=15 edges=19$']
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

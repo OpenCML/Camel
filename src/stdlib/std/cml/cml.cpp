@@ -3849,13 +3849,7 @@ class CmlPrinter {
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
         case camel::runtime::GCNodeKind::Each:
-            // A comprehension, lowered to an EACH. Its source is `[ ...
-            // for i in ... ]` and nothing here builds that text: a comprehension's iteration space
-            // and the name its body reads the element by are the front end's, and the printer's
-            // surface is the straight-line subset with branches and `loop ... do ...`. Naming the
-            // reason is the point -- the region check above passes these regions through, so the
-            // refusal has to be this one and not "an unknown region".
-            fail(ref, "a comprehension (an iteration space, which has no printed form here yet)");
+            return eachExpression(ref);
         case camel::runtime::GCNodeKind::Dead:
             fail(ref, "a dead node");
         }
@@ -3863,6 +3857,120 @@ class CmlPrinter {
         return {};
     }
 
+    // ---- EACH ----------------------------------------------------------------------------
+
+    /// The repetition the design gives one node (the table: `each for x in xs if c do e`, and
+    /// `[e for x in xs if c]` is its sugar, one EACH; `find` and `race` are the same head with a
+    /// join that stops). Two payload fields say which spelling of it this node is: the join is
+    /// which result the value is, and `unordered` is whether the program declared that the rounds
+    /// have no order among them -- only the words do, a comprehension does not. The text is the
+    /// spelling that lowers back to this payload, which is why the brackets are written only for
+    /// an EACH whose rounds were not declared unordered.
+    Expr eachExpression(gc_node_ref_t ref) {
+        const camel::runtime::GCEachBody each = graph_->eachBodyOf(ref);
+        if (each.spaceForm != 0) {
+            // A range's space walks its integers and builds no array (design principles 4.2):
+            // the round reads the range's number, and this printer has no text for that read.
+            fail(
+                ref,
+                "an EACH over a range (its rounds are the range's numbers, whose read has no "
+                "text here yet)");
+        }
+        if (each.join == camel::runtime::EachJoin::Keep && control_->eachCondOf(ref) == 0) {
+            fail(ref, "an EACH that keeps the rounds its condition holds but has no condition");
+        }
+        const auto space = graph_->normInputsOf(ref);
+        if (space.empty()) {
+            fail(ref, "an EACH without an iteration space");
+        }
+        const uint32_t bodyRegion                = control_->eachBodyOf(ref);
+        const uint32_t condRegion                = control_->eachCondOf(ref);
+        const camel::runtime::GCRegion *bodyInfo = graph_->region(bodyRegion);
+        if (bodyInfo == nullptr) {
+            fail(ref, "an EACH without a body region");
+        }
+
+        auto savedParams              = params_;
+        auto savedDeclared            = declared_;
+        auto savedCells               = cells_;
+        const std::string savedIndent = indent_;
+
+        bindRegionPorts(bodyRegion);
+        if (condRegion != 0) {
+            bindRegionPorts(condRegion);
+        }
+        const auto bodyPorts = graph_->regionPorts(bodyRegion);
+        if (bodyPorts.empty()) {
+            fail(ref, "an EACH body without the round's port");
+        }
+        // The round's element is the body's port: the name the comprehension binds is the region
+        // parameter's, so the printed text reads the round by the name the program wrote.
+        const std::string elementName = nameOfPort(bodyPorts.front());
+        const std::string spaceText   = expression(space.front()).text;
+
+        Body body = buildBody(bodyRegion, bodyInfo->result, indent_, false);
+        Body cond;
+        const bool hasCond = condRegion != 0;
+        if (hasCond) {
+            const camel::runtime::GCRegion *condInfo = graph_->region(condRegion);
+            if (condInfo == nullptr) {
+                fail(ref, "an EACH condition without a region");
+            }
+            cond = buildBody(condRegion, condInfo->result, indent_, false);
+            if (!cond.lines.empty() || cond.sync || !cond.hasTail) {
+                fail(ref, "an EACH condition that is more than one expression");
+            }
+        }
+
+        std::string text;
+        if (each.unordered == 0) {
+            // The brackets are the one spelling that does not declare the rounds unordered, so
+            // they are written for exactly the EACH that does not: a round's value is one
+            // expression, and the comprehension's own text is what the front end lowered.
+            if (each.join != camel::runtime::EachJoin::Collect &&
+                each.join != camel::runtime::EachJoin::Keep) {
+                fail(ref, "an EACH that stops at one round without declaring the rounds unordered");
+            }
+            if (!body.lines.empty() || body.sync || !body.hasTail) {
+                fail(ref, "a comprehension whose round is more than one expression");
+            }
+            text = "[" + body.tail.text + " for " + elementName + " in " + spaceText;
+            if (hasCond) {
+                text += " if " + cond.tail.text;
+            }
+            text += "]";
+        } else {
+            const char *head = "each";
+            switch (each.join) {
+            case camel::runtime::EachJoin::Collect:
+                break;
+            case camel::runtime::EachJoin::Keep:
+                if (!hasCond) {
+                    fail(
+                        ref,
+                        "an EACH that keeps the rounds its condition holds but has no condition");
+                }
+                break;
+            case camel::runtime::EachJoin::First:
+                head = "find";
+                break;
+            case camel::runtime::EachJoin::Fastest:
+                head = "race";
+                break;
+            }
+            text = std::string(head) + " for " + elementName + " in " + spaceText;
+            if (hasCond) {
+                text += " if " + cond.tail.text;
+            }
+            text += " do " + blockText(body, false);
+        }
+
+        params_   = std::move(savedParams);
+        declared_ = std::move(savedDeclared);
+        cells_    = std::move(savedCells);
+        indent_   = savedIndent;
+        return {text, 10};
+    }
     // ---- branches ------------------------------------------------------------------------
 
     Expr branchExpression(gc_node_ref_t joinRef) {
