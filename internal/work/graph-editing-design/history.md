@@ -29,3 +29,7 @@
 ## 2026-12-06T01:10+08:00 决策者：安排
 
 第 5 轮：B 以自己第 3 稿为底，按两份蓝图写出唯一的推荐方案 `designs/proposal.cn.md` 与联合问题清单；A 审它；B 按审查定稿。
+
+## 2026-12-06T01:20+08:00 决策者：安排
+
+各轮的过程稿（决策者草稿、第 1 轮两份方案、第 2 轮互审、第 3 稿与问题清单、第 4 轮互评）从工作树删去，按留存规则以 git 为准：都在提交 `e3da731dd0` 的 `internal/work/graph-editing-design/designs/` 下，用 `git show e3da731dd0:internal/work/graph-editing-design/designs/<文件>` 取。事项里只留现行的：`related-work.cn.md`、`open-questions.cn.md`，以及第 5 轮交回后的推荐方案。起因：这些过程稿让 `internal/` 超过 85000 行的上限。
