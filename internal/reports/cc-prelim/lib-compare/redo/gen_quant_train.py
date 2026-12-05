@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Third redo item, stage 1: train a small net in Lang (library with_grad + nn's sgd).
 
 Writes quant_train.cml. The program prints the trained weights in a parseable form; stage 2

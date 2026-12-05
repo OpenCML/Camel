@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """The `perf-matrix` D2 (image pipeline) row in NumPy: the same steps, extents and segment as
 `image-pipeline.cml` beside this file.
 

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Stage 2, second route: the trained weights arrive as `--arg` parameters, not as literals.
 
 The point of this file is the binding path, not the numbers: `main` takes the four trained tensors as

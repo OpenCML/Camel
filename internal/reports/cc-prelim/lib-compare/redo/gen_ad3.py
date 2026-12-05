@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """First redo item: the library's gradient (vjp's with_grad), on three programs.
 
 Writes ad_three.cml. Each program is differentiated by the library (`import { with_grad } from vjp`),

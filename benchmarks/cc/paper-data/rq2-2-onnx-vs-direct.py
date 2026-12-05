@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 # RQ2-2: `onnx::run` against the direct call, on the training program's own inference.
 #
 # The reading is the spec's `RQ2-2` cell and nothing else: the trained network's inference through

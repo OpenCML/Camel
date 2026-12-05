@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Writes a float64 .npy of the given shape from flat values: `python mknpy.py out.npy 2 2 -- 1.3 2.7 3.1 4.9`."""
 import struct
 import sys
