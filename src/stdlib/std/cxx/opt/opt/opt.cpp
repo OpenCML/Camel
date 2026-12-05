@@ -15,7 +15,20 @@ OptimizeRewritePass::apply(const camel::runtime::Program *program, std::ostream 
     // A run starts from zero: what an earlier run of this instance counted was about a program this
     // one does not have (the count of not-settling runs is per run, and this is where a run starts).
     settleStreak_ = SettleStreak{};
-    return simplifyGraph(context_, program, config_, os, 16, this);
+    // The rounds of this pass are written against a program with no call through a function value
+    // and no closure left, so the lowering is this pass's first step: what a pass does is its own
+    // business (design principles 9.1), and a program that names `std::opt` gets the whole of it
+    // without the driver choosing a step on its behalf (9.2). The step runs with its report off --
+    // the program asked for the optimizer, not for a reading of the lowering, and a program that
+    // wants that reading names `std::defunctionalize` itself.
+    const PassRunResult lowered =
+        applyRegisteredPass(program, "std::defunctionalize report=false", context_, os, this);
+    if (lowered.program == nullptr) {
+        // The step refused (a program whose values have several writings needs an extraction the
+        // pipeline did not name, say): the diagnostic is recorded, and this pass answers with it.
+        return nullptr;
+    }
+    return simplifyGraph(context_, lowered.program, config_, os, 16, this);
 }
 
 const camel::runtime::Program *

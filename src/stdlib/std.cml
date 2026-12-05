@@ -35,11 +35,15 @@ export func macro::<F>(f: F) => F! when is_function::<F>()
 /// travel as trailing arguments -- and a tag only known at run time becomes one match on it. A
 /// value the pass cannot see whole is left as it is and reported by a warning.
 ///
-/// The pipeline runs it ahead of `std::opt` whether or not the program names it: no call through a
-/// value and no closure is left when the optimizer starts. Naming it runs it there and only there.
+/// It is a step of `std::opt`: the optimizer runs it first, as part of its own definition, so no
+/// call through a value and no closure is left when its rounds begin (design principles 9.1 -- what
+/// a pass does is its own business -- and 9.2 -- the driver runs what the program wrote and inserts
+/// nothing). Naming it here runs it where it is written, with the report below; the run `std::opt`
+/// makes of it comes later and finds nothing left to lower.
 with <
     /// Write what the pass did and what it left, as `DEFUNCTIONALIZE` lines and a warning per family:
-    /// a program that names the pass is asking, and the step the pipeline inserts stays silent.
+    /// a program that names the pass is asking, and the run `std::opt` makes inside itself stays
+    /// silent.
     report: bool = true,
     /// Write the dispatch the pass is about to lower, member by member and variant by variant: a
     /// reading of a program it cannot lower, and nothing else it writes changes.
@@ -198,7 +202,11 @@ with <
 export func jit::<F>(f: F) => F! when is_function::<F>()
 
 /// `std::opt`: the standard optimization pipeline.
-/// The standard optimization pipeline.
+/// The standard optimization pipeline: it lowers the program to the form its rounds are written
+/// against -- `std::defunctionalize`, run silently, so no call through a function value and no
+/// closure is left when the rounds begin -- and then repeats call rewriting, folding, cse, algebra
+/// and dce until the graph settles. The lowering is this pass's own first step, not a step the
+/// driver adds: naming `std::opt` is asking for the whole of it (design principles 9.1, 9.2).
 with <
     /// Keep the algebraic stage to strictly equivalent floating-point transformations
     /// (design principles 7.4).

@@ -2582,55 +2582,6 @@ bool checkPassBoundary(
     return passBoundaryViolation(ctx, spec, after, collectEffects(ctx->facts(), before), true);
 }
 
-namespace {
-
-/// A step the pipeline runs ahead of another pass, whether or not the writer names it: a lowering
-/// step is the input a later pass is written against, not another optimization a writer has to
-/// remember to ask for.
-struct FixedLoweringStep {
-    const char *pass;
-    const char *before;
-};
-
-/// Defunctionalization is the step the optimizer is written against: no call through a function
-/// value and no closure is left when `std::opt` starts, so specialization meets a call it can
-/// specialize rather than a tag it would have to guess at.
-constexpr FixedLoweringStep fixedLoweringSteps[] = {
-    // The step says nothing about itself here: a program that wants the report names the pass.
-    {"std::defunctionalize report=false", "std::opt"},
-};
-
-/// The plan the pipeline runs: `passes` with each fixed step inserted ahead of the pass it belongs
-/// before, unless the writer named it already, and nothing at all when the pass it belongs before
-/// is not in the plan -- the pipeline runs what the program asked for, plus the steps that pass
-/// needs.
-std::vector<std::string> expandFixedLoweringSteps(const std::vector<std::string> &passes) {
-    std::vector<std::string> plan = passes;
-    for (const FixedLoweringStep &step : fixedLoweringSteps) {
-        // The comparison is made on the names the specifications resolve to, not on the words the
-        // writer used: the optimizing pipeline answers to two names (`std::opt`, and
-        // `std::opt`, the default pipeline's name for it), and a step that the optimizer is
-        // written against belongs before either of them. Comparing the written word would insert
-        // the step for one spelling and silently skip it for the other.
-        const auto target = std::find_if(plan.begin(), plan.end(), [&](const std::string &spec) {
-            return specName(spec) == step.before;
-        });
-        if (target == plan.end()) {
-            continue;
-        }
-        const bool named = std::any_of(plan.begin(), plan.end(), [&](const std::string &spec) {
-            return specName(spec) == step.pass;
-        });
-        if (named) {
-            continue;
-        }
-        plan.insert(target, std::string(step.pass));
-    }
-    return plan;
-}
-
-} // namespace
-
 void setRunPassTarget(const std::string &name) { runPassTargetOverride() = name; }
 
 std::string runPassTarget() {
@@ -2984,9 +2935,11 @@ tagsNeverReadWarnings(const std::vector<std::string> &passes, const context_ptr_
 PassApplyResult applyPassesDetailed(
     const camel::runtime::Program *program, const std::vector<std::string> &written,
     const context_ptr_t &ctx, std::ostream &os) {
-    // What runs is what was written plus the fixed steps a written pass needs; the log and every
-    // check below read the plan, so a step that runs is a step the log names.
-    const std::vector<std::string> passes = expandFixedLoweringSteps(written);
+    // What runs is what was written: a pass that needs another step runs it as part of itself
+    // (design principles 9.1, 9.2 -- the driver runs the pipeline the program wrote and does not
+    // choose a step on the program's behalf). The log and every check below read this list, so a
+    // step that runs is a step the log names.
+    const std::vector<std::string> &passes = written;
     if (!passes.empty() && Logger::ShouldEmit(LogLevel::Info, "Pass")) {
         std::ostringstream seq;
         for (size_t i = 0; i < passes.size(); ++i) {
@@ -3074,7 +3027,22 @@ PassApplyResult applyPassesDetailed(
             // is no implicit extraction, because the kernel has no cost of its own to extract by.
             if (camel::runtime::hasWritings(*program) && !pass->acceptsWritings()) {
                 setPipelineStage("pass:" + specName(p));
-                ctx->rtmDiags()->of(RuntimeDiag::PassNeedsExtraction).commit(p);
+                // The name in the message above the note is the pass the pipeline wrote, and what
+                // needs one writing per value is the step that pass runs first: said here so that a
+                // program which never named that step does not read the refusal as the pass's own
+                // round asking for it, or guess which of its steps does.
+                ctx->rtmDiags()
+                    ->of(RuntimeDiag::PassNeedsExtraction)
+                    .note(
+                        "What is refused is the pass the pipeline wrote, and what needs the single "
+                        "writing is the step it runs first: a pass, and every step it runs as part "
+                        "of "
+                        "itself, reads the program with one writing per value -- for the "
+                        "optimizer, that "
+                        "step is the lowering of function values -- so the pass is refused before "
+                        "it "
+                        "starts.")
+                    .commit(p);
                 return {nullptr, PassApplyStatus::Failed};
             }
             // The effects the program writes, and the order it writes them in, before the pass
