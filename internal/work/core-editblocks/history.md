@@ -38,3 +38,8 @@
 ）。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 58e15d5971）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-editblocks-2 archive/dm-core-editblocks-2）。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ 8826fca7d5）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-macro-transforms-2 archive/dm-core-macro-transforms-2）。
+
+## 2026-12-06 清理线：阶段由「搁置」改为「等第三阶段」
+
+- 依据：\internal/plans/2026-12-05-to-0-3-0.cn.md\ 主线条 1 / 9 / 11 与「顺序」四阶段——主线条 1 的八件之一；顺序表第三阶段点名「覆盖层草稿与 `core-editblocks`」。
+- 搁置的理由（截稿与合并队列没有车道）已经消失；本项属于 0.3.0，不再作为搁置项挂着。
