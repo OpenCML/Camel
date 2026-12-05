@@ -1157,7 +1157,10 @@ show() {
             [ -r "$rp" ] && read -r rec < "$rp"
             # Who holds it, in which session, since when, and whether the sweep before the next take will
             # take it back: a record with only a PID cannot separate a holder that is still working from
-            # one that was left behind, and that difference is what the pool acts on now.
+            # one that was left behind, and that difference is what the pool acts on now. A record written
+            # before the record carried these two fields has five, so the row says `?` for the session and
+            # the parent -- and `record: none` where an older pool left a token with no record at all. Both
+            # are that history, not a field this reader dropped; a take of this version writes all seven.
             rsid='-'; rppid='-'; rcls=''; rstamp=''
             if [ -n "$rec" ]; then
                 { read -r _rpid _rlane _rwho rstamp rcls rsid rppid <<< "$rec"; } 2> /dev/null || true
