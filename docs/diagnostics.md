@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-356 diagnostics: 333 errors, 23 warnings. 15 carry a machine-applicable edit, 341 say why they carry none.
+357 diagnostics: 334 errors, 23 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -369,6 +369,7 @@ prints one entry.
 | `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
+| `0x040001CC` | [RuntimeDiag::ImplBodyBeyondDeclaration](#implbodybeyonddeclaration) | Error | no |
 | `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
@@ -10869,7 +10870,19 @@ Pass '{0}' changed the ambient resources the program touches: before {1}, after 
 This invocation selected a pass boundary check requiring equal standard ambient resource/access-mode support. The before and after programs differ under that check. Equal support does not establish equal event counts, payloads, or full observational behavior.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/opt/camel_inline/ordered_call_sites.cml`, run as `camel test/cases/opt/camel_inline/ordered_call_sites.cml std::opt std::gir std::nop`)
+
+```camel
+func mark(tag: string) => int sync {
+    println('MARK {}'->format<tag>)
+    return 0
+}
+
+func main() sync {
+    mark('one')
+    mark('two')
+}
+```
 
 ### MacroEvaluationFailed
 
@@ -12436,6 +12449,58 @@ A block's declaration is the whole of what its value may do: a resource it does 
 ```
 
 *No example: no test small enough to show raises it.*
+
+### ImplBodyBeyondDeclaration
+
+`0x040001CC` · Error · `RuntimeDiag::ImplBodyBeyondDeclaration`
+
+**Fix**
+
+None: choice: the repair is the writer's -- a body that does more can be made to do less, or its operator can declare what it does, and which of the two keeps the program's promise is the writer's to decide
+
+**Message**
+
+```text
+'{0}' is the '#impl' body of '{1}', and its effects are not within what that operator declares: {2}
+```
+
+**Help**
+
+```text
+A body written in Camel is the operator's semantics, so what it does is what a caller of the operator was promised: an effect the declaration does not state is one the caller does not expect, and an effect reached anywhere in the program would then be invisible to every reader that asks the operator's declaration. The judgment is made where the module is loaded, because the resource words of a body-less declaration are readable only then; the message names the body, the operator and the classes that are beyond.
+```
+
+**Example** (`test/cases/modules/autodiff/impl_body_beyond_declaration.cml`, run as `camel test/cases/modules/autodiff/impl_body_beyond_declaration.cml std::opt std::nvm`)
+
+```camel
+import rulesets.jvp
+import { jvp } from transforms
+
+#op(':op/div_d')
+func div_kernel(a: float, b: float) => float
+
+#impl(div_kernel)
+func t(a: float, b: float) => float sync {
+    println(b)
+    return a * a
+}
+
+func u(x: float) => float {
+    return t(x, 2.0)
+}
+
+func use(f: (x: float) => float, z: float) => float {
+    return f(z)
+}
+
+func main() sync {
+    let kernel = t(2.0, 2.0)
+    'forward={}'->format<kernel>->println
+    let d = jvp(use)
+    let (y, dy) = d(u, 2.0, (), 1.0)
+    'jvp y={} dy={}'->format<y, dy>->println
+}
+```
 
 ### HostArrayAccess
 

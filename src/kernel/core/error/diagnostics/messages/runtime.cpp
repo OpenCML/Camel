@@ -158,6 +158,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::ImplBodyBeyondDeclaration,
+            {
+                "ImplBodyBeyondDeclaration",
+                "'{0}' is the '#impl' body of '{1}', and its effects are not within what that operator declares: {2}",
+                "A body written in Camel is the operator's semantics, so what it does is what a caller of the operator was promised: an effect the declaration does not state is one the caller does not expect, and an effect reached anywhere in the program would then be invisible to every reader that asks the operator's declaration. The judgment is made where the module is loaded, because the resource words of a body-less declaration are readable only then; the message names the body, the operator and the classes that are beyond.",
+            },
+        },
+        {
             RuntimeDiag::MacroEvaluationFailed,
             {
                 "MacroEvaluationFailed",

@@ -22,6 +22,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
+#include "camel/runtime/draft_session.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/graph_exit_type.h"
@@ -3001,6 +3002,12 @@ PassApplyResult applyPassesDetailed(
     // Every name is checked before the first pass runs: an unknown pass written after a
     // scheduling pass must not let the program execute first.
     requireKnownPasses(passes, ctx);
+    // The bodies a program holds are judged against the declarations they implement before
+    // the first pass runs: a pass may rewrite across a call of such an operator, and what it
+    // reads is the declaration, not the body.
+    if (program != nullptr && !camel::runtime::judgeImplBodyEffects(*program, ctx)) {
+        return {nullptr, PassApplyStatus::Failed};
+    }
     size_t passOutputIndex = 0;
     for (const auto &p : passes) {
         if (program == nullptr) {

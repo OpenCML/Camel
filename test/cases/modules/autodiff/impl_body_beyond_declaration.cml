@@ -1,0 +1,40 @@
+/**
+ * A body written in Camel for an operator whose declaration says it touches nothing, and the body
+ * writes: the program is refused when the module is loaded.
+ *
+ * A direct call of `t` is one OPER of `:op/div_d`, so the body is a graph no walk from the root
+ * reaches and no commit-time check asks about it. The body is nevertheless the operator's
+ * semantics, so an effect it carries is an effect of every call of the operator -- which the
+ * declaration does not state. `bodyWithinDeclaration` therefore refuses it at the commit that
+ * publishes the program, before anything runs and whether or not anything reaches the body:
+ * `RuntimeDiag::ImplBodyBeyondDeclaration` names the body (`t`), the operator (`:op/div_d`) and the
+ * classes that are beyond (the write of `console`, and the fact that the body is visible outside
+ * the program). The run does not reach `main`.
+ */
+import rulesets.jvp
+import { jvp } from transforms
+
+#op(':op/div_d')
+func div_kernel(a: float, b: float) => float
+
+#impl(div_kernel)
+func t(a: float, b: float) => float sync {
+    println(b)
+    return a * a
+}
+
+func u(x: float) => float {
+    return t(x, 2.0)
+}
+
+func use(f: (x: float) => float, z: float) => float {
+    return f(z)
+}
+
+func main() sync {
+    let kernel = t(2.0, 2.0)
+    'forward={}'->format<kernel>->println
+    let d = jvp(use)
+    let (y, dy) = d(u, 2.0, (), 1.0)
+    'jvp y={} dy={}'->format<y, dy>->println
+}

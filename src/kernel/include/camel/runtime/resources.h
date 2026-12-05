@@ -134,6 +134,39 @@ GraphFootprint footprintOf(const Program &program, const GCGraph *graph);
 /// pairing goes away and this overload is the only entry.
 GraphFootprint footprintOf(const Program &program, const camel::graph::GraphView &view);
 
+/// One class in which the effects of a body are not within what its operator declares.
+struct BeyondDeclaration {
+    /// "access", "alloc" or "external": the class the declaration does not cover.
+    const char *cls = "";
+    /// What in that class is beyond: the resource and how it is touched, the allocated class, or
+    /// that the body is visible outside the program.
+    std::string detail;
+};
+
+/// Whether the effects of a body are within what its operator declares: the judgment every
+/// `#impl` body owes its operator, as a pure function of the two readings, so that the place it is
+/// asked at can move without the judgment moving with it.
+///
+/// A body that touches nothing is within every declaration. An access is covered by a declared
+/// access to the same resource with a mode at least as strong (a read-modify-write or an atomic
+/// update covers a read and a write); an allocation is covered by the declared allocation of the
+/// same resource; a body visible outside the program is covered by a declared external effect.
+/// `spelling` is not an effect and is not read here.
+///
+/// `bodyAllocations` is what the body's own nodes allocate. It is a separate reading because a
+/// graph's footprint is over the resources it *receives* -- what a graph makes itself is not part
+/// of it -- while a declaration that states an allocation is a promise about what the body makes,
+/// and the two are compared here.
+bool bodyWithinDeclaration(
+    const GraphFootprint &body, const core::sem::ResourceSpec &declared,
+    std::span<const sem::Resource> bodyAllocations = {});
+
+/// The classes of `body` its declaration does not cover, one entry each; empty when the body is
+/// within the declaration (`bodyWithinDeclaration`).
+std::vector<BeyondDeclaration> effectsBeyondDeclaration(
+    const GraphFootprint &body, const core::sem::ResourceSpec &declared,
+    std::span<const sem::Resource> bodyAllocations = {});
+
 /// Where a value comes from within one activation of its graph, seen through GATEs.
 struct ValueOrigin {
     enum class Kind : uint8_t {
