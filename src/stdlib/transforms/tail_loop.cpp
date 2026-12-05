@@ -155,8 +155,8 @@ TailLoop tailLoopOf(
     SplitGraph refusal;
     const auto stop = [&](const char *where) {
         return notRewritten(
-            std::string("the ") + where + " cannot be copied: " + refusal.refusedConstruct + " (" +
-            refusal.refusedWhy + ")");
+            std::string("the ") + where + " cannot be copied: " + refusal.stop.construct + " (" +
+            refusal.stop.why + ")");
     };
 
     std::vector<Type *> stateTypes;

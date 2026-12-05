@@ -739,7 +739,8 @@ JvpGraph buildJvpGraphInGroup(
     const auto *made = group.encoded(member);
     return JvpGraph{
         camel::runtime::ProgramHold(*context, group.program()),
-        const_cast<camel::runtime::GCGraph *>(made)};
+        const_cast<camel::runtime::GCGraph *>(made),
+        WalkStop{}};
 }
 
 /// The build. The name and the identity are the graph's own: a frozen graph has both.
@@ -803,9 +804,9 @@ std::optional<GraphId> reverseStubOf(
     }
     const auto refuseWith = [&](std::string why) -> std::optional<GraphId> {
         JvpGraph refused;
-        refused.refusedOrigin    = origin;
-        refused.refusedConstruct = "a call of a function declared with `#vjp(rule)`";
-        refused.refusedWhy       = std::move(why);
+        refused.stop.origin    = origin;
+        refused.stop.construct = "a call of a function declared with `#vjp(rule)`";
+        refused.stop.why       = std::move(why);
         os << "REINTERP jvp function=" << callee.name()
            << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
         noteRefusal(RefusalReading("jvp", callee.name(), RefusalCause::Callee));
@@ -950,8 +951,8 @@ bool liftDeclaredReverse(
     std::ostream &os, JvpGraph &refusal) {
     if (!rt::isValid(self)) {
         JvpGraph refused;
-        refused.refusedConstruct = "a function declared with `#vjp(rule)`";
-        refused.refusedWhy       = std::format(
+        refused.stop.construct = "a function declared with `#vjp(rule)`";
+        refused.stop.why       = std::format(
             "`{}` is differentiated by its rule, and the graph it is called through is not known "
             "here",
             function.name());
@@ -1797,10 +1798,9 @@ struct JvpLift {
         // `#vjp(rule)` is read where the callee is lifted, below.
         const bool declaresReverse = callee->declaredRule("vjp").has_value();
         if (!callee->ruleGraphs().empty() && !declaresReverse) {
-            refusal.refusedOrigin =
-                static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-            refusal.refusedConstruct = "a call of a function declared with a derivative rule";
-            refusal.refusedWhy       = std::format(
+            refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+            refusal.stop.construct = "a call of a function declared with a derivative rule";
+            refusal.stop.why       = std::format(
                 "`{}` states its own derivative with a rule tag this transform does not "
                 "read, and the derivative of its body is a different function",
                 callee->name());
@@ -1861,9 +1861,9 @@ struct JvpLift {
             // not to a lifted callee: the declaration is its derivative (`reverseStubOf`).
             const auto origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
             if (isFunctionValue) {
-                refusal.refusedOrigin    = origin;
-                refusal.refusedConstruct = "a function declared with `#vjp(rule)`, as a value";
-                refusal.refusedWhy       = std::format(
+                refusal.stop.origin    = origin;
+                refusal.stop.construct = "a function declared with `#vjp(rule)`, as a value";
+                refusal.stop.why       = std::format(
                     "`{}` is carried as a value, and a function that declares only a reverse "
                     "rule has no forward transform to carry",
                     callee->name());
@@ -1967,11 +1967,11 @@ struct JvpLift {
             }
             const std::string calleeName =
                 callee != nullptr ? std::format("`{}`", callee->name()) : "a function value";
-            refusal.refusedOrigin =
+            refusal.stop.origin =
                 static_cast<camel::source::origin_id_t>(function.nodeOrigin(call));
-            refusal.refusedConstruct =
+            refusal.stop.construct =
                 "a call that hands a value with a tangent to a `with` parameter";
-            refusal.refusedWhy = std::format(
+            refusal.stop.why = std::format(
                 "{} takes the value as its `with` parameter {}, and a `with` value takes no "
                 "direction, so the derivative through it would be lost; make the value an "
                 "ordinary argument of {}",
@@ -3122,17 +3122,17 @@ std::optional<bool> JvpLift::liftFunc(
     if (!isValue) {
         for (gc_node_ref_t input : function.normInputsOf(ref)) {
             if (input >= function.nodeCount() || !copied[input]) {
-                if (refusal.refusedConstruct.empty() && input < function.nodeCount()) {
+                if (refusal.stop.construct.empty() && input < function.nodeCount()) {
                     // A call the lift cannot build because an argument has no lifted
                     // form: the argument is named, not the call that reached it.
                     const rt::GCNode *argument = nodeOf(function, input);
                     const auto *oper = argument != nullptr && argument->kind == rt::GCNodeKind::Oper
                                            ? function.nodeBodyAs<rt::GCOperBody>(input)
                                            : nullptr;
-                    refusal.refusedOrigin =
+                    refusal.stop.origin =
                         static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-                    refusal.refusedConstruct = "an argument of a call with no lifted form";
-                    refusal.refusedWhy       = std::format(
+                    refusal.stop.construct = "an argument of a call with no lifted form";
+                    refusal.stop.why       = std::format(
                         "the call passes {} and the walk stopped before it was lifted",
                         oper != nullptr
                             ? std::format("the result of the operator {}", oper->uri())
@@ -3355,9 +3355,9 @@ std::optional<bool> JvpLift::liftCall(
     if (mayMove[calleeValue] && !movingClosureFills.contains(calleeValue) &&
         (nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Func ||
          nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Bind)) {
-        refusal.refusedOrigin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-        refusal.refusedConstruct = "a call of a function made in the body from a value that moves";
-        refusal.refusedWhy       = std::string(
+        refusal.stop.origin    = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+        refusal.stop.construct = "a call of a function made in the body from a value that moves";
+        refusal.stop.why       = std::string(
             "the function captures a value derived from the differentiated parameter, "
             "and a "
             "captured value takes no direction, so the derivative through it would be "
@@ -3410,10 +3410,9 @@ std::optional<bool> JvpLift::liftCall(
             anyMoves = anyMoves || (input < function.nodeCount() && mayMove[input]);
         }
         if (anyMoves) {
-            refusal.refusedOrigin =
-                static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-            refusal.refusedConstruct = "a call whose answer holds a value that moves";
-            refusal.refusedWhy       = std::format(
+            refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+            refusal.stop.construct = "a call whose answer holds a value that moves";
+            refusal.stop.why       = std::format(
                 "the call answers a value of type {} that holds a differentiable value "
                 "inside a type with no tangent space of its own, so the direction would "
                 "be dropped without a word",
@@ -3815,10 +3814,9 @@ std::optional<bool> JvpLift::liftOper(
             anyMoves = anyMoves || (original < function.nodeCount() && mayMove[original]);
         }
         if (anyMoves) {
-            refusal.refusedOrigin =
-                static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-            refusal.refusedConstruct = "an operator whose answer holds a value that moves";
-            refusal.refusedWhy       = std::format(
+            refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+            refusal.stop.construct = "an operator whose answer holds a value that moves";
+            refusal.stop.why       = std::format(
                 "`{}` answers a value of type {} that holds a differentiable value inside "
                 "a type with no tangent space of its own, so the direction would be "
                 "dropped without a word",
@@ -4057,9 +4055,9 @@ std::optional<bool> JvpLift::liftOper(
            << " uri=" << uri << " reason=" << ruleWhy << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Rule).atUri(uri));
         JvpGraph refused;
-        refused.refusedOrigin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-        refused.refusedUri    = std::string(uri);
-        refused.refusedWhy    = ruleWhy;
+        refused.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+        refused.stop.uri    = std::string(uri);
+        refused.stop.why    = ruleWhy;
         return std::optional<bool>(fail(refusal, std::move(refused)));
     }
     if (std::find(usedRules.begin(), usedRules.end(), ruleName) == usedRules.end()) {
@@ -4417,10 +4415,10 @@ bool JvpLift::run() {
                     body->name());
             }
             if (!reason.empty()) {
-                refusal.refusedOrigin =
+                refusal.stop.origin =
                     static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-                refusal.refusedConstruct = "a call of an `#impl` function";
-                refusal.refusedWhy       = reason;
+                refusal.stop.construct = "a call of an `#impl` function";
+                refusal.stop.why       = reason;
                 os << "REINTERP jvp function=" << name
                    << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
                 noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
@@ -4657,7 +4655,7 @@ bool JvpLift::run() {
         // Name where the walk stopped: the step, and the inputs of it the lift had not made. A
         // reader of "no forward transform for this function" is owed which operator, and which
         // of the values it reads is the one nothing produced.
-        if (refusal.refusedConstruct.empty() && stoppedAt != rt::kInvalidNodeRef) {
+        if (refusal.stop.construct.empty() && stoppedAt != rt::kInvalidNodeRef) {
             const auto describe = [&](gc_node_ref_t at) -> std::string {
                 const rt::GCNode *face = nodeOf(function, at);
                 if (face == nullptr) {
@@ -4730,17 +4728,17 @@ bool JvpLift::run() {
             };
             note(function.normInputsOf(stoppedAt));
             note(function.withInputsOf(stoppedAt));
-            refusal.refusedOrigin =
+            refusal.stop.origin =
                 static_cast<camel::source::origin_id_t>(function.nodeOrigin(stoppedAt));
-            refusal.refusedConstruct =
+            refusal.stop.construct =
                 std::format("{} that reads a value the lift could not make", describe(stoppedAt));
-            refusal.refusedWhy =
+            refusal.stop.why =
                 unmade.empty() ? std::string("a step of it gave up before it wrote its tangent")
                                : std::format("its input(s) {} have no lifted form here", unmade);
             if (variableSeen) {
-                refusal.refusedConstruct = "a variable that may hold a value derived from the "
-                                           "differentiated parameter";
-                refusal.refusedWhy = std::format(
+                refusal.stop.construct = "a variable that may hold a value derived from the "
+                                         "differentiated parameter";
+                refusal.stop.why       = std::format(
                     "{} reads or writes the variable{}. Gradients do not flow through "
                     "variables: use the value itself, or read the variable before it is "
                     "assigned",
@@ -4851,16 +4849,16 @@ bool JvpLift::run() {
         branchOfBrch.at(ref).finishBranch(joinTypeOfBrch.at(ref), condition);
     }
     if (!complete) {
-        if (refusal.refusedConstruct.empty()) {
+        if (refusal.stop.construct.empty()) {
             // Nothing named why the lift stopped inside a branch, and an empty refusal prints
             // as `jvp has no forward transform for this function`, which says nothing about
             // this one. The construct is the branch; the reason is the arm the walk could not
             // build.
-            refusal.refusedConstruct = "a branch the forward lift could not rebuild";
-            refusal.refusedWhy = branchGiveUp.empty() ? std::string(
-                                                            "the walk stopped before the arms of "
-                                                            "the branch were built")
-                                                      : branchGiveUp;
+            refusal.stop.construct = "a branch the forward lift could not rebuild";
+            refusal.stop.why = branchGiveUp.empty() ? std::string(
+                                                          "the walk stopped before the arms of "
+                                                          "the branch were built")
+                                                    : branchGiveUp;
         }
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Branch)
            << '\n';
@@ -5109,10 +5107,10 @@ bool JvpLift::run() {
                     continue;
                 }
                 if (iterableTangent != rt::kInvalidNodeRef && !zeroMade.contains(iterableTangent)) {
-                    refusal.refusedOrigin =
+                    refusal.stop.origin =
                         static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-                    refusal.refusedConstruct = "a loop over a value that has a tangent";
-                    refusal.refusedWhy =
+                    refusal.stop.construct = "a loop over a value that has a tangent";
+                    refusal.stop.why =
                         "the element the loop hands its body has the tangent of the array's "
                         "element, and no tangent of an element is carried";
                     return false;
@@ -5157,7 +5155,7 @@ bool JvpLift::run() {
         transaction.edit().setWithInputs(loopCopy, loopWith);
     }
     if (!complete) {
-        if (refusal.refusedConstruct.empty()) {
+        if (refusal.stop.construct.empty()) {
             // The walk stopped inside a loop and nothing said why, so the refusal it carries is
             // empty -- and an empty refusal prints as `jvp has no forward transform for this
             // function`, which is true of every refusal and therefore says nothing about this
@@ -5165,8 +5163,8 @@ bool JvpLift::run() {
             // leave the place alone: this transform has no node of its own to point at inside
             // the loop, so the fault stays where `jvp` was called (which `jvp_operator.cpp`
             // prints, and which a plan entry pins).
-            refusal.refusedConstruct = "a loop the forward lift could not rebuild";
-            refusal.refusedWhy =
+            refusal.stop.construct = "a loop the forward lift could not rebuild";
+            refusal.stop.why =
                 loopGiveUp != nullptr ? loopGiveUp : "the walk stopped inside the loop";
         }
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Loop)
@@ -5321,8 +5319,8 @@ bool liftGraph(
     if (const FunctionType *declared = function.funcType()) {
         for (size_t i = 0; i < declared->normTypesCount(); ++i) {
             if (declared->normIsVarAt(i)) {
-                refusal.refusedConstruct = "a `var` parameter";
-                refusal.refusedWhy       = std::format(
+                refusal.stop.construct = "a `var` parameter";
+                refusal.stop.why       = std::format(
                     "`{}` writes its parameter {} back to the caller, so its answer is the result "
                     "and the parameter's final value, and a gradient function does not carry "
                     "that variable to rebind",
@@ -5408,10 +5406,10 @@ bool liftGraph(
         };
         const size_t selfCalls = lastCall == camel::runtime::kInvalidNodeRef ? 0 : executed(0);
         if (selfCalls >= 2) {
-            refusal.refusedOrigin =
+            refusal.stop.origin =
                 static_cast<camel::source::origin_id_t>(function.nodeOrigin(lastCall));
-            refusal.refusedConstruct = "a tree recursion";
-            refusal.refusedWhy       = std::format(
+            refusal.stop.construct = "a tree recursion";
+            refusal.stop.why       = std::format(
                 "`{}` calls itself {} times in one call, so its derivative is a tree of as many "
                 "calls and has no loop form to walk: a tree recursion is not differentiated",
                 std::string(function.name())
@@ -5454,11 +5452,11 @@ bool liftGraph(
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
         JvpGraph refused;
         if (function.nodeCount() > 0) {
-            refused.refusedOrigin = static_cast<camel::source::origin_id_t>(
+            refused.stop.origin = static_cast<camel::source::origin_id_t>(
                 function.nodeOrigin(function.nodeCount() - 1));
         }
-        refused.refusedConstruct = "a function whose result has no tangent space";
-        refused.refusedWhy       = std::format(
+        refused.stop.construct = "a function whose result has no tangent space";
+        refused.stop.why       = std::format(
             "`{}` answers a value with no tangent space, so it has no forward transform of its own",
             name);
         return fail(refusal, std::move(refused));

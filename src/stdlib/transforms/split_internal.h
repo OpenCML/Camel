@@ -21,6 +21,7 @@
 #include "lift.h"
 #include "node_operator.h"
 #include "refusal_readings.h"
+#include "walk_stop.h"
 
 #include "camel/core/mm.h"
 #include "camel/facts/arrangeable.h"
@@ -1688,8 +1689,10 @@ struct LoopCut {
     /// nodes of the body's result that are each round's value and each round's tangent of it, and
     /// the types of the two arrays the loop's value holds for them.
     size_t collected = 0;
-    /// Why the loop could not be read as a cut, in the words the refusal says to the reader.
-    std::string refusedWhy;
+    /// Why the loop could not be read as a cut, in the words the refusal says to the reader: the
+    /// same record every transform's stop is read from (`WalkStop`), so a cut's reason and a lift's
+    /// are one kind of fact.
+    WalkStop stop;
     std::vector<gc_node_ref_t> collectedValue;
     std::vector<gc_node_ref_t> collectedTangent;
     std::vector<Type *> collectedValueArrayType;

@@ -983,9 +983,9 @@ VmapGraph buildVmapGraph(
         noteRefusal(
             RefusalReading("vmap", function->name(), RefusalCause::Loop).atConstruct(construct));
         VmapGraph built;
-        built.refusedOrigin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(*loop));
-        built.refusedConstruct = construct;
-        built.refusedWhy       = why;
+        built.stop.origin    = static_cast<camel::source::origin_id_t>(function->nodeOrigin(*loop));
+        built.stop.construct = construct;
+        built.stop.why       = why;
         return built;
     }
     camel::runtime::GraphDraftGroup group(context, program);
@@ -997,10 +997,10 @@ VmapGraph buildVmapGraph(
     ReinterpWalk walk(state, host, *function, member, signature, captured);
     const auto asGraph = [&]() {
         VmapGraph built;
-        built.refusedOrigin    = state.stop.origin;
-        built.refusedUri       = state.stop.uri;
-        built.refusedWhy       = state.stop.why;
-        built.refusedConstruct = state.stop.construct;
+        built.stop.origin      = state.stop.origin;
+        built.stop.uri         = state.stop.uri;
+        built.stop.why         = state.stop.why;
+        built.stop.construct   = state.stop.construct;
         built.asked            = state.stop.asked;
         built.found            = state.stop.found;
         return built;

@@ -44,6 +44,8 @@
 
 #pragma once
 
+#include "walk_stop.h"
+
 #include "camel/core/context/context.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/source/ids.h"
@@ -65,11 +67,9 @@ struct VmapGraph {
     camel::runtime::ProgramHold program;
     camel::runtime::GCGraph *graph = nullptr;
     /// Where the build stopped, when `graph` is null: the primitive (or construct) the transform
-    /// could not lift, as the origin of that node in `function`.
-    camel::source::origin_id_t refusedOrigin = camel::source::kInvalidOriginId;
-    std::string refusedUri;
-    std::string refusedWhy;
-    std::string refusedConstruct;
+    /// could not lift, as the origin of that node in `function`. `WalkStop` is the walk's record
+    /// (`walk_stop.h`) and the one every transform's refusal is read from.
+    WalkStop stop;
     /// The reading of the ruleset: how many primitives were asked about, how many of them the
     /// family had a rule for, and which rules those were, in the order the walk asked. A ruleset
     /// that is written is not a ruleset that is used, so the count is part of what the transform
