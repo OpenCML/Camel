@@ -22,7 +22,7 @@
 | 文档 | 取代 | 状态 |
 |---|---|---|
 | `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 起草中（初稿已成，决策者审阅中，待裁项逐条定） |
-| `architecture.cn.md` 目标架构 | `docs/design/architecture/` | 未开始 |
+| 目标架构（写成后为本目录的 architecture.cn.md） | `docs/design/architecture/` | 未开始 |
 | 主题文档组（约 18 组，由现有 31 组合并） | `docs/design/<主题>/` | 未开始 |
 
 主题的分组按盘点拟定，开写时在这里列出。
