@@ -95,7 +95,7 @@ desc = "Maps and sets under collection stress: a table keeps its keys and values
 
 [defaults]
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_collections.cml"
+case = "../../../cases/mm/gc/gc_collections.cml"
 expect_exit = 0
 expect_stdout_contains = ["\"ok\":true", "map entries=60 total=73810", "m[7]=[7, 49, 8] m[59]=[59, 3481, 60] has60=false", "after remove: 10 [key-0, key-1, key-2, key-3, key-4, key-5, key-6, key-7, key-8, key-9]", "set size=80 has79=true has80=false", "intersect=60 union=80 difference=20", "pairs=40 hit=key-26 miss=?", "nested=12 last=12 total=650", "merge same=true items=[(key-0, [0, 0, 1]),"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "\"ok\":false", "[Error]"]
@@ -347,7 +347,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tree_major_stable_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -355,7 +355,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_major_stable_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -363,7 +363,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_major_stable_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::prl with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -374,7 +374,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tree_major_young_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the moving young-generation collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -382,7 +382,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_major_young_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the moving young-generation collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -390,7 +390,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_major_young_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::prl with the moving young-generation collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -401,7 +401,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tree_minor_stable_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the non-moving collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -409,7 +409,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_minor_stable_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the non-moving collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -417,7 +417,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_minor_stable_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::prl with the non-moving collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -428,7 +428,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tree_minor_young_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the moving young-generation collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -436,7 +436,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_minor_young_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the moving young-generation collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -444,7 +444,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_minor_young_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::prl with the moving young-generation collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -455,7 +455,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tree_both_stable_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the non-moving collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -463,7 +463,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_both_stable_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the non-moving collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -471,7 +471,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_both_stable_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::prl with the non-moving collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -482,7 +482,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tree_both_young_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the moving young-generation collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -490,7 +490,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_both_young_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the moving young-generation collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -498,7 +498,7 @@ timeout_ms = 120000
 [[tests]]
 name = "gc.collection_trees_tree_both_young_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::prl with the moving young-generation collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
@@ -509,7 +509,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tiny_major_stable_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -517,7 +517,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_major_stable_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -525,7 +525,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_major_stable_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::prl with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -536,7 +536,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tiny_major_young_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the moving young-generation collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -544,7 +544,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_major_young_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the moving young-generation collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -552,7 +552,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_major_young_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::prl with the moving young-generation collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -563,7 +563,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tiny_minor_stable_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the non-moving collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -571,7 +571,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_minor_stable_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the non-moving collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -579,7 +579,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_minor_stable_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::prl with the non-moving collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -590,7 +590,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tiny_minor_young_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the moving young-generation collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -598,7 +598,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_minor_young_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the moving young-generation collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -606,7 +606,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_minor_young_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::prl with the moving young-generation collector, stress mode minor, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -617,7 +617,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tiny_both_stable_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the non-moving collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -625,7 +625,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_both_stable_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the non-moving collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -633,7 +633,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_both_stable_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::prl with the non-moving collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -644,7 +644,7 @@ cores = 4
 [[tests]]
 name = "gc.collection_trees_tiny_both_young_nvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the moving young-generation collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -652,7 +652,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_both_young_fvm"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the moving young-generation collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
@@ -660,7 +660,7 @@ timeout_ms = 300000
 [[tests]]
 name = "gc.collection_trees_tiny_both_young_prl"
 desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::prl with the moving young-generation collector, stress mode both, heap verification before and after every collection."
-case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
+case = "../../../cases/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000

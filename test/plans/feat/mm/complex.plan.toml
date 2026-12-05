@@ -7,7 +7,7 @@ desc = "Complex numbers c64 and c128: imaginary literals take their type from th
 
 [defaults]
 kind = "behavior"
-case = "../../../cases/feat/mm/complex.cml"
+case = "../../../cases/mm/complex.cml"
 expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -30,6 +30,6 @@ expect_output_not_contains = ["-nan", "Segmentation fault", "dumped core", "[Err
 [[tests]]
 name = "complex.views_selftest"
 desc = "The compact-element view boundary: a materialised value is clean, an unmaterialised view is detected."
-case = "../../../cases/feat/mm/blocks.cml"
+case = "../../../cases/mm/blocks.cml"
 args = ["${case}", "std::gc::views", "std::nvm"]
 expect_stdout_contains = ["VIEW_SELFTEST ok normal=clean escape=caught", "VIEW_ACCUMULATOR ok alias=detected kept=stable"]

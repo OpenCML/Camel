@@ -8,7 +8,7 @@ desc = "Data-block storage: a small numeric array is inline, a view promotes it 
 # `std::gc::blocks` runs the data-block self-test and prints its counters; the program is empty.
 [defaults]
 kind = "behavior"
-case = "../../../cases/feat/mm/blocks.cml"
+case = "../../../cases/mm/blocks.cml"
 expect_exit = 0
 expect_stdout_contains = ["BLOCK_SELFTEST ok"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "[Error]"]
@@ -25,7 +25,7 @@ name = "dlpack_complex_numpy"
 desc = "The NumPy side of the DLPack contract for complex numbers, which the self-test round trip asserts from the C++ side: a NumPy complex128 array is dtype code 5, 128 bits, lanes 1, its capsule names the array's own memory, and its bytes are the (real, imaginary) float64 pairs the self-test writes. Skips where NumPy is not importable (there is no capsule bridge from a Camel array to Python yet; the self-test is the round trip itself)."
 kind = "behavior"
 tool = "python"
-case = "../../../cases/feat/mm/dlpack_complex.py"
+case = "../../../cases/mm/dlpack_complex.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy"]
 expect_exit = 0

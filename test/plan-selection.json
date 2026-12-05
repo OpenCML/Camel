@@ -13,17 +13,17 @@
     "directoryRules": [
         {
             "comment": "The graph-space gradient case is a fast mm case that lives in the GC directory: the generic test/cases rule below resolves that directory to feat/mm/gc.plan.toml, the slow GC-stress plan, which does not run it. This exact path comes first and names no fall-through, so the file rule for the case selects feat/mm/graph_space instead.",
-            "paths": ["test/cases/feat/mm/gc/graph_space_grad.cml"],
+            "paths": ["test/cases/mm/gc/graph_space_grad.cml"],
             "plans": "feat/mm/"
         },
         {
 "comment": "The process-state cases are fast mm cases that live in the GC directory: the generic test/cases rule below resolves that directory to feat/mm/gc.plan.toml, the slow GC-stress plan, which runs neither of them. These exact paths come first and name no fall-through, so a change to either selects the feat/mm directory (its slow plans follow --tier).",
-            "paths": ["test/cases/feat/mm/gc/contexts.cml", "test/cases/feat/mm/gc/gc_prl_blocked_worker.cml"],
+            "paths": ["test/cases/mm/gc/contexts.cml", "test/cases/mm/gc/gc_prl_blocked_worker.cml"],
             "plans": "feat/mm/"
         },
         {
             "comment": "The context-lifetime case is a fast mm case that lives in the GC directory as well: the generic test/cases rule below resolves that directory to feat/mm/gc.plan.toml, the slow GC-stress plan, which does not run it. This exact path comes first and names no fall-through, so the file rule for the case selects the plan that reads it.",
-            "paths": ["test/cases/feat/mm/gc/context_lifetime.cml"],
+            "paths": ["test/cases/mm/gc/context_lifetime.cml"],
             "plans": "feat/mm/"
         },
         {
@@ -35,11 +35,6 @@
             "comment": "The seed corpus of the progen finding cases (test/cases/opt/progen/findings): no plan directory mirrors it, and the generic test/cases rule below would resolve it to test/plans/feat/opt/progen.plan.toml -- the slow random-program check an ordinary change must never run. This rule comes first and names no fall-through, so the directory rule selects nothing here and the file rule for those cases names progen_simplify instead.",
             "paths": ["test/cases/opt/progen/"],
             "plans": "feat/opt/"
-        },
-        {
-            "comment": "The cases whose own path starts with feat/ (test/cases/feat/mm, ...): the generic rule below would look for test/plans/feat/feat/mm. This narrower match comes first, so mm cases select feat/mm.",
-            "paths": ["test/cases/feat/"],
-            "plans": "feat/"
         },
         {
             "comment": "A test case: its directory is looked up under test/plans/feat (compile, linear, modules/tensor, modules/nn.plan.toml, tools/unicode -> tools, ...). Its `also` names the plan that reads every case of the tree: `feat/parse/frontend.plan.toml` hashes every `.cml` file of the repository into `test/plans/feat/parse/golden/ast_hashes.txt`, so a case that lands without being recorded there is a file that changed with nothing reading it. That hole is asymmetric, which is what makes it worth a rule: a change to the golden itself already selects the parse directory (a non-plan file under test/plans selects the plans that own it), so the only case nobody saw was the one nobody recorded. `--tier fast` keeps the plan's fuzz test in the layer it belongs to; its snapshot test is 1.3 s, measured on the gate host.",
@@ -151,7 +146,7 @@
         },
         {
             "comment": "The savepoint readings run over the rule pairs of rules_int.cml, a corpus file that feat/mm/writings.plan.toml also names: the directory rule selects the writings plan, so this path adds the savepoint plan beside it, and the half of the savepoint that takes back a whole segment runs when the corpus it reads changes.",
-            "paths": ["test/cases/feat/mm/writings/rules_int.cml"],
+            "paths": ["test/cases/mm/writings/rules_int.cml"],
             "plans": ["feat/opt/savepoint.plan.toml"]
         },
         {
@@ -770,17 +765,17 @@
         },
         {
             "comment": "The graph-space gradient case: the directory rule above keeps the slow GC plan off it, and this is the fast plan that runs it.",
-            "paths": ["test/cases/feat/mm/gc/graph_space_grad.cml"],
+            "paths": ["test/cases/mm/gc/graph_space_grad.cml"],
             "plans": ["feat/mm/graph_space.plan.toml"]
         },
         {
 "comment": "The process-state cases: the directory rule above keeps the slow GC plan off them, and this is the fast plan that runs them.",
-            "paths": ["test/cases/feat/mm/gc/contexts.cml", "test/cases/feat/mm/gc/gc_prl_blocked_worker.cml"],
+            "paths": ["test/cases/mm/gc/contexts.cml", "test/cases/mm/gc/gc_prl_blocked_worker.cml"],
             "plans": ["feat/mm/process_state.plan.toml"]
         },
         {
             "comment": "The context-lifetime case: the directory rule above keeps the slow GC plan off it, and this is the fast plan that runs it.",
-            "paths": ["test/cases/feat/mm/gc/context_lifetime.cml"],
+            "paths": ["test/cases/mm/gc/context_lifetime.cml"],
             "plans": ["feat/mm/context_lifetime.plan.toml"]
         },
         {

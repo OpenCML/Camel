@@ -33,7 +33,7 @@ ordinary layer selects; it runs only under `--tier debug` on the Debug build.
 name = "debug.view_escape_aborts"
 desc = "The view reaches the accumulator store and the process aborts with the guard's message, instead of keeping a view into the compact element. A release build has no guard: it prints VIEW_ESCAPE not-caught and exits 0, which this test rejects."
 kind = "behavior"
-case = "../../cases/feat/mm/blocks.cml"
+case = "../../cases/mm/blocks.cml"
 args = ["${case}", "std::gc::views_escape", "std::nvm"]
 # The report's *header* is not pinned, in either test of this plan: it is wording, and a plan that
 # pins wording is red for a rename. This one was red for exactly that -- waiting for `Camel Debug
@@ -66,7 +66,7 @@ timeout_ms = 60000
 name = "debug.view_escape_aborts_alias"
 desc = "The same escape through the short alias of the pass."
 kind = "behavior"
-case = "../../cases/feat/mm/blocks.cml"
+case = "../../cases/mm/blocks.cml"
 args = ["${case}", "std::gc::views_escape", "std::nvm"]
 expect_stderr_contains = ["A compact element view escaped into the reduce accumulator"]
 expect_output_not_contains = ["VIEW_ESCAPE not-caught"]

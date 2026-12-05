@@ -28,7 +28,7 @@ check the diagnostic.
 name = "gc_soak.generational.3000.nvm"
 desc = "3000 steps around a live table of 20,000 rows with the generational collector (nvm): the elder space stays at its first segment, and nearly nothing is promoted beyond the table."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${run_nvm}"]
 
 expect_exit = 0
@@ -55,7 +55,7 @@ timeout_ms = 60000
 name = "gc_soak.mark_sweep.3000.nvm"
 desc = "3000 steps around a live table of 20,000 rows with the default collector (nvm): the elder space holds the table plus one budget of garbage, at most two segments."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${run_nvm}"]
 
 expect_exit = 0
@@ -80,7 +80,7 @@ timeout_ms = 60000
 name = "gc_soak.generational.3000.fvm"
 desc = "3000 steps around a live table of 20,000 rows with the generational collector (fvm): the elder space stays at its first segment, and nearly nothing is promoted beyond the table."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${run_fvm}"]
 
 expect_exit = 0
@@ -107,7 +107,7 @@ timeout_ms = 60000
 name = "gc_soak.mark_sweep.3000.fvm"
 desc = "3000 steps around a live table of 20,000 rows with the default collector (fvm): the elder space holds the table plus one budget of garbage, at most two segments."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${run_fvm}"]
 
 expect_exit = 0
@@ -132,7 +132,7 @@ timeout_ms = 60000
 name = "gc_soak.generational.3000.prl"
 desc = "3000 steps around a live table of 20,000 rows with the generational collector (prl): the elder space stays at its first segment, and nearly nothing is promoted beyond the table."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${run_prl}"]
 
 expect_exit = 0
@@ -159,7 +159,7 @@ timeout_ms = 60000
 name = "gc_soak.mark_sweep.3000.prl"
 desc = "3000 steps around a live table of 20,000 rows with the default collector (prl): the elder space holds the table plus one budget of garbage, at most two segments."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${run_prl}"]
 
 expect_exit = 0
@@ -184,7 +184,7 @@ timeout_ms = 60000
 name = "gc_soak.generational.12000.fvm"
 desc = "12000 steps around a live table of 20,000 rows with the generational collector (fvm): the elder space stays at its first segment, and nearly nothing is promoted beyond the table."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=12000", "${run_fvm}"]
 
 expect_exit = 0
@@ -211,7 +211,7 @@ timeout_ms = 60000
 name = "gc_soak.mark_sweep.12000.fvm"
 desc = "12000 steps around a live table of 20,000 rows with the default collector (fvm): the elder space holds the table plus one budget of garbage, at most two segments."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_soak.cml"
+case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=12000", "${run_fvm}"]
 
 expect_exit = 0
@@ -236,7 +236,7 @@ timeout_ms = 60000
 name = "gc_live_large.generational.nvm"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (generational, nvm): the elder space grows beyond its first segment and is collected."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${run_nvm}"]
 
 expect_exit = 0
@@ -260,7 +260,7 @@ timeout_ms = 120000
 name = "gc_live_large.mark_sweep.nvm"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (mark-sweep, nvm): the elder space grows beyond its first segment and is collected."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${run_nvm}"]
 
 expect_exit = 0
@@ -284,7 +284,7 @@ timeout_ms = 120000
 name = "gc_live_large.generational.fvm"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (generational, fvm): the elder space grows beyond its first segment and is collected."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${run_fvm}"]
 
 expect_exit = 0
@@ -308,7 +308,7 @@ timeout_ms = 120000
 name = "gc_live_large.mark_sweep.fvm"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (mark-sweep, fvm): the elder space grows beyond its first segment and is collected."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${run_fvm}"]
 
 expect_exit = 0
@@ -332,7 +332,7 @@ timeout_ms = 120000
 name = "gc_live_large.generational.prl"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (generational, prl): the elder space grows beyond its first segment and is collected."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=generational", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${run_prl}"]
 
 expect_exit = 0
@@ -356,7 +356,7 @@ timeout_ms = 120000
 name = "gc_live_large.mark_sweep.prl"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (mark-sweep, prl): the elder space grows beyond its first segment and is collected."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=mark-sweep", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${run_prl}"]
 
 expect_exit = 0
@@ -380,7 +380,7 @@ timeout_ms = 120000
 name = "gc_prl_blocked_worker.generational"
 desc = "One worker of a parallel map sleeps 1.2 s inside an operator while five allocate 150 MB (generational, two threads): the collector gives up waiting for it and the others go on allocating; nothing fails or waits for the sleeper."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_prl_blocked_worker.cml"
+case = "../../../cases/mm/gc/gc_prl_blocked_worker.cml"
 args = ["--gc", "kind=generational", "-t", "2", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "millis=1200", "--arg", "rounds=4000", "${run_prl_gc_stats1}"]
 
 expect_exit = 0
@@ -392,7 +392,7 @@ timeout_ms = 120000
 name = "gc_prl_blocked_worker.mark_sweep"
 desc = "One worker of a parallel map sleeps 1.2 s inside an operator while five allocate 150 MB (mark-sweep, two threads): the collector gives up waiting for it and the others go on allocating; nothing fails or waits for the sleeper."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_prl_blocked_worker.cml"
+case = "../../../cases/mm/gc/gc_prl_blocked_worker.cml"
 args = ["--gc", "kind=mark-sweep", "-t", "2", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "millis=1200", "--arg", "rounds=4000", "${run_prl_gc_stats1}"]
 
 expect_exit = 0
@@ -404,7 +404,7 @@ timeout_ms = 120000
 name = "gc_heap_limit.generational.nvm"
 desc = "A live set of 256 MB under a heap limit of 64 MB (generational, nvm): the program stops with MemoryExhausted, which names the space, the usage, the limit and the variable that raises it."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=generational,heap_limit_mb=64", "${case}", "--arg", "mb=256", "--arg", "reps=10", "${run_nvm}"]
 expect_exit = 1
 expect_output_contains = ["MemoryExhausted", "The auto space (run-time values) is exhausted", "of the limit of 64.0 MB are in use", "--gc heap_limit_mb="]
@@ -415,7 +415,7 @@ timeout_ms = 120000
 name = "gc_heap_limit.generational.fvm"
 desc = "A live set of 256 MB under a heap limit of 64 MB (generational, fvm): the program stops with MemoryExhausted, which names the space, the usage, the limit and the variable that raises it."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=generational,heap_limit_mb=64", "${case}", "--arg", "mb=256", "--arg", "reps=10", "${run_fvm}"]
 expect_exit = 1
 expect_output_contains = ["MemoryExhausted", "The auto space (run-time values) is exhausted", "of the limit of 64.0 MB are in use", "--gc heap_limit_mb="]
@@ -426,7 +426,7 @@ timeout_ms = 120000
 name = "gc_heap_limit.generational.fits"
 desc = "16 MB alive and 300 rounds of garbage under the same limit (generational): the limit bounds what is alive, not what is allocated."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=generational,heap_limit_mb=64", "${case}", "--arg", "mb=16", "--arg", "reps=300", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_live_large blocks=27 total=236916"]
@@ -437,7 +437,7 @@ timeout_ms = 120000
 name = "gc_heap_limit.mark_sweep.nvm"
 desc = "A live set of 256 MB under a heap limit of 64 MB (mark-sweep, nvm): the program stops with MemoryExhausted, which names the space, the usage, the limit and the variable that raises it."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=mark-sweep,heap_limit_mb=64", "${case}", "--arg", "mb=256", "--arg", "reps=10", "${run_nvm}"]
 expect_exit = 1
 expect_output_contains = ["MemoryExhausted", "The auto space (run-time values) is exhausted", "of the limit of 64.0 MB are in use", "--gc heap_limit_mb="]
@@ -448,7 +448,7 @@ timeout_ms = 120000
 name = "gc_heap_limit.mark_sweep.fvm"
 desc = "A live set of 256 MB under a heap limit of 64 MB (mark-sweep, fvm): the program stops with MemoryExhausted, which names the space, the usage, the limit and the variable that raises it."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=mark-sweep,heap_limit_mb=64", "${case}", "--arg", "mb=256", "--arg", "reps=10", "${run_fvm}"]
 expect_exit = 1
 expect_output_contains = ["MemoryExhausted", "The auto space (run-time values) is exhausted", "of the limit of 64.0 MB are in use", "--gc heap_limit_mb="]
@@ -459,7 +459,7 @@ timeout_ms = 120000
 name = "gc_heap_limit.mark_sweep.fits"
 desc = "16 MB alive and 300 rounds of garbage under the same limit (mark-sweep): the limit bounds what is alive, not what is allocated."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_large.cml"
+case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "kind=mark-sweep,heap_limit_mb=64", "${case}", "--arg", "mb=16", "--arg", "reps=300", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_live_large blocks=27 total=236916"]

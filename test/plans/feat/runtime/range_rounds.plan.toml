@@ -6,7 +6,7 @@ desc = "An `each` and a `loop` over a Range that is a value (a parameter, the re
 
 [defaults]
 kind = "behavior"
-case = "../../../cases/feat/runtime/range_rounds.cml"
+case = "../../../cases/runtime/range_rounds.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "nvm"]
 timeout_ms = 20000
