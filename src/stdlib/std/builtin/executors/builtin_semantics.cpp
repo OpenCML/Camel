@@ -9,7 +9,8 @@
  *   integer + - * neg, comparisons    exact (two's complement, wrapping)
  *   integer / %                       exact; a zero divisor is a fault
  *   float + - *                       one correctly rounded IEEE step in the operand type
- *   float /                           the same; a divisor of +0 or -0 is a fault (3.9)
+ *   float /                           the same; a divisor of +0 or -0 is an infinity or a NaN,
+ *                                     not a fault (7.1), and so the operation has no fault path
  *   float neg, comparisons            exact
  *
  * Every operator is declared at version 1.0. Operators not listed here (pow, the untyped
@@ -324,6 +325,15 @@ void declareBuiltinOperatorFaults() {
         {":op/pow_z_l", false},
         {":op/pow_bf", false},
         {":op/pow_f6", false},
+        // A compound assignment on a float or a complex value: the divisor is that type's own
+        // division, so a zero one is an infinity or a NaN and there is no fault path (design
+        // principles 7.1). Only the integer forms can fault, and they state that below.
+        {":op/assn_div_f", false},
+        {":op/assn_div_d", false},
+        {":op/assn_div_c", false},
+        {":op/assn_div_z", false},
+        {":op/assn_div_bf", false},
+        {":op/assn_div_f6", false},
         // Logic, and the two operators whose answer is a property of a value rather than a
         // computation over one.
         {":op/and", false},
@@ -399,16 +409,11 @@ void declareBuiltinOperatorFaults() {
     static constexpr CppPanicStatement kCppPanicStatementsFaulting[] = {
         // `enum:tag` refuses a value of another tag (operators/enum.h).
         {":enum/tag", true},
-        // A compound assignment divides or takes a remainder: a divisor of zero is a fault, as it
-        // is for `/` and `%`.
-        {":op/assn_div_bf", true},
-        {":op/assn_div_c", true},
-        {":op/assn_div_d", true},
-        {":op/assn_div_f", true},
-        {":op/assn_div_f6", true},
+        // A compound assignment on an integer divides or takes a remainder: a divisor of zero is a
+        // fault, as it is for integer `/` and `%`. The float and complex forms are stated as
+        // never-faulting in the list above, a zero divisor there being the IEEE infinity or NaN.
         {":op/assn_div_i", true},
         {":op/assn_div_l", true},
-        {":op/assn_div_z", true},
         {":op/assn_mod_i", true},
         {":op/assn_mod_l", true},
         // The generic forms the compiler emits before the numeric type is known.
@@ -479,10 +484,11 @@ void declareBuiltinOperatorSemantics() {
     // Division: an approximate reciprocal or division is approx_math.
     constexpr PermissionMask kDiv = kApproxMath | kChangePrecision | kFiniteMath;
     // `+ - *`, negation and the comparisons have no fault path: integer arithmetic wraps,
-    // floating-point arithmetic rounds and a comparison only compares. `div` and `%` are the two
-    // of a numeric type that fault (a zero divisor). The scalar `mul` and `neg` state the empty
-    // table themselves; the never-faulting operators that have no numeric semantics of their own
-    // are in the table `declareBuiltinOperatorFaults` below.
+    // floating-point arithmetic rounds and a comparison only compares. An integer `div` and the
+    // `%` are the two of a numeric type that fault (a zero divisor); a float `div` has no fault
+    // path either, a zero divisor being the IEEE infinity or NaN (design principles 7.1). The
+    // scalar `mul` and `neg` state the empty table themselves; the never-faulting operators that
+    // have no numeric semantics of their own are in the table `declareBuiltinOperatorFaults` below.
     for (const NumericType &t : kNumericTypes) {
         if (t.isFloat) {
             declare("add", t, rounded(t, kAddMul, "a + b, rounded once"), none);
@@ -491,8 +497,8 @@ void declareBuiltinOperatorSemantics() {
             declare(
                 "div",
                 t,
-                rounded(t, kDiv, "a / b, rounded once; b = +0 or -0 is a fault"),
-                zeroDivisor);
+                rounded(t, kDiv, "a / b, rounded once; b = +0 or -0 gives infinity or NaN"),
+                none);
         } else {
             declare("add", t, exact(t, "a + b, wrapping"), none);
             declare("sub", t, exact(t, "a - b, wrapping"), none);
@@ -530,14 +536,15 @@ void declareBuiltinOperatorSemantics() {
             rounded(t, kAddMul, "a * b: (ac - bd) + (ad + bc)i, each part rounded once");
         mul.compute = part;
         NumericSemantics div =
-            rounded(t, kDiv, "a / b: each part rounded once; b = 0 + 0i is a fault");
+            rounded(t, kDiv, "a / b: each part divided and rounded once in the part's type");
         div.compute = part;
         declare("add", t, std::move(add), none);
         declare("sub", t, std::move(sub), none);
-        // Each part is rounded, never range-checked, so neither of these has a fault path; the
+        // Each part is rounded, never range-checked, so none of these has a fault path -- a zero
+        // divisor is the parts' IEEE division, an infinity or a NaN (design principles 7.1); the
         // complex operators have no entry in the trait, so the list is written here.
         declare("mul", t, std::move(mul), none);
-        declare("div", t, std::move(div), zeroDivisor);
+        declare("div", t, std::move(div), none);
         declare(
             "neg",
             t,

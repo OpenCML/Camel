@@ -181,8 +181,9 @@ struct LoopRound {
 constexpr uint32_t kLocalLabelPcBase = 0x7F000000u;
 
 // The instructions a native round runs with no runtime behind them: arithmetic, comparison, branch
-// and join. They neither allocate nor reach a safepoint; the divisions run natively and fault
-// through the trap check they already carry (markDivision), which is the driver's, and the integer
+// and join. They neither allocate nor reach a safepoint; the integer divisions run natively and
+// fault through the trap check they already carry (markDivision), which is the driver's, the float
+// divisions and the comparisons have no fault path at all (design principles 7.1), and the integer
 // remainder is the one helper call allowed among them, because it stores its own result, does not
 // allocate and does not poll. What goes through the runtime is the other kind a round may hold
 // (instructionNeedsRuntime), and a round that holds one polls at its back edge.
@@ -1051,8 +1052,9 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             x64::VRegId v0 = nextVReg++, v1 = nextVReg++, vr = nextVReg++;
             loadOperandToVReg(bc, 0, d0, staticBase, v0, build);
             loadOperandToVReg(bc, 1, d1, staticBase, v1, build);
+            // A float division by zero is the IEEE division, not a fault (design principles 7.1),
+            // so there is no divisor check to emit.
             build.emitVXmmDiv(vr, v0, v1);
-            build.markDivision(static_cast<uint32_t>(pc), true);
             storeResultFromVReg(dr, vr, build);
             break;
         }
@@ -1235,8 +1237,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             x64::VRegId v0 = nextVReg++, v1 = nextVReg++, vr = nextVReg++;
             loadFloatOperandToVReg(bc, 0, d0, staticBase, v0, build);
             loadFloatOperandToVReg(bc, 1, d1, staticBase, v1, build);
+            // The same IEEE division as DDIV: no divisor check.
             build.emitVXmm32Div(vr, v0, v1);
-            build.markDivision(static_cast<uint32_t>(pc), true);
             storeFloatResultFromVReg(dr, vr, build);
             break;
         }

@@ -1079,8 +1079,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
 
         DEF_BIN_DIV_LABEL(IDIV, Int32, 0);
         DEF_BIN_DIV_LABEL(LDIV, Int64, 0);
-        DEF_BIN_DIV_LABEL(FDIV, Float32, 0.0f);
-        DEF_BIN_DIV_LABEL(DDIV, Float64, 0.0);
+        // A float division by zero is the IEEE division of the two operands, +-inf or NaN, and so
+        // it has no fault path (design principles 7.1): it is the plain `/`.
+        DEF_BIN_OP_LABEL(FDIV, Float32, /);
+        DEF_BIN_OP_LABEL(DDIV, Float64, /);
 
         DEF_BIN_MOD_LABEL(IMOD, Int32, 0);
         DEF_BIN_MOD_LABEL(LMOD, Int64, 0);
