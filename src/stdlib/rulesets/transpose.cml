@@ -1470,7 +1470,7 @@ func mean_axis_cotangent::<T>(
 }
 /// The number of positions a shape holds: what a lane mean divided by.
 func extent_product(extents: int[]) => int {
-    return extents->reduce<func (acc: int, d: int) {
+    return extents->fold<func (acc: int, d: int) {
         acc * d
     }, 1>
 }

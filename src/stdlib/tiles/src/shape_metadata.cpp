@@ -63,8 +63,12 @@ bool integerMap(const rt::Program &program, const rt::GCGraph &graph, Node resul
     const auto &table    = core::OperatorTable::instance();
     const auto *calls    = table.elementCalls(graph.nodeBodyAs<rt::GCOperBody>(result)->oper);
     const auto callbacks = graph.withInputsOf(result);
-    if (!calls || calls->shape != core::sem::ElementShape::Map || callbacks.size() != 1)
-        return false;
+    // No operator declares the shape of a map any more: `map` is the library's function, written in
+    // Camel, and the one shape an element call still has is `Isolate` (`ElementShape`,
+    // operator_semantics.h). This path had a single object -- a map over a range -- and it is gone,
+    // so the answer is no and the caller takes the ordinary device implementation.
+    (void)calls;
+    return false;
     const auto *callback = program.calleeOf(graph, callbacks.front());
     if (!callback)
         return false;

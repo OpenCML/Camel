@@ -12,7 +12,7 @@ func f1(a2: (a0: int) => int, a3: string, a4: (int, int, bool)) => int {
     let n6 = true
     return concat(['']->map<func (p12: string) => string {
         ''
-    }>, if false then [''] else ['', a3])->reduce<func (p10: int, p11: string) => int {
+    }>, if false then [''] else ['', a3])->fold<func (p10: int, p11: string) => int {
         -1
     }, 0>
 }
@@ -38,7 +38,7 @@ func main() sync {
     } else sync {
         r23(7, -1)
     }
-    let n66 = [false]->reduce<func (p63: int, p64: bool) => int {
+    let n66 = [false]->fold<func (p63: int, p64: bool) => int {
         -1
     }, 0>
 }

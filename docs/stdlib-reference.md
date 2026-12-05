@@ -814,6 +814,30 @@ inventing one.
 - Failure: fault `RangeWithoutEnd` when start or stop is null.
 - Example: `to_range(1, 5, 1)->to_array()` gives `[1, 2, 3, 4]`
 
+#### `range_count`
+
+```camel
+range_count: (r: Range) => int
+```
+
+How many integers r names: the rounds of an `each` over it, which takes them from this and from
+`range_nth` instead of an array. A range whose end is left out names no integers, as in
+`to_array`.
+
+- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `InvalidArgument` when the step is 0.
+- Example: `range_count(to_range(1, 8, 3))` gives `3`
+
+#### `range_nth`
+
+```camel
+range_nth: (r: Range, k: int) => int
+```
+
+The integer of round k of r: start + k * step.
+
+- Example: `range_nth(to_range(1, 8, 3), 2)` gives `7`
+
 #### `is_empty`
 
 ```camel
@@ -827,7 +851,7 @@ Whether r holds no integer.
 #### `map`
 
 ```camel
-map: <f: (item: int) => U> (r: Range) => U[]
+map: <f: (item: int) => U> (r: Range) => U[] when !is_array::<Range>()
 ```
 
 f applied to every integer r names; the calls have no order among them, and the result is by
@@ -838,7 +862,7 @@ position, as `map` on the array the range names.
 #### `filter`
 
 ```camel
-filter: <f: (item: int) => bool> (r: Range) => int[]
+filter: <f: (item: int) => bool> (r: R) => int[] when is_same::<R, Range>()
 ```
 
 The integers of r for which f is true, in order; the calls of f have no order among them.
@@ -848,7 +872,7 @@ The integers of r for which f is true, in order; the calls of f have no order am
 #### `foreach`
 
 ```camel
-foreach: <f: (item: int) => void> (r: Range) => void
+foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 ```
 
 Calls f for every integer r names, in order, as `foreach` on the array the range names.
@@ -877,17 +901,17 @@ no order among them.
 
 - Example: `(0 .. 5)->find<func (x: int) => bool { x > 2 }>` gives `3`
 
-#### `reduce`
+#### `fold`
 
 ```camel
-reduce: <f: (acc: U, item: int) => U, initial: U> (r: Range) => U
+fold: <f: (acc: U, item: int) => U, initial: U> (r: R) => U when is_same::<R, Range>()
 ```
 
 The integers of r combined from left to right with initial:
 f(...f(f(initial, start), start + step)..., the last one). Both are written in the angle
-brackets, as `reduce` on an array writes them.
+brackets, as `fold` on an array writes them.
 
-- Example: `(0 .. 3)->reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
+- Example: `(0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
 
 #### `len`
 
@@ -1045,7 +1069,7 @@ call does is what f does.
 #### `map`
 
 ```camel
-map: <f: (item: T) => U> (xs: T[]) => U[]
+map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
 ```
 
 f applied to every element; the calls have no order among them. One call batches one array,
@@ -1058,12 +1082,22 @@ or naming the axis, and applying the batch where no array is written yet are not
 #### `filter`
 
 ```camel
-filter: <f: (item: T) => bool> (xs: T[]) => T[]
+filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 ```
 
 The elements for which f is true, in order; the calls of f have no order among them.
 
 - Example: `[1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>` gives `[2, 4]`
+
+#### `fold`
+
+```camel
+fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]>()
+```
+
+The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
+
+- Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 
 #### `select`
 
@@ -1088,17 +1122,21 @@ read past it.
 #### `reduce`
 
 ```camel
-reduce: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U
+reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 ```
 
-The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
+The elements combined by op as a balanced tree the number of elements fixes: the two halves of
+the array are reduced on their own and then combined, and an empty array gives unit. The tree is
+the same on every back end, so the result is, floats included; op need not be associative, and
+the result then differs from the left to right of `fold`. The calls on the two halves do not
+depend on each other.
 
-- Example: `[1, 2, 3]->reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
+- Example: `reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)` gives `10`
 
 #### `foreach`
 
 ```camel
-foreach: <f: (item: T) => void> (xs: T[]) => void
+foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 ```
 
 Calls f for every element, in order.
@@ -6209,15 +6247,19 @@ no match.
 
 ## `para`: unordered iteration
 
-The unordered counterparts of the built-in `foreach` and `reduce`: the scheduler may run the
+The unordered counterparts of the library's `foreach` and `fold`: the scheduler may run the
 calls of the function in any order and at the same time. The effects the function has are those
 of the callback, and the order they happen in is not fixed; that is the promise `unordered_` makes
 and the reason to use these only for work whose calls do not depend on one another.
 
+Both are written in Camel: the calls of `unordered_foreach` are the rounds of a repetition with
+no order among them (an `EACH`), and `unordered_reduce` is `reduce`, whose tree has the calls on
+the two halves independent of each other.
+
 #### `unordered_foreach`
 
 ```camel
-unordered_foreach: <f: (item: T) => void> (xs: T[]) => void
+unordered_foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 ```
 
 Calls f for every element, for its effects; the calls have no order among them.
@@ -6227,7 +6269,7 @@ Calls f for every element, for its effects; the calls have no order among them.
 #### `unordered_foreach`
 
 ```camel
-unordered_foreach: <f: (item: int) => void> (r: Range) => void
+unordered_foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 ```
 
 Calls f for every integer r names, for its effects; the calls have no order among them, as
@@ -6238,11 +6280,11 @@ Calls f for every integer r names, for its effects; the calls have no order amon
 #### `unordered_reduce`
 
 ```camel
-unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T
+unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T when is_array::<T[]>()
 ```
 
-Combines the elements with f starting from initial; the order in which elements are combined is
-not fixed, so f should be associative and commutative.
+The elements combined by f with initial, as a balanced tree: the order in which elements are
+combined is not fixed, so f should be associative and commutative.
 
 - Example: `[1, 2, 3]->unordered_reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 

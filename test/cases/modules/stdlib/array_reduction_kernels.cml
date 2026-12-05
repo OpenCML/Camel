@@ -44,7 +44,7 @@ import { to_bytes } from tensor
 /// The fold written with an f32 accumulator: every addition rounds. This is "round after every
 /// step", which is what a floating-point reduction must not do (7.3).
 func foldStep(xs: f32[]) => f32 {
-    return xs->reduce<func (acc: f32, item: f32) => f32 {
+    return xs->fold<func (acc: f32, item: f32) => f32 {
         acc + item
     }, f32(0.0)>
 }
@@ -52,7 +52,7 @@ func foldStep(xs: f32[]) => f32 {
 /// The same elements in an f64 accumulator, from +0 in order: the exact sum, before the one
 /// rounding into the element type.
 func foldF64(xs: f32[]) => float {
-    return xs->reduce<func (acc: float, item: f32) => float {
+    return xs->fold<func (acc: float, item: f32) => float {
         acc + float(item)
     }, 0.0 as float>
 }

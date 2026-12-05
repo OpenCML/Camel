@@ -8,7 +8,7 @@ func target(x: int) => int {
 }
 
 func unit_cost(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->reduce<func (acc: float, c: float) {
+    return 1.0 + inputs->fold<func (acc: float, c: float) {
         acc + c
     }, 0.0>
 }

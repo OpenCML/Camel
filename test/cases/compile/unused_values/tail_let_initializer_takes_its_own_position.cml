@@ -10,7 +10,7 @@
  */
 
 func sum_with_a_note() => void {
-    let total = [1, 2, 3]->reduce<func (acc: int, x: int) {
+    let total = [1, 2, 3]->fold<func (acc: int, x: int) {
         println(acc + x)
         acc + x
     }, 0>

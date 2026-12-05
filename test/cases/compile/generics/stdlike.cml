@@ -30,7 +30,7 @@ func my_map::<T, U>(xs: T[]) => U[] {
 
 with <f: (acc: U, x: T) => U, init: U>
 func my_reduce::<U, T>(xs: T[]) => U {
-    return xs->reduce<f, init>
+    return xs->fold<f, init>
 }
 
 func main() sync {

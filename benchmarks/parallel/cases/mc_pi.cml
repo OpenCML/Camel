@@ -7,7 +7,7 @@ func main() sync {
     let repeat = 16
     let samples_per_worker = 2000000
     let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, i * 7919)
-    let total_hits = hits->reduce<func (acc: int, cur: int) => int {
+    let total_hits = hits->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
     println(format<total_hits>('Total hits = {}'))

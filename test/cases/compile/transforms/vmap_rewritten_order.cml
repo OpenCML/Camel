@@ -6,7 +6,6 @@
  * has to read the operands of a node before the node whatever order the pass wrote them in --
  * reading the places in id order meets the reader first.
  */
-import { map } from array
 import rulesets.vmap
 import { vmap } from transforms
 

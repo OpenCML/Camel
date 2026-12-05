@@ -12,7 +12,7 @@ func round(n: int, k: int) => int {
         xs[2] % 3 != 0
     }>->map<func (xs: int[]) => string {
         string(xs[2])
-    }>->reduce<func (acc: int, s: string) => int {
+    }>->fold<func (acc: int, s: string) => int {
         acc + len(s)
     }, 0>
 }

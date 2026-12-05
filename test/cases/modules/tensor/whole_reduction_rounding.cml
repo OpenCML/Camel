@@ -29,7 +29,7 @@ import { sum, mean, numel } from tensor
 /// The fold written with an f32 accumulator: the accumulator's type is f32, so every addition
 /// rounds — this is what "round after every step" means.
 func foldF32(xs: f32[]) => f32 {
-    return xs->reduce<func (acc: f32, item: f32) => f32 {
+    return xs->fold<func (acc: f32, item: f32) => f32 {
         acc + item
     }, f32(0.0)>
 }

@@ -152,7 +152,7 @@ func some_elements::<T>(xs: T[...]) => T[] {
 
 // The sum of the elements in f64, from +0 in order, never rounded into the element type.
 func sum64::<T>(es: T[]) => float {
-    return es->reduce<func (acc: float, x: T) {
+    return es->fold<func (acc: float, x: T) {
         acc + float(x)
     }, 0.0>
 }
@@ -170,7 +170,7 @@ export func sum::<T>(xs: T[...]) => T when is_numeric::<T>() {
     let es = flatten(xs)
     return match type T {
         case float | f32 | bf16 | f16 => T(sum64(es))
-        case _ => es->reduce<func (acc, x) {
+        case _ => es->fold<func (acc, x) {
             acc + x
         }, T(0)>
     }
@@ -192,7 +192,7 @@ export func mean::<T>(xs: T[...]) => T when is_float::<T>() {
 #impl(min_kernel)
 export func min::<T>(xs: T[...]) => T when is_ordered::<T>() {
     let es = some_elements(xs)
-    return es->reduce<math::min, es[0]>
+    return es->fold<math::min, es[0]>
 }
 
 /// The largest element. Numbers are compared as `math::max` compares them: a NaN anywhere gives
@@ -202,7 +202,7 @@ export func min::<T>(xs: T[...]) => T when is_ordered::<T>() {
 #impl(max_kernel)
 export func max::<T>(xs: T[...]) => T when is_ordered::<T>() {
     let es = some_elements(xs)
-    return es->reduce<math::max, es[0]>
+    return es->fold<math::max, es[0]>
 }
 
 /// The row-major position of the largest element: the first NaN if there is one, +0 above -0,

@@ -6,7 +6,7 @@
 
 func slow_square(i: int) => int {
     // more work for the first elements, so that later ones tend to finish first
-    let spin = (0 .. ((40 - i) * 200))->reduce<func (acc: int, k: int) => int {
+    let spin = (0 .. ((40 - i) * 200))->fold<func (acc: int, k: int) => int {
         acc + k - k
     }, 0>
     return i * i + spin

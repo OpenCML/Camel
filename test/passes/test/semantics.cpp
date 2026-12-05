@@ -120,7 +120,7 @@ OperatorSemanticsTestPass::apply(const camel::runtime::Program *program, std::os
         // Declaring element calls is declaring that the operator calls graphs: callsGraphs is
         // derived from the fact, so no separate trait bit has to agree with it.
         OperatorSemantics s = valid("semtest:derived_calls");
-        s.elementCalls      = ElementCalls{.shape = ElementShape::Map, .independent = true};
+        s.elementCalls      = ElementCalls{.shape = ElementShape::Isolate};
         attempt(os, "derived_calls", "semtest:derived_calls", std::move(s));
     }
     printTraits("semtest:derived_calls");

@@ -702,10 +702,112 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
 
     // A with-argument whose parameter still had type variables when the callee was visited was
     // left for this point (visitWithNode): the ordinary arguments are typed now, so the
-    // signature's variables have their types. `reduce<(a, b) => a + b, 0>`: the element type
+    // signature's variables have their types. `fold<(a, b) => a + b, 0>`: the element type
     // comes from the array and the accumulator type from the position the call stands at. A
     // variable that nothing binds stays open, and the argument is built without an expected
     // type, as it was before.
+
+    // A function type is a usable expected type for a lambda when its parameters are
+    // concrete; a type variable in its result says nothing and the body decides
+    // (completeLambdaSignature). Any other type must be concrete.
+    const auto usableExpected = [](Type *wanted) {
+        if (wanted == nullptr) {
+            return false;
+        }
+        if (wanted->code() != TypeCode::Function) {
+            return !containsTypeVar(wanted);
+        }
+        const auto *funcType = tt::as_ptr<FunctionType>(wanted);
+        for (size_t p = 0; p < funcType->withTypesCount(); ++p) {
+            if (containsTypeVar(funcType->withTypeAt(p))) {
+                return false;
+            }
+        }
+        for (size_t p = 0; p < funcType->normTypesCount(); ++p) {
+            if (containsTypeVar(funcType->normTypeAt(p))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // A name that stands for several generic functions gets the `with` parameter of the template
+    // the ordinary arguments select: each template that takes them, by the one routine a generic
+    // call chooses its overload with (`genericCandidateBinds`, so the `when` conditions and the
+    // variables the arguments bind are the ones the call will use), gives the position its
+    // parameter, and templates that disagree give nothing.
+    const auto genericWithParameterAt = [&](size_t index) -> Type * {
+        Type *chosen = nullptr;
+        // The with-arguments built so far give their types to the variables they bind: the value
+        // of `initial` fixes `U` in `<f: (acc: U, item: T) => U, initial: U>` before `f` is built.
+        type_vec_t builtWith(withInputs.size(), nullptr);
+        for (size_t at = 0; at < withInputs.size(); ++at) {
+            const node_handle_t built = withInputs[at].node;
+            // A name that stands for several functions (or a generic one) has no function type
+            // yet: the template the call selects gives it one.
+            const bool waiting =
+                built != nullptr && isDrefNode(built) &&
+                (genericDrefs_.contains(built) ||
+                 (std::holds_alternative<graph_vec_ptr_t>(nodeGraphOf(built)->drefTarget(built)) &&
+                  asCompileGraphVec(nodeGraphOf(built)->drefTarget(built))->size() != 1) ||
+                 std::holds_alternative<oper_group_ptr_t>(nodeGraphOf(built)->drefTarget(built)));
+            // A literal takes the type of the position it stands in before it gives the variables
+            // its own (design principles 5.1): it is bound below, after the position.
+            const bool literal = withInputs[at].expr != nullptr &&
+                                 literalValueOfExpr(withInputs[at].expr).has_value();
+            if (built != nullptr && !waiting && !literal) {
+                builtWith[at] = valueTypeOf(nodeTypeOf(built));
+            }
+        }
+        const auto generic = genericDrefs_.find(targetNode);
+        if (generic == genericDrefs_.end() || generic->second.group() == nullptr) {
+            return nullptr;
+        }
+        for (const generic_template_ptr_t &tmpl : *generic->second.group()) {
+            FunctionType *signature = tmpl != nullptr ? tmpl->funcType : nullptr;
+            if (signature == nullptr || signature->withTypesCount() <= index) {
+                continue;
+            }
+            type_bindings_t entryBindings;
+            std::vector<std::string> unmet;
+            if (!genericCandidateBinds(
+                    tmpl,
+                    withInputs,
+                    normInputs,
+                    builtWith,
+                    normInputTypes,
+                    &unmet,
+                    &entryBindings)) {
+                continue;
+            }
+            // What the call's position says about the result comes next, and then the literals.
+            if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
+                signature->hasExitType() && containsTypeVar(signature->exitType())) {
+                unifyTypeVars(
+                    signature->exitType(),
+                    determinedByPosition(expectedResult),
+                    entryBindings);
+            }
+            for (size_t at = 0; at < withInputs.size() && at < signature->withTypesCount(); ++at) {
+                if (withInputs[at].node != nullptr && builtWith[at] == nullptr &&
+                    withInputs[at].expr != nullptr &&
+                    literalValueOfExpr(withInputs[at].expr).has_value()) {
+                    unifyTypeVars(
+                        signature->withTypeAt(at),
+                        valueTypeOf(nodeTypeOf(withInputs[at].node)),
+                        entryBindings);
+                }
+            }
+            Type *candidate = substituteTypeVars(signature->withTypeAt(index), entryBindings);
+            if (!usableExpected(candidate)) {
+                continue;
+            }
+            if (chosen != nullptr && !chosen->equals(candidate)) {
+                return nullptr;
+            }
+            chosen = candidate;
+        }
+        return chosen;
+    };
 
     bool hasDeferredWith = false;
     for (const Argument &input : withInputs) {
@@ -721,7 +823,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // The type of the position the call stands at is one more source for a variable the
             // arguments left open, but a position that takes the value by putting it into the
             // form does not say which of the two forms the value has (design principles 3.8,
-            // 5.2, `determinedByPosition`). `let v: int? = [1, 2]->reduce<(a: int, b: int):
+            // 5.2, `determinedByPosition`). `let v: int? = [1, 2]->fold<(a: int, b: int):
             // int => a + b, 0>` stands in an `int?` position and the reduction is an `int`, put
             // into the form there; reading the position as the result type made the deferred
             // initial value an `int?` too (`(a: int, b: int) => int, int?`), and the call was
@@ -743,40 +845,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                        ? argumentSignature->withTypeAt(i)
                        : nullptr;
         };
-        // A function type is a usable expected type for a lambda when its parameters are
-        // concrete; a type variable in its result says nothing and the body decides
-        // (completeLambdaSignature). Any other type must be concrete.
-        const auto usableExpected = [](Type *wanted) {
-            if (wanted == nullptr) {
-                return false;
-            }
-            if (wanted->code() != TypeCode::Function) {
-                return !containsTypeVar(wanted);
-            }
-            const auto *funcType = tt::as_ptr<FunctionType>(wanted);
-            for (size_t p = 0; p < funcType->withTypesCount(); ++p) {
-                if (containsTypeVar(funcType->withTypeAt(p))) {
-                    return false;
-                }
-            }
-            for (size_t p = 0; p < funcType->normTypesCount(); ++p) {
-                if (containsTypeVar(funcType->normTypeAt(p))) {
-                    return false;
-                }
-            }
-            return true;
-        };
-        // A callee that is a set of declarations hands its arguments one signature only when its
-        // entries agree (`signatureForArgumentContext`), and the entry a call reaches can be one
-        // whose `with` parameter is concrete while the signature the arguments were typed by is
-        // another entry's and names a type variable the ordinary arguments cannot bind. `foreach`
-        // over a `Range` is that case: the range entry declares `with <f: (item: int) => void>`,
-        // and the signature the arguments got is the array entry's `with <f: (item: T) => void>`,
-        // whose `T` a `Range` says nothing about, so the lambda's parameter had no type to take.
-        // The ordinary arguments are typed by now, so the entry they select is known, and its
-        // `with` parameter is this position's -- the same rule the array form follows (design
-        // principles 5.9: a lambda takes the types it does not write from the function type of
-        // the position it stands in).
         // A callee that is a set of declarations hands its arguments one signature only when its
         // entries agree (`signatureForArgumentContext`), and the entry a call reaches can be one
         // whose `with` parameter is concrete while the signature the arguments were typed by is
@@ -791,6 +859,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // here: for a name the built-in layer also declares (`foreach` over a `Range`), the entry
         // that fits is one of those declarations, and the group does not hold it.
         const auto withParameterOfSelectedEntry = [&](size_t index) -> Type * {
+            if (genericDrefs_.contains(targetNode)) {
+                return genericWithParameterAt(index);
+            }
             // The entries this call reaches -- the group's rules and the built-in layer's
             // declarations of the same spelling -- gathered in the one place that gathers them.
             const std::vector<FunctionType *> entries = callCandidateSignatures(targetNode);
@@ -835,7 +906,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         };
         // A value that is not a function (the initial value of a reduction, a shape literal)
         // can be built before the function is: its own type binds the variables the signature
-        // still leaves open (`reduce<(a, b) => a + b, 0>` with nothing else fixing the
+        // still leaves open (`fold<(a, b) => a + b, 0>` with nothing else fixing the
         // accumulator type takes it from the `0`). Then the functions follow, with their
         // parameter types known.
         for (const bool functionsPass : {false, true}) {
@@ -860,47 +931,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 if (isFunction != functionsPass) {
                     continue;
                 }
-                const bool usable  = usableExpected(wanted);
-                if (!usable && isElementFunction(withInputs[i].expr)) {
-                    // A comprehension's element function stands where no position can give it a
-                    // type: no entry of the callee fits the ordinary arguments (the source is
-                    // neither an array nor a range), so the lambda has no function type to take
-                    // its parameters from. What the program got wrong is the source, and that is
-                    // what the report names: "the source has type 'int', which has no elements to
-                    // take". Reporting the parameter here instead would say "nothing here expects
-                    // a function type", which is true of the position and says nothing about the
-                    // source the program actually wrote.
-                    const Type *source = normInputTypes.empty() ? nullptr : normInputTypes.front();
-                    diags_->of(SemanticDiag::ComprehensionSourceRefused)
-                        .atOrigin(withInputs[i].expr->origin())
-                        .commit(source != nullptr ? source->toString() : std::string("void"));
-                    throw BuildAbortException();
-                }
+                const bool usable        = usableExpected(wanted);
                 const size_t diagsBefore = diags_->count();
                 try {
                     withInputs[i].node =
                         visitInPosition(withInputs[i].expr, usable ? wanted : nullptr);
                 } catch (const BuildAbortException &) {
-                    // The element expression of a comprehension failed: the report names the
-                    // element and where it is, and says which comprehension's elements were being
-                    // built -- the secondary label an instance of a generic function carries
-                    // (instantiateGeneric), so the reader is told the element type beside the
-                    // error. The element type is the source array's (`[e for x in xs]` with `xs:
-                    // string[]` has elements of type `string`).
-                    if (isElementFunction(withInputs[i].expr) && !normInputTypes.empty()) {
-                        const ArrayType *source = asArrayType(normInputTypes.front());
-                        if (source != nullptr) {
-                            diags_->addRelatedToErrorsFrom(
-                                diagsBefore,
-                                DiagLabel{
-                                    SourceRange{withInputs[i].expr->origin()},
-                                    std::format(
-                                        "in a list comprehension whose elements have type '{}'",
-                                        source->elemType()->toString()),
-                                    ""},
-                                3);
-                        }
-                    }
                     throw;
                 }
                 if (!usable && pattern != nullptr) {
@@ -1021,6 +1057,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         expected =
                             with ? knownCalleeType->withTypeAt(i) : knownCalleeType->normTypeAt(i);
                     }
+                }
+                // A callee that is several generic functions expects the function type the template
+                // the ordinary arguments select gives the position: the same reading a lambda
+                // there takes its parameter types from.
+                if (expected == nullptr && with && genericDrefs_.contains(targetNode)) {
+                    expected = genericWithParameterAt(i);
                 }
                 node_handle_t chosen{};
                 if (boundWithArgs_.contains(node)) {
@@ -2058,7 +2100,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             if (!res.has_value()) {
-                // A name the call did not settle has no value: `reduce<add, 0>` over an array is a
+                // A name the call did not settle has no value: `fold<add, 0>` over an array is a
                 // name the operator turns into the function its parameter names, and a name whose
                 // parameter does not name a function is refused here, at the use. Asking before
                 // the rules run would refuse a name the rules are about to settle (`add` keeps its

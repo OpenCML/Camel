@@ -4,5 +4,5 @@
 func push(acc: int[], i: int) => int[] { return acc->append<i> }
 
 func main() sync {
-    println((0 .. 3)->reduce<push, [0]>)
+    println((0 .. 3)->fold<push, [0]>)
 }

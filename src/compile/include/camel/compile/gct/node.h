@@ -316,7 +316,7 @@ class Node {
     /// the comprehension with an `if`).
     ///
     /// A COMPREHENSION has the same children in the same order and answers the same five
-    /// questions: it is the comprehension as the front end has it (`--comprehension each`), and
+    /// questions: it is the comprehension as the front end has it, and
     /// the questions it answers are the ones the shape the graph builder picks from it will ask.
     ///
     /// The tag holds two things: bit 0 is `keep`, bits 1 and 2 are the written form

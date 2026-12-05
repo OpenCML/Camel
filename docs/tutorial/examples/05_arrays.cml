@@ -9,7 +9,7 @@ func main() sync {
     let evens = squares->filter<func (x: int) => bool {
         x % 2 == 0
     }>
-    let total = evens->reduce<func (acc: int, x: int) => int {
+    let total = evens->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
     

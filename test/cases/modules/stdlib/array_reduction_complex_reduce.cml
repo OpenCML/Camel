@@ -4,7 +4,7 @@
  *
  * `sum` over a complex array is the one instance with no kernel declaration to answer it (see
  * array_reduction_arms.cml), so it runs the Camel body, whose complex arm is
- * `xs->reduce<(a, b) => a + b, c64(0)>` (stdlib/array.cml). This case writes that very reduce
+ * `xs->fold<(a, b) => a + b, c64(0)>` (stdlib/array.cml). This case writes that very reduce
  * directly, with no part of the array module in the program, so what it measures is `reduce`
  * itself: `:mark/reduce_arr` with a `c64` accumulator over a `c64[]`.
  *
@@ -26,7 +26,7 @@ func main() sync {
     let z1: c64 = 3 + 4i
     let zs: c64[] = [z0, z1]
     println('before')
-    let acc: c64 = zs->reduce<func (a, b) {
+    let acc: c64 = zs->fold<func (a, b) {
         a + b
     }, c64(0)>
     println('reduce {}', acc)

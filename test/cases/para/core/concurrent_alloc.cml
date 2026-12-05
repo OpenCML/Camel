@@ -21,7 +21,7 @@ func mergesort(arr: int[]) => int[] {
 
 func checksum(arr: int[]) => int {
     let products = each for i in 0 .. len(arr) do arr[i] * (i + 1)
-    return products->reduce<func (a: int, b: int) => int {
+    return products->fold<func (a: int, b: int) => int {
         a + b
     }, 0>
 }

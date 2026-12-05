@@ -35,7 +35,7 @@ func main() sync {
     let words = lines->flat_map<words_of>
     println('lines:', len(lines), 'words:', len(words))
     
-    let counts = words->reduce<
+    let counts = words->fold<
         func (acc: Map<string, int>, w: string) => Map<string, int> {
             acc->put<w, (acc[w] ?? 0) + 1>
         },

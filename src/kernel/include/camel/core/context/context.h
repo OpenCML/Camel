@@ -80,13 +80,6 @@ size_t hardwareThreadCount();
 /// in a scope can tell whether that context was destroyed when the scope ended.
 size_t liveContextCount() noexcept;
 
-/// How a list comprehension is lowered (`--comprehension`): `Calls` is the two built-in operators
-/// `filter` and `map`; `Each` is one EACH node. `Calls` is the default, and the option is the only
-/// way to ask for the other lowering. Every back end here runs an EACH already -- the bytecode
-/// generation knows the kind, and the scheduler hands such a graph to that same compiler -- so the
-/// choice is about the graph a run builds, not about what can run it.
-enum class ComprehensionLowering : uint8_t { Calls = 0, Each = 1 };
-
 struct EntryConfig {
     std::string entryDir;                 // root path of the context, used for loading modules
     std::string entryFile;                // entry module path
@@ -103,10 +96,6 @@ struct EntryConfig {
     size_t maxMacroDepth     = 0;
     // Limit on the rounds of one loop under std::macro (`--max-macro-rounds`); 0: not given.
     size_t maxMacroRounds = 0;
-
-    // How a list comprehension is lowered (`--comprehension`), at the end of the record because a
-    // value the command line gives is written after the ones above.
-    ComprehensionLowering comprehensionLowering = ComprehensionLowering::Calls;
 
     // `--commit-check all`: every commit asks every graph of the program it publishes all the
     // questions of a commit, not only the graphs it re-encoded and the tier of the edit kind.
@@ -353,10 +342,6 @@ class Context : public std::enable_shared_from_this<Context> {
     size_t maxMacroRounds() const { return entryConfig_.maxMacroRounds; }
     /// Whether a commit asks every graph of the program every question (`--commit-check all`).
     bool commitChecksAll() const { return entryConfig_.commitChecksAll; }
-    /// How a list comprehension is lowered (ComprehensionLowering).
-    ComprehensionLowering comprehensionLowering() const {
-        return entryConfig_.comprehensionLowering;
-    }
     error::DiagsConfig diagConfig() const { return diagConfig_; }
     module_ptr_t mainModule() const { return mainModule_; }
     error::diagnostics_ptr_t rtmDiags() const { return runtimeDiagSink_; }

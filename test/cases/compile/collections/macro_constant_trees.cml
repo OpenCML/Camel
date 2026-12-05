@@ -65,7 +65,7 @@ func apply(ops: Map<int, (x: int) => int>, k: int, x: int) => int {
 }
 
 func digest(m: Map<int, string>) => int {
-    return items(m)->reduce<func (acc: int, kv: (int, string)) => int {
+    return items(m)->fold<func (acc: int, kv: (int, string)) => int {
         (acc * 31 + kv.0 * 7 + len(kv.1)) % 1000003
     }, len(m)>
 }

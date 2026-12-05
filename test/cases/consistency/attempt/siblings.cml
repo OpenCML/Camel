@@ -43,7 +43,7 @@ func main() sync {
     }
     println(text)
     // The schedulers are as they were: a map of the same size, with no fault.
-    println((1 .. 49)->map<work>->reduce<func (a: int, x: int) => int {
+    println((1 .. 49)->map<work>->fold<func (a: int, x: int) => int {
         a + x
     }, 0>)
     println('after')

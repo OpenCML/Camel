@@ -119,7 +119,7 @@ func main() sync {
     let total = (1..6)
         ->map<func (x) { x * x }>
         ->filter<func (x) { x % 2 == 1 }>
-        ->reduce<func (acc: int, x: int) => int { acc + x }, 0>
+        ->fold<func (acc: int, x: int) => int { acc + x }, 0>
     println(`total = ${total}`)
 }
 ```
@@ -767,7 +767,7 @@ func main() sync {
 - **函数值没有身份**：函数的值只由它算什么决定，没有"是哪一个对象"之分，所以两个函数值不能比较是否相等（[6.7.3](#673-比较)），也不能取地址；只差参数名的两个函数体可以被编译器共用一份，程序观察不到。**一个函数值的文本就是它的签名**：`println` 一个函数值，打出的是它的函数类型（`with` 参数与形参照类型的写法），和这个函数类型的打印是同一份文本，不打图名、槽位这类实现细节。所以签名相同的两个函数打出来相同：上例的 `inc` 与 `dbl` 签名相同，`println(inc)` 与 `println(dbl)` 打出同一行。
 - 只有一个签名、且签名不随实参变化的库算子与用户函数一样是函数值：`xs->map<trim>`、`let t = trim`。
 - 代表一组重载（几个同名的用户函数，或有几个签名的算子，如 `abs`）的名字，在被调用者只有一个签名、且那个形参是函数类型的位置上，取签名与之完全相同的那一个：`func on_int(f: (x: int) => int, v: int)` 的调用 `on_int(abs, -3)`。其他位置上它没有单一的函数值，把它当值用是 `SemanticDiag::FunctionNameAsValue`，诊断列出各个签名；写一个写明形参类型的 lambda。签名随实参变化的算子（`println`、`len`、`map`、`append`）同样没有函数值。泛型函数的名字同理（`SemanticDiag::GenericFunctionAsValue`）。
-- 把这样的名字交给内建的高阶算子时（`xs->map<abs>`、`xs->reduce<max, 0>`、`xs->filter<is_even>`），算子说不出它期望哪个函数，编译器就逐个去问：恰好有一个被算子接受时取它；一个都不接受或有几个都接受时，名字没有值（`SemanticDiag::FunctionNameAsValue`，诊断列出候选）。
+- 把这样的名字交给内建的高阶算子时（`xs->map<abs>`、`xs->fold<max, 0>`、`xs->filter<is_even>`），算子说不出它期望哪个函数，编译器就逐个去问：恰好有一个被算子接受时取它；一个都不接受或有几个都接受时，名字没有值（`SemanticDiag::FunctionNameAsValue`，诊断列出候选）。
 - 带函数类型的绑定 `let f: (x: int) => int = inc` 中，值按标注的函数类型检查；lambda 的形参类型也可以从它推出（见上）。
 
 ## 6.10 高阶算子
@@ -776,7 +776,7 @@ func main() sync {
 |---|---|---|
 | `xs->map<f>` | 每个元素经 `f` 得到的新数组；`f` 必须是 `pure` | 元素之间无序，可并行；结果按位置排列 |
 | `xs->filter<p>` | `p` 为真的元素；`p` 必须是 `pure` | 同上 |
-| `xs->reduce<f, init>` | 用 `f` 合并全部元素：左右两半各自归约，再合并；空数组得 `init` | 合并树由元素个数唯一决定，结果确定；两半可并行 |
+| `xs->fold<f, init>` | 用 `f` 合并全部元素：左右两半各自归约，再合并；空数组得 `init` | 合并树由元素个数唯一决定，结果确定；两半可并行 |
 | `xs->foreach<f>` | 无；对每个元素调用 `f` | 按元素顺序 |
 
 ```cml
@@ -784,7 +784,7 @@ func main() sync {
     let xs = 1..6
     println(xs->map<func (x) { x * x }>)
     println(xs->filter<func (x) { x % 2 == 0 }>)
-    println(xs->reduce<func (acc: int, x: int) => int { acc + x }, 0>)
+    println(xs->fold<func (acc: int, x: int) => int { acc + x }, 0>)
     xs->filter<func (x) { x > 3 }>->foreach<func (x) sync { println('item', x) }>
 }
 ```

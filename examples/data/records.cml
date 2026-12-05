@@ -16,7 +16,7 @@ func line(e: Employee) => string {
 }
 
 func total_by_dept(staff: Employee[]) => Map<string, int> {
-    return staff->reduce<
+    return staff->fold<
         func (acc: Map<string, int>, e: Employee) => Map<string, int> {
             acc->put<e.dept, (acc[e.dept] ?? 0) + e.salary>
         },

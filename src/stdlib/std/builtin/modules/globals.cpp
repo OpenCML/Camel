@@ -76,36 +76,6 @@ bool isConcreteValueType(Type *type) {
 /// A type parameter of a signature: `binder` at its first occurrence, a use at every later one.
 Type *typeParameter(const char *name, bool binder) { return TypeVarType::create(name, binder); }
 
-/// The signature of `map`'s rule as a type: `<f: (item: T) => U> (collect: T[]) => U[]`. The
-/// rule reports that declaration as spelling for reports; this is the same declaration with its
-/// variables as types, so a lambda written in the `with` position takes its parameter type from
-/// it before the call is resolved (design principles 5.9).
-FunctionType *mapRuleSignature() {
-    FunctionTypeFactory callback;
-    callback.addNormArg("item", typeParameter("T", true), false);
-    callback.setExitType(typeParameter("U", true));
-    FunctionTypeFactory signature;
-    signature.addWithArg("f", callback.buildOpen(), false);
-    signature.addNormArg("xs", ArrayType::create(typeParameter("T", false)), false);
-    signature.setExitType(ArrayType::create(typeParameter("U", false)));
-    return signature.buildOpen();
-}
-
-/// The signature of `reduce`'s rule as a type:
-/// `<f: (acc: U, item: T) => U, initial: U> (collect: T[]) => U`.
-FunctionType *reduceRuleSignature() {
-    FunctionTypeFactory callback;
-    callback.addNormArg("acc", typeParameter("U", true), false);
-    callback.addNormArg("item", typeParameter("T", true), false);
-    callback.setExitType(typeParameter("U", false));
-    FunctionTypeFactory signature;
-    signature.addWithArg("f", callback.buildOpen(), false);
-    signature.addWithArg("initial", typeParameter("U", false), false);
-    signature.addNormArg("xs", ArrayType::create(typeParameter("T", false)), false);
-    signature.setExitType(typeParameter("U", false));
-    return signature.buildOpen();
-}
-
 /// The rule with that signature fixed: a rule whose result depends on its arguments can still
 /// declare the parameter types every call is held to, so an argument that needs them (a lambda
 /// with unwritten parameters) can be built before the call is settled.
@@ -2156,15 +2126,6 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             }),
         // The rules of `contains` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("contains", {}),
-        // ======= Marked Operators =======
-        // The rule of `map` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("map", {}),
-        // The rule of `filter` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("filter", {}),
-        // The rule of `reduce` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("reduce", {}),
-        // The rule of `foreach` is the declaration of stdlib/prelude.cml.
-        OperatorGroup::create("foreach", {}),
         // ======= Diagnostics =======
         // `std::mem::blocks()`: the block counters as a struct, readable between two
         // operations (docs/design-principles 10.5; the allocation-count assertions). Declared

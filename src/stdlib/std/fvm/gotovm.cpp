@@ -635,6 +635,24 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         const data_arr_t wargs = bc->wargs();
         auto function          = currFrame->get<Function *>(wargs[0]);
         GUARD(function != nullptr, "GotoVM CALL resolved a null Function callee.");
+#if ENABLE_FASTVM_JIT
+        if (!useJit) {
+#endif
+            // A call through a function value enters the callee the way a direct call does: the
+            // frame is filled from what this site learned of its callee, the caller waits on the
+            // call stack, and the callee's return writes the value where the call's result is
+            // (label_RETN, which also runs the plan's rows at this position).
+            const IndirectSite &site =
+                indirectSiteFor(pc, function, currFrame, nargs, wargs, bc->result);
+            push(pc, currFrame);
+            Frame *funcFrame = framePool_.acquire(site.target->frameLayout());
+            fillIndirectFrame(site, currFrame, funcFrame, function);
+            pc        = site.entryPc;
+            currFrame = funcFrame;
+            JUMP();
+#if ENABLE_FASTVM_JIT
+        }
+#endif
         auto *runtimeTarget = programs_.graphOf(function);
         GUARD(
             runtimeTarget != nullptr,

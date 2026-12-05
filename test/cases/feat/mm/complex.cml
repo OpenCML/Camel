@@ -51,7 +51,7 @@ func main() sync {
     println(zs->filter<func (w: c64) {
         re(w) > 1.0
     }>)
-    println(zs->reduce<func (s: c64, w: c64) {
+    println(zs->fold<func (s: c64, w: c64) {
         s + w
     }, c64(0)>)
     

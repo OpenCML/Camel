@@ -2,36 +2,45 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The unordered counterparts of the built-in `foreach` and `reduce`: the scheduler may run the
+ * The unordered counterparts of the library's `foreach` and `fold`: the scheduler may run the
  * calls of the function in any order and at the same time. The effects the function has are those
  * of the callback, and the order they happen in is not fixed; that is the promise `unordered_` makes
  * and the reason to use these only for work whose calls do not depend on one another.
+ *
+ * Both are written in Camel: the calls of `unordered_foreach` are the rounds of a repetition with
+ * no order among them (an `EACH`), and `unordered_reduce` is `reduce`, whose tree has the calls on
+ * the two halves independent of each other.
  */
 
-// The two are built-in element calls (`:mark/...`), so each carries the exact URI of its operator.
+import { is_array, is_same } from types
+
+/// One round of `unordered_foreach`: the call of f for its effects, and the 0 that is the round's
+/// value (a repetition that builds a value needs one).
+with <f: (item: T) => void>
+func call_for_effect::<T>(x: T) => int sync {
+    f(x)
+    return 0
+}
 
 /// Calls f for every element, for its effects; the calls have no order among them.
 /// @example [1, 2]->unordered_foreach<func (x: int) { println(x) }>
-#op(':mark/unordered_foreach_arr')
 with <f: (item: T) => void>
-export func unordered_foreach::<T>(xs: T[]) => void
-
-// A range shares this name with `int[]` as it shares `foreach`, `map` and `filter`: the function is
-// an ordinary function of the same name, declared beside the operator of that name, and it does the
-// array's own work on the array the range names. The names of one module are one set of candidates
-// (design principles 4.4), so a call from another module reaches this one by the argument's type.
+export func unordered_foreach::<T>(xs: T[]) => void when is_array::<T[]>() {
+    let rounds = [call_for_effect<f>(x) for x in xs]
+}
 
 /// Calls f for every integer r names, for its effects; the calls have no order among them, as
 /// `unordered_foreach` on the array the range names.
 /// @example (0 .. 3)->unordered_foreach<func (x: int) { println(x) }>
 with <f: (item: int) => void>
-export func unordered_foreach(r: Range) => void {
-    return to_array(r)->unordered_foreach<f>
+export func unordered_foreach::<R>(r: R) => void when is_same::<R, Range>() {
+    let rounds = [call_for_effect<f>(x) for x in r]
 }
 
-/// Combines the elements with f starting from initial; the order in which elements are combined is
-/// not fixed, so f should be associative and commutative.
+/// The elements combined by f with initial, as a balanced tree: the order in which elements are
+/// combined is not fixed, so f should be associative and commutative.
 /// @example [1, 2, 3]->unordered_reduce<func (acc: int, x: int) => int { acc + x }, 0>    // 6
-#op(':mark/unordered_reduce_arr')
 with <f: (acc: T, item: T) => T, initial: T>
-export func unordered_reduce::<T>(xs: T[]) => T
+export func unordered_reduce::<T>(xs: T[]) => T when is_array::<T[]>() {
+    return if len(xs) == 0 then initial else f(initial, reduce(xs, f, initial))
+}

@@ -12,7 +12,7 @@ func hof(n: int) => int {
     let ev = sq->filter<func (x: int) => bool {
         x % 2 == 0
     }>
-    return ev->reduce<func (a: int, b: int) => int {
+    return ev->fold<func (a: int, b: int) => int {
         a + b
     }, 0>
 }

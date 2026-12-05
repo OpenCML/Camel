@@ -292,6 +292,8 @@ Builder::intervalValue(node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr
     node_handle_t value = visitLinkNode(call);
     nodeScope_->erase(lhsName, false);
     nodeScope_->erase(rhsName, false);
+    // The node's own inputs are the two bounds: an EACH over it reads them there.
+    intervalLiteralNodes_.insert({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(value))});
     return value;
 }
 

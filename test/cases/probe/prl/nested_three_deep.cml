@@ -17,19 +17,19 @@
  */
 
 func inner(x: int, y: int) => int {
-    return (0 .. 4)->map<func (z: int) => int { z * (x + y) + x * y }>->reduce<func (acc: int, v: int) => int {
+    return (0 .. 4)->map<func (z: int) => int { z * (x + y) + x * y }>->fold<func (acc: int, v: int) => int {
         acc + v
     }, 0>
 }
 
 func middle(x: int) => int {
-    return (0 .. 4)->map<func (y: int) => int { inner(x, y) }>->reduce<func (acc: int, v: int) => int {
+    return (0 .. 4)->map<func (y: int) => int { inner(x, y) }>->fold<func (acc: int, v: int) => int {
         acc + v
     }, 0>
 }
 
 func main() sync {
-    let total = (0 .. 4)->map<func (x: int) => int { middle(x) }>->reduce<func (acc: int, v: int) => int {
+    let total = (0 .. 4)->map<func (x: int) => int { middle(x) }>->fold<func (acc: int, v: int) => int {
         acc + v
     }, 0>
     println('nested total: {}'->format<total>)

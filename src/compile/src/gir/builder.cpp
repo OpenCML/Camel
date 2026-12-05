@@ -1213,7 +1213,17 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             reportWhenProblem(early, name, when->condition);
         }
     }
-    buildFuncBody(gct, graph, funcType, name, tags, written);
+    {
+        struct DeclarationScope {
+            camel::core::attr::AttrSetId &slot;
+            camel::core::attr::AttrSetId outer;
+            ~DeclarationScope() { slot = outer; }
+        } declarationScope{enclosingDeclaration_, enclosingDeclaration_};
+        if (!name.empty()) {
+            enclosingDeclaration_ = tags.declaration;
+        }
+        buildFuncBody(gct, graph, funcType, name, tags, written);
+    }
     // A declaration tag whose argument names a function (`#vjp(cube_rule)`) keeps that graph
     // in the reference table of the function's graph: the fact is a graph reference, and the
     // reader finds it in the frozen graph (the frozen graph's `ruleGraphs`).
@@ -1227,6 +1237,9 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         camel::core::tag::markIndependentElements(graph->edit(), tags.declaration);
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);
+    }
+    if (name.empty()) {
+        camel::core::tag::markMacro(graph->edit(), enclosingDeclaration_);
     }
     // The declaration's facts go with the graph (design principles 6.2, 10.1): a pass reads what
     // a declaration writes through the function it was given — `#jvp(rule)` names a rule graph,
@@ -1850,13 +1863,7 @@ void Builder::buildFuncBody(
             // one Generic signature that wrote a clause: it promises nothing about its resources,
             // so nothing is measured onto it, and it is not one of the bodies whose set is
             // inferred (design principles 9.5, and `checkInferredResources` reads exactly this).
-            !graph->funcType()->resources().spelling &&
-            // The element function of a comprehension is the compiler's own and it wrote no
-            // clause either: what it reaches is a fact about a body the compiler made, not a
-            // promise to the positions it is passed to, so it keeps saying no clause
-            // (`isElementFunction`, which is also how a comprehension is told apart from an
-            // operator that has no candidate for it).
-            !isElementFunction(gct)) {
+            !graph->funcType()->resources().spelling) {
             // Its signature carries an inferred set from here on: this is what the settled
             // measurement is written onto once every body has been measured. A measurement that
             // cannot be written as a clause is not written now, and is not written then either.
@@ -2119,7 +2126,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // closure written as an argument of the initializer a body that drops its value
             // (that is what a position taking no value means, design principles 3.9), and the
             // unused-pure-value rule then refused the body's own expression:
-            //     func f() => void { let total = xs->reduce<func (acc: int, x: int) { acc + x }, 0>
+            //     func f() => void { let total = xs->fold<func (acc: int, x: int) { acc + x }, 0>
             //     }
             // was UnusedPureResult at `acc + x`, while the same statement with the value read
             // afterwards, or with a typed sink, was not -- and the reduction's element function

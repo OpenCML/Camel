@@ -31,7 +31,7 @@ func main() sync {
     println(xs->filter<func (x: int) => bool {
         x % 2 == 0
     }>)
-    println(xs->reduce<func (acc: int, x: int) => int {
+    println(xs->fold<func (acc: int, x: int) => int {
         acc * 10 + x
     }, 0>)
     xs->foreach<func (x: int) => int {

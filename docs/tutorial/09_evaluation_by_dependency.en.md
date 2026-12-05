@@ -203,7 +203,7 @@ func collatz_steps(n: int, steps: int) => int {
 
 // The start value in [lo, hi) with the longest sequence, as (start, steps).
 func longest_in(lo: int, hi: int) => (int, int) {
-    return (lo..hi)->reduce<
+    return (lo..hi)->fold<
         func (best: (int, int), n: int) => (int, int) { longer(best, (n, collatz_steps(n, 0))) },
         (lo, 0)
     >
@@ -219,7 +219,7 @@ func main() sync {
     let results = (0..8)->map<func (i: int) => (int, int) { longest_in(i * block + 1, (i + 1) * block + 1) }>
 
     println(results)
-    let best = results->reduce<longer, (1, 0)>
+    let best = results->fold<longer, (1, 0)>
     println(format<8 * block, best.0, best.1>('longest up to {}: start {} takes {} steps'))
 }
 ```

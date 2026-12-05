@@ -372,19 +372,31 @@ void fastVmAbandonPendingFork(ctx::Frame *frame) {
     frame->clearPendingFork();
 }
 
-bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
-    if (graph == nullptr) {
-        return false;
-    }
+// The graphs the context freed since this pass kept an answer about them: what is keyed by the
+// address of a graph goes, as the space may hand the address to the next graph it builds. The watch
+// is made by the first use of a cache that names graphs by address; it is one for all of them.
+void FastVMSchedPass::dropFreedGraphs() {
     if (freedGraphs_ == nullptr) {
         freedGraphs_ = context_->watchFreedGraphs();
     }
     if (freedGraphs_->pending()) [[unlikely]] {
         for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
             costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
+            for (auto &site : indirectSites_) {
+                if (site.key == freed || site.target == freed) {
+                    site = IndirectSite{};
+                }
+            }
         }
         freedGraphs_->settled();
     }
+}
+
+bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
+    if (graph == nullptr) {
+        return false;
+    }
+    dropFreedGraphs();
     const auto known = costIsUnbounded_.find(graph);
     if (known != costIsUnbounded_.end()) [[likely]] {
         return known->second;
@@ -537,14 +549,12 @@ void FastVMSchedPass::populateFunctionClosureFrame(Frame *calleeFrame, Function 
     }
 }
 
-void FastVMSchedPass::populateIndirectCallFrame(
-    Frame *callerFrame, Frame *calleeFrame, Function *func, data_arr_t nargs, data_arr_t wargs,
+// The checks every indirect call makes of its arguments against the callee's ports. They are one
+// function so that the call that asks each time and the site that remembers the answer
+// (`indirectSiteFor`) fail in the same words.
+static void checkIndirectCall(
+    Frame *callerFrame, camel::runtime::GCGraph *targetGraph, data_arr_t nargs, data_arr_t wargs,
     camel::runtime::gc_data_idx_t callResult) {
-    GUARD(callerFrame != nullptr, "FastVM indirect call source frame is null.");
-    GUARD(calleeFrame != nullptr, "FastVM indirect call target frame is null.");
-    GUARD(func != nullptr, "FastVM indirect call callee Function is null.");
-    auto *targetGraph = func->graph();
-    GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
     GUARD(!wargs.empty(), "FastVM indirect CALL requires with-arg[0] as Function.");
 
     const auto *callerGraph = callerFrame->graph();
@@ -582,16 +592,6 @@ void FastVMSchedPass::populateIndirectCallFrame(
                 targetGraph->name(),
                 normPorts.size()));
     }
-    for (size_t i = 0; i < normPorts.size(); ++i) {
-        const auto *port = targetGraph->node(normPorts[i]);
-        GUARD(port != nullptr, "FastVM indirect call norm port is null.");
-        calleeFrame->set(
-            port->dataIndex,
-            camel::runtime::formalSlotValue(
-                port->dataType()->code(),
-                callerFrame->get<slot_t>(nargs[i])));
-    }
-
     const auto withPorts = targetGraph->withPorts();
     if (wargs.size() - 1 != withPorts.size()) {
         throw std::runtime_error(
@@ -604,6 +604,28 @@ void FastVMSchedPass::populateIndirectCallFrame(
                 targetGraph->name(),
                 withPorts.size()));
     }
+}
+
+void FastVMSchedPass::populateIndirectCallFrame(
+    Frame *callerFrame, Frame *calleeFrame, Function *func, data_arr_t nargs, data_arr_t wargs,
+    camel::runtime::gc_data_idx_t callResult) {
+    GUARD(callerFrame != nullptr, "FastVM indirect call source frame is null.");
+    GUARD(calleeFrame != nullptr, "FastVM indirect call target frame is null.");
+    GUARD(func != nullptr, "FastVM indirect call callee Function is null.");
+    auto *targetGraph = func->graph();
+    GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
+    checkIndirectCall(callerFrame, targetGraph, nargs, wargs, callResult);
+    const auto normPorts = targetGraph->normPorts();
+    for (size_t i = 0; i < normPorts.size(); ++i) {
+        const auto *port = targetGraph->node(normPorts[i]);
+        GUARD(port != nullptr, "FastVM indirect call norm port is null.");
+        calleeFrame->set(
+            port->dataIndex,
+            camel::runtime::formalSlotValue(
+                port->dataType()->code(),
+                callerFrame->get<slot_t>(nargs[i])));
+    }
+    const auto withPorts = targetGraph->withPorts();
     for (size_t i = 0; i < withPorts.size(); ++i) {
         const auto *port = targetGraph->node(withPorts[i]);
         GUARD(port != nullptr, "FastVM indirect call with port is null.");
@@ -615,6 +637,75 @@ void FastVMSchedPass::populateIndirectCallFrame(
     }
 
     populateFunctionClosureFrame(calleeFrame, func);
+}
+
+FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
+    size_t pc, Function *function, Frame *callerFrame, data_arr_t nargs, data_arr_t wargs,
+    camel::runtime::gc_data_idx_t callResult) {
+    if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
+        dropFreedGraphs();
+    }
+    if (pc >= indirectSites_.size()) [[unlikely]] {
+        indirectSites_.resize(std::max(bytecodes_.size(), pc + 1));
+    }
+    IndirectSite &site = indirectSites_[pc];
+    auto *targetGraph  = function->graph();
+    if (LIKELY(site.key == targetGraph)) {
+        return site;
+    }
+    GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
+    dropFreedGraphs();
+    checkIndirectCall(callerFrame, targetGraph, nargs, wargs, callResult);
+    auto *runtimeTarget = programs_.graphOf(function);
+    GUARD(
+        runtimeTarget != nullptr,
+        "FastVM indirect CALL requires a materialized runtime graph target.");
+    IndirectSite made;
+    made.key            = targetGraph;
+    made.target         = runtimeTarget;
+    made.entryPc        = graphEntryPc(runtimeTarget);
+    const auto addPorts = [&](auto ports, data_arr_t from, size_t firstFrom) {
+        for (size_t i = 0; i < ports.size(); ++i) {
+            const auto *port = targetGraph->node(ports[i]);
+            GUARD(port != nullptr, "FastVM indirect call port is null.");
+            made.ports.push_back({port->dataIndex, from[firstFrom + i], port->dataType()->code()});
+        }
+    };
+    addPorts(targetGraph->normPorts(), nargs, 0);
+    addPorts(targetGraph->withPorts(), wargs, 1);
+    for (const auto node : targetGraph->closureNodes()) {
+        const auto *port = targetGraph->node(node);
+        GUARD(port != nullptr, "FastVM closure port is null.");
+        made.closure.emplace_back(port->dataIndex, port->dataType()->code());
+    }
+    site = std::move(made);
+    return site;
+}
+
+void FastVMSchedPass::fillIndirectFrame(
+    const IndirectSite &site, Frame *callerFrame, Frame *calleeFrame, Function *function) {
+    for (const auto &port : site.ports) {
+        calleeFrame->set(
+            port.dst,
+            camel::runtime::formalSlotValue(port.code, callerFrame->get<slot_t>(port.src)));
+    }
+    if (site.closure.empty()) {
+        return;
+    }
+    Tuple *closure = function->tuple();
+    GUARD(closure != nullptr, "FastVM closure tuple is null.");
+    GUARD(
+        closure->size() == site.closure.size(),
+        std::format(
+            "FastVM closure-arity mismatch for graph '{}': expected {}, got {}.",
+            site.target->name(),
+            site.closure.size(),
+            closure->size()));
+    for (size_t i = 0; i < site.closure.size(); ++i) {
+        calleeFrame->set(
+            site.closure[i].first,
+            camel::runtime::formalSlotValue(site.closure[i].second, closure->get<slot_t>(i)));
+    }
 }
 
 void FastVMSchedPass::populateMarkedCallFrame(
@@ -1162,18 +1253,6 @@ slot_t FastVMSchedPass::invoke(
 void FastVMSchedPass::evalMarkedOperator(
     const MarkOpCode op, data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     switch (op) {
-    case MarkOpCode::MapArr:
-        evalMarkedOperator_map_arr(self, nargs, wargs, currFrame);
-        break;
-    case MarkOpCode::FilterArr:
-        evalMarkedOperator_filter_arr(self, nargs, wargs, currFrame);
-        break;
-    case MarkOpCode::ReduceArr:
-        evalMarkedOperator_reduce_arr(self, nargs, wargs, currFrame);
-        break;
-    case MarkOpCode::ForeachArr:
-        evalMarkedOperator_foreach_arr(self, nargs, wargs, currFrame);
-        break;
     case MarkOpCode::Isolate:
         evalMarkedOperator_isolate(self, nargs, wargs, currFrame);
         break;
@@ -1182,176 +1261,6 @@ void FastVMSchedPass::evalMarkedOperator(
             "Unsupported marked operator in FastVM.: the dispatch reached a case no handler "
             "covers");
     }
-}
-
-void FastVMSchedPass::evalMarkedOperator_map_arr(
-    data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
-    Array *source = currFrame.get<Array *>(nargs[0]);
-    source->requireHostElements("map");
-    // One decision for the whole call (Array::elementRead): whether an element is read as a
-    // view into the array's block, out of the slot layout, or out of its own width.
-    const Array::ElementRead readClass = source->elementRead();
-    const bool useViews                = readClass == Array::ElementRead::View;
-    const type::DataLayout *viewLayout =
-        useViews ? type::pureDataLayout(source->elemType()) : nullptr;
-    if (useViews) {
-        // The view points into the block; an inline array is promoted once before the loop.
-        source->ensureBlock();
-    }
-    const size_t arrSize = currFrame.get<Array *>(nargs[0])->size();
-    auto *resultType     = currFrame.typeAt<ArrayType>(self);
-
-    Array *res = Array::create(mm::autoSpace(), resultType, arrSize);
-    currFrame.set(self, res);
-
-    // The source's read class and the result's write class are fixed here, once; the arrays are
-    // re-read on every round because an element callback is a safepoint and may move them.
-    dispatchElementAccess(readClass, res->elementWrite(), [&](auto readTag, auto writeTag) {
-        constexpr Array::ElementRead kRead   = readTag.value;
-        constexpr Array::ElementWrite kWrite = writeTag.value;
-        for (size_t i = 0; i < arrSize; ++i) {
-            Array *arr                     = currFrame.get<Array *>(nargs[0]);
-            Function *func                 = currFrame.get<Function *>(wargs[0]);
-            const HigherOrderCallSite site = higherOrderCallSite(func);
-            slot_t element                 = arr->readElement<kRead>(i, viewLayout);
-            requireNestedCallRoom(&currFrame);
-            Frame *frame = framePool_.acquire(site.runtimeGraph->frameLayout());
-            populateMarkedCallFrame(frame, func, std::span<const slot_t>(&element, 1));
-
-            slot_t result = callElement(site, frame);
-            currFrame.get<Array *>(self)->writeElement<kWrite>(i, result, resultType);
-        }
-    });
-}
-
-void FastVMSchedPass::evalMarkedOperator_filter_arr(
-    data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
-    Array *source                      = currFrame.get<Array *>(nargs[0]);
-    source->requireHostElements("filter");
-    const Array::ElementRead readClass = source->elementRead();
-    const bool useViews                = readClass == Array::ElementRead::View;
-    const type::DataLayout *viewLayout =
-        useViews ? type::pureDataLayout(source->elemType()) : nullptr;
-    if (useViews) {
-        source->ensureBlock();
-    }
-    const size_t arrSize = currFrame.get<Array *>(nargs[0])->size();
-    auto *resultType     = currFrame.typeAt<ArrayType>(self);
-
-    // Starts empty: Array::create(n) makes n null elements, and the kept ones were appended
-    // after them.
-    Array *filtered = Array::create(mm::autoSpace(), resultType, 0);
-    currFrame.set(self, filtered);
-
-    dispatchElementRead(readClass, [&](auto readTag) {
-        constexpr Array::ElementRead kRead = readTag.value;
-        for (size_t i = 0; i < arrSize; ++i) {
-            Array *arr                     = currFrame.get<Array *>(nargs[0]);
-            Function *func                 = currFrame.get<Function *>(wargs[0]);
-            const HigherOrderCallSite site = higherOrderCallSite(func);
-            slot_t element                 = arr->readElement<kRead>(i, viewLayout);
-            requireNestedCallRoom(&currFrame);
-            Frame *frame = framePool_.acquire(site.runtimeGraph->frameLayout());
-            populateMarkedCallFrame(frame, func, std::span<const slot_t>(&element, 1));
-
-            slot_t result = callElement(site, frame);
-
-            if (fromSlot<bool>(result)) {
-                currFrame.get<Array *>(self)->append(
-                    currFrame.get<Array *>(nargs[0])->readElement<kRead>(i, viewLayout),
-                    resultType);
-            }
-        }
-    });
-
-    currFrame.get<Array *>(self)->shrinkToFit(resultType);
-}
-
-void FastVMSchedPass::evalMarkedOperator_reduce_arr(
-    data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
-    Array *source                      = currFrame.get<Array *>(nargs[0]);
-    source->requireHostElements("reduce");
-    const Array::ElementRead readClass = source->elementRead();
-    const bool useViews                = readClass == Array::ElementRead::View;
-    const type::DataLayout *viewLayout =
-        useViews ? type::pureDataLayout(source->elemType()) : nullptr;
-    if (useViews) {
-        source->ensureBlock();
-    }
-    const size_t arrSize = currFrame.get<Array *>(nargs[0])->size();
-    slot_t init          = currFrame.get<slot_t>(wargs[1]);
-
-    // The accumulator type, resolved once: a value stored into the accumulator outlives the
-    // element read that produced it, so the store materialises it.
-    const type::Type *accumulatorType = nullptr;
-    if (Function *fn = currFrame.get<Function *>(wargs[0]); fn != nullptr) {
-        accumulatorType = fn->graph() != nullptr && fn->graph()->funcType() != nullptr
-                              ? fn->graph()->funcType()->loweredExitType()
-                              : nullptr;
-    }
-
-    // Preserve left-fold semantics: an empty array returns the initial value immediately.
-    if (arrSize == 0) {
-        currFrame.set(self, init);
-        return;
-    }
-
-    currFrame.set(self, init);
-
-    dispatchElementRead(readClass, [&](auto readTag) {
-        constexpr Array::ElementRead kRead = readTag.value;
-        for (size_t i = 0; i < arrSize; ++i) {
-            Array *arr                     = currFrame.get<Array *>(nargs[0]);
-            Function *func                 = currFrame.get<Function *>(wargs[0]);
-            const HigherOrderCallSite site = higherOrderCallSite(func);
-            const slot_t args[]            = {
-                currFrame.get<slot_t>(self),
-                arr->readElement<kRead>(i, viewLayout)};
-            requireNestedCallRoom(&currFrame);
-            Frame *frame = framePool_.acquire(site.runtimeGraph->frameLayout());
-            populateMarkedCallFrame(frame, func, std::span<const slot_t>(args, 2));
-
-            // The accumulator is the value the next round reads, so it is a value, not a view of
-            // the element this round read. The store is the boundary: materialise here.
-            const slot_t next = camel::core::rtdata::materializeCallResult(
-                callElement(site, frame),
-                accumulatorType);
-            CAMEL_ASSERT_NOT_VIEW(next, accumulatorType, "the reduce accumulator");
-            currFrame.set(self, next);
-        }
-    });
-}
-
-void FastVMSchedPass::evalMarkedOperator_foreach_arr(
-    data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
-    Array *source                      = currFrame.get<Array *>(nargs[0]);
-    source->requireHostElements("foreach");
-    const Array::ElementRead readClass = source->elementRead();
-    const bool useViews                = readClass == Array::ElementRead::View;
-    const type::DataLayout *viewLayout =
-        useViews ? type::pureDataLayout(source->elemType()) : nullptr;
-    if (useViews) {
-        source->ensureBlock();
-    }
-    const size_t arrSize = currFrame.get<Array *>(nargs[0])->size();
-
-    dispatchElementRead(readClass, [&](auto readTag) {
-        constexpr Array::ElementRead kRead = readTag.value;
-        for (size_t i = 0; i < arrSize; ++i) {
-            Array *arr                     = currFrame.get<Array *>(nargs[0]);
-            Function *func                 = currFrame.get<Function *>(wargs[0]);
-            const HigherOrderCallSite site = higherOrderCallSite(func);
-            slot_t element                 = arr->readElement<kRead>(i, viewLayout);
-            requireNestedCallRoom(&currFrame);
-            Frame *frame = framePool_.acquire(site.runtimeGraph->frameLayout());
-            populateMarkedCallFrame(frame, func, std::span<const slot_t>(&element, 1));
-
-            callElement(site, frame);
-        }
-    });
-
-    // foreach has no aggregate return value.
-    currFrame.set(self, NullSlot);
 }
 
 // The fault-isolation node (docs/technical/33_fault_isolation.md): a call of the function value

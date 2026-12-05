@@ -1011,12 +1011,12 @@ bool passesWhatItReadsOn(
     //
     // What is *not* this case, and the reason this asks the operator rather than the type of the
     // value that carries it: an operator that calls the closure once per element and lets it go
-    // when the call returns. `foreach`, `map`, `filter` and `reduce` are those shapes; a
+    // when the call returns. `attempt`'s marked call is that shape; a
     // `state::Ref` an element function captured comes back at the operator's position
     // (`test/passes/test/plan_refs.cpp`, the note on the `PLAN_REF_MARKED` line;
     // `ref.foreach_gives_back`), because that is where the packing value dies. The declaration that
     // tells the two apart is the element-call one an operator states
-    // (`OperatorTable::elementCalls`, the `:mark/*_arr` rows in builtin_semantics.cpp): an element
+    // (`OperatorTable::elementCalls`, the `:mark/isolate` row in builtin_semantics.cpp): an element
     // caller runs the closure and ends it there. A CALL is not this case: a value read by a call
     // and packed into nothing comes back at that call, and the value a call *runs* is what the call
     // ends
