@@ -272,11 +272,11 @@ struct AnswerCell {
     }
 };
 
-/// The nine node kinds, in the order the vocabulary lists them, with the name the reading prints,
+/// The ten node kinds, in the order the vocabulary lists them, with the name the reading prints,
 /// and one row past them: a place whose kind the vocabulary does not name is counted there rather
 /// than indexing past the table, which is what an answer to `kindOf` this code does not know about
 /// would otherwise do.
-constexpr size_t kNodeKindCount = 9;
+constexpr size_t kNodeKindCount = 10;
 
 /// Where one node kind sits in a kind table. One function, so the table's order and the name a line
 /// prints cannot drift apart.
@@ -301,6 +301,8 @@ size_t nodeKindIndex(camel::graph::NodeKind kind) {
         return 7;
     case NodeKind::Gate:
         return 8;
+    case NodeKind::Each:
+        return 9;
     }
     return kNodeKindCount;
 }
@@ -326,6 +328,8 @@ const char *nodeKindName(camel::graph::NodeKind kind) {
         return "loop";
     case camel::graph::NodeKind::Gate:
         return "gate";
+    case camel::graph::NodeKind::Each:
+        return "each";
     }
     return "?";
 }
@@ -384,6 +388,10 @@ size_t familyIndex(
         return 7;
     case NodeKind::Gate:
         return 8;
+    case NodeKind::Each:
+        // An EACH stands for what runs inside it, as a LOOP does -- its body, and the condition a
+        // comprehension wrote -- so its answer is not an operator record's either.
+        return 7;
     }
     return kFamilyCount;
 }
@@ -711,7 +719,7 @@ FactsCompareTestPass::apply(const camel::runtime::Program *program, std::ostream
     // missing line as agreement. `kept_example` names the first node of the row the fact kept, so a
     // split row carries a node to look at and not only a count.
     static const char *kKindNames[kNodeKindCount] =
-        {"data", "port", "oper", "func", "call", "bind", "brch", "loop", "gate"};
+        {"data", "port", "oper", "func", "call", "bind", "brch", "loop", "gate", "each"};
     for (size_t row = 0; row < answers.byKind.size(); ++row) {
         const AnswerCell &cell = answers.byKind[row];
         if (cell.nodes == 0) {

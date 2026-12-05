@@ -1158,6 +1158,13 @@ auto Builder::whenPredicateNamed(
                                  "at compile time";
                 return RowAnswer<generic_ref_t>::nothing();
             }
+            case NameRow::BlockHead:
+                // DESIGN-QUESTION(when-predicate-block-head): a headed block's body reads the
+                // module its head names (design 15.1), and this chain starts at the module row, so
+                // that layer is inside the walk's span and is not read here. Answering absent keeps
+                // the reading this chain has had; whether a condition written in such a body reads
+                // the layer is the design's question and not this switch's.
+                return RowAnswer<generic_ref_t>::absent();
             case NameRow::Prelude:
                 // The prelude's own export table: a condition reaches those names through the
                 // ambient bindings above, which is the row this chain has always used.

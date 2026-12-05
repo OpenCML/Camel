@@ -21,6 +21,8 @@ std::string to_string(LinkType type) {
         return "With";
     case LinkType::Order:
         return "Order";
+    case LinkType::Sync:
+        return "Sync";
     }
     throw std::runtime_error("Unknown LinkType");
     return "Unknown";

@@ -713,6 +713,10 @@ bool DebugCore::stepReached(const ShadowFrame &f, const Arrival &a) const {
             return true;
         }
         return frame == step_.frame && step_.foreign && a.function != step_.function;
+    case StepKind::Pass:
+        // A pass step stops at the next compiler boundary (`pipelineBoundary`), which is not an
+        // arrival in a frame: no node or line of the running program is its stop.
+        return false;
     }
     return false;
 }

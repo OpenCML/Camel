@@ -29,15 +29,18 @@ using camel::graph::RegionId;
 using camel::graph::RegionKind;
 using camel::graph::RegionRecord;
 
-/// The kinds of region the program chooses to run or not. Everything else -- the body, an inlined
-/// body, a tagged block, a region a rewrite removed -- is transparent: a node in it runs with the
-/// region around it, which is why the walk below goes past it instead of stopping there. The view
-/// answers those three as a body, so they are `Root` here.
+/// The kinds of region the program chooses to run or not: an arm, a loop's condition and body, and
+/// an each's body and its condition when a comprehension wrote one. Everything else -- the body, an
+/// inlined body, a tagged block, a region a rewrite removed -- is transparent: a node in it runs
+/// with the region around it, which is why the walk below goes past it instead of stopping there.
+/// The view answers those as body regions, so they are `Root` here.
 bool isDeciding(RegionKind kind) {
     switch (kind) {
     case RegionKind::Arm:
     case RegionKind::LoopCond:
     case RegionKind::LoopBody:
+    case RegionKind::EachBody:
+    case RegionKind::EachCond:
         return true;
     case RegionKind::Root:
     case RegionKind::Inline:
