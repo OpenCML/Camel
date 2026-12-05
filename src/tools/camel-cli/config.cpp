@@ -1255,22 +1255,29 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
             Run::resolvedPassList.push_back(Run::timeitPass);
         }
 
-        // Apply .opencmlrc: list = prefix + CLI passes + suffix; fallback used only when graph !=
-        // null after list.
+        // `.opencmlrc`: read from the entry file's directory upward, the nearest file only, and
+        // only its two settings (`passes.default`, `passes.run`). A file that is wrong is refused
+        // here, before any pass is resolved or run -- never ignored and never replaced by a
+        // default. `passes.default` is the pipeline a command line that writes no pass runs;
+        // whatever is left when a list is done always goes to `std::run`.
         string cwd = camel::utils::currentDirectory();
-        string scriptDir =
-            Run::resolvedInputPath.empty()
-                ? ""
-                : camel::utils::pathToUtf8(
-                      fs::absolute(camel::utils::pathFromUtf8(Run::resolvedInputPath))
-                          .parent_path());
-        Run::resolvedPassList = opencmlrc::resolvePassListWithRc(
-            cwd,
-            scriptDir,
-            Run::resolvedPassList,
-            &Run::fallbackPasses,
-            &Run::runPassTarget);
-        // The pass `std::run` stands for, when the rc names one. The pipeline is resolved after
+        string entryDir = Run::resolvedInputPath.empty()
+                              ? ""
+                              : camel::utils::pathToUtf8(
+                                    fs::absolute(camel::utils::pathFromUtf8(Run::resolvedInputPath))
+                                        .parent_path());
+        vector<string> resolvedPassList;
+        if (!opencmlrc::resolvePassListWithRc(
+                entryDir,
+                cwd,
+                Run::resolvedPassList,
+                resolvedPassList,
+                &Run::runPassTarget)) {
+            exitCode = 1;
+            return false;
+        }
+        Run::resolvedPassList = std::move(resolvedPassList);
+        // The pass `std::run` stands for, when the file names one. The pipeline is resolved after
         // this point, so the value is in place before any pass name is checked or run; an empty
         // value leaves the kernel's default (`std::fvm`).
         ::setRunPassTarget(Run::runPassTarget);
