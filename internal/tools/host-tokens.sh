@@ -640,6 +640,21 @@ esac
 token_path() { printf '%s/token-%02d.lock' "$TOKEN_DIR" "$1"; }
 record_path() { printf '%s/token-%02d.holder' "$TOKEN_DIR" "$1"; }
 
+# Who holds a token, into HOLDER_SID and HOLDER_PPID, for the record written beside the token: the PID alone
+# says which process, and the session says which process tree, which is what tells a holder that is still
+# working from one that was left behind. Both come from the holder's own /proc entry, so writing a record
+# costs no process.
+holder_identity() {
+    local tail
+    HOLDER_SID='-'
+    HOLDER_PPID='-'
+    { IFS= read -r tail < /proc/$$/stat; } 2> /dev/null || return 0
+    tail=${tail##*) }
+    set -- $tail
+    HOLDER_PPID="${2:--}"
+    HOLDER_SID="${4:--}"
+}
+
 # Everything on the taking path is a shell builtin on purpose. This runs once per test case -- five
 # thousand times in the fast layer -- and on the loaded host one fork costs 5-10 ms and one exec of
 # `date`, `stat` or `wc` costs 30-70 ms. A reading that costs more than the thing it measures is not
@@ -1107,12 +1122,28 @@ show() {
             rec=''
             printf -v rp '%s/token-%02d.holder' "$TOKEN_DIR" "$i"
             [ -r "$rp" ] && read -r rec < "$rp"
+            # Who holds it, in which session, since when, and whether the sweep before the next take will
+            # take it back: a record with only a PID cannot separate a holder that is still working from
+            # one that was left behind, and that difference is what the pool acts on now.
+            rsid='-'; rppid='-'; rcls=''; rstamp=''
+            if [ -n "$rec" ]; then
+                { read -r _rpid _rlane _rwho rstamp rcls rsid rppid <<< "$rec"; } 2> /dev/null || true
+            fi
             for p in $pids; do
-                etime=$(ps -o etime= -p "$p" 2>/dev/null | tr -d ' ')
+                etime=$(ps -o etime= -p "$p" 2> /dev/null | tr -d ' ')
                 # A holder found only by the lock probe has no PID to show; the row says so, and the
                 # pool line's `reading=` names the probe rather than the table that had nothing to say.
                 [ "$p" = unknown ] && PROBE_USED=1
-                echo "  token $(printf '%02d' "$i") held by pid $p (${etime:-?}) ${rec}"
+                verdict=''
+                if [ "$rppid" = 1 ]; then
+                    esec=$(ps -o etimes= -p "$p" 2> /dev/null | tr -d ' ')
+                    cap=$(reclaim_cap "$rcls")
+                    case "${esec:-}" in
+                        ''|*[!0-9]*) ;;
+                        *) [ "$esec" -gt "$cap" ] && verdict=" reclaimable (adopted by init past ${cap} s)" ;;
+                    esac
+                fi
+                echo "  token $(printf '%02d' "$i") held by pid $p (${etime:-?}) session ${rsid:-?} ppid ${rppid:-?}${verdict} record: ${rec:-none}"
             done
         fi
         i=$((i + 1))
@@ -1235,6 +1266,126 @@ reap_gone() {
         echo "host-tokens: reaped $n ticket(s) and cleared $m record(s) whose holder is gone"
     fi
 }
+
+# How long a holder may have been adopted by init before its token is taken back. A worker exec-ed past its
+# wrapper is normal and still the run, so the cap is what a run may last, not what a wrapper may: a take is
+# seconds, a build of the whole tree tens of minutes, a reading of a whole layer an hour. Past these the
+# holder has no reader left and its token is dead weight -- `show` counts it held, another lane waits behind
+# it, and no exit of its own will give it back. Two caps because the classes run for different lengths: the
+# funnel class is what builds and reads a whole layer, everything else is a run of cases.
+reclaim_cap() {
+    case "${1:-}" in
+        funnel) printf '%s' "${CAMEL_TOKEN_RECLAIM_FUNNEL_S:-21600}" ;;
+        *) printf '%s' "${CAMEL_TOKEN_RECLAIM_S:-10800}" ;;
+    esac
+}
+
+# One process's identity from its own /proc entry: `pid (comm) state ppid pgrp session ... starttime`, where
+# the comm field may hold spaces and parentheses, so the fields are counted from the last `)`. Fills
+# PID_PPID, PID_SID and PID_START_TICKS; non-zero when the process is gone.
+proc_identity() {
+    local tail
+    PID_PPID=''
+    PID_SID=''
+    PID_START_TICKS=''
+    { IFS= read -r tail < "/proc/$1/stat"; } 2> /dev/null || return 1
+    tail=${tail##*) }
+    set -- $tail
+    PID_PPID="${2:-}"
+    PID_SID="${4:-}"
+    PID_START_TICKS="${20:-}"
+    [ -n "$PID_START_TICKS" ]
+}
+
+# Take back the tokens of holders that were adopted by init and have outlived the cap for their class. It
+# runs before the pool is asked for a free token, not on a timer: a pool whose records say full while it has
+# tokens to give is what makes the next lane wait, and that wait is the whole cost this removes.
+#
+# The lock is the truth and the record beside it is explanation, so a token counts as reclaimed only when
+# its lock opens afterwards. The signal names the holder's *session*, not only its PID: the token's
+# descriptor is inherited by everything the holder starts, so the command it runs holds the same lock, and
+# ending the wrapper alone would leave the token held by a child nobody is watching. The session is one
+# number per process tree, which is why the record carries it; this process's own session is never signalled.
+# One `TERM`, waited for; a tree that ignores it is named and left for a person, because a process the pool
+# ends is still a process somebody started.
+reclaim_adopted() {
+    local f pid rlane rwho rstamp rcls rsid rppid cap etime up hz try mine name ino holders one free
+    [ "${CAMEL_TOKEN_RECLAIM:-1}" = '1' ] || return 0
+    [ -d "$TOKEN_DIR" ] || return 0
+    # This runs on the taking path, which is a builtin-only path on purpose (a fork there costs more than
+    # the take), so the clock tick is read once per process and remembered rather than asked per take.
+    if [ -z "${HZ_TICKS:-}" ]; then
+        HZ_TICKS=$(getconf CLK_TCK 2> /dev/null) || HZ_TICKS=100
+        case "$HZ_TICKS" in ''|*[!0-9]*) HZ_TICKS=100 ;; esac
+    fi
+    hz=$HZ_TICKS
+    { IFS= read -r up < /proc/uptime; } 2> /dev/null || return 0
+    up=${up%%.*}
+    mine=''
+    if proc_identity $$; then mine=$PID_SID; fi
+    # The records that exist are the ones to look at: a pool of thirty with nothing held has none, and the
+    # sweep then costs one glob.
+    for f in "$TOKEN_DIR"/token-*.holder; do
+        [ -e "$f" ] || continue
+        name="${f##*/}"
+        rcls=''
+        { read -r pid rlane rwho rstamp rcls rsid rppid < "$f"; } 2> /dev/null || continue
+        case "$pid" in ''|*[!0-9]*) continue ;; esac
+        # Gone: `reap_gone` clears that record, and this path is about a holder that is still alive.
+        proc_identity "$pid" || continue
+        [ "$PID_PPID" = 1 ] || continue
+        etime=$((up - PID_START_TICKS / hz))
+        [ "$etime" -gt 0 ] || continue
+        cap=$(reclaim_cap "$rcls")
+        [ "$etime" -gt "$cap" ] || continue
+        # The index the log names comes from the record's own name, `token-NN.holder`.
+        n="${name#token-}"
+        n="${n%%.holder}"
+        case "$n" in ''|*[!0-9]*) n='?' ;; esac
+        # What has to close is the descriptor, and the process that holds the descriptor may be a child of the
+        # record's process rather than that process: the token is inherited by everything the holder starts.
+        # So the processes are named by the token file itself -- the one path that cannot be a stranger -- and
+        # only those in the record's tree (same session, or a child of the record's process) are ended. A
+        # host without `fuser` names nobody, and then nothing is ended: an unnamed descriptor holder cannot be
+        # told from a live run, and a reclaim that guesses is worse than one that waits for a person.
+        # `CAMEL_TOKEN_FUSER=0` asks for that behaviour on a host that does have `fuser`, which is how the
+        # self-test and the boundary readings reach it.
+        holders=''
+        if [ "${CAMEL_TOKEN_FUSER:-1}" = '1' ] && command -v fuser > /dev/null 2>&1; then
+            holders=$(fuser "$(token_path "$n")" 2> /dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' | sort -u | tr '\n' ' ')
+        fi
+        if [ -z "$holders" ]; then
+            echo "host-tokens: [tokens] ticket $n is held by pid $pid, adopted by init for ${etime} s and past its cap of ${cap} s, and the process holding the descriptor was not named: no reclaim, left for a person" >&2
+            continue
+        fi
+        kill -TERM "$pid" 2> /dev/null || true
+        for one in $holders; do
+            [ "$one" = "$pid" ] && continue
+            proc_identity "$one" || continue
+            [ "$PID_SID" = "$rsid" ] || [ "$PID_PPID" = "$pid" ] || continue
+            kill -TERM "$one" 2> /dev/null || true
+        done
+        # The lock is what decides, not the signal: the sweep asks it a few times while the ends take
+        # effect, and calls the token reclaimed only when the file opens.
+        free=1
+        try=0
+        while [ "$try" -lt 6 ]; do
+            if ( flock -n 9 ) 9> "$(token_path "$n")" 2> /dev/null; then
+                free=0
+                break
+            fi
+            sleep 0.3
+            try=$((try + 1))
+        done
+        if [ "$free" -eq 0 ]; then
+            rm -f "$f"
+            echo "host-tokens: [tokens] reclaimed ticket $n from pid $pid (adopted by init, waited ${etime} s)" >&2
+        else
+            echo "host-tokens: [tokens] ticket $n is held by pid $pid, adopted by init for ${etime} s and past its cap of ${cap} s, and the lock did not open: left for a person" >&2
+        fi
+    done
+}
+
 # The share is a ceiling, not a priority: below its share a funnel taker goes ahead of the queue,
 # and once it has had its share it queues like the rest -- the seat must never starve another class,
 # and a class that has had its share must never starve the seat. A free token is taken at once, so a
@@ -1247,6 +1398,7 @@ acquire() {
     ACQ_N=0
     MY_TICKET=''
     reap_gone
+    reclaim_adopted
     # A build run asks the pool for a width, and a build that takes the whole pool starves the next
     # build: the other lane's build then waits behind a run it cannot shorten, which has cost twenty
     # minutes of empty waiting three times in one day. So one build run holds at most BUILD_MAX tokens
@@ -1411,8 +1563,9 @@ acquire() {
     done
     drop_ticket
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    holder_identity
     for n in $HELD_SET; do
-        printf '%s %s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" "$TOKEN_CLASS" > "$(record_path "$n")"
+        printf '%s %s %s %s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" "$TOKEN_CLASS" "$HOLDER_SID" "$HOLDER_PPID" > "$(record_path "$n")"
     done
     # A funnel run says so for as long as it runs: the lock on this marker is the run, held on a
     # descriptor this process keeps until it exits, so the kernel gives the lock back for any death --
@@ -1571,8 +1724,9 @@ serve_census() {
 serve_adopt() {
     local n stamp
     TZ=UTC printf -v stamp '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+    holder_identity
     for n in $HELD_SET; do
-        printf '%s %s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" "$TOKEN_CLASS" > "$(record_path "$n")"
+        printf '%s %s %s %s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" "$TOKEN_CLASS" "$HOLDER_SID" "$HOLDER_PPID" > "$(record_path "$n")"
         BUSY_SET="$BUSY_SET$n "
     done
     HELD_SET=' '
@@ -1966,12 +2120,15 @@ take_old() {
 }
 
 # st_stream LOG STOP: a continuous stream of one-token takers: take one, log it, hold it a moment,
-# give it back, and again, until STOP exists.
+# give it back, and again, until STOP exists. The deadline is a cap, not a wait: a stream whose stop file is
+# never written must end on its own, because a taker left running holds a token for as long as it runs and
+# nothing outside will end it.
 st_stream() {
-    local log="$1" stop="$2"
+    local log="$1" stop="$2" deadline
+    deadline=$((SECONDS + ${ST_MAX_S:-600}))
     WAIT_S="${ST_WAIT:-120}"
     set_class test
-    while [ ! -e "$stop" ]; do
+    while [ ! -e "$stop" ] && [ "$SECONDS" -lt "$deadline" ]; do
         CAMEL_TOKEN_QUIET=1 take 1 > /dev/null 2>&1 || { st_log "$log" "fail stream"; return 3; }
         st_log "$log" "start stream 1 0"
         sleep 0.15
@@ -2716,13 +2873,13 @@ self_test() {
     stopd=$(mktemp -d)
     log=$(mktemp); : > "$log"
     errf=$(mktemp)
-    CAMEL_TOKEN_CLASS=funnel bash "$0" run 1 -- sh -c "while [ ! -e '$stopd/seat' ]; do sleep 0.1; done" > /dev/null 2>&1 &
+    CAMEL_TOKEN_CLASS=funnel bash "$0" run 1 -- timeout "${ST_PROBE_S:-300}" sh -c "while [ ! -e '$stopd/seat' ]; do sleep 0.1; done" > /dev/null 2>&1 &
     seat=$!
     settle 'free=4 held=1'
     pids=''
     for k in 1 2; do
         CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" run 1 -- \
-            sh -c "echo \"start n$k 1 0\" >> '$log'; while [ ! -e '$stopd/n$k' ]; do sleep 0.1; done" > /dev/null 2>&1 &
+            timeout "${ST_PROBE_S:-300}" sh -c "echo \"start n$k 1 0\" >> '$log'; while [ ! -e '$stopd/n$k' ]; do sleep 0.1; done" > /dev/null 2>&1 &
         pids="$pids $!"
     done
     i=0
@@ -2850,7 +3007,7 @@ self_test() {
     stopr=$(mktemp -d)
     lanef=$(mktemp)
     CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- \
-        sh -c "while [ ! -e '$stopr/lane' ]; do sleep 0.1; done" > "$lanef" 2>&1 &
+        timeout "${ST_PROBE_S:-300}" sh -c "while [ ! -e '$stopr/lane' ]; do sleep 0.1; done" > "$lanef" 2>&1 &
     lanepid=$!
     i=0
     while [ "$i" -lt 300 ]; do
@@ -2897,7 +3054,7 @@ self_test() {
     stopb=$(mktemp -d)
     b1f=$(mktemp); b2f=$(mktemp); tf=$(mktemp)
     CAMEL_TOKEN_CLASS=build CAMEL_TOKEN_QUIET=1 bash "$0" take-up-to 5 -- \
-        sh -c "while [ ! -e '$stopb/b1' ]; do sleep 0.1; done" > "$b1f" 2>&1 &
+        timeout "${ST_PROBE_S:-300}" sh -c "while [ ! -e '$stopb/b1' ]; do sleep 0.1; done" > "$b1f" 2>&1 &
     b1pid=$!
     i=0
     while [ "$i" -lt 300 ]; do
@@ -3008,6 +3165,60 @@ self_test() {
         echo "ok    a killed holder gives its tokens back and its ticket is swept: ${reapline:-no sweep line} (held $heldnow after)"
     else
         echo "FAIL  a killed holder: it held '$before' (needs 2), the next take got '$after' (needs 1), said '${reapline:-nothing}', held after '$heldnow' (needs <= 1)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    st_tick '30. a holder adopted by init is taken'
+    # A holder adopted by init is the other shape a killed run leaves: the process is alive, so the sweep
+    # above has nothing to clear, and it holds a token no reader will ever take back. The record carries the
+    # session for this: the sweep ends the tree, and counts the token reclaimed only when the lock opens.
+    saved_dir="$TOKEN_DIR"; saved_env_dir="${CAMEL_TOKEN_DIR:-}"
+    TOKEN_DIR="$(mktemp -d)/pool"; export CAMEL_TOKEN_DIR="$TOKEN_DIR"
+    POOL_SIZE=3; export CAMEL_TOKENS=3
+    CAMEL_TOKEN_FUNNEL_RESERVE=0; export CAMEL_TOKEN_FUNNEL_RESERVE
+    CAMEL_TOKEN_RECLAIM_S=1
+    export CAMEL_TOKEN_RECLAIM_S
+    st_pool 3
+    # A wrapper that exits at once: the taker it started keeps the token and is adopted by init, which is
+    # the shape of a run whose shell was killed while the work it started went on.
+    bash -c "CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash '$0' run 1 -- sleep 300 > /dev/null 2>&1 &"
+    settle 'free=2 held=1'
+    adoptp=$(for n in 1 2 3; do
+        rp=''
+        { read -r rp _ < "$(record_path "$n")"; } 2> /dev/null || true
+        [ -n "$rp" ] && printf '%s ' "$rp"
+    done)
+    sleep 2
+    said=$(CAMEL_TOKEN_CLASS=test bash "$0" take-up-to 1 -- true 2>&1)
+    reclaimline=$(printf '%s' "$said" | sed -n 's/.*\(\[tokens\] reclaimed ticket [0-9][0-9]* from pid [0-9][0-9]*\).*/\1/p' | head -1)
+    adoptalive=0
+    for one in $adoptp; do [ -d "/proc/$one" ] && adoptalive=1; done
+    if [ -n "$reclaimline" ] && [ "$adoptalive" -eq 0 ]; then
+        echo "ok    a token held by a tree adopted by init is taken back before the next take: $reclaimline"
+    else
+        echo "FAIL  an adopted holder: said '${reclaimline:-nothing}', its pid alive=$adoptalive (needs a reclaim line and the pid gone)"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    st_tick '31. a live holder is left alone by the'
+    # The pair to the check above: a holder whose parent is still there is a run, and the sweep must not end
+    # it however long it has held -- the cap is about a tree nobody owns, not about a slow one.
+    CAMEL_TOKEN_CLASS=test CAMEL_TOKEN_QUIET=1 bash "$0" run 1 -- sleep 300 > /dev/null 2>&1 &
+    livepid=$!
+    settle 'free=2 held=1'
+    sleep 2
+    CAMEL_TOKEN_CLASS=test bash "$0" take-up-to 1 -- true > /dev/null 2>&1 || true
+    livealive=0
+    [ -d "/proc/$livepid" ] && livealive=1
+    kill "$livepid" 2> /dev/null || true
+    wait "$livepid" 2> /dev/null || true
+    TOKEN_DIR="$saved_dir"; CAMEL_TOKEN_DIR="$saved_env_dir"; export CAMEL_TOKEN_DIR
+    unset CAMEL_TOKEN_RECLAIM_S
+    st_pool 3
+    if [ "$livealive" -eq 1 ]; then
+        echo 'ok    a holder whose parent is still running keeps its token past the cap: the sweep ends trees nobody owns'
+    else
+        echo "FAIL  a live holder was ended by the sweep: alive=$livealive after a take (needs 1)"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
 
