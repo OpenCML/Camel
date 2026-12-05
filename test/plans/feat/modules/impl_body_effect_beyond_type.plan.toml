@@ -3,27 +3,28 @@ order = 372
 tier = "fast"
 tags = ["feat", "modules", "autodiff", "effects", "impl-body"]
 desc = """
-One `#impl` body that writes while its operator declares nothing of the sort, read twice: with
-nothing reaching the body, and with a lift reaching it.
+One `#impl` body, twice: as a body that does more than the operator it implements declares, and as
+one that does what it declares.
 
-The body is a graph of the program that no walk from the root reaches, because a direct call of the
-function is one OPER of the kernel (design principles 10.4) and the tag leaves the expansion to
-autodiff as it needs it. The two entries are the same program; only the second one takes a
-derivative through a function value, which is what makes the run time read the body and expand it.
+A body written in Camel for a body-less declaration is that operator's semantics, and a direct call
+of the function is one OPER of the kernel (design principles 10.4), so the body is a graph no walk
+from the root reaches. That is why the judgement is not about reachability: what the body does is
+what every call of the operator does, and a caller that reads the declaration has to be able to
+trust it. `bodyWithinDeclaration` compares the footprint of the body with the resource spec of its
+operator, and the commit that publishes the program refuses a body that is not within it, before
+anything runs.
 
-Measured on the tree that carries the graphs a program holds: the unreached body contributes nothing
-(the forward call answers the kernel's 1.0 and the body's write does not run), and the reached body
-answers its own arithmetic (the derivative of `a * a` is `4.0` at `a = 2.0`, where the kernel's rule
-for `:op/div_d` answers `0.5`) and its write runs (`2.0`, printed by the body). Measured on the tree
-before the carry: the same program answered `1.0` / `0.5` and printed no `2.0`, because the commit had
-dropped the body that the lift would have read.
+The first entry carries the program to the refusal: the body writes `console` and is visible outside
+the program while `:op/div_d` declares neither, so the load reports
+`RuntimeDiag::ImplBodyBeyondDeclaration` naming the body, the operator and both classes, and `main`
+never runs -- there is no `forward=` line and no `jvp` reading.
 
-The second entry also records a reading this pair was written to find and did not: this program is
-not refused with `RuntimeDiag::PassEffectBeyondType`, not even with `--commit-check all`, although the
-effect it delivers is real (the body's write runs). Read the case: the effect a held body carries is
-reached only when something reaches the body, and at that point nothing asks the expansion whether it
-reaches past its type. That is a finding about the effect boundary, recorded here rather than asserted
-as correct.
+The second entry is the control, and it also records what the carry of the graphs a program holds
+made possible: the same `#impl` of the same operator, reached and expanded the same way, with a body
+that only computes. The program publishes and runs -- the forward call answers `4.0` for
+`t(2.0, 2.0)`, and the lift answers from the body (`y=4.0 dy=4.0`) rather than the kernel's rule
+for `:op/div_d` (`dy=0.5`, which is what the same program answered before the body survived the
+commit).
 """
 
 [defaults]
@@ -31,35 +32,35 @@ kind = "behavior"
 timeout_ms = 120000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
-# The body writes, and nothing reaches it: no commit asks the body anything, the program publishes,
-# and the forward call answers from the kernel (1.0, not the body's 4.0).
+# The body reaches past its declaration: refused when the module is loaded, before the program runs.
 [[tests]]
-name = "impl_body_effect.unreached"
-desc = "A body that writes, unreached: the program publishes, the forward call answers from the kernel, and no commit refuses anything."
-case = "../../../cases/modules/autodiff/effect_reaches_beyond_type_unreached.cml"
+name = "impl_body_effect.declared_less_than_body"
+desc = "A body that writes while its operator declares nothing of the sort is refused at load with ImplBodyBeyondDeclaration, naming the body, the operator and the classes that are beyond; nothing runs."
+case = "../../../cases/modules/autodiff/impl_body_beyond_declaration.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"
+expect_diagnostic_code = "0x040001CC"
+expect_stderr_contains = ["'t' is the '#impl' body of ':op/div_d'", "access: touches resource 'console'", "external: the body is visible outside the program"]
+expect_output_not_contains = ["forward="]
+
+# The control: the same body shape, touching nothing, so every declaration covers it.
+[[tests]]
+name = "impl_body_effect.body_within_declaration"
+desc = "The same #impl shape with a body that only computes: the program publishes, the forward call answers the kernel's 1.0, and the lift answers from the body (4.0 / 4.0)."
+case = "../../../cases/modules/autodiff/impl_body_within_declaration.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
-expect_output_contains = ["forward=1.0"]
-expect_output_not_contains = ["reaches past the effect its own type declares"]
+expect_output_contains = ["forward=1.0", "jvp y=4.0 dy=4.0"]
+expect_output_not_contains = ["dy=0.5", "ImplBodyBeyondDeclaration"]
 
-# The same body, reached by the lift the tag leaves to autodiff: the run time reads the body and
-# expands it, so the program's own arithmetic answers (4.0 / 4.0) and the body's write runs (2.0).
+# The refusal is not the tiered commit checks': it is asked with every commit check on as well, and
+# with no pass that could commit at all, because it happens at the commit that publishes the program.
 [[tests]]
-name = "impl_body_effect.reached"
-desc = "The same body reached by a lift: it answers its own arithmetic and its write runs; no PassEffectBeyondType, measured with and without --commit-check all."
-case = "../../../cases/modules/autodiff/effect_reaches_beyond_type_reached.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-expect_output_contains = ["jvp y=4.0 dy=4.0", "forward=1.0"]
-expect_output_not_contains = ["dy=0.5"]
-
-# The same program with every graph of the program asked at each commit. The expansion is still not
-# refused: this entry is what keeps that finding from being read as a default-tiered accident.
-[[tests]]
-name = "impl_body_effect.reached_all_checks"
-desc = "The same program under --commit-check all: the expansion is still not refused, so the reading above is not the tiered default's doing."
-case = "../../../cases/modules/autodiff/effect_reaches_beyond_type_reached.cml"
-args = ["--commit-check", "all", "${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-expect_output_contains = ["jvp y=4.0 dy=4.0"]
-expect_output_not_contains = ["reaches past the effect its own type declares"]
+name = "impl_body_effect.declared_less_than_body_without_passes"
+desc = "The refused program through std::nvm alone: the judgement is made at load, so a pipeline with no rewriting pass reaches the same refusal."
+case = "../../../cases/modules/autodiff/impl_body_beyond_declaration.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"
+expect_diagnostic_code = "0x040001CC"

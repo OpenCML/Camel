@@ -23,6 +23,7 @@ RuntimeDiag::GpuScopeNoDeviceProgram	test/cases/gpu/nofallback/runtime_refusal.c
 RuntimeDiag::GradientElementTypeMismatch	test/cases/modules/autodiff/refuse_gradient_element_type_rule.cml
 RuntimeDiag::GraphNoDeviceProgram	test/cases/modules/tiles/reject_effect.cml
 RuntimeDiag::HostArrayAccess	test/cases/modules/host_array_access.cml
+RuntimeDiag::ImplBodyBeyondDeclaration	test/cases/modules/autodiff/impl_body_beyond_declaration.cml
 RuntimeDiag::IndexOutOfRange	test/cases/compile/match_guard/faulting_guard.cml
 RuntimeDiag::InvalidArgument	test/cases/compile/stream/range_step_runtime.cml
 RuntimeDiag::InvalidNumberText	test/cases/consistency/faults/int_text_trailing.cml
@@ -36,6 +37,7 @@ RuntimeDiag::OperandTypeUnsupported	test/cases/modules/tensor/dtype/f32_only.cml
 RuntimeDiag::OptimizationStoppedShort	test/cases/opt/generic/rounds_exhausted.cml
 RuntimeDiag::PassBoundaryNodes	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryPorts	test/cases/effects/declared.cml
+RuntimeDiag::PassBoundaryResources	test/cases/opt/camel_inline/ordered_call_sites.cml
 RuntimeDiag::PassCalledFromInsideItsOwnRun	test/cases/runtime/pass_call/fvm_in_program.cml
 RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml

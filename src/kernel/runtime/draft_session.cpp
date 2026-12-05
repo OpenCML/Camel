@@ -16,7 +16,9 @@
 #include "camel/runtime/reachable.h"
 #include "runtime/graph_build.h"
 
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/func.h"
@@ -26,6 +28,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/resources.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/pointer_set.h"
@@ -2654,6 +2657,63 @@ const Program *RuntimeGraphDraftSession::runCommit(
     draftRefs_.clear();
     edited_.clear();
     return program_;
+}
+
+bool judgeImplBodyEffects(const Program &program, const core::context::context_ptr_t &ctx) {
+    if (ctx == nullptr) {
+        return true;
+    }
+    if (ctx->rtmDiags()->hasErrors()) {
+        return false;
+    }
+    const camel::runtime::Program *judged = &program;
+    for (GCGraph *body : judged->implBodies()) {
+        if (body == nullptr || !body->hasNodePayload()) {
+            continue;
+        }
+        const std::string &uri = body->implKernelUri();
+        if (uri.empty()) {
+            continue;
+        }
+        // The declaration the body owes is the one its operator states. An operator the table
+        // says nothing about here is not judged: "no declaration readable" is not the same as
+        // "declares nothing" (that is an empty spec, below).
+        const core::OperId oper                   = core::OperatorTable::instance().intern(uri);
+        const core::sem::OperatorSemantics *facts = core::OperatorTable::instance().semantics(oper);
+        if (facts == nullptr || !facts->resources) {
+            continue;
+        }
+        const core::sem::ResourceSpec &declared = *facts->resources;
+        // An operator whose effect is the function handed to it says what the promise is at the
+        // operand, not here: the body's own accesses are then not the whole answer.
+        if (declared.functionOperand) {
+            continue;
+        }
+        const GraphFootprint footprint = footprintOf(*judged, body);
+        std::vector<core::sem::Resource> allocated;
+        for (auto it = body->nodes().begin(); it != body->nodes().end(); ++it) {
+            const NodeResources made = resourcesOf(*judged, *body, it.ref());
+            if (made.allocates) {
+                allocated.push_back(*made.allocates);
+            }
+        }
+        const std::vector<BeyondDeclaration> beyond =
+            effectsBeyondDeclaration(footprint, declared, allocated);
+        if (beyond.empty()) {
+            continue;
+        }
+        std::string detail;
+        for (const BeyondDeclaration &one : beyond) {
+            if (!detail.empty()) {
+                detail += "; ";
+            }
+            detail += std::format("{}: {}", one.cls, one.detail);
+        }
+        ctx->rtmDiags()
+            ->of(core::error::RuntimeDiag::ImplBodyBeyondDeclaration)
+            .commit(body->name(), uri, detail);
+    }
+    return !ctx->rtmDiags()->hasErrors();
 }
 
 GraphDraftGroup::GraphDraftGroup(

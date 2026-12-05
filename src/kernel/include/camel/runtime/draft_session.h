@@ -134,6 +134,16 @@ void debugDraftRootClosed(const GraphTransaction &transaction);
 bool draftDeliveryCheckEnabled();
 void setDraftDeliveryCheckEnabled(bool enabled);
 
+/// What each body written in Camel does, against the declaration of the operator it implements
+/// (`resources.h`, `bodyWithinDeclaration`): the judgement a program owes before it runs.
+///
+/// A body is the operator's semantics, so what it does is what every call of the operator does, and
+/// a pass or a caller that reads the declaration has to be able to trust it. The judgement is asked
+/// of the program a pass list is about to run, before the first pass, so it does not depend on
+/// reachability and on whether a pass commits at all. A body that does more is recorded as
+/// `RuntimeDiag::ImplBodyBeyondDeclaration`, which stops the run; returns false in that case.
+bool judgeImplBodyEffects(const Program &program, const core::context::context_ptr_t &ctx);
+
 class RuntimeGraphDraftSession {
   public:
     /// `location` names the place the session was opened, for the Debug-only safepoint check
@@ -350,6 +360,14 @@ class RuntimeGraphDraftSession {
     /// session over the program (specializations.h).
     bool specializationLivesInProgram(const RuntimeSpecializationKey &key) const;
     ProgramSpecializationKey programKeyOf(const RuntimeSpecializationKey &key) const;
+    /// What a body written in Camel does, against what the body-less declaration it implements
+    /// states (`resources.h`, `bodyWithinDeclaration`): judged at the commit that publishes the
+    /// program, so before anything runs, and independent of whether anything reaches the body. A
+    /// body that does more than its operator declares is refused with
+    /// `RuntimeDiag::ImplBodyBeyondDeclaration`, which stops the run. Each body is judged once per
+    /// session: a commit is made many times while a pass runs, and the same refusal said again
+    /// would be one fault reported as many.
+    void checkImplBodyEffects();
 
     camel::core::context::context_ptr_t context_;
     /// The program the session rewrites, and after a commit the one it produced. Held in C++
@@ -392,6 +410,9 @@ class RuntimeGraphDraftSession {
     /// carries to the program it hands back. Mutable because `adoptGraph` is a const operation on
     /// the work table and this is the book it keeps of it.
     mutable std::unordered_set<uint32_t> madeIds_;
+    /// The bodies whose effects were already judged at a commit of this session, by the operator
+    /// they implement and their own name: one refusal per body, however many commits a pass makes.
+    std::unordered_set<std::string> implBodyEffectsJudged_;
     struct DraftRefs {
         uint64_t revision = 0;
         bool valid        = false;

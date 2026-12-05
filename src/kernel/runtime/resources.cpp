@@ -1367,6 +1367,92 @@ GraphFootprint footprintOf(const Program &program, const GCGraph *graph) {
     return walk.run(graph);
 }
 
+namespace {
+
+/// Whether a declared mode covers a mode of the body: the same mode, or one that reads and writes
+/// as one access and so covers either half.
+bool declaredModeCovers(sem::AccessMode stated, sem::AccessMode wanted) {
+    if (stated == wanted) {
+        return true;
+    }
+    return (stated == sem::AccessMode::ReadModifyWrite ||
+            stated == sem::AccessMode::AtomicUpdate) &&
+           (wanted == sem::AccessMode::Read || wanted == sem::AccessMode::Write);
+}
+
+const char *declarationModeName(sem::AccessMode mode) {
+    switch (mode) {
+    case sem::AccessMode::Read:
+        return "read";
+    case sem::AccessMode::Write:
+        return "write";
+    case sem::AccessMode::ReadModifyWrite:
+        return "read-modify-write";
+    case sem::AccessMode::AtomicUpdate:
+        return "atomic-update";
+    }
+    return "access";
+}
+
+} // namespace
+
+std::vector<BeyondDeclaration> effectsBeyondDeclaration(
+    const GraphFootprint &body, const core::sem::ResourceSpec &declared,
+    std::span<const sem::Resource> bodyAllocations) {
+    std::vector<BeyondDeclaration> beyond;
+    // A resource the body touches that the declaration does not name at all is the loudest case:
+    // the promise says nothing about it, so nothing may touch it.
+    for (const sem::ResourceAccess &access : body.accesses) {
+        const sem::ResourceAccess *stated = nullptr;
+        for (const sem::ResourceAccess &candidate : declared.accesses) {
+            if (candidate.resource == access.resource) {
+                stated = &candidate;
+                break;
+            }
+        }
+        if (stated == nullptr) {
+            beyond.push_back(
+                {"access",
+                 std::format(
+                     "touches resource '{}' ({})",
+                     access.resource.name,
+                     declarationModeName(access.mode))});
+            continue;
+        }
+        if (!declaredModeCovers(stated->mode, access.mode)) {
+            beyond.push_back(
+                {"access",
+                 std::format(
+                     "'{}' is touched as {}, and the declaration says {}",
+                     access.resource.name,
+                     declarationModeName(access.mode),
+                     declarationModeName(stated->mode))});
+        }
+    }
+    // What the body makes of its own: the declaration states at most one allocation, and every
+    // class the body makes that the declaration does not state is beyond it.
+    for (const sem::Resource &made : bodyAllocations) {
+        if (declared.allocates && *declared.allocates == made) {
+            continue;
+        }
+        beyond.push_back(
+            {"alloc",
+             std::format("allocates a resource of class {}", made.name.empty() ? "?" : made.name)});
+    }
+    // A body that reaches the outside of the program does what an external effect is, and the
+    // declaration has to say so.
+    if (body.external && !declared.externalEffect) {
+        beyond.push_back({"external", "the body is visible outside the program"});
+    }
+    return beyond;
+}
+
+bool bodyWithinDeclaration(
+    const GraphFootprint &body, const core::sem::ResourceSpec &declared,
+    std::span<const sem::Resource> bodyAllocations) {
+    return effectsBeyondDeclaration(body, declared, bodyAllocations).empty();
+}
+
 ValueOrigin originOf(const Program &program, const GCGraph &graph, gc_node_ref_t value) {
     Resolver resolver(program, [&program](const GCGraph *callee) {
         return footprintOf(program, callee);
