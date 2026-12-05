@@ -224,8 +224,8 @@ bool refuseRecursion(
         return false;
     }
     refuseAt(refusal, function.view(), at, construct, sentence);
-    refusal.refusedOrigin   = userOriginOf(function, at, program);
-    refusal.refusedSentence = sentence;
+    refusal.stop.origin   = userOriginOf(function, at, program);
+    refusal.stop.sentence = sentence;
     os << "REINTERP split function=" << name
        << " skip=" << refusalCauseName(RefusalCause::Recursion) << " construct=" << construct
        << '\n';

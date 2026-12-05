@@ -33,6 +33,8 @@
 
 #pragma once
 
+#include "walk_stop.h"
+
 #include "camel/core/context/context.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
@@ -56,16 +58,16 @@ struct JvpGraph {
     camel::runtime::ProgramHold program;
     camel::runtime::GCGraph *graph = nullptr;
     /// Where the build stopped, when `graph` is null: the primitive the ruleset has no rule for, as
-    /// the origin of that node in `function` (its source position), what the primitive is and why it
-    /// was refused. A refusal that only prints is a reading, not a diagnosis: the kernel raises a
-    /// fault *at this node* so the error names the operator in `f`, not the call that asked for `jvp`.
-    camel::source::origin_id_t refusedOrigin = camel::source::kInvalidOriginId;
-    std::string refusedUri;
-    std::string refusedWhy;
-    /// What could not be reinterpreted, when it is not a primitive (a loop): the name the diagnostic
-    /// uses. A construct this transform has no reading for is refused the same way a primitive with
-    /// no rule is -- at the construct, by name, stopping the build -- never copied and hoped for.
-    std::string refusedConstruct;
+    /// the origin of that node in `function` (its source position), what the primitive is and why
+    /// it was refused. A refusal that only prints is a reading, not a diagnosis: the kernel raises
+    /// a fault *at this node* so the error names the operator in `f`, not the call that asked for
+    /// `jvp`. A construct this transform has no reading for is refused the same way a primitive
+    /// with no rule is -- at the construct, by name, stopping the build -- never copied and hoped
+    /// for.
+    ///
+    /// The record is the walk's own (`WalkStop`, `walk_stop.h`): one type for every transform's
+    /// stop, so a reader of a refusal reads the same fields whatever built the graph.
+    WalkStop stop;
 };
 
 /// The signature `reinterp<jvp>(f)` has for `function`, or nullptr when the function has no forward

@@ -400,7 +400,7 @@ bool readLoopCut(
     const camel::graph::GraphView &view = function->view();
     const std::string name              = std::string(view.name());
     const auto refuse                   = [&](std::string_view what) {
-        cut.refusedWhy = std::string(what);
+        cut.stop.why = std::string(what);
         os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Loop)
            << " (" << what << ")\n";
         noteRefusal(RefusalReading("split", name, RefusalCause::Loop));
@@ -1071,7 +1071,7 @@ bool priorLoopsOf(
                 // Read as a loop with the readers of its value known: which states' tangents are
                 // read decides which the backward half carries.
                 if (!readLoopCut(function, program, ref, os, prior)) {
-                    why = prior.refusedWhy;
+                    why = prior.stop.why;
                     ok  = false;
                     return;
                 }
@@ -1127,7 +1127,7 @@ SplitGraph cutLoopGraph(
     rt::GCGraph *function, std::ostream &os, LoopCut &cut) {
     SplitGraph built;
     if (!readLoopCut(function, program, cut.loop, os, cut)) {
-        built.refusedWhy = cut.refusedWhy;
+        built.stop.why = cut.stop.why;
         return built;
     }
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
@@ -1135,7 +1135,7 @@ SplitGraph cutLoopGraph(
     const size_t tangentCount                        = cut.paired.size();
     // The loops this one reads values from, each cut on its own beside it.
     std::vector<LoopCut> priors;
-    if (!priorLoopsOf(function, program, cut, os, priors, built.refusedWhy)) {
+    if (!priorLoopsOf(function, program, cut, os, priors, built.stop.why)) {
         return built;
     }
     // One invariant is one closure member, whichever loop reads it: the invariants of every loop,
@@ -1262,20 +1262,20 @@ SplitGraph cutLoopGraph(
     const auto stopForward = [&]() {
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Forward)
-           << " construct=" << built.refusedConstruct
-           << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-           << " why=" << built.refusedWhy << '\n';
+           << " construct=" << built.stop.construct
+           << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+           << " why=" << built.stop.why << '\n';
         noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                        .atConstruct(built.refusedConstruct));
+                        .atConstruct(built.stop.construct));
     };
     const auto stopBackward = [&]() {
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Backward)
-           << " construct=" << built.refusedConstruct
-           << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-           << " why=" << built.refusedWhy << '\n';
+           << " construct=" << built.stop.construct
+           << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+           << " why=" << built.stop.why << '\n';
         noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                        .atConstruct(built.refusedConstruct));
+                        .atConstruct(built.stop.construct));
     };
     const std::string base = "split_of_" + std::string(function->name());
     rt::GraphDraftGroup group(context, program);

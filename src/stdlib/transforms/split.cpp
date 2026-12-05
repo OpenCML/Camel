@@ -23,11 +23,11 @@ namespace camel::transforms {
 bool refuseAt(
     SplitGraph &refusal, const camel::graph::GraphView &source, gc_node_ref_t ref,
     std::string construct, std::string why) {
-    refusal.refusedOrigin    = ref < source.nodeSlotCount()
-                                   ? static_cast<camel::source::origin_id_t>(source.originOf(ref))
-                                   : camel::source::kInvalidOriginId;
-    refusal.refusedConstruct = std::move(construct);
-    refusal.refusedWhy       = std::move(why);
+    refusal.stop.origin    = ref < source.nodeSlotCount()
+                                 ? static_cast<camel::source::origin_id_t>(source.originOf(ref))
+                                 : camel::source::kInvalidOriginId;
+    refusal.stop.construct = std::move(construct);
+    refusal.stop.why       = std::move(why);
     return false;
 }
 
@@ -2434,13 +2434,13 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
         }
         const gc_node_ref_t enumPort = enumPortOf(join, refusal);
         if (enumPort == rt::kInvalidNodeRef) {
-            return refusal.refusedWhy.empty() ? refuseAt(
-                                                    refusal,
-                                                    function->view(),
-                                                    join,
-                                                    "a branch",
-                                                    "the cut carries no enum for this branch")
-                                              : false;
+            return refusal.stop.why.empty() ? refuseAt(
+                                                  refusal,
+                                                  function->view(),
+                                                  join,
+                                                  "a branch",
+                                                  "the cut carries no enum for this branch")
+                                            : false;
         }
         gc_node_ref_t joinOut = rt::kInvalidNodeRef;
         if (!buildBackwardBranch(draft, backward, plan, enumPort, refusal, joinOut)) {
@@ -2624,11 +2624,11 @@ SplitGraph cutBranchGraph(
             if (!forward.copyHalf(one.node, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
+                   << " construct=" << built.stop.construct
+                   << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                   << " why=" << built.stop.why << '\n';
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                                .atConstruct(built.stop.construct));
                 return built;
             }
         }
@@ -2646,11 +2646,11 @@ SplitGraph cutBranchGraph(
         if (!forwardBranch()) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
-               << " construct=" << built.refusedConstruct
-               << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-               << " why=" << built.refusedWhy << '\n';
+               << " construct=" << built.stop.construct
+               << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+               << " why=" << built.stop.why << '\n';
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                            .atConstruct(built.refusedConstruct));
+                            .atConstruct(built.stop.construct));
             return built;
         }
         std::vector<gc_node_ref_t> residualMembers;
@@ -2763,11 +2763,11 @@ SplitGraph cutBranchGraph(
             if (!backward.copyHalf(one.node, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Backward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
+                   << " construct=" << built.stop.construct
+                   << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                   << " why=" << built.stop.why << '\n';
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                                .atConstruct(built.refusedConstruct));
+                                .atConstruct(built.stop.construct));
                 return built;
             }
         }
@@ -2784,11 +2784,11 @@ SplitGraph cutBranchGraph(
         if (!backwardBranch()) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Backward)
-               << " construct=" << built.refusedConstruct
-               << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-               << " why=" << built.refusedWhy << '\n';
+               << " construct=" << built.stop.construct
+               << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+               << " why=" << built.stop.why << '\n';
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                            .atConstruct(built.refusedConstruct));
+                            .atConstruct(built.stop.construct));
             return built;
         }
         draft.setExitNode(join);
@@ -3602,7 +3602,7 @@ SplitGraph buildSplitGraph(
                 "the next cut, not this one");
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Branch) << " exit=Join"
-               << " condition=" << condition << " why=" << refusal.refusedWhy << '\n';
+               << " condition=" << condition << " why=" << refusal.stop.why << '\n';
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Branch));
             return refusal;
         }
@@ -3629,7 +3629,7 @@ SplitGraph buildSplitGraph(
             "(design 4.2), and a half's walk does not enter a region yet");
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Loop) << " exit=Join"
-           << " why=" << refusal.refusedWhy << '\n';
+           << " why=" << refusal.stop.why << '\n';
         noteRefusal(RefusalReading("split", function->name(), RefusalCause::Loop));
         return refusal;
     }
@@ -3665,8 +3665,7 @@ SplitGraph buildSplitGraph(
             "product, while this cut is the semantic invariant, and a criterion naming more "
             "shapes is harder to state than a product that writes the one shape");
         os << "REINTERP split function=" << function->name()
-           << " skip=" << refusalCauseName(RefusalCause::Exit) << " (" << refusal.refusedWhy
-           << ")\n";
+           << " skip=" << refusalCauseName(RefusalCause::Exit) << " (" << refusal.stop.why << ")\n";
         noteRefusal(RefusalReading("split", function->name(), RefusalCause::Exit));
         return refusal;
     }
@@ -3760,12 +3759,11 @@ SplitGraph buildSplitGraph(
                    << " skip=" << refusalCauseName(RefusalCause::Callee) << " (the cut of `"
                    << callee->name() << "`, which this body calls, "
                    << "does not build: "
-                   << (nested.refusedWhy.empty() ? "no reason was given" : nested.refusedWhy)
-                   << ")\n";
+                   << (nested.stop.why.empty() ? "no reason was given" : nested.stop.why) << ")\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Callee));
                 SplitGraph refusal;
-                refusal.refusedOrigin   = nested.refusedOrigin;
-                refusal.refusedSentence = nested.refusedSentence;
+                refusal.stop.origin   = nested.stop.origin;
+                refusal.stop.sentence = nested.stop.sentence;
                 return refusal;
             }
             CutMember member;
@@ -3844,11 +3842,11 @@ SplitGraph buildSplitGraph(
             if (!forward.copyHalf(root, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
+                   << " construct=" << built.stop.construct
+                   << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                   << " why=" << built.stop.why << '\n';
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                                .atConstruct(built.stop.construct));
                 return built;
             }
             answerMembers.push_back(forward.copyOf[root]);
@@ -3903,11 +3901,11 @@ SplitGraph buildSplitGraph(
             if (!forward.copyHalf(residual.node, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
+                   << " construct=" << built.stop.construct
+                   << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                   << " why=" << built.stop.why << '\n';
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                                .atConstruct(built.stop.construct));
                 return built;
             }
         }
@@ -3931,11 +3929,11 @@ SplitGraph buildSplitGraph(
             if (forward.copyOf[wait] == rt::kInvalidNodeRef && !forward.copyHalf(wait, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
+                   << " construct=" << built.stop.construct
+                   << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                   << " why=" << built.stop.why << '\n';
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                                .atConstruct(built.stop.construct));
                 return built;
             }
             exitWaits.push_back(forward.copyOf[wait]);
@@ -3975,11 +3973,11 @@ SplitGraph buildSplitGraph(
                     !forward.copyHalf(statement, built)) {
                     os << "REINTERP split function=" << function->name()
                        << " skip=" << refusalCauseName(RefusalCause::Forward)
-                       << " construct=" << built.refusedConstruct
-                       << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                       << " why=" << built.refusedWhy << '\n';
+                       << " construct=" << built.stop.construct
+                       << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                       << " why=" << built.stop.why << '\n';
                     noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                    .atConstruct(built.refusedConstruct));
+                                    .atConstruct(built.stop.construct));
                     return built;
                 }
                 into->push_back(forward.copyOf[statement]);
@@ -4204,11 +4202,11 @@ SplitGraph buildSplitGraph(
             if (!backward.copyHalf(root, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Backward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
+                   << " construct=" << built.stop.construct
+                   << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+                   << " why=" << built.stop.why << '\n';
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                                .atConstruct(built.refusedConstruct));
+                                .atConstruct(built.stop.construct));
                 return built;
             }
             tangentMembers.push_back(backward.copyOf[root]);

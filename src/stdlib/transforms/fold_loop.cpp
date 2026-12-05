@@ -124,8 +124,8 @@ FoldLoop foldLoopOf(
     SplitGraph refusal;
     const auto stop = [&](const char *where) {
         return notRewritten(
-            std::string("the ") + where + " cannot be copied: " + refusal.refusedConstruct + " (" +
-            refusal.refusedWhy + ")");
+            std::string("the ") + where + " cannot be copied: " + refusal.stop.construct + " (" +
+            refusal.stop.why + ")");
     };
 
     // What the loop starts from: the sequence and the first value, as the function computes them.

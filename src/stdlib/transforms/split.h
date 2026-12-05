@@ -43,6 +43,8 @@
 
 #pragma once
 
+#include "walk_stop.h"
+
 #include "camel/core/context/context.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
@@ -211,15 +213,11 @@ struct SplitGraph {
     /// pointer here is a program the outer build dereferences with nothing keeping it alive.
     std::vector<camel::runtime::ProgramHold> nestedPrograms;
     /// Where the build stopped, when the graphs are null: the construct it could not copy, as the
-    /// origin of that node in `function`.
-    camel::source::origin_id_t refusedOrigin = camel::source::kInvalidOriginId;
-    std::string refusedConstruct;
-    std::string refusedUri;
-    std::string refusedWhy;
-    /// The whole sentence the user is told, when the refusal has one of its own (a recursion the
-    /// cut does not enter names the shape and says what to write instead); empty when the construct
-    /// and the reason are what is said.
-    std::string refusedSentence;
+    /// origin of that node in `function`. `WalkStop` is the walk's record (`walk_stop.h`), the same
+    /// type every transform's refusal is read from: the construct and the reason are what is said,
+    /// and `sentence` is the whole sentence when the refusal has one of its own (a recursion the
+    /// cut does not enter names the shape and says what to write instead).
+    WalkStop stop;
     /// How many values cross the cut (`residualsOf`, read from the graph): zero on the identity graph,
     /// one for `x*x`, and three for `f(x, y) = x*x*y` -- `x`, `y`, and `x*x`, because the backward
     /// half's rule for the second `mul` reads that product.
