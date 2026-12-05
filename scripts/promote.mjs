@@ -98,6 +98,7 @@ import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
+import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import {
@@ -1157,20 +1158,9 @@ async function runWorker(flags) {
         } catch (error) {
             problems.push(error.message)
         }
-        if (rows && !readTier) problems.push(`${summaryFile} does not say which tier it measured, so the record could not name it`)
-        // The reading has to be a release one. A profile build does not answer the same table: some
-        // cases read green there that Release reports red, and the reverse. The refusal names the
-        // build the run actually used and does not touch the red/green counts -- this run is not a
-        // red and not a pass, it is a reading of another configuration.
-        if (rows && readBuild !== null && readBuild !== 'release') {
-            problems.push(
-                `this reading was taken with \`${readBuild}\`, not release: a promotion takes release readings only ` +
-                    `(add \`-Build release\` to the layer command; the run is not counted as red or green)`,
-            )
-        }
-        if (rows && readBuild === null) {
-            problems.push(`${summaryFile} does not say which build it measured, so the record could not name the configuration`)
-        }
+        // Which tier and which build: one pure list, so the question can be answered by a test with
+        // a hand-written document (scripts/promote.test.mjs) instead of by a layer run.
+        problems.push(...readingProblems({ file: summaryFile, rows, tier: readTier, build: readBuild }))
         const reportsRef = config.reportsRef || tip
         let previous = null
         let previousError = null
