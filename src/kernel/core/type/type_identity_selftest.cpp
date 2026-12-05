@@ -158,6 +158,8 @@ std::string debugRunTypeIdentitySelfTest() {
     size_t guardReadings = 0;
     // The same count for the two places that name an object instead of a spelling.
     size_t addressReadings = 0;
+    // And for the manglings: one per code a plain `Type` carries.
+    size_t manglings = 0;
 
     for (Type *a : types) {
         // reflexive: a type is itself, and assignable from itself
@@ -555,12 +557,54 @@ std::string debugRunTypeIdentitySelfTest() {
         ++addressReadings;
     }
 
+    // Every code a plain `Type` carries has a spelling, and it is the one a graph's content hash
+    // uses (`fact::portableGraphHash` mangles each node's type). The composite and auxiliary
+    // codes are not in this table: their objects are subclasses and spell themselves
+    // (`typeMangle`, `TypeVarType`, `TypeFunctionType`). A code with no spelling reaches the end
+    // of `Type::mangle()` and throws; this loop turns the `-Wswitch` warning the exhaustive
+    // switch makes into a red on the first run.
+    {
+        const std::pair<TypeCode, std::string> spellings[] = {
+            {TypeCode::Int32, "i32"},
+            {TypeCode::Int64, "i"},
+            {TypeCode::Float32, "f32"},
+            {TypeCode::Float64, "f"},
+            {TypeCode::Bool, "b"},
+            {TypeCode::Void, "v"},
+            {TypeCode::String, "s"},
+            {TypeCode::Complex64, "c64"},
+            {TypeCode::Complex128, "c128"},
+            {TypeCode::BFloat16, "bf16"},
+            {TypeCode::Float16, "f16"},
+            {TypeCode::Ref, "r"},
+            {TypeCode::EnumHole, "H"},
+            {TypeCode::Never, "n"},
+        };
+        for (const auto &[code, spelling] : spellings) {
+            std::string mangled;
+            try {
+                mangled = Type::create(code)->mangle();
+            } catch (const std::exception &error) {
+                fail("no mangling for " + typeCodeToString(code) + ": " + error.what());
+            }
+            require(!mangled.empty(), "the mangling of " + typeCodeToString(code) + " is empty");
+            require(
+                mangled == spelling,
+                "the mangling of " + typeCodeToString(code) + " is " + mangled + ", not " +
+                    spelling);
+            ++manglings;
+        }
+        // Named apart from the table: `never` is the code a refusal carries in a definition graph.
+        require(Type::create(TypeCode::Never)->mangle() == "n", "`never` does not mangle to \"n\"");
+    }
+
     return std::format(
-        "{} types, {} pairs, {} guard readings, {} address readings",
+        "{} types, {} pairs, {} guard readings, {} address readings, {} manglings",
         types.size(),
         pairs,
         guardReadings,
-        addressReadings);
+        addressReadings,
+        manglings);
 }
 
 } // namespace camel::core::type

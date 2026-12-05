@@ -123,6 +123,12 @@ std::string Type::mangle() const {
     GUARD(!camel::core::type::isComposite(code_), "Composite type cannot call Type::mangle");
     GUARD(!camel::core::type::isOtherType(code_), "Other type cannot call Type::mangle");
 
+    // Every code is written out: a code added to `TypeCode` and not spelled here is what
+    // `-Wswitch` reports, because the switch has no `default` to swallow it, and the type identity
+    // self-test calls this for each code a plain `Type` carries, so a miss is a red and not a
+    // silence. The composite and auxiliary codes are their subclass objects' to spell
+    // (`typeMangle`, `TypeVarType`, `TypeFunctionType`): a plain `Type` holding one is a
+    // contradiction, and its case says so.
     switch (code_) {
     case TypeCode::Int32:
         return "i32";
@@ -155,12 +161,18 @@ std::string Type::mangle() const {
         // definition's body): the portable content hash of a graph hashes every node's type, so the
         // mangling needs a spelling for it. No other type mangles to "n".
         return "n";
-    default:
-        throw std::runtime_error("Unknown TypeCode");
-        return "";
+    case TypeCode::Array:
+    case TypeCode::Tuple:
+    case TypeCode::Struct:
+    case TypeCode::Function:
+    case TypeCode::Stream:
+    case TypeCode::TypeVar:
+    case TypeCode::TypeFunc:
+    case TypeCode::Other:
+        throw std::logic_error(
+            "a code a subclass object spells asked of a plain Type: " + typeCodeToString(code_));
     }
-
-    return ""; // unknown
+    throw std::logic_error("a TypeCode with no mangling: " + typeCodeToString(code_));
 }
 
 Type *Type::clone(bool deep) const {
