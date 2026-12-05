@@ -198,7 +198,7 @@ timeout_ms = 120000
 # 11 checks with nothing startable by a gate before this entry existed.
 [[tests]]
 name = "selfchecks.graph_readers"
-tier = "slow"
+tier = "fast"
 desc = "`scripts/count-graph-readers.mjs --self-test`: the row it prints is read back, a run that printed nothing is zero rather than an error, and per-file counts are summed."
 kind = "behavior"
 tool = "node"

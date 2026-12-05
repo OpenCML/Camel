@@ -454,7 +454,7 @@ timeout_ms = 20000
 # return of the files the module was made of. `docs/` is a record and is not scanned.
 [[tests]]
 name = "registry.algo_module_gone"
-tier = "slow"
+tier = "fast"
 desc = "No source, test, example or benchmark names an `algo:` operator or imports `algo`, and neither `stdlib/algo.cml` nor `modules/algo/` exists: the module was folded into `array` and cannot come back alongside its operators."
 kind = "behavior"
 tool = "node"
@@ -469,7 +469,7 @@ timeout_ms = 20000
 # here, and so does a ledger line whose switch was cleared.
 [[tests]]
 name = "registry.no_env_switches"
-tier = "slow"
+tier = "fast"
 desc = "Every `getenv` under `src/` and `modules/` is in `test/tools/check-env-switches.mjs`: no CAMEL_* variable decides a run's behaviour unless an explicit line says why it is still there, and a line whose switch was cleared fails too."
 kind = "behavior"
 tool = "node"
