@@ -37,19 +37,44 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 # test/results/backend-differential/report-<stamp>.json` brings back that run's record, and its
 # `summary` field is the `[DIFFERENTIAL]` line that same run printed.
 
+# **Two entries, by family of plans.** One entry measured the whole tree: 3854 programs, about 165 s
+# of wall time on a quiet host and 1,901 s of CPU, so a red reading named the entry and not the
+# programs in it, and the runner's line (`timeout_ms/4`) was the only thing that bounded it. The
+# reading is split the way the plan tree already groups cases -- the compile and opt plans, and every
+# other plan -- and `--plans` keeps a program by the plan that declares it. The two lists partition
+# the tree: `--list` of each, joined and sorted, is the `--list` of the whole, 3854 lines, with no
+# line in both. The entries run side by side, each with its own `[report]` file.
 [[tests]]
-name = "backend_differential.tree"
-desc = "Every program the plan tree declares over the cases under test/cases/ is run on std::nvm and on std::fvm and the two answers are compared: the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
+name = "backend_differential.compile"
+desc = "Every program declared by a plan under `test/plans/feat/compile/` or `test/plans/feat/opt/` is run on std::nvm and on std::fvm and the two answers are compared (`--plans`): the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/backend-differential.mjs"
-args = ["${case}", "--camel", "${camel}", "--self-test", "--report", "test/results/backend-differential/report.json"]
+args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/feat/compile/,test/plans/feat/opt/", "--report", "test/results/backend-differential/report-compile.json"]
+cores = 12
 expect_exit = 0
-expect_stdout_contains = ["[differential] ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-"]
+expect_stdout_contains = ["[differential] --plans test/plans/feat/compile/,test/plans/feat/opt/", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-compile-"]
 # No `pending` class: the run finishes the lifetimes its count released before the counters are read,
 # so a `finalized=` that moves between the back ends is a `differ` like any other moved field. The
 # summary line and the verdict lines must not name that class again.
 expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+# The bound the whole reading had (9600000/4 = 2400000 ms of CPU) kept for this half: the half read
+# 417 s of CPU in 48 s of wall clock on the build host, a fifth of the line.
 timeout_ms = 9600000
+
+[[tests]]
+name = "backend_differential.rest"
+desc = "Every program declared by a plan under `test/plans/` other than `feat/compile/` and `feat/opt/` is run on std::nvm and on std::fvm and the two answers are compared (`--plans` with the two directories taken out): the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry, as in the compile entry: self-agreement on `std::nvm` on both sides, and a planted one-character difference that must be seen."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/backend-differential.mjs"
+args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "--report", "test/results/backend-differential/report-rest.json"]
+cores = 12
+expect_exit = 0
+expect_stdout_contains = ["[differential] --plans test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-rest-"]
+expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
+# Four times this half's own reading: 2656550 ms of CPU in 276 s of wall clock on the build host
+# (the heavier cases are here -- the gc and the training-step ones -- and the whole reading's
+# 9600000 ms bound was read as a red against them), so the runner's margin is met by the work and
+# not by the host's load.
+timeout_ms = 12000000
