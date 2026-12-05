@@ -768,7 +768,7 @@ export const DEFAULT_LIMITS = {
     // the cap the runner itself enforces (test/tools/run-tests.mjs, TEST_CAP_MINUTES).
     mergeTestMinutes: 15,
     promoteTestMinutes: 30,
-    testCapMinutes: 45,
+    testCapMinutes: 30,
     dmOfflineMinutes: 60,
     stuckMinutes: 15,
     dayEndMinutes: 23 * 60 + 30,
