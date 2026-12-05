@@ -762,7 +762,7 @@ f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 782a4a2d7e661d26 ok src/stdlib/rulesets/transpose.cml
 4832c2dd20018198 ok src/stdlib/rulesets/vmap.cml
-0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
+dd4c8b901fd63335 no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 8b489ab1167788d6 no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
