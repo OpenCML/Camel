@@ -87,10 +87,13 @@ test('effect facts: the real tree is read (the atoms exist, so the check does no
 })
 
 test('edge kinds: a call outside the semantic layer is reported', () => {
-    const root = tree({ 'src/stdlib/x/use.cpp': 'void f(G& g, int r) { auto p = g.orderPredsOf(r); }\n' })
+    // The two symbols the guard names are `orderInputsOf` / `syncInputsOf`: an order edge and a sync
+    // edge became groups of a node's input run, and the readers of `orderEdges()` / `syncEdges()` moved
+    // onto them (scripts/check-edge-kind-layer.mjs, "the number"). The sample is one of those names.
+    const root = tree({ 'src/stdlib/x/use.cpp': 'void f(G& g, int r) { auto p = g.orderInputsOf(r); }\n' })
     const out = run('check-edge-kind-layer.mjs', ['--path', path.join(root, 'src')])
     assert.equal(out.status, 0, out.stderr)
-    assert.match(out.stdout, /use\.cpp:1: orderPredsOf/)
+    assert.match(out.stdout, /use\.cpp:1: orderInputsOf/)
     assert.match(out.stdout, /guard-count: check-edge-kind-layer 1\n/)
 })
 
