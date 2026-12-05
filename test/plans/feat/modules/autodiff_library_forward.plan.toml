@@ -162,3 +162,14 @@ expect_exit = 0
 expect_output_contains = ["seen", "0.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "probe.max_forward"
+desc = "jvp(max_pool2d) forward half: tangent against the engine's mask, trace on, number pinned."
+kind = "behavior"
+case = "../../../cases/modules/nn/pooling/probe_max_forward.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["probe max_forward value=5.599999904632568 tangent=-0.9000000357627869 expected=-0.9000000357627869 diff=0.0 forward_ok=true"]
+

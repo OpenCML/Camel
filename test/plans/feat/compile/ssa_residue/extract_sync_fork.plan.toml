@@ -1,0 +1,72 @@
+id = "regress.extract_sync_fork"
+order = 377
+tier = "fast"
+tags = ["feat", "regress", "extract"]
+desc = """
+`rewrite::extract` on graphs with `sync` chains: the extraction folds several writings of one class
+into one, and it used to hand the same chain place to the replacement more than once (`sync chain
+forks`) and move a wait onto a representative that already read it (a cycle of inputs). The two
+cases are the shapes the defect was cut down to: two array materialisations in a `sync` block, and a
+function-level `sync` with a nested `sync` recursive function over tensor materialisations.
+"""
+
+[[tests]]
+name = "extract.sync_fork_nested.plain"
+desc = "The nested-sync shape as written, no saturation: this is the reference the two extracted runs are compared with."
+kind = "behavior"
+case = "../../../../cases/compile/ssa_residue/extract_sync_fork_nested.cml"
+args = ["${case}", "std::fvm"]
+
+expect_exit = 0
+expect_stdout_contains = ["[[0.0], [0.0], [0.0]]"]
+timeout_ms = 120000
+
+[[tests]]
+name = "extract.sync_fork_nested.nodes"
+desc = "The same shape through `saturate` and `rewrite::extract` on `cost=rules::nodes`: it finishes and prints exactly what the reference printed, so the extraction kept the effect skeleton."
+kind = "differential"
+case = "../../../../cases/compile/ssa_residue/extract_sync_fork_nested.cml"
+args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::nodes", "std::fvm"]
+compare_to = "extract.sync_fork_nested.plain"
+compare_fields = ["exit_code", "stdout_normalized"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+expect_exit = 0
+expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
+timeout_ms = 120000
+
+[[tests]]
+name = "extract.sync_fork_nested.default_cost"
+desc = "The same shape on `cost=rules::default`: the cost function is not what the defect depended on, so both costs answer the reference's line."
+kind = "differential"
+case = "../../../../cases/compile/ssa_residue/extract_sync_fork_nested.cml"
+args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::default", "std::fvm"]
+compare_to = "extract.sync_fork_nested.plain"
+compare_fields = ["exit_code", "stdout_normalized"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+expect_exit = 0
+expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
+timeout_ms = 120000
+
+[[tests]]
+name = "extract.sync_fork_map.nodes"
+desc = "Two array materialisations in a `sync` block through `saturate` + `rewrite::extract` on `cost=rules::nodes`: the extraction completes and the graph passes the edge invariants (it used to report `sync chain forks at node 6` and a cycle of inputs)."
+kind = "behavior"
+case = "../../../../cases/compile/ssa_residue/extract_sync_fork_map.cml"
+args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::nodes", "std::nop"]
+
+expect_exit = 0
+expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
+timeout_ms = 60000
+
+[[tests]]
+name = "extract.sync_fork_map.default_cost"
+desc = "The four-line shape on `cost=rules::default`: the same completion, because the cost function was never the reason it broke."
+kind = "behavior"
+case = "../../../../cases/compile/ssa_residue/extract_sync_fork_map.cml"
+args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::default", "std::nop"]
+
+expect_exit = 0
+expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
+timeout_ms = 60000

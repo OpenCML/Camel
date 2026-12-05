@@ -3801,3 +3801,42 @@ expect_exit = 0
 expect_stdout_exact = "0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+[[tests]]
+name = "jvp_discrete_zero.bool_result_keeps_its_zero"
+args = ["${case}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+kind = "behavior"
+case = "../../../cases/modules/autodiff/jvp_discrete/bool.cml"
+expect_exit = 0
+expect_stdout = "true\nfalse\n"
+
+[[tests]]
+name = "jvp_discrete_zero.int_result_keeps_its_zero"
+args = ["${case}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+kind = "behavior"
+case = "../../../cases/modules/autodiff/jvp_discrete/int.cml"
+expect_exit = 0
+expect_stdout = "2\n0\n"
+
+# The reverse half is pinned, but not here: `vjp` and `grad` of a discrete result are behaviour the
+# derivative plans own, and their cases are
+# `test/cases/compile/transforms/vjp_discrete_cotangent.cml`
+# (`feat/compile/transforms.plan.toml#vjp.cotangent_of_a_discrete_result`) and
+# `test/cases/modules/autodiff/grad_discrete_zero.cml`
+# (`feat/modules/autodiff.plan.toml#grad_discrete_zero`). This file keeps the forward readings: the
+# lift's pair, and the refusal a string result still gets.
+
+[[tests]]
+name = "jvp_discrete_zero.string_result_has_no_tangent"
+args = ["${case}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+kind = "negative"
+case = "../../../cases/modules/autodiff/jvp_discrete/string.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["`jvp` takes a function whose result has a tangent space", "which has none"]

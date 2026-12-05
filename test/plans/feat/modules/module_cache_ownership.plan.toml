@@ -1,0 +1,173 @@
+id = "modules.module_cache_ownership"
+tier = "fast"
+tags = ["feat","modules","module-cache"]
+desc = "The graph builder attributes every root node and root subgraph to the unit whose file it is written in, and the segments add up."
+
+[[tests]]
+name = "two_units.ownership"
+desc = "the graph builder attributes every root node and root subgraph to the unit whose file it is written in"
+kind = "behavior"
+case = "../../../cases/modules/module_cache/main.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitOwnership"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
+if (!line) {
+    fail('the build printed no unit ownership line')
+}
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); payload graph refs (\d+) \(cross-segment (\d+)\); call sites (\d+);/.exec(line)
+if (!found) {
+    fail('the unit ownership line does not have the shape this test reads: ' + line)
+}
+const counts = {
+    nodes: Number(found[1]),
+    unownedNodes: Number(found[2]),
+    sourcelessNodes: Number(found[3]),
+    crossNodes: Number(found[4]),
+    graphs: Number(found[5]),
+    unownedGraphs: Number(found[6]),
+    crossGraphs: Number(found[7]),
+    instanceGraphs: Number(found[8]),
+    instanceOwners: found[9],
+    segments: Number(found[10]),
+    segmentNames: found[11],
+    segmentGraphs: Number(found[12]),
+    payloadRefs: Number(found[13]),
+    crossRefs: Number(found[14]),
+    callSites: Number(found[15])
+}
+const programLine = input.normalized.stderr.split('\n').find((text) => text.includes('ProgramReferences'))
+if (!programLine) {
+    fail('the build printed no program reference line')
+}
+const programFields = /program graphs (\d+); segments (\d+) \(([^)]*)\); graph references (\d+) \(same segment (\d+), cross-segment (\d+), not in program (\d+)\); funcs naming no callee (\d+);/.exec(programLine)
+if (!programFields) {
+    fail('the program reference line does not have the shape this test reads: ' + programLine)
+}
+const programCounts = {
+    graphs: Number(programFields[1]),
+    segments: Number(programFields[2]),
+    segmentNames: programFields[3],
+    refs: Number(programFields[4]),
+    sameSegment: Number(programFields[5]),
+    crossSegment: Number(programFields[6]),
+    notInProgram: Number(programFields[7]),
+    namelessFuncs: Number(programFields[8])
+}
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs === programCounts.sameSegment + programCounts.crossSegment + programCounts.notInProgram, 'the three classes of a graph reference do not add up to the references counted')
+// The frozen program holds one graph on these cases: the entry unit's own. The imported units'
+// graphs are pruned before the freeze (they are the caller's, not the program's), so a zero here
+// counts the reference table of a program that has one segment. The second assertion is what makes
+// that zero readable: a FUNC node that names no callee is what a call is in this representation --
+// the callee is a runtime function value, not an entry of the reference table -- so the emptiness has
+// a witness. If both counts ever go empty together, the instrument is not seeing the program and the
+// reading must be taken again rather than believed.
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs > 0 || programCounts.namelessFuncs > 0, 'the program names no graph and has no FUNC node naming no callee either: both counts are empty, so the zero above means nothing')
+assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
+assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
+assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
+assert(counts.crossNodes === 0, counts.crossNodes + ' root node(s) are owned by a unit other than the file they are written in')
+assert(counts.crossGraphs === 0, counts.crossGraphs + ' root subgraph(s) are owned by a unit other than the file they are written in')
+assert(counts.instanceGraphs === 0 || counts.instanceOwners !== 'none', counts.instanceGraphs + ' instance graph(s) have no owning unit')
+assert(counts.segments >= 1, 'the program was cut into no segment at all')
+assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
+assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
+// The two numbers below are the reading this plan exists for, and both are zero on this program.
+// A zero that came from an empty instrument would read as an answer, so the second assertion says
+// so out loud: the draft holds no payload graph reference at all, so crossRefs is zero because
+// there is nothing to count and not because the segments happen not to reach each other. When the
+// intermediate representation starts carrying those references, this fails and the reading is taken
+// again -- which is the point of keeping the empty reading as an assertion.
+assert(counts.crossRefs === 0, counts.crossRefs + ' payload graph reference(s) name a graph another segment owns')
+assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' payload graph reference(s): the reading is no longer empty, so the zero above has to be read again')
+'''
+
+[[tests]]
+name = "generic_instance.ownership"
+desc = "an instance of a generic function is owned by the unit that asked for it, and the segments still add up"
+kind = "behavior"
+case = "../../../cases/modules/module_cache/main_generic.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitOwnership"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
+if (!line) {
+    fail('the build printed no unit ownership line')
+}
+const found = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); payload graph refs (\d+) \(cross-segment (\d+)\); call sites (\d+);/.exec(line)
+if (!found) {
+    fail('the unit ownership line does not have the shape this test reads: ' + line)
+}
+const counts = {
+    nodes: Number(found[1]),
+    unownedNodes: Number(found[2]),
+    sourcelessNodes: Number(found[3]),
+    crossNodes: Number(found[4]),
+    graphs: Number(found[5]),
+    unownedGraphs: Number(found[6]),
+    crossGraphs: Number(found[7]),
+    instanceGraphs: Number(found[8]),
+    instanceOwners: found[9],
+    segments: Number(found[10]),
+    segmentNames: found[11],
+    segmentGraphs: Number(found[12]),
+    payloadRefs: Number(found[13]),
+    crossRefs: Number(found[14]),
+    callSites: Number(found[15])
+}
+const programLine = input.normalized.stderr.split('\n').find((text) => text.includes('ProgramReferences'))
+if (!programLine) {
+    fail('the build printed no program reference line')
+}
+const programFields = /program graphs (\d+); segments (\d+) \(([^)]*)\); graph references (\d+) \(same segment (\d+), cross-segment (\d+), not in program (\d+)\); funcs naming no callee (\d+);/.exec(programLine)
+if (!programFields) {
+    fail('the program reference line does not have the shape this test reads: ' + programLine)
+}
+const programCounts = {
+    graphs: Number(programFields[1]),
+    segments: Number(programFields[2]),
+    segmentNames: programFields[3],
+    refs: Number(programFields[4]),
+    sameSegment: Number(programFields[5]),
+    crossSegment: Number(programFields[6]),
+    notInProgram: Number(programFields[7]),
+    namelessFuncs: Number(programFields[8])
+}
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs === programCounts.sameSegment + programCounts.crossSegment + programCounts.notInProgram, 'the three classes of a graph reference do not add up to the references counted')
+// The frozen program holds one graph on these cases: the entry unit's own. The imported units'
+// graphs are pruned before the freeze (they are the caller's, not the program's), so a zero here
+// counts the reference table of a program that has one segment. The second assertion is what makes
+// that zero readable: a FUNC node that names no callee is what a call is in this representation --
+// the callee is a runtime function value, not an entry of the reference table -- so the emptiness has
+// a witness. If both counts ever go empty together, the instrument is not seeing the program and the
+// reading must be taken again rather than believed.
+assert(programCounts.graphs > 0, 'the frozen program holds no graph: the counts below would be empty')
+assert(programCounts.refs > 0 || programCounts.namelessFuncs > 0, 'the program names no graph and has no FUNC node naming no callee either: both counts are empty, so the zero above means nothing')
+assert(counts.nodes > 0, 'the root graph has no node: nothing was attributed, so the zeros below would be empty')
+assert(counts.graphs > 0, 'the root graph has no subgraph: nothing was attributed, so the zeros below would be empty')
+assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
+assert(counts.crossNodes === 0, counts.crossNodes + ' root node(s) are owned by a unit other than the file they are written in')
+assert(counts.crossGraphs === 0, counts.crossGraphs + ' root subgraph(s) are owned by a unit other than the file they are written in')
+assert(counts.instanceGraphs >= 1, 'two units ask for the same instance of first_of, so at least one instance graph is expected, not ' + counts.instanceGraphs)
+assert(counts.instanceOwners !== 'none', 'the instance graphs have no owning unit')
+assert(counts.segments >= 1, 'the program was cut into no segment at all')
+assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
+assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
+// The two numbers below are the reading this plan exists for, and both are zero on this program.
+// A zero that came from an empty instrument would read as an answer, so the second assertion says
+// so out loud: the draft holds no payload graph reference at all, so crossRefs is zero because
+// there is nothing to count and not because the segments happen not to reach each other. When the
+// intermediate representation starts carrying those references, this fails and the reading is taken
+// again -- which is the point of keeping the empty reading as an assertion.
+assert(counts.crossRefs === 0, counts.crossRefs + ' payload graph reference(s) name a graph another segment owns')
+assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' payload graph reference(s): the reading is no longer empty, so the zero above has to be read again')
+'''

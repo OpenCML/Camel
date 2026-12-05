@@ -1,0 +1,57 @@
+id = "compile.edit_view_ast"
+tier = "fast"
+tags = ["feat","compile","edit-view"]
+desc = "The AST an `edit`/`view` block head is parsed into, and the readings of that AST."
+
+[[tests]]
+name = "editview.ast_edit_head"
+desc = "The AST of `return edit d = f { f }`, dumped: whether the head is a block at all."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/syntax_only.cml"
+args = ["inspect", "--ast", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["EditExpr: d"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.ast_view_head"
+desc = "The AST of a view block, dumped: the same reading for `view d = f { f }`."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/view_only.cml"
+args = ["inspect", "--ast", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["ViewExpr: d"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.ast_keywords_are_names"
+desc = "`edit` and `view` stay ordinary names where no block head is written: an assignment to a variable called `edit`, and a call of a function called `view`."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/names.cml"
+args = ["inspect", "--ast", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["RefData: edit", "RefData: view"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.check_view_head"
+desc = "What `check` says about a view block: the head binds the graph, the block's value is the body's, and the block reads past the syntax."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/view_only.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "block_bound_only.jgir"
+desc = "the block's node table with operator names"
+kind = "behavior"
+case = "../../../cases/compile/edit_view/block_bound_only.cml"
+args = ["${case}", "std::macro", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
