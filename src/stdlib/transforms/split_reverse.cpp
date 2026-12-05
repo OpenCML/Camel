@@ -130,7 +130,7 @@ Ref stagePullback(
     }
     session.adoptProgram(*transposed.program);
     auto &reverse          = session.edit(transposed.graph).edit();
-    const auto transposeOp = camel::core::OperatorTable::instance().lookup("transforms:transpose");
+    const auto transposeOp = transposeOperator();
     const auto ports       = transposed.graph->closureNodes();
     std::vector<Type *> captureTypes;
     for (const auto port : ports)
@@ -139,6 +139,7 @@ Ref stagePullback(
         std::vector<Ref> uses;
         for (const auto use : reverse.normUsersOf(ports[slot]))
             if (reverse.header(use)->kind == rt::GCNodeKind::Oper &&
+                transposeOp != camel::core::kNoOper &&
                 rt::payload_detail::operOf(reverse, use) == transposeOp &&
                 reverse.normInputsOf(use).size() == 1)
                 uses.push_back(use);
