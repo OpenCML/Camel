@@ -34,7 +34,10 @@ const run = (command, args, options = {}) =>
                 ...options,
                 env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(options.env || {}) },
             },
-            (error, stdout) => (error ? reject(error) : resolve(String(stdout).trim())),
+            // Bytes asked for come back as bytes: turning them into a trimmed string drops the trailing
+            // newline of a file and decodes it, so a digest of the result is a digest of other bytes.
+            (error, stdout) =>
+                error ? reject(error) : resolve(options.encoding === 'buffer' ? stdout : String(stdout).trim()),
         )
     })
 
