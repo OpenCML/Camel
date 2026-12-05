@@ -1,0 +1,158 @@
+# 156 failed in this layer; 4 known entries are recorded apart (xfail) and the 4 killed by a signal carry class=signal; the last column is the first line of the judgement
+# plan	test	class	evidence
+compile.collections	edges.macro_opt_fvm	fail	expected exit 0, got exit 1
+compile.collections	edges.opt	signal	expected exit 0, got signal SIGABRT (rc=134, 349.90 ms)
+compile.collections	edges.simplify_prl	fail	expected exit 0, got exit 1
+compile.diag_catalog	catalog.coverage_zero	fail	expected exit 0, got exit 1
+compile.diag_catalog	catalog.pinned_coverage	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.compiled.prl	timeout	expected exit 0, got timeout after 30000 ms
+consistency.attempt	attempt.depth.limit.prl	timeout	expected exit 0, got timeout after 60000 ms
+consistency.attempt	attempt.library.inline_opt.fvm	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.library.inline_opt.jit	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.library.inline_opt.nvm	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.library.inline_opt.prl	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.siblings.fvm	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.siblings.jit	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.siblings.nvm	fail	expected exit 0, got exit 1
+consistency.attempt	attempt.siblings.prl	fail	expected exit 0, got exit 1
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.fvm	fail	expected exit 0, got exit 1
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	fail	expected exit 0, got exit 1
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	fail	expected exit 0, got exit 1
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	fail	expected exit 0, got exit 1
+consistency.limits	limit.default_exceeded.prl	timeout	expected exit 1, got timeout after 30000 ms
+consistency.narrowing	narrowing.behaviour.passes	fail	expected exit 0, got exit 1
+consistency.narrowing	narrowing.behaviour.simplify	fail	expected exit 0, got exit 1
+consistency.new_values	new_values.sort_rebinding.graph	fail	verification exited 1
+consistency.runner	runner.backend_matrix	fail	expected exit 0, got exit 1
+feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	fail	expected exit 0, got exit 1
+gpu.profile	explicit_device_synchronization	fail	expected exit 0, got exit 1
+gpu.range_metadata	range_used_only_for_plan	fail	expected exit 0, got exit 1
+gpu.range_metadata	rank_selects_a_device_region	fail	used 2816 ms of CPU against a 10000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 5403 ms, which on a shared host is the neighbours'
+gpu.tiles	empty_axis_mean_with_empty_output_faults_when_waited	timeout	expected exit 1, got timeout after 10000 ms
+gpu.tiles	f32_gemm_dispatch	fail	used 34980 ms of CPU against a 120000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 90103 ms, which on a shared host is the neighbours'
+gpu.tiles	projected_closures	fail	expected exit 0, got exit 1
+gpu.tiles	returned_loss_pullback	fail	expected exit 0, got exit 1
+gpu.tiles_gelu	gelu_operators	fail	expected exit 0, got exit 1
+gpu.tiles_layer_norm	layer_norm_operators	fail	expected exit 0, got exit 1
+gpu.tiles_shapes	preferred_region_leaves_a_data_bound_on_the_host	fail	used 2874 ms of CPU against a 10000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 6437 ms, which on a shared host is the neighbours'
+gpu.tiles_shapes	preferred_region_preserves_host_data_bound_fault	fail	used 2875 ms of CPU against a 10000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 6546 ms, which on a shared host is the neighbours'
+gpu.tiles_softmax	softmax_operators	fail	expected exit 0, got exit 1
+gpu.tiles_transfer	private_pullback_host_observation	fail	used 15990 ms of CPU against a 60000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 24243 ms, which on a shared host is the neighbours'
+gpu.transformer	nested_closure_placement	fail	expected exit 0, got exit 1
+linear.backend_differential	backend_differential.tree	fail	used 3059080 ms of CPU against a 9600000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 234843 ms, which on a shared host is the neighbours'
+linear.captured_writes	order_direct_user.graph	fail	verification exited 1
+linear.faults	modulo_by_zero.prl	timeout	expected exit 1, got timeout after 8000 ms
+linear.jit_framed	framed.faults.depth.prl	timeout	expected exit 1, got timeout after 30000 ms
+linear.var_reference	var_pipelines	fail	used 216890 ms of CPU against a 300000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 36574 ms, which on a shared host is the neighbours'
+mm.capacity	capacity.fold_clone_limit	signal	expected exit 1, got signal SIGSEGV (rc=139, 126.87 ms)
+mm.gc_poison_sweep	poison:compile.collections:edges.macro_opt_fvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:compile.collections:edges.opt	signal	expected exit 0, got signal SIGABRT (rc=134, 288.67 ms)
+mm.gc_poison_sweep	poison:compile.collections:edges.simplify_prl	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:compile.pass_call:cse_in_a_macro_body.fvm	fail	expected exit 0, got exit 134
+mm.gc_poison_sweep	poison:compile.pass_call:cse_in_a_macro_body.nvm	fail	expected exit 0, got exit 134
+mm.gc_poison_sweep	poison:compile.pass_call:inline_in_a_macro_body.fvm	fail	expected exit 0, got exit 134
+mm.gc_poison_sweep	poison:compile.pass_call:inline_in_a_macro_body.nvm	fail	expected exit 0, got exit 134
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.compiled.prl	timeout	expected exit 0, got timeout after 600000 ms
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.library.inline_opt.fvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.library.inline_opt.jit	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.library.inline_opt.nvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.library.inline_opt.prl	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.lowest_index.prl	fail	expected exit 0, got exit 134
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.many.prl.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 814.10 ms)
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.siblings.fvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.siblings.jit	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.siblings.nvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:consistency.attempt:attempt.siblings.prl	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:linear.captured_writes:order_direct_user.graph	fail	verification exited 1
+mm.gc_poison_sweep	poison:linear.faults:modulo_by_zero.tf	timeout	expected exit 1, got timeout after 160000 ms
+mm.gc_poison_sweep	poison:linear.jit_framed:framed.operators.prl	fail	expected exit 0, got exit 134
+mm.gc_poison_sweep	poison:modules.graph_outline:outline_delivers_a_graph_the_bytecode_vm_can_compile	fail	expect_stdout_exact differs: first difference at offset 193 (expected 633 chars, got 633 chars): expected "...\n[outline] graphs=1->2 new_id=85 in_committed=true group=5::op/add_l\n[outline] call is_call=true cal...", got "...\n[outline] graphs=1->2 new_id=94 in_committed=true group=5::op/add_l\n[outline] call is_call=true cal..."
+mm.gc_poison_sweep	poison:modules.graph_outline:outline_delivers_the_graph_it_makes	fail	expect_stdout_exact differs: first difference at offset 193 (expected 633 chars, got 633 chars): expected "...\n[outline] graphs=1->2 new_id=85 in_committed=true group=5::op/add_l\n[outline] call is_call=true cal...", got "...\n[outline] graphs=1->2 new_id=94 in_committed=true group=5::op/add_l\n[outline] call is_call=true cal..."
+mm.gc_poison_sweep	poison:modules.graph:node_kinds_match_the_graph	fail	verification exited 1
+mm.gc_poison_sweep	poison:modules.rules_differential:rules.differential_every_law_keeps_its_value	fail	verification exited 1
+mm.gc_poison_sweep	poison:modules.rules:rules.typed_exact_doubling_guard	fail	used 63192 ms of CPU against a 200000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 63955 ms, which on a shared host is the neighbours'
+mm.gc_poison_sweep	poison:modules.stdlib_values:stdlib.array_hof.inline_opt	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:modules.stdlib_values:stdlib.array_hof.macro_opt	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.exec_pred:fault.predecessors	fail	verification exited 1
+mm.gc_poison_sweep	poison:para.exec_pred:linear.predecessors	fail	verification exited 1
+mm.gc_poison_sweep	poison:para.exec_pred:sync_block.predecessors	fail	verification exited 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.bytecode_only.fits.fvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.bytecode_only.fits.nvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.bytecode_only.fits.prl	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.fits.fvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.fits.nvm	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.fits.prl	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:para.handoff:depth_across.prl_off.fits	fail	expected exit 0, got exit 1
+mm.gc_poison_sweep	poison:trans.cml:comprehension_prints_as_the_call_it_expands_to	fail	expected exit 0, got exit 1
+modules.autodiff	control_flow_grad.simplify_only.nvm	fail	used 1759 ms of CPU against a 6000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 163 ms, which on a shared host is the neighbours'
+modules.checkpoints	native_state_checkpoints	fail	expected exit 0, got exit 1
+modules.onnx	export_loop_for	fail	expected exit 0, got exit 1
+modules.onnx	ort_core_slice	fail	expected exit 0, got exit 1
+modules.onnx	pass_export_bytes_same	fail	expected exit 0, got exit 1
+modules.operator_semantics	declared_numeric_semantics	fail	verification exited 1
+modules.stdlib_registry	registry.parameter_types_match	fail	expected exit 0, got exit 1
+modules.stdlib_registry	registry.result_types_match	fail	expected exit 0, got exit 1
+modules.stdlib_registry	registry.signatures_match	fail	expected exit 0, got exit 1
+modules.stdlib_values	stdlib.array_hof.inline_opt	fail	expected exit 0, got exit 1
+modules.stdlib_values	stdlib.array_hof.macro_opt	fail	expected exit 0, got exit 1
+modules.tiles	call_targets_report	fail	expected exit 0, got exit 1
+modules.tiles	call_targets_report_disabled	fail	expected exit 0, got exit 1
+modules.tiles	compiled_region_parallel	fail	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"
+modules.tiles	gpu_scope.host_effect_synchronises	fail	verification exited 1
+modules.tiles	gpu_scope.regions_reads_the_segments_of_the_shared_cases	fail	verification exited 1
+modules.tiles	host_resident_parallel	fail	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"
+modules.tiles	native_parallel	fail	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"
+modules.tiles	native_parallel.linear	fail	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"
+modules.tiles	native_parallel.scheduler	fail	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"
+modules.tiles	projected_closures	fail	expected exit 0, got exit 1
+modules.tiles	public_region_graph	fail	expected exit 0, got exit 1
+modules.tiles	resident_opaque_capture_pair	fail	expected exit 0, got exit 1
+opt.camel_passes	camel_passes.dce.by_camel	fail	verification exited 1
+opt.camel_passes	camel_passes.dce.by_cpp	fail	snapshot differs from golden
+opt.control	control.pipeline_contract	fail	expected exit 0, got exit 1
+opt.effects_kept	pass_written.inventory.nvm	fail	expected exit 0, got exit 1
+opt.inline	loop_wait_after_inline.non_contiguous_loop.refused	fail	expected exit 1, got exit 0
+opt.inline_use	inline_keeps_stdout.inline.nvm	fail	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	fail	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'
+opt.pass_params	docs.planted_page_passes_the_page_rule	fail	expected exit 0, got exit 1
+opt.pass_params	docs.word_form_only	fail	expected exit 0, got exit 1
+opt.progen	progen_check	fail	expected exit 0, got exit 1
+opt.progen	progen_fixed	fail	expected exit 0, got exit 1
+opt.rounds_warning	rounds.opt	fail	verification exited 1
+opt.rounds_warning	rounds.promoted_by_werror	fail	verification exited 1
+opt.splice_place	perf_fib_smoke.opt_twice.prl	fail	used 10149 ms of CPU against a 20000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 3287 ms, which on a shared host is the neighbours'
+opt.splice_place	perf_fib_smoke.opt.prl	fail	used 10103 ms of CPU against a 20000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 1852 ms, which on a shared host is the neighbours'
+para.core	map_chunks.nvm	timeout	expected exit 0, got timeout after 30000 ms
+para.core	map_chunks.prl	timeout	expected exit 0, got timeout after 30000 ms
+para.core	map_chunks.prl_gc_stress	timeout	expected exit 0, got timeout after 120000 ms
+para.core	map_chunks.prl_one_worker	timeout	expected exit 0, got timeout after 30000 ms
+para.exec_pred	fault.predecessors	fail	verification exited 1
+para.exec_pred	linear.predecessors	fail	verification exited 1
+para.exec_pred	sync_block.predecessors	fail	verification exited 1
+para.handoff	depth_across.bytecode_only.fits.fvm	fail	expected exit 0, got exit 1
+para.handoff	depth_across.bytecode_only.fits.nvm	fail	expected exit 0, got exit 1
+para.handoff	depth_across.bytecode_only.fits.prl	fail	expected exit 0, got exit 1
+para.handoff	depth_across.fits.fvm	fail	expected exit 0, got exit 1
+para.handoff	depth_across.fits.nvm	fail	expected exit 0, got exit 1
+para.handoff	depth_across.fits.prl	fail	expected exit 0, got exit 1
+para.handoff	depth_across.prl_off.fits	fail	expected exit 0, got exit 1
+para.handoff	fault_after_caught.prl	timeout	expected exit 1, got timeout after 60000 ms
+para.handoff	fault_after_caught.width_8.prl	timeout	expected exit 1, got timeout after 60000 ms
+para.handoff	fault_deep.prl	timeout	expected exit 1, got timeout after 60000 ms
+para.handoff	shapes.fvm	timeout	expected exit 0, got timeout after 60000 ms
+para.handoff	shapes.nvm	timeout	expected exit 0, got timeout after 60000 ms
+para.handoff	shapes.prl	timeout	expected exit 0, got timeout after 60000 ms
+para.handoff	shapes.prl_counts	timeout	expected exit 0, got timeout after 60000 ms
+para.handoff	shapes.prl_gc_stress_generational	timeout	expected exit 0, got timeout after 60000 ms
+para.handoff	shapes.prl_gc_stress_major	timeout	expected exit 0, got timeout after 60000 ms
+para.handoff	shapes.prl_off	timeout	expected exit 0, got timeout after 60000 ms
+parse.frontend	frontend.ast_record	fail	expected exit 0, got exit 1
+parse.frontend	frontend.ast_snapshot	fail	expected exit 0, got exit 1
+parse.frontend	frontend.format_keeps_ast	fail	stdout does not contain 'unstable=0'
+showcase_i2_diffusion	diffusion_step.gpu.denoise	fail	stdout does not contain 'i2gpu gap=0'
+tools.selfchecks	selfchecks.host_tokens	fail	expected exit 0, got exit 1
+trans.cml	comprehension_prints_as_the_call_it_expands_to	fail	expected exit 0, got exit 1
+trans.cml	print_and_recompile	fail	expected exit 0, got exit 1
+trans.cpp	agree_with_fvm	fail	expected exit 0, got exit 1
+trans.cpp	every_expect_program_links_no_runtime	fail	expected exit 0, got exit 1
+trans.source_spelling	every_generator_writes_source_the_parser_reads	fail	expected exit 0, got exit 1
