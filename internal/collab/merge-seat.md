@@ -115,6 +115,7 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
   落到 `published.promotionTag: null`，下一号退回表号兜底。`develop` 已经指着被测提交时，`--publish` 直接拒绝，不占号、不留记录。
 - 命令都可换：`--layer`、`--cleanup`、`--publish-command`（`{worktree}` `{sha}` `{jobs}` 会被替换；
   命令行按空格分词、双引号成组，**直接起程序、不经 shell**）。整层命令必须在 `{worktree}/test/results/fetched/<运行名>/summary.json` 留下运行器的汇总文件（默认命令用 `-FetchFile summary.json -FromThisRun` 把本次运行在构建机上自己名下的那份取回到以运行名命名的目录；晋级读的是整层命令开始之后取回的那一份）。
+  `--layer` 是**模板**：只写一部分开关时，缺的开关从默认层继承（尤其 `-Build release`），`start` 头三行把模板原文、继承来的开关、最终生效的命令都打出来；模板自己写了别的构建（`-Build profile`/`-Config Debug`）则按名拒收、不静默替换——同一尖上两份读数一个写 `Release (-Build release)`、一个写 `RelWithDebInfo (-Build profile)`，红数差了三倍（`D-1206-12`）。
 
 ## 批号（队列页给的号，这里对上靶子）
 

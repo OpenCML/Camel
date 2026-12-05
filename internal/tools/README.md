@@ -156,8 +156,9 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". |
 | `-Jobs <n>` | The plan runner's parallel width. Default 16. |
 | `-Tier <name>` | The runner's tier (`fast`, `slow`, `debug`). `debug` also makes a `-NoBuild` run check the debug install. |
-| `-Config Release\|Debug` | Which build to make. Default `Release`. |
-| `-NoBuild` | Skip the build and run against the install already on the host. Refuses (exit 4) when that install was built from different sources. |
+| `-Build release\|debug\|profile` | The build kind, and the spelling a reading's header prints: `release` is `Release`, `debug` is `Debug`, `profile` is `RelWithDebInfo`. Default `profile` -- the merge gate reads the diagnostics, and a Release-only gate read every one of them compiled out. A reading that names no build says `(-Build profile)` in its header, so a lane that means a Release reading has to say so. |
+| `-Config Release\|Debug\|RelWithDebInfo` | The configuration named directly instead of through `-Build`. Naming both is refused when they disagree: one build, two names for it. |
+| `-NoBuild` | Skip the build and run against the install already on the host. Refuses (exit 4) when that install was built from different sources, and when it is another configuration than the `-Build`/`-Config` this run named (the reading would be of the other build; see the header below). |
 | `-AllowStale` | Let `-NoBuild` proceed past that refusal. The mismatch is still printed, and the switch is never implied. |
 | `-Check <name>[,...]` | Run the repository's own static checkers on the host after the build and after the plan; `all` runs every one. An unknown name is exit 2 before anything runs. |
 | `-NoGpuWatch` | Leave out the gpu observation: every run that takes a reading also runs `test/plans/gpu` once and prints one `check=gpu-plans … mode=report` line. |
@@ -179,6 +180,22 @@ habit reaches for (`--NoBuild`) binds to the same switch, so it costs nothing he
 a bare token that is not a switch at all: parameter binding is named-only, so `-Path <worktree> smoke`
 stops with PowerShell's "no positional parameter accepts 'smoke'" instead of quietly becoming
 `-LocalConfig smoke` -- a run that looks right and reads another settings file.
+
+Two lines of a run's header say what the reading is, and a record keeps them:
+`[camel-remote] build configuration: Release (-Build release)` and
+`[camel-remote] switches: -Build release -Config Release -Tier fast -Backends all -Jobs 8 -Plan smoke`.
+The first is the configuration that was compiled; the second is the switches that decided what ran, with
+a switch the caller did not name printed bare (`-Tier`), so its absence is visible instead of reading as
+the tool's default. Between them a reading can be compared with another without remembering a command
+line: two runs on one tip that differ only in `-Build` read `Release (-Build release)` and
+`RelWithDebInfo (-Build profile)`, and nothing else on either reading would say which build it measured.
+
+`-NoBuild` is where the header can lie: it runs the install that is on the host, whatever build that
+is. A run that names `-Build`/`-Config` therefore names the configuration to the guard too, and the
+guard refuses the run (exit 4) when the install's stamp records another one, printing
+`binaryBuild refused: the reading's header line "..." and the install's config say two different
+builds`. A run that names neither passes no configuration and reads whatever install it finds, which is
+what makes a lane's `-NoBuild` re-run a reading of the build that is there rather than a refusal.
 
 Exit codes: the build's or the plan's own; `5` when the gpu observation read a case red that its
 baseline does not record; `4` when the `-NoBuild` guard refused or a host lock was not obtained: a run that
