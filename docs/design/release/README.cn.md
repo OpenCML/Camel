@@ -6,7 +6,7 @@
 
 - 这里的一份文档经审定后，就是 0.3.0 施工的依据：设计原则由负责人审定，目标架构与主题文档由决策者审定。审定的文档在下表"状态"一栏写"已审定"。
 - 一份文档已审定，它取代的旧文档就只作现状参考，不再是依据；两者冲突以这里为准，冲突本身记为实现欠账。
-- 尚未审定的，旧文档照旧是依据。
+- 尚未审定的，旧文档照旧是依据。例外：负责人已经逐条裁定、记进 `docs/design-principles-log.cn.md` 的条目即时生效，旧文档里与它相反的句子作废，施工按裁定做。
 - 替换时只是把审定过的文档挪到正式位置，内容不再改。
 
 ## 写法
@@ -23,6 +23,26 @@
 |---|---|---|
 | `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 起草中（初稿已成，决策者审阅中，待裁项逐条定） |
 | 目标架构（写成后放在本目录） | `docs/design/architecture/` | 未开始 |
-| 主题文档组（约 18 组，由现有 31 组合并） | `docs/design/<主题>/` | 未开始 |
+| 主题文档组（15 组，见下表） | `docs/design/<主题>/` | 开写中 |
 
-主题的分组按盘点拟定，开写时在这里列出。
+主题分组（决策者拟，开写时可再并拆）：
+
+| 主题目录 | 取代的旧组 | 依赖未定的讨论 |
+|---|---|---|
+| `graph-model/` 图模型与存储（初稿，决策者审阅中） | graph-model、graph-store | — |
+| `evaluation/` 求值、效应与资源 | effects、state、concurrency | — |
+| `repetition/` 重复与并行调度 | repetition、parallel-scheduling | — |
+| `streams/` 流与驻留执行 | io-concurrency-streams | — |
+| `types/` 类型、泛型与类型函数 | generic-structure、generic-values | — |
+| `operators/` 算子语义与数值 | op-semantics | — |
+| `arrays/` 数组、张量与内存 | arrays-memory | — |
+| `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
+| `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
+| `transforms/` 程序变换与训练 | program-transforms、training | — |
+| `backends/` 执行后端与 `std::cpp` | cpp-standalone | — |
+| `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
+| `modules/` 模块、编译单位与缓存 | module-cache、stdlib | — |
+| `pipeline/` 命令行与流水线 | cli | — |
+| `testing/` 检验与测试 | testing | — |
+
+不进 0.3.0 设计的：`incremental`（归 0.4.0）；`showcase`、`public-repo`（不是设计，移出 `docs/design`）。
