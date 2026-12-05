@@ -4479,7 +4479,11 @@ echo "HOST_JOBS_REQUESTED=`$requested_jobs"
 # exactly: the per-case wrapper execs the case unchanged when CAMEL_TOKEN_DIR is unset, so this is the
 # switch, and it is one line to see in the generated script.
 export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
-export CAMEL_TOKENS="`${CAMEL_TOKENS:-24}"
+# The pool is a count of cores: the host's `nproc` less two, which are left to git, ssh and the system.
+# The same rule is the script's own default (`pool_cores` in host-tokens.sh); this line only puts the
+# number into the run's environment, so a case and the pool it draws from read one number. A caller that
+# names CAMEL_TOKENS still decides -- a number written down here would be a number for one host.
+export CAMEL_TOKENS="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
 export CAMEL_LANE='$name'
 # Which run this is, so a cleanup line can say which run watched the tree go instead of unknown:
 # the id is the scratch name this run already carries (pid-stamp, the same one in the run panel).
@@ -4776,7 +4780,7 @@ if [ '$NoBuild' != 'True' ]; then
     # running, a build that started at the size of the pool would fill the machine with jobs that can
     # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
     # machine with no token pool keeps the width this script has always used.
-    build_ask="`${CAMEL_TOKENS:-24}"
+    build_ask="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
     build_width="`$build_ask"
     if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
         build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \

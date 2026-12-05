@@ -11,7 +11,7 @@ import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
 import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
-import { Helper, Lease, Slots } from './lease.mjs'
+import { Helper, Lease, Slots, coresPerJob } from './lease.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -69,13 +69,13 @@ const REPO_ROOT = path.dirname(TEST_ROOT)
 const IS_WINDOWS = process.platform === 'win32'
 
 // The host's token pool. A run holds one lease on it for its whole length (`test/tools/lease.mjs`): it
-// takes one token, waiting its turn, then as many more as it can without waiting up to the parallelism it
-// can use and the share of the pool it is owed, and grows and shrinks that holding as the pool changes.
-// The runner's parallel slots are the tokens in hand; a case takes no token of its own. The helper
-// `internal/tools/host-tokens.sh serve` holds the locks, so the kernel returns every token when it or
-// this runner dies -- a case that hangs and is killed cannot carry a token away. A run that waited out
-// `CAMEL_TOKEN_WAIT_S` for its first token ran nothing: each of its cases is `notoken`, not a red
-// reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
+// asks for its whole width -- `--jobs` in cores -- in one request and is served all of it or waits in the
+// pool's queue for all of it; once served it does not grow or shrink for the pool's other readers, only
+// for the tail of its own cases. The runner's parallel slots are the tokens in hand; a case takes no token
+// of its own. The helper `internal/tools/host-tokens.sh serve` holds the locks, so the kernel returns
+// every token when it or this runner dies -- a case that hangs and is killed cannot carry a token away. A
+// run that waited out `CAMEL_TOKEN_WAIT_S` for its width ran nothing: each of its cases is `notoken`, not
+// a red reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
 // nothing more. When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are
 // `--jobs` and a lane runs as it always did.
 // The pool's taker is the *installed* copy, not this checkout's. The serve a run starts is
@@ -6141,6 +6141,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             helper: new Helper(HOST_TOKENS),
             slots,
             jobs: options.jobs,
+            cores: coresPerJob(),
             demand: () => remainingPermits,
         })
         slots.onRelease = () => leaseOfRun.kick()
@@ -7218,8 +7219,7 @@ async function main() {
             `${COLORS.cyan}[TOKEN]${COLORS.reset} pool ${process.env.CAMEL_TOKEN_DIR} peak=${peak}`
             + (leaseOfRun !== null && !leaseOfRun.covered
                 ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
-                  + `, grew ${leaseOfRun.stats.grows}x (+${leaseOfRun.stats.grown})`
-                  + `, shrank for the share ${leaseOfRun.stats.shrinks}x (-${leaseOfRun.stats.shrunk})`
+                  + `, served in one request (no growth, no share)`
                   + `, gave back at the tail ${leaseOfRun.stats.tail}x (-${leaseOfRun.stats.tailTokens})`
                   + `, queued ticks ${leaseOfRun.stats.queuedTicks}/${leaseOfRun.stats.ticks}`
                   + (leaseOfRun.failed ? ', no token within the wait' : '')

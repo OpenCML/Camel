@@ -1,13 +1,14 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The lease's policy against a pool that is made up here: what it holds at the start, how it grows when
-// tokens come free, how it shrinks for somebody queued and for the tail of the run, and what `Slots`
-// does with a case that asks for several cores or for the whole run. The helper process is not started:
-// its protocol is checked by `internal/tools/host-tokens.sh self-test`.
+// The lease's policy against a pool that is made up here: the run asks for its whole width at once and
+// is served all of it or waits in the queue, the width is counted in cores, and the tail of the run gives
+// back what its remaining cases can no longer use. What `Slots` does with a case that asks for several
+// cores or for the whole run is checked here too. The helper process is not started: its protocol is
+// checked by `internal/tools/host-tokens.sh self-test`.
 
 import assert from 'node:assert/strict'
-import { Lease, LEASE_TUNING, Slots } from './lease.mjs'
+import { Lease, coresPerJob, Slots } from './lease.mjs'
 
 let checks = 0
 const check = (name, fn) => {
@@ -17,146 +18,139 @@ const check = (name, fn) => {
     })
 }
 
-/** A pool the lease is the only reader of: `others` hold tokens, `queued` processes wait. */
+/**
+ * A pool the lease is the only reader of: `others` hold tokens. `hold(width)` is the serve's `hold N` --
+ * the whole width now, or a wait that ends when the tokens are free -- and `close` is the helper going
+ * away, which is how the kernel gives every token back.
+ */
 class FakePool {
     constructor(size) {
         this.size = size
         this.mine = 0
         this.others = 0
         this.queued = 0
-        this.otherHolders = 0
+        this.waiting = null
         this.noFirst = false
+        this.holds = 0
     }
     free() {
         return this.size - this.mine - this.others
     }
-    async hold() {
-        if (this.noFirst) return { got: false, held: 0, nice: 0, waitMs: 30 }
-        this.mine = 1
-        return { got: true, held: 1, nice: 10, waitMs: 5 }
-    }
-    async grow(n) {
-        if (this.queued > 0) return this.mine
-        this.mine += Math.min(n, this.free())
-        return this.mine
-    }
-    async drop(n) {
-        this.mine -= n
-        return this.mine
-    }
-    async state() {
-        return {
-            held: this.mine,
-            free: this.free(),
-            queued: this.queued,
-            holders: this.otherHolders + (this.mine > 0 ? 1 : 0),
-            pool: this.size,
+    hold(width = 1) {
+        this.holds += 1
+        if (this.noFirst) return Promise.resolve({ got: false, held: 0, nice: 0, waitMs: 30 })
+        if (width <= this.free()) {
+            this.mine += width
+            return Promise.resolve({ got: true, held: this.mine, nice: 10, waitMs: 5 })
         }
+        this.queued += 1
+        return new Promise((resolve) => {
+            this.waiting = { width, resolve }
+        })
     }
-    close() {}
+    /** Tokens held by other runs come back: what is waiting for them is served. */
+    release(n) {
+        this.others -= n
+        this.drain()
+    }
+    drain() {
+        const wait = this.waiting
+        if (wait === null || wait.width > this.free()) return
+        this.waiting = null
+        this.queued = 0
+        this.mine += wait.width
+        wait.resolve({ got: true, held: this.mine, nice: 10, waitMs: 7 })
+    }
+    drop(n) {
+        this.mine -= n
+        return Promise.resolve(this.mine)
+    }
+    close() {
+        this.mine = 0
+        this.drain()
+    }
 }
 
-function fixture({ size = 24, jobs = 8, demand = 100, others = 0, otherHolders = 0 } = {}) {
+function fixture({ size = 24, jobs = 8, demand = 100, others = 0, cores = 1 } = {}) {
     const pool = new FakePool(size)
     pool.others = others
-    pool.otherHolders = otherHolders
     const slots = new Slots(0)
     const clock = { at: 0 }
     const want = { demand }
-    const lease = new Lease({ helper: pool, slots, jobs, demand: () => want.demand, now: () => clock.at })
+    const lease = new Lease({
+        helper: pool,
+        slots,
+        jobs,
+        cores,
+        demand: () => want.demand,
+        now: () => clock.at,
+    })
     return { pool, slots, clock, want, lease }
 }
 
-// Start without the timer: the first reading is `start`'s, the following ones are driven by hand.
-async function begin(f) {
-    const answer = await f.lease.ask('hold')
-    f.lease.firstWaitMs = answer.waitMs
-    f.lease.nice = answer.nice
-    f.lease.account(answer.held)
-    await f.lease.step()
-}
-
-await check('the first token is waited for, and the rest are taken at once up to the target', async () => {
+await check('the run asks for its whole width in one request, and the slots are exactly that width', async () => {
     const f = fixture()
-    await begin(f)
+    await f.lease.start()
+    assert.equal(f.pool.holds, 1, 'one request for the pool, not a token and then growth')
     assert.equal(f.pool.mine, 8)
     assert.equal(f.slots.capacity, 8)
+    assert.equal(f.slots.ceiling, 8)
+    f.lease.close()
 })
 
-await check('a pool that has one token free starts the run with one, and the run grows when tokens come free', async () => {
-    const f = fixture({ others: 23, otherHolders: 2 })
-    await begin(f)
-    assert.equal(f.pool.mine, 1)
-    assert.equal(f.slots.capacity, 1)
-    f.pool.others = 18
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 6)
-    f.pool.others = 0
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 8, 'the target is the run\'s width, not more')
-    assert.equal(f.slots.capacity, 8)
+await check('a run of three cases asks for three, not for its width and five back', async () => {
+    const f = fixture({ demand: 3 })
+    await f.lease.start()
+    assert.equal(f.pool.mine, 3)
+    assert.equal(f.slots.capacity, 3)
+    f.lease.close()
 })
 
-await check('the target is never above the fair share: with five other processes the share of 24 is four', async () => {
-    const f = fixture({ others: 10, otherHolders: 5 })
-    await begin(f)
-    assert.equal(f.pool.mine, 4)
-    assert.equal(f.slots.ceiling, 4)
-})
-
-await check('somebody queued shrinks the run to its share, but only after two seconds and not at every reading', async () => {
-    const f = fixture({ others: 14, otherHolders: 2 })
-    await begin(f)
-    assert.equal(f.pool.mine, 8)
-    f.pool.queued = 1
-    f.pool.others = 16
-    f.pool.otherHolders = 2
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 8, 'queued for one second is not a queue')
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 8, 'two seconds, but the readings were one second apart: the first reading was at 1000')
-    f.clock.at += 1000
-    await f.lease.step()
-    // holders = 2 others + this one, queued = 1: the share of 24 over 4 is 6.
-    assert.equal(f.pool.mine, 6)
-    assert.equal(f.slots.capacity, 6)
-    f.pool.queued = 1
-    f.pool.otherHolders = 3
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 6, 'a second shrink waits for the gap')
-    f.clock.at += LEASE_TUNING.shrinkGapMs
-    await f.lease.step()
-    assert.equal(f.pool.mine, 4, 'the share fell to 24 / 5 = 4, and the gap has passed')
-})
-
-await check('tokens in use are not given back: the excess goes when the cases that hold it have ended', async () => {
-    const f = fixture({ others: 14, otherHolders: 2 })
-    await begin(f)
-    // Six permits are in use by running cases.
-    for (let i = 0; i < 6; i++) await f.slots.acquire(1)
-    f.pool.queued = 1
-    f.clock.at += 1000
-    await f.lease.step()
-    f.clock.at += 1000
-    await f.lease.step()
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.slots.capacity, 6, 'the capacity follows the share at once')
-    assert.equal(f.pool.mine, 8 - 2, 'only the two idle tokens went back')
-    f.slots.release(1)
-    f.lease.kick()
+await check('a width the pool cannot give is waited for whole, not taken in part', async () => {
+    // Four tokens free of twenty-four: a run of eight is not served four and left to grow.
+    const f = fixture({ others: 20 })
+    const started = f.lease.start()
     await new Promise((resolve) => setImmediate(resolve))
-    assert.equal(f.pool.mine, 6)
+    assert.equal(f.pool.mine, 0, 'the run holds nothing while it waits for its width')
+    assert.equal(f.pool.queued, 1, 'the run is visible in the queue')
+    assert.equal(f.slots.capacity, 0, 'no case starts on a width the pool has not served')
+    f.pool.release(16)
+    await started
+    assert.equal(f.pool.mine, 8, 'the whole width, served at once')
+    assert.equal(f.slots.capacity, 8)
+    f.lease.close()
 })
 
-await check('the tail of the run gives back what the cases left cannot use, at once', async () => {
+await check('two runs of twenty cores on a pool of thirty: the second is served when the first returns', async () => {
+    const pool = new FakePool(30)
+    const first = new Lease({ helper: pool, slots: new Slots(0), jobs: 20, demand: () => 1000 })
+    const second = new Lease({ helper: pool, slots: new Slots(0), jobs: 20, demand: () => 1000 })
+    await first.start()
+    assert.equal(pool.mine, 20)
+    const waiting = second.start()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(pool.mine, 20, 'the second run holds nothing while it waits')
+    assert.equal(pool.queued, 1)
+    first.close()
+    await waiting
+    assert.equal(pool.mine, 20, 'the second run has the twenty cores the first returned')
+    second.close()
+})
+
+await check('a GPU job counts two cores, so four jobs ask for eight', async () => {
+    const f = fixture({ jobs: 4, cores: 2 })
+    await f.lease.start()
+    assert.equal(f.pool.mine, 8)
+    assert.equal(f.slots.capacity, 8)
+    f.lease.close()
+    assert.equal(coresPerJob({}), 1)
+    assert.equal(coresPerJob({ CAMEL_TOKEN_CORES_PER_JOB: '2' }), 2)
+    assert.equal(coresPerJob({ CAMEL_TOKEN_CORES_PER_JOB: 'nonsense' }), 1)
+})
+
+await check('the tail of the run gives back the cores its cases left cannot use, at once', async () => {
     const f = fixture()
-    await begin(f)
+    await f.lease.start()
     assert.equal(f.pool.mine, 8)
     f.want.demand = 3
     f.clock.at += 1000
@@ -164,58 +158,67 @@ await check('the tail of the run gives back what the cases left cannot use, at o
     assert.equal(f.pool.mine, 3)
     assert.equal(f.slots.capacity, 3)
     assert.equal(f.lease.stats.tailTokens, 5)
+    f.lease.close()
 })
 
-await check('a case that asks for four cores starts when four permits are free, and a run of one waits and then grows', async () => {
-    const f = fixture({ others: 23, otherHolders: 2, demand: 10 })
-    await begin(f)
-    assert.equal(f.slots.capacity, 1)
-    let started = false
-    const wide = f.slots.acquire(4).then((taken) => {
-        started = true
-        return taken
-    })
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.equal(started, false)
-    f.pool.others = 18
+await check('no growth back into a width the run gave back: the pool decides, not a second reading', async () => {
+    const f = fixture()
+    await f.lease.start()
+    f.want.demand = 2
     f.clock.at += 1000
     await f.lease.step()
-    const taken = await wide
-    assert.equal(taken, 4)
-    assert.equal(f.slots.free, f.slots.capacity - 4)
+    assert.equal(f.pool.mine, 2)
+    f.want.demand = 100
+    f.clock.at += 1000
+    await f.lease.step()
+    assert.equal(f.pool.mine, 2, 'the width is what the pool served; the tail does not grow back')
+    assert.equal(f.pool.holds, 1, 'still the one request it started with')
+    f.lease.close()
 })
 
-await check('a request for more than the share is satisfied with the share', async () => {
-    const f = fixture({ others: 14, otherHolders: 5, demand: 100 })
-    await begin(f)
-    assert.equal(f.slots.ceiling, 4)
+await check('a case that asks for four cores starts when four slots are free', async () => {
+    const f = fixture({ jobs: 8, demand: 20 })
+    await f.lease.start()
+    const taken = await f.slots.acquire(4)
+    assert.equal(taken, 4)
+    assert.equal(f.slots.free, 4)
+    const rest = f.slots.acquire(4)
+    assert.equal(await rest, 4)
+    f.lease.close()
+})
+
+await check('a request for more than the served width is satisfied with the width', async () => {
+    const f = fixture({ jobs: 4, demand: 100 })
+    await f.lease.start()
     const taken = await f.slots.acquire(8)
     assert.equal(taken, 4)
+    f.lease.close()
 })
 
-await check('a serial case holds every permit there is, and the capacity does not grow under it', async () => {
-    const f = fixture({ others: 23, otherHolders: 2, demand: 20 })
-    await begin(f)
-    assert.equal(f.slots.capacity, 1)
+await check('a serial case holds every permit there is, and the capacity does not change under it', async () => {
+    const f = fixture({ jobs: 4, demand: 20 })
+    await f.lease.start()
     const taken = await f.slots.acquire(8, false, true)
-    assert.equal(taken, 1)
-    f.pool.others = 0
+    assert.equal(taken, 4)
+    f.want.demand = 2
     f.clock.at += 1000
     await f.lease.step()
-    assert.equal(f.pool.mine, 1, 'no growth while the serial case runs')
+    assert.equal(f.pool.mine, 4, 'a serial case is not shrunk under')
     f.slots.release(taken, true)
     f.clock.at += 1000
     await f.lease.step()
-    assert.equal(f.pool.mine, 8)
+    assert.equal(f.pool.mine, 2)
+    f.lease.close()
 })
 
-await check('a run that got no first token has no capacity limit and says so', async () => {
+await check('a run the pool never serves has no capacity limit and says so', async () => {
     const f = fixture()
     f.pool.noFirst = true
     await f.lease.start()
     assert.equal(f.lease.failed, true)
     const taken = await f.slots.acquire(1)
     assert.equal(taken, 1)
+    f.lease.close()
 })
 
 await check('without a pool the slots are the run\'s width and nothing changes', async () => {
@@ -233,28 +236,6 @@ await check('without a pool the slots are the run\'s width and nothing changes',
     slots.release(3)
     assert.equal(await all, 8)
     assert.equal(slots.free, 0)
-})
-
-await check('growth stops at the cases left and at the width, and waits while somebody is queued', async () => {
-    const f = fixture({ others: 23, otherHolders: 2, demand: 3 })
-    await begin(f)
-    assert.equal(f.pool.mine, 1)
-    f.pool.queued = 1
-    f.pool.others = 0
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 1, 'a free token is not taken from under a queued taker')
-    f.pool.queued = 0
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 3, 'the run asks for the three permits its cases still need, not the width of eight')
-    f.want.demand = 100
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 8)
-    f.clock.at += 1000
-    await f.lease.step()
-    assert.equal(f.pool.mine, 8, 'the width is a ceiling')
 })
 
 console.log(`lease: ${checks} checks, 0 failed`)
