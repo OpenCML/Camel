@@ -223,7 +223,7 @@ timeout_ms = 60000
 # what the language can answer today: `sum_to`'s target is written from `extent_of::<float[2]>()`. Green,
 # and kept for what it is worth -- it pins the rank-one arithmetic against the engine at 0.0 and shows a
 # stated shape being answered from the type. It is not the design's terminal road: see the two entries
-# above and the reading kept in this repository's history.
+# above and the two vector laws that ask for a shape the declaration does not write.
 [[tests]]
 name = "matmul_t.vector_lhs_law_stated_extent"
 desc = "The same row-times-matrix law as `matmul_t.vector_lhs_law`, with the vector declared `float[2]` instead of `float[]`: dL/dv [0.75, 1.125] and dL/dw [[1, 1], [2, 2]] at loss 3.0, every `max_abs_diff` 0.0 against the engine. It is evidence, not the fix: the shape is answered because the declaration states it, and a program that cannot state a length is served by `mul_stated`/`matmul_stated` instead "

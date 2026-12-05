@@ -25,7 +25,7 @@
 // wherever a value enters a position of the other one (`ArrayType::castSlotFrom` ->
 // `Array::createRankZero`, inserted by `Builder::coerceTo`; the exporter writes it as
 // `rt::Array<T>::element`; `numel` of the box answers 1 and `shape` answers `[]`). Author, 2026-11-04
-// (``, "秩 0：只有一个转换点"): the ports say
+// (`"秩 0：只有一个转换点"`): the ports say
 // `T[...]` and the conversion is the compiler's, once, so **no allowance is made here for a port that
 // promises one thing and a body that reads another** -- not in either direction, and not for the
 // rank-zero pair. A law that hands `ct` to a body read at the element writes `ct: T`; the one that

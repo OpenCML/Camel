@@ -4,7 +4,7 @@
 属于哪个窗口、要等哪条车道的读数。运行结果进各自的 CSV，不进这页。
 同名同列的机器可读版是 [`reread-manifest.json`](reread-manifest.json)。
 
-列名、列序、**单位与列含义**一律以 `internal/plans/paper-data-mock/` 里的 `make_mock.py` 与自己那一行 CSV 为准；
+列名、列序、**单位与列含义**一律以 mock 数据那一侧的 `make_mock.py` 与自己那一行 CSV 为准；
 本页只在它没写清的地方说"它没写清"，不自造单位。两份原始记录（E3 与 E9）同在该目录的 records 子目录里。
 
 ## 一、开跑前必须先纠正的三处
