@@ -1,5 +1,10 @@
 import { sum, reshape } from tensor
 
+// The placement vocabulary this program is written in: `#gpu` makes a function a device unit,
+// `#cpu` is the explicit host escape inside one, and an unmarked function is the host. Only the
+// regions of the tagged functions are outlined, which is what the graph case beside this program
+// counts; `dynamic` and `ordered` stay untagged on purpose.
+#gpu
 func chain(x: f32[2, 3]) => f32[2, 3] {
     let y = x + x
     return y * y
@@ -7,9 +12,11 @@ func chain(x: f32[2, 3]) => f32[2, 3] {
 func dynamic(x: f32[...]) => f32[...] {
     return x + x
 }
+#cpu
 func cpu(x: f32[2, 3]) => f32[2, 3] {
     return x
 }
+#gpu
 func detour(x: f32[2, 3]) => f32[2, 3] {
     let y = x + x
     return y + cpu(y)
@@ -18,11 +25,13 @@ func ordered(x: f32[2, 3]) => f32[2, 3] sync {
     let y = (x + x)
     return y + y
 }
+#gpu
 #[contract]
 func shared_values(x: f32[2, 3]) => (f32[2, 3], f32[2, 3]) {
     let y = x + x
     return (y, y * y)
 }
+#gpu
 func constant_axis(x: f32[2, 3]) => f32[2, 1] {
     return sum<1, true>(x)
 }
