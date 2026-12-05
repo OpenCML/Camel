@@ -1036,20 +1036,19 @@ function redClass(row) {
 /**
  * The red table: a denominator line, a column line, then one line per red case,
  * `plan<TAB>test<TAB>class<TAB>evidence`. The denominator says how many cases failed in the layer,
- * how many of those a known-failure mark or a flaky mark took in, and how many the table keeps.
+ * how many of those a known-failure mark took in, and how many the table keeps.
  * Readers take the first two cells of a line and skip the lines that start with `#`.
  */
 function redTableText(rows, red) {
     const count = (status) => rows.filter((row) => row.status === status).length
     const known = count('xfail')
-    const flaky = count('flaky')
     const byKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
     const lines = [...red].sort().map((key) => {
         const { cls, evidence } = redClass(byKey.get(key))
         return `${key}\t${cls}\t${evidence}`
     })
     const header = [
-        `# ${red.size + known + flaky} failed in this layer; ${known} taken in as known, ${flaky} as flaky; ${red.size} left in this table`,
+        `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table`,
         '# plan\ttest\tclass\tevidence',
     ]
     return [...header, ...lines].join('\n') + '\n'

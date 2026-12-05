@@ -1,4 +1,5 @@
-"""The compiler gives one answer for one input, run after run: compile the flaky program forty times.
+"""The compiler gives one answer for one input, run after run: compile the program that used to fail
+about once in ten runs, forty times.
 
 `examples/models/naive-in-expert-out/train_step.cml` used to fail about once in ten compiles with
 `SemanticDiag::UnusedPureResult` at a statement that takes its value (a loop condition, a loop

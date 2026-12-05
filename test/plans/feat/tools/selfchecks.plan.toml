@@ -1217,7 +1217,7 @@ timeout_ms = 180000
 # called new.
 [[tests]]
 name = "selfchecks.known_reds"
-desc = "`test/tools/known-reds.test.mjs`: a reading of a commit is read back as its plans and its reds with the plan paths cut back to the tree's own shape, a reading taken on a dirty checkout contributes neither reds nor plans, and the judgement over that evidence splits the reds a table does not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a declared flaky case counted apart."
+desc = "`test/tools/known-reds.test.mjs`: a reading of a commit is read back as its plans and its reds with the plan paths cut back to the tree's own shape, a reading taken on a dirty checkout contributes neither reds nor plans, and the judgement over that evidence splits the reds a table does not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a row an old reading marked intermittent counted apart."
 kind = "behavior"
 tier = "fast"
 tool = "node"
