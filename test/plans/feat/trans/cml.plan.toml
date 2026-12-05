@@ -49,12 +49,12 @@ expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: p
 timeout_ms = 120000
 [[tests]]
 name = "comprehension_prints_as_the_call_it_expands_to"
-desc = "A comprehension has no production of its own: `[twice(x) for x in xs]` is `map<func (x: int) => int twice(x)>(xs)` (docs/language/06_expressions.md:27) and the graph holds no comprehension node (:497), so `std::cml` writes that call -- the observable statement of 'a comprehension is filter/map', not a gap in the printer."
+desc = "A comprehension is sugar for one EACH node (docs/language/06_expressions.md:27, and design principles' table: `[e for x in xs if c]` and `each ... do e` are one node kind), and the EACH prints back as the spelling that lowers to the same payload: the brackets for a comprehension, because the brackets are the one form that does not declare the rounds unordered, and the word (`each`, `find`, `race`) for an EACH whose rounds were declared so. `[twice(x) for x in xs]` still prints as the comprehension, not as a call to `map` -- the `map` it used to expand to is a library function now, not the shape of the node."
 kind = "behavior"
 case = "../../../cases/trans/cml_comprehension.cml"
 args = ["${case}", "std::cml"]
 expect_exit = 0
-expect_stdout_contains = ["map<func (x: int) => int twice(x)>(xs)"]
+expect_stdout_contains = ["[twice(x) for x in xs]"]
 timeout_ms = 20000
 
 [[tests]]
