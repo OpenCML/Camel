@@ -115,6 +115,22 @@ struct PairCall {
     gc_node_ref_t cotangent = rt::kInvalidNodeRef;
 };
 
+/// The second half reads the values the forward half computed, and it reads them **out of its
+/// closure** -- so the call site does not assemble a residual argument list: it closes the second
+/// half's own graph over the values it stands on (`buildLinearClosure`, the writer the cut itself
+/// uses) and calls the transposed member through that closure value. The values are found by
+/// identity, not by position: a residual that is a parameter is that parameter's argument, and a
+/// residual that is a `with` port is that `with` argument. A residual neither of those is a value
+/// the callee computes inside itself, which this call does not stand on -- saying that is a refusal
+/// by name, never a guess at a nearby argument.
+///
+/// `forward` places a source value on the transposed side of the cut (the two paths spell that
+/// differently); `deliver` hands a cotangent to a source argument.
+bool transposePairCall(
+    TransposeState &state, rt::GraphDraft &draft, const PairCall &call,
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &forward,
+    const std::function<void(gc_node_ref_t, gc_node_ref_t)> &deliver, std::ostream &os,
+    std::string &why);
 /// One escaped cotangent: the product it is (`from`, the node whose rule handed it out) and the
 /// value it landed on. Both are named because the refusal has to say which node escaped -- a value
 /// the round only read is the only thing that may stand for it, and a reader that has the count

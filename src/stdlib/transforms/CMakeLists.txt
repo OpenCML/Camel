@@ -29,6 +29,16 @@ add_camel_module(
     transpose/rules.cpp
     transpose/signature.cpp
     transpose/walkmachinery.cpp
+    transpose/members/access.cpp
+    transpose/members/brch.cpp
+    transpose/members/call_func.cpp
+    transpose/members/cast_copy.cpp
+    transpose/members/data.cpp
+    transpose/members/fill.cpp
+    transpose/members/gate.cpp
+    transpose/members/loop.cpp
+    transpose/members/oper.cpp
+    transpose/members/port.cpp
     transpose_operator.cpp
     vmap.cpp
     vmap_operator.cpp
