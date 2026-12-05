@@ -1864,10 +1864,14 @@ slot_t TaskflowExecSchedPass::evalGraph(
         region.safepoint("taskflow graph boundary");
 
         if (plan->structured) {
-            // The call site's answer is the entry scope's own; a graph reached through a tail call
-            // is entered with nothing after it in the caller, which is the tail call's point.
+            // The call site's answer is the entry scope's own. A graph reached through a tail call
+            // is entered with nothing after it in the caller, which is the tail call's point: the
+            // only step this walk has left is the join of the answer. Every round of this loop is
+            // such a graph, so from the second round on the answer is the same one every time --
+            // the caller waits -- and a tail chain stays on the thread it started on instead of
+            // handing its arm out once per round.
             runScope(*plan, *plan->scopes.front(), currFrame, tailNode, region, callerWaitsOnCall);
-            callerWaitsOnCall = false;
+            callerWaitsOnCall = true;
         } else {
             runLinearBody(*plan, currFrame, tailNode, region);
         }
