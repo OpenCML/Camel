@@ -831,3 +831,5 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 - 2026-12-05 09:00（协调者） **`lane/cc-eval-readings-table2-lower @ ec501c7c4a` 判掉（不排合并车）**：内容是该事项的**记录页**（`internal/reports/cc-prelim/readings-1204/table2-lower/` 五个文件：README + b3 profile/stats 文本），按 `铁律 31` 第二类“不提交读数页/记录页”；且 `D-1205-001` 已把本事项改判**搁置**（CC 已投稿、读数只记账）⇒ **枝留作存档、不合并、不取闸读数**。
 
 - 2026-12-05 09:05（协调者） **`lane/cc-eval-readings-element-grain-all @ 7387b35e35` 移出本事项**：内容是 prl 的语义改动（`taskflow.cpp/.h`「a scope of small operators runs inline instead of paying for a flow」），属 `prl-element-grain` 的第三种形状，已改名为 `lane/prl-element-grain-element-grain-all` 并记进那个事项；本事项（已搁置）不再持有它。
+
+- 2026-12-05 09:58（协调者） **`lane/cc-eval-readings-table2-lower @ ec501c7c4a` 改为存档并删**（判据早已定：不排合并车）：内容 = 记录页（`internal/reports/cc-prelim/readings-1204/table2-lower/` 五个文件，`铁律 31` 第二类）+ 本事项已按 `D-1205-001` **搁置**（CC 已投稿、读数只记账）。处置：`git tag archive/lane-cc-eval-readings-table2-lower ec501c7c4a` + 删本地枝（远端无同名）。交给负责人复现用那个 tag，不改枝。

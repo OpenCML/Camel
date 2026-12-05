@@ -1279,3 +1279,21 @@ grep -o '"tree":"[0-9a-f]*"' <取回的 summary.json> | head -1      # 与上面
 - `camel-remote.ps1:2826-2828`：`-AsMerge` 的推送源是 `${commit}:refs/heads/$branch`（注释自己写着 *the branch's own tip is not the tree being read*）。
 - `camel-remote.ps1:3988-3992`：宿主脚本的 fastpath 用 `$headSha` 判“已经在位”（`checkout already at this commit, clean, with nothing to apply`），**但传给它的 `$headSha` 是分支尖，不是那个合并提交** ⇒ 跳过 `git fetch` + `git checkout -f -B …`（3985-4017 整段没走）⇒ 跑的是 checkout 里旧的树。
 - 验收对照（`lane/misc-scratch-ref` 落尖后必拿这三行证明修掉）：`HEAD^{tree}`、`cat-file -t <合并提交>`、`summary.reading_record.tree` **三者同时等于合并树**。
+
+## 读数头什么时候**不**打 `as`/`tree=`（2026-12-05，实测）
+
+`reading tree = merge of <枝> onto <尖> as <合并提交> tree=<合并树>` 只在**枝不含尖、工具替它造一个合并提交**时打印。**枝已经包含尖**时，工具打的是：
+
+```
+[camel-remote] reading tree = the branch tip 52ec9f0ef0f7 (it already contains 1139d182a04b)
+```
+
+此时没有合并提交，也就没有 `as`/`tree=`——**这不是错树的证据**（今晚有人拿这一条误判过）。等价判据同样干净：
+
+```bash
+git -C <checkout> rev-parse --short 'HEAD^{tree}'      # = 枝尖的树
+git -C <checkout> cat-file -t <枝尖>                    # commit
+# 取回的 summary.json 里 reading_record.tree 与 reading_record.commit 与上面两个值一致
+```
+
+四条一致即有效读数；合并位采用时看记录 `base=` 是不是当时的尖（枝含尖时 `base` 就是尖本身或它的祖先）。
