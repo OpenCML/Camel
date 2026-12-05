@@ -28,6 +28,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/facts/facts.h"
 #include "camel/profile/build_mode.h"
+#include "camel/profile/profile.h"
 
 #include <algorithm>
 #include <atomic>
@@ -638,8 +639,15 @@ void GCGraphManager::sweepMarked() {
             deadGraphs.push_back(graph);
         }
     }
+    // A reading of the collector, not a part of every profile run's stderr: the line is printed
+    // only when the run asks for it (`std::profile live_version_holders=true`), which is the
+    // parameter's declared default (`src/stdlib/std.cml`). `kProfile` is the second, independent
+    // condition -- a Release or Debug build has no such reading to print and discards the block, so
+    // the flag stays in every build while only one build can act on it.
     if constexpr (camel::profile::kProfile) {
-        reportLiveVersionHolders();
+        if (camel::profile::liveVersionHolders()) {
+            reportLiveVersionHolders();
+        }
     }
     freeDead(deadPrograms, deadGraphs);
     mm::noteGraphSpaceCollection(

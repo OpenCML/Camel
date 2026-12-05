@@ -143,7 +143,13 @@ with <
     /// many this commit re-encoded, and how many entries the check loop walked. A reading of how many
     /// graphs a commit asks, not of how long it takes, and only a profile build carries the code that
     /// prints it (`camel/profile/build_mode.h`, `kProfile`); a Release build prints nothing.
-    commit_check_counts: bool = false
+    commit_check_counts: bool = false,
+    /// Print the collector's line at every sweep: the current, detached, pinned, provisional and
+    /// run-rooted programs and graphs, the marked graphs no root holds, and the marked programs
+    /// outside every root. A reading of what a sweep still finds rooted, not a part of every profile
+    /// run's stderr; only a profile build carries the code that prints it
+    /// (`camel/profile/build_mode.h`, `kProfile`), and it is off unless this parameter asks for it.
+    live_version_holders: bool = false
 >
 export func profile::<F>(f: F) => F! when is_function::<F>()
 

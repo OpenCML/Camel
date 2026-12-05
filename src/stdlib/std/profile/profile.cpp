@@ -95,11 +95,11 @@ std::string joined(const std::vector<std::string> &texts, size_t limit = 6) {
 ProfilePass::ProfilePass(
     const camel::core::context::context_ptr_t &ctx, camel::profile::ReportOptions options,
     std::string jsonPath, int gcStats, bool typeStats, std::string effectTracePath, bool opStats,
-    bool variantTrace, bool blockTrace, bool commitCheckCounts)
+    bool variantTrace, bool blockTrace, bool commitCheckCounts, bool liveVersionHolders)
     : RuntimeGraphRewritePass(ctx), options_(options), jsonPath_(std::move(jsonPath)),
       gcStats_(gcStats), typeStats_(typeStats), effectTracePath_(std::move(effectTracePath)),
       opStats_(opStats), variantTrace_(variantTrace), blockTrace_(blockTrace),
-      commitCheckCounts_(commitCheckCounts) {
+      commitCheckCounts_(commitCheckCounts), liveVersionHolders_(liveVersionHolders) {
     // What a construction that does not come through the command line keeps: the flag is set here,
     // where this pass is built. The command line's own word is read earlier, before the program
     // compiles (`camel::execute::pipelineAsksKernelTiming`, called from
@@ -116,6 +116,12 @@ ProfilePass::ProfilePass(
     // the site that prints finds the word and a profile build (camel/profile/build_mode.h).
     if (commitCheckCounts_) {
         camel::profile::setCommitCheckCounts(true);
+    }
+    // The live-version holders, the same way: the sweep that prints the line runs inside the
+    // program, so this constructor is early enough. Off is the default, and a profile run that
+    // never names the parameter writes nothing (camel/profile/build_mode.h, kProfile).
+    if (liveVersionHolders_) {
+        camel::profile::setLiveVersionHolders(true);
     }
 }
 
@@ -294,7 +300,8 @@ const PassKernel profileKernel(
             args.getBool("opstats"),
             args.getBool("variant_trace"),
             args.getBool("block_trace"),
-            args.getBool("commit_check_counts"));
+            args.getBool("commit_check_counts"),
+            args.getBool("live_version_holders"));
     });
 
 } // namespace

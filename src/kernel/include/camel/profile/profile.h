@@ -278,6 +278,16 @@ bool variantTrace() noexcept;
 void setCommitCheckCounts(bool on);
 bool commitCheckCounts() noexcept;
 
+/// The live-version holders (`std::profile live_version_holders=true`): the collector's one line at
+/// every sweep -- the current, detached, pinned, provisional and run-rooted programs and graphs,
+/// the marked graphs no root holds, and the marked programs outside every root. A reading of what a
+/// sweep still finds rooted; it starts nothing, and it is set before any pass can execute the
+/// program. Only a profile build carries the code that prints it (`camel/profile/build_mode.h`,
+/// `kProfile`), and off is the default in every build, so a profile run prints this line only when
+/// it names the parameter.
+void setLiveVersionHolders(bool on);
+bool liveVersionHolders() noexcept;
+
 /// Writes the text report (what `std::profile` prints) to `os`, and stops recording.
 void reportText(std::ostream &os, const ReportOptions &options);
 /// The same report as one JSON object, without stopping the recording (for tests and tools).
