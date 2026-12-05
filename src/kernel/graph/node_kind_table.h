@@ -31,13 +31,17 @@
 
 #pragma once
 
+#include "camel/graph/stored_kinds.h"
 #include "graph/graph_view.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace camel::graph {
 
@@ -110,26 +114,49 @@ struct PortGroupDecl {
 
 inline constexpr size_t kMaxPortGroups = 6;
 
+/// A region a node of the kind owns, and whether it owns one per arm of the node (BRCH): every
+/// other region a structural node owns is at most one.
+struct RegionOwned {
+    RegionKind kind;
+    bool perArm = false;
+};
+
 /// What the table says about one kind.
 struct NodeKindInfo {
     /// A node of this kind owns regions (BRCH, LOOP, EACH): it stands for them on the outside.
     bool ownsRegions   = false;
+    /// The letter a reading prints for this kind on one line (`consistency.cpp`).
+    char letter        = '?';
     uint8_t groupCount = 0;
     std::array<PortGroupDecl, kMaxPortGroups> groups{};
+    uint8_t regionCount = 0;
+    std::array<RegionOwned, 2> regions{};
 
     /// The declared groups, in run order.
     constexpr std::span<const PortGroupDecl> declared() const {
         return std::span<const PortGroupDecl>(groups.data(), groupCount);
     }
+
+    /// The regions the kind owns, in the order a reader of them reads them: the condition of a loop
+    /// or a repetition before its body, the arms of a branch by index.
+    constexpr std::span<const RegionOwned> ownedRegions() const {
+        return std::span<const RegionOwned>(regions.data(), regionCount);
+    }
 };
 
 namespace detail {
 
-constexpr NodeKindInfo makeInfo(bool ownsRegions, std::initializer_list<PortGroupDecl> list) {
+constexpr NodeKindInfo makeInfo(
+    bool ownsRegions, char letter, std::initializer_list<PortGroupDecl> groups,
+    std::initializer_list<RegionOwned> regions = {}) {
     NodeKindInfo info;
     info.ownsRegions = ownsRegions;
-    for (const PortGroupDecl &decl : list) {
+    info.letter      = letter;
+    for (const PortGroupDecl &decl : groups) {
         info.groups[info.groupCount++] = decl;
+    }
+    for (const RegionOwned &decl : regions) {
+        info.regions[info.regionCount++] = decl;
     }
     return info;
 }
@@ -148,45 +175,94 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
     constexpr PortGroup N = PortGroup::Normal;
     constexpr PortGroup C = PortGroup::Context;
     switch (kind) {
+    case NodeKind::Data:
+        return makeInfo(false, 'D', {});
+    case NodeKind::Port:
+        return makeInfo(false, 'P', {});
+    case NodeKind::Bind:
+        return makeInfo(false, 'N', {});
     case NodeKind::Oper:
+        return makeInfo(
+            false,
+            'O',
+            {{PortGroupId::Args, N, kPortRest}, {PortGroupId::ContextArgs, C, kPortRest}});
     case NodeKind::Func:
         return makeInfo(
             false,
+            'U',
             {{PortGroupId::Args, N, kPortRest}, {PortGroupId::ContextArgs, C, kPortRest}});
     case NodeKind::Call:
         return makeInfo(
             false,
+            'L',
             {{PortGroupId::Args, N, kPortRest},
              {PortGroupId::Callee, C, 1},
              {PortGroupId::ContextArgs, C, kPortRest}});
     case NodeKind::Brch:
         return makeInfo(
             true,
+            'B',
             {{PortGroupId::Selector, N, 1},
              {PortGroupId::ArmResults, N, kPortRest},
-             {PortGroupId::CaseValues, C, kPortRest}});
+             {PortGroupId::CaseValues, C, kPortRest}},
+            {{RegionKind::Arm, true}});
     case NodeKind::Loop:
         return makeInfo(
             true,
+            'W',
             {{PortGroupId::Iterable, N, 1, PortPresence::IfIterable},
              {PortGroupId::InitialState, N, kPortRest},
              {PortGroupId::BodyResult, C, 1},
              {PortGroupId::CondResult, C, 1, PortPresence::IfCondition},
-             {PortGroupId::RoundPort, C, 1}});
+             {PortGroupId::RoundPort, C, 1}},
+            {{RegionKind::LoopCond}, {RegionKind::LoopBody}});
     case NodeKind::Each:
         return makeInfo(
             true,
-            {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}});
+            'E',
+            {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}},
+            {{RegionKind::EachCond}, {RegionKind::EachBody}});
     case NodeKind::Gate:
         return makeInfo(
             false,
+            'G',
             {{PortGroupId::Value, N, 1}, {PortGroupId::RegionWrites, N, kPortRest}});
-    case NodeKind::Data:
-    case NodeKind::Port:
-    case NodeKind::Bind:
-        return makeInfo(false, {});
     }
-    return makeInfo(false, {});
+    return makeInfo(false, '?', {});
+}
+
+/// The stored kind of a node (`camel/runtime/node_kind.h`) and the kind the view gives it. The two
+/// number their kinds differently on purpose -- a stored number is a byte of the graph's format and
+/// is never renumbered, the view's are listed in the order the table reads them -- so the
+/// correspondence is stated here once and the two adapters ask for it.
+struct StoredKindPair {
+    camel::runtime::GCNodeKind stored;
+    NodeKind view;
+};
+
+inline constexpr StoredKindPair kStoredKinds[] = {
+    {camel::runtime::GCNodeKind::Data, NodeKind::Data},
+    {camel::runtime::GCNodeKind::Port, NodeKind::Port},
+    {camel::runtime::GCNodeKind::Oper, NodeKind::Oper},
+    {camel::runtime::GCNodeKind::Func, NodeKind::Func},
+    {camel::runtime::GCNodeKind::Call, NodeKind::Call},
+    {camel::runtime::GCNodeKind::Bind, NodeKind::Bind},
+    {camel::runtime::GCNodeKind::Brch, NodeKind::Brch},
+    {camel::runtime::GCNodeKind::Loop, NodeKind::Loop},
+    {camel::runtime::GCNodeKind::Each, NodeKind::Each},
+    {camel::runtime::GCNodeKind::Gate, NodeKind::Gate},
+};
+
+/// The view's kind of a stored one. A removed place (`Dead`) holds no kind and is asked about only
+/// by a reader that has already decided it is not a node of the view; it answers `Data`, as the
+/// adapters did before the table held this correspondence.
+inline constexpr NodeKind viewKindOf(camel::runtime::GCNodeKind stored) {
+    for (const StoredKindPair &pair : kStoredKinds) {
+        if (pair.stored == stored) {
+            return pair.view;
+        }
+    }
+    return NodeKind::Data;
 }
 
 /// Where a group lies: in which run, the first input of the group counted from the start of that
@@ -262,6 +338,48 @@ inline std::span<const NodeRef> portsOf(const GraphView &view, NodeRef ref, Port
         view.inputs(ref, PortGroup::Normal),
         view.inputs(ref, PortGroup::Context),
         shape);
+}
+
+/// The letter a reading prints for `kind` (`consistency.cpp`): one per kind, so a graph's kinds
+/// print on one line without a table of words wherever the reading stands.
+constexpr char kindLetter(NodeKind kind) { return kindInfo(kind).letter; }
+
+/// The regions node `ref` of `view` owns, in the order a reader reads them: the arms of a branch by
+/// their index, the condition of a loop or a repetition before its body. Stated once for both
+/// representations: the view's region list answers who owns a region, and the table says which
+/// kinds of region a node of each kind owns.
+inline std::vector<RegionId> regionsOwnedBy(const GraphView &view, NodeRef ref) {
+    std::vector<RegionId> owned;
+    if (!view.contains(ref)) {
+        return owned;
+    }
+    const NodeKindInfo info   = kindInfo(view.kindOf(ref));
+    const std::uint32_t count = view.regionCount();
+    for (const RegionOwned &decl : info.ownedRegions()) {
+        if (decl.perArm) {
+            std::vector<std::pair<std::uint32_t, RegionId>> arms;
+            for (RegionId id = 1; id < count; ++id) {
+                const RegionRecord record = view.region(id);
+                if (record.owner == ref && record.kind == decl.kind) {
+                    arms.emplace_back(record.index, id);
+                }
+            }
+            std::sort(arms.begin(), arms.end());
+            for (const auto &[index, id] : arms) {
+                (void)index;
+                owned.push_back(id);
+            }
+            continue;
+        }
+        for (RegionId id = 1; id < count; ++id) {
+            const RegionRecord record = view.region(id);
+            if (record.owner == ref && record.kind == decl.kind) {
+                owned.push_back(id);
+                break;
+            }
+        }
+    }
+    return owned;
 }
 
 } // namespace camel::graph

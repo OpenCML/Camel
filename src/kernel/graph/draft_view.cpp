@@ -23,6 +23,8 @@
  */
 
 #include "graph/draft_view.h"
+#include "graph/node_kind_table.h"
+#include "graph/region_kind_table.h"
 
 #include "camel/core/tags.h"
 #include "camel/facts/facts.h"
@@ -58,7 +60,6 @@ namespace {
 
 using camel::runtime::DraftNodeHeader;
 using camel::runtime::GCNodeKind;
-using camel::runtime::GCRegionKind;
 using camel::runtime::GraphDraft;
 
 /// The four high bits of a translation buffer's key, one value per kind of question, so that an
@@ -79,12 +80,7 @@ bool viewHasNode(const DraftNodeHeader *header) {
     if (header == nullptr) {
         return false;
     }
-    switch (header->kind) {
-    case GCNodeKind::Dead:
-        return false;
-    default:
-        return true;
-    }
+    return header->kind != GCNodeKind::Dead;
 }
 
 /// The payload body of `ref` copied out of the draft's tail; false when it has none or the payload
@@ -102,31 +98,7 @@ template <typename Body> bool payloadBodyOf(const GraphDraft &draft, std::uint32
 } // namespace
 
 NodeKind DraftGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
-    switch (stored) {
-    case GCNodeKind::Data:
-        return NodeKind::Data;
-    case GCNodeKind::Port:
-        return NodeKind::Port;
-    case GCNodeKind::Oper:
-        return NodeKind::Oper;
-    case GCNodeKind::Func:
-        return NodeKind::Func;
-    case GCNodeKind::Call:
-        return NodeKind::Call;
-    case GCNodeKind::Bind:
-        return NodeKind::Bind;
-    case GCNodeKind::Brch:
-        return NodeKind::Brch;
-    case GCNodeKind::Loop:
-        return NodeKind::Loop;
-    case GCNodeKind::Each:
-        return NodeKind::Each;
-    case GCNodeKind::Gate:
-        return NodeKind::Gate;
-    case GCNodeKind::Dead:
-        return NodeKind::Data;
-    }
-    return NodeKind::Data;
+    return viewKindOf(stored);
 }
 
 NodeRef DraftGraphAdapter::sourceOf(NodeRef ref) const {
@@ -468,32 +440,7 @@ RegionRecord DraftGraphAdapter::region(RegionId id) const {
         return record;
     }
     const camel::runtime::GCRegion &stored = draft.region(id);
-    switch (stored.kind) {
-    case GCRegionKind::Arm:
-        record.kind = RegionKind::Arm;
-        break;
-    case GCRegionKind::LoopCond:
-        record.kind = RegionKind::LoopCond;
-        break;
-    case GCRegionKind::LoopBody:
-        record.kind = RegionKind::LoopBody;
-        break;
-    case GCRegionKind::EachBody:
-        record.kind = RegionKind::EachBody;
-        break;
-    case GCRegionKind::EachCond:
-        record.kind = RegionKind::EachCond;
-        break;
-    case GCRegionKind::Inline:
-        record.kind = RegionKind::Inline;
-        break;
-    case GCRegionKind::Root:
-    case GCRegionKind::Block:
-    case GCRegionKind::Atomic:
-    case GCRegionKind::Dead:
-        record.kind = RegionKind::Root;
-        break;
-    }
+    record.kind                            = regionKindOf(stored.kind);
     record.owner =
         stored.owner == camel::runtime::kInvalidNodeRef ? kNoNode : viewIdOf(stored.owner);
     record.index = stored.index;
@@ -579,62 +526,7 @@ bool DraftGraphAdapter::isBranchValue(NodeRef ref) const {
 }
 
 std::vector<RegionId> DraftGraphAdapter::regionsOwnedBy(NodeRef ref) const {
-    std::vector<RegionId> owned;
-    const GraphDraft &draft = *graph_;
-    if (!contains(ref)) {
-        return owned;
-    }
-    const NodeRef source        = sourceOf(ref);
-    const DraftNodeHeader *head = draft.header(source);
-    if (head == nullptr) {
-        return owned;
-    }
-    switch (head->kind) {
-    case GCNodeKind::Brch: {
-        const std::uint32_t arms = draft.armCountOf(source);
-        owned.reserve(arms);
-        for (std::uint32_t index = 0; index < arms; ++index) {
-            const std::uint32_t id = draft.armRegionOf(source, index);
-            if (id != 0) {
-                owned.push_back(static_cast<RegionId>(id));
-            }
-        }
-        break;
-    }
-    case GCNodeKind::Loop: {
-        const std::uint32_t cond = draft.loopRegionOf(source, GCRegionKind::LoopCond);
-        const std::uint32_t body = draft.loopRegionOf(source, GCRegionKind::LoopBody);
-        if (cond != 0) {
-            owned.push_back(static_cast<RegionId>(cond));
-        }
-        if (body != 0) {
-            owned.push_back(static_cast<RegionId>(body));
-        }
-        break;
-    }
-    case GCNodeKind::Each: {
-        // The same answer the frozen graph gives (gc_graph_view.cpp): the condition first, then the
-        // body, each the table's entry whose owner is this node and each at most one.
-        for (std::uint32_t id = 0; id < draft.regionCount(); ++id) {
-            const camel::runtime::GCRegion &part = draft.region(id);
-            if (part.kind == GCRegionKind::EachCond && part.owner == source) {
-                owned.push_back(static_cast<RegionId>(id));
-                break;
-            }
-        }
-        for (std::uint32_t id = 0; id < draft.regionCount(); ++id) {
-            const camel::runtime::GCRegion &part = draft.region(id);
-            if (part.kind == GCRegionKind::EachBody && part.owner == source) {
-                owned.push_back(static_cast<RegionId>(id));
-                break;
-            }
-        }
-        break;
-    }
-    default:
-        break;
-    }
-    return owned;
+    return camel::graph::regionsOwnedBy(*this, ref);
 }
 
 CalleeRef DraftGraphAdapter::calleeOf(NodeRef ref) const {

@@ -7,6 +7,7 @@
  */
 
 #include "graph/consistency.h"
+#include "graph/node_kind_table.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -17,33 +18,6 @@
 
 namespace camel::graph {
 namespace {
-
-/// One letter per kind, so a reading can print a graph's node kinds in node order on one line
-/// without a table of words. A kind the view does not have never appears; a gap (a slot the graph
-/// answers nothing about) prints as a dot.
-char kindLetter(NodeKind kind) {
-    switch (kind) {
-    case NodeKind::Data:
-        return 'D';
-    case NodeKind::Port:
-        return 'P';
-    case NodeKind::Oper:
-        return 'O';
-    case NodeKind::Func:
-        return 'U';
-    case NodeKind::Call:
-        return 'L';
-    case NodeKind::Bind:
-        return 'N';
-    case NodeKind::Brch:
-        return 'B';
-    case NodeKind::Loop:
-        return 'W';
-    case NodeKind::Gate:
-        return 'G';
-    }
-    return '?';
-}
 
 std::string listText(const std::vector<NodeRef> &list) {
     std::string text = "[";

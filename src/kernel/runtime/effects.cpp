@@ -79,25 +79,25 @@ EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
     if (graph == nullptr || !reader.hasNode(graph, ref)) {
         return summary;
     }
-    switch (reader.nodeKind(graph, ref)) {
-    case GCNodeKind::Oper:
+    switch (kindFactsOf(reader.nodeKind(graph, ref)).effect) {
+    case EffectContribution::Operator:
         // The one reading of an operator's effect, at this node (`effectSummaryOfOperator`).
         summary |= reader.operatorEffect(graph, ref);
         break;
-    case GCNodeKind::Call:
+    case EffectContribution::Call:
         // A call through a function value: its reach is the value's clause (design principles 3.3),
         // and nothing says what it runs may end or cannot fault.
         summary.external |= reader.callClauseOf(*graph, ref).external;
         summary.mayFault        = true;
         summary.mayNotTerminate = true;
         break;
-    case GCNodeKind::Func:
+    case EffectContribution::Callee:
         return ofGraph(reader, reader.calleeOf(*graph, ref));
-    case GCNodeKind::Loop:
+    case EffectContribution::Loop:
         summary.mayFault        = true;
         summary.mayNotTerminate = true;
         break;
-    default:
+    case EffectContribution::None:
         // A value, a port, a gate, a branch: it computes (or hands on) a value, and what runs
         // inside a branch is a region of this graph rather than this node's own running. `Each` is
         // here for the same reason, and it is a region of this graph too (`EachBody`, and

@@ -67,41 +67,16 @@ std::string nodeText(const GraphTransaction &transaction, gc_node_ref_t id) {
         return "%" + std::to_string(id);
     }
     std::string text = "%" + std::to_string(id) + " ";
-    switch (header->kind) {
-    case GCNodeKind::Data:
-        text += "data";
-        break;
-    case GCNodeKind::Port:
-        text += "port";
-        break;
-    case GCNodeKind::Brch:
-        text += "branch";
-        break;
-    case GCNodeKind::Call:
-        text += "call";
-        break;
-    case GCNodeKind::Bind:
-        text += "bind";
-        break;
-    case GCNodeKind::Func:
-        text += "func";
-        break;
-    case GCNodeKind::Oper: {
+    // The word is the kind's (`node_kind.h`, `displayName`). An operator is the one kind whose word
+    // is its own uri: the payload says which operator runs there, and a payload too short to hold
+    // one falls back to the kind's word.
+    if (header->kind == GCNodeKind::Oper) {
         const auto bytes = draft.payloadOf(id);
         text += bytes.size() >= sizeof(GCOperBody)
                     ? std::string(reinterpret_cast<const GCOperBody *>(bytes.data())->uri())
-                    : std::string("oper");
-        break;
-    }
-    case GCNodeKind::Gate:
-        text += "gate";
-        break;
-    case GCNodeKind::Loop:
-        text += "loop";
-        break;
-    case GCNodeKind::Dead:
-        text += "dead";
-        break;
+                    : std::string(kindFactsOf(header->kind).displayName);
+    } else {
+        text += kindFactsOf(header->kind).displayName;
     }
     if (header->kind == GCNodeKind::Data && header->dataType != nullptr) {
         const auto index = static_cast<long long>(header->dataIndex);

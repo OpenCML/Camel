@@ -240,12 +240,14 @@ template <class Reader> struct EffectWalkT {
             if (!reader.hasNode(graph, ref)) {
                 continue;
             }
-            switch (reader.nodeKind(graph, ref)) {
-            case GCNodeKind::Oper: {
+            // Which reading applies is the kind's (`node_kind.h`, `EffectContribution`); the walk
+            // keeps its own recursion: a callee is walked by this walk, so what it reaches is
+            // remembered and a recursion is caught here.
+            switch (kindFactsOf(reader.nodeKind(graph, ref)).effect) {
+            case EffectContribution::Operator:
                 summary |= reader.operatorEffect(graph, ref);
                 break;
-            }
-            case GCNodeKind::Call:
+            case EffectContribution::Call:
                 // A call through a function value: its reach is the value's clause, read the same
                 // way `Resolver::call` reads it for the footprint (design principles 3.3). `pure`
                 // is the clause that names nothing, so a call through a pure value is not an
@@ -256,16 +258,16 @@ template <class Reader> struct EffectWalkT {
                 summary.mayFault        = true;
                 summary.mayNotTerminate = true;
                 break;
-            case GCNodeKind::Func:
+            case EffectContribution::Callee:
                 summary |= of(reader.calleeOf(*graph, ref));
                 break;
-            case GCNodeKind::Loop:
+            case EffectContribution::Loop:
                 // The condition and the body are regions of this graph, so their effects are in
                 // this graph's own summary; a loop may fault and may not terminate.
                 summary.mayFault        = true;
                 summary.mayNotTerminate = true;
                 break;
-            default:
+            case EffectContribution::None:
                 // `Each` lands here, and it needs no case of its own: its body (and its condition,
                 // when a comprehension wrote one) are regions of this graph, and `ofNodes(graph,
                 // 0)` walks every node of the graph -- the region filter applies only when a region
