@@ -3625,6 +3625,7 @@ tool = "python"
 case = "../../../cases/modules/onnx/ort_library_listing.py"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^ORTLIB file .*(libonnxruntime\\.so\\.1|onnxruntime\\.dll) [0-9]+$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
