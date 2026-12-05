@@ -308,10 +308,19 @@ async function buildPanelOf(repo, stateDir) {
         unfinished: open.length,
         abandoned,
         total: runs.length,
-        // The recent runs the owner has to hear about whether or not they are still going: an approved
-        // full-tier or stress run, and a run the test-time cap ended.
+        // The recent runs the owner has to hear about whether or not they are still going: a run the
+        // test-time cap ended, and an approved full-tier or stress run that is still going. The
+        // approval tell says "started", so a run that ended is not it: an approved run that finished
+        // hours earlier can still sit inside the six-hour window and be announced as started, though
+        // it had finished and been read long before. `capped` is a fact about a finished run, so it
+        // keeps the window; `approvedBy` only means something while the run is open.
         flagged: runs
-            .filter((row) => (row.approvedBy || row.capped === true) && Date.now() - touched(row) < 6 * 60 * 60_000)
+            .filter((row) => {
+                const age = Date.now() - touched(row)
+                const open = !row.finishedAt && age < 20 * 60_000
+                const cappedRecently = row.capped === true && age < 6 * 60 * 60_000
+                return (open && Boolean(row.approvedBy)) || cappedRecently
+            })
             .map((row) => ({
                 runId: row.runId ?? null,
                 worktree: row.worktree ?? null,
@@ -351,6 +360,10 @@ async function buildPanelOf(repo, stateDir) {
                 : null,
             queueSeconds: row.queueSeconds ?? (row.queuedAt && !row.buildStartedAt ? Math.round((Date.now() - Date.parse(row.queuedAt)) / 1000) : null),
             startedAt: row.startedAt ?? null,
+            // The run's own clock, from its start to now: transfer, build, queue, plan, checks. Shown
+            // beside the layer's test time and never judged by it -- a limit on the layer is not a
+            // limit on the run (see the `test-time-over` rule).
+            runSeconds: row.startedAt ? Math.max(0, Math.round((Date.now() - Date.parse(row.startedAt)) / 1000)) : null,
         })),
     }
 }
@@ -544,10 +557,15 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             const at = await git(['log', '-1', '--format=%ct', 'origin/integration', '--', 'internal/reports/*-daily-all.record.json'])
             return at === '' ? { none: true } : { ageMinutes: Math.round((Date.now() / 1000 - Number(at)) / 60) }
         }),
-        // What the other side pushed that has landed on neither shared line.
+        // What the other side pushed that has not reached the line the lanes build on: `integration`,
+        // the tree a lane rebases onto and a merge seat merges into. `develop` is the promotion point,
+        // not the build tree -- it lags integration by design (promotions are about two hours apart),
+        // so counting against it reports commits as unlanded while `integration` holds every one of
+        // them. One tree answers "has this landed": the build tree. When `integration` cannot be read,
+        // `develop` is the fallback.
         fshDev: await remote(async () => {
             const hasIntegration = await git(['rev-parse', '--verify', '--quiet', 'origin/integration']).then(() => true, () => false)
-            const exclude = hasIntegration ? ['^origin/develop', '^origin/integration'] : ['^origin/develop']
+            const exclude = hasIntegration ? ['^origin/integration'] : ['^origin/develop']
             return {
                 head: await git(['rev-parse', '--short=9', 'origin/fsh-dev']),
                 notLanded: Number(await git(['rev-list', '--count', '--no-merges', 'origin/fsh-dev', ...exclude])),

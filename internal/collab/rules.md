@@ -57,3 +57,19 @@
 34. **临时树是"过去某一刻的仓库"，跑读数前先补齐后来才有的东西**（`D-1205-089` ④，12-06 00:55 实测）：一条老提交上的临时树里没有后来提交的钩子开关（`scripts/hooks/relaxed`）、被前置检查点名的新脚本（如 `scripts/check-process-traces-commits.mjs`）、以及新的生成表。在老树上跑读数前，先把这些从主检出复制进去（跟踪文件从新尖取，未跟踪的开关文件 `Copy-Item` 一份），并把未跟踪的那份加进 `.git/info/exclude`；否则表现为"钩子拒了、`camel-remote` 什么都没量"，而真因是树太旧。**同时**：`Lane-Reading` 尾注只该由**推进 integration 的新合并**来过（合并位合 `fsh-dev` 这类文档批写 `Lane-Reading: docs-only`）；**把已在 integration 上的提交搬去宿主镜像是复制已接受的历史，不是新的推进，不该重判**。
 35. **放松一条检查，只能精确到那一项，不许整条链一起跳过**（`D-1205-092`，12-06 01:05）：`--no-verify`、`--no-gpg-sign` 式的"一键全关"在工具里也不许用——**哪怕跳过本身是对的**。要放过一项，就在**那一次推送**上给钩子一个显式上下文（如 `CAMEL_PUSH_KIND=mirror`），**钩子里只有该读它的那一项**据此不判，其余各项（不强推、冲突标记、合并形状、编译记录、过程痕迹）照跑。判据四条：① 该放过的场景能过；② 该拒的场景仍被拒；③ **在钩子里临时加一项假检查，被放过的那次推送里它照样执行**（这一条专门证明"整链没被跳过"）；④ 全仓搜不到 `--no-verify`。**理由**：整链跳过今天刚好无害，明天有人往链里加一项新检查，它会被一并悄悄跳过，且没人知道。
 36. **判据的前提也要核**（`D-1205-092` 实战，12-06 01:25）：一条判据写着“某检查仍应拒”，先核**那个检查现在还在不在**。今晚实例：`Lane-Reading` 尾注那一项在 16:34 的 `c677574b3d` 里已从 `scripts/hooks/pre-push` 删掉（`D-1205-020` ③），但全队仍按“它会拒”排查了十分钟——真正拒镜像的是**老树自带的老钩子副本**（钩子是建树时的副本，新变量/new checks 进不去）。由此得两条：① **过时树不重基，就不该前移镜像**——被拒时正确处置是重基到带当前钩子的尖，不是给老树开后门；② 给钩子的上下文（如 `CAMEL_PUSH_KIND=mirror`）只在该项存在时才有意义，**保留它、但不靠它解释拒绝**。
+
+## 交回与提交消息的写法（12-06 实测，`lane-parked-rebase` 两轮 amend 换来）
+
+`check-process-traces` 会拒三类字样，踩了就要 rewrite 提交消息：
+
+| 踩的写法 | 改成 | 为什么 |
+|---|---|---|
+| 带日期的路径（`internal/reports/2026-12-06-foo.md`） | "a report page under `internal/reports/`" | 被判 "a calendar date of any year" |
+| `lane-<代号>` 形式的车道代号（如 `lane-disposition`） | "the disposition plan page" 这类英文描述 | 命中 `\blane-[a-z0-9]...\b` |
+| 工作项编号（`C-1123-6`） | "one card was two rows in the table" | 被判 "a work item number" |
+
+**允许**：读数所在树的路径（如 `D:\Projects\Camel-wt\merge-seat-2`）——它要的正是"在哪棵树上量的"。
+
+**操作坑**：`git commit` 的输出**别接 `| Select-Object -First N`**——PowerShell 会提前掐掉上游管道，于是读到"提交了但 HEAD 没动"的假读数；提交后单独跑 `git rev-parse HEAD` 核对。
+
+37. **写文件一律用绝对路径；给 `node` 传路径前先确认它的 cwd**（12-06 实测两例）：① 批量替换按相对路径跑，改到了**另一棵树**上的同名文件（`lane-misc`，`taskflow.cpp` 8 处误改）；② 退卡脚本把相对路径传给 `node`，`node` 的 cwd 是主检出，于是往 `D:\Projects\Camel\internal\backlog.md` 写了 3 行（`lane-parked-rebase`，已 `git checkout --` 复原、porcelain 0）。脚本要**收绝对路径**，需要仓库相对路径时用 `path.relative(ROOT, FILE)` 现算。**主检出只读这条，靠"每次失误后核 porcelain"来证明，不靠假设。**

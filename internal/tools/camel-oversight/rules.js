@@ -402,7 +402,7 @@ export const RULES = [
             if (!f || !f.notLanded) return null
             return {
                 key: f.head,
-                text: `fsh-dev 有 ${f.notLanded} 笔还没合进 integration 或 develop（${f.head}）：决策者的原则、计划或答复还没进施工树。整枝合 fsh-dev。`,
+                text: `fsh-dev 有 ${f.notLanded} 笔还没合进 integration（${f.head}）：决策者的原则、计划或答复还没进施工树。整枝合 fsh-dev。`,
             }
         },
     },
@@ -516,6 +516,16 @@ export const RULES = [
         // Pure test time only: the build, the merge and the queue are not counted, only the seconds since
         // the plan began (the runner's own test phase). Each run is also written once to the tell
         // stream, keyed by its run id (see `tells`).
+        //
+        // The `plan` phase is the limit's unit: the cap the runner enforces (test/tools/run-tests.mjs,
+        // TEST_CAP_MINUTES) is a cap on the *layer's* test time, and it stops starting cases when that
+        // is used up. The phases after it -- `checks`, the tree probe, the scratch removal -- belong to
+        // the run, not to the layer, so a run that is in them is not over any limit. Reading the
+        // seconds since `planStartedAt` while the run stood in a later phase reports a layer as
+        // minutes over a cap when it took well under it and the run itself finished inside the cap:
+        // the whole-run elapsed is then read as the layer's time. So: only the `plan` phase is
+        // judged; the run's own elapsed is shown beside it as context and decides nothing, and a run
+        // that has left `plan` is not reported by this rule at all.
         id: 'test-time-over',
         level: 'urgent',
         hold: 0,
@@ -526,16 +536,25 @@ export const RULES = [
             const limitOf = { merge: limits.mergeTestMinutes, promote: limits.promoteTestMinutes }
             const kindName = { merge: '合并', promote: '晋级' }
             const over = p.running.filter(
-                (run) => limitOf[run.kind] && run.testSeconds !== null && run.testSeconds > limitOf[run.kind] * 60,
+                (run) =>
+                    limitOf[run.kind] &&
+                    // The layer's own phase. `checks` and the tail are part of the run and not of the
+                    // layer, so standing in them is not standing over this limit.
+                    run.phase === 'plan' &&
+                    run.testSeconds !== null &&
+                    run.testSeconds > limitOf[run.kind] * 60,
             )
             if (over.length === 0) return null
             const line = (run) => {
                 const context = [
                     run.buildSeconds !== null && run.buildSeconds !== undefined ? `构建 ${run.buildSeconds} 秒` : null,
                     run.queueSeconds !== null && run.queueSeconds !== undefined ? `排队 ${run.queueSeconds} 秒` : null,
+                    // Beside the layer's time, never in it: the run's clock from its start.
+                    run.runSeconds !== null && run.runSeconds !== undefined ? `整趟 ${Math.round(run.runSeconds / 60)} 分钟` : null,
                 ].filter(Boolean)
                 const name = [run.worktree, run.branch].filter(Boolean).join(' / ') || run.runId
-                return `${kindName[run.kind]}读数 ${name} 的纯测试已跑 ${Math.round(run.testSeconds / 60)} 分钟，超过 ${limitOf[run.kind]} 分钟的上限${context.length ? `（供参考：${context.join('，')}，都不计入测试时间）` : ''}`
+                const minutes = (seconds) => (Math.round((seconds / 60) * 10) / 10).toFixed(1).replace(/\.0$/, '')
+                return `${kindName[run.kind]}读数的层测试 ${name} 已跑 ${minutes(run.testSeconds)} 分钟，超过 ${limitOf[run.kind]} 分钟的上限${context.length ? `（供参考、都不计入层测试：${context.join('，')}）` : ''}`
             }
             return {
                 key: over.map((run) => run.runId || run.worktree).sort().join(','),
