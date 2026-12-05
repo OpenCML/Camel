@@ -93,7 +93,15 @@ bool applyMacroRewrite(
             return false;
         }
         const auto bound = camel::runtime::bindOf(draft, operand);
-        auto *answer     = camel::core::rtdata::fromSlot<::Function *>(result.value());
+        // The answer is a value of the program, so it is a young object: a safepoint the calls
+        // below reach moves it. The evaluation roots the slot it wrote the value into
+        // (`MacroEvalResult::valueSlot` points into that root), so each use reads the slot again
+        // instead of keeping the pointer a previous read answered
+        // (docs/technical/36_gc_handle_rules.md).
+        const auto answerOf = [&result]() {
+            return camel::core::rtdata::fromSlot<::Function *>(result.value());
+        };
+        auto *answer = answerOf();
         if (!bound.has_value() || answer == nullptr || answer->graph() == nullptr) {
             return false;
         }
@@ -103,7 +111,15 @@ bool applyMacroRewrite(
         if (answer->program() != nullptr) {
             session.adoptProgram(*answer->program());
         }
+        answer = answerOf();
+        if (answer == nullptr || answer->graph() == nullptr) {
+            return false;
+        }
         session.adoptGraph(answer->graph());
+        answer = answerOf();
+        if (answer == nullptr || answer->graph() == nullptr) {
+            return false;
+        }
         valueNodeId = draft.addBindNode(answer->graph()->id(), result.type, bound->captures);
         draft.addDependency(answer->graph()->id());
         draft.setNodeRegion(valueNodeId, draft.nodeRegion(draftNodeId));
