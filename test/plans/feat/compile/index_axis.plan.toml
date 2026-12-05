@@ -1,0 +1,38 @@
+id = "compile.index_axis"
+tier = "fast"
+tags = ["feat","compile","index"]
+desc = "Reads on an axis that is not the first: what the index operator carries and what the compiler refuses."
+
+[[tests]]
+name = "index_axis.axis_one_too_far"
+desc = "`xs[[1], 0]` writes axis 1 on a value of rank 1: one diagnostic naming the axis and the rank, at the subscript, and the compiler reports it instead of running the program."
+kind = "behavior"
+case = "../../../cases/compile/index_axis/axis_one_too_far.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::IndexAxisOutOfRange"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 15
+expect_output_contains = ["The axis 1 is out of range for a value of rank 1."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "index_axis.legal_reads"
+desc = "The counter-proof: `m[1, 0]` writes axis 0, `m[.., 0]` reads a whole dimension and writes the axis of the one after it, and `xs[[0, 1]]` writes axis 0 on the inner value; all three compile and run."
+kind = "behavior"
+case = "../../../cases/compile/index_axis/legal_reads.cml"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "probe.t317_axis_read"
+case = "../../../cases/compile/index_axis/t317_axis_read.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+kind = "behavior"
+desc = "The axis-carrying read, differentiated."
+args = ["${case}", "std::gir"]

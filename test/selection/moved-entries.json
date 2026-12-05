@@ -1428,7 +1428,7 @@
       "new": "modules.autodiff_library_reverse/autodiff.or_in_stop_condition",
       "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "split": false
-        },
+    },
     {
       "old": "probe.t301/a_bool_result_keeps_its_zero",
       "new": "probe.jvp_discrete_zero/jvp_discrete_zero.bool_result_keeps_its_zero",
@@ -1476,6 +1476,720 @@
       "new": "consistency.comprehension/comprehension.conflicting_rounds",
       "plan": "test/plans/feat/consistency/comprehension.plan.toml",
       "split": false
+    },
+    {
+      "old": "arm/inplace_append_arm.dump",
+      "new": "compile.ssa_lowering/inplace_append_arm.dump",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "arm/inplace_append_arm.runs",
+      "new": "compile.ssa_lowering/inplace_append_arm.runs",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "block_footprint/block_footprint.keeps_its_promise",
+      "new": "feat.compile.edit_view/block_footprint.keeps_its_promise",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "block_footprint/block_footprint.names_the_one_resource",
+      "new": "feat.compile.edit_view/block_footprint.names_the_one_resource",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "branch_carry/probe.branch_carry.ssa.fvm",
+      "new": "compile.ssa_lowering/probe.branch_carry.ssa.fvm",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "branch_carry/probe.branch_carry.ssa.nvm",
+      "new": "compile.ssa_lowering/probe.branch_carry.ssa.nvm",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "branch_carry/probe.branch_carry.tuple.ssa",
+      "new": "compile.ssa_lowering/probe.branch_carry.tuple.ssa",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "commit_rejects/fig5_rejected_commit.chain_anchor_passes",
+      "new": "opt.commit_fault_shapes/fig5_rejected_commit.chain_anchor_passes",
+      "plan": "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "split": false
+    },
+    {
+      "old": "commit_rejects/fig5_rejected_commit.effect_answered_first",
+      "new": "opt.commit_fault_shapes/fig5_rejected_commit.effect_answered_first",
+      "plan": "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "split": false
+    },
+    {
+      "old": "commit_rejects/fig5_rejected_commit.mnist_anchor_unreachable",
+      "new": "opt.commit_fault_shapes/fig5_rejected_commit.mnist_anchor_unreachable",
+      "plan": "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "split": false
+    },
+    {
+      "old": "commit_rejects/fig5_rejected_commit.no_head_type",
+      "new": "opt.commit_fault_shapes/fig5_rejected_commit.no_head_type",
+      "plan": "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "split": false
+    },
+    {
+      "old": "commit_rejects/fig5_rejected_commit.pure_anchor_refused",
+      "new": "opt.commit_fault_shapes/fig5_rejected_commit.pure_anchor_refused",
+      "plan": "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "split": false
+    },
+    {
+      "old": "commit_rejects/fig5_rejected_commit.static_graph",
+      "new": "opt.commit_fault_shapes/fig5_rejected_commit.static_graph",
+      "plan": "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "split": false
+    },
+    {
+      "old": "corpus_arm/probe.corpus_arm.fannkuch_model",
+      "new": "compile.ssa_lowering/probe.corpus_arm.fannkuch_model",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "corpus_arm/probe.corpus_arm.mandelbrot_rows",
+      "new": "compile.ssa_lowering/probe.corpus_arm.mandelbrot_rows",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "pools/probe.avg_reverse",
+      "new": "modules.autodiff_library_reverse/probe.avg_reverse",
+      "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "split": false
+    },
+    {
+      "old": "pools/probe.max_forward",
+      "new": "modules.autodiff_library_forward/probe.max_forward",
+      "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+      "split": false
+    },
+    {
+      "old": "pools/probe.max_reverse",
+      "new": "modules.autodiff_library_reverse/probe.max_reverse",
+      "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.blockscope/blockscope.imported_type_at_top_level",
+      "new": "compile.blockscope/blockscope.imported_type_at_top_level",
+      "plan": "test/plans/feat/compile/blockscope.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.blockscope/blockscope.imported_type_in_body",
+      "new": "compile.blockscope/blockscope.imported_type_in_body",
+      "plan": "test/plans/feat/compile/blockscope.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.blockscope/blockscope.no_header_plain_block_still_red",
+      "new": "compile.blockscope/blockscope.no_header_plain_block_still_red",
+      "plan": "test/plans/feat/compile/blockscope.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.cml_printable/cml.print_arm_read",
+      "new": "trans.cml/cml.print_arm_read",
+      "plan": "test/plans/feat/trans/cml.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.cml_printable/cml.print_arm_write",
+      "new": "trans.cml/cml.print_arm_write",
+      "plan": "test/plans/feat/trans/cml.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.cml_printable/cml.print_var_read_before_write",
+      "new": "trans.cml/cml.print_var_read_before_write",
+      "plan": "test/plans/feat/trans/cml.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack/dots_interval_and_composition",
+      "new": "modules.dpack/dots_interval_and_composition",
+      "plan": "test/plans/feat/modules/dpack.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack/old_pack_dots",
+      "new": "modules.dpack/old_pack_dots",
+      "plan": "test/plans/feat/modules/dpack.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack/old_rank_dots",
+      "new": "modules.dpack/old_rank_dots",
+      "plan": "test/plans/feat/modules/dpack.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack5/shape1_param",
+      "new": "modules.dpack5/shape1_param",
+      "plan": "test/plans/feat/modules/dpack5.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack5/shape2_with",
+      "new": "modules.dpack5/shape2_with",
+      "plan": "test/plans/feat/modules/dpack5.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack5/shape3_rank",
+      "new": "modules.dpack5/shape3_rank",
+      "plan": "test/plans/feat/modules/dpack5.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack5/shape4_functype",
+      "new": "modules.dpack5/shape4_functype",
+      "plan": "test/plans/feat/modules/dpack5.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.dpack5/shape5_spread",
+      "new": "modules.dpack5/shape5_spread",
+      "plan": "test/plans/feat/modules/dpack5.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview_b/probe.editview_b.design_view_min",
+      "new": "compile.edit_view_draft/probe.editview_b.design_view_min",
+      "plan": "test/plans/feat/compile/edit_view_draft.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview_draft_type/editview.a_pure_position_refuses_an_impure_value",
+      "new": "compile.edit_view_semantics/editview.a_pure_position_refuses_an_impure_value",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview_jgir/block_bound_only.jgir",
+      "new": "compile.edit_view_ast/block_bound_only.jgir",
+      "plan": "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview_regions/region_body_nodes_listed",
+      "new": "compile.edit_view_regions/region_body_nodes_listed",
+      "plan": "test/plans/feat/compile/edit_view_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview_regions/region_nodes_are_in_the_graph",
+      "new": "compile.edit_view_regions/region_nodes_are_in_the_graph",
+      "plan": "test/plans/feat/compile/edit_view_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview.ast/editview.ast_edit_head",
+      "new": "compile.edit_view_ast/editview.ast_edit_head",
+      "plan": "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview.ast/editview.ast_keywords_are_names",
+      "new": "compile.edit_view_ast/editview.ast_keywords_are_names",
+      "plan": "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview.ast/editview.ast_view_head",
+      "new": "compile.edit_view_ast/editview.ast_view_head",
+      "plan": "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview.ast/editview.check_view_head",
+      "new": "compile.edit_view_ast/editview.check_view_head",
+      "plan": "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.argument_control_mismatch",
+      "new": "compile.edit_view_semantics/editview.argument_control_mismatch",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.block_type_not_a_function",
+      "new": "compile.edit_view_semantics/editview.block_type_not_a_function",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.body_fault_keeps_function",
+      "new": "compile.edit_view_semantics/editview.body_fault_keeps_function",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.body_return",
+      "new": "compile.edit_view_semantics/editview.body_return",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.commit_of_user_visible",
+      "new": "compile.edit_view_semantics/editview.commit_of_user_visible",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.declared_effect_exceeds_block_type",
+      "new": "compile.edit_view_semantics/editview.declared_effect_exceeds_block_type",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.declared_signature_mismatch",
+      "new": "compile.edit_view_semantics/editview.declared_signature_mismatch",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.edit_value_is_not_the_body_twin",
+      "new": "compile.edit_view_semantics/editview.edit_value_is_not_the_body_twin",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.edit_value_is_not_the_body",
+      "new": "compile.edit_view_semantics/editview.edit_value_is_not_the_body",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.edit_value_is_the_function",
+      "new": "compile.edit_view_semantics/editview.edit_value_is_the_function",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.generic_block",
+      "new": "compile.edit_view_semantics/editview.generic_block",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.head_evaluated_once",
+      "new": "compile.edit_view_semantics/editview.head_evaluated_once",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.if_without_else",
+      "new": "compile.edit_view_semantics/editview.if_without_else",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.n_exit_of_a_void_graph",
+      "new": "compile.edit_view_semantics/editview.n_exit_of_a_void_graph",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.p_inline_after_the_fix",
+      "new": "compile.edit_view_semantics/editview.p_inline_after_the_fix",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.p_replace_after_the_fix",
+      "new": "compile.edit_view_semantics/editview.p_replace_after_the_fix",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.root_handle_in_gir",
+      "new": "compile.edit_view_semantics/editview.root_handle_in_gir",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.root_observable_as_function",
+      "new": "compile.edit_view_semantics/editview.root_observable_as_function",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.root_observable_as_graph",
+      "new": "compile.edit_view_semantics/editview.root_observable_as_graph",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec12_escape",
+      "new": "compile.edit_view_semantics/editview.sec12_escape",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec12_step",
+      "new": "compile.edit_view_semantics/editview.sec12_step",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec2_count",
+      "new": "compile.edit_view_semantics/editview.sec2_count",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec2_fold",
+      "new": "compile.edit_view_semantics/editview.sec2_fold",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec2_log_as_argument",
+      "new": "compile.edit_view_semantics/editview.sec2_log_as_argument",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec2_log_effect_exceeds_declared",
+      "new": "compile.edit_view_semantics/editview.sec2_log_effect_exceeds_declared",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec2_log_no_expected_type",
+      "new": "compile.edit_view_semantics/editview.sec2_log_no_expected_type",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.sec2_log",
+      "new": "compile.edit_view_semantics/editview.sec2_log",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.syntax_only_semantic",
+      "new": "compile.edit_view_semantics/editview.syntax_only_semantic",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.syntax_only",
+      "new": "compile.edit_view_semantics/editview.syntax_only",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.view_semantic",
+      "new": "compile.edit_view_semantics/editview.view_semantic",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.view_value_is_a_plain_value",
+      "new": "compile.edit_view_semantics/editview.view_value_is_a_plain_value",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.view_value_is_not_an_int",
+      "new": "compile.edit_view_semantics/editview.view_value_is_not_an_int",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.editview/editview.view_value_is_the_body",
+      "new": "compile.edit_view_semantics/editview.view_value_is_the_body",
+      "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.fill_slots/fillslots.permuted_order_runs",
+      "new": "modules.tuple_fill/fillslots.permuted_order_runs",
+      "plan": "test/plans/feat/modules/tuple_fill.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda_family/foreach_lambda_family.array_map",
+      "new": "compile.lambda_inference/foreach_lambda_family.array_map",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda_family/foreach_lambda_family.array_reduce",
+      "new": "compile.lambda_inference/foreach_lambda_family.array_reduce",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda_family/foreach_lambda_family.extra_parameter_is_refused",
+      "new": "compile.lambda_inference/foreach_lambda_family.extra_parameter_is_refused",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda_family/foreach_lambda_family.fewer_parameters_is_refused",
+      "new": "compile.lambda_inference/foreach_lambda_family.fewer_parameters_is_refused",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda_family/foreach_lambda_family.range_map",
+      "new": "compile.lambda_inference/foreach_lambda_family.range_map",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda_family/foreach_lambda_family.range_reduce",
+      "new": "compile.lambda_inference/foreach_lambda_family.range_reduce",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda/foreach_lambda.array_filter",
+      "new": "compile.lambda_inference/foreach_lambda.array_filter",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda/foreach_lambda.array_form",
+      "new": "compile.lambda_inference/foreach_lambda.array_form",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda/foreach_lambda.array_value_form",
+      "new": "compile.lambda_inference/foreach_lambda.array_value_form",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda/foreach_lambda.range_filter",
+      "new": "compile.lambda_inference/foreach_lambda.range_filter",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda/foreach_lambda.range_form",
+      "new": "compile.lambda_inference/foreach_lambda.range_form",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.foreach_lambda/foreach_lambda.range_typed",
+      "new": "compile.lambda_inference/foreach_lambda.range_typed",
+      "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.frame_header/probe.frame_header.stands_alone",
+      "new": "compile.frame_header/probe.frame_header.stands_alone",
+      "plan": "test/plans/feat/compile/frame_header.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.funcvalue_text/funcvalue_text_jgir",
+      "new": "trans.jgir/funcvalue_text_jgir",
+      "plan": "test/plans/feat/trans/jgir.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.funcvalue_text/funcvalue_text_print",
+      "new": "trans.jgir/funcvalue_text_print",
+      "plan": "test/plans/feat/trans/jgir.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.funcvalue_text/funcvalue_text_refuse",
+      "new": "trans.jgir/funcvalue_text_refuse",
+      "plan": "test/plans/feat/trans/jgir.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.header_weight/headerweight.draft_graph_builder",
+      "new": "docs.headers/headerweight.draft_graph_builder",
+      "plan": "test/plans/feat/docs_headers.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.index_axis/index_axis.axis_one_too_far",
+      "new": "compile.index_axis/index_axis.axis_one_too_far",
+      "plan": "test/plans/feat/compile/index_axis.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.index_axis/index_axis.legal_reads",
+      "new": "compile.index_axis/index_axis.legal_reads",
+      "plan": "test/plans/feat/compile/index_axis.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.jvp_discrete_zero/jvp_discrete_zero.bool_result_keeps_its_zero",
+      "new": "modules.autodiff/jvp_discrete_zero.bool_result_keeps_its_zero",
+      "plan": "test/plans/feat/modules/autodiff.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.jvp_discrete_zero/jvp_discrete_zero.int_result_keeps_its_zero",
+      "new": "modules.autodiff/jvp_discrete_zero.int_result_keeps_its_zero",
+      "plan": "test/plans/feat/modules/autodiff.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.jvp_discrete_zero/jvp_discrete_zero.string_result_has_no_tangent",
+      "new": "modules.autodiff/jvp_discrete_zero.string_result_has_no_tangent",
+      "plan": "test/plans/feat/modules/autodiff.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_numbers/order_ab.numbers",
+      "new": "modules.module_cache_numbers/order_ab.numbers",
+      "plan": "test/plans/feat/modules/module_cache_numbers.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_numbers/order_ba.numbers",
+      "new": "modules.module_cache_numbers/order_ba.numbers",
+      "plan": "test/plans/feat/modules/module_cache_numbers.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_ownership/generic_instance.ownership",
+      "new": "modules.module_cache_ownership/generic_instance.ownership",
+      "plan": "test/plans/feat/modules/module_cache_ownership.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_ownership/two_units.ownership",
+      "new": "modules.module_cache_ownership/two_units.ownership",
+      "plan": "test/plans/feat/modules/module_cache_ownership.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_unit_root.repro/import_a_top_level_value",
+      "new": "modules.module_cache_unit_root/import_a_top_level_value",
+      "plan": "test/plans/feat/modules/module_cache_unit_root.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_unit_root.repro/import_functions_only",
+      "new": "modules.module_cache_unit_root/import_functions_only",
+      "plan": "test/plans/feat/modules/module_cache_unit_root.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.module_cache_unit_root.repro/single_unit",
+      "new": "modules.module_cache_unit_root/single_unit",
+      "plan": "test/plans/feat/modules/module_cache_unit_root.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.n4_accept_chain/probe.n4_accept_chain.fvm",
+      "new": "compile.n4_accept_chain/probe.n4_accept_chain.fvm",
+      "plan": "test/plans/feat/compile/n4_accept_chain.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.onnx_model_run/ort_absent_refuses",
+      "new": "modules.onnx/ort_absent_refuses",
+      "plan": "test/plans/feat/modules/onnx.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.onnx_model_run/ort_library_in_build",
+      "new": "modules.onnx/ort_library_in_build",
+      "plan": "test/plans/feat/modules/onnx.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.rule_branch/rule_branch.program_if_control",
+      "new": "opt.rule_branch/rule_branch.program_if_control",
+      "plan": "test/plans/feat/opt/rule_branch.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.rule_branch/rule_branch.rule_if_right_side",
+      "new": "opt.rule_branch/rule_branch.rule_if_right_side",
+      "plan": "test/plans/feat/opt/rule_branch.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t317_axis_read/probe.t317_axis_read",
+      "new": "compile.index_axis/probe.t317_axis_read",
+      "plan": "test/plans/feat/compile/index_axis.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t345_blocks_passes/probe.t345_blocks_fvm",
+      "new": "feat.compile.edit_view/probe.t345_blocks_fvm",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t345_blocks_passes/probe.t345_blocks_inline",
+      "new": "feat.compile.edit_view/probe.t345_blocks_inline",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t345_blocks_passes/probe.t345_blocks_jit",
+      "new": "feat.compile.edit_view/probe.t345_blocks_jit",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t345_blocks_passes/probe.t345_blocks_nvm",
+      "new": "feat.compile.edit_view/probe.t345_blocks_nvm",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.t345_blocks_passes/probe.t345_blocks_opt",
+      "new": "feat.compile.edit_view/probe.t345_blocks_opt",
+      "plan": "test/plans/feat/compile/edit_view.plan.toml",
+      "split": false
+    },
+    {
+      "old": "ssa/ip.legal_shape_ssa",
+      "new": "compile.ssa_lowering/ip.legal_shape_ssa",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "ssa/ip.ssa_arm_hands_out_the_value_it_carries",
+      "new": "compile.ssa_lowering/ip.ssa_arm_hands_out_the_value_it_carries",
+      "plan": "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "split": false
+    },
+    {
+      "old": "probe.onnx_model_run/model_run_mlp",
+      "new": "modules.onnx/model_run_mlp",
+      "plan": "test/plans/feat/modules/onnx.plan.toml",
+      "merged": true
+    },
+    {
+      "old": "probe.onnx_model_run/model_run_wrong_shape",
+      "new": "modules.onnx/model_run_wrong_shape",
+      "plan": "test/plans/feat/modules/onnx.plan.toml",
+      "merged": true
     }
   ]
 }

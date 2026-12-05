@@ -2950,7 +2950,6 @@ expect_output_contains = ["this conversion to 'f32[3, 2]' always fails: for the 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-
 [[tests]]
 name = "as_refusal.arity_mismatch.pass"
 desc = "A two-parameter function given one example is refused by the request form, and the refusal is the value the call returns: kind ExportUnsupported, the message naming the two counts, and exit 0 because the program matches the error instead of propagating it."
@@ -3616,3 +3615,33 @@ expect_exit = 0
 expect_stdout_contains = ["model input 'input' is f32[1,2], the argument is f32[2]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "ort_library_in_build"
+tier = "debug"
+desc = "After the build, the install the run uses carries `onnxruntime.dll` (Windows) or `libonnxruntime.so.1` (Linux) under `$CAMEL_HOME/lib` (Windows also `$CAMEL_HOME/bin`). The program prints the path and the size of every candidate it finds, and exits 1 naming the missing step when it finds none."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_library_listing.py"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# C7, readings 2 and 3: the same two cases the gate runs, so the numbers in the logs are the gate's
+# numbers. The comparison itself lives in the real entry's `verify_script`; this plan prints the
+# program's own output (three values, two differences) for a reader.
+
+[[tests]]
+name = "ort_absent_refuses"
+tier = "debug"
+desc = "A shadow `CAMEL_HOME` (every real entry symlinked, `lib` without the onnxruntime file) runs the same MLP program: `run` answers `ExportUnsupported: onnx: cannot load ...` and the program prints `first run failed`. The case prints `counter-check: refused` when the runtime is what does the work, and `counter-check: RAN WITHOUT ORT` if a number comes back with no library."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_absent_refuses.py"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["counter-check: refused"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
+

@@ -879,3 +879,23 @@ expect_exit = 0
 expect_stdout_contains = ["chain at 3 engine=108.0 library=108.0", "chain at 1 engine=14.0 library=14.0", "chain at -2 engine=6.0 library=6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "probe.max_reverse"
+desc = "max_pool2d through the library's vjp, trace on: the gradient equals the engine's, element for element."
+kind = "behavior"
+case = "../../../cases/modules/nn/pooling/probe_max_reverse.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["probe max_reverse diff=0.0"]
+
+[[tests]]
+name = "probe.avg_reverse"
+desc = "avg_pool2d through the library's vjp, trace on: the gradient equals the engine's, element for element."
+kind = "behavior"
+case = "../../../cases/modules/nn/pooling/probe_avg_reverse.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["probe avg_reverse diff=0.0"]

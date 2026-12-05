@@ -221,3 +221,125 @@ expect_output_contains = ["the expected type '(a: float) => float' ends before t
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "foreach_lambda.array_form"
+desc = "The array literal: `[1, 2, 3]->foreach<func (x) { println(x) }>` -- `x` is an `int` by the function type the `with` position expects."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/array_form.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda.array_value_form"
+desc = "The same position with an array value (`to_array(0 .. 3)`) instead of a literal: the element type is the receiver's, and the lambda's parameter is still written without a type."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/array_value_form.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda.range_form"
+desc = "The range form: `(0 .. 3)->foreach<func (x) { println(x) }>`. The declaration names the same `with <f: (item: int) => void>`, so the lambda's parameter is inferable here too."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/range_form.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda.array_filter"
+desc = "The array form of `filter`, the example the prelude's own text writes."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/array_filter.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda.range_filter"
+desc = "The range form of `filter`: the prelude promises a lambda given to `filter` needs no parameter type, and this is the range spelling of that promise."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/range_filter.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda.range_typed"
+desc = "The range forms with every parameter type written: if these pass, the call form is fine and only the unwritten parameter is the question."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/range_typed.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda_family.array_map"
+desc = "The array form, green before this reading: `T` comes from the receiver, so the whole `with` parameter is typed before the lambda is built."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/array_map.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda_family.range_map"
+desc = "The range form: `with <f: (item: int) => U>` -- the parameter type is written in the declaration, the result is the lambda's own, and `x` must be an `int` without being written."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/range_map.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda_family.array_reduce"
+desc = "`reduce` on an array: the accumulator type is the initial value's and the lambda's two parameters follow it."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/array_reduce.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda_family.range_reduce"
+desc = "`reduce` on a range, the same declaration with `item: int` written: the initial value types `U`, the lambda's two parameters follow it."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/range_reduce.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda_family.extra_parameter_is_refused"
+desc = "A lambda with a parameter the position does not have: nothing expects its type, and the call must say so rather than invent one."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/negative_extra_parameter.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_output_contains = ["cannot be inferred"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "foreach_lambda_family.fewer_parameters_is_refused"
+desc = "A lambda with one parameter where the position has two: the second has nothing to take its type from, and the call must say so."
+kind = "behavior"
+case = "../../../cases/compile/lambda_inference/negative_fewer_parameters.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_output_contains = ["cannot be inferred"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

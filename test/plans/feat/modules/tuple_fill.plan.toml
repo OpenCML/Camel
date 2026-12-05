@@ -1,0 +1,14 @@
+id = "modules.tuple_fill"
+tier = "fast"
+tags = ["feat","modules","tuple"]
+desc = "The slot order a `fill` call writes: the parameter that names each slot decides which component each value lands in."
+
+[[tests]]
+name = "fillslots.permuted_order_runs"
+kind = "behavior"
+desc = "fill::<(int, int)><1, 0>((0, 0), 1, 2) makes (2, 1): the first value fills component 1 and the second fills component 0."
+case = "../../../cases/modules/tuple/fill_slots.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["(2, 1)"]
+timeout_ms = 120000
