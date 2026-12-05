@@ -228,18 +228,22 @@ struct InheritedDepth {
     camel::core::error::InheritedFaultIsolation isolation_;
 };
 
-// The fork level a task continues at: how many forked scopes the activation it runs is below. While
-// the object lives the running thread counts from `level`; afterwards it has what it had (a worker
-// that picked the task up runs other scopes next, and each of them is at the level its own caller
-// reached, not at this one).
-struct InheritedForkLevel {
-    InheritedForkLevel(TaskflowGcGate::ThreadState &thread, uint32_t level)
-        : thread_(thread), saved_(thread.forkLevel) {
-        thread.forkLevel = level;
+// Gives a worker reservation back on every way out of the scope that took it: the flow finishing,
+// a failure kept for the waiting thread, or an exception on the way. The count is the granularity
+// rule's state (reserveFreeWorker), so a leaked reservation would quietly shrink the pool.
+struct WorkerHold {
+    WorkerHold(std::atomic<uint64_t> &inFlight, bool held) : inFlight_(inFlight), held_(held) {}
+    ~WorkerHold() {
+        if (held_) {
+            inFlight_.fetch_sub(1, std::memory_order_relaxed);
+        }
     }
-    ~InheritedForkLevel() { thread_.forkLevel = saved_; }
-    TaskflowGcGate::ThreadState &thread_;
-    uint32_t saved_;
+    WorkerHold(const WorkerHold &)            = delete;
+    WorkerHold &operator=(const WorkerHold &) = delete;
+
+  private:
+    std::atomic<uint64_t> &inFlight_;
+    bool held_;
 };
 
 int64_t steadyNowNs() {
@@ -639,14 +643,36 @@ bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
     return heavy;
 }
 
-bool TaskflowExecSchedPass::takeTaskGraphBudget() {
-    uint64_t left = taskGraphBudget_.load(std::memory_order_relaxed);
-    while (left != 0) {
-        if (taskGraphBudget_.compare_exchange_weak(left, left - 1, std::memory_order_relaxed)) {
-            return true;
-        }
+bool TaskflowExecSchedPass::reserveFreeWorker() {
+    const size_t workers = std::max<size_t>(1, executor_.num_workers());
+    if (workers <= 1) {
+        return false;
     }
-    return false;
+    // The reservation is the fetch_add itself: two threads that read the count before either wrote
+    // it would both take a task and leave the run one worker short of what the rule promises.
+    // `workers - 1` is the caller's own share: the caller keeps working while a task runs
+    // elsewhere.
+    const uint64_t inFlight = taskGraphsInFlight_.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (inFlight > workers - 1) {
+        taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
+        return false;
+    }
+    return true;
+}
+
+size_t TaskflowExecSchedPass::freeWorkerSlots() const {
+    // The workers a repetition may cut itself into: every worker that is not the caller and not
+    // already running a task graph, plus the caller itself (it runs a block and waits for the
+    // rest). One answer, read from the pool's width and its in-flight count -- no multiple of the
+    // width and no floor.
+    const size_t workers = std::max<size_t>(1, executor_.num_workers());
+    if (workers <= 1) {
+        return 1;
+    }
+    const uint64_t busy = taskGraphsInFlight_.load(std::memory_order_relaxed);
+    const size_t own    = workers - 1;
+    const size_t free   = busy < own ? own - static_cast<size_t>(busy) : 0;
+    return free + 1;
 }
 
 uint64_t TaskflowExecSchedPass::nextPlanEpoch() {
@@ -1318,13 +1344,11 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
         return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
     };
     // A divide hands each half a piece of a value: a `map` or a `reduce` splits its collection, and
-    // each half receives a piece of it -- that is what this judgement reads. A recursion whose two
-    // calls pass scalars -- `fib` is the canonical one -- offers no such piece and no static size:
-    // how much work an activation holds is a function of its argument, which only the run knows. Its
-    // granularity is therefore not decided here; it is decided while the run happens, by an idle
-    // worker and the split's depth ceiling (handoff.cpp, `takeCallForFork`), and below that ceiling
-    // the recursion runs in order. One task per call is never made, which is what
-    // docs/design-principles.cn.md 231 asks for.
+    // each half receives a piece of it -- that is what this reads, and it reads it for the item
+    // graph's edges only: which items are ordered against each other is structure, and it does not
+    // change with the machine. How much work an activation holds is not decided here and not by any
+    // judgement of this kind: the run decides it, with the free-worker reservation
+    // (taskflow.cpp, `reserveFreeWorker`), one task per call never.
     const auto takesAPiece = [&](gc_node_ref_t callRef) {
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(*graph, callRef)) {
@@ -1350,11 +1374,9 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
         }
         return false;
     };
-    std::vector<std::vector<uint8_t>> selfCallSplit(plan.scopes.size());
     for (size_t s = 0; s < plan.scopes.size(); ++s) {
         const PlanScope &scope = *plan.scopes[s];
         const size_t n         = scope.items.size();
-        selfCallSplit[s].assign(n, 0);
         std::vector<uint32_t> selfCalls;
         for (size_t i = 0; i < n; ++i) {
             const PlanItem &item = scope.items[i];
@@ -1400,10 +1422,8 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                     continue;
                 }
                 if (!takesAPiece(fromNode) || !takesAPiece(otherNode)) {
-                    continue; // a scalar recursion: nothing is divided, the calls stay inline
+                    continue; // a scalar recursion: nothing is divided, the calls are ordered
                 }
-                selfCallSplit[s][from]  = 1;
-                selfCallSplit[s][other] = 1;
                 halvedPairs.insert(pairKey(fromNode, otherNode));
                 halvedPairs.insert(pairKey(otherNode, fromNode));
             }
@@ -1459,57 +1479,10 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
         }
     }
 
-    // Granularity (see graphIsHeavy in the header): which items are worth a task. Arm scopes
-    // have larger indices than the scope of their branch, so they are decided first.
-    //
-    // The split budget is the number of divide-and-conquer calls this plan may split off as tasks:
-    // two per worker, the same multiple the hand-off already spends on calls in flight
-    // (handoff.cpp, `call.openCalls > 2 * workers`). It bounds *tasks in flight*, not the depth of
-    // a recursion: the plan is built once per graph, so the count is static and spent in scope
-    // order, and a plan that runs out of it falls back to the judgement that was there before
-    // (kind, selfCallSplit, graphIsHeavy) with nothing added -- a leaf is never split to fill the
-    // budget up.
-    size_t splitBudget = 2 * std::max<size_t>(1, executor_.num_workers());
-    std::vector<std::vector<uint8_t>> worthTask(plan.scopes.size());
-    std::vector<uint8_t> scopeHasWorthyItem(plan.scopes.size(), 0);
-    for (size_t s = plan.scopes.size(); s-- > 0;) {
-        const PlanScope &scope = *plan.scopes[s];
-        worthTask[s].resize(scope.items.size(), 0);
-        for (size_t i = 0; i < scope.items.size(); ++i) {
-            const PlanItem &item = scope.items[i];
-            bool worth           = false;
-            switch (item.kind) {
-            case ItemKind::Mark:
-            case ItemKind::NativeCall:
-                worth = true;
-                break;
-            case ItemKind::Call:
-                worth = requireNode(graph, item.node)->kind != GCNodeKind::Func ||
-                        selfCallSplit[s][i] != 0 ||
-                        graphIsHeavy(programs_.of(graph).calleeOf(*graph, item.node));
-                // A divide-and-conquer recursion is light by construction (graphIsHeavy: "a cycle
-                // of light graphs stays light"), so the judgement above never splits it, and both
-                // halves of every divide run on one thread. A call that received a piece of a
-                // value does divide the work (takesAPiece, above), and spending the budget on the
-                // first of those is what gives the halves of the first few levels to two workers.
-                if (!worth && splitBudget > 0 && takesAPiece(item.node)) {
-                    worth = true;
-                    --splitBudget;
-                }
-                break;
-            case ItemKind::Branch:
-                for (int32_t armScope : plan.branches[item.branch].armScopes) {
-                    worth = worth ||
-                            (armScope >= 0 && scopeHasWorthyItem[static_cast<size_t>(armScope)]);
-                }
-                break;
-            case ItemKind::Leaf:
-                break;
-            }
-            worthTask[s][i]       = worth ? 1 : 0;
-            scopeHasWorthyItem[s] = scopeHasWorthyItem[s] || worth;
-        }
-    }
+    // Nothing here decides which items are worth a task: that question is the run's (a worker is
+    // free or it is not), asked at every scope by `reserveFreeWorker`. What the plan states, and
+    // all it states, is the shape: which items are ordered against which (`next`, below), and
+    // whether that order is total.
 
     for (size_t s = 0; s < plan.scopes.size(); ++s) {
         PlanScope &scope = *plan.scopes[s];
@@ -1527,13 +1500,23 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 break;
             }
         }
+        // The steps a thread runs in this scope are the item list it is in, in the order below, so
+        // "the step after this one waits for it" is the edge between a pair that is consecutive in
+        // that list. It is the plan's own dependency -- the same `next` the order above came from
+        // -- and it is what `runScope` reads to decide whether the thread doing this item has
+        // anything else to run (design principles 3.6). Filled for `items` here and for each chain
+        // below, because a chain's next item is not the scope's next item; a totally ordered scope
+        // fills its list before returning, since that is the list its calls are made from.
+        for (size_t i = 0; i + 1 < n; ++i) {
+            scope.items[i].nextWaits =
+                std::binary_search(next[i].begin(), next[i].end(), static_cast<uint32_t>(i + 1));
+        }
         if (scope.sequential) {
             continue;
         }
 
         // Transitive reduction, so that a chain is recognised as one even when the graph also
         // carries the edges its path implies.
-        bool twoUnorderedWorthyItems = n > 4096 || fanOutAll_;
         if (n <= 4096) {
             const size_t words = (n + 63) / 64;
             std::vector<uint64_t> reach(n * words, 0);
@@ -1553,28 +1536,13 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 }
                 next[i] = std::move(kept);
             }
-            // reach[i] now holds everything ordered after item i.
-            std::vector<uint32_t> worthy;
-            for (size_t i = 0; i < n && !twoUnorderedWorthyItems; ++i) {
-                if (worthTask[s][i] == 0) {
-                    continue;
-                }
-                for (uint32_t earlier : worthy) {
-                    const uint64_t *after = reach.data() + static_cast<size_t>(earlier) * words;
-                    if (((after[i / 64] >> (i % 64)) & 1U) == 0) {
-                        twoUnorderedWorthyItems = true;
-                        break;
-                    }
-                }
-                worthy.push_back(static_cast<uint32_t>(i));
-            }
         }
-        if (!twoUnorderedWorthyItems) {
-            // Nothing here is worth a task of its own next to another: run inline.
-            scope.sequential = true;
-            continue;
-        }
-
+        // Whether anything here can run beside anything else is what the chains below say: one
+        // chain means the order is total, and the run reads that answer (`scope.chains.size() <=
+        // 1`) before it asks the pool anything.
+        //
+        // The chains below are what a thread can run beside another; `PlanItem::nextWaits` above is
+        // what a thread runs instead of waiting.
         std::vector<uint32_t> predCount(n, 0);
         std::vector<uint32_t> onlyPred(n, kNo);
         for (size_t i = 0; i < n; ++i) {
@@ -1584,14 +1552,25 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             }
         }
         std::vector<uint32_t> chainOf(n, kNo);
+        std::vector<std::vector<uint32_t>> chainIndex;
         for (size_t i = 0; i < n; ++i) {
             if (predCount[i] == 1 && next[onlyPred[i]].size() == 1) {
                 chainOf[i] = chainOf[onlyPred[i]];
             } else {
                 chainOf[i] = static_cast<uint32_t>(scope.chains.size());
                 scope.chains.emplace_back();
+                chainIndex.emplace_back();
             }
             scope.chains[chainOf[i]].push_back(scope.items[i]);
+            chainIndex[chainOf[i]].push_back(static_cast<uint32_t>(i));
+        }
+        for (const std::vector<uint32_t> &chain : chainIndex) {
+            for (size_t p = 0; p + 1 < chain.size(); ++p) {
+                const uint32_t at     = chain[p];
+                const uint32_t nextAt = chain[p + 1];
+                scope.chains[chainOf[at]][p].nextWaits =
+                    std::binary_search(next[at].begin(), next[at].end(), nextAt);
+            }
         }
         for (size_t i = 0; i < n; ++i) {
             for (uint32_t succ : next[i]) {
@@ -1622,29 +1601,8 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
 
     forceLinear_ = options_.linear;
     fanOutAll_   = options_.fanOutAll;
-    // The depth a scope splits at, from the shape of the machine and not from a measurement: two
-    // leaves per worker, the reading `takeCallForFork` states on the bytecode side, so a recursion
-    // that halves its work per level splits until the leaves are about two per worker. One worker
-    // splits nothing: a task it has to run itself costs a region and a submission and saves no
-    // time. The count is a call-nest level, so the ceiling is a level too: the entry graph's own
-    // activation is already below one forked scope (the run starts the root scope from a task).
-    {
-        const size_t workers = executor_.num_workers();
-        uint32_t ceiling     = 0;
-        if (workers > 1) {
-            ceiling = 2;
-            for (size_t lanes = 2; lanes < workers; lanes <<= 1) {
-                ++ceiling;
-            }
-        }
-        forkDepthCeiling_ = ceiling;
-        // The same reading bounds the total: a few task graphs per worker for the split, plus room
-        // for the scopes a program opens one after another. Past it a scope runs inline, so the
-        // count of task graphs a run can start is a function of the machine, never of n.
-        taskGraphBudget_.store(
-            workers > 1 ? static_cast<uint64_t>(workers) * 4 + 16 : 0,
-            std::memory_order_relaxed);
-    }
+    // Nothing about the machine is read into a limit here: the only machine fact the granularity
+    // rule needs is the pool's width, and it asks for it where it is used (`reserveFreeWorker`).
     gcTraceFlag().store(options_.gcStats >= 2, std::memory_order_relaxed);
     // A run whose work is the collection stress asks for its collections one for one
     // (`gc_stress=true`); every other run keeps the gate's pacing.
@@ -1692,18 +1650,6 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 stats.bytecodes,
                 stats.calls,
                 stats.interpreters);
-            // The granularity rule, as the interpreters saw it: every direct call of a hosted
-            // fragment, the ones whose callee reaches itself (whose cost the argument decides),
-            // and the ones that had a worker to take them.
-            const auto forks = handoff_->forkStats();
-            std::cerr << std::format(
-                "[taskflow] fork: calls={} unbounded={} idle={} taken={} busy={} workers={}\n",
-                forks.calls,
-                forks.unbounded,
-                forks.idle,
-                forks.taken,
-                forks.busy,
-                forks.workers);
         } else {
             std::cerr << "[taskflow] bytecode: off\n";
         }
@@ -1740,27 +1686,29 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         throw;
     }
     if (options_.stats) {
-        // How the calls of a hosted fragment were offered, taken and inlined: one line, written
-        // only when the run asks for it, so the output of every other run stays as it was. The
+        // The granularity rule, as the run asked it: one line, written only when the run asks for
+        // it, so the output of every other run stays as it was. `asked` counts the scopes that
+        // reached the question with something to split; each one is then `taken` by a free worker,
+        // runs `in_place`, or -- in the `fanout_all` comparison reading -- is `forced` out without
+        // asking the pool. The three answers add up: `taken + in_place + forced == asked`. The
         // numbers are a diagnostic and exist only in the profile build
         // (camel/profile/build_mode.h); a Release build says which reading is missing instead of
-        // printing three zeros.
+        // printing zeros.
         if constexpr (camel::profile::kProfile) {
-            uint64_t offered = 0;
-            uint64_t taken   = 0;
-            if (handoff_) {
-                const auto forks = handoff_->forkStats();
-                offered          = forks.calls;
-                taken            = forks.taken;
-            }
+            const camel::profile::counters::ThreadCounts total = camel::profile::counters::since(
+                taskGraphBaseline_,
+                camel::profile::counters::totals());
             std::cerr << std::format(
-                "[prl] offered={} taken={} inlined={}\n",
-                offered,
-                taken,
-                offered - taken);
+                "[taskflow] grain: asked={} taken={} in_place={} forced={} workers={}\n",
+                total.grainAsked,
+                total.grainTaken,
+                total.grainInPlace,
+                total.grainForced,
+                executor_.num_workers());
         } else {
-            std::cerr << "[prl] counts not recorded: offered, taken and inlined are kept only by a "
-                         "profile build (`npm run profile`), and this build is not one.\n";
+            std::cerr << "[taskflow] grain counts not recorded: asked, taken, in_place and forced "
+                         "are kept only by a profile build (`npm run profile`), and this build is "
+                         "not one.\n";
         }
     }
     if (gcStats) {
@@ -1770,18 +1718,13 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 taskGraphBaseline_,
                 camel::profile::counters::totals());
             reportHandoff();
+            // The count means what it says and nothing more: it is how often the reservation was
+            // taken, which is a number about the run's shape and the pool, not a limit the run was
+            // held to. `workers` is printed beside it for the same reason the grain line prints it.
             std::cerr << std::format(
                 "[taskflow] run: task_graphs={} workers={}\n",
                 total.taskGraphs,
                 executor_.num_workers());
-            // The count above means nothing on its own: a recursion splits only to a depth the
-            // shape of the machine fixes, and the run may start only so many graphs in all. Printed
-            // beside it, so 63 against a ceiling of 6 reads as the depth the shape allows rather
-            // than as a size that stopped growing.
-            std::cerr << std::format(
-                "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
-                forkDepthCeiling_,
-                taskGraphBudget_.load(std::memory_order_relaxed));
             // What each thread did with its time and where it could have waited. Busy is what the
             // work itself recorded (element chunks and hosted calls); what is left of the run is
             // time in the executor's own queue, which this tree does not own and cannot count.
@@ -1790,9 +1733,9 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             // A Release build has the numbers nowhere: saying which diagnosis is missing is what
             // keeps the line from reading as "the run started no task graphs".
             std::cerr
-                << "[taskflow] counts not recorded: task_graphs, fork_ceiling and the fork counts "
-                   "are kept only by a profile build (`npm run profile`), and this build is not "
-                   "one; `gc_stats` printed the allocator's statistics above and nothing else.\n";
+                << "[taskflow] counts not recorded: task_graphs is kept only "
+                   "by a profile build (`npm run profile`), and this build is not one; `gc_stats` "
+                   "printed the allocator's statistics above and nothing else.\n";
             std::cerr << "[taskflow] counts not recorded: the per-thread busy time, the frame "
                          "pool's takes and gives and the GC gate's wait count are kept only by a "
                          "profile build (`npm run profile`), and this build is not one.\n";
@@ -1842,10 +1785,7 @@ void TaskflowExecSchedPass::reportThreads() {
         total.frameGive,
         total.frameListEmpty,
         total.frameListOver);
-    std::cerr << std::format(
-        "[taskflow] waits: gc_gate={} inline_runs={}\n",
-        total.gcGateWaits,
-        total.forkInlineRuns);
+    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
 }
 
 void TaskflowExecSchedPass::reportJoinWait() {
@@ -1884,7 +1824,8 @@ slot_t TaskflowExecSchedPass::evalGraphTF(GCGraph *graph, Frame *frame) {
 }
 
 slot_t TaskflowExecSchedPass::evalGraph(
-    GCGraph *graph, Frame *frame, TaskflowGcRegion &region, GraphPlan *plan) {
+    GCGraph *graph, Frame *frame, TaskflowGcRegion &region, GraphPlan *plan,
+    bool callerWaitsOnCall) {
     GUARD(graph != nullptr, "Taskflow evaluation requires a runtime graph.");
     Frame *currFrame = frame;
     if (plan == nullptr) {
@@ -1923,7 +1864,10 @@ slot_t TaskflowExecSchedPass::evalGraph(
         region.safepoint("taskflow graph boundary");
 
         if (plan->structured) {
-            runScope(*plan, *plan->scopes.front(), currFrame, tailNode, region);
+            // The call site's answer is the entry scope's own; a graph reached through a tail call
+            // is entered with nothing after it in the caller, which is the tail call's point.
+            runScope(*plan, *plan->scopes.front(), currFrame, tailNode, region, callerWaitsOnCall);
+            callerWaitsOnCall = false;
         } else {
             runLinearBody(*plan, currFrame, tailNode, region);
         }
@@ -1994,46 +1938,77 @@ slot_t TaskflowExecSchedPass::evalGraph(
 
 void TaskflowExecSchedPass::runScope(
     GraphPlan &plan, PlanScope &scope, Frame *frame, std::atomic<uint32_t> &tailNode,
-    TaskflowGcRegion &region) {
-    // A scope splits into task graphs only while its activation is still near the top of the split:
-    // deeper than the ceiling a task per level costs more than the level's own work, and a
-    // recursion that forked at every level of its own tree would run one task graph per node of it
-    // (design principles 3.6 and 9.10: a shape with nothing coarse left to split runs inline, and
-    // the same call is one activation on one thread, not a thread of its own). The run's budget is
-    // the same rule for the whole program: it is what keeps the count of task graphs a function of
-    // the machine rather than of n. `fanout_all` turns the rule off on purpose -- a reading that
-    // has to come from the program rather than from the rule -- so it splits at every level as it
-    // always did.
+    TaskflowGcRegion &region, bool callerWaitsOnThisItem) {
+    // A piece of work is handed to the pool when the thread that would hand it out has a step of
+    // its own to run while the piece is out, and a worker is free at that moment; otherwise it runs
+    // where it is. That is the whole rule, and this is the only place it is asked (design
+    // principles 3.6, work-first). Nothing about the piece is read to answer it -- not how deep in
+    // a recursion it sits, not where it was entered from, not what the plan guessed it costs.
+    // `fanout_all` is the comparison reading: it hands every scope the planner can split out and
+    // ignores both halves of the answer -- the caller's next step and the free worker -- which is
+    // how a reading can come from the program rather than the rule.
     //
-    // The budget counts task graphs for the program, not for one activation: a scope a call opened
-    // is where the work is, and charging it against the same counter spends the budget on the first
-    // level of a recursion, after which every deeper scope runs inline however much work is left to
-    // split. So the budget keeps its meaning for the entry graph's own top-level scope (callDepth
-    // == kEntryCalls), and a scope a call opened is refused only by the depth ceiling above.
-    // takeTaskGraphBudget() decrements a counter, so the short circuit has to reach it only when
-    // the scope is not such a call scope.
-    const bool nestedCallScope = region.thread().callDepth > camel::execute::kEntryCalls &&
-                                 region.thread().forkLevel < forkDepthCeiling_;
-    // A scope that came out as one chain has nothing to split: the task graph it would build is a
-    // single task, and the run pays a submission and a wait for the chain the calling thread would
-    // run itself (`runOnExecutor`'s `run(flow).get()`). That is the same rule as the ceiling below
-    // -- a shape with nothing coarse left to split runs inline (design principles 3.6 and 9.10) --
-    // and it is what keeps a serial scope inside a parallel run from costing one task graph per
-    // activation: `benchmarks/rq1/matrix/c1_monte_carlo.cml` (`streams=1`, `m=40000`) built 40 000
-    // of them, one per activation, and its `-t 8` run was 855.9 ms of wait in a 1059.9 ms wall,
-    // against 227.0 ms on `-t 1`, where no task graph is built at all.
+    // The step of its own is a dependency the plan already states, and it is what "independent"
+    // means here: an ordered operator is not a special case, it is the shape whose step i is always
+    // followed by the join of step i (`fold`, `foreach`, and the sequential steps of `reduce`'s
+    // pieces all wait for the step before starting the next one). The thread arriving here is
+    // inside one item list, and the item it runs next is the one the plan puts after the item it is
+    // at; when that item waits for this one, the thread can only wait, so the work is not
+    // independent and it runs in place. `PlanItem::nextWaits` is that answer, filled once per list
+    // from the edges the items were ordered by (buildStructuredPlan); the entry scope of a graph
+    // has no item list here and the call site answers it (`callerWaitsOnThisItem`).
     //
-    // One chain means the planner found no two items to put in parallel here, so this asks for
-    // nothing the planner did not already say: `runItems` runs the items in linear order, which is
-    // what the single chain is. It is checked before the budget so that a scope nothing is split
-    // from does not spend one.
+    // A scope that came out as one chain answers the same question from the other side: the
+    // arriving thread has no second chain of its own to run while the first is out. It is inlined
+    // for that reason, not as a granularity judgement, and before the reservation, so that a piece
+    // nothing is split from does not spend one.
+    bool callerWaits = callerWaitsOnThisItem;
+    if (scope.parentScope >= 0) {
+        const PlanScope &parent = *plan.scopes[static_cast<size_t>(scope.parentScope)];
+        callerWaits =
+            scope.parentItem < parent.items.size() && parent.items[scope.parentItem].nextWaits;
+    }
     const bool oneChain = scope.chains.size() <= 1;
-    if (oneChain || scope.sequential || nativeStackIsTight(region.thread()) ||
-        (!fanOutAll_ && (region.thread().forkLevel >= forkDepthCeiling_ ||
-                         (!nestedCallScope && !takeTaskGraphBudget())))) {
+    if (oneChain || nativeStackIsTight(region.thread())) {
         runItems(plan, scope.items, frame, tailNode, region);
         return;
     }
+    const bool forced = fanOutAll_;
+    if (callerWaits && !forced) {
+        // Reached the question with something to split, and the plan's answer is that the calling
+        // thread has nowhere else to put itself: `asked`, answered `in_place`.
+        if constexpr (camel::profile::kProfile) {
+            camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+            ++counts.grainAsked;
+            ++counts.grainInPlace;
+        }
+        runItems(plan, scope.items, frame, tailNode, region);
+        return;
+    }
+    const bool reserved = !forced && reserveFreeWorker();
+    if constexpr (camel::profile::kProfile) {
+        // The rule's own account, one count per scope that reached the question: `asked`, and then
+        // its one answer. A forced scope is counted as asked and as forced, never as taken or in
+        // place: `fanout_all` is the reading taken without the answer, so a reader can subtract it
+        // (`taken + in_place + forced == asked`).
+        camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+        ++counts.grainAsked;
+        if (forced) {
+            ++counts.grainForced;
+        } else if (reserved) {
+            ++counts.grainTaken;
+        } else {
+            ++counts.grainInPlace;
+        }
+    }
+    if (!forced && !reserved) {
+        runItems(plan, scope.items, frame, tailNode, region);
+        return;
+    }
+    // The reservation is given back however this runs out -- the flow finishing, a failure in the
+    // middle, an exception on the way -- because the next scope on any thread asks the same
+    // question and must get the truth.
+    const WorkerHold hold(taskGraphsInFlight_, reserved);
 
     std::unique_ptr<FlowInstance> instance;
     {
@@ -2063,9 +2038,6 @@ void TaskflowExecSchedPass::runScope(
                                             taskRegion.thread(),
                                             self->parentDepth,
                                             self->parentDomain);
-                                        InheritedForkLevel forked(
-                                            taskRegion.thread(),
-                                            self->parentForkLevel);
                                         runItems(
                                             *planPtr,
                                             scopePtr->chains[chain],
@@ -2093,7 +2065,6 @@ void TaskflowExecSchedPass::runScope(
     instance->frame           = frame;
     instance->tailNode        = &tailNode;
     instance->parentDepth     = region.thread().callDepth;
-    instance->parentForkLevel = region.thread().forkLevel + 1;
     instance->parentDomain    = region.thread().faultDomain;
     region.leave(); // the calling thread waits for (and helps with) the tasks from here on
     runOnExecutor(instance->flow);
@@ -2136,7 +2107,10 @@ void TaskflowExecSchedPass::runItems(
                 tailNode.store(item.node, std::memory_order_release);
                 break;
             }
-            (void)executeCallNodeWithRows(graph, item.node, frame, region);
+            // The step this item's caller runs next is the item after this one in the list it
+            // is run from, and the plan says whether it waits for this call (`PlanItem::nextWaits`,
+            // design principles 3.6): when it does, this call is not work the thread can hand out.
+            (void)executeCallNodeWithRows(graph, item.node, frame, region, item.nextWaits);
             break;
         case ItemKind::NativeCall:
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
@@ -2468,9 +2442,12 @@ void TaskflowExecSchedPass::runLinearBody(
 //
 // An EACH's rounds have no order against each other (exec_plan.h, ExecLoop::Join), so the rounds
 // of one repetition may run in several frames at once. The linear walk hands the whole repetition
-// here when it reaches the loop's `begin`: the rounds are cut into blocks, a block runs in a frame
-// of its own on a task of the pool, and the join the node carries decides what the rounds' results
-// become.
+// here when it reaches the loop's `begin`: the rounds are cut into one block per worker that is
+// free at that moment (the caller's own share included -- `freeWorkerSlots`), a block runs in a
+// frame of its own on a task of the pool, and the join the node carries decides what the rounds'
+// results become. The number of blocks is the pool's answer, not a multiple of its width: a
+// repetition that would be given one block has nothing to run beside, and the linear way runs it
+// instead (the check is at the top, before anything of the repetition starts).
 //
 //   Position  a round writes its result at its own position of the value array the parent started,
 //             so the blocks write into that array and no merge and no order remain.
@@ -2497,6 +2474,17 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     using camel::runtime::ExecLoop;
     auto *graph = plan.graph;
 
+    // How many rounds run at once is the pool's answer, not a multiple of it: one block per worker
+    // that is free right now, the caller's own among them (it waits for the rest and helps with
+    // it). Nothing is measured and nothing is multiplied: a repetition that would get one block
+    // has no round to run beside another, and it runs in the linear way -- `eachInBlocks` said the
+    // shape allows blocks, this says the pool does not have them. The check is before anything of
+    // the repetition starts, because the linear way runs it all again.
+    const size_t slots = freeWorkerSlots();
+    if (slots <= 1) {
+        return false;
+    }
+
     region.enter();
     // The value starts once, here: positions for `Position`, an empty array for `Keep`, the null
     // slot for the two one-round joins.
@@ -2513,10 +2501,8 @@ bool TaskflowExecSchedPass::runEachInBlocks(
 
     const bool keep     = loop.join == ExecLoop::Join::Keep;
     const bool oneRound = eachJoinsOneRound(loop.join);
-
-    const size_t workers = std::max<size_t>(1, executor_.num_workers());
-    const size_t blocks  = std::min(rounds, std::max<size_t>(1, workers * 4));
-    const size_t grain   = (rounds + blocks - 1) / blocks;
+    const size_t blocks = std::min(rounds, slots);
+    const size_t grain  = (rounds + blocks - 1) / blocks;
 
     // One block's record: the rounds it ran, what it kept or found, the frame it ran in (which also
     // keeps the array or the box it produced alive until the merge) and its fault, with the round
@@ -3037,7 +3023,8 @@ void TaskflowExecSchedPass::requireCallRoom(
 }
 
 void TaskflowExecSchedPass::executeCallNode(
-    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, TaskflowGcRegion &region) {
+    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, TaskflowGcRegion &region,
+    bool callerWaitsOnCall) {
     const auto *node = requireNode(graph, nodeRef);
     // The arguments move from the caller frame into the callee frame, and the result from the
     // callee frame into the caller frame, each inside one region.
@@ -3056,18 +3043,24 @@ void TaskflowExecSchedPass::executeCallNode(
     requireCallRoom(thread, graph, nodeRef);
     OpenCall openCall(thread.callDepth);
     const bool indirect = node->kind == GCNodeKind::Call;
-    const slot_t result = callGraph(targetGraph, nullptr, region, [&](Frame *dest) {
-        if (indirect) {
-            camel::execute::fillFrameForIndirectCall(frame, dest, graph, nodeRef);
-        } else {
-            camel::execute::fillFrameForDirectInvoke(frame, dest, graph, nodeRef);
-        }
-    });
+    const slot_t result = callGraph(
+        targetGraph,
+        nullptr,
+        region,
+        [&](Frame *dest) {
+            if (indirect) {
+                camel::execute::fillFrameForIndirectCall(frame, dest, graph, nodeRef);
+            } else {
+                camel::execute::fillFrameForDirectInvoke(frame, dest, graph, nodeRef);
+            }
+        },
+        callerWaitsOnCall);
     frame->set(node->dataIndex, result);
 }
 
 slot_t TaskflowExecSchedPass::executeCallNodeWithRows(
-    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, TaskflowGcRegion &region) {
+    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, TaskflowGcRegion &region,
+    bool callerWaitsOnCall) {
     // A FUNC and a CALL are nodes like every other one: the plan lays rows at their position, and
     // the rows are the one hook's (camel/execute/operator_call.h, `runNode`). std::nvm runs it
     // after every kind but an operator and a LOOP, and every call instruction of the two bytecode
@@ -3084,14 +3077,15 @@ slot_t TaskflowExecSchedPass::executeCallNodeWithRows(
     // read back from its slot: `executeCallNode` has written it there before this returns.
     const GCNode *node = requireNode(graph, nodeRef);
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
-        executeCallNode(graph, nodeRef, frame, region);
+        executeCallNode(graph, nodeRef, frame, region, callerWaitsOnCall);
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
     });
 }
 
 template <typename Fill>
 slot_t TaskflowExecSchedPass::callGraph(
-    GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill) {
+    GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill,
+    bool callerWaitsOnCall) {
     if (plan == nullptr) {
         plan = planFor(target);
     }
@@ -3106,7 +3100,7 @@ slot_t TaskflowExecSchedPass::callGraph(
     fill(callee);
     slot_t result = NullSlot;
     try {
-        result = evalGraph(target, callee, region, plan);
+        result = evalGraph(target, callee, region, plan, callerWaitsOnCall);
     } catch (...) {
         // The graph's frame goes back with a loop still open: the run is unwinding past the loop's
         // exit, so what the loop held comes home here, while the slots still name it
@@ -3286,9 +3280,10 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     case GCNodeKind::Func:
     case GCNodeKind::Call: {
         // The schedulers below run calls themselves (executeCallNode); this path serves the
-        // task-graph builder kept for the dump pass.
+        // task-graph builder kept for the dump pass. There is no item list around it, so there is
+        // no caller's-next-step fact to pass on (`PlanItem::nextWaits` is the schedulers' answer).
         TaskflowGcRegion region;
-        executeCallNode(graph, nodeRef, frame, region);
+        executeCallNode(graph, nodeRef, frame, region, false);
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
     }
 

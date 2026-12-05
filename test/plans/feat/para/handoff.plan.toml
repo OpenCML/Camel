@@ -164,14 +164,16 @@ expect_output_contains = ["Index 105 is out of range"]
 #
 # `fault_slow_earliest`: element 5 of the row runs a long loop and only then reads index 105, while
 # elements 9 and 13 read their out-of-range index at once. The later elements therefore fault first,
-# and a join that reported the fault it saw first would name 109; both entries require index 105, the
-# fault of the smallest index. The mechanism is the one in handoff.h#beginHostedCall -- the forks of
-# one hosted call carry that call's submission numbers, which are program order, so the join compares
-# a number and never a clock.
+# and a rule that reported the fault it saw first would name 109; both entries require index 105, the
+# fault of the smallest index. The rule is the one the concurrent element calls already follow: a
+# fault is described where the element raised it and never recorded there, and of the faults of
+# elements that ran at once the one of the smallest element index is reported (stdlib/std/prl/
+# taskflow.h, `raiseFault`; design principles 3.6), by the outer index first for nested operators --
+# nothing compares a clock.
 
 [[tests]]
 name = "fault_slow_earliest"
-desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The order is the one handoff.h#beginHostedCall names -- the forks of a hosted call carry its submission numbers, which are program order -- so the join compares an index and never a clock."
+desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The rule is the one the concurrent element calls follow -- of the faults of elements that ran at once, the one of the smallest element index is reported (taskflow.h, `raiseFault`) -- so no clock decides which fault is shown."
 kind = "negative"
 case = "../../../cases/para/handoff/fault_slow_earliest.cml"
 args = ["-t", "8", "${case}", "${backend}"]
@@ -214,9 +216,9 @@ expect_stdout_starts_with = "Attempted division by zero. / 305\nAttempted divisi
 expect_output_contains = ["Index 105 is out of range"]
 
 # A fault that an earlier map's elements raised and the program caught must not stand in for the
-# fault of this map's smallest index: the caught one waits in the handle of a fork that an earlier
-# hosted call offered, so a join that weighs every fork of the run reports that one instead (and
-# which one is reported then depends on timing). Four workers, and the same program on the other
+# fault of this map's smallest index: each repetition weighs the faults of its own elements, by their
+# index, and a fault another repetition caught is not one of them (and if it were weighed across the
+# run, which one is reported would depend on timing). Four workers, and the same program on the other
 # back ends.
 [[tests]]
 name = "fault_after_caught"
@@ -318,83 +320,135 @@ expect_diagnostic_line = 21
 expect_diagnostic_column = 38
 expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 
-# --- the granularity rule of the fork ----------------------------------------------------------
+# --- the granularity rule ----------------------------------------------------------------------
 #
-# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once from `main`, which the scheduler runs on
-# the bytecode interpreter: the calls the interpreter made are the 177 activations of the recursion
-# plus the one call of `mix` (read off the statistics line at four workers). `fib` reaches
-# itself, so every call to it is one whose cost the argument decides and is offered to an idle worker;
-# `mix` does not, so that call is bounded and is never offered. The line is what the change produces -- the hook, the rule, the frame that keeps the handed-on call and the host side
-# that would take it -- so on a tree without them there is no line to read.
+# The rule has two halves, and both are asked of the plan rather than of the piece: is this step work
+# the caller can run beside -- the step the caller's own list puts after it is not its join -- and is
+# a worker free right now. Both are asked wherever independent work appears: every scope the scheduler
+# plans for a graph it keeps on the scheduler (stdlib/std/prl/taskflow.cpp, `runScope`,
+# `PlanItem::nextWaits` and `reserveFreeWorker`). Nothing else is read to answer them: not the depth of
+# a recursion, not where the work was written, not a count of what the program already started. A
+# scope whose caller has nothing else to run, or for which the pool has no worker, runs in place on
+# the thread that reached it; the others run as a task graph on a worker.
+#
+# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once. The pair that does not depend on each
+# other is inside `fib`: `fib(n - 1)` and `fib(n - 2)` are two items with no path between them and
+# neither is the other's join, so every activation whose argument is above one holds a scope the rule
+# can hand to a worker, and a recursion of depth ten is deep enough that a pool of four finds work
+# while a pool of one finds none. `mix` is the other half of the case: one call whose body is a single
+# chain, so it asks nothing -- a call is not work the rule can take, whatever the callee costs.
+# `std::prl stats=true` makes the run write the rule's own account on one line:
+#
+#   [taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>
+#
+# `asked` counts the scopes that reached the question with something to split. Each of them is then
+# `taken` by a free worker, runs `in_place` on the thread that reached it, or -- in the `fanout_all`
+# comparison reading only, which hands out without asking -- is `forced`. The three answers add up:
+# `taken + in_place + forced == asked`. The same reading is taken at one, four and eight workers: one
+# worker can take nothing (every scope it asks about runs in place), four is the width the case was
+# written for, and eight is a pool wider than the work is deep, where the reservation rather than any
+# depth is the limit.
 
 [[tests]]
-name = "fork_counts.four_threads"
-desc = "A call whose callee reaches itself is offered to another thread when there is one, and a bounded call is not: the fork line of the hand-off (std::prl gc_stats=1) counts the calls the hosted interpreter made, every one of them to `fib` as unbounded and the one to `mix` as bounded, and every unbounded one had a worker to take it. The numbers are read as the rule, not as a state: with the take switched off the caller's interpreter sees the 177 activations of the recursion (calls=178, unbounded=177), with it on the forked child runs them whole on its own thread (calls=2, unbounded=1) -- both are `unbounded = calls - 1`, and `taken` is not asserted either way."
+name = "grain.four_threads"
+desc = "The run's own account of the granularity rule at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`. With something to split and four workers, at least one scope is taken; `fanout_all` was not asked for, so nothing is forced, and the three answers add up to the scopes that asked. `workers` is the four the run was given."
 case = "../../../cases/para/handoff/fork_cost.cml"
-args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
+args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the
 // counts asserted below, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
-const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] fork: calls=/.test(input.normalized.stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
-const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
-assert(unbounded >= 1, `${unbounded} call(s) counted as unbounded: the recursion of fib reaches itself`)
-assert(unbounded === calls - 1, `${calls} calls and ${unbounded} unbounded: the one bounded call (mix) is counted as a call and not as unbounded`)
-assert(idle === unbounded, `${idle} call(s) had a worker to take them, ${unbounded} were unbounded: with four workers every unbounded call is offered to another thread`)
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line: ${stderr}`)
+const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
+assert(asked >= 1, `asked=${asked}: no scope reached the question, so this run exercised no rule`)
+assert(taken >= 1, `taken=${taken}: no scope was handed to a worker with four of them`)
+assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
+assert(taken + inPlace + forced === asked, `taken+in_place+forced=${taken + inPlace + forced} but asked=${asked}: the three answers are one answer each`)
 assert(workers === 4, `${workers} worker(s), not the four the run was given`)
 }
 """
 
 [[tests]]
-name = "fork_counts.one_thread"
-desc = "With one worker the hook is not installed at all: there is no other thread to offer a call to, so the run does not pay for the asking and the statistics line reports nothing seen rather than something offered and refused."
+name = "grain.one_thread"
+desc = "The same reading at one worker. A pool of one has no thread that is not the caller, so the reservation can never hold: every scope that reaches the question runs in place, and nothing is taken or forced. The line is written, not skipped -- what it says is that the rule answered, not that the run had nothing to ask."
 case = "../../../cases/para/handoff/fork_cost.cml"
-args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
+args = ["-t", "1", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the
 // counts asserted below, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
-const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] fork: calls=/.test(input.normalized.stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
-const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line: ${stderr}`)
+const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
 assert(workers === 1, `${workers} worker(s), not the one the run was given`)
-// One worker installs no hook (src/stdlib/std/prl/handoff.h, `call`): the fragment runs the
-// bytecode std::fvm runs, so the interpreters offer no call and the line counts none. A count
-// here would mean the run paid for an offer that could never be taken.
-assert(calls === 0 && unbounded === 0 && idle === 0, `one worker installs no hook, got calls=${calls} unbounded=${unbounded} idle=${idle}`)
+// A reservation is workers-1 or nothing (taskflow.cpp, `reserveFreeWorker`): with one worker the
+// caller is the whole pool, so no scope can be handed out and every one that asked runs in place.
+assert(asked >= 1, `asked=${asked}: no scope reached the question, so this run exercised no rule`)
+assert(taken === 0, `taken=${taken}: one worker has no other thread to take a scope`)
+assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}: with one worker every scope that asked runs in place`)
+assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 }
 """
 
 [[tests]]
-name = "fork_counts.handoff_off"
-tier = "slow"
-desc = "The fork line belongs to the hand-off: with `std::prl bytecode=false` the statistics line says the hand-off is off and no fork line is printed. This one is green on a tree without these changes as well -- it guards the line's owner, not the fork, and the two entries above are the ones that are red there."
+name = "grain.eight_threads"
+desc = "The same reading at eight workers: the reservation is the pool's width minus the caller, so a wider pool takes at least one scope and the three answers still add up. This is where a rule that asks the pool and a rule read from a depth ceiling differ most: the old ceiling was a fixed depth whatever the pool was, and a wider pool is here the only difference."
 case = "../../../cases/para/handoff/fork_cost.cml"
-args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
+args = ["-t", "8", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the
+// counts asserted below, or the line that names what a non-profile build does not keep.
+// Both are the run's own output; the two fragments are quoted from the prints that write it.
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
+if (!counted) return
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line: ${stderr}`)
+const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
+assert(asked >= 1, `asked=${asked}: no scope reached the question, so this run exercised no rule`)
+assert(taken >= 1, `taken=${taken}: no scope was handed to a worker with eight of them`)
+assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
+assert(taken + inPlace + forced === asked, `taken+in_place+forced=${taken + inPlace + forced} but asked=${asked}: the three answers are one answer each`)
+assert(workers === 8, `${workers} worker(s), not the eight the run was given`)
+}
+"""
+
+[[tests]]
+name = "grain.handoff_off"
+tier = "slow"
+build = ["profile"]
+desc = "The grain line is the scheduler's, not the hand-off's: with `std::prl bytecode=false` the hand-off says it is off and the rule still answers, because the scopes of a graph the scheduler keeps are planned whether or not a bytecode image exists. The `[taskflow] bytecode: off` line this entry reads is written by the profile build alone (the hand-off's report, taskflow.cpp), so the entry runs there: on Release nothing about the hand-off's own lines is written at all, and a Release reading would be an assertion about a line no build writes."
+case = "../../../cases/para/handoff/fork_cost.cml"
+args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true", "bytecode=false"]
 expect_exit = 0
 expect_stdout = "55\n228\n"
 verify_script = """
 ({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// hand-off's off line, or the line that names what a non-profile build does not keep
-// (src/stdlib/std/prl/taskflow.cpp).
+// The hand-off is off, and the scheduler's own reading is still there: one line per build, the
+// counts or the line that names what a non-profile build does not keep (taskflow.cpp).
 const stderr = input.normalized.stderr
+assert(stderr.includes('[taskflow] bytecode: off'), `no "bytecode: off" line: ${stderr}`)
 const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const off = stderr.includes('[taskflow] bytecode: off')
-assert(off !== refused, `the run gave both readings or neither: refused=${refused} off line=${off}: ${stderr}`)
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the grain line is the scheduler's and is written whatever the hand-off does: refused=${refused} counted=${counted}: ${stderr}`)
 }
 """
-expect_output_not_contains = ["[taskflow] fork:"]

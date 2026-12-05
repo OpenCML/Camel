@@ -187,105 +187,10 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 FastVMSchedPass::~FastVMSchedPass() = default;
 
-bool FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
-    const FastVmForkHook &hook      = fastVmForkHook();
-    const bool direct               = site->opcode == OpCode::FUNC || site->opcode == OpCode::TAIL;
-    camel::runtime::GCGraph *callee = direct ? getFuncExtraRuntimeGraph(site) : nullptr;
-    // One waiting call per thread: a second call is run by its caller, which is what keeps a thread
-    // from chaining one wait after another and, with it, from doing any work of its own
-    // (work-first, design principles 3.6). And only in the shallow part of the recursion: a fork
-    // costs a task and a region, so it is worth taking only where the activation below it is still
-    // large -- the half that stays is run here, the half that goes out is the one offered.
-    constexpr uint64_t kForkDepthCeiling = 64;
-    const uint64_t openCalls             = static_cast<uint64_t>(stackDepth_ + nestedCalls_);
-    const bool worth = direct && callerFrame->pendingFork() == nullptr &&
-                       openCalls <= kForkDepthCeiling && costIsUnbounded(callee);
-    FastVmForkCall call{
-        callee,
-        direct ? getFuncExtraTargetPc(site) : 0,
-        site,
-        callerFrame,
-        openCalls,
-        worth,
-        site->result,
-        {}};
-    if (worth) {
-        // The arguments are taken where they are stable: this frame is this thread's, and it goes
-        // on running the caller after the offer. The thread that runs the activation fills a frame
-        // of its own from these values and gives it back to the pool it came from.
-        captureCallArgValues(callerFrame, site->directCallSrcArgs(), call.argValues);
-    }
-    void *handle = hook.took(hook.host, call);
-    if (handle == nullptr) {
-        // The caller runs the call, in the order a run without a hook had.
-        if (worth) {
-            // The hook was there and said no: the pool had no thread for this call, or the
-            // recursion is past the level where a task is worth making. That answer is about the
-            // subtree below the call, and the subtree runs here, in order, on the thread that
-            // already has it (3.6, work-first). Asking again for every call under it would pay one
-            // offer per call of the recursion and move no work: a run inside the ceiling, or inside
-            // a pool with every thread spoken for, offered 2 692 537 times to be refused each time.
-            // The hook is the activation's (FastVmForkScope), and that scope puts back what it
-            // saved when the activation ends: what stops here is this subtree's offering, not the
-            // thread's.
-            fastVmForkHook() = FastVmForkHook{};
-        }
-        return false;
-    }
-    callerFrame->setPendingFork(handle, site, call.resultSlot);
-    return true;
-}
-
-slot_t FastVMSchedPass::callPrepared(
-    const Bytecode *site, camel::runtime::GCGraph *graph, size_t entryPc,
-    std::span<const slot_t> argValues, size_t hostOpenCalls) {
-    // The entry a worker uses for an activation whose frame the caller owns and keeps: as
-    // callHosted, but nothing is acquired or released here.
-    const size_t savedNested = nestedCalls_;
-    const size_t savedDepth  = stackDepth_;
-    // The activation counts itself: the caller's count at the offer does not include the callee's
-    // frame, and a recursion that crosses the fork must reach its limit at the same call as one
-    // that does not.
-    nestedCalls_ = hostOpenCalls + 1 > stackDepth_ ? hostOpenCalls + 1 - stackDepth_ : 0;
-    // The frame is this thread's, from its own pool: the caller that offered the call never made
-    // one, so there is no frame of another pool to give back here.
-    ctx::Frame *frame = acquireFrameForCall(graph);
-    populateDirectCallFrameFromValues(
-        frame,
-        site->directCallDstSlots(),
-        site->directCallArgTypes(),
-        argValues);
-    try {
-        const CallResult result = callBorrowed(entryPc, frame);
-        nestedCalls_            = savedNested;
-        releaseFrameForCall(frame);
-        return result.result;
-    } catch (...) {
-        stackDepth_  = savedDepth;
-        nestedCalls_ = savedNested;
-        // A fault left the activation with every frame it held released already (the loop unwinds
-        // its own stack); `releaseFrameForCall` asks the pool first, so a frame already given back
-        // is not given back twice.
-        releaseFrameForCall(frame);
-        throw;
-    }
-}
-// The waiting side of a fork. Every slot read asks the frame own word first, so a run that forks
-// nothing pays one load of a field it is already reading from. One write path for a slot,
-// whichever of the two places the frame keeps it in.
 namespace {
 
-inline void forkWriteSlot(ctx::Frame *frame, data_idx_t index, slot_t value) {
-    if (LIKELY(index > 0)) {
-        frame->slotBase()[static_cast<size_t>(index)] = value;
-    } else {
-        frame->set<slot_t>(index, value);
-    }
-}
-
-/// The interpreter of this thread run. A slot read reaches the wait without knowing its
-/// interpreter, and the frame of a forked call goes back to the pool it came from, so the wait asks
-/// this one word. It is read on the slow path only, and a thread that forks nothing never has one.
+/// The interpreter of this thread's run: a higher-order operator of one of this pass's runs finds
+/// its way back to the run it belongs to from here.
 thread_local FastVMSchedPass *tlsCurrentPass = nullptr;
 
 } // namespace
@@ -293,84 +198,6 @@ thread_local FastVMSchedPass *tlsCurrentPass = nullptr;
 FastVMSchedPass *fastVmRunningPass() noexcept { return tlsCurrentPass; }
 
 void fastVmSetRunningPass(FastVMSchedPass *pass) noexcept { tlsCurrentPass = pass; }
-
-slot_t FastVMSchedPass::takePendingFork(ctx::Frame *frame) {
-    // One wait, in the one place: the child is done when the join returns (a fault of the child
-    // comes out of the join), and the waiting on the caller's frame ends. The frame the child runs
-    // on is the child thread's own, taken and given back there: the caller never had it, so there
-    // is nothing to give back here -- only the handle, whose lifetime the host owns.
-    void *handle               = frame->pendingFork();
-    const FastVmForkHook &hook = fastVmForkHook();
-    slot_t raw;
-    try {
-        raw = hook.join(hook.host, handle);
-    } catch (...) {
-        frame->clearPendingFork();
-        throw;
-    }
-    frame->clearPendingFork();
-    return raw;
-}
-
-void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
-    if (frame->pendingFork() == nullptr || frame->pendingForkSlot() != index) {
-        return;
-    }
-    const auto *site   = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
-    const slot_t raw   = takePendingFork(frame);
-    forkWriteSlot(frame, index, raw);
-}
-
-void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
-    if (frame == nullptr || frame->pendingFork() == nullptr) {
-        return;
-    }
-    const data_idx_t slot = frame->pendingForkSlot();
-    const auto *site      = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
-    const slot_t raw      = takePendingFork(frame);
-    forkWriteSlot(frame, slot, raw);
-}
-
-void FastVMSchedPass::abandonPendingFork(ctx::Frame *frame) {
-    // The value is dropped; the waiting is not. A fault ends the run the frame belonged to, but the
-    // child of a taken call is still running on the frame the caller kept for it, and that frame is
-    // in this pool: giving it back before the child is done would hand a frame another thread is
-    // still writing to the next activation. So the wait happens here too, and only its outcome is
-    // thrown away -- a fault of the child is not the fault that ends this run.
-    if (frame == nullptr || frame->pendingFork() == nullptr) {
-        return;
-    }
-    try {
-        (void)takePendingFork(frame);
-    } catch (...) {
-    }
-}
-
-void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index) {
-    if (FastVMSchedPass *pass = fastVmRunningPass()) {
-        pass->joinPendingFork(frame, index);
-    }
-}
-
-void fastVmDrainPendingFork(ctx::Frame *frame) {
-    if (FastVMSchedPass *pass = fastVmRunningPass()) {
-        pass->drainPendingFork(frame);
-    }
-}
-
-void fastVmAbandonPendingFork(ctx::Frame *frame) {
-    // Without the interpreter of the thread the frame's pool belongs to there is no way to give the
-    // frame back, so the waiting is only ended here: the caller clears it on the frame it owns, and
-    // the pool goes with the run.
-    if (frame == nullptr) {
-        return;
-    }
-    if (FastVMSchedPass *pass = fastVmRunningPass()) {
-        pass->abandonPendingFork(frame);
-        return;
-    }
-    frame->clearPendingFork();
-}
 
 // The graphs the context freed since this pass kept an answer about them: what is keyed by the
 // address of a graph goes, as the space may hand the address to the next graph it builds. The watch
@@ -381,7 +208,6 @@ void FastVMSchedPass::dropFreedGraphs() {
     }
     if (freedGraphs_->pending()) [[unlikely]] {
         for (const camel::runtime::GCGraph *freed : freedGraphs_->take()) {
-            costIsUnbounded_.erase(const_cast<camel::runtime::GCGraph *>(freed));
             for (auto &site : indirectSites_) {
                 if (site.key == freed || site.target == freed) {
                     site = IndirectSite{};
@@ -390,60 +216,6 @@ void FastVMSchedPass::dropFreedGraphs() {
         }
         freedGraphs_->settled();
     }
-}
-
-bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
-    if (graph == nullptr) {
-        return false;
-    }
-    dropFreedGraphs();
-    const auto known = costIsUnbounded_.find(graph);
-    if (known != costIsUnbounded_.end()) [[likely]] {
-        return known->second;
-    }
-    // Direct callees, walked out from `graph`: the cost of a call of it is what its argument
-    // decides exactly when the walk comes back to it. The walk is bounded -- a program too large
-    // to settle the question this way is not worth the answer -- and a graph that cannot be
-    // placed in a program (a version from a run-time table) is not claimed to be unbounded.
-    bool unbounded = false;
-    size_t budget  = 512;
-    std::vector<camel::runtime::GCGraph *> pending{graph};
-    std::vector<camel::runtime::GCGraph *> seen;
-    while (!pending.empty() && !unbounded && budget-- > 0) {
-        camel::runtime::GCGraph *current = pending.back();
-        pending.pop_back();
-        if (std::find(seen.begin(), seen.end(), current) != seen.end()) {
-            continue;
-        }
-        seen.push_back(current);
-        try {
-            // A hosted interpreter runs an image compiled from one program, and that program is
-            // what the graph ids in the image are read in. A pass that runs programs itself has
-            // its own registry instead.
-            const camel::runtime::Program &program =
-                (hostProgram_ != nullptr && hostProgram_->contains(current))
-                    ? *hostProgram_
-                    : programs_.of(current);
-            const camel::graph::GraphView &view = current->view();
-            for (const camel::graph::NodeRef ref : view.nodes()) {
-                if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
-                    continue;
-                }
-                camel::runtime::GCGraph *called = program.calleeOf(*current, ref);
-                if (called == graph) {
-                    unbounded = true;
-                    break;
-                }
-                if (called != nullptr) {
-                    pending.push_back(called);
-                }
-            }
-        } catch (const std::exception &) {
-            // Not a graph the back end can place: nothing is claimed about its cost.
-        }
-    }
-    costIsUnbounded_.emplace(graph, unbounded);
-    return unbounded;
 }
 
 void FastVMSchedPass::populateDirectCallFrame(

@@ -146,10 +146,6 @@ class TaskflowGcGate {
         // Calls of graphs now open on this thread's native stack (for the diagnostic of a
         // recursion that is too deep).
         uint32_t callDepth = 0;
-        // Forked scopes this activation runs below (see forkDepthCeiling). A scope deeper than the
-        // ceiling runs inline on the thread that reached it: a recursion stops splitting where a
-        // task per level would cost more than the level's own work.
-        uint32_t forkLevel = 0;
         // Bounds of this thread's native stack (0: unknown).
         uintptr_t stackLow  = 0;
         uintptr_t stackHigh = 0;
@@ -299,7 +295,8 @@ class TaskflowBytecodeHandoff;
 struct TaskflowOptions {
     /// Evaluate every graph node by node, with no graph-level task. For comparison and diagnosis.
     bool linear = false;
-    /// Fan every unordered higher-order call out, not only those worth it by measurement.
+    /// Hand every independent scope to the pool and ignore the free-worker answer: the comparison
+    /// reading, for a test that must build task graphs whatever the pool happens to be doing.
     bool fanOutAll = false;
     /// Print the decision for every graph and the reason when a graph stays node by node.
     bool diag = false;
@@ -406,6 +403,15 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // long or block, so the region is left after it and a waiting collector gets in. After
         // a built-in operator the region stays held until the next safepoint.
         bool leaveAfter = false;
+        // The item the plan puts after this one *in the list this item is run from* waits for it:
+        // a join. That next step is what the thread doing this item runs, so the work of this item
+        // is not independent of the thread -- the caller can only wait for it, and design
+        // principles 3.6 hands out only work the caller has something else to run beside
+        // (`runScope`). Filled from the same edges the planner ordered the items with, once per
+        // list: `PlanScope::items`, and again for the copies a chain holds (a chain's next item is
+        // not the scope's next item). The ordered operators are the shape that makes it true every
+        // round: `fold` and `foreach` start step i + 1 only after step i's value is in.
+        bool nextWaits = false;
     };
     struct FlowInstance {
         tf::Taskflow flow;
@@ -418,16 +424,17 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::atomic<bool> failed{false};
         // Calls open on the thread that runs the scope; its tasks continue from there.
         uint32_t parentDepth = 0;
-        // Forked scopes this scope is below, plus its own split: its tasks continue from there.
-        uint32_t parentForkLevel = 0;
         // The fault domain of the thread that runs the scope.
         TaskflowFaultDomain *parentDomain = nullptr;
     };
     struct PlanScope {
         std::vector<PlanItem> items; // linear order
-        // Runs inline on the calling thread, in linear order: its items are totally ordered,
-        // or it has no two unordered items worth a task each (see the granularity rule at
-        // graphIsHeavy), the halves of a divide-and-conquer recursion included.
+        // Runs inline on the calling thread, in linear order: its items are totally ordered. Only
+        // the dependency structure says this -- a scope whose items form a total order has no two
+        // items to run beside each other, whatever the machine is -- and it says the same thing for
+        // every step of it: the item after a step waits for that step (`PlanItem::nextWaits`), so
+        // no step here is work the calling thread has something else to run beside. Read by the
+        // run's scope question (it is the one-chain case) and by the plan's own print.
         bool sequential = true;
         std::vector<std::vector<PlanItem>> chains;             // parallel scopes only
         std::vector<std::pair<uint32_t, uint32_t>> chainEdges; // chain -> chain
@@ -608,34 +615,32 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
 
     // ---- Granularity ----------------------------------------------------------------------
     //
-    // A scope runs as a task graph only when it has at least two items with no path between
-    // them that are each worth a task: a higher-order operator, a call of a heavy graph, a
-    // self call of a graph that has two such self calls, or a branch one of whose arms contains
-    // such an item. Every other scope runs inline.
+    // One rule decides both width and depth: a piece of work is handed to the pool when the thread
+    // that would hand it out has a step of its own to run while the piece is out -- the caller does
+    // not wait for it -- and a worker is free at that moment; otherwise it runs where it is (design
+    // principles 3.6, work-first). Nothing about the piece is read to answer it -- not how deep in
+    // a recursion it sits, not where it was entered from, not how much the plan guessed it costs.
     //
-    // A graph is heavy when its body, or the body of a graph it calls directly or indirectly,
-    // contains a higher-order operator (`:mark/...`), an operator of a module (a URI with a
-    // protocol, `tensor:matmul`, `array:sort`: anything but the built-in `:...` operators), or
-    // a call of a function value (the callee is not known when the plan is built). A graph
-    // that only does built-in arithmetic, comparisons and calls of such graphs (the body of
-    // `fib`) is light: a task per call costs more than the call. A recursive graph is
-    // therefore heavy exactly when its body is heavy apart from the recursive calls -- except
-    // for the two halves of a divide-and-conquer recursion: they are siblings whose values do
-    // not feed each other and each receives a piece of a value (a `slice` of the argument), and
-    // the language says such halves run concurrently, so a graph whose scope holds two such self
-    // calls is worth a split even when its body is otherwise light. A recursion that passes scalars
-    // hands no piece of a value to either half and states no static size for an activation: its work
-    // shrinks with the argument, but only the run knows the argument, so no plan can read it. Its
-    // granularity is therefore decided while the run happens -- a call is taken while a worker is
-    // idle and the recursion is above the split's depth ceiling, and below that ceiling it runs in
-    // order (handoff.cpp, `takeCallForFork`) -- never as one task per call.
+    // The first half is the plan's own dependency and no other place asks it: a scope runs as a
+    // task graph when its planner chains leave at least two with no path between them (the
+    // structure the plan already reports), the step that called it does not wait for it
+    // (`PlanItem::nextWaits`, the item the caller's list puts after it), and a worker is free. The
+    // ordered operators are the shape that always fails the middle test, not a case of their own:
+    // the join of their step is the step after it. The reservation (`reserveFreeWorker`) is the
+    // other half: one question about the pool, asked once, and the counters it reports are the same
+    // question's answers
+    // (`[taskflow] grain`, taskflow.cpp). There is no other place a piece of work is asked about.
     //
-    // Decided once per graph when its plan is built; nothing is measured at run time.
-    // CAMEL_TF_FANOUT_ALL=1 switches the rule off (every scope that is not totally ordered
-    // runs as a task graph), for comparison.
+    // `fanout_all` is the comparison reading, not a second rule: it hands every independent scope
+    // out and ignores the free-worker answer, so a test can make the scheduler build task graphs
+    // without depending on how busy the pool happens to be.
     bool fanOutAll_ = false;
     std::mutex heavyMutex_;
     std::unordered_map<camel::runtime::GCGraph *, bool> heavyGraphs_;
+    // Whether a graph's body, or the body of a graph it calls, holds a higher-order operator, a
+    // module operator or a call of a function value. Not a granularity judgement: it decides
+    // whether a graph is a leaf the bytecode hand-off may run whole (`boundedLight`), which is a
+    // question about what the graph does, not about how much of it there is.
     bool graphIsHeavy(camel::runtime::GCGraph *graph);
     bool boundedLight(GraphPlan &plan);
     // Task graphs run since the pass started: scopes, and unordered operators that asked for
@@ -657,22 +662,19 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // `[prl-join-main] join_wait_ns=<n> wall_ns=<n>`. Printed by every profile run of this pass,
     // not only by the ones that ask for `gc_stats`: it is the reading, not a diagnostic counter.
     void reportJoinWait();
-    // How deep a recursion may still split into task graphs: a scope whose activation is below more
-    // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
-    // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode
-    // side -- and set once per run, never from a measured time (design principles 3.6: the
-    // granularity of parallel scheduling is not atomic; a task for every small call costs more
-    // than it saves).
-    uint32_t forkDepthCeiling_ = 0;
-    // Task graphs this run may still start. The ceiling above bounds the shape of one recursion;
-    // this bounds the total, so that no program can turn its work into an unbounded number of tasks
-    // (a scope per level of a recursion is one way, a loop of parallel regions is another). When it
-    // runs out, the scopes it would have split run inline on the thread that reached them. Read
-    // from the shape of the machine like the ceiling above, not from a measurement.
-    std::atomic<uint64_t> taskGraphBudget_{0};
-    // Reserves one task graph of the run's budget; false when it is spent (the scope then runs
-    // inline).
-    bool takeTaskGraphBudget();
+    // Task graphs this run has on the pool right now: the reservation behind the granularity rule.
+    // A scope is handed out only while this is below `workers - 1` (the caller keeps its own share
+    // and waits for the rest), and a scope whose reservation is refused runs inline on the thread
+    // that reached it. The reservation is the fetch_add itself, so two threads that read the count
+    // before either wrote it cannot both take a task.
+    std::atomic<uint64_t> taskGraphsInFlight_{0};
+    // Reserves one worker for a task graph: false when every worker but the caller's own share is
+    // already committed (the scope then runs inline).
+    bool reserveFreeWorker();
+    // How many blocks a repetition may be cut into right now: the workers that are free, the
+    // caller's own share included. Read where a repetition is handed to the pool (runEachInBlocks),
+    // never stored as a limit.
+    size_t freeWorkerSlots() const;
 
     // ---- Bytecode hand-off (handoff.h, handoff.cpp) ---------------------------------------
     //
@@ -691,7 +693,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     //   2. H has no call of a function value (CALL): the callee is not known before the run and
     //      may be a graph that is not serial.
     //   3. No scope of H's plan runs as a task graph (PlanScope::sequential holds for all):
-    //      H has no two unordered items the granularity rule would fork.
+    //      H has no two unordered items the granularity rule would hand out.
     //   4. Every operator of H is found without importing a module, and H has a frame layout:
     //      what the bytecode compiler needs. (An operator of a module that is imported only
     //      when first used, like `exit`, keeps its graph on the scheduler.)
@@ -705,12 +707,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the scheduler.
     //
     // One kind of graph is added to the image although it is not serial: a body with a LOOP in it
-    // cannot be cut into scopes at all, so a graph with a loop and nothing to fork has no parallel
+    // cannot be cut into scopes at all, so a graph with a loop and nothing to split has no parallel
     // work to justify a walk, and walking it costs four to six times its bytecode (design
     // principles 9.10). Such a graph is compiled as one sequential run when conditions 1 to 4 hold
     // for it and its direct callees, with "an operator has no body" not asked: a CAST, a COPY, a
     // FILL and an ACCS are compiled by the compiler itself. It is the strict rule that decides
-    // what else stays; the addition is stated at "A loop with nothing to fork" in handoff.cpp.
+    // what else stays; the addition is stated at "A loop with nothing to split" in handoff.cpp.
     //
     // The scheduler reaches a graph in two places: a call (callGraph: FUNC, CALL, an element
     // call of a higher-order operator, the call of the fault-isolation node, the entry graph)
@@ -726,7 +728,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // pass settings are pass parameters since the standard library declares them, std.cml.)
     std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
     /// Classifies the graphs reachable from `root`, compiles the serial ones -- and the graphs of
-    /// a loop with nothing to fork, which run as one sequential call of the same image -- and
+    /// a loop with nothing to split, which run as one sequential call of the same image -- and
     /// records their entry in their plans. On the thread that starts the run, before any graph is
     /// evaluated.
     void prepareBytecodeHandoff(camel::runtime::GCGraph *root);
@@ -736,7 +738,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// Why `plan`'s graph cannot be one sequential bytecode run of its own: conditions 1 to 4
     /// again, except that a body-less operator (a CAST, a COPY, a FILL or an ACCS) is not an
     /// obstacle, because the compiler compiles those nodes itself. Asked of the graphs a loop
-    /// adds to the image ("A loop with nothing to fork", handoff.cpp), never of the serial set.
+    /// adds to the image ("A loop with nothing to split", handoff.cpp), never of the serial set.
     std::string_view compilableObstacle(const GraphPlan &plan) const;
     /// The two above, with the rule about a body-less operator chosen by `requireOperatorBodies`.
     std::string_view obstacleOf(const GraphPlan &plan, bool requireOperatorBodies) const;
@@ -744,9 +746,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// bytecode interpreter when the graph is serial, else on a frame of the pool with
     /// evalGraph. `fill(frame)` writes the arguments into the callee's frame (inside the
     /// region). The caller has counted the call (OpenCall). `plan`: of `target`, when known.
+    // `callerWaitsOnCall`: the step the calling thread runs after this call waits for it, read by
+    // `runScope` for the callee graph's entry scope (design principles 3.6).
     template <typename Fill>
     slot_t callGraph(
-        camel::runtime::GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill);
+        camel::runtime::GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill,
+        bool callerWaitsOnCall = false);
 
     GraphPlan *planFor(camel::runtime::GCGraph *graph);
     std::unique_ptr<GraphPlan> buildGraphPlan(camel::runtime::GCGraph *graph);
@@ -758,15 +763,20 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     slot_t evalGraphTF(camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // Evaluates `graph` on `frame`, tail calls included. May be entered inside `region`;
     // returns inside it, so the caller stores the result before a collection can run.
-    // `plan`: the plan of `graph` when the caller has it.
+    // `plan`: the plan of `graph` when the caller has it. `callerWaitsOnCall`: the step the calling
+    // thread runs after this call waits for it (there is nothing else for that thread to run),
+    // which `runScope` reads for the graph's entry scope.
     slot_t evalGraph(
         camel::runtime::GCGraph *graph, ctx::Frame *frame, TaskflowGcRegion &region,
-        GraphPlan *plan = nullptr);
+        GraphPlan *plan = nullptr, bool callerWaitsOnCall = false);
     // The three below take the calling thread's region in whatever state it is and leave it in
     // whatever state their last step needed. `tailNode` receives the FUNC node of a tail call.
+    // `callerWaitsOnThisItem`: for a graph's entry scope, whether the step the calling thread runs
+    // after the call that entered it waits for this scope; ignored for any other scope, whose
+    // caller step the plan of this scope states itself.
     void runScope(
         GraphPlan &plan, PlanScope &scope, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
-        TaskflowGcRegion &region);
+        TaskflowGcRegion &region, bool callerWaitsOnThisItem = false);
     void runItems(
         GraphPlan &plan, std::span<const PlanItem> items, ctx::Frame *frame,
         std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region);
@@ -801,7 +811,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         ctx::Frame *frame);
     void executeCallNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        TaskflowGcRegion &region);
+        TaskflowGcRegion &region, bool callerWaitsOnCall = false);
     /// The call *and* the rows the plan has at its node's position: `executeCallNode` is the call
     /// itself, and a FUNC or a CALL is a node like every other one whose position may hold rows --
     /// the give-back of a box a closure carries is laid where the closure is last read, which is a
@@ -810,7 +820,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// definition). A tail call never reaches here: it does not come back to run anything.
     slot_t executeCallNodeWithRows(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        TaskflowGcRegion &region);
+        TaskflowGcRegion &region, bool callerWaitsOnCall = false);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
     // The answer is the node's value for a caller that runs the node on its own thread: a copy of

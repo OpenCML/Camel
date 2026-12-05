@@ -314,7 +314,9 @@ namespace fvm {
 with <
     /// Evaluate every graph node by node (for comparison and diagnosis).
     linear: bool = false,
-    /// Fan every unordered higher-order call out, not only those worth it by measurement.
+    /// Hand every independent scope to the pool and ignore the free-worker answer: the comparison
+    /// reading, for a test that must build task graphs whatever the pool happens to be doing. The
+    /// rule itself is one question, asked at every scope and every call: is a worker free now?
     fanout_all: bool = false,
     /// Print the decision for every graph and why a graph stays node by node.
     diag: bool = false,

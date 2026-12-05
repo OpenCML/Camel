@@ -38,7 +38,7 @@ class Frame : public rtdata::Object {
     static consteval size_t nextOffset() { return sizeof(void *); }
     static consteval size_t staticAreaOffset() { return sizeof(void *) * 2; }
     static consteval size_t dynamicAreaTypeOffset() { return sizeof(void *) * 3; }
-    static consteval size_t dynamicAreaOffset() { return sizeof(void *) * 7; }
+    static consteval size_t dynamicAreaOffset() { return sizeof(void *) * 4; }
 
     // Runtime graph identity is the primary execution carrier. The frame holds the graph's record
     // (camel/runtime/frame_layout.h) and not the graph's definition: `graph` is the one field of
@@ -279,20 +279,6 @@ class Frame : public rtdata::Object {
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
 
-    // The call this frame handed to another thread and has not read the value of (fastvm.h,
-    // FastVMSchedPass::offerCallForFork): the host's handle for it, the FUNC bytecode it was
-    // offered at, and the caller's slot its value belongs in. Null on every frame of a run that
-    // forks nothing, which is the word a slot read asks.
-    void *pendingFork() const { return pendingFork_; }
-    const void *pendingForkSite() const { return pendingForkSite_; }
-    data_idx_t pendingForkSlot() const { return pendingForkSlot_; }
-    void setPendingFork(void *handle, const void *site, data_idx_t slot) {
-        pendingFork_     = handle;
-        pendingForkSite_ = site;
-        pendingForkSlot_ = slot;
-    }
-    void clearPendingFork() { pendingFork_ = nullptr; }
-
     // Out of line (frame.cpp): its only callers are the JIT's dump of a frame's slots at a fault
     // (`fvm/jit/runtime/trampoline.cpp`), so no instruction reaches it. Measured with the build's
     // own C++ unit counts: an edit inside this body cost 349 rebuilt units while the body
@@ -335,8 +321,7 @@ class Frame : public rtdata::Object {
         const camel::runtime::FrameLayout *layout, ::Tuple *staticArea,
         const type::TupleType *dynamicAreaType)
         : layout_(layout), next_(nullptr), staticArea_(staticArea),
-          dynamicAreaType_(dynamicAreaType), pendingFork_(nullptr), pendingForkSite_(nullptr),
-          pendingForkSlot_(0) {
+          dynamicAreaType_(dynamicAreaType) {
         // Do not eagerly initialize the dynamic area here. FastVM relies on
         // reusing freshly released frame memory on the hot path, and forcing
         // constructor-time initialization would add avoidable churn. Debug-mode
@@ -349,13 +334,7 @@ class Frame : public rtdata::Object {
     Frame *next_;
     ::Tuple *staticArea_;                    // Borrowed static area owned by the graph carrier.
     const type::TupleType *dynamicAreaType_; // `layout_->runtimeDataType`, kept for the hot reads.
-    // The waiting of a frame that handed a call to another thread (fastvm.h,
-    // FastVMSchedPass::offerCallForFork). Part of the frame's fixed part, so a slot read asks one
-    // of its own words and a run that forks nothing never touches the rest.
-    void *pendingFork_;           // the host's handle for the call, null when nothing waits
-    const void *pendingForkSite_; // the FUNC bytecode the call was offered at
-    data_idx_t pendingForkSlot_;  // the caller's slot the value belongs in
-    slot_t dynamicArea_[];        // Flexible tail storage for dynamic slots.
+    slot_t dynamicArea_[];                   // Flexible tail storage for dynamic slots.
 };
 
 class FrameView {
@@ -426,7 +405,7 @@ static_assert(sizeof(const type::TupleType *) == sizeof(void *));
 static_assert(sizeof(const camel::runtime::FrameLayout *) == sizeof(void *));
 static_assert(Frame::layoutOffset() == 0);
 static_assert(Frame::nextOffset() == sizeof(void *));
-static_assert(Frame::dynamicAreaOffset() == sizeof(void *) * 7);
+static_assert(Frame::dynamicAreaOffset() == sizeof(void *) * 4);
 
 class FramePool {
   public:

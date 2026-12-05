@@ -1,12 +1,16 @@
 /**
- * The granularity rule of the fork (design principles 3.6), as the statistics line of the hand-off
- * reports it: every direct call the interpreters of the serial graphs made, the ones whose cost the
- * callee's own recursion leaves to the argument, and the ones a second worker could have taken.
+ * What this case measures is not the cost of a fork: it is the two halves of the granularity rule.
+ * `fib(n - 1)` and `fib(n - 2)` do not depend on each other and neither is the other's join, so
+ * every activation of `fib` whose argument is above one holds a scope with two items and no path
+ * between them: the thread that reaches one of them has the other to run, and the run says whether a
+ * worker was free for it when the question reached it (the rule is stated in
+ * stdlib/std/prl/taskflow.cpp, `runScope`; the filename is old and kept so the plan's paths and the
+ * case's name stay as they were).
  *
- * `fib` reaches itself, so the calls to it are the unbounded ones; `mix` does not, so a call to it
- * is bounded and is not offered to another thread. Both are called from `main`, which the parallel
- * scheduler runs on the bytecode interpreter (nothing in it or below it can be parallelised), so
- * every call here is one the hosted interpreter made.
+ * `mix` is the other half: one call, whose body is a single chain, so nothing of it is work the
+ * rule could hand out. When the rule read a call's cost, `fib` (which reaches itself) and `mix`
+ * (which does not) were the two answers to that reading; that reading is gone, and both are now
+ * just calls whose bodies do or do not contain independent work.
  */
 func fib(n: int) => int {
     return if n <= 1 then n else fib(n - 1) + fib(n - 2)

@@ -4,7 +4,7 @@ tier = "fast"
 name = "prl.stats_on"
 kind = "behavior"
 tier = "fast"
-desc = "`std::prl stats=true` says, on one line of stderr, how many calls of a hosted fragment were offered to a worker, how many a worker took, and how many were therefore run by the thread that offered them."
+desc = "`std::prl stats=true` says, on one line of stderr, how many scopes of the run reached the granularity question, how many a free worker took, how many ran in place on the thread that reached them, and how many the `fanout_all` comparison reading forced out. It is the rule's own account, and the line exists only when the run asks for it."
 case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -14,12 +14,13 @@ verify_script = """
 // counts asserted below, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = input.normalized.stderr.includes('offered=')
+const counted = input.normalized.stderr.includes('[taskflow] grain: ')
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
 if (!counted) return
-assert(input.normalized.stderr.includes('offered='), `no offered= line: ${input.normalized.stderr}`)
+assert(input.normalized.stderr.includes('asked='), `no asked= field: ${input.normalized.stderr}`)
 assert(input.normalized.stderr.includes('taken='), `no taken= field: ${input.normalized.stderr}`)
-assert(input.normalized.stderr.includes('inlined='), `no inlined= field: ${input.normalized.stderr}`)
+assert(input.normalized.stderr.includes('in_place='), `no in_place= field: ${input.normalized.stderr}`)
+assert(input.normalized.stderr.includes('forced='), `no forced= field: ${input.normalized.stderr}`)
 }
 """
 
@@ -33,6 +34,6 @@ args = ["-t", "4", "${case}", "std::prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-assert(!input.normalized.stderr.includes('[prl]'), `unexpected [prl] line: ${input.normalized.stderr}`)
+assert(!input.normalized.stderr.includes('[taskflow] grain:'), `unexpected grain line: ${input.normalized.stderr}`)
 }
 """

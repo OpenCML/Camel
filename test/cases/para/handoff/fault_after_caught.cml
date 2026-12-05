@@ -8,11 +8,11 @@
  * 113: the fault of element 5 -- index 105 -- ends the program.
  *
  * The caught fault is what makes this a scheduler test. `std::prl` hands the serial graphs of
- * the map's elements to bytecode interpreters, and a fork an interpreter offered keeps the fault
- * it ended on. A join that weighs its own fork against every fork of the run -- rather than only
- * against the forks of the element it is in -- finds the earlier operator's caught
- * `DivisionByZero` (its handle carries the smaller submission number) and reports that in place
- * of the fault of this operator's smallest index.
+ * the map's elements to bytecode interpreters, and a fault an interpreter ended on leaves it as a
+ * located diagnostic and is not recorded anywhere. Each repetition weighs the faults of its own
+ * elements, by element index (stdlib/std/prl/taskflow.h, `raiseFault`); a join that weighed the
+ * faults of the whole run instead would find the earlier operator's caught `DivisionByZero` and
+ * report that in place of the fault of this operator's smallest index.
  */
 
 func down(n: int, d: int) => int {

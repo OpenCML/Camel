@@ -35,28 +35,27 @@ struct ThreadCounts {
     std::uint64_t execPlanCacheHits = 0;
     /// Asks that filled a record which already held another version's share.
     std::uint64_t planOwnerSwitches = 0;
-    /// Calls the interpreters offered to the fork hook (`std::prl`, handoff.cpp noteForkCall).
-    std::uint64_t forkCalls = 0;
-    /// Of those, the ones the rule allows to fork at all.
-    std::uint64_t forkUnbounded = 0;
-    /// Of those, the ones offered while more than one worker could take them.
-    std::uint64_t forkIdle = 0;
-    /// Calls actually taken by another thread.
-    std::uint64_t forkTaken = 0;
-    /// Calls that could not be taken because the pool had nothing to give.
-    std::uint64_t forkBusy = 0;
-    /// Activations a join ran on its own thread because no worker had claimed them yet (the
-    /// work-first claim in `std::prl`, handoff.cpp joinFork): the share of the forks that were
-    /// never actually elsewhere, which is what tells a "taken" count from a real hand-off.
-    std::uint64_t forkInlineRuns = 0;
-    /// Nanoseconds this thread spent waiting for an activation it had handed off (handoff.cpp
-    /// joinFork). It is the other half of the granularity reading: busy time, inline runs, and the
-    /// wait that nothing else explains.
+    /// Scopes that asked the granularity question (`std::prl`, taskflow.cpp `runScope`): every
+    /// scope with something to split, counted before `fanout_all` is read.
+    std::uint64_t grainAsked = 0;
+    /// Of those, the ones a free worker took: the reservation held, and the scope runs as a task
+    /// graph on another thread.
+    std::uint64_t grainTaken = 0;
+    /// Of those, the ones no worker was free for: the scope runs in place, on the thread that
+    /// reached it.
+    std::uint64_t grainInPlace = 0;
+    /// Scopes `fanout_all` handed out without asking (`std::prl`, the comparison reading): counted
+    /// as asked and as forced, never as taken or in place, so `taken + in_place + forced == asked`
+    /// and a reader can subtract them to see what the pool itself answered.
+    std::uint64_t grainForced = 0;
+    /// Nanoseconds this thread spent waiting for the task graphs of a scope it started
+    /// (`std::prl`, taskflow.cpp `runScope`): the other half of the granularity reading -- busy
+    /// time, the scopes it started, and the wait that nothing else explains.
     std::uint64_t joinWaitNs = 0;
     /// Task graphs a scheduler scope started (`std::prl`, taskflow.cpp).
     std::uint64_t taskGraphs = 0;
     /// Nanoseconds this thread spent running work, counted where the work runs: a chunk of an
-    /// element call, or a hosted call taken for a fork. What is left of a thread's life is not
+    /// element call, or a hosted call the hand-off ran here. What is left of a thread's life is not
     /// visible here: the worker's own wait for its next task is inside the executor this tree does
     /// not own, so a reader sees busy time per thread and derives the rest.
     std::uint64_t busyNs = 0;
@@ -107,12 +106,10 @@ inline ThreadCounts totals() {
         sum.execPlanOf += counts->execPlanOf;
         sum.execPlanCacheHits += counts->execPlanCacheHits;
         sum.planOwnerSwitches += counts->planOwnerSwitches;
-        sum.forkCalls += counts->forkCalls;
-        sum.forkUnbounded += counts->forkUnbounded;
-        sum.forkIdle += counts->forkIdle;
-        sum.forkTaken += counts->forkTaken;
-        sum.forkBusy += counts->forkBusy;
-        sum.forkInlineRuns += counts->forkInlineRuns;
+        sum.grainAsked += counts->grainAsked;
+        sum.grainTaken += counts->grainTaken;
+        sum.grainInPlace += counts->grainInPlace;
+        sum.grainForced += counts->grainForced;
         sum.joinWaitNs += counts->joinWaitNs;
         sum.taskGraphs += counts->taskGraphs;
         sum.busyNs += counts->busyNs;
@@ -145,12 +142,10 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.execPlanOf        = now.execPlanOf - before.execPlanOf;
     delta.execPlanCacheHits = now.execPlanCacheHits - before.execPlanCacheHits;
     delta.planOwnerSwitches = now.planOwnerSwitches - before.planOwnerSwitches;
-    delta.forkCalls         = now.forkCalls - before.forkCalls;
-    delta.forkUnbounded     = now.forkUnbounded - before.forkUnbounded;
-    delta.forkIdle          = now.forkIdle - before.forkIdle;
-    delta.forkTaken         = now.forkTaken - before.forkTaken;
-    delta.forkBusy          = now.forkBusy - before.forkBusy;
-    delta.forkInlineRuns    = now.forkInlineRuns - before.forkInlineRuns;
+    delta.grainAsked        = now.grainAsked - before.grainAsked;
+    delta.grainTaken        = now.grainTaken - before.grainTaken;
+    delta.grainInPlace      = now.grainInPlace - before.grainInPlace;
+    delta.grainForced       = now.grainForced - before.grainForced;
     delta.joinWaitNs        = now.joinWaitNs - before.joinWaitNs;
     delta.taskGraphs        = now.taskGraphs - before.taskGraphs;
     delta.busyNs            = now.busyNs - before.busyNs;
@@ -167,8 +162,8 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
 /// object an introduction still makes is the empty one the optimizer drops.
 ///
 /// A scope inside another scope counts nothing of its own: the outermost one is the stretch, and
-/// the work a nested call does is already inside it. Without that, a task that claims the very call
-/// it waits for (`runForkBody` from the join) would be counted twice.
+/// the work a nested call does is already inside it. Without that, a scope that runs the very graph
+/// its caller waits for would be counted twice.
 class BusyScope {
   public:
     BusyScope() {
