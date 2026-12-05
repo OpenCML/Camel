@@ -9,7 +9,7 @@
  },
  "how_to_extend": "Add an entry with path (relative to the repository root, all environment variants of the file are excluded), reason, criteria and evidence. A program that runs clock/random operators and stays judged goes into reviewed_not_excluded with the reason; classify.py reports programs with such operators that are in neither list.",
  "excluded": [
-  {"path": "test/cases/feat/mm/gc/gc_fib10.cml", "criteria": ["a", "b"],
+  {"path": "test/cases/mm/gc/gc_fib10.cml", "criteria": ["a", "b"],
    "reason": "prints a wall-clock time: 'Fibonacci(10) = 55 (computed in 0.0054 seconds)'",
    "evidence": "zero-pass repeats differed in the first run and in the after-run (all four environment variants)"},
   {"path": "test/cases/linear/jit/perf_fib_smoke.cml", "criteria": ["a", "b"],

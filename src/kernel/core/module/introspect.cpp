@@ -272,7 +272,7 @@ void dumpOperators(const std::vector<module_ptr_t> &modules, std::ostream &os) {
             // The record's own copy of the statement: whether one exists at all, and whether it
             // states the `uses` clause. A reader that asks the record reads this, and an operator
             // whose two entrances both said nothing is the one to fill in -- the check
-            // `test/cases/feat/modules/oprecord_uses.py` lists them by these two fields.
+            // `test/cases/modules/oprecord_uses.py` lists them by these two fields.
             const camel::ops::Record *record = id ? traits.recordOf(*id) : nullptr;
             os << ",\"accesses\":" << accessListJson(accesses) << ",\"accesses_declared\":"
                << ((id && traits.declaresAccesses(*id)) ? "true" : "false")

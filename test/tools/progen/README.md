@@ -18,7 +18,7 @@ from that harness what applies to both (see "Reuse" below).
 Findings are in [`test/cases/opt/progen/`](../../cases/opt/progen/README.md).
 
 The archived programs are generator output, and no check re-draws them. `findings/<name>.cml` and
-`test/cases/feat/mm/capacity/perm_query_types.cml` each carry a header naming the seed, the feature
+`test/cases/mm/capacity/perm_query_types.cml` each carry a header naming the seed, the feature
 set and the generator version they came from (`show --seed N` draws it again in that version). What reads
 them is a re-run -- `findings`, and the `feat/opt/progen_simplify` and `feat/mm/capacity` plans
 execute the programs they name and compare what they print -- while nothing compares the committed

@@ -53,7 +53,7 @@ after the scope, not about an entry put back.
 name = "context_lifetime.second_context_is_destroyed"
 desc = "The second context's only owner is the scope that built it, so it is destroyed when that scope ends: it gives the object root set it registered back and drains the deferred-release queue its teardown queued, and the running program survives a major collection taken afterwards. The pinned reading: it read held=5, live_after=2, root_given_back=0 and ran=0 before the back-references were made non-owning."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/context_lifetime.cml"
+case = "../../../cases/mm/gc/context_lifetime.cml"
 args = ["--gc", "kind=generational", "${case}", "test::context_lifetime", "${run_nvm}"]
 
 expect_exit = 0
@@ -65,7 +65,7 @@ timeout_ms = 60000
 name = "context_lifetime.second_context_is_destroyed_fvm"
 desc = "The same reading on the bytecode back end, where the contexts of a run are not the ones the node VM made."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/context_lifetime.cml"
+case = "../../../cases/mm/gc/context_lifetime.cml"
 args = ["--gc", "kind=generational", "${case}", "test::context_lifetime", "${run_fvm}"]
 
 expect_exit = 0
@@ -78,7 +78,7 @@ name = "context_lifetime.two_contexts_each_own_rule"
 tier = "slow"
 desc = "Two contexts alive at once each answer `to_range` with their own rule, and the `Range` each rule returns is that context's own: the running context's answer is not replaced by the second context's, and it is still there after the second context was destroyed. The defect this pins: the rules lived in the process's operator table, keyed by URI, so the second context's prelude overwrote the first's answer for `to_range` (both contexts then contended for one entry) and a rule outlived the context whose nominal types it names."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/context_lifetime.cml"
+case = "../../../cases/mm/gc/context_lifetime.cml"
 args = ["--gc", "kind=generational", "${case}", "test::resolver_owner", "${run_nvm}"]
 
 expect_exit = 0

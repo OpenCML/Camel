@@ -9,7 +9,7 @@ desc = "The higher-order array operators are native operators that call their fu
 name = "hof.macro"
 desc = "map, filter and reduce in a macro function are evaluated ahead of time: the call folds to 38."
 kind = "behavior"
-case = "../../../cases/macro/hof_calls.cml"
+case = "../../../cases/linear/hof_calls.cml"
 args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["label=\"38\", type=\"DATA\""]
@@ -20,7 +20,7 @@ timeout_ms = 20000
 name = "hof.run"
 desc = "The same program runs on every back end without std::macro."
 kind = "behavior"
-case = "../../../cases/macro/hof_calls.cml"
+case = "../../../cases/linear/hof_calls.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]

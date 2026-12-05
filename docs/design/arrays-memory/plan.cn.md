@@ -131,11 +131,11 @@ Array（GC 对象，可移动）                    mm::Block（非 GC 对象，
 2. **外部块永不原地写**：`canWriteInPlace()` 在外部块上为 false（即使计数为 1）；对一个外部数组调用一个原地形式的算子（例如 `sort`），断言返回的是新块、外部缓冲区字节不变。设计原则 11.3：另一个框架不能看到我们的修改。
 3. **大数组循环的峰值有界**：在用例里循环 `reps` 次创建 `f32[1 << 20]`（4 MB，必然走块），每次丢弃；断言 `blocks().live - 基线` 有上界（例如 ≤ 2）且 `frees > 0`，即 GC 确实被块字节触发过。这是批复第 2 条的验收，也覆盖紧凑存储的元素视图不泄漏。
 
-新增用例放 `test/cases/feat/mm/` 下的 `external_block.cml`（或直接扩 `blocks.cml`）与 `block_pressure.cml`（计划中，尚未存在）；计划 `test/plans/feat/mm/blocks.plan.toml` 加一行 `BLOCK_SELFTEST ok` 与两组计数断言。`gc_poison_sweep` 用例加入一个 rank-2 视图与一个外部块视图，确保毒化清除后没有悬挂读。
+新增用例放 `test/cases/mm/` 下的 `external_block.cml`（或直接扩 `blocks.cml`）与 `block_pressure.cml`（计划中，尚未存在）；计划 `test/plans/feat/mm/blocks.plan.toml` 加一行 `BLOCK_SELFTEST ok` 与两组计数断言。`gc_poison_sweep` 用例加入一个 rank-2 视图与一个外部块视图，确保毒化清除后没有悬挂读。
 
 ### 2.3 P1 的文件与门禁
 
-改：`kernel/core/array/block_selftest.cpp`（加三个自检函数）、`test/cases/feat/mm/*.cml`、`test/plans/feat/mm/*.plan.toml`、`kernel/core/array/dlpack.cpp` 只在必要时加断言（预期不动）。
+改：`kernel/core/array/block_selftest.cpp`（加三个自检函数）、`test/cases/mm/*.cml`、`test/plans/feat/mm/*.plan.toml`、`kernel/core/array/dlpack.cpp` 只在必要时加断言（预期不动）。
 
 门禁：`node scripts/test.js test/plans/feat/mm`、`test/plans/feat/modules/tensor.plan.toml`、`smoke`。P1 可先合并。
 
@@ -450,7 +450,7 @@ P4 的终点：
 - 464 处 `Tensor<`、87 个文件：P3 已把 `const [` 改写为 `[`；P4 再把仍然依赖"张量类型语义"的断言改写（打印、`as`、`var` 加宽、类型文本）。这一步与 P3 的改写分开提交，便于二分。
 - `test/cases/modules/tensor/static_types.cml`、`var_tensor_reference.cml`、`shape_inference/var_argument*.cml`：`var` 加宽与裸 `Tensor` 的用法按 Q5 调整。
 - 签名里写裸 `Tensor` 的示例与用例（`test/cases/modules/nn/lrit.cml`、`mnist.cml` 及其 `nn.*` 计划条目等）：P4 终点上裸 `Tensor` 签名是编译错误，按 5.1a 改写成具体元素类型与秩（`var` 形参收的是同秩加宽后的格子类型，写 `f32[?, ?]`；非 `var` 形参可以写定 extent，如 `f32[?, 1]`）或在头部声明的泛型；不放宽可赋值规则，也不把格子写成裸 `Tensor`。
-- `grad(f)` 的结果类型（`lib/tensor/ops/vjp.cpp#vjpTensorType`）：由被微分值的切线类型给出，`grad of f32[?, 4]` 就是 `f32[?, 4]`；不再返回过渡类型（`test/cases/feat/mm/gc/gc_training_peak.cml` 的 `sgd(wf, g, 0.5)` 依赖这一条）。
+- `grad(f)` 的结果类型（`lib/tensor/ops/vjp.cpp#vjpTensorType`）：由被微分值的切线类型给出，`grad of f32[?, 4]` 就是 `f32[?, 4]`；不再返回过渡类型（`test/cases/mm/gc/gc_training_peak.cml` 的 `sgd(wf, g, 0.5)` 依赖这一条）。
 - 新增 `test/cases/compile/array_alias/*`：`Tensor<f32>` ≡ `f32[...]`、`Tensor<f32, [2, 3]>` ≡ `f32[2, 3]`、裸 `Tensor` 接受 `int[3]` 拒绝 `string[3]`、`Tensor<string>` 报错、`Tensor<f32>` 的类型文本、`var` 加宽、`as` 的形状检查、四个后端一致。
 - `test/plans/feat/compile/array_alias.plan.toml`。
 
@@ -600,7 +600,7 @@ println(after - before);             // 期望 0
 
 覆盖：`append`、`extend`、`concat`、`filter`、`unique`、`sort`（各一次）、`set_index`、张量逐元素一元与二元各一次（f32 与 f64 各一组）、`tail`（视图，0 次）。对照用例（**必须分配**）：`let ys = xs; xs = xs->sort()`（1 次——`take` 复制，再原地排序）、`map(xs, f)`（1 次输出）、`argsort`（1 次）。
 
-文件：`test/cases/feat/mm/dyn_in_place/*.cml`、`test/plans/feat/mm/` 下的 `dyn_in_place.plan.toml`（计划中，尚未存在）。断言用打印的计数差，不用时间。
+文件：`test/cases/mm/dyn_in_place/*.cml`、`test/plans/feat/mm/` 下的 `dyn_in_place.plan.toml`（计划中，尚未存在）。断言用打印的计数差，不用时间。
 
 ### 7.6 结构性测试
 
@@ -813,7 +813,7 @@ P4 是一个提交。如果评审或实施中发现它无法在合理时间内�
 | `test/plans/feat/mm/` 下的 `dyn_in_place.plan.toml`（计划中） | 分配计数 |
 | `test/plans/feat/mm/` 下的 `external_block.plan.toml`（计划中；或并入 `blocks`） | P1 自检 |
 | `test/cases/compile/array_shape/*.cml`、`array_alias/*.cml`、`hof_multidim/*.cml` | 用例 |
-| `test/cases/feat/mm/dyn_in_place/*.cml`、`external_block.cml`、`block_pressure.cml` | 用例 |
+| `test/cases/mm/dyn_in_place/*.cml`、`external_block.cml`、`block_pressure.cml` | 用例 |
 | `test/cases/perf/tensor/{elementwise,matmul,reduce,alloc,hof}.cml` | P7 程序 |
 | `kernel/core/type/array_type_selftest.cpp`（或并入已有自检） | 类型自检 |
 

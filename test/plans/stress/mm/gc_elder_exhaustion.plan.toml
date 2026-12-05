@@ -53,7 +53,7 @@ name = "gc_elder_exhaustion.nested_map_default"
 tier = "slow"
 desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: the default pipeline."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["${case}", "--arg", "reps=200"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
@@ -65,7 +65,7 @@ name = "gc_elder_exhaustion.nested_map_nvm"
 tier = "slow"
 desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["${case}", "--arg", "reps=200", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
@@ -77,7 +77,7 @@ name = "gc_elder_exhaustion.nested_map_fvm"
 tier = "slow"
 desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::fvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["${case}", "--arg", "reps=200", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
@@ -89,7 +89,7 @@ name = "gc_elder_exhaustion.nested_map_jit"
 tier = "slow"
 desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::jit."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["${case}", "--arg", "reps=200", "${run_jit}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
@@ -100,7 +100,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_map_simplify_nvm"
 desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::opt std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["${case}", "--arg", "reps=200", "std::opt", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
@@ -111,7 +111,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_filter_nvm"
 desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_filter.cml"
+case = "../../../cases/mm/gc/gc_nested_filter.cml"
 args = ["${case}", "--arg", "reps=100", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_filter total=5638400"]
@@ -122,7 +122,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_filter_fvm"
 desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::fvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_filter.cml"
+case = "../../../cases/mm/gc/gc_nested_filter.cml"
 args = ["${case}", "--arg", "reps=100", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_filter total=5638400"]
@@ -133,7 +133,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_filter_jit"
 desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::jit."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_filter.cml"
+case = "../../../cases/mm/gc/gc_nested_filter.cml"
 args = ["${case}", "--arg", "reps=100", "${run_jit}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_filter total=5638400"]
@@ -144,7 +144,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_filter_simplify_nvm"
 desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::opt std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_filter.cml"
+case = "../../../cases/mm/gc/gc_nested_filter.cml"
 args = ["${case}", "--arg", "reps=100", "std::opt", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_filter total=5638400"]
@@ -155,7 +155,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_reduce_nvm"
 desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_reduce.cml"
 args = ["${case}", "--arg", "reps=300", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_reduce total=2418259200"]
@@ -166,7 +166,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_reduce_fvm"
 desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::fvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_reduce.cml"
 args = ["${case}", "--arg", "reps=300", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_reduce total=2418259200"]
@@ -177,7 +177,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_reduce_jit"
 desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::jit."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_reduce.cml"
 args = ["${case}", "--arg", "reps=300", "${run_jit}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_reduce total=2418259200"]
@@ -188,7 +188,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_foreach_nvm"
 desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_foreach.cml"
+case = "../../../cases/mm/gc/gc_nested_foreach.cml"
 args = ["${case}", "--arg", "reps=200", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_foreach total=32396800"]
@@ -199,7 +199,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_foreach_fvm"
 desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: std::fvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_foreach.cml"
+case = "../../../cases/mm/gc/gc_nested_foreach.cml"
 args = ["${case}", "--arg", "reps=200", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_foreach total=32396800"]
@@ -210,7 +210,7 @@ timeout_ms = 120000
 name = "gc_elder_exhaustion.nested_foreach_jit"
 desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: std::jit."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_foreach.cml"
+case = "../../../cases/mm/gc/gc_nested_foreach.cml"
 args = ["${case}", "--arg", "reps=200", "${run_jit}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_foreach total=32396800"]
@@ -222,7 +222,7 @@ name = "gc_elder_exhaustion.nested_map_tf"
 tier = "slow"
 desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::prl."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["${case}", "--arg", "reps=200", "std::prl"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
@@ -234,7 +234,7 @@ name = "gc_elder_exhaustion.nested_map_tf_stress"
 tier = "slow"
 desc = "A table built by a map inside a map element, 48 times over, with a verified major collection at every safepoint the scheduler polls. Pipeline: std::prl. The scheduler caps the collector (after a collection the next starts no sooner than twice the time it took), so not every poll collects: the test also asserts that at least 20 collections ran while a flow was running (measured: 85 to 132 in 12 runs at 2, 4 and 18 workers, load 11; the floor is about a quarter of the lowest), read from the scheduler's statistics line (std::prl gc_stats=1). The number follows the run time. It was measured again, and the repetitions raised from 3, when the higher-order operators stopped making a task of every element and the run became several times shorter (before: 40 to 86 with 3 repetitions). With one worker an unordered operator runs on the calling thread and a program may start no flow at all; the floor is then not applied (the statistics line gives the number of workers)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_map.cml"
+case = "../../../cases/mm/gc/gc_nested_map.cml"
 args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "--threads", "${cores}", "${case}", "--arg", "reps=48", "std::prl gc_stats=1"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=2792448"]
@@ -265,7 +265,7 @@ name = "gc_elder_exhaustion.nested_filter_tf_stress"
 tier = "slow"
 desc = "filter nested with map both ways, the element functions building rows, 12 times over, with a verified major collection at every safepoint the scheduler polls. Pipeline: std::prl. The scheduler caps the collector (after a collection the next starts no sooner than twice the time it took), so not every poll collects: the test also asserts that at least 25 collections ran while a flow was running (measured: 94 to 232 in 12 runs at 1, 2 and 18 workers, load 12; the floor is about a quarter of the lowest), read from the scheduler's statistics line (std::prl gc_stats=1). The number follows the run time. It was measured again, and the repetitions raised from 3, when the higher-order operators stopped making a task of every element and the run became several times shorter (before: 140 to 253 with 3 repetitions). With one worker an unordered operator runs on the calling thread and a program may start no flow at all; the floor is then not applied (the statistics line gives the number of workers)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_filter.cml"
+case = "../../../cases/mm/gc/gc_nested_filter.cml"
 args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "--threads", "${cores}", "${case}", "--arg", "reps=12", "std::prl gc_stats=1"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_filter total=541440"]
@@ -296,7 +296,7 @@ name = "gc_elder_exhaustion.nested_reduce_tf_stress"
 tier = "slow"
 desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 12 times over, with a verified major collection at every safepoint the scheduler polls. Pipeline: std::prl. The scheduler caps the collector (after a collection the next starts no sooner than twice the time it took), so not every poll collects: the test also asserts that at least 115 collections ran while a flow was running (measured: 461 to 908 in 12 runs at 1, 2 and 18 workers, load 14; the floor is about a quarter of the lowest), read from the scheduler's statistics line (std::prl gc_stats=1). The number follows the run time. It was measured again, and the repetitions raised from 3, when the higher-order operators stopped making a task of every element and the run became several times shorter (before: 665 to 1297 with 3 repetitions). With one worker an unordered operator runs on the calling thread and a program may start no flow at all; the floor is then not applied (the statistics line gives the number of workers)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_reduce.cml"
 args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "--threads", "${cores}", "${case}", "--arg", "reps=12", "std::prl gc_stats=1"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_reduce total=40107264"]
@@ -327,7 +327,7 @@ name = "gc_elder_exhaustion.nested_foreach_tf_stress"
 tier = "slow"
 desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 12 times over, with a verified major collection at every safepoint the scheduler polls. Pipeline: std::prl. The scheduler caps the collector (after a collection the next starts no sooner than twice the time it took), so not every poll collects: the test also asserts that at least 25 collections ran while a flow was running (measured: 102 to 169 in 12 runs at 1, 2 and 18 workers, load 14; the floor is about a quarter of the lowest), read from the scheduler's statistics line (std::prl gc_stats=1). The number follows the run time. It was measured again, and the repetitions raised from 3, when the higher-order operators stopped making a task of every element and the run became several times shorter (before: 116 to 323 with 3 repetitions). With one worker an unordered operator runs on the calling thread and a program may start no flow at all; the floor is then not applied (the statistics line gives the number of workers)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_nested_foreach.cml"
+case = "../../../cases/mm/gc/gc_nested_foreach.cml"
 args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "--threads", "${cores}", "${case}", "--arg", "reps=12", "std::prl gc_stats=1"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_foreach total=1221888"]
@@ -358,7 +358,7 @@ name = "gc_elder_exhaustion.live_table_fvm"
 tier = "slow"
 desc = "A table of 56,000 rows that stays alive, built by one map whose element function also drops a temporary array per row: the elder space fills with live rows alternating with dead temporaries, and the sweep has 56,000 scattered blocks to free. Freeing them took one walk of the free list from its head per block (over 100 s for this program); it is one pass now. The program takes about a second; the timeout is the only bound, set two orders of magnitude below the old cost. Pipeline: std::fvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_table.cml"
+case = "../../../cases/mm/gc/gc_live_table.cml"
 args = ["${case}", "--arg", "rows=56000", "--arg", "reps=2", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_live_table total=11231"]
@@ -370,7 +370,7 @@ name = "gc_elder_exhaustion.live_table_nvm"
 tier = "slow"
 desc = "A table of 56,000 rows that stays alive, built by one map whose element function also drops a temporary array per row: the elder space fills with live rows alternating with dead temporaries, and the sweep has 56,000 scattered blocks to free. Freeing them took one walk of the free list from its head per block (over 100 s for this program); it is one pass now. The program takes about a second; the timeout is the only bound, set two orders of magnitude below the old cost. Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/gc_live_table.cml"
+case = "../../../cases/mm/gc/gc_live_table.cml"
 args = ["${case}", "--arg", "rows=56000", "--arg", "reps=2", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_live_table total=11231"]

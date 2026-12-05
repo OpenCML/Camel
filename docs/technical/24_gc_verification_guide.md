@@ -15,7 +15,7 @@ test/plans/feat/mm/
 GC-specific `.cml` case files live under:
 
 ```text
-test/cases/feat/mm/gc/
+test/cases/mm/gc/
 ```
 
 Do not add new GC-specific plan entries to `smoke`, `modules`, `linear`, or scheduler plans. Those
@@ -324,7 +324,7 @@ program's natural heap behavior.
 Use this rule when extending GC coverage:
 
 - Put plan entries in `test/plans/feat/mm`.
-- Put GC-specific `.cml` cases in `test/cases/feat/mm/gc`.
+- Put GC-specific `.cml` cases in `test/cases/mm/gc`.
 - Reuse a small `.cml` program only when the test is intentionally not GC-specific.
 - For GC internals that require direct allocator control, add a `std::gc::*` diagnostic pass or a
   C++ unit-style self-test invoked by that pass.
