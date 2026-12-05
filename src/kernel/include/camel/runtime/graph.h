@@ -1062,6 +1062,20 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return n ? inputRun(ref, n->orderBegin(), inputRunEnd(ref))
                  : std::span<const gc_node_ref_t>();
     }
+    /// The nodes `ref` runs after when both run, in node order: its sync predecessors -- the
+    /// statements before it in its `sync` block, an edge that carries "used" -- and its order
+    /// predecessors, the edge that orders and uses nothing. Those are the two runs of the input
+    /// table that order a node (`syncBegin .. orderBegin` and `orderBegin .. inputRunEnd`), and a
+    /// reader that only needs "what has to run before this one" asks this instead of the two, so
+    /// which kinds of edge there are stays enumerated here. It still has to know that a sync edge
+    /// makes the statement before it run and an order edge does not: the list mixes the two.
+    std::vector<gc_node_ref_t> runsAfterOf(gc_node_ref_t ref) const {
+        const std::span<const gc_node_ref_t> sync  = syncInputsOf(ref);
+        const std::span<const gc_node_ref_t> order = orderInputsOf(ref);
+        std::vector<gc_node_ref_t> after(sync.size() + order.size());
+        std::merge(sync.begin(), sync.end(), order.begin(), order.end(), after.begin());
+        return after;
+    }
 
     /// What `ref` waits for and is therefore used with: its sync predecessors, as a list
     /// (`GraphDraft::waitInputsOf`). An order edge orders and uses nothing.
