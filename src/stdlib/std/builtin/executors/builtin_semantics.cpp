@@ -110,6 +110,30 @@ std::optional<BinaryAlgebra> binaryLaws(const std::string &name, const NumericTy
     return BinaryAlgebra{.laws = {law}};
 }
 
+/// The statement "this width's multiplication distributes over this width's sum", added to the
+/// record the operator already has (a fault table, from the list below). It is the one law stated
+/// for the half widths, and it is stated because a reader asks the table "is this operator a
+/// multiplication" -- the transform skeleton's rule expansion asks exactly that question before it
+/// drops a product whose coefficient is a structural zero (`rule_expand.cpp`, `isProduct`), and
+/// `std/cxx/opt/generic/algebra.cpp` asks it in the same words. The width's `+`, `-` and `/` state
+/// no law: their arithmetic is described by the fault table alone, and a product whose sum states
+/// nothing forms no arithmetic family, so the algebra pass gains no rewrite it did not have. The
+/// neutral element is left unstated for the reason the complex products leave it unstated: what
+/// this statement is for is which sum the product distributes over.
+void declareProductLaw(std::string_view suffix, TypeCode element) {
+    const std::string uri = std::string(":op/mul_") + std::string(suffix);
+    BinaryLaw law{.element = element};
+    law.commutative      = true;
+    law.exactAssociative = false;
+    law.distributesOver  = std::string(":op/add_") + std::string(suffix);
+    OperatorTable::instance().declareSemantics(
+        uri,
+        OperatorSemantics{
+            .key    = OperatorKey::of(uri),
+            .binary = BinaryAlgebra{.laws = {law}},
+        });
+}
+
 /// Declares `:op/<name>_<suffix>` with the given numeric semantics and faults.
 void declare(
     const std::string &name, const NumericType &t, NumericSemantics numeric,
@@ -525,6 +549,12 @@ void declareBuiltinOperatorSemantics() {
             },
             none);
     }
+    // The half widths' product (design principles 7.3: `bf16` and `f16` are floating types of the
+    // language, and a rule that multiplies their tangents by a coefficient is the same rule). The
+    // statement is the multiplication's alone -- see `declareProductLaw` for what it is for and
+    // what is deliberately left unsaid.
+    declareProductLaw("bf", TypeCode::BFloat16);
+    declareProductLaw("f6", TypeCode::Float16);
     declareBuiltinOperatorFaults();
     declareElementCalls();
 }

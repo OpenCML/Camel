@@ -392,7 +392,7 @@ void registerOperatorMetadata() {
     // `transpose` builds a graph of its own from the one it is handed and touches no resource either,
     // so it states the same reading as `jvp` above: pure, reading the graph, not foldable.
     camel::core::OperatorTable::instance().set(
-        "transforms:transpose",
+        std::string(kTransposeUri),
         {.pure = true, .readsGraphs = true, .macro = true, .foldable = false});
     // How a call of each is written: `jvp(f)` and `transpose(f)`, one function and no `with`
     // parameters. Neither has a Camel declaration that could say so -- the result of `jvp` is the
@@ -403,7 +403,7 @@ void registerOperatorMetadata() {
         "transforms:jvp",
         {.name = "jvp", .minArgs = 1, .withCount = 0, .declaredByModule = true});
     camel::core::OperatorTable::instance().declareCallForm(
-        "transforms:transpose",
+        std::string(kTransposeUri),
         {.name = "transpose", .minArgs = 1, .withCount = 0, .declaredByModule = true});
     camel::core::OperatorTable::instance().set(
         "transforms:lift_transpose",

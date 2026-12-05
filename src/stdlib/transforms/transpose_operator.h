@@ -12,14 +12,26 @@
 
 #pragma once
 
+#include "camel/core/oper_id.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/func.h"
 
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
 namespace camel::transforms {
+
+/// The URI the reverse transform's operator is registered under. One spelling: the registration
+/// (`jvp_operator.cpp`) and the lift that recognises a value of it (`jvp.cpp`) both read this, and
+/// a reader that has a node compares the id `transposeOperator()` gives, not the text.
+inline constexpr std::string_view kTransposeUri = "transforms:transpose";
+
+/// The table's id for `kTransposeUri`, resolved once: what a reader compares instead of URI text
+/// (design section 3.8, R10). `kNoOper` when the table does not know the operator, which matches no
+/// node.
+camel::core::OperId transposeOperator();
 
 struct TransposeRefusal;
 /// Raise the same diagnostic for a transpose requested directly or while staging a cut.
