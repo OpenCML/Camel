@@ -436,7 +436,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "cxx_isolation.default_pipeline.by_default_name"
 tier = "slow"
-desc = "The default pipeline, run by the name a program writes -- `std::opt`, the word a program that asks for optimization by name uses -- prints a canonical document of the whole graph set in which no operation over constants is left. This is the reference `by_registered_name` is compared against; it asserts a canonical, non-empty document of five graphs because an empty run against an empty run compares equal, which is the trap the experiment's report names (internal/reports/2026-11-18-two-implementations-of-one-pass.md, section 4)."
+desc = "The default pipeline, run by the name a program writes -- `std::opt`, the word a program that asks for optimization by name uses -- prints a canonical document of the whole graph set in which no operation over constants is left. This is the reference `by_registered_name` is compared against; it asserts a canonical, non-empty document of five graphs because an empty run against an empty run compares equal, which is the trap the experiment's report names."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::opt", "std::jgir canonical=true", "std::nop"]
