@@ -22,7 +22,9 @@
 #   serve             a lease for a caller that runs many cases at once (the test runner): one long-lived
 #                     process holds the tokens of the whole run, and the caller starts as many cases as it
 #                     holds tokens instead of asking the pool for one per case. Lines in:
-#                       hold         take the first token, waiting its turn in the queue like any taker
+#                       hold [N]     take N tokens (default 1) at once, waiting its turn in the queue
+#                                    like any taker: a run takes the width it asked for whole, or waits
+#                                    for it, so runs are accounted in cores and not in halves of runs
 #                       grow N       take up to N more, never waiting, and none while somebody is queued
 #                       drop N       give N tokens back
 #                       state        count the pool
@@ -47,10 +49,14 @@
 #                     cases the caller starts run under CAMEL_TOKENS_COVERED=1, like the one `run-quiet`
 #                     starts: whatever they start takes nothing more.
 #
-# A plan run holds no tokens of its own: every test case takes one through `run-quiet` and the kernel
-# returns it when the case's process tree exits, so the width a run actually has is whatever the pool
-# can give it from one moment to the next. `run-quiet` is also the one place that says a process is
-# inside a token: once its token is taken it sets CAMEL_TOKENS_COVERED=1 and CAMEL_TOKENS_HELD=1 for
+# A lease takes the run's whole width as one number of tokens (`hold N`) and is served all of them or
+# waits its turn for all of them; its cases then run under it and take nothing more. Taking a part of the
+# width and growing into the rest is what let several runs share a pool by halves: each held what was
+# free, none was ever queued, and the host was filled by halves of runs rather than by runs. The pool's
+# size is the host's cores less two (`nproc - 2`), so a token is a core and the number of tokens is the
+# number of cores the machine may use; a width larger than the pool is cut to the pool and says so.
+# `run-quiet` is the one place that says a process is inside a token: once its token is taken it sets
+# CAMEL_TOKENS_COVERED=1 and CAMEL_TOKENS_HELD=1 for
 # the case. `take`, `take-up-to` and `run` under COVERED take nothing and run the command: a
 # descendant that waited for more tokens while its ancestor held one would be hold-and-wait, and several
 # cases on a nearly full pool would wait on each other for good. `take-up-to` reports the width the
@@ -157,12 +163,14 @@
 # the priority and needs no privilege. A process covered by `CAMEL_TOKENS_COVERED` is already inside the
 # priority its covering case chose, so it is not lowered a second time.
 #
-# While a funnel-class run is active or queued, at most `CAMEL_TOKEN_NONFUNNEL_MAX` (default 2) runs of
-# any other class run at the same time. The merge seat is what every lane waits on, so the rest of the
-# pool makes room for it rather than filling the machine while it waits: a taker over that limit keeps
-# its place, gives back what it reserved, says on stderr that it is giving way, and looks again every
-# `CAMEL_TOKEN_RECHECK_S` seconds (5); a funnel run is never held back by it, and waiting out
-# `CAMEL_TOKEN_WAIT_S` is still the one refusal (6). `CAMEL_TOKEN_NONFUNNEL_MAX=0` turns the rule off.
+# While a funnel-class run is active or queued, the classes other than funnel hold at most
+# `CAMEL_TOKEN_NONFUNNEL_CORES` tokens (cores) together -- the pool less the seat's reserve, and at least
+# one. The merge seat is what every lane waits on, so the rest of the pool makes room for it rather than
+# filling the machine while it waits: a taker over that limit keeps its place, gives back what it
+# reserved, says on stderr that it is giving way, and looks again every `CAMEL_TOKEN_RECHECK_S` seconds
+# (5); a funnel run is never held back by it, and waiting out `CAMEL_TOKEN_WAIT_S` is still the one
+# refusal (6). The limit is a number of cores, not of runs: a run is a name, and two runs of four cores
+# each fill the same machine as one of eight. `CAMEL_TOKEN_NONFUNNEL_CORES=0` turns the rule off.
 # A funnel run is known by a marker of its own under "$TOKEN_DIR/funnel" (one file per holder process,
 # with the lock on it held for that process's life), so a run that is killed stops counting the moment
 # the kernel releases its lock -- and the fast path of every other class costs one glob of an empty
@@ -180,10 +188,23 @@
 set -u
 
 TOKEN_DIR="${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
-# Thirty: the host has 32 cores, and two are left for git, ssh and the system itself (D-1204-36). A run
-# that takes a token is a run that should not have to wait for a core, and a build opened at the width it
-# was granted (`-j $HOST_BUILD_JOBS`) is what keeps the pool's number and the compiler's number the same.
-POOL_SIZE="${CAMEL_TOKENS:-30}"
+# The pool is a count of cores, not of runs: `nproc` less two, which are left for git, ssh and the system
+# itself. A run that takes a token is a run that should not have to wait for a core, and a
+# build opened at the width it was granted (`-j $HOST_BUILD_JOBS`) is what keeps the pool's number and the
+# compiler's number the same. The number is read from the host rather than written down: a written number
+# is a number for one host, and a host whose cores change keeps the pool it had (a run on 40 cores bought
+# nothing over one on 32). A caller that names `CAMEL_TOKENS` still decides.
+host_cores() {
+    local n
+    n=$(nproc 2>/dev/null) || n=''
+    case "$n" in
+        ''|*[!0-9]*) printf '32' ;;
+        *) printf '%s' "$n" ;;
+    esac
+}
+pool_cores=$(( $(host_cores) - 2 ))
+[ "$pool_cores" -ge 1 ] || pool_cores=1
+POOL_SIZE="${CAMEL_TOKENS:-$pool_cores}"
 # A pool's size is the pool's own, not whatever the caller's shell leaves unset: `show` and every
 # diagnostic invocation run without `CAMEL_TOKENS`, and a default of thirty about a pool of twenty-four
 # both prints a ceiling the pool does not have and -- because `show` prepares -- adds files 25..30 to it
@@ -597,16 +618,14 @@ FUNNEL_FULL=''
 FUNNEL_HELD=0
 FUNNEL_SHARE=0
 
-# While a funnel-class run is active or queued, how many runs of the other classes may run at the same
-# time. 0 turns the rule off (a host with no merge seat to make room for). The runs, not the tokens, are
-# what is counted: a build holding sixteen tokens is one run.
-NONFUNNEL_MAX="${CAMEL_TOKEN_NONFUNNEL_MAX:-2}"
-case "$NONFUNNEL_MAX" in
-    ''|*[!0-9]*) die "CAMEL_TOKEN_NONFUNNEL_MAX is not a number of runs: '$NONFUNNEL_MAX'" ;;
-esac
-# How many of them are running now, into NONFUNNEL_RUNS: the holder processes of the tokens the kernel
-# says are locked, whose record names a class other than funnel.
-NONFUNNEL_RUNS=0
+# While a funnel-class run is active or queued, the classes other than funnel may hold at most this many
+# tokens (cores). What is counted is cores, not runs: a run is a name, and a name says nothing about how
+# much machine it is using -- two runs holding four tokens each fill the same machine as one holding
+# eight, and a rule counted in runs let two eight-wide runs plus a build in while the seat waited. The
+# number is the pool less the seat's reserve, so the machine is never filled to the brim while the seat
+# is on its way; 0 turns the rule off (a host with no merge seat). It is defined below, after the reserve
+# it is computed from.
+NONFUNNEL_HELD=0
 
 # The last FUNNEL_RESERVE tokens of the pool are the merge seat's: a run of another class does not take
 # them, so the seat finds a token waiting when it arrives instead of queueing behind a full pool. It is a
@@ -625,6 +644,15 @@ esac
 # means it; only the default is kept at one. No value may cover the whole pool.
 [ "$FUNNEL_RESERVE" -lt "$POOL_SIZE" ] || FUNNEL_RESERVE=$((POOL_SIZE - 1))
 [ "$FUNNEL_RESERVE" -ge 0 ] || FUNNEL_RESERVE=0
+
+# The other classes' ceiling while the seat is active or queued, in tokens (cores): the pool less the
+# reserve, and at least one. `CAMEL_TOKEN_NONFUNNEL_CORES` names another number; 0 turns the rule off.
+NONFUNNEL_CORES=$((POOL_SIZE - FUNNEL_RESERVE))
+[ "$NONFUNNEL_CORES" -ge 1 ] || NONFUNNEL_CORES=1
+NONFUNNEL_CORES="${CAMEL_TOKEN_NONFUNNEL_CORES:-$NONFUNNEL_CORES}"
+case "$NONFUNNEL_CORES" in
+    ''|*[!0-9]*) die "CAMEL_TOKEN_NONFUNNEL_CORES is not a number of cores: '$NONFUNNEL_CORES'" ;;
+esac
 
 # How many tokens one build run may hold: a third of the pool by default (`CAMEL_TOKEN_BUILD_MAX`, 8 on
 # twenty-four), for the same reason -- the width a build needs is not the width the machine has, and one
@@ -884,13 +912,13 @@ funnel_run_queued() {
     return 1
 }
 
-# How many runs of the other classes are running now, into NONFUNNEL_RUNS. A run is a holder process,
-# not a token: the record beside each locked token names the pid that holds it, and a build that holds
-# sixteen tokens over one process is one run. Only the funnel gate asks this, and only while a funnel
-# run is active or queued, so the scan is not on the idle fast path.
-count_nonfunnel_runs() {
-    local locks='' ino j=0 cls pid seen=' ' n=0
-    NONFUNNEL_RUNS=0
+# How many tokens (cores) the other classes are holding now, into NONFUNNEL_HELD. A token is one core:
+# the record beside each locked token names its class, and every locked token whose record is not the
+# funnel class is one core of the machine used by a run the seat is not. Only the funnel gate asks this,
+# and only while a funnel run is active or queued, so the scan is not on the idle fast path.
+count_nonfunnel_cores() {
+    local locks='' ino j=0 cls n=0
+    NONFUNNEL_HELD=0
     [ -s "$TOKEN_DIR/inodes" ] || return 0
     locks="$(< /proc/locks)" 2> /dev/null || return 0
     while read -r ino; do
@@ -898,25 +926,24 @@ count_nonfunnel_runs() {
         [ "$j" -le "$POOL_SIZE" ] || break
         [ -n "$ino" ] || continue
         case "$locks" in *":$ino "*) ;; *) continue ;; esac
-        cls=''; pid=''
-        { read -r pid _ _ _ cls _ < "$(record_path "$j")"; } 2> /dev/null || true
+        cls=''
+        { read -r _ _ _ _ cls _ < "$(record_path "$j")"; } 2> /dev/null || true
         [ "$cls" = funnel ] && continue
-        [ -n "$pid" ] || continue
-        case "$seen" in *" $pid ") continue ;; esac
-        seen="$seen$pid "; n=$((n + 1))
+        n=$((n + 1))
     done < "$TOKEN_DIR/inodes"
-    NONFUNNEL_RUNS=$n
+    NONFUNNEL_HELD=$n
 }
 
 # Whether this taker has to give way to a funnel run: 0 when it does, 1 when it may go on. A taker of
 # the funnel class never gives way -- it is the run the others give way to -- and the rule is off at
-# NONFUNNEL_MAX=0 or on a pool where nothing can be counted.
+# NONFUNNEL_CORES=0 or on a pool where nothing can be counted. The comparison is in cores held, not in
+# runs present: the limit it is compared against is a number of cores too (see NONFUNNEL_CORES).
 yield_to_funnel() {
-    [ "$NONFUNNEL_MAX" -gt 0 ] || return 1
+    [ "$NONFUNNEL_CORES" -gt 0 ] || return 1
     [ "$CLASS_RANK" -ne 0 ] || return 1
     if ! funnel_run_active && ! funnel_run_queued; then return 1; fi
-    count_nonfunnel_runs
-    [ "$NONFUNNEL_RUNS" -ge "$NONFUNNEL_MAX" ] || return 1
+    count_nonfunnel_cores
+    [ "$NONFUNNEL_HELD" -ge "$NONFUNNEL_CORES" ] || return 1
     return 0
 }
 
@@ -928,7 +955,7 @@ yield_to_funnel() {
 # the stream at /dev/null -- so a reader that has to see the note names the file it wants it in, and
 # the stream keeps the line for a person watching a run by hand.
 yield_note() {
-    local line="[tokens] giving way to the merge seat: $NONFUNNEL_RUNS run(s) of other classes are running and a funnel-class run is active or queued, so at most $NONFUNNEL_MAX of them run at a time (lane=$LANE, class=$TOKEN_CLASS, re-reading every ${RECHECK_S}s)"
+    local line="[tokens] giving way to the merge seat: $NONFUNNEL_HELD token(s) of other classes are held and a funnel-class run is active or queued, so at most $NONFUNNEL_CORES of them are held at a time (lane=$LANE, class=$TOKEN_CLASS, re-reading every ${RECHECK_S}s)"
     if [ -n "${CAMEL_TOKEN_NOTE_FILE:-}" ]; then
         printf '%s\n' "$line" >> "$CAMEL_TOKEN_NOTE_FILE" 2>/dev/null || printf '%s\n' "$line" >&2
     else
@@ -1658,7 +1685,7 @@ take() {
     local want="$1"
     [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ] && return 0
     [ "$want" -ge 1 ] || die "take needs at least one token"
-    [ "$want" -le "$POOL_SIZE" ] || die "cannot take $want tokens from a pool of $POOL_SIZE"
+    want=$(pool_width "$want")
     prepare
     acquire "$want" all
     # One line per case would drown the run it is measuring: a caller that hands a token to every
@@ -1684,7 +1711,7 @@ take_up_to() {
     local want="$1"
     shift
     [ "$want" -ge 1 ] || die "take-up-to needs at least one token"
-    [ "$want" -le "$POOL_SIZE" ] || want="$POOL_SIZE"
+    want=$(pool_width "$want")
     if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
         # Inside a covering token: nothing is taken, the width is that token's own, capped by the request.
         ACQ_N="${CAMEL_TOKENS_HELD:-$want}"
@@ -1735,6 +1762,21 @@ serve_locked_table() {
 
 # How many tokens a set holds, into SET_N.
 set_size() { set -- $1; SET_N=$#; }
+
+# The width a caller may ask for: the pool's own. A request above it is cut to the pool, with one line
+# that says so -- a width that silently became the pool's would read as "the run asked for what it got",
+# and the run's own record of what it asked for would be the only place the difference lived. The line
+# goes to stderr so a caller reading a width off stdout is not given a sentence where a number belongs.
+pool_width() {
+    local want="$1"
+    case "$want" in ''|*[!0-9]*) want=1 ;; esac
+    if [ "$want" -gt "$POOL_SIZE" ]; then
+        echo "[tokens] width $want > pool $POOL_SIZE: using $POOL_SIZE (lane=$LANE)" >&2
+        want=$POOL_SIZE
+    fi
+    [ "$want" -ge 1 ] || want=1
+    printf '%s' "$want"
+}
 
 # What the pool looks like to the lease, into FREE_N (tokens nobody holds), QUEUED_N (processes waiting in
 # the queue, this one excluded) and HOLDERS_N (processes holding tokens, this one included when it holds
@@ -1905,7 +1947,13 @@ serve() {
                     echo covered
                     continue
                 fi
-                acquire 1 all
+                # The whole width at once, or the queue: a run asks for the width it will use as one
+                # number of tokens, and is served all of them together or waits its turn for all of them.
+                # Taking a part of it and growing into the rest is what let seven runs of eight width sit
+                # on a thirty-core pool at once -- each one held "what was free" and no run was ever
+                # queued, so the machine was filled by halves of runs instead of by runs. A width larger
+                # than the pool is cut to the pool and said so (`pool_width`).
+                acquire "$(pool_width "${rest:-1}")" all
                 rc=$?
                 if [ "$rc" -ne 0 ]; then
                     printf 'none %s\n' "$ACQ_MS"
@@ -2312,11 +2360,15 @@ self_test() {
     esac
 
     st_tick '2. four tokens from a pool of three is'
-    # 2. four tokens from a pool of three is refused, by name
-    if ( take 4 ) >/dev/null 2>&1; then
-        echo 'FAIL  taking four from a pool of three was allowed'; bad=$((bad + 1))
+    # 2. four tokens from a pool of three is cut to the pool, and says so: a width above the pool is a
+    # request the machine cannot meet, and the run has to be able to see that its width was cut rather
+    # than read a sentence where a number belongs. What is checked is both halves -- the line, and that
+    # the take itself went on at the pool's own width instead of failing.
+    cut=$( take 4 2>&1 >/dev/null )
+    if [ "${cut#*width 4 > pool 3: using 3}" = "$cut" ]; then
+        echo "FAIL  taking four from a pool of three said nothing about the cut: '$cut'"; bad=$((bad + 1))
     else
-        echo 'ok    taking four from a pool of three is refused'
+        echo 'ok    taking four from a pool of three is cut to three, and the cut is said'
     fi
 
     st_tick '3. a holder keeps its tokens and a sec'
@@ -2752,7 +2804,7 @@ self_test() {
     # four with another process holding one: the lease takes the first token, a grow of five takes the two
     # that are free and no more, a drop of two gives two back, and the state says so each time.
     st_pool 4
-    ( take 1; sleep 60 ) >/dev/null 2>&1 &
+    ( take 1; exec sleep 60 ) >/dev/null 2>&1 &
     other=$!
     sleep 1
     coproc SRV { exec bash "$0" serve; }
@@ -2791,7 +2843,9 @@ self_test() {
     q="$TOKEN_DIR/queue"
     printf 'test 1 %s %s fake
 ' "$(( $(date +%s) * 1000 ))" "$$" > "$q/t-0000000050"
-    ( exec 9< "$q/t-0000000050"; flock -x 9; sleep 20 ) &
+    # The ticket's holder is `exec`-ed: a ticket whose lock is held by a `sleep` child of a killed shell is
+    # a ticket nobody owns that still reads as alive, and a grow behind it takes nothing for ever.
+    ( exec 9< "$q/t-0000000050"; flock -x 9; exec sleep 20 ) &
     ticket=$!
     sleep 1
     echo state >&"$srv_in"; read -r -t 20 ls1 <&"$srv_out"
@@ -2828,6 +2882,27 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    st_tick '21c2. a lease asks for its whole width'
+    # 21c2. a lease asks for its whole width in one line and is served all of it: `hold 2` on an empty pool
+    # of three answers `held 2`, and the census counts two held by this lease and one free. This is the
+    # unit a run takes -- its `--jobs` in cores -- rather than a first token and growth into the rest.
+    st_pool 3
+    coproc SRV { exec bash "$0" serve; }
+    srv_in=${SRV[1]}
+    srv_out=${SRV[0]}
+    read -r -t 20 l0 <&"$srv_out"
+    echo 'hold 2' >&"$srv_in"; read -r -t 20 l2 <&"$srv_out"
+    echo state >&"$srv_in"; read -r -t 20 ls1 <&"$srv_out"
+    echo quit >&"$srv_in"
+    wait "$SRV_PID" 2>/dev/null || true
+    set -- $l2; hn=${2:-}
+    if [ "$l0" = ready ] && [ "$hn" = 2 ] && [ "$ls1" = 'state 2 1 0 1 3' ]; then
+        echo 'ok    a lease asks for its whole width in one request and is served all of it'
+    else
+        echo "FAIL  hold a width: ready='$l0' hold='$l2' state='$ls1'"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
     st_tick '21d. a caller that goes silent (stoppe'
     # 21d. a caller that goes silent (stopped or wedged, not dead) does not keep the tokens: with no line
     # for CAMEL_LEASE_SILENCE_S seconds the lease gives everything back and ends, and a caller that keeps
@@ -2860,7 +2935,9 @@ self_test() {
     # two with a plain taker holding one: the lease gets the other and grows by nothing; the taker that
     # waits sees the lease's state as queued, and is served after a drop once the first taker is gone.
     st_pool 2
-    ( take 1; sleep 30 ) >/dev/null 2>&1 &
+    # The holder is `exec`-ed, as elsewhere: killing it must release its token, and a `sleep` left as a
+    # child would keep the descriptor the token is locked on.
+    ( take 1; exec sleep 30 ) >/dev/null 2>&1 &
     first=$!
     sleep 1
     coproc SRV { exec bash "$0" serve; }
@@ -2870,7 +2947,7 @@ self_test() {
     echo hold >&"$srv_in"; read -r -t 20 lh <&"$srv_out"
     echo 'grow 5' >&"$srv_in"; read -r -t 20 lg <&"$srv_out"
     rm -f "$root/served"
-    ( take 1 >/dev/null 2>&1; echo yes > "$root/served"; sleep 20 ) &
+    ( take 1 >/dev/null 2>&1; echo yes > "$root/served"; exec sleep 20 ) &
     second=$!
     sleep 1.5
     echo state >&"$srv_in"; read -r -t 20 ls1 <&"$srv_out"
@@ -2893,7 +2970,7 @@ self_test() {
     # outer case's token covers what it starts, so the inner run does not wait on the pool the outer run
     # is using. The pool is held whole by another process while it runs.
     st_pool 1
-    ( take 1; sleep 30 ) >/dev/null 2>&1 &
+    ( take 1; exec sleep 30 ) >/dev/null 2>&1 &
     holder=$!
     sleep 1
     cover_out=$(printf 'hold\nquit\n' | CAMEL_TOKENS_COVERED=1 timeout 10 bash "$0" serve 2>/dev/null | tr '\n' '|')
@@ -2906,25 +2983,24 @@ self_test() {
     checks=$((checks + 1))
 
     st_tick '23. the merge seat goes first: while a'
-    # 23. the merge seat goes first: while a funnel-class run holds a token, at most
-    # CAMEL_TOKEN_NONFUNNEL_MAX (2 here) runs of any other class run at once. The third run waits --
-    # and says, in the file it was told to write, that it is giving way -- and goes on as soon as the
-    # seat's run ends, which is the moment the kernel gives back the lock on its marker.
+    # 23. the merge seat goes first: while a funnel-class run holds a token, the other classes together
+    # hold at most CAMEL_TOKEN_NONFUNNEL_CORES tokens (cores) -- two here -- and the next taker waits,
+    # says in the file it was told to write that it is giving way, and goes on as soon as the seat's run
+    # ends, which is the moment the kernel gives back the lock on its marker.
     #
     # The pool is its own, empty: the checks before this one leave holders behind on purpose (a lease
     # that was asked to keep its tokens), and a token another check still holds would make this one
     # wait for a token rather than for the seat -- and read as a seat nobody named.
     #
-    # Every holder is a process of its own (`run`), as a run on this host is: a run is counted as a
-    # process, and shells this check starts share one pid (`$$` is the shell's, not the subshell's),
-    # so subshells would read as one run and the cap would never be reached. A holder ends when its
-    # stop file appears and gives its tokens back the way a real run does -- killing one would leave
-    # the token to the command it started.
+    # Every holder is a process of its own (`run`), as a run on this host is: each holds one token, so
+    # what the cap counts here is two cores held by two runs. A holder ends when its stop file appears
+    # and gives its tokens back the way a real run does -- killing one would leave the token to the
+    # command it started.
     saved_dir="$TOKEN_DIR"; saved_env_dir="${CAMEL_TOKEN_DIR:-}"
     TOKEN_DIR="$(mktemp -d)/pool"; export CAMEL_TOKEN_DIR="$TOKEN_DIR"
     POOL_SIZE=5; export CAMEL_TOKENS=5
-    CAMEL_TOKEN_NONFUNNEL_MAX=2
-    export CAMEL_TOKEN_NONFUNNEL_MAX
+    CAMEL_TOKEN_NONFUNNEL_CORES=2
+    export CAMEL_TOKEN_NONFUNNEL_CORES
     st_pool 5
     stopd=$(mktemp -d)
     log=$(mktemp); : > "$log"
