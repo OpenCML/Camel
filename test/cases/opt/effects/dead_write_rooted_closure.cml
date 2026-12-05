@@ -3,12 +3,11 @@
 
 // A probe: the same program, with `h` called, so the write `c = 41` is still rooted.
 //
-// The write is written before the closure is made, not after it. A closure holds the value the name
-// had when it was made (design principles 3.5, item 198), so a
-// write written after the closure is refused (`SemanticDiag::CapturedVarWrittenAfterTheClosure`,
-// 0x03000214) -- it could not reach what the closure reads, and the program that says it does is
-// gone. What this probe reads is unchanged: the write nobody computes with (`(c = 41) * 0`) is kept
-// because the call of `h` reads the cell, so both lines print 41.
+// The write is written before the closure is made. The closure holds the value the name had when it
+// was made (design principles 3.5): a write after it would bind the name to another value and the
+// closure would go on reading the old one, so a probe that wants both lines to print 41 writes the
+// name before the closure. What this probe reads: the write nobody computes with (`(c = 41) * 0`) is
+// kept because the call of `h` reads the cell, so both lines print 41.
 
 func probe() => int sync {
     var c = 0

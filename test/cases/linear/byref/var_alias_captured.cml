@@ -5,9 +5,10 @@
  * records, so the write copies and `big` keeps the value it was read as
  * (docs/design-principles.cn.md 3.5, 6.11, 8.3).
  *
- * The closure mentions `v0`, the `let` binding of the value `v` held when the closure was made: a
- * closure may not name a `var` that is assigned after the closure is made (3.5), so the value the
- * closure is to hold is bound first -- the way out `CapturedVarWrittenAfterTheClosure` names.
+ * The closure mentions `v0`, the `let` binding of the value `v` held when the closure was made:
+ * a capture takes the value, so an assignment to `v` afterwards would not reach the closure. Binding
+ * the value first makes that visible in the program, and it is what this case reads. (An assignment
+ * to `v` after the closure is allowed: the rule that refused it was retired from 3.5.)
  */
 
 func make_array() => int[] {

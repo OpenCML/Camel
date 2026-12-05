@@ -45,8 +45,9 @@
  * What this script is not: it does not count a name in the catalog itself. The registry, its
  * examples and the message tables generated from them
  * (src/kernel/diagnostics/, src/kernel/core/error/diagnostics/messages/) mention every name; they
- * declare it, they do not raise it. A name in a comment is a mention too: a line whose code part
- * is empty (starts with `//`, `*` or `/*`, or holds the name only after `//`) is skipped.
+ * declare it, they do not raise it. A name in a comment is a mention too, and a comment is read as
+ * a comment whether it is a line comment or a block one: a line whose code part is empty is skipped,
+ * and a line inside a block comment has no code part, however that line starts.
  *
  * Usage:
  *   node scripts/check-diagnostic-ownership.mjs            report; exit 0 (a reading)
@@ -131,14 +132,54 @@ function sourceFiles(dir = 'src', out = []) {
     return out
 }
 
-/// The code part of a line: everything before a `//` comment, and nothing at all on a line that is
-/// only a comment. The catalog's prose quotes diagnostics in comments often enough that a plain
-/// text search would count them as raises.
-function codePart(line) {
-    const trimmed = line.trimStart()
-    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return ''
-    const comment = line.indexOf('//')
-    return comment < 0 ? line : line.slice(0, comment)
+/// The code part of each line of a file: everything before a `//` comment, and nothing at all on a
+/// line that is only a comment -- including a line inside a `/* ... */` block comment. The catalog's
+/// prose quotes diagnostics in comments often enough that a plain text search would count them as
+/// raises, and a block comment is prose the same way a line comment is; whether a line is inside one
+/// depends on the lines above it, which is why this reads a whole file and not one line.
+///
+/// A quoted string is skipped, so that `"a /* b"` does not open a comment at that point. A raw
+/// string (`R"(...)"`) is not tracked; this repository's sources use none, and none may be added
+/// without this reading being revisited.
+function codePartOfFile(lines) {
+    const parts = []
+    let inBlock = false
+    for (const line of lines) {
+        let code = ''
+        let quote = null
+        for (let i = 0; i < line.length; ) {
+            if (inBlock) {
+                if (line.startsWith('*/', i)) {
+                    inBlock = false
+                    i += 2
+                } else {
+                    i += 1
+                }
+                continue
+            }
+            if (quote !== null) {
+                if (line[i] === '\\') {
+                    i += 2
+                    continue
+                }
+                if (line[i] === quote) quote = null
+                code += line[i]
+                i += 1
+                continue
+            }
+            if (line.startsWith('//', i)) break
+            if (line.startsWith('/*', i)) {
+                inBlock = true
+                i += 2
+                continue
+            }
+            if (line[i] === '"' || line[i] === "'") quote = line[i]
+            code += line[i]
+            i += 1
+        }
+        parts.push(code.trim())
+    }
+    return parts
 }
 
 /// Every mention of a scanned enum, by name.
@@ -148,8 +189,9 @@ function mentions() {
     for (const rel of sourceFiles()) {
         const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
         const lines = text.split('\n')
+        const codeLines = codePartOfFile(lines)
         for (let i = 0; i < lines.length; i++) {
-            const code = codePart(lines[i])
+            const code = codeLines[i]
             if (!code) continue
             for (const match of code.matchAll(pattern)) {
                 const list = byName.get(match[2]) ?? []

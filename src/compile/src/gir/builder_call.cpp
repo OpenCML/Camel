@@ -3078,7 +3078,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     };
     // Two `var` arguments of one call that name the same place are two write-backs into one
     // target, and which element a subscript names is known only at run time, so the name is
-    // what is judged (design principles 3.5, 198).
+    // what is judged (design principles 3.5).
     std::set<std::string> varArgumentRoots;
     const auto passArgument =
         [&](const Argument &arg, bool isVar, Type *param, const std::string &paramLabel) -> Passed {
@@ -3087,7 +3087,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         // The write-back target is the name the argument path starts with, not the whole path:
         // (a[0], a[1]) writes back into the array twice and (v.a, v.b) into the struct twice, and
-        // which element a subscript names is known only at run time (design principles 3.5, 198).
+        // which element a subscript names is known only at run time (design principles 3.5).
         // The root of the path: the first name in it that is a name in the program. An index
         // expression carries the operator it applies (__idx__) beside the array it reads, so the
         // walk asks each name and takes the first one the program wrote.
@@ -3192,15 +3192,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         Passed byValue{arg.node, LinkType::Norm};
         byValue.varResult = true;
         byValue.place     = arg.expr;
-        // The call writes the name when it returns (3.5, 198): a closure that holds the value the
-        // name has now makes that write a refusal, like an assignment.
-        if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
-            const std::string name = moduleLevelName(arg.expr->name());
-            if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
-                entry != nullptr && ssa_.valueOf(entry) != nullptr) {
-                requireCapturedNameWritable(ssa_.valueOf(entry), name, true, arg.expr->origin());
-            }
-        }
         return byValue;
     };
 

@@ -1846,7 +1846,7 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
     std::string fix;
     const std::string text = sourceTextOf(call);
     // The name a closure captured is a PORT and not a variable once the capture is by value
-    // (design principles 3.5, 197), but it is still the name of a variable of the body the closure
+    // (design principles 3.5), but it is still the name of a variable of the body the closure
     // stands in: the sentence below is about what the program meant to do, and the capture rule is
     // the one that answers whether the write is allowed. Asking only for a variable made the report
     // fall back to the generic sentence, which names nothing the reader can act on.

@@ -56,16 +56,16 @@ void Builder::requireWritableRoot(const GCT::node_ptr_t &expr, const std::string
     const std::string name = moduleLevelName(root->name());
     // A name without a node is a function or an operator; a name the path assignment can store back
     // into is writable, and this side asks the same question rather than keeping a second copy of
-    // the rule (design principles 3.5, 198).
+    // the rule (design principles 3.5).
     if (!nodeAt(name).has_value() || isWritableNameRoot(name)) {
         return;
     }
-    // A `var` the closure captured is refused by the capture rule (3.5, 197), whose report names the
-    // rule and the three ways out. A `let` is refused as a `let`, in a closure or outside one: it has
-    // nothing to be written through either way.
+    // A `var` the closure captured is refused by the capture rule (design principles 3.5), whose
+    // report names the rule and the three ways out. A `let` is refused as a `let`, in a closure or
+    // outside one: it has nothing to be written through either way.
     if (const node_handle_t node = resolveNodeByRef(name);
         closureCapturedName(node) && ssa_.find(nodeScope_, name) != nullptr) {
-        requireCapturedNameWritable(node, name, false, expr->origin());
+        requireCapturedNameWritable(node, name, expr->origin());
     }
     diags_->of(SemanticDiag::ImmutablePassedToVarParam).atOrigin(expr->origin()).commit(name, callee);
     throw BuildAbortException();

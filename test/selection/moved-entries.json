@@ -2208,6 +2208,24 @@
       "new": "para.handoff/grain.handoff_off",
       "plan": "test/plans/feat/para/handoff.plan.toml",
       "derived": true
+    },
+    {
+      "old": "var_closure/err.a_captured_var_assigned_after_the_closure",
+      "new": "var_closure/ok.a_captured_var_assigned_after_the_closure",
+      "plan": "test/plans/feat/compile/var_closure.plan.toml",
+      "derived": true
+    },
+    {
+      "old": "var_closure/err.a_captured_var_handed_to_a_var_parameter",
+      "new": "var_closure/ok.a_captured_var_handed_to_a_var_parameter",
+      "plan": "test/plans/feat/compile/var_closure.plan.toml",
+      "derived": true
+    },
+    {
+      "old": "var_closure/err.a_captured_var_written_after_its_closure_is_put_into_an_array",
+      "new": "var_closure/ok.a_captured_var_written_after_its_closure_is_put_into_an_array",
+      "plan": "test/plans/feat/compile/var_closure.plan.toml",
+      "derived": true
     }
   ]
 }
