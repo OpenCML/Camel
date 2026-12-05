@@ -105,7 +105,7 @@ case = "../../../cases/mm/writings/saturate_draw.cml"
 args = ["${case}", "std::cxx::saturate", "std::opt", "std::nop"]
 
 expect_exit = 1
-expect_output_contains = ["PassNeedsExtraction", "std::opt", "rewrite::extract cost="]
+expect_output_contains = ["PassNeedsExtraction", "Pass 'std::opt' cannot take the program", "rewrite::extract cost="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
