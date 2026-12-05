@@ -138,14 +138,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "autodiff.reduce_statement_keeps_the_fold"
-desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. A function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the lift refuses it by name; the print has not run."
+desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. A function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the cut refuses it; the print has not run. What is pinned here is the cut's own boundary inside the loop body and not a missing derivative: `fold` itself is lifted as the loop it is (`src/stdlib/transforms/jvp.cpp:5350`), and the cut cannot carry the accumulator's linear half."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=shown"]
 expect_exit = 1
-expect_output_contains = ["jvp has no forward rule for `:mark/reduce_arr`"]
+expect_stderr_contains = ["transforms: split has no rule", '"construct":"a linear half"']
 expect_output_not_contains = ["seen"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
