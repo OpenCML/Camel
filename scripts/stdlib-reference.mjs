@@ -3097,7 +3097,7 @@ const TYPE_VARIABLE = /^[A-Z]$/
 //
 // ## Why members and not counts
 //
-// the rule (``): a count that
+// the rule: a count that
 // can move while the behaviour stays the same protects nothing. The per-class counts this table used
 // to hold were exactly that: an overload that started writing a different spelling moved the class
 // while nothing about the library changed, and the failure said "records 6, and the run found 7" -- a
