@@ -1089,16 +1089,6 @@ The elements for which f is true, in order; the calls of f have no order among t
 
 - Example: `[1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>` gives `[2, 4]`
 
-#### `fold`
-
-```camel
-fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]>()
-```
-
-The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
-
-- Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
-
 #### `select`
 
 ```camel
@@ -1118,6 +1108,16 @@ read past it.
 
 - Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
 - Example: `select([true, false, true], [2.0, 3.0, 4.0], [0.0])` gives `[2.0, 0.0, 4.0]`
+
+#### `fold`
+
+```camel
+fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]>()
+```
+
+The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
+
+- Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 
 #### `reduce`
 
@@ -2591,11 +2591,18 @@ The mean of every element, in the operand's element type, with one rounding: the
 form of the element type `T` is `mean::<T>(x: T[...]): T = T(sum(float(x)) / float(numel(x)))`.
 The sum and the division by the element count both happen in `f64`, and their result is
 rounded into `T` once — never a sum rounded to the element type and divided again, which
-would round twice. A mean of an integer or bool tensor is `f32`, as by axis; an empty tensor
-is a fault.
+would round twice. The answer keeps the element type, as by axis (`mean([1, 2, 4])` is the
+conversion `int(7 / 3)` = `2`; a bool tensor answers the `int64` count, `reductionDtype` in
+modules/tensor/ops/reduction_ops.cpp states it once for both forms).
+
+A tensor with no element is a fault, and the element type does not change it: a `mean` has no
+unit element, so there is no value to answer (design principles: "对空数组或空
+轴求 `sum` 得单位元 0（乘积得 1）；求 `mean`、`min`、`max`、`argmax`、`argmin` 是故障（种类
+`InvalidArgument`），它们没有单位元"). It is not the float division of 7.1: that rule divides
+two written values, and here there is no value at all. The axis form refuses the same way.
 
 - Pure.
-- Failure: fault `DivisionByZero` when the tensor has no element.
+- Failure: fault `InvalidArgument` when the tensor has no element: `mean` has no unit element.
 - Example: `mean([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])` gives `2.5`
 
 #### `mean`
