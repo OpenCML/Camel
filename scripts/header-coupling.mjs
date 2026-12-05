@@ -44,9 +44,9 @@
 //     generated code and no link is produced. That is what turns this reading from a full build into
 //     less than a minute.
 //
-// Where the reading is recorded: `docs/design/architecture/header-coupling.txt`, beside the
-// section of the architecture that cites it -- the file is this command's output unedited, so a
-// later reading is `diff`ed against it.
+// Where the reading is recorded: `scripts/header-coupling-baseline.txt`, beside the other guards'
+// baselines -- the file is this command's output unedited, so a later reading is `diff`ed against
+// it.
 //
 // Output is the shape `scripts/code-size.mjs` prints (so both read alike, and a recorded baseline is
 // a file to `diff` against):
