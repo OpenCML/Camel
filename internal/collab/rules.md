@@ -44,7 +44,7 @@
 测试与测量
 22. **构建机只判对错，不量时间**；性能与计时只在工作站测量线量：绑核（核号进读数）、进程高优先级、电源计划高性能、窗口内不跑别的，做不到就记"不可比"。工作站是负责人的机器：关他的程序、关安全防护不由我们做。
 23. 测试分四类：功能 `feat/`、回归 `regress/`、性能 `perf/`、压力 `stress/`（`docs/design/testing/README.cn.md`）。判定里带时间的就是性能；压力测试**任何自动读数都不跑**，只在开发相关模块时点名跑；整树的定义只在 `test/tools/plan-kinds.mjs` 一处。
-24. **交回前在干净的检出上跑 `camel-remote.ps1 … -AsMerge`（宿主执行 `node scripts/test.js --as-merge`）；它自己把枝 `--no-ff` 合到"开始读那一刻的尖"上再读，读数头写 `reading tree = merge of <枝 sha> onto <尖 sha>`，只在冲突（列出冲突文件）或枝落后尖超过一天时退回，不再要求枝已换底到尖**（合并要读什么的唯一定义：`--changed --list` 选出的计划整份读、`--list-backends` 选出的后端、fast 层，基是那个尖；比 `--changed` 的案例清单宽，读数范围不降级），读数附在交回里；没有枝面读数的不收、不排车。这样交回的单枝一车，合并时树与枝尖逐字节相同就不再构建、不再读，直接采用这份读数；换底后 integration 又动了、检出开跑时不干净、读数没覆盖合并要读的范围，则合并位照旧重读。改用例名同一笔在 `test/selection/moved-entries.json` 记一行旧名→新名。
+24. **合并位只合并、编译一次、跑静态检查；整树快层由晋级统一读**（负责人的 `owner-rules:11`，merge-compile-only）。**车道排车不需要整份选中计划的 `-AsMerge` 读数**：车道**只点名跑它自己改动涉及的用例**（几条到几十条，`-Plan`/`-Entry` 点名，不是 78 份计划整份读）；大车（如 514 文件那车）不读，靠晋级。晋级出账时**按“失败用例 + 改动文件”把新红归到车道**，车道向前修。`-AsMerge` 仍可用在“想知道合并树会不会坏”的场合：它把枝 `--no-ff` 合到开始读那一刻的尖上，读数头写 `reading tree = merge of <枝 sha> onto <尖 sha>`，读的层由 `scripts/lib/merge-selection.mjs` 的 `MERGE_TIER` 一处定义（本文不写层名）；被 30 分钟上限截断时按 `owner-rules:17` 停、未跑计通过，**但 capped 读数不作为排车凭据**。改用例名同一笔在 `test/selection/moved-entries.json` 记一行旧名→新名。
 25. **开新车道或新枝之前先查同题的旧枝**：能复用就换底复用，被取代的存档后删，查不到同题才开新的；派工回执固定一行"查过的旧枝"。
 26. **晋级一律 `promote.mjs start --publish`**；读完没推用 `promote.mjs publish --job <id>`，不手推 develop。只改一两个测试文件的单枝小车可插到成批车之前。改了 `camel-run.sh` 或 `host-tokens.sh` 的车推后立刻在构建机上 install。
 27. **提交前看 `git diff --stat <基>..HEAD`**，只该有自己改的文件；压几笔成一笔不 `reset --soft` 到会移动的引用（会把基之外的旧文件一起提交），用固定的起枝哈希或 rebase。
