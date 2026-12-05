@@ -382,8 +382,11 @@ ClosureTargets::ClosureTargets(
             escaping_.insert(graph);
         auto &targets = targets_[graph];
         targets.resize(graph->nodeCount());
+        auto &proven = proven_[graph];
+        proven.assign(graph->nodeCount(), false);
         for (auto node : flow.live(*graph)) {
             const auto possible = flow.targets(*graph, node);
+            proven[node]        = !possible.empty() && !possible.contains(nullptr);
             if (possible.size() == 1 && !possible.contains(nullptr))
                 targets[node] = *possible.begin();
             for (auto *target : possible)
@@ -400,6 +403,11 @@ ClosureTargets::ClosureTargets(
 const rt::GCGraph *ClosureTargets::at(const rt::GCGraph &graph, Node call) const {
     const auto found = targets_.find(&graph);
     return found == targets_.end() ? nullptr : found->second.at(call);
+}
+
+bool ClosureTargets::proven(const rt::GCGraph &graph, Node call) const {
+    const auto found = proven_.find(&graph);
+    return found != proven_.end() && found->second.at(call);
 }
 
 std::span<const ClosureCallSite> ClosureTargets::callers(const rt::GCGraph &target) const {

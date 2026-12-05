@@ -760,10 +760,20 @@ static const runtime::Program *outlineRegionsAttempt(
                 const auto *target = callTargets.at(*graph, id);
                 if (!target)
                     target = calleeGraphOf(*program, *graph, id);
-                if ((!target || !scopes.scopeOf(*target)) &&
-                    (!target || bodyPlacementOf(target->view()).fact != "cpu"))
+                // The refusal that survives is the design's own (docs/design/gpu/plan.cn.md 2.4: a
+                // node whose placement cannot be determined), and it is the call whose callee the
+                // flow could not name at all. A proven call is not that node: with one graph it is
+                // a unit -- a device one, or the boundary an explicitly host body is -- and a
+                // finite set of them is a call the run resolves, which the call-target report
+                // writes as `unresolved` and the segment selection leaves as the glue between
+                // segments (a CALL node is never a segment member: `graph_regions.cpp` answers
+                // `node_kind` for it, and `passesOrdinaryArgument` already reads a callee only the
+                // run knows as a host boundary). "Not proven" is not "proven to be the device", so
+                // a call the flow left unnamed is refused rather than guessed onto either side.
+                const bool proven = target != nullptr || callTargets.proven(*graph, id);
+                if (!proven)
                     groupOf(*graph).noProgram.push_back(
-                        {target ? std::string(target->name()) : "indirect call",
+                        {"indirect call",
                          "the callee has no proven device placement at this call",
                          graph->nodeOrigin(id)});
             }
@@ -1457,9 +1467,18 @@ settleDeclarations(core::context::Context &context, const runtime::Program *prog
             context.shared_from_this(),
             program,
             program->root());
-        const std::vector<runtime::GCGraph *> graphs = session.collectReachableRuntimeGraphs();
+        // The boundary that runs at the end of the pass asks every graph of the program it is
+        // handed whether its call sites still declare what the bodies behind them do (analysis 4.1,
+        // `PassEffectContainment`), so the set widened here is that same list -- the program's own
+        // graphs. It is not the graphs the root reaches: a retained function no call reaches is a
+        // graph of the program all the same, and a call site left at the old clause there promises
+        // less than the body behind it does, exactly as one inside a graph this pass looked into
+        // would. The walk the commit takes (`Program::holders` with `heldGraphs`) is narrower than
+        // this list -- it does not reach a function no call, no `#impl` body and no entry table
+        // names -- and walking it is what left such a call site at `pure`.
+        const std::vector<runtime::GCGraph *> settled = program->graphs();
         std::vector<std::pair<runtime::GCGraph *, core::type::FunctionType *>> wider;
-        for (auto *graph : graphs) {
+        for (auto *graph : settled) {
             const auto *type = graph->funcType();
             if (type == nullptr)
                 continue;
@@ -1482,8 +1501,9 @@ settleDeclarations(core::context::Context &context, const runtime::Program *prog
         // value names (`runtime::declaredClauseAt` reads the value, and that is what `__root__`'s
         // call of the entry is). So every value that names a graph whose clause grew is given the
         // new clause too: a value left at the old one is a call site promising less than the body
-        // behind it does.
-        for (auto *graph : graphs) {
+        // behind it does. A value is settled for a function it calls, which is one level: the
+        // round above is what carries a widened clause on to that caller's own declaration.
+        for (auto *graph : settled) {
             for (runtime::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
                 const auto *node = graph->node(id);
                 if (node == nullptr || node->kind != runtime::GCNodeKind::Data ||

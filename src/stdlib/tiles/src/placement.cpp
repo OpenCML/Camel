@@ -399,7 +399,25 @@ static const runtime::Program *specializePlacementCalls(
         draft->setId(context.graphIds().allocate());
         copies.emplace(call.callee, std::move(draft));
     }
-    if (copies.empty())
+    // A function no call from the host reaches is one unit, and that unit is the device
+    // (docs/design/gpu/plan.cn.md 2.3: an unmarked callee called from a `#gpu` scope runs on the
+    // device, in the same compilation unit; a function called at two placements is compiled
+    // twice, which is what the copies above are). The pass answers the question itself, so it
+    // writes the answer on the graph instead of leaving it to be inferred from the call sites:
+    // the region outline refuses an operator of a `#gpu` scope that has no proven device
+    // placement, and a graph only the device calls has none until this fact is there -- the
+    // closure of an unmarked function called from a `#gpu` scope is exactly that shape.
+    // `contexts` is the census the walk above took: a call from the host anywhere in the program
+    // the walk reaches would have set its bit, and a graph with both bits is compiled twice.
+    bool stamped = false;
+    for (const auto &[graph, context] : contexts) {
+        if (context != 2 || bodyPlacementOf(graph->view()).scope != PlacementScope::Default)
+            continue;
+        auto &draft = session.edit(program.graph(graph->id())).edit();
+        draft.setRegionAttrs(0, attr::single(attr::key("tiles.placement"), attr::symbol("gpu")));
+        stamped = true;
+    }
+    if (copies.empty() && !stamped)
         return &program;
     for (const auto &call : deviceCalls) {
         const auto target = copies.find(call.callee);
