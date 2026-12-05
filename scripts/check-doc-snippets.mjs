@@ -520,9 +520,9 @@ function runCamel(args, cwd) {
     return new Promise((resolve) => {
         const started = Date.now()
         const env = { ...process.env }
-        // The test runner sets the short form for its own assertions; a snippet's text block is
-        // written in the default text form, and warnings are part of what a page shows.
-        delete env.CAMEL_ERROR_FORMAT
+        // The test runner asks its own children for the short form with `--diag-format short`; a
+        // snippet's text block is written in the default text form, and warnings are part of what
+        // a page shows, so no switch is passed here.
         // The snippet runs inside the install this check measured, so its standard library and its
         // runtime library are that install's: `CAMEL_HOME` is the install root, not whatever the
         // shell exported.

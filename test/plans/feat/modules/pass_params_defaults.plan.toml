@@ -109,7 +109,7 @@ case = "../../../cases/modules/pass_params_defaults/entry_pass.cml"
 args = ["--diag-format", "json", "${case}", "myopt", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.code === '0x040001B7', 'code: ' + d.code)

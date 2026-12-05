@@ -85,15 +85,17 @@ function runOne(dir, run, update, log) {
     const failures = []
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-exemplar-'))
     const fill = (text) => String(text).replaceAll('{tmp}', tmp)
-    // The diagnostic of a refused example is matched in the one-line text format.
-    const env = { ...process.env, CAMEL_ERROR_FORMAT: 'short', CAMEL_HOME: process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest') }
+    // The diagnostic of a refused example is matched in the one-line text format: asked for on the
+    // command line, because the format changes what a run prints and such a setting does not come
+    // from the environment (design principles 9.3).
+    const env = { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest') }
     for (const entry of run.env || []) {
         const text = fill(entry)
         const eq = text.indexOf('=')
         env[text.slice(0, eq)] = text.slice(eq + 1)
     }
     const program = path.relative(REPO_ROOT, path.join(dir, 'program.cml')).replace(/\\/g, '/')
-    const args = [program, ...(run.args || []).map(fill)]
+    const args = ['--diag-format', 'short', program, ...(run.args || []).map(fill)]
     const proc = spawnSync(CAMEL, args, { cwd: REPO_ROOT, env, encoding: 'utf8', timeout: 120000 })
     const stdout = normalize(proc.stdout || '')
     const output = normalize((proc.stdout || '') + (proc.stderr || ''))

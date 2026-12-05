@@ -3805,10 +3805,26 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         const timeit = args.findIndex((word) => word === '--timeit' || word === '--diag-format')
         if (timeit >= 0) args.length = Math.min(args.length, timeit)
         args.push('std::gir')
-    }    const env = { ...process.env }
-    // Assertions on diagnostics (name, code, line, column) read the one-line text format.
-    // A test of the format with source excerpts passes --diag-format text, which wins.
-    env.CAMEL_ERROR_FORMAT = 'short'
+    }
+    // Assertions on diagnostics (name, code, line, column) read the one-line text format, so a
+    // `camel` entry is asked for it on the command line. It is a switch and not an environment
+    // variable because the format changes what a run prints and such a setting does not come from
+    // the environment (design principles 9.3;
+    // docs/technical/47_command_line_over_environment.md): the same command line gives the same
+    // result on every machine. An entry that asks for a format itself (`--diag-format text`, `-E
+    // short`) keeps its own word, and a `tool` entry hands its arguments to another program, which
+    // knows nothing of this option. Inserted after the compile-only trim above, so a compile-only
+    // run keeps the option and loses only the pass words.
+    const asksForFormat = args.some((word) =>
+        word === '--diag-format' || String(word).startsWith('--diag-format='))
+    // The word is written where the file is: immediately before the case the entry names, so a
+    // subcommand keeps the first place on the line (`check`, `inspect`), and an entry that names no
+    // file (`explain`, `--version`) is left alone, as those take no setting of a run.
+    if (toolName === 'camel' && !asksForFormat) {
+        const at = args.indexOf(casePath)
+        if (at >= 0) args.splice(at, 0, '--diag-format', 'short')
+    }
+    const env = { ...process.env }
     env.CAMEL_TEST_TMPDIR = scratch
     // Before the test's own `envs`: a value the test writes for itself wins over the default.
     if (pythonEntryPoints(test).tool) hideCudaDevicesFrom(env, test)

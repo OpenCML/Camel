@@ -8,14 +8,15 @@
  * `camel` prints a diagnostic in one of three forms, and the default is the rich one:
  *
  *   rich (default, `text`):  `error[SemanticDiag::Name]: message`, `--> path:line:col`, excerpt
- *   short (`-E short`):      `(module)path:line:col: [Error]: message suggestion (name=…, code=0x…)`
- *   json  (`-E json`):       the report as an object
+ *   short (`--diag-format short`): `(module)path:line:col: [Error]: message suggestion (name=…, code=0x…)`
+ *   json  (`--diag-format json`):  the report as an object
  *
- * The form is chosen per run (`src/tools/camel-cli/config.cpp#applyDiagnosticOptions`): `-E` /
- * `--diag-format` for `run`, `-O` / `--diag-format` for `check`, else `CAMEL_ERROR_FORMAT`, else
- * `text`. The plan runner sets `CAMEL_ERROR_FORMAT=short` for every child it starts
+ * The form is chosen per run by the option alone
+ * (`src/tools/camel-cli/config.cpp#applyDiagnosticOptions`), and every form is written to standard
+ * error. It is not read out of the environment (design principles 9.3), and a run that names no
+ * option gets `text`. The plan runner passes `--diag-format short` to every `camel` child it starts
  * (`test/tools/run-tests.mjs`), so a *test case* sees the one-line form by construction -- and a tool
- * that spawns `camel` itself, with the caller's environment, sees the rich one.
+ * that spawns `camel` itself, without the switch, sees the rich one.
  *
  * That difference has gone wrong twice here, both times silently, because a reader that matches
  * nothing reads as "the thing is not there": that is a wrong answer, not an error. The autodiff
@@ -51,8 +52,9 @@ const ROOTS = ['scripts', 'test/tools', 'test/exemplars']
 const SHORT_FRAME = ': [Error]: '
 const RICH_HEADER = /error\[/
 
-/// How a tool asks for a form.
-const ASKS_SHORT = [/CAMEL_ERROR_FORMAT\s*[:=]\s*['"]short['"]/, /-E\s+short/, /--diag-format[=\s]+short/, /-O\s+short/]
+/// How a tool asks for a form: the option, on the command line of the run it starts. There is no
+/// other way to ask: the environment variable that used to answer is gone (design principles 9.3).
+const ASKS_SHORT = [/--diag-format[=\s]+short/]
 
 /// How a tool starts `camel`.
 const SPAWNS = [/\bspawn(Sync)?\s*\(/, /\bexecFile(Sync)?\s*\(/, /\bexecSync\s*\(/, /\brunProcess\s*\(/, /subprocess\.run\s*\(/]
@@ -63,7 +65,7 @@ const EXCEPTIONS = [
     {
         file: 'scripts/autodiff-migration-ledger.mjs',
         why: 'its `runCase` takes the first line containing `: [Error]: ` out of a run it starts itself, and that run inherits the caller\'s environment, so under the default (rich) form the extraction is empty and every failing case\'s `first` column is blank; the ledger\'s own numbers are still right because the classification reads the case sources and the exit code, which is why nothing noticed',
-        repair: 'read both shapes (`: [Error]: ` and `error[...]: `) in one expression, the way `scripts/stdlib-reference.mjs` does, or set `CAMEL_ERROR_FORMAT: \'short\'` in that spawn\'s environment; the file belongs to the merge lane, so it is not edited from here',
+        repair: 'read both shapes (`: [Error]: ` and `error[...]: `) in one expression, the way `scripts/stdlib-reference.mjs` does, or pass `--diag-format short` in the words of that run; the file belongs to the merge lane, so it is not edited from here',
     },
 ]
 
@@ -126,7 +128,7 @@ for (const reader of readers) {
         problems.push(
             `${reader.file} ${stateOf(reader)}: a reader that matches nothing reads as "there is nothing " ` +
                 `there. Read both shapes in one expression, or ask for the form it parses ` +
-                `(CAMEL_ERROR_FORMAT='short' for the one-line frame, the default for the rich one); if it is ` +
+                `(--diag-format short for the one-line frame, nothing for the rich one); if it is ` +
                 `meant to stay, add it to EXCEPTIONS with the reason and the repair.`,
         )
     }

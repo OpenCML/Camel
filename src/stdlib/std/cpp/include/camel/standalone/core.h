@@ -12,9 +12,10 @@
  * compiles with `c++ -std=c++20 -I<camel>/include x.cpp` and does not link libcamel.
  *
  * Faults. A place of the program where a fault can happen is a Site, a constant the generated
- * program defines. It holds the report of that fault in the two formats of `camel`
- * (CAMEL_ERROR_FORMAT=text, the default, and =short), rendered by the compiler when it wrote
- * the program, so that the text is the one the interpreters print, byte for byte. What is
+ * program defines. It holds the report of that fault in the two formats of `camel` (`text`, the
+ * default, and `short`), rendered by the compiler when it wrote the program, so that the text is
+ * the one the interpreters print, byte for byte. The program prints the `text` form: the format is
+ * the compiler's `--diag-format`, and nothing reads it out of the environment at run time. What is
  * known only when the fault happens (an index, a length) is written there as a placeholder,
  * the byte 0x1F followed by one digit, the position of the value among the arguments of
  * fault(). A value the compiler did know when it wrote the program (the recursion limit the
@@ -201,12 +202,6 @@ inline void write(std::string_view text) { std::fwrite(text.data(), 1, text.size
 
 namespace detail {
 
-/// Whether reports use the one-line format (CAMEL_ERROR_FORMAT=short, as for `camel`).
-inline bool briefReports() {
-    const char *format = std::getenv("CAMEL_ERROR_FORMAT");
-    return format != nullptr && std::string_view(format) == "short";
-}
-
 /// The native stack the program runs on: room for `limit` open calls of a generous frame
 /// size, at least 64 MiB and at most 1 GiB. Only the pages a deep recursion touches are used.
 inline std::size_t stackBytesFor(uint32_t limit) {
@@ -249,8 +244,11 @@ template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
             std::fflush(stdout);
             // The program's own output is standard output; a fault's report is a diagnostic and
             // goes to standard error, where `camel` writes its diagnostics, so a program's output
-            // is the same whether it ended in a fault or not (see run()).
-            const std::string report = f.report(detail::briefReports());
+            // is the same whether it ended in a fault or not (see run()). The form is the text one:
+            // a generated program has no `--diag-format` of its own, and the format is a switch of
+            // the compiler's rather than a setting read from the environment (design principles
+            // 9.3, `docs/technical/47_command_line_over_environment.md`).
+            const std::string report = f.report(false);
             std::fwrite(report.data(), 1, report.size(), stderr);
             std::fwrite("\n", 1, 1, stderr);
             std::fflush(stderr);

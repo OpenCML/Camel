@@ -524,7 +524,6 @@ function environmentFor(block, side) {
     const scratch = path.join(REPO_ROOT, scratchOf(side, block))
     fs.mkdirSync(scratch, { recursive: true })
     env.CAMEL_HOME = side.install
-    env.CAMEL_ERROR_FORMAT = 'short'
     env.CAMEL_TEST_TMPDIR = scratch
     env.PYTHONDONTWRITEBYTECODE = '1'
     const pathKey = IS_WINDOWS ? Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'PATH' : 'PATH'
@@ -563,6 +562,12 @@ function killTree(child) {
  * reports instead of a wall clock.
  */
 function runOnce(command, args, { cwd, env, timeoutMs }) {
+    // One line per diagnostic, the format both sides are compared in (see environmentFor): asked
+    // for on the command line, because the format changes what a run prints and such a setting
+    // does not come from the environment (design principles 9.3).
+    if (!args.some((word) => word === '--diag-format' || String(word).startsWith('--diag-format='))) {
+        args = ['--diag-format', 'short', ...args]
+    }
     return new Promise((resolve) => {
         const started = performance.now()
         let stdout = ''
@@ -1179,7 +1184,7 @@ async function selfTest(config) {
     fs.mkdirSync(scratch, { recursive: true })
     const label = `${candidate.__planId}/${candidate.name}`
     const side = config.a
-    const env = { ...process.env, CAMEL_HOME: side.install, CAMEL_ERROR_FORMAT: 'short' }
+    const env = { ...process.env, CAMEL_HOME: side.install }
     const runCase = (file, args) => runOnce(binaryFor(candidate, side), args, { cwd: REPO_ROOT, env, timeoutMs: 20000 })
     const base = path.basename(casePath, '.cml')
 

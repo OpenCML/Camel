@@ -109,10 +109,11 @@ fs.writeFileSync(path.join(copyRoot, 'vjp.cml'), copyLines.join('\n'))
 // runner fails to start the binary at all and this case would report a wall that is not there.
 function installEnvironment(extra = {}) {
     // `text` is the rich form: the one-line `short` form a run under the test runner gets
-    // (`CAMEL_ERROR_FORMAT=short`) keeps the message and drops the `note: raised here` and the
-    // `-->` locations, which are the two things this case reads. Asking for the form by name is
-    // asking for the reading; it does not change what the walk decided.
-    const env = { ...process.env, ...extra, CAMEL_HOME: home, CAMEL_ERROR_FORMAT: 'text' }
+    // (the runner passes `--diag-format short`) keeps the message and drops the `note: raised
+    // here` and the `-->` locations, which are the two things this case reads. A run this tool
+    // starts itself leaves the switch off and gets `text`, which is the default; the format is not
+    // read out of the environment (design principles 9.3).
+    const env = { ...process.env, ...extra, CAMEL_HOME: home }
     const dirs = (process.env.CAMEL_TEST_EXTRA_LIB_DIRS || '').split(':').filter(Boolean)
     if (dirs.length > 0 && process.platform !== 'win32') {
         env.LD_LIBRARY_PATH = [...dirs, env.LD_LIBRARY_PATH].filter(Boolean).join(':')

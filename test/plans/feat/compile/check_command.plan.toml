@@ -70,11 +70,15 @@ expect_diagnostic_column = 15
 [[tests]]
 name = "check.json_exit"
 tier = "slow"
-desc = "With `--diag-format json` the output is the diagnostics array and the exit code is 1 as well."
+desc = "With `--diag-format json` the diagnostics array is written on standard error, standard output stays empty, and the exit code is 1 as well."
 case = "../../../cases/compile/check/semantic_error.cml"
 args = ["check", "--diag-format", "json", "${case}"]
 expect_exit = 1
-expect_stdout_contains = ["UnresolvedReference"]
+verify_script = """
+const diags = JSON.parse(input.stderr)
+assert(diags.length === 1 && diags[0].data.name === 'SemanticDiag::UnresolvedReference', input.stderr)
+assert(input.stdout === '', 'stdout is empty: ' + JSON.stringify(input.stdout))
+"""
 
 [[tests]]
 name = "check.library_without_main"
@@ -103,7 +107,7 @@ args = ["check", "-i", "--max-errors", "2", "--diag-format", "text", "${case}"]
 expect_exit = 1
 expect_output_contains = ["camel: 2 errors; stopped at the limit of 2 errors"]
 verify_script = """
-assert((input.normalized.stdout.match(/error\[LexicalDiag::IllegalCharacter\]/g) || []).length === 2, 'exactly two lexical errors')
+assert((input.normalized.stderr.match(/error\[LexicalDiag::IllegalCharacter\]/g) || []).length === 2, 'exactly two lexical errors on stderr')
 """
 
 [[tests]]
@@ -113,7 +117,7 @@ case = "../../../cases/compile/check/lexical_many_errors.cml"
 args = ["check", "-i", "--max-errors", "2", "--diag-format", "json", "${case}"]
 expect_exit = 1
 verify_script = """
-const errors = JSON.parse(input.stdout)
+const errors = JSON.parse(input.stderr)
 assert(errors.length === 2, 'exactly two JSON diagnostics')
 assert(errors.every(d => d.data.name === 'LexicalDiag::IllegalCharacter'), 'lexical diagnostic names')
 assert(errors.every(d => d.range.start.line === 0), 'source positions retained')

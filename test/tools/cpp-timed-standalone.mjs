@@ -41,7 +41,9 @@ if (!fs.existsSync(camel)) {
 }
 
 function environment() {
-    const env = { ...process.env, CAMEL_HOME: home, CAMEL_ERROR_FORMAT: 'text' }
+    // `text` (the rich form) is the default, and the format is not read out of the environment
+    // (design principles 9.3): a run this tool starts asks for it by leaving the switch off.
+    const env = { ...process.env, CAMEL_HOME: home }
     // The runner hands a newer `libstdc++` to its children through this variable rather than
     // through `LD_LIBRARY_PATH`; without it the binary does not start at all (the same join
     // `check-tuple-trace.mjs` makes for the same reason).

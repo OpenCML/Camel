@@ -148,7 +148,7 @@ timeout_ms = 8000
 [[tests]]
 name = "constant_fault_reached.json"
 tier = "slow"
-desc = "With --diag-format json the warning is one JSON array on stderr (severity Warn, stage pass:std::cxx::fold, the position of the division), and stdout is the program's output followed by the error array, which holds the error only."
+desc = "With --diag-format json the warning is one JSON array on stderr (severity Warn, stage pass:std::cxx::fold, the position of the division), and stdout is the program's own output; the error array is on stderr too and holds the error only."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
 args = ["--diag-format", "json", "${case}", "std::cxx::fold", "std::opt"]
@@ -161,7 +161,7 @@ assert(w.severity === 'Warn' && w.data.name === 'RuntimeDiag::ConstantExpression
 assert(w.data.stage === 'pass:std::cxx::fold', 'stage ' + w.data.stage)
 assert(w.range.start.line === 9 && w.range.start.character === 14, JSON.stringify(w.range))
 assert(input.normalized.stdout.startsWith('before\n'), input.normalized.stdout)
-const errors = JSON.parse(input.normalized.stdout.slice('before\n'.length))
+const errors = JSON.parse(input.normalized.stderr.slice('before\n'.length))
 assert(errors.length === 1 && errors[0].severity === 'Error' && errors[0].data.name === 'RuntimeDiag::DivisionByZero', JSON.stringify(errors))
 assert(errors[0].range.start.line === 9 && errors[0].range.start.character === 14, JSON.stringify(errors[0].range))
 """

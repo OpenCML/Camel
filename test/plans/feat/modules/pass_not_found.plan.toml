@@ -145,7 +145,7 @@ case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "unloadable::run", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.code === '0x04000060', 'code: ' + d.code)
@@ -180,7 +180,7 @@ case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "no_pass::run", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.data.name === 'RuntimeDiag::PassNotProvidedByModule', 'name: ' + d.data.name)
@@ -292,7 +292,7 @@ case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "no_pass::run", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.code === '0x04000186', 'code: ' + d.code)
@@ -316,7 +316,7 @@ case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "declares_not_exported::run", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.code === '0x04000187', 'code: ' + d.code)
@@ -339,7 +339,7 @@ case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "unloadable::run", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.code === '0x04000060', 'code: ' + d.code)
@@ -365,7 +365,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "hash::nosuchpass"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
 const d = diags[0]
 assert(d.code === '0x04000186', 'code: ' + d.code)

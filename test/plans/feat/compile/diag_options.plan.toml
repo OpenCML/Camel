@@ -4,12 +4,11 @@ tier = "fast"
 tags = ["feat", "compile", "diagnostics"]
 
 [[tests]]
-name = "info.invalid_format"
-desc = "Informational commands validate an invalid diagnostics environment setting."
+name = "option.invalid_format"
+desc = "An invalid diagnostics format is refused before anything runs, and the run says which word it did not recognise."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
-args = ["--version"]
-envs = ["CAMEL_ERROR_FORMAT=invalid"]
+args = ["--diag-format", "invalid", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["unknown diagnostics format 'invalid'"]
 
@@ -50,8 +49,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "format.env"
-desc = "Without the option the format comes from CAMEL_ERROR_FORMAT (the test runner sets it to short for every test)."
+name = "format.runner_short"
+desc = "An entry that names no format gets the runner's one-line form: the runner asks for it with `--diag-format short`, not through the environment."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
 args = ["${case}"]
@@ -64,7 +63,7 @@ timeout_ms = 8000
 [[tests]]
 name = "format.option_wins"
 tier = "slow"
-desc = "The option outranks the environment variable."
+desc = "An entry that asks for a format keeps its own word: the runner inserts `--diag-format short` only when the entry names none."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
 args = ["--diag-format", "text", "${case}"]
@@ -178,7 +177,7 @@ case = "../../../cases/compile/diag_options/many_errors.cml"
 args = ["--diag-format", "json", "--max-errors", "4", "${case}"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 assert(diags.length === 4, '4 diagnostics, got ' + diags.length)
 assert(diags.every((d) => d.data.name === 'SemanticDiag::UnresolvedReference'), 'all unresolved references')
 assert(diags[3].range.start.line === 8, 'fourth error on line 9, got ' + (diags[3].range.start.line + 1))
@@ -208,7 +207,7 @@ case = "../../../cases/compile/diag_render/sem_generic_instance.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 const d = diags.find((x) => x.message.includes("operator '+' is not defined"))
 assert(d, 'the error of the instance is there')
 assert(!d.message.includes('instantiated'), 'the message does not hold the instance note: ' + d.message)

@@ -11,9 +11,9 @@ case = "../../../cases/parse/syntax/missing_then.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
-assert(start >= 0, 'stdout ends with a JSON diagnostics array')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
@@ -34,9 +34,9 @@ case = "../../../cases/compile/semantic/unresolved_reference.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
-assert(start >= 0, 'stdout ends with a JSON diagnostics array')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
@@ -58,14 +58,14 @@ args = ["--diag-format", "json", "${case}", "std::no_such_pass"]
 expect_exit = 1
 expect_output_contains = ["Unrecognized graph rewriting/scheduling/translation pass '"]
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
-assert(start >= 0, 'stdout ends with a JSON diagnostics array')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
 assert(d.severity === 'Error', 'severity is a JSON string')
-assert(start === 0, 'nothing but the diagnostics array on stdout')
+assert(input.normalized.stdout === '', 'nothing on stdout (the program did not run)')
 assert(input.stderr.includes('available passes are'), 'the pass listing goes to stderr')
 assert(d.data.stage === 'pass:std::no_such_pass', 'stage is pass:std::no_such_pass, got ' + d.data.stage)
 assert(d.data.name === 'RuntimeDiag::UnrecognizedGraphPass', 'name is RuntimeDiag::UnrecognizedGraphPass, got ' + d.data.name)
@@ -85,9 +85,9 @@ case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "std::opt safe_fpp=true"]
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
-assert(start >= 0, 'stdout ends with a JSON diagnostics array')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
@@ -111,9 +111,9 @@ case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm"]
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
-assert(start >= 0, 'stdout ends with a JSON diagnostics array')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
@@ -135,9 +135,9 @@ case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::macro", "std::fvm"]
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
-assert(start >= 0, 'stdout ends with a JSON diagnostics array')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
@@ -159,7 +159,7 @@ args = ["--diag-format", "json", "${case}", "test::drop_call_argument", "std::fv
 
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
+const text = input.normalized.stderr
 const diags = JSON.parse(text)
 assert(diags.length === 1, 'stdout is one JSON diagnostics array with one diagnostic')
 const d = diags[0]
@@ -234,17 +234,17 @@ timeout_ms = 6000
 [[tests]]
 name = "warning_with_error_json"
 build = ["release"]
-desc = "When the module has an error, its warnings stay where they were: in the diagnostics array on stdout, with the error; stderr does not repeat them. A warning placed by the GCT builder has its source position there too."
+desc = "When the module has an error, its warnings stay where they were: in the diagnostics array on stderr, with the error; stdout holds nothing. A warning placed by the GCT builder has its source position there too."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warning_with_error.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
+const diags = JSON.parse(input.stderr)
 const got = diags.map(d => d.severity + ' ' + d.data.name + '@' + (d.range.start.line + 1) + ':' + (d.range.start.character + 1))
 const want = ['Warn SemanticDiag::ExitInUnusedBranch@11:9', 'Error SemanticDiag::UnresolvedReference@18:12']
-assert(JSON.stringify(got) === JSON.stringify(want), 'diagnostics on stdout: ' + got.join(' | '))
-assert(input.stderr === '', 'nothing on stderr: ' + JSON.stringify(input.stderr))
+assert(JSON.stringify(got) === JSON.stringify(want), 'diagnostics on stderr: ' + got.join(' | '))
+assert(input.stdout === '', 'nothing on stdout: ' + JSON.stringify(input.stdout))
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 6000
@@ -289,16 +289,18 @@ timeout_ms = 6000
 
 [[tests]]
 name = "unknown_pass_after_scheduler"
-desc = "An unknown pass name written after a scheduling pass is rejected before anything runs: the program is not executed (stdout is nothing but the diagnostics array), exit 1, UnrecognizedGraphPass with stage pass:<name>."
+desc = "An unknown pass name written after a scheduling pass is rejected before anything runs: the program is not executed (stdout is empty; the diagnostics array is on stderr), exit 1, UnrecognizedGraphPass with stage pass:<name>."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "std::no_such_pass"]
 expect_exit = 1
 verify_script = """
-const text = input.normalized.stdout
-assert(text.indexOf('[\n{') === 0, 'nothing but the diagnostics array on stdout (the program printed nothing): ' + JSON.stringify(text.slice(0, 80)))
+const text = input.normalized.stderr
+const start = text.lastIndexOf('[\n{')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array: ' + JSON.stringify(text.slice(0, 80)))
+assert(input.normalized.stdout === '', 'nothing on stdout (the program must not run): ' + JSON.stringify(input.normalized.stdout))
 assert(!text.includes('2011'), 'the program must not run')
-const diags = JSON.parse(text)
+const diags = JSON.parse(text.slice(start))
 assert(diags.length === 1, 'one diagnostic')
 const d = diags[0]
 assert(d.data.name === 'RuntimeDiag::UnrecognizedGraphPass' && d.severity === 'Error', d.data.name)
@@ -337,8 +339,10 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "nosuchmodule::export"]
 expect_exit = 1
 verify_script = """
-const diags = JSON.parse(input.stdout)
-assert(diags.length === 1 && diags[0].data.name === 'RuntimeDiag::UnrecognizedGraphPass', 'diagnostic: ' + input.stdout)
+const start = input.stderr.lastIndexOf('[\n{')
+assert(start >= 0, 'stderr ends with a JSON diagnostics array')
+const diags = JSON.parse(input.stderr.slice(start))
+assert(diags.length === 1 && diags[0].data.name === 'RuntimeDiag::UnrecognizedGraphPass', 'diagnostic: ' + input.stderr)
 assert(diags[0].data.stage === 'pass:nosuchmodule::export', 'stage ' + diags[0].data.stage)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]

@@ -479,15 +479,12 @@ std::vector<char *> takeWarningArguments(int argc, char *argv[]) {
 bool applyDiagnosticOptions() {
     using namespace camel::core::error;
 
-    // Format: --diag-format, the same option in every command, else the environment.
-    std::string format = Run::errorFormat;
-    if (format.empty()) {
-        if (const char *env = std::getenv("CAMEL_ERROR_FORMAT"); env != nullptr && env[0] != '\0') {
-            format = env;
-        } else {
-            format = "text";
-        }
-    }
+    // Format: `--diag-format`, the same option in every command, and the only place it comes
+    // from. The format changes what a run prints, and a setting that changes output does not come
+    // from the environment (design principles 9.3;
+    // docs/technical/47_command_line_over_environment.md): the same command line gives the same
+    // result on every machine.
+    std::string format = Run::errorFormat.empty() ? std::string("text") : Run::errorFormat;
     if (format != "text" && format != "short" && format != "json") {
         std::cerr << "Error: unknown diagnostics format '" << format
                   << "'. Expected text, short or json." << std::endl;

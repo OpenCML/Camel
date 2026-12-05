@@ -699,10 +699,10 @@ let CAMEL = defaultCamel(REPO_ROOT)
 
 function runCamel(args, cwd) {
     return new Promise((resolve) => {
-        // The plan runner sets the short diagnostic form for its own assertions; the entry names a
-        // diagnostic the way the default text form prints it, so the short form is not read here.
+        // The plan runner asks its own children for the short diagnostic form with `--diag-format
+        // short`; the entry names a diagnostic the way the default text form prints it, so no
+        // switch is passed here and the child gets `text`.
         const env = { ...process.env }
-        delete env.CAMEL_ERROR_FORMAT
         // The child reads the standard library of the install it runs in, so `CAMEL_HOME` is the
         // root of the install this check measured -- `--camel <path>`, else this tree's
         // `out/latest` -- and never an exported `CAMEL_HOME`, which would point the child at a
