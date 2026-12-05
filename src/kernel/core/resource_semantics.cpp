@@ -843,6 +843,13 @@ std::string toString(const ResourceSignature &signature) {
         first = false;
     };
     for (const auto &use : signature.params) {
+        if (use.cls == ResourceClass::Variable) {
+            // A `var` parameter hands back the value it was given, and that is a value moving, not
+            // a resource the call touches: `var` is not a resource (design principles 3.3), and a
+            // signature lists no cell of a parameter's own. The entry stays in the signature the
+            // check reads -- a body's reach has to be covered -- but it is not printed.
+            continue;
+        }
         std::string name = std::format("#{}", use.index);
         if (repeated(use.index)) {
             name += std::format(" {}", resourceClassName(use.cls));

@@ -1,0 +1,17 @@
+// One parameter named twice in one clause: `uses c, var c` is the same resource said twice, once as
+// a read and once as a write, so the declaration promises the wider access -- a read-modify-write --
+// and says it once. The second writing is not a second resource: it is the same parameter, the same
+// class and the same name.
+//
+// A declaration that keeps the first writing and drops the second says the call only reads a place it
+// writes, which is a weaker promise than the clause makes and the wrong direction to be wrong in.
+
+import state
+
+func twice(var c: state::Ref<int>) => int uses c, var c {
+    return 0
+}
+
+func main() {
+    println(twice)
+}

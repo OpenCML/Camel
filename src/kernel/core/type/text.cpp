@@ -345,6 +345,13 @@ std::string resourceClause(const FunctionType *fn, bool mangle) {
         first = false;
     };
     for (const auto &use : sig.params) {
+        if (use.cls == sem::ResourceClass::Variable) {
+            // The cell a `var` parameter names is the value it was handed, handed back: a value
+            // moving is not an effect, and `var` is not a resource (design principles 3.3), so a
+            // type lists no cell of a parameter's own. The entry stays in the signature the check
+            // reads and is not printed.
+            continue;
+        }
         std::string name = fn->hasArgNames() && use.index < fn->withTypesCount() + fn->normTypesCount()
                                ? std::string(fn->argNameAt(use.index))
                                : std::format("#{}", use.index);
