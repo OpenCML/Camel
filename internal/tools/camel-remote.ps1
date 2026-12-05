@@ -940,8 +940,13 @@ if ($AsMerge) {
 # Which tree the reading is taken on, said before anything travels: a merge reading is not the branch
 # tip, and a transcript that does not say so reads as if the branch as it stands had been measured.
 if ($AsMerge -and $asMergeReading) {
+    # The commit and its tree are printed together, because the two get compared: the tree is what
+    # the plan stage asserts the host checkout's `HEAD^{tree}` against, and a reader who has only the
+    # commit name has to go and resolve it to know which tree a transcript measured -- which is how
+    # the branch tip got compared against a merge commit's tree twice.
     $asMergeSha = if ($asMergeTree) { " as $($asMergeTree.Substring(0, 12))" } else { '' }
-    Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha"
+    $asMergeTreeSha = if ($asMergeTree) { " tree=$((git -C $Path rev-parse "$asMergeTree^{tree}").Trim())" } else { '' }
+    Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha$asMergeTreeSha"
     # The selection the merge makes, on the same header: the tree is one thing and the layer is
     # another, and a reader comparing this transcript with a `[SUMMARY]` needs both. `selection empty
     # → fast layer` is the one line that says the run was not the merge selection and that this is not
@@ -2850,7 +2855,14 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
 
     # What the checkout should be at afterwards, and which host checkouts are still wanted. `-s` on
     # the patch and `-f` on the tar are the fast path's guard: a clean tree needs neither.
-    $headSha = (git -C $Path rev-parse HEAD).Trim()
+    #
+    # It is the commit this run reads, not `HEAD`: a merge reading reads a commit that is not the
+    # branch's tip, and comparing the tip let a host checkout left on the tip take the fast path,
+    # skip the fetch and the forced checkout, and run the tip's sources while the selection was made
+    # against the tip the reading names -- a run that looks whole and measured another tree. The tree
+    # of this commit is what the plan stage asserts below, so the two cannot drift apart again.
+    $headSha = $commit
+    $expectedTree = (git -C $Path rev-parse "$commit^{tree}").Trim()
     # Which host checkouts are still wanted. The old code here was
     #   try { git ... --porcelain 2>$null | ... } catch { $liveNames = @($name) }
     # whose comment said "keep every checkout rather than delete the wrong one" and whose body did
@@ -4708,6 +4720,20 @@ $planMarker
 # why -- a red that says nothing, indistinguishable from a run that measured nothing. Do not remove
 # the `2>&1`: it is what puts the reason on the same stream as RUN_EXIT, in the order it happened.
 $goldenMark
+# The tree under test is the tree the reading names. The reading names a commit (a merge reading
+# names the merge commit, whose tree is not the branch tip's) and the selection the plan stage makes
+# is made against that same commit, so a checkout left on another commit would run another tree's
+# sources under that selection. Checked here, immediately before the plan stage: a refusal must
+# produce no [SUMMARY], because a summary is what makes a run a reading, and nothing downstream may
+# take this for one. Both trees and the commit are printed, because a refusal has to say what it saw.
+head_tree=`$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)
+if [ "`$head_tree" != '$expectedTree' ]; then
+    echo "[camel-remote] refusing to plan: the checkout's tree is not the tree this reading names"
+    echo "[camel-remote]   the reading names: commit $headSha tree $expectedTree"
+    echo "[camel-remote]   the checkout has: commit `$(git rev-parse HEAD 2>/dev/null || echo '?') tree `$head_tree"
+    echo 'TREE_STATE=wrong-tree'
+    exit 9
+fi
 $planRunStage
 echo "RUN_EXIT=`$code"
 # After the plan, because a test can write a tracked file too -- a golden re-recorded from the wrong

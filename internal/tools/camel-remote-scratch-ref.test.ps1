@@ -111,6 +111,69 @@ if ($bash -and $fragment -ne '') {
     Write-Host 'SKIP  the sweep could not be run: no bash from git here, or the guard carries no function'
 }
 
+# --- 4. the commit the fast path compares against, and the tree the plan stage asserts --------
+# A merge reading reads a commit that is not the branch's tip. The fast path compared the host
+# checkout against `HEAD` (the tip), so a checkout left on the tip skipped the fetch and the forced
+# checkout and ran the tip's sources while the selection was made against the tip the reading names.
+# These checks hold the two places: what the fast path compares against, and the assertion that the
+# tree under test is the tree the reading names, where a refusal produces no [SUMMARY].
+Check 'the fast path compares against the commit being read, not HEAD' `
+    ($src -match '(?m)^\s*\$headSha = \$commit\s*$') 'no `$headSha = $commit` in the tool'
+Check 'the tree of that commit is computed for the host to hold itself to' `
+    ($src -match '\$expectedTree = \(git -C \$Path rev-parse "\$commit\^\{tree\}"\)\.Trim\(\)') 'no $expectedTree'
+Check 'the plan stage asserts HEAD^{tree} against it and refuses, printing both' `
+    (($src -match "refusing to plan: the checkout's tree is not the tree this reading names") -and
+     ($src -match 'HEAD\^\{tree\}') -and ($src -match "TREE_STATE=wrong-tree") -and ($src -match '(?m)^\s*exit 9\s*$') -and
+     ($src -match 'the reading names: commit') -and ($src -match 'the checkout has: commit')) 'the assertion block is not all there'
+Check 'the reading header prints the commit and its tree' `
+    (($src -match '\$asMergeTreeSha = if \(\$asMergeTree\)') -and ($src -match 'reading tree = \$asMergeReading\$asMergeSha\$asMergeTreeSha')) 'the header does not print tree='
+
+# The assertion is bash inside the generated host script, so run it: a repository whose HEAD is one
+# tree while the reading names another must be refused (exit 9, both trees printed); with the two
+# trees equal it must pass through untouched.
+$blockText = ''
+$blockStart = $src.IndexOf("head_tree=")
+if ($blockStart -ge 0) {
+    $blockEnd = $src.IndexOf("`nfi`n", $blockStart)
+    if ($blockEnd -gt $blockStart) { $blockText = $src.Substring($blockStart, $blockEnd + 4 - $blockStart) }
+}
+if (-not $bash -or $blockText -eq '') {
+    Write-Host 'SKIP  the assertion could not be run: no bash from git here, or the block was not found'
+} else {
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-assert-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $work | Out-Null
+    try {
+        $repo = Join-Path $work 'repo'
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        & git -C $repo init -q 2>&1 | Out-Null
+        & git -C $repo config user.email 't@example.com'
+        & git -C $repo config user.name 't'
+        Set-Content -LiteralPath (Join-Path $repo 'a.txt') -Value 'one'
+        & git -C $repo add -A 2>&1 | Out-Null
+        & git -C $repo commit -q -m 'one' 2>&1 | Out-Null
+        $treeOne = (& git -C $repo rev-parse 'HEAD^{tree}').Trim()
+        Set-Content -LiteralPath (Join-Path $repo 'a.txt') -Value 'two'
+        & git -C $repo commit -q -am 'two' 2>&1 | Out-Null
+        $treeTwo = (& git -C $repo rev-parse 'HEAD^{tree}').Trim()
+        $body = $blockText.Replace('`$', '$').Replace('$headSha', 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef')
+        function RunAssert([string]$expected, [string]$scriptPath) {
+            $text = "set -u`ncd '$($repo -replace '\\', '/')'`n" + $body.Replace('$expectedTree', $expected) + "`necho REACHED_PAST_THE_ASSERTION`n"
+            [System.IO.File]::WriteAllText($scriptPath, $text, (New-Object System.Text.UTF8Encoding($false)))
+            $said = (& $bash ($scriptPath -replace '\\', '/') 2>&1) -join "`n"
+            [pscustomobject]@{ Exit = $LASTEXITCODE; Said = $said }
+        }
+        $wrong = RunAssert $treeOne (Join-Path $work 'wrong.sh')
+        Check 'a checkout on another tree is refused before the plan' ($wrong.Exit -eq 9) ("exit " + $wrong.Exit + "`n" + $wrong.Said)
+        Check 'the refusal prints the tree the reading names and the tree the checkout has' `
+            (($wrong.Said -match [regex]::Escape($treeOne)) -and ($wrong.Said -match [regex]::Escape($treeTwo)) -and ($wrong.Said -match 'TREE_STATE=wrong-tree')) $wrong.Said
+        Check 'it does not reach the plan stage' (-not ($wrong.Said -match 'REACHED_PAST_THE_ASSERTION')) $wrong.Said
+        $right = RunAssert $treeTwo (Join-Path $work 'right.sh')
+        Check 'a checkout on the tree the reading names passes through' (($right.Exit -eq 0) -and ($right.Said -match 'REACHED_PAST_THE_ASSERTION')) ("exit " + $right.Exit + "`n" + $right.Said)
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # --- report -----------------------------------------------------------------------------------
 $failed = 0
 foreach ($one in $checks) {
