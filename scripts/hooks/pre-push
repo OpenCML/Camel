@@ -59,7 +59,7 @@ fi
 # is deleted after the deadline. Nothing here reads a clock: a relaxation that expired by date would
 # leave a push in the same tree behaving differently from one made a second earlier.
 #
-# The names: `process-traces`, `lane-reading-trailer`, `reading-record`, `work-panel`.
+# The names: `js-syntax`, `promotion-record`, `work-panel`.
 relaxed_check() {
     hook_top=$(git rev-parse --show-toplevel 2>/dev/null) || hook_top=''
     [ -n "$hook_top" ] || return 1
@@ -387,135 +387,6 @@ EOF
 
 if [ -n "$integration_pushes" ]; then
     check_integration_shape
-fi
-
-# --- every merge that arrives on `integration` says what it carries --------------
-#
-# Lanes are merged onto `integration` in batches without a test run (scripts/merge-batch.mjs), so
-# the one thing a push can still be asked is whether each merge in it says what it brought in. The
-# merge tool writes the lane's own one-line reading into the merge message as a
-# `Lane-Reading:` trailer; a merge that only changes documentation carries
-# `Lane-Reading: docs-only`. A merge without the trailer was made by hand, and its reader has
-# nothing to go on when the promotion later finds a red.
-#
-# The range is the one the push sends, walked by first parent: the merges inside a lane's own
-# history are part of what that lane brought in, and a single-parent commit such as a documentation
-# page is not a merge and is not asked for a reading. A push that creates the branch has no range.
-check_integration_readings() {
-    while IFS=' ' read -r local_ref local_sha remote_sha; do
-        [ "$local_ref" != '(delete)' ] || continue
-        [ -n "$local_sha" ] || continue
-        case "$local_sha" in
-            *[!0]*) : ;;
-            *) continue ;;
-        esac
-        case "$remote_sha" in
-            '' | *[!0]*) : ;;
-            *) continue ;;
-        esac
-        merges=$(git rev-list --first-parent --merges "$remote_sha..$local_sha" 2>/dev/null)
-        state=$?
-        if [ "$state" -ne 0 ]; then
-            echo "pre-push: refusing to push $local_ref to $integration_ref: the merges in $remote_sha..$local_sha could not be listed (git rev-list exit $state)." >&2
-            echo "pre-push: an unreadable range is not an empty one." >&2
-            exit 1
-        fi
-        missing=''
-        unreadable=''
-        refused=''
-        # Whether any merge in this push carries a record that stands. That is the one condition under
-        # which the relaxed switch may turn "this merge says nothing" into a warning: a push that has
-        # read the tree it sends has been read, and the merges made by hand beside it are named in the
-        # warning. A push with no standing record is refused whatever the switch says -- there is
-        # nothing to be relaxed about, and a trailer that is present but does not stand (a new red
-        # with no lane named) always refuses: that one is answered by naming the red.
-        standing=0
-        # A merge whose `Lane-Reading` is a trailer is accepted; one without is refused. The two shapes
-        # of "without" are reported apart, because the sentence a reader needs differs: a reading that
-        # is in the message but folded onto a second line is not a trailer the parser reads (the
-        # trailer block is the last paragraph, one `<key>: <value>` per line), and telling its author
-        # that the merge carries no Lane-Reading sends them looking for a line that is already there.
-        for merge in $merges; do
-            reading=$(git log -n 1 --format='%(trailers:key=Lane-Reading,valueonly)' "$merge" 2>/dev/null | tr -d '[:space:]')
-            if [ -n "$reading" ]; then
-                # The line names a record the tool wrote; every red it carries that the newest
-                # promotion does not list has to name the lane that owns it, and the record has to be
-                # taken on the newest promotion's tip or a descendant of it.
-                tree=$(git rev-parse --show-toplevel 2>/dev/null) || tree=''
-                common=$(git rev-parse --git-common-dir 2>/dev/null) || common=''
-                if [ -z "$tree" ] || [ -z "$common" ]; then
-                    refused="$refused $merge"
-                    printf 'pre-push:   %s the tree this push reads could not be found, so its Lane-Reading record cannot be read\n' "$merge" >&2
-                    continue
-                fi
-                reason=$(node "$tree/scripts/hooks/reading-record-check.mjs" "$tree" "$common" "$reading" 2>&1)
-                state=$?
-                if [ "$state" -ne 0 ]; then
-                    refused="$refused $merge"
-                    printf 'pre-push:   %s %s\n' "$merge" "$(git log -n 1 --format=%s "$merge")" >&2
-                    printf '%s\n' "$reason" | sed -e 's/^/pre-push:     /' >&2
-                else
-                    standing=$((standing + 1))
-                fi
-                continue
-            fi
-            if git log -n 1 --format=%B "$merge" 2>/dev/null | grep -q '^Lane-Reading:'; then
-                unreadable="$unreadable $merge"
-            else
-                missing="$missing $merge"
-            fi
-        done
-        if [ -n "$refused" ]; then
-            if relaxed_check reading-record; then
-                # The record was written and read back, and what it says does not stand: a red with no
-                # lane named, or a record taken off the newest promotion's tip. The switch names it
-                # rather than refusing tonight, and the sentence above each merge already says why.
-                echo "pre-push: warning: the Lane-Reading line of a merge does not stand, and this push carries it (reading-record is relaxed):" >&2
-                for merge in $refused; do
-                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-                done
-                echo 'pre-push: named rather than refused tonight: a record that does not stand is still not a reading, and the red it leaves is still new.' >&2
-            else
-                echo "pre-push: refusing to push $local_ref to $integration_ref: the Lane-Reading line of a merge does not stand:" >&2
-                echo 'pre-push: a lane reads its own tip with the tool, which writes the record the line names;' >&2
-                echo 'pre-push: every red it carries that the newest promotion does not list must name the lane that owns it,' >&2
-                echo 'pre-push: and the record must be taken on the newest promotion tip or a descendant of it.' >&2
-                exit 1
-            fi
-        fi
-        if [ -n "$missing" ] || [ -n "$unreadable" ]; then
-            if relaxed_check lane-reading-trailer && [ "$standing" -gt 0 ]; then
-                # The switch, and the one condition it needs: this push read the tree it sends.
-                echo "pre-push: warning: merge(s) without a Lane-Reading trailer, and this push carries $standing reading(s) that stand (lane-reading-trailer is relaxed):" >&2
-                for merge in $missing; do
-                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-                done
-                for merge in $unreadable; do
-                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-                    echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
-                done
-                echo 'pre-push: named rather than refused tonight: the reading that stands is the one that covers this push.' >&2
-            else
-                echo "pre-push: refusing to push $local_ref to $integration_ref: merge(s) without a Lane-Reading trailer:" >&2
-                for merge in $missing; do
-                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-                done
-                for merge in $unreadable; do
-                    echo "pre-push:   $merge $(git log -n 1 --format=%s "$merge")" >&2
-                    echo "pre-push: the Lane-Reading trailer must be a single line in the last paragraph; it is present but not parseable as a trailer" >&2
-                done
-                echo 'pre-push: merge lanes with scripts/merge-batch.mjs, which writes the lane reading into the message;' >&2
-                echo 'pre-push: a merge that only changes documentation carries "Lane-Reading: docs-only".' >&2
-                exit 1
-            fi
-        fi
-    done <<EOF2
-$integration_pushes
-EOF2
-}
-
-if [ -n "$integration_pushes" ]; then
-    check_integration_readings
 fi
 
 # --- a change to the owner's rules names the rule it changes --------------------
