@@ -1492,7 +1492,7 @@ export function apply(ctx, rawConfig) {
         ctx.tools.register({
             name: 'oversight_tell',
             description:
-                'Send the decision-maker a message of your own, pushed to it at once: a blocker, a reading it must see now, a result that changes what it would dispatch next. Not for acknowledging its messages (use oversight_ack) and not for questions of principle (write a page under internal/questions/ and tell it the page).',
+                'Send the decision-maker a message of your own, pushed to it at once: a blocker, a reading it must see now, a result that changes what it would dispatch next. Not for acknowledging its messages (use oversight_ack) and not for questions of principle (write it as a page and tell it where the page is).',
             parameters: {
                 type: 'object',
                 properties: {

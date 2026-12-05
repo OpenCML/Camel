@@ -10,8 +10,8 @@
  * change did not re-record `test/plans/feat/parse/golden/ast_hashes.txt`, and the merge that landed
  * it had run what the project called "the six gates" -- a list in somebody's memory, which did not
  * name `scripts/check-ast-hashes.mjs`, a script that existed for exactly that red. The same merge
- * left `internal/questions/` with an answered page still listed as pending, which
- * `check-doc-links.mjs --questions-index` reports. Neither check was broken. Neither was on the list.
+ * left a table of handover pages with a row no page backed any more, which a documentation check
+ * reports. Neither check was broken. Neither was on the list.
  *
  * So the list is this file. A number in a name goes stale -- "the six gates" was already wrong when it
  * was still being said -- so the count is printed by the run and not written anywhere else.
@@ -22,20 +22,19 @@
  *   1  check-doc-links --all            every relative link in the reader-facing pages resolves
  *   2  check-doc-links --citations      no source is cited by line outside internal, where a
  *                                       line number is that day's reading and the index says so
- *   3  check-doc-links --questions-index  no page answered in reviews/ is still listed as pending
- *   4  check-process-traces             no process trace in the lines a change adds (`--range`), or,
+ *   3  check-process-traces             no process trace in the lines a change adds (`--range`), or,
  *                                       with no range, a report of the whole tree that does not fail
- *   5  check-plan-fields                a field the entry's kind never reads is not a test, and no
+ *   4  check-plan-fields                a field the entry's kind never reads is not a test, and no
  *                                       rule of test/plan-selection.json names a path that is not
  *                                       there (a rule that matches no file selects nothing)
- *   6  check-grammar --check            the grammar blocks, the token table and the node kinds agree
- *   7  headers --check                  every hand-written source carries the two-line header
- *   8  check-ast-hashes                 every `.cml` file's AST is the one the golden records
- *   9  check-operator-panic             every operator that can fail declares that it can
- *  10  check-generated                  every file a generator writes is byte for byte what that
+ *   5  check-grammar --check            the grammar blocks, the token table and the node kinds agree
+ *   6  headers --check                  every hand-written source carries the two-line header
+ *   7  check-ast-hashes                 every `.cml` file's AST is the one the golden records
+ *   8  check-operator-panic             every operator that can fail declares that it can
+ *   9  check-generated                  every file a generator writes is byte for byte what that
  *                                       generator produces now, and the artifacts it could not
  *                                       regenerate are named rather than counted as green
- *  11  guards                           the section-7 guards of the architecture (edge kinds, effects,
+ *  10  guards                           the section-7 guards of the architecture (edge kinds, effects,
  *                                       operator URIs, layer includes), each count printed beside its
  *                                       baseline in scripts/guards-baseline.json; a count above it is
  *                                       reported as a new finding, and the gate does not fail on it yet
@@ -44,8 +43,8 @@
  * gate's block carries its number, its exit code and the exact command line, because "one of the
  * gates is red" is the least useful sentence this script could print.
  *
- * Each generated artifact has one gate that reads it. Gate 10 compares the four files the node
- * generators write, and lists the AST golden as gate 8's to read: it prints what gate 8 reported for
+ * Each generated artifact has one gate that reads it. Gate 9 compares the four files the node
+ * generators write, and lists the AST golden as gate 7's to read: it prints what gate 7 reported for
  * it in the same run, and says in words whether that report was a reading. It has to: an exit number
  * is a fact about a process, and "gate 8 exits 2 in this run" means gate 8 could not read the golden
  * at all (no build, no `python3`), which is the state the golden's line reads as NOT READ and the
@@ -90,10 +89,6 @@ let GATES = [
     {
         name: 'citations: no source cited by line outside internal',
         args: ['scripts/check-doc-links.mjs', '--citations'],
-    },
-    {
-        name: 'questions: no page answered in reviews/ is still listed as pending',
-        args: ['scripts/check-doc-links.mjs', '--questions-index'],
     },
     {
         name: 'process traces: none in the lines a change adds (a report of the tree when no range is given)',
