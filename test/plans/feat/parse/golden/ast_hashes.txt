@@ -482,7 +482,7 @@ a267dafdcc255744 ok benchmarks/rq2/c3p_onnx_eval.cml
 8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
 6f685ebe39f732f3 ok benchmarks/rq2/four_stage_gpu.cml
 ce4e90763c15509d ok benchmarks/rq2/opt_local.cml
-b9d2d938fdba7e59 ok benchmarks/rq2/hotspot/hotspot.cml
+8a10bda254d18f32 ok benchmarks/rq2/hotspot/hotspot.cml
 35d73589eae0cfc7 ok benchmarks/rq2/hotspot/window.cml
 0a2df869938ee32a ok benchmarks/rq2/mnist/train.cml
 fa27e87f20626783 ok benchmarks/rq2/mnist/train_gpu.cml
@@ -3415,7 +3415,7 @@ e709ecb0350fa638 ok test/cases/modules/autodiff/f64_matmul_grad_width.cml
 815737b44633770a ok test/cases/modules/autodiff/grad_data_input.cml
 0f217419605443e6 ok test/cases/modules/autodiff/grad_discrete_zero.cml
 708771546b4d662d ok test/cases/modules/autodiff/grad_effects_kept.cml
-116b08f68cf7939f ok test/cases/modules/autodiff/grad_first_with_parameter.cml
+20f233d346d6059a ok test/cases/modules/autodiff/grad_first_with_parameter.cml
 ce5fdbe24596ea06 ok test/cases/modules/autodiff/grad_function_value_branch.cml
 5c69ef780bfdcde6 ok test/cases/modules/autodiff/grad_function_value_container.cml
 9cd743edeeff5bd9 ok test/cases/modules/autodiff/grad_function_value_parameter.cml
@@ -3653,7 +3653,7 @@ ebe5910a5295d327 ok test/cases/modules/graph_function/inline_leaves_the_writes_u
 49971b3da7becdc5 ok test/cases/modules/graph_function/loop_return_in_edit.cml
 be4349345c3b6c4e ok test/cases/modules/graph_function/nested_view_println.cml
 5d3f572de6bf96dc ok test/cases/modules/graph_function/open_not_function.cml
-787e323be4f6bd70 ok test/cases/modules/graph_function/outline.cml
+bd058a2e30be0cc5 ok test/cases/modules/graph_function/outline.cml
 7dd91de121e65c0d ok test/cases/modules/graph_function/reads.cml
 098f410b39b8e121 ok test/cases/modules/graph_function/replace_exit.cml
 a5b42b93decbeea1 ok test/cases/modules/graph_pass/arm_join_target.cml
