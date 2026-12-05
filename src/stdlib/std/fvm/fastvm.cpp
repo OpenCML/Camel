@@ -923,6 +923,9 @@ void FastVMSchedPass::inspectInstruction(size_t pc, Frame *frame) {
     site.origin = origin;
     switch (bc.opcode) {
     case OpCode::FUNC:
+    case OpCode::CALL:
+        // A direct call and a call of a function value both put a callee frame above this one: the
+        // observer is told the same thing whichever way the call is spelled.
         site.effect     = camel::execute::InstructionEffect::Call;
         site.resultSlot = bc.result;
         break;
@@ -931,6 +934,13 @@ void FastVMSchedPass::inspectInstruction(size_t pc, Frame *frame) {
         break;
     case OpCode::TAIL:
         site.effect = camel::execute::InstructionEffect::TailCall;
+        break;
+    case OpCode::BRCH:
+        // The head of a branch: it picks the arm and writes no value of the branch, which is
+        // written once, at its merge (the JOIN instruction, ExecStep::BranchMerge). A debugger
+        // that took the branch's value as made here would show the arm's result before it ran.
+        site.resultSlot = bc.result;
+        site.branchHead = true;
         break;
     case OpCode::JUMP:
     case OpCode::LTST:

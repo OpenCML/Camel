@@ -51,6 +51,10 @@ struct InstructionSite {
     /// The frame slot the instruction writes its result to; 0 when it writes none.
     int32_t resultSlot       = 0;
     InstructionEffect effect = InstructionEffect::None;
+    /// The instruction is the head of a branch: it has written no value of the branch -- the
+    /// branch is read and written once, at its merge (camel/runtime/exec_plan.h, ExecBranch). A
+    /// consumer must not take the branch's value as made here.
+    bool branchHead = false;
 };
 
 /// A fusion group the back end is about to run at the node it is reporting (camel/execute/
@@ -60,6 +64,15 @@ struct InstructionSite {
 struct FusionGroupSite {
     std::string_view name;
     std::span<const runtime::gc_node_ref_t> members;
+};
+
+/// What the position a back end reports is, beyond the node itself. Empty (the default) means the
+/// node is about to make its own value.
+struct NodeSite {
+    /// The position is the head of a branch: this step has not written the branch's value, which
+    /// is written once, at its merge (camel/runtime/exec_plan.h, ExecBranch). A consumer that
+    /// tracks which nodes have a value yet must not mark the branch's value as made here.
+    bool branchHead = false;
 };
 
 class ExecutionObserver {
@@ -78,8 +91,9 @@ class ExecutionObserver {
     /// here, when `node` is that group's tail; the members before the tail do not run and are not
     /// reported. A back end reports a group at its tail and only there (fusion_group.h).
     virtual void beforeNode(
-        const camel::graph::GraphView *graph, core::context::Frame *frame, runtime::gc_node_ref_t node,
-        const FusionGroupSite *group = nullptr) = 0;
+        const camel::graph::GraphView *graph, core::context::Frame *frame,
+        runtime::gc_node_ref_t node, const FusionGroupSite *group = nullptr,
+        const NodeSite *site = nullptr) = 0;
     /// std::nvm is about to replace the frame of the running activation by a tail call: the
     /// next node reported belongs to the callee, which took the caller's place.
     virtual void tailCall() = 0;
