@@ -1149,10 +1149,12 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - **选计划的顺序**：按改动选中的计划排最前，其余按相关性递减——这样 45 分钟截断砍掉的是最不相关的。
 - 实例：一轮全量刚起 84 秒就被撤（`cancelled: the full layer is paused before the freeze`），因为它本来就不该起；冻结前只有快层 + 与改动相关的功能性慢层。
 
-## `-Entry` 只能收窄 `-UpdateGolden`，不能用来“点名判一条”（2026-12-05）
+## `-Entry` 收窄的是“命名计划的跑”：重录与检查读数都在内（2026-12-06 更正）
 
-- `camel-remote.ps1:993` 的原文是 `-Entry narrows a -UpdateGolden recording; a checking run selects by -Plan`：**判据读数（checking run）只能按计划选**，`-Entry` 只在“录 golden”时收窄。所以“对某一条用例单独点名跑一次看它红不红”这个动作**不存在**——要单条判，就把**它所在的那个计划**整份跑（`-Plan <计划> -Backends all -Build release`），再从输出里摘那一条的判词。
-- 同一晚有两次按“`-Entry` 单条点名”派出去的口径被这条推翻（`split-reds` 的 16 条、`resource-param-identity` 的两条新用例）；**派工里写“点名”时，落在计划名上**。
+- 源码两处原文：`internal/tools/camel-remote-args.ps1` 的 `Get-CamelEntryRefusal` 注释写着 “It narrows a run of named plans: a `-UpdateGolden` recording, **or a checking read** -- the way a red case is read by name on another tree to tell an old red from a new one”；`internal/tools/camel-remote.ps1` 的检查跑 runner 行里拼的正是 `$(Get-EntryArgs -Entry $Entry)`。⇒ **检查读数可以按 `-Entry` 点名**，条件是同时给了 `-Plan`；**`-Changed` 与 `-AsMerge` 永远不被收窄**（那是合并读的东西）。
+- 12-05 那一版写“`-Entry` 只能收窄 `-UpdateGolden`”，已被上面两处源码推翻。当晚按它退回去的两次派工（16 条那一批、两条新用例），**工具本来支持，失败在键没对上**。
+- 键必须与展开后的名字**一字不差**，包括 `.<backend>` 后缀：`[PLAN ERROR] --entry matched no entry: …` 只列**未匹配**的那几个，所以“一部分匹配上、一部分没有”很容易被读成“功能不存在”。`sweep` 这类复合键与展开后的条目名尤其容易不一致。
+- 稳妥做法：先取真键（`--list-cases`），再点名；报 `matched no entry` 时先怀疑键，不要先怀疑工具。
 - `-Plan` 可以给多份计划（`-Plan a -Plan b …` 或一份目录），`-Tier all -Backends all` 与它同用；**范围判断的标准是“目标是不是整棵树”**（见上一节），不是有没有写 `-Tier all`。
 
 ## 用例目录按“测的是哪个特性”命名，不按车道命名（2026-12-05 决策者判）
