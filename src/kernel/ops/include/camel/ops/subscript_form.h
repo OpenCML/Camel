@@ -34,7 +34,7 @@ enum class SubscriptForm : uint8_t {
     None = 0, // not one of these: whatever the node is, it is not a subscript form
     Index,    // `t[i]`, `m[:, 0]`: a position read out of an operand (the index of a `[]` call)
     Slice,    // `t[a..b:s]`: a view of one axis of an operand (`:op/slice_*`)
-    Range,    // `range(a, b, s)`: the integers of a step, as an array (`:struct/range`)
+    Range,    // `range(a, b, s)`: the integers of a step, as the range value (`:struct/range`)
 };
 
 /// The operator's own word for the form ("INDEX", "SLICE", "RANGE"); empty for None.

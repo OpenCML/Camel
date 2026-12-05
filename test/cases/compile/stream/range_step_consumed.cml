@@ -1,0 +1,16 @@
+// A `range(a, b, s)` call is a range value, so everything that consumes a range consumes it
+// (design principles 4.2, 5.4): `for` walks it through its own `__iter__` and `map` over it gives
+// the array of results -- the same things `a..b` is consumed by, with the step written out.
+
+func main() sync {
+    // `for` counts one round per integer the step names, and the end takes no round.
+    println(loop acc = 0 for i in range(0, 10, 3) do acc + i)
+    println(loop n = 0 for i in range(10, 0, -3) do { println(i); n + 1 })
+
+    // A range that names no integer runs no round.
+    println(loop n = 0 for i in range(3, 3, 1) do n + 1)
+
+    // `map` and `filter` over the range, as over the array the range names.
+    println(range(0, 5, 1)->map<func (x: int) => int { x * x }>)
+    println(range(0, 6, 2)->filter<func (x: int) => bool { x > 1 }>)
+}
