@@ -19,6 +19,7 @@
 #include "rule_types.h"
 #include "split_internal.h"
 #include "tail_loop.h"
+#include "transpose_operator.h"
 
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/derivative.h"
@@ -3700,7 +3701,11 @@ std::optional<bool> JvpLift::liftOper(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
     const auto *body = nodeBodyOrNull<camel::runtime::GCOperBody>(function, ref);
-    if (body != nullptr && body->uri() == "transforms:transpose") {
+    // The reverse transform is recognised by the id the operator table gave it, not by URI text
+    // (`transpose_operator.h`, `transposeOperator`); a node that names no operator carries
+    // `kNoOper`, which is not it.
+    if (body != nullptr && body->oper != camel::core::kNoOper &&
+        body->oper == camel::transforms::transposeOperator()) {
         // `transpose(v)` is a function value, and its lift is not the transpose of the
         // lift of `v`: that would ask the transposed function for the values of
         // `v`'s captures, which a transposed signature does not carry. It is the
@@ -3929,14 +3934,16 @@ std::optional<bool> JvpLift::liftOper(
     }
     // A conversion between element types of a value that has a tangent space is linear: the tangent
     // of `xs as f32[]` is the same conversion of the tangent, into the tangent space of the answer.
-    // (`:op/cast` has no key a rule could be filed under: it is one operator for every pair of
-    // types.)
-    if (uri == ":op/cast" && tangents.size() == 1) {
+    // The operator is the table's constructed `cast` -- one operator for every pair of types, so a
+    // rule has no spelling to be filed under -- and it is named here by the id the table gave it,
+    // not by URI text (`constructedOperators().cast`, camel/core/operator_table.h).
+    const camel::core::OperId castOper = camel::core::constructedOperators().cast;
+    if (body->oper == castOper && tangents.size() == 1) {
         const camel::core::TangentSpaceAnswer answer =
             camel::core::tangentSpaceOf(node->dataType());
         if (answer.hasSpace() && answer.space != nullptr) {
             const gc_node_ref_t converted =
-                transaction.edit().addOperNode(answer.space, nullptr, ":op/cast");
+                transaction.edit().addOperNode(answer.space, nullptr, castOper);
             transaction.edit().setNormInputs(
                 converted,
                 std::span<const gc_node_ref_t>(&tangents.front(), 1));

@@ -21,6 +21,9 @@
 // (`ReverseRoundCount`, `reverseFirstRound`, `buildReverseCondRegion`); a loop's transpose is the
 // second writer of that count and states it in the same words.
 #include "../reverse_loop.h"
+// The one spelling of the reverse transform's operator, and the id the table gave it: the nodes
+// this walk writes name the operator by id (`transpose_operator.h`).
+#include "../transpose_operator.h"
 
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
@@ -1629,7 +1632,7 @@ bool buildTransposeMember(
                             return {};
                         }
                         const gc_node_ref_t operand =
-                            draft.addOperNode(transposedType, nullptr, "transforms:transpose");
+                            draft.addOperNode(transposedType, nullptr, transposeOperator());
                         draft.setNormInputs(operand, std::span<const gc_node_ref_t>(&forwarded, 1));
                         Type *const answerType             = transposedFunction->exitType();
                         const gc_node_ref_t transposedCall = draft.addCallNode(answerType);
@@ -5291,7 +5294,7 @@ bool buildTransposeMember(
                             return false;
                         }
                         const gc_node_ref_t operand =
-                            draft.addOperNode(transposedType, nullptr, "transforms:transpose");
+                            draft.addOperNode(transposedType, nullptr, transposeOperator());
                         draft.setNormInputs(
                             operand,
                             std::span<const gc_node_ref_t>(&forwarded, size_t(1)));

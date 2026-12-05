@@ -12,6 +12,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
@@ -723,7 +724,7 @@ const std::vector<oper_group_ptr_t> &transposeOperatorGroups() {
     static const std::vector<oper_group_ptr_t> groups = {
         OperatorGroup::create(
             "transpose",
-            {{"transforms:transpose", std::make_shared<TransposeResolver>()}}),
+            {{std::string(kTransposeUri), std::make_shared<TransposeResolver>()}}),
     };
     return groups;
 }
@@ -732,6 +733,12 @@ std::unordered_map<std::string, operator_t> transposeOperatorKernels() {
     return {
         {"transpose", &transposeKernel},
     };
+}
+
+camel::core::OperId transposeOperator() {
+    static const camel::core::OperId id =
+        camel::core::OperatorTable::instance().lookup(kTransposeUri).value_or(camel::core::kNoOper);
+    return id;
 }
 
 } // namespace camel::transforms

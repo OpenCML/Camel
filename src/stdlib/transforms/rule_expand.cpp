@@ -615,31 +615,31 @@ gc_node_ref_t statedExtentsValue(
 
 namespace {
 
-/// The operators a **product** is written with: the scalar `*` of the written table, at every float
-/// width it has, and the elementwise tensor product. A right side multiplies a tangent by a
-/// coefficient with one of these, and a product is the only shape whose value is decided by an
-/// input being zero: `where(x, dx, 0)` is not a product and its answer still depends on `x`.
+/// Whether the operator a body node names is a **product**: the entry the operator table holds for
+/// it states that it distributes over a sum (`sem::BinaryLaw::distributesOver`,
+/// `camel/core/operator_semantics.h`), which is what a multiplication is. A right side multiplies a
+/// tangent by a coefficient with one of these, and a product is the only shape whose value is
+/// decided by an input being zero: `where(x, dx, 0)` is not a product and its answer still depends
+/// on `x`.
 ///
-/// The list is written here rather than derived from an operator table because what is being asked
-/// is not "which operators are multiplications" but "which operators a *rule's* right side uses for
-/// a linear term", and the answer to that is the arithmetic the rulesets are written in
-/// (`stdlib/rulesets/**`): the scalar written ops and the tensor product. The scalar arm is read
-/// off the operator's name the way the rule key is (`ruleKeyOf`, `camel/core/forward.h`): `:op/mul`
-/// and then whatever width suffix the operator carries -- `_d`, `_f`, `_bf`, `_f6` -- so a width
-/// the language adds is a product without a list here changing, and `:op/assn_mul_*` (a compound
-/// assignment, not a term) is not one. A product the list does not name is simply not collapsed --
-/// no rule is made wrong by being absent here, the term is just computed the way it was before.
-bool isProductUri(std::string_view uri) {
-    constexpr std::string_view opPrefix = ":op/";
-    if (uri == "tensor:multiply") {
-        return true;
-    }
-    if (uri.substr(0, opPrefix.size()) != opPrefix) {
+/// The answer is the operator's own declaration, not a list here and not the letters of its name:
+/// the scalar `*` declares `distributesOver` for every width it has (so a width the language adds
+/// is a product without a list here changing), the elementwise `tensor:multiply` declares it over
+/// `tensor:add`, and a compound assignment (`:op/assn_mul_*`, not a term) declares no binary law at
+/// all. A product the table does not state is simply not collapsed -- no rule is made wrong by
+/// being absent here, the term is just computed the way it was before.
+bool isProduct(camel::core::OperId oper) {
+    const camel::core::sem::OperatorSemantics *facts =
+        camel::core::OperatorTable::instance().semantics(oper);
+    if (facts == nullptr || !facts->binary.has_value()) {
         return false;
     }
-    const std::string_view name = uri.substr(opPrefix.size());
-    const size_t width          = name.find('_');
-    return name.substr(0, width) == "mul";
+    for (const camel::core::sem::BinaryLaw &law : facts->binary->laws) {
+        if (!law.distributesOver.empty()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Whether a body node is a product this expansion can write as a zero instead of computing.
@@ -657,8 +657,8 @@ bool isCollapsibleProduct(const camel::graph::GraphView &body, gc_node_ref_t ref
     // The kind and the type are the view's answers. `NodeKind::Oper` is also what it says for the
     // four kinds a conversion, a copy, a construction and a member read are built as -- and
     // `operatorOf` answers `kNoOper` for exactly those four (they carry no operator record), whose
-    // URI is the empty one. The empty URI is not a product, so the answer there is the same `false`
-    // the stored-kind test gave.
+    // entry declares no semantics. A node with no declaration is not a product, so the answer there
+    // is the same `false` the stored-kind test gave.
     if (body.kindOf(ref) != camel::graph::NodeKind::Oper) {
         return false;
     }
@@ -670,11 +670,7 @@ bool isCollapsibleProduct(const camel::graph::GraphView &body, gc_node_ref_t ref
              .has_value()) {
         return false;
     }
-    // The URI of a node that names no operator record is the empty one (`GCOperBody::uri()` asks
-    // the operator table for the id it holds), so this is the same reading the payload gave.
-    const std::string_view uri =
-        camel::core::OperatorTable::instance().uri(body.operatorOf(ref));
-    return isProductUri(uri);
+    return isProduct(body.operatorOf(ref));
 }
 
 /// The zero of a type, written into this graph: what a collapsed product answers with. The value
@@ -1340,10 +1336,15 @@ gc_node_ref_t expandRuleRightSide(
                     discardBranches();
                     return rt::kInvalidNodeRef;
                 }
-                const gc_node_ref_t made =
-                    nodeCase == NodeCase::Cast
-                        ? draft.addOperNode(node->dataType(), nullptr, ":op/cast")
-                        : draft.addOperNode(node->dataType(), nullptr, ":op/copy");
+                const gc_node_ref_t made = nodeCase == NodeCase::Cast
+                                               ? draft.addOperNode(
+                                                     node->dataType(),
+                                                     nullptr,
+                                                     camel::core::constructedOperators().cast)
+                                               : draft.addOperNode(
+                                                     node->dataType(),
+                                                     nullptr,
+                                                     camel::core::constructedOperators().copy);
                 draft.setNormInputs(made, inputs);
                 copied[ref] = made;
                 break;
