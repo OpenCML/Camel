@@ -77,7 +77,7 @@ error[SemanticDiag::NativeDeclarationNotLoaded]: The declaration 'from_bytes' na
 operator 'tensor:from_bytes_*', which no loaded module implements.
 ```
 
-**加载器不展开 `*`**，所以要么写 13 条各自命名的声明（等于新增 13 个用户可见的名字），要么给加载器加通配。两条都是决定，见 [../reviews/2026-11-02-p1-13-should-the-loader-expand-the-op-wildcard.md](../reviews/2026-11-02-p1-13-should-the-loader-expand-the-op-wildcard.md)（默认：不给加载器加通配，这 13 行记为"签名表达不了（无通配）"）。
+**加载器不展开 `*`**，所以要么写 13 条各自命名的声明（等于新增 13 个用户可见的名字），要么给加载器加通配。两条都是决定（默认：不给加载器加通配，这 13 行记为"签名表达不了（无通配）"）。
 
 这一族的账：**0 条写成的声明，4 行更正到"签名表达不了"，13 行卡在通配**。我把搬进去的三条**撤了**（`git checkout -- stdlib/tensor.cml`），全量回到 `8359/8347/0`——理由：一条会让 137 个测试塌掉的声明不能留在树上，哪怕它在 `inspect` 里看着很对。
 
