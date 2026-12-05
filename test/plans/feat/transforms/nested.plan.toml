@@ -66,7 +66,7 @@ expect_stdout_contains = ["nest_named x=2.0 d1=12.0 d2=12.0"]
 # and the OUTER `jvp` refuses with no cause and no place -- not one `REINTERP` line for it. Written up
 known_fail = ["nvm"]
 known_fail_owner = "(nested-b)"
-known_fail_reason = "the outer `jvp`'s lift refuses a call whose callee's code is not readable, and the callee here is what `split` handed out: `transforms: jvp has no forward transform for this function`, raised from `modules/transforms/jvp_operator.cpp:188` with `refusedOrigin == kInvalidOriginId` (no cause, no place). The nest stops here, one wall before `compositions.jvp_vjp_f`, whose composition does get past the lift"
+known_fail_reason = "the outer `jvp`'s lift refuses a call whose callee's code is not readable, and the callee here is what `split` handed out: `transforms: jvp has no forward transform for this function`, raised by the one refusal text (`modules/transforms/refusal_text.cpp`) with `stop.origin == kInvalidOriginId` (no cause, no place). The nest stops here, one wall before `compositions.jvp_vjp_f`, whose composition does get past the lift"
 known_fail_ends_when = { passes = "nested.nest_named" }
 timeout_ms = 30000
 
