@@ -102,6 +102,15 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     const lines = capRosterLines({ capReached: true, capped: 2, capLimitMs: 30 * 60_000, cappedRows: [{ plan: 'p', name: 'p/a' }, { plan: 'q', name: 'q/b' }] })
     check('the roster heading names 30 min and counts per plan', lines[0] === '[CAP] 30 min: not run (2 case(s))' && lines.includes('  p: 1 not run'), lines.join('|'))
     check('a run the cap did not touch prints no roster', capRosterLines({ capReached: false, capped: 0, capLimitMs: 1000, cappedRows: [] }).length === 0)
+
+    // The count of cases the cap stopped is on the summary line itself: a truncated reading and a
+    // complete one would otherwise have the same shape, and a reader who reads that line first -- a
+    // merge seat deciding whether to sign -- would take the short one for the whole. A run the cap never
+    // reached keeps the line it had, so the field says something when it is there.
+    const summaryOf = (text) => (text.split('\n').find((line) => line.includes('[SUMMARY]')) || '').trim()
+    check('a capped run says on its summary line how many cases it did not run', /, capped: 3 not run/.test(summaryOf(green.output)), summaryOf(green.output))
+    const uncapped = run([path.join(here, 'selftest', 'scratch.plan.toml'), '--tier', 'fast'])
+    check('a run the cap never reached has no capped field on its summary line', summaryOf(uncapped.output) !== '' && !/capped:/.test(summaryOf(uncapped.output)), summaryOf(uncapped.output))
 }
 
 fs.rmSync(install, { recursive: true, force: true })
