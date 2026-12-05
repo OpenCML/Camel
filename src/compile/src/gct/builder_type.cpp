@@ -7,6 +7,7 @@
 #include "builder.h"
 #include <exception>
 
+#include "../name_layers.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
@@ -1609,21 +1610,6 @@ Type *Builder::lookupType(const Reference &ref, const AST::node_ptr_t &ast) {
     if (const std::string &self = module_->name(); !self.empty() && own.starts_with(self + "::")) {
         own = own.substr(self.size() + 2);
     }
-    // Layer 1 and 2: the types of the enclosing scopes and of the module, from the innermost
-    // namespace out. The built-in type names (`int`, `Map`, ...) are at the top of the scopes.
-    std::optional<Type *> found;
-    std::optional<Reference> foundRef;
-    for (size_t depth = namespacePath_.size() + 1; depth-- > 0 && !found;) {
-        std::vector<std::string> parts(namespacePath_.begin(), namespacePath_.begin() + depth);
-        const Reference candidate(own);
-        parts.insert(parts.end(), candidate.paths().begin(), candidate.paths().end());
-        parts.push_back(candidate.ident());
-        Reference lookup(parts);
-        found = typeScope_->get(lookup);
-        if (found) {
-            foundRef = std::move(lookup);
-        }
-    }
     // What the builders report about a use of a type name: the type it denotes and where that
     // type is declared, when the declaration is in the sources (not for a built-in name or a
     // type variable). The language server reads this instead of resolving type names itself.
@@ -1640,122 +1626,202 @@ Type *Builder::lookupType(const Reference &ref, const AST::node_ptr_t &ast) {
         }
         return 0;
     };
-    if (found) {
-        // A use of a name the declaration declares at its head is a binding occurrence: an
-        // argument at that position can give the variable its type (design principles 5.5). The
-        // scope entry is the declaration's own occurrence, so a name of an enclosing declaration
-        // (or a static-for's dimension) is still a plain use.
-        if (found.value()->code() == TypeCode::TypeVar && headTypeVarTypes_) {
-            const auto &name = tt::as_ptr<TypeVarType>(found.value())->name();
-            const auto head  = headTypeVarTypes_->find(name);
-            if (head != headTypeVarTypes_->end() && head->second == found.value()) {
-                return report(TypeVarType::create(name, true), camel::source::kInvalidOriginId);
-            }
-        }
-        // An imported type named `Map` or `Set` comes before the built-in of that name.
-        if (isCollectionPrototype(found.value())) {
-            if (const auto imported = module_->getImportedType(ref); imported.has_value()) {
-                return report(imported.value(), importedOrigin(ref));
-            }
-        }
-        return report(found.value(), module_->typeDeclarationOrigin(*foundRef));
-    }
-    // The types the module itself exports without a type declaration in this file: a `.cml`
-    // beside a `.cmo` is that C++ module's declaration module, so what the C++ module exports
-    // is directly visible here, as if it were written at the top of this file (design
-    // principles 6.4, rule 1).
-    if (const auto exported = module_->getExportedType(Reference(own)); exported.has_value()) {
-        return exported.value();
-    }
-    // Inside a headed block, the head's module is where a handle type comes from and the only place
-    // it comes from (graph-editing design 15.1): the types that module exports are readable by
-    // bare name in the body the head stands for, and the same names outside such a body stay
-    // unresolved, which is what says the block's head, not the program, is their source.
-    for (auto head = blockHeadModules_.rbegin(); head != blockHeadModules_.rend(); ++head) {
-        if (const auto exported = (*head)->getExportedType(ref); exported.has_value()) {
-            return exported.value();
-        }
-    }
-    // Layer 3: imported by name, or through a module or namespace prefix.
-    if (const auto imported = module_->getImportedType(ref, ImportLayer::Named)) {
-        return report(imported.value(), importedOrigin(ref));
-    }
-    if (const auto source = module_->importedSource(ref, ImportLayer::Named)) {
-        // Imported, and not declared (yet): perhaps the types form a cycle across modules.
-        rejectTypeCycle(source->first, source->second, ref, ast);
-    }
-    // Layer 4: through a `using namespace` in force; two that give different types are an
-    // error where the name is used.
-    struct UsedType {
-        std::string shown;
+    // What one written type name stands for, and whether the language server is told about this
+    // use: a name of this module's own declaration is, a name read from a module's exports alone
+    // is not, and that difference is the answer's and not the probe's to keep.
+    struct TypeName {
         Type *type;
-        origin_id_t origin;
+        origin_id_t declaredAt;
+        bool reported;
     };
-    std::vector<UsedType> viaUsing;
-    for (const auto &frame : usingFrames_) {
-        for (const Reference &using_ : frame) {
-            const std::string prefixed = using_.toString() + "::" + written;
-            Type *type                 = nullptr;
-            origin_id_t origin         = 0;
-            // The full name of the candidate, for AmbiguousName (design principles 10.2).
-            std::string shown = prefixed;
-            for (size_t depth = namespacePath_.size() + 1; depth-- > 0 && type == nullptr;) {
-                std::string candidate;
-                for (size_t i = 0; i < depth; ++i) {
-                    candidate += namespacePath_[i] + "::";
-                }
-                if (auto own = typeScope_->get(Reference(candidate + prefixed))) {
-                    type   = own.value();
-                    origin = module_->typeDeclarationOrigin(Reference(candidate + prefixed));
-                    shown  = module_->qualifiedName(Reference(candidate + prefixed));
-                }
-            }
-            if (type == nullptr) {
-                if (auto imported =
-                        module_->getImportedType(Reference(prefixed), ImportLayer::Named)) {
-                    type   = imported.value();
-                    origin = importedOrigin(Reference(prefixed));
-                    if (const auto source =
-                            module_->importedSource(Reference(prefixed), ImportLayer::Named)) {
-                        shown = source->first->qualifiedName(source->second);
+    // The names a written type reads, by the rows of `name_layers.h` and in that table's order: a
+    // type name has no local row (parameters and lets are values) and no operator row (a shape is
+    // not an operator), so those rows answer "not this row's" and the order is the table's alone.
+    const RowAnswer<TypeName> answer = answerOrReportAmbiguous(
+        firstRowHolding<TypeName>(
+            rowsFrom(NameRow::Module),
+            [&](NameRow row) -> RowAnswer<TypeName> {
+                switch (row) {
+                case NameRow::Local:
+                case NameRow::EveryImport:
+                    return RowAnswer<TypeName>::absent();
+                case NameRow::Module: {
+                    // This module's own types, from the innermost namespace out. The built-in type
+                    // names (`int`, `Map`, ...) are at the top of the scopes, where the module's
+                    // own names begin, and a declaration's head type variables are in these scopes
+                    // too: they are the declaration's own names, read from the same stack.
+                    for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
+                        std::vector<std::string> parts(
+                            namespacePath_.begin(),
+                            namespacePath_.begin() + depth);
+                        const Reference candidate(own);
+                        parts.insert(
+                            parts.end(),
+                            candidate.paths().begin(),
+                            candidate.paths().end());
+                        parts.push_back(candidate.ident());
+                        const Reference lookup(parts);
+                        const auto scoped = typeScope_->get(lookup);
+                        if (!scoped.has_value()) {
+                            continue;
+                        }
+                        // A use of a name the declaration declares at its head is a binding
+                        // occurrence: an argument at that position can give the variable its type
+                        // (design principles 5.5). The scope entry is the declaration's own
+                        // occurrence, so a name of an enclosing declaration (or a static-for's
+                        // dimension) is still a plain use.
+                        if (scoped.value()->code() == TypeCode::TypeVar && headTypeVarTypes_) {
+                            const auto &name = tt::as_ptr<TypeVarType>(scoped.value())->name();
+                            const auto head  = headTypeVarTypes_->find(name);
+                            if (head != headTypeVarTypes_->end() &&
+                                head->second == scoped.value()) {
+                                return RowAnswer<TypeName>::has(
+                                    TypeName{
+                                        TypeVarType::create(name, true),
+                                        camel::source::kInvalidOriginId,
+                                        true});
+                            }
+                        }
+                        // An imported type named `Map` or `Set` comes before the built-in of that
+                        // name.
+                        if (isCollectionPrototype(scoped.value())) {
+                            if (const auto imported = module_->getImportedType(ref);
+                                imported.has_value()) {
+                                return RowAnswer<TypeName>::has(
+                                    TypeName{imported.value(), importedOrigin(ref), true});
+                            }
+                        }
+                        return RowAnswer<TypeName>::has(
+                            TypeName{scoped.value(), module_->typeDeclarationOrigin(lookup), true});
                     }
+                    // The types the module itself exports without a type declaration in this
+                    // file: a `.cml` beside a `.cmo` is that C++ module's declaration module, so
+                    // what the C++ module exports is directly visible here, as if it were written
+                    // at the top of this file (design principles 6.4, rule 1).
+                    if (const auto exported = module_->getExportedType(Reference(own));
+                        exported.has_value()) {
+                        return RowAnswer<TypeName>::has(TypeName{exported.value(), 0, false});
+                    }
+                    return RowAnswer<TypeName>::absent();
                 }
-            }
-            if (type != nullptr && std::ranges::none_of(viaUsing, [&](const auto &have) {
-                    return have.type == type;
-                })) {
-                viaUsing.push_back(UsedType{shown, type, origin});
-            }
+                case NameRow::BlockHead: {
+                    // Inside a headed block, the head's module is where a handle type comes from
+                    // and the only place it comes from (graph-editing design 15.1): the types that
+                    // module exports are readable by bare name in the body the head stands for,
+                    // and the same names outside such a body stay unresolved, which is what says
+                    // the block's head, not the program, is their source.
+                    for (auto head = blockHeadModules_.rbegin(); head != blockHeadModules_.rend();
+                         ++head) {
+                        if (const auto exported = (*head)->getExportedType(ref);
+                            exported.has_value()) {
+                            return RowAnswer<TypeName>::has(TypeName{exported.value(), 0, false});
+                        }
+                    }
+                    return RowAnswer<TypeName>::absent();
+                }
+                case NameRow::ImportedByName: {
+                    // Imported by name, or through a module or namespace prefix.
+                    if (const auto imported = module_->getImportedType(ref, ImportLayer::Named)) {
+                        return RowAnswer<TypeName>::has(
+                            TypeName{imported.value(), importedOrigin(ref), true});
+                    }
+                    if (const auto source = module_->importedSource(ref, ImportLayer::Named)) {
+                        // Imported, and not declared (yet): perhaps the types form a cycle across
+                        // modules.
+                        rejectTypeCycle(source->first, source->second, ref, ast);
+                    }
+                    return RowAnswer<TypeName>::absent();
+                }
+                case NameRow::UsingNamespace: {
+                    // The types a `using namespace` in force brings. Two frames that bring
+                    // different types are one written name with several meanings -- the row's own
+                    // rule (design principles 10.2) -- and the report is the table's.
+                    std::vector<std::string> shown;
+                    std::vector<Type *> types;
+                    std::vector<origin_id_t> origins;
+                    for (const auto &frame : usingFrames_) {
+                        for (const Reference &using_ : frame) {
+                            const std::string prefixed = using_.toString() + "::" + written;
+                            Type *type                 = nullptr;
+                            origin_id_t origin         = 0;
+                            // The full name of the candidate, for the report.
+                            std::string name = prefixed;
+                            for (size_t depth = namespacePath_.size() + 1;
+                                 depth-- > 0 && type == nullptr;) {
+                                std::string path;
+                                for (size_t i = 0; i < depth; ++i) {
+                                    path += namespacePath_[i] + "::";
+                                }
+                                const Reference lookup(path + prefixed);
+                                if (const auto scoped = typeScope_->get(lookup)) {
+                                    type   = scoped.value();
+                                    origin = module_->typeDeclarationOrigin(lookup);
+                                    name   = module_->qualifiedName(lookup);
+                                }
+                            }
+                            if (type == nullptr) {
+                                if (const auto imported = module_->getImportedType(
+                                        Reference(prefixed),
+                                        ImportLayer::Named)) {
+                                    type   = imported.value();
+                                    origin = importedOrigin(Reference(prefixed));
+                                    if (const auto source = module_->importedSource(
+                                            Reference(prefixed),
+                                            ImportLayer::Named)) {
+                                        name = source->first->qualifiedName(source->second);
+                                    }
+                                }
+                            }
+                            if (type != nullptr && std::ranges::none_of(types, [&](Type *have) {
+                                    return have == type;
+                                })) {
+                                types.push_back(type);
+                                origins.push_back(origin);
+                                shown.push_back(name);
+                            }
+                        }
+                    }
+                    if (types.empty()) {
+                        return RowAnswer<TypeName>::absent();
+                    }
+                    if (types.size() == 1) {
+                        return RowAnswer<TypeName>::has(
+                            TypeName{types.front(), origins.front(), true});
+                    }
+                    return RowAnswer<TypeName>::many(std::move(shown));
+                }
+                case NameRow::AmbientImport: {
+                    // What the built-in module and the modules of operators bring along (design
+                    // principles 10.2).
+                    if (const auto ambient = module_->getImportedType(ref, ImportLayer::Ambient)) {
+                        return RowAnswer<TypeName>::has(TypeName{ambient.value(), 0, true});
+                    }
+                    return RowAnswer<TypeName>::absent();
+                }
+                case NameRow::Prelude: {
+                    // The prelude is the built-in module's declaration file, so a name of it needs
+                    // no import; its own names are its own layer where it is written, so this asks
+                    // only for the modules that read it.
+                    if (context_ != nullptr && context_->preludeModule() != nullptr &&
+                        context_->preludeModule().get() != module_.get()) {
+                        if (const auto fromPrelude =
+                                context_->preludeModule()->getExportedType(Reference(written))) {
+                            return RowAnswer<TypeName>::has(TypeName{fromPrelude.value(), 0, true});
+                        }
+                    }
+                    return RowAnswer<TypeName>::absent();
+                }
+                }
+                return RowAnswer<TypeName>::absent();
+            }),
+        diags_,
+        written,
+        [&](auto &diag) { diag.at(ast->load()->tokenRange()); });
+    if (answer.found.has_value()) {
+        if (!answer.found->reported) {
+            return answer.found->type;
         }
-    }
-    if (viaUsing.size() == 1) {
-        return report(viaUsing.front().type, viaUsing.front().origin);
-    }
-    if (viaUsing.size() > 1) {
-        std::string sources;
-        for (const auto &[name, type, origin] : viaUsing) {
-            (void)type;
-            (void)origin;
-            sources += (sources.empty() ? "" : ", ") + name;
-        }
-        diags_->of(SemanticDiag::AmbiguousName)
-            .at(ast->load()->tokenRange())
-            .commit(written, sources);
-        throw BuildAbortException();
-    }
-    // Layer 5: what the built-in module and the modules of operators bring along, and what the
-    // prelude exports with them (the prelude is the built-in module's declaration file, so a
-    // name of it needs no import -- design principles 10.2). The prelude's own names are its own
-    // layer where it is written, so this asks only for the modules that read it.
-    if (const auto ambient = module_->getImportedType(ref, ImportLayer::Ambient)) {
-        return report(ambient.value(), 0);
-    }
-    if (context_ != nullptr && context_->preludeModule() != nullptr &&
-        context_->preludeModule().get() != module_.get()) {
-        if (const auto fromPrelude =
-                context_->preludeModule()->getExportedType(Reference(written))) {
-            return report(fromPrelude.value(), 0);
-        }
+        return report(answer.found->type, answer.found->declaredAt);
     }
     if (wholeImportFailed_ || poisonedTypes_.contains(written)) {
         throw BuildAbortException();
