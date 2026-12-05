@@ -234,6 +234,14 @@ $envOther = Get-CamelEnvAssignments -Values @('CAMEL_GC_STRESS=1')
 Check 'a name outside the list is refused with the reason, and nothing is sent' ($envOther.Problem -like '*not allowed*' -and $envOther.Text -eq '') $envOther.Problem
 $envMixed = Get-CamelEnvAssignments -Values @('CAMEL_ALLOCSHIM_EVERY=7', 'PATH=/x')
 Check 'one refused name refuses the whole list' ($envMixed.Problem -like '*PATH*' -and $envMixed.Text -eq '') $envMixed.Problem
+$envScale = Get-CamelEnvAssignments -Values @('CAMEL_TEST_TIMEOUT_SCALE=2')
+Check 'the timeout scale reaches the host by its exact name' ($envScale.Problem -eq '' -and $envScale.Text -eq "CAMEL_TEST_TIMEOUT_SCALE='2' ") $envScale.Text
+$envScaleSuffix = Get-CamelEnvAssignments -Values @('CAMEL_TEST_TIMEOUT_SCALE_X=2')
+Check 'a name that merely starts with the exact one is refused, so the list does not widen into a prefix' ($envScaleSuffix.Problem -like '*not allowed*' -and $envScaleSuffix.Text -eq '') $envScaleSuffix.Problem
+$envTestOther = Get-CamelEnvAssignments -Values @('CAMEL_TEST_FOO=2')
+Check 'another name under CAMEL_TEST_ is refused: only the exact name is on the list' ($envTestOther.Problem -like '*not allowed*' -and $envTestOther.Text -eq '') $envTestOther.Problem
+$envRefusal = Get-CamelEnvAssignments -Values @('PATH=/x')
+Check 'the refusal names both what it takes exactly and what it takes by prefix' ($envRefusal.Problem -like '*exact name CAMEL_TEST_TIMEOUT_SCALE*' -and $envRefusal.Problem -like '*starting with CAMEL_ALLOCSHIM_*') $envRefusal.Problem
 $envQuote = Get-CamelEnvAssignments -Values @("CAMEL_ALLOCSHIM_SITES=a'b")
 Check 'a value with a single quote is refused, not rewritten' ($envQuote.Problem -like '*single quote*') $envQuote.Problem
 $envBare = Get-CamelEnvAssignments -Values @('CAMEL_ALLOCSHIM_EVERY')

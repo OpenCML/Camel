@@ -483,8 +483,10 @@ param(
     # the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
     [switch]$AsMerge,
     # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
-    # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
-    # `camel-remote-args.ps1`; any other name is refused). `-Env A=1,B=2` is two words.
+    # allocation shim's settings and the other forensic tools' (names starting with `CAMEL_ALLOCSHIM_`)
+    # and the test runner's own timeout scale (`CAMEL_TEST_TIMEOUT_SCALE`, the exact name and no other);
+    # the two lists are in `camel-remote-args.ps1` and any other name is refused. `-Env A=1,B=2` is two
+    # words.
     [string[]]$Env = @(),
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.

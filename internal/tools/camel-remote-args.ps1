@@ -157,11 +157,17 @@ function Get-CamelGlobProblems {
     return $problems
 }
 
-# The environment variables a run may hand to the test on the host (`-Env NAME=VALUE`). The list of
-# allowed name prefixes is here and only here: Camel's own settings are not environment variables, and
-# this channel exists for the forensic tools under test/tools (the allocation shim's CAMEL_ALLOCSHIM_*),
-# so it must not become a way to change how the runtime behaves. A name outside it is refused.
+# The environment variables a run may hand to the test on the host (`-Env NAME=VALUE`). The lists are
+# here and only here: Camel's own settings are not environment variables, and this channel exists for the
+# forensic tools under test/tools (the allocation shim's CAMEL_ALLOCSHIM_*) and for the test runner's own
+# timeout scale, so it must not become a way to change how the runtime behaves. A name on neither list is
+# refused.
+#
+# The two lists differ in what they match: a prefix admits every name under it (`CAMEL_ALLOCSHIM_SITES`),
+# an exact name admits that name and nothing else -- `CAMEL_TEST_TIMEOUT_SCALE_X` is a different variable
+# and stays out, which is why the second list is not folded into the first.
 $script:CamelHostEnvPrefixes = @('CAMEL_ALLOCSHIM_')
+$script:CamelHostEnvExact = @('CAMEL_TEST_TIMEOUT_SCALE')
 
 # `-Env` words as the host shell receives them: `NAME='value' ` for each, one trailing space each, in
 # the order given. A word is `NAME=VALUE`; `pwsh -File` joins `-Env A=1,B=2` into one word, so a
@@ -179,8 +185,8 @@ function Get-CamelEnvAssignments {
         $name = $Matches[1]
         $value = $Matches[2]
         $allowed = @($script:CamelHostEnvPrefixes | Where-Object { $name.StartsWith($_) })
-        if ($allowed.Count -eq 0) {
-            return @{ Text = ''; Problem = "-Env $name is not allowed: only names starting with $($script:CamelHostEnvPrefixes -join ', ') reach the host, because Camel's own settings are not environment variables and this channel is for the test tools" }
+        if ($allowed.Count -eq 0 -and $script:CamelHostEnvExact -notcontains $name) {
+            return @{ Text = ''; Problem = "-Env $name is not allowed: this channel takes the exact name $($script:CamelHostEnvExact -join ', '), and names starting with $($script:CamelHostEnvPrefixes -join ', ') reach the host, because Camel's own settings are not environment variables and this channel is for the test tools" }
         }
         if ($value -match "['`r`n]") {
             return @{ Text = ''; Problem = "-Env $name has a value with a single quote or a line break, which cannot travel to the host unchanged" }
