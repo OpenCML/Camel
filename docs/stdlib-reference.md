@@ -1843,6 +1843,8 @@ split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (f
 Cut a lifted function and transpose its linear half while its graph is available.
 The forward call returns the primal and a pullback bound to that call's residuals.
 
+- Example: `let step = split_transpose`
+
 #### `transpose`
 
 ```camel

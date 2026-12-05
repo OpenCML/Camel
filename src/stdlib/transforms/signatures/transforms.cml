@@ -83,6 +83,7 @@ export func split(f: (v: float, d: float) => (float, float)) => (v: float, d: fl
 
 /// Cut a lifted function and transpose its linear half while its graph is available.
 /// The forward call returns the primal and a pullback bound to that call's residuals.
+/// @example let step = split_transpose
 #macro
 export func split_transpose(f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
 
