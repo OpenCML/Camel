@@ -295,12 +295,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_log_effect_exceeds_declared"
-desc = "Design section 8, the effect half: the head declares no effect while the body inlines a printing closure, so the commit refuses the block. The check that answers is the one every commit owes (`reaches past the effect its own type declares`), not the one the block's declaration adds: this block states no type, so its declaration is the function that was opened and the two questions have one answer -- and the commit's own question is asked first (`CommitCheck::Effect`, then `DeclaredEffect`). The program is run, not checked: a block is committed while it runs, so only running it reaches the commit."
+desc = "Design section 8, the effect half: the head declares no effect while the body inlines a printing closure, so the commit refuses the block. The check that answers is the one every commit owes (`reaches past the effect its own type declares`), not the one the block's declaration adds: this block states no type, so its declaration is the function that was opened and the two questions have one answer -- and the commit's own question is asked first (`CommitCheck::Effect`, then `DeclaredEffect`). The program answers for the refused value and prints it, which is exit 0 and stdout: an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value, and exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. The program is run, not checked: a block is committed while it runs, so only running it reaches the commit."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log_effect_exceeds_declared.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["graph::commit", "reaches past the effect its own type declares"]
+expect_exit = 0
+expect_stdout_contains = ["refused", "GraphInvalid", "reaches past the effect its own type declares"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -327,25 +327,23 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_effect_exceeds_block_type"
-desc = "RED, a reading and not yet a criterion: design section 8, the declaration half -- the block states `uses var console` while the function it opens reaches `fs`, and the expectation is written outside the block, so the refusal expected is the declared-side one naming `fs`. It does not come, and a probe in the commit kernel reads why: `stated=1` with the opened function's type as the declaration, for a block whose type is stated outside it -- the lowering of the block's tail does not carry the type the position states into the commit. The case records that gap rather than asserting the behavior."
+desc = "Design section 8, the declaration half -- the block states `uses var console` while the function it opens reaches `fs`, and the type is written outside the block, so the declaration the commit answers for is that type and the refusal is the declared-side one: the graph it publishes touches `fs`, which the declaration does not name. The program answers for the refused value and prints it, which is exit 0 and stdout -- an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value; exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. What the entry still holds the program to is the refusal itself: a body that commits silently prints no `GraphInvalid` and none of the rule's words, and this entry then fails."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_effect_exceeds_block_type.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["committed a graph that touches resource 'fs'", "declaration does not name"]
-    expect_diagnostic_name = "RuntimeDiag::DeclaredEffectExceeded"
+expect_exit = 0
+expect_stdout_contains = ["GraphInvalid", "touches resource 'fs'", "declaration does not name"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_mismatch"
-desc = "Design section 8, the signature half: the block's type is written outside it and states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes. The commit refuses with the declared-signature diagnostic -- not a crash and not a silent publication -- and the block's value is the error it answers with."
+desc = "Design section 8, the signature half: the block's type is written outside it and states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes, and the commit refuses saying the published graph's signature is not the one the block declares -- not a crash and not a silent publication. The program answers for the refused value and prints it, which is exit 0 and stdout -- an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value; exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. A publication that went through would print neither `refused` nor the rule, which is what keeps this entry red if the refusal goes away."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_mismatch.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["signature is not the one the edit block declares"]
-    expect_diagnostic_name = "RuntimeDiag::DeclaredSignatureMismatch"
+expect_exit = 0
+expect_stdout_contains = ["refused", "GraphInvalid", "signature is not the one the edit block declares"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

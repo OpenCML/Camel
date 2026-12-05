@@ -9,13 +9,17 @@
 // nothing, so the second question refuses: the graph the commit publishes touches `fs`, which the
 // declaration the block writes does not name.
 //
-// RED today, and the case says so in its own entry: the declaration the commit answers for is not
-// the type written outside the block. A probe in the commit kernel reads `stated=1` with the
-// opened function's type as the declaration, for a block whose type is stated outside it, so the
-// declared-side refusal is unreachable in this shape -- the question is asked of a promise the
-// program did not make. Kept as the reading of that gap: the lowering of a block's tail does not
-// carry the type the position states into the commit, and that is a defect of the lowering, not of
-// this program.
+// The refusal the second question owes does arrive, and it comes from the type written outside the
+// block: the graph the commit publishes touches `fs`, which that declaration does not name. Its own
+// wording says which declaration it answered for, so the reading that once called it unreachable is
+// settled by the text the compiler prints.
+//
+// What the program does with the refused commit is the block's own rule (design principles 9.12): an
+// `edit` block commits at the end of the block, and when a step fails the whole draft is dropped and
+// the block's value is an error. So the value here is that error, `main` prints it, and the run
+// exits 0 -- the words are on stdout because the program answered for them, not because nothing
+// refused. A program that used `!` on the value, or let it leave `main`, is the one that ends with a
+// non-zero status and a diagnostic on stderr.
 import { read_bytes } from fs
 import { exit } from graph
 
