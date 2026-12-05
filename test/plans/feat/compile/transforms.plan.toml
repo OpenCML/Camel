@@ -1644,7 +1644,7 @@ timeout_ms = 20000
 # guard that was its only emitter are deleted (307 codes -> 306), because no transform
 # produces a residual tuple any more (`split` hands the values to a closure instead): the mechanism
 # and the sentence it said are both gone, see
-# internal/reports/2026-11-02-the-residual-chain-is-dead-and-four-spots-to-remove.cn.md.
+# the reading kept in this repository's history.
 #
 # Under the closure ABI the same wish is `let (dx, dy) = linear`, taking the linear half apart to get
 # the directions one by one, and that is refused with `SemanticDiag::TypeNotIndexable` at the `let`:
@@ -2215,7 +2215,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 # The anchor of the D1 difference set in
-# `internal/reports/2026-11-03-what-deleting-the-engine-pullback-takes.cn.md`: `^` on two floats.
+# the reading kept in this repository's history: `^` on two floats.
 # Three entries: the engine's number, the library's number for the same arithmetic under the spelling
 # whose forward rule carries no guard, and the refusal `^`'s own pullback still gives -- the third is
 # the guard on `pow_tangent`, not a missing law.

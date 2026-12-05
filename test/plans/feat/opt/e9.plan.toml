@@ -979,7 +979,7 @@ expect_stdout_exact = "P 5\n"
 # docs/design/effects/edges.cn.md 4.6 and 5.7).
 #
 # Five of the six turned correct with it and the sixth did not; these five entries are those five,
-# the bisection's own reductions (internal/reports/2026-11-18-e9-six-bisected-by-seed.cn.md,
+# the bisection's own reductions (the reading kept in this repository's history,
 # section 4), 10 to 23 lines each. Each is one pair: the reading with no pass at all, which the
 # optimized run is held to, and the shortest prefix of the ladder the bisection named as the one
 # that loses the statement. Both cells of all five were measured on the `draft.cpp` of `2779ad600^1`
@@ -1204,7 +1204,7 @@ timeout_ms = 20000
 # --- The sixth: the wait a splice let evaporate behind a macro expanded in an argument ----------
 #
 # `rc29_seed311` is the 20-line program of the sixth figure of
-# `internal/reports/2026-11-18-e9-six-bisected-by-seed.cn.md` section 4 (reproduced 5/5), and
+# the reading kept in this repository's history, section 4 (reproduced 5/5), and
 # it is the sixth of the six wrong values one merge turned correct -- the one that merge
 # left wrong. Under `std::macro std::cxx::inline` the `println('')` written *before* the call does
 # not run, so the program prints one blank line where it should print two. The inline expands the
