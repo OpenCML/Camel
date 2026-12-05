@@ -658,13 +658,13 @@ timeout_ms = 120000
 # Fast: no git, no host. The two rules that read the build host's token pool.
 [[tests]]
 name = "selfchecks.oversight_token_serve"
-desc = "`test/tools/oversight-token-serve.test.mjs`: `token-serve-down` reports a pool line that says `serve=none` and nothing else, and `token-pool-idle` leaves waiting with no serve to it while still reporting waiting with a serve running."
+desc = "`test/tools/oversight-token-serve.test.mjs`: `token-serve-down` reports a pool line that says `serve=none` and nothing else, and `token-pool-idle` leaves waiting with no serve to it and reports only a wait the pool's own ordering does not explain (a funnel ticket still ordered as funnel, or any ticket with no funnel run about)."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/oversight-token-serve.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["8/8 checks passed"]
+expect_stdout_contains = ["oversight-token-serve: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 

@@ -32,6 +32,23 @@ check('an unreadable pool says nothing', down.check({ m: { tokenPool: { unreadab
 check('waiting with no serve is left to the serve rule', idle.check(pool({ serve: 'none' })) === null)
 check('waiting with a serve running is still reported', idle.check(pool({}))?.key === 'idle')
 check('a pool with nothing waiting is quiet', idle.check(pool({ oldestWaitSeconds: 0 })) === null)
+const ticket = (cls, effective, waited) => ({ cls, effective, waited })
+check(
+    'build tickets held back while a funnel run holds tokens are the pool\'s own rule',
+    idle.check(pool({ tickets: [ticket('build', 'build', 35)], funnelHeld: 1, funnelShare: 15 })) === null,
+)
+check(
+    'a funnel ticket ordered as build at the share is the pool\'s own rule',
+    idle.check(pool({ tickets: [ticket('funnel', 'build', 60)], funnelHeld: 15, funnelShare: 15 })) === null,
+)
+check(
+    'a funnel ticket still ordered as funnel that waits is reported',
+    idle.check(pool({ tickets: [ticket('funnel', 'funnel', 45)], funnelHeld: 2, funnelShare: 15 }))?.key === 'idle',
+)
+check(
+    'a ticket that waits with no funnel run about is reported',
+    idle.check(pool({ tickets: [ticket('test', 'test', 90)], funnelHeld: 0, funnelShare: 15 }))?.key === 'idle',
+)
 
-console.log(`${checks - failed}/${checks} checks passed`)
+console.log(`oversight-token-serve: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
