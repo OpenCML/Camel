@@ -59,7 +59,9 @@ param(
     [string]$Remote = '',
     [string]$RemoteTree = '',
     [string]$RemoteCamel = '',
-    [string[]]$Corpus = @('test/cases', 'benchmarks', 'examples', 'exemplars'),
+    # Empty reads the corpus directories from `test/tools/corpora.txt`; a list here would be a
+    # second copy that drifts from the tree and reads a moved directory as an empty one.
+    [string[]]$Corpus = @(),
     [int]$TimeoutSeconds = 20,
     # 0 reads the whole corpus; a number keeps the first n programs (a smoke run).
     [int]$Limit = 0,
@@ -228,6 +230,32 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
 }
 $Root = (Resolve-Path -LiteralPath $Root).Path
 
+# The corpus directories are read from their one list (`test/tools/corpora.txt`, one path per line,
+# `#` comments): a copy of the list here drifted from the tree, named a directory that had already
+# moved, found nothing under it, and counted that nothing. A directory in the list that is not there
+# stops the run and is named; an empty corpus is never an answer.
+$corporaFile = Join-Path $Root 'test/tools/corpora.txt'
+if ($Corpus.Count -eq 0) {
+    if (-not (Test-Path -LiteralPath $corporaFile -PathType Leaf)) {
+        Write-Host "w6-bucket-count: no corpus list at $corporaFile"
+        exit 2
+    }
+    $Corpus = @(
+        Get-Content -LiteralPath $corporaFile |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and -not $_.StartsWith('#') }
+    )
+    if ($Corpus.Count -eq 0) {
+        Write-Host "w6-bucket-count: $corporaFile names no directory"
+        exit 2
+    }
+}
+$missingCorpus = @($Corpus | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Container) })
+if ($missingCorpus.Count -gt 0) {
+    foreach ($dir in $missingCorpus) { Write-Host "w6-bucket-count: corpus directory '$dir' is not there" }
+    exit 2
+}
+
 $taken = @()
 # How many programs the corpus enumeration found, when the run could say: a record per program is
 # what the buckets are about, so a run that took fewer records than there are programs has not
@@ -300,10 +328,10 @@ if (-not [string]::IsNullOrWhiteSpace($Records)) {
     if (-not (Test-Path -LiteralPath $Camel)) { Write-Host "w6-bucket-count: no camel at $Camel"; exit 2 }
     $files = @()
     foreach ($dir in $Corpus) {
+        # Every directory here was checked against the tree above; a walk that came back empty
+        # because the directory had moved is the defect this run is arranged not to have.
         $full = Join-Path $Root $dir
-        if (Test-Path -LiteralPath $full) {
-            $files += @(Get-ChildItem -LiteralPath $full -Filter '*.cml' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-        }
+        $files += @(Get-ChildItem -LiteralPath $full -Filter '*.cml' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
     }
     if ($Limit -gt 0) { $files = @($files | Select-Object -First $Limit) }
     if ($files.Count -eq 0) { Write-Host 'w6-bucket-count: no .cml under the corpus directories'; exit 2 }

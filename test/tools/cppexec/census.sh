@@ -73,14 +73,37 @@ not_comparable=(
     test/cases/consistency/generic_values/candidate_body_fails.cml
     examples/perf/fibs.cml
 )
-# The corpus the four cells are read over. `CORPORA` overrides it (a space-separated list).
-CORPORA=${CORPORA:-"test/cases benchmarks examples exemplars"}
+# The corpus the four cells are read over: the directories in their one list
+# (`test/tools/corpora.txt`, one path per line, `#` comments). `CORPORA` overrides the list (a
+# space-separated one). A copy of the list here drifted from the tree, named a directory that had
+# already moved, and `find` said nothing -- so the `programs:` line counted the corpus as if that
+# directory had no programs in it. A directory in the list that is not there stops the run and is
+# named, with no `2>/dev/null` under it.
 set -u
 root=$(cd "$(dirname "$0")/../../.." && pwd)
+cd "$root" || exit 1
+if [ -z "${CORPORA:-}" ]; then
+    if [ ! -f test/tools/corpora.txt ]; then
+        echo 'census: no test/tools/corpora.txt: that file is where the corpus directories are read from' >&2
+        exit 2
+    fi
+    CORPORA=$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' test/tools/corpora.txt | tr '\n' ' ')
+fi
+if [ -z "$CORPORA" ]; then
+    echo 'census: the corpus list names no directory' >&2
+    exit 2
+fi
+missing=
+for corpus_dir in $CORPORA; do
+    [ -d "$corpus_dir" ] || missing="$missing $corpus_dir"
+done
+if [ -n "$missing" ]; then
+    echo "census: corpus directory not there:$missing" >&2
+    exit 2
+fi
 export CAMEL_HOME=${CAMEL_HOME:-$root/out/latest}
 CAMEL=${CAMEL:-$CAMEL_HOME/bin/camel}
 JOBS=${JOBS:-8}
-cd "$root" || exit 1
 out=$(mktemp -d)
 # The refusal pass reads the same corpus the four cells do: a `refused` number that counts one of
 # the four directories and a breakdown that counts another is two rulers wearing one name.

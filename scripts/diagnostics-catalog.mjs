@@ -616,6 +616,44 @@ function walk(dir, predicate, out = []) {
     return out
 }
 
+const CORPORA_REL = path.join('test', 'tools', 'corpora.txt')
+
+// The corpus directories the coverage reading walks, read from the one list that names them. A
+// walk of a directory that is not there returns nothing, and nothing reads exactly like "no
+// diagnostic is mentioned anywhere": the run would print a smaller number and call it a reading.
+// So a directory in the list that is not there stops the run and is named.
+function readCorpora(root) {
+    const file = path.join(root, CORPORA_REL)
+    if (!fs.existsSync(file)) {
+        console.log(`diagnostics catalog: ${CORPORA_REL} does not exist`)
+        console.log('  - the corpus directories are read from that file; without it there is no corpus to read')
+        process.exit(1)
+    }
+    const dirs = []
+    const missing = []
+    for (const raw of stripLineBreaks(fs.readFileSync(file, 'utf8')).split('\n')) {
+        const line = raw.trim()
+        if (!line || line.startsWith('#')) continue
+        const dir = path.resolve(root, line)
+        if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) dirs.push(dir)
+        else missing.push(line)
+    }
+    if (dirs.length === 0) {
+        console.log(`diagnostics catalog: ${CORPORA_REL} names no directory`)
+        process.exit(1)
+    }
+    if (missing.length) {
+        console.log(
+            `diagnostics catalog: ${CORPORA_REL} names ` +
+                (missing.length === 1 ? 'a directory that is' : `${missing.length} directories that are`) +
+                ' not there'
+        )
+        for (const dir of missing) console.log(`  - ${dir}`)
+        process.exit(1)
+    }
+    return dirs
+}
+
 // The codes some code constructs. A producer is an occurrence of the name in the compiler's own
 // sources -- the block directories `kernel`, `compile`, `parse` and the modules under `lib` -- with
 // comments removed and the message table left out (the table names every code, including one
@@ -1009,10 +1047,21 @@ if (problems.length) fail(problems)
 
 if (mode === '--coverage' || mode === '--coverage-check') {
     const entries = catalogEntries(records)
+    // Where the tests are written is the plan tree; what they mention is the corpus, and the corpus
+    // is the directories in its one list, not a second copy of the list here. Only the entries under
+    // `test/` are read, though: the list names every directory the compiler readings run programs
+    // from, and a benchmark or an example is a program, not a test -- its text cites the diagnostic
+    // of some revision without asserting anything, and reading it here would compare against a
+    // corpus this reading never meant (--coverage-check names each one it caught that way).
+    const testTree = (dir) => path.relative(root, dir).split(path.sep)[0] === 'test'
     const files = [
         ...walk(path.join(root, 'test', 'plans'), () => true),
-        ...walk(path.join(root, 'test', 'cases'), (f) => /\.(mjs|js|py)$/.test(f)),
-        ...walk(path.join(root, 'internal', 'exemplars'), (f) => /\.(mjs|json|toml|md)$/.test(f)),
+        ...readCorpora(root)
+            .filter(testTree)
+            // The file types this reading has always read under a case directory: the scripts and the
+            // tables that assert a diagnostic, not the `.cml` programs they run (a program's text
+            // states no expectation, and an old one cites the diagnostic of another revision).
+            .flatMap((dir) => walk(dir, (f) => /\.(mjs|js|py|json|toml|md)$/.test(f))),
     ]
     const corpus = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
     // A test mentions a code by its name (`SemanticDiag::UnresolvedReference`, the `name=` field of
