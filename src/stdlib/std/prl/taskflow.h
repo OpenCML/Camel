@@ -586,14 +586,17 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // (ThreadState::callDepth).
     size_t maxRecursionDepth_ = 0;
     // Describes `fault` at node `nodeRef` of `graph` (at the graph when the node has no source
-    // position) and throws the diagnostic. Nothing is recorded here: element functions that
+    // position) and throws the diagnostic. `origin`, when the node says nothing, is the place to
+    // report instead: a repetition's own bookkeeping -- counting its rounds, binding an element --
+    // raises a fault with no node behind it (`requireHostElements("each")`), and that place is the
+    // repetition's own. Nothing is recorded here: element functions that
     // run concurrently can fault together, and of their faults the one of the smallest
     // element index is reported (design principles 3.6; runEachInBlocks), by the outer index
     // first for nested operators. The fault that arrives at the entry of the run is recorded
     // there; the one that arrives at a fault-isolation node becomes its error value.
     [[noreturn]] void raiseFault(
         const camel::core::error::RuntimeFault &fault, camel::runtime::GCGraph *graph,
-        camel::runtime::gc_node_ref_t nodeRef);
+        camel::runtime::gc_node_ref_t nodeRef, uint64_t origin = 0);
     // Raises MaxRecursionDepthExceeded at the call `callNode` of `callerGraph` when one more
     // open call would exceed the limit or the native stack of the thread.
     void requireCallRoom(
