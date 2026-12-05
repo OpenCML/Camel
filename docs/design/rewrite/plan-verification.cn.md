@@ -406,7 +406,7 @@ pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path D:\Projects\Camel-wt
 RUN_EXIT=1
 ```
 
-五条红与判定面无关，是轮次计数那组用例：`rules.repeat_counts_rounds`、`rules.repeat_honours_the_budget`、`rules.alternate_alternates_rounds`、`rules.until_reads_the_predicate_before_a_round`、`rules.until_honours_the_budget`。这五行都在 `internal/reports/2026-11-28-promotion-69-reds.tsv` 的 `modules.rules` 行里，是已知红；A.6 列的十三个 `check` 条目一条都不在这五条里（它们今天全绿）。
+五条红与判定面无关，是轮次计数那组用例：`rules.repeat_counts_rounds`、`rules.repeat_honours_the_budget`、`rules.alternate_alternates_rounds`、`rules.until_reads_the_predicate_before_a_round`、`rules.until_honours_the_budget`。这五行都在 读数记录 的 `modules.rules` 行里，是已知红；A.6 列的十三个 `check` 条目一条都不在这五条里（它们今天全绿）。
 
 （旧读数留档：`18c98b856`，2026-10-24，`total: 121, pass: 121, fail: 0`，`RUN_EXIT=0`。）
 
