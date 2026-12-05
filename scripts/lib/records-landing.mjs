@@ -6,7 +6,7 @@
  *
  * A promotion's records are committed above the tip they name, so they reach `integration` as a
  * records-only merge: first parent the tip integration is at, second parent the record commit, message
- * carrying `Lane-Reading: docs-only` -- exactly the arrival the pre-push hook asks of a push to
+ * changing nothing the build reads -- exactly the arrival the pre-push hook asks of a push to
  * `integration`.
  *
  * `integration` moves without asking. The merge seats land batches while a promotion publishes, so a
@@ -17,7 +17,7 @@
  *
  * The merge is only made on a tip that already carries the measured commit. A record commit is a child
  * of the measured tip, so merging it onto a tip that does not carry it would bring the promotion itself
- * into `integration` under a `Lane-Reading: docs-only` reading -- a change that needs a build record and
+ * into `integration` -- a change that needs a build record and
  * belongs to the merge seat. When the tip does not carry the measured commit the landing is refused with
  * that reason, and the record branch stands for the seat to land with the promotion.
  *

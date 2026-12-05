@@ -109,6 +109,9 @@ execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration'
 execFileSync('git', ['init', '--quiet', '--initial-branch=integration', maker]);
 identity(maker);
 git(maker, ['remote', 'add', 'origin', remote]);
+// The push hook's work-panel check runs the seat's own reader; the fixture has no item tree, and a
+// stub that says nothing is wrong answers it without inventing one.
+write(maker, 'scripts/work.mjs', 'process.exit(0);\n');
 write(maker, 'shared.txt', 'line one\nline two\n');
 const root0 = commit(maker, 'the integration tip lanes branched from');
 
@@ -144,11 +147,11 @@ for (const name of ['lane/clean-a', 'lane/conflict', 'lane/breaks', 'lane/clean-
 }
 
 const lanes = [
-    { branch: 'lane/clean-a', reading: 'camel-read/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
-    { branch: 'lane/conflict', reading: 'camel-read/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
-    { branch: 'lane/breaks', reading: 'camel-read/cccccccccccccccccccccccccccccccccccccccc' },
-    { branch: 'lane/clean-b', reading: 'camel-read/dddddddddddddddddddddddddddddddddddddddd' },
-    { branch: 'lane/ff', reading: 'camel-read/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' },
+    { branch: 'lane/clean-a' },
+    { branch: 'lane/conflict' },
+    { branch: 'lane/breaks' },
+    { branch: 'lane/clean-b' },
+    { branch: 'lane/ff' },
 ];
 const lanesFile = path.join(root, 'lanes.json');
 fs.writeFileSync(lanesFile, JSON.stringify(lanes));
@@ -210,10 +213,8 @@ if (first.result) {
     check('every merge has the integration tip it landed on as its first parent', parentOk, chain.join(','));
     const readings = chain.map((sha) => git(seat, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', sha]).trim());
     check(
-        'every merge carries the lane reading as a Lane-Reading trailer',
-        readings[0] === 'camel-read/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' &&
-            readings[1] === 'camel-read/dddddddddddddddddddddddddddddddddddddddd' &&
-            readings[2] === 'camel-read/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+        'no merge carries a Lane-Reading trailer: the push asks for a build record, not a reading',
+        readings.every((one) => one === ''),
         readings.join(' | '),
     );
     const body = git(seat, ['log', '-n', '1', '--format=%B', chain[0]]);
@@ -237,8 +238,8 @@ commit(seat, 'a commit nobody read');
 git(seat, ['checkout', '--quiet', '--detach', 'origin/integration']);
 const pinFile = path.join(root, 'pinned.lanes.json');
 fs.writeFileSync(pinFile, JSON.stringify([
-    { branch: 'lane/pinned', commit: pinRead, reading: 'camel-read/1111111111111111111111111111111111111111' },
-    { branch: 'lane/ff', commit: pinRead, reading: 'camel-read/2222222222222222222222222222222222222222' },
+    { branch: 'lane/pinned', commit: pinRead },
+    { branch: 'lane/ff', commit: pinRead },
 ]));
 const pinned = spawnSync(process.execPath, [tool, '--seat', seat, '--lanes', pinFile, '--build', `node "${buildStub}"`, '--no-fetch'], { encoding: 'utf8' });
 const pinnedOut = `${pinned.stdout ?? ''}${pinned.stderr ?? ''}`;
@@ -291,7 +292,7 @@ check(
 );
 
 // --- a build that did not run is not a verdict on a lane ----------------------
-fs.writeFileSync(path.join(root, 'infra.lanes.json'), JSON.stringify([{ branch: 'lane/breaks', reading: 'camel-read/cccccccccccccccccccccccccccccccccccccccc' }]));
+fs.writeFileSync(path.join(root, 'infra.lanes.json'), JSON.stringify([{ branch: 'lane/breaks' }]));
 const infra = spawnSync(
     process.execPath,
     [tool, '--seat', seat, '--lanes', path.join(root, 'infra.lanes.json'), '--build', 'node -e "process.exit(5)"', '--base', 'origin/integration'],
@@ -396,8 +397,7 @@ function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }, extra
         identity(runIn);
     }
     fs.rmSync(buildLog, { force: true });
-    // One record per lane, and distinct: a batch of two has to say both, comma separated.
-    const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', name]);
     const result = spawnSync(process.execPath, [tool, '--seat', runIn, ...laneArgs, '--build', buildCommand, ...extraArgs], { encoding: 'utf8' });
     return {
         status: result.status ?? -1,
@@ -657,19 +657,11 @@ check(
     fs.readFileSync(path.join(genTwo.seatDir, 'generated.txt'), 'utf8'),
 );
 check(
-    'the regeneration is one merge commit with a Lane-Reading trailer',
+    'the regeneration is one merge commit with no Lane-Reading trailer',
     git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
         git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files checked and regenerated on the merged tree' &&
-        git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() ===
-            `camel-read/${'1'.repeat(40)}, camel-read/${'2'.repeat(40)}`,
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() === '',
     git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
-);
-check(
-    'a batch of two lanes writes both records, comma separated',
-    git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip])
-        .trim()
-        .split(/,\s*/).length === 2,
-    git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]),
 );
 
 const genMixed = generatedScenario('gen-mixed', (work) => {
@@ -803,8 +795,7 @@ function guardScenario(tag, prepare) {
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
     identity(seatDir);
     for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
-    // One record per lane, and distinct: a batch of two has to say both, comma separated.
-    const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', name]);
     return {
         seat: seatDir,
         run: (extra = [], env = process.env) => {

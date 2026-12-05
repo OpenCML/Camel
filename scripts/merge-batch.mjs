@@ -45,22 +45,20 @@
  *      prefix, and the result is built again until it is green. The search presumes the tip the
  *      batch started from builds; so, once, when the first build fails, the tip itself is built
  *      before any prefix is. A tip that is red stops the tool: no lane is to blame, none is dropped.
-*   5. With --push, the result is pushed to integration. The merge is not read here: the reading
- *      belongs to the lane that made the change, it is taken on the lane's own branch against the
- *      newest promotion's red table, and it travels in the `Lane-Reading:` trailer of the merge that
- *      lands it. What the seat owes the line is a tree that builds and a batch that lands whole.
+*   5. With --push, the result is pushed to integration. Nothing is read here and no reading is
+ *      written down: a merge is a tree that builds and a batch that lands whole, and what the pre-push
+ *      hook asks it for is a build record (`camel-built/<sha>`), not a `Lane-Reading` line.
  *      When the push is refused because integration moved during the build, the tool fetches it and
  *      sorts what arrived with `arrivalClass` (`scripts/lib/reading-scope.mjs`). An arrival that
  *      reaches the build, the cases or the machinery stands as before: the push is refused (exit 3),
  *      nothing is pushed, run the batch again from the new tip. An arrival of only pages, internal
- *      records and generated files is merged into the batch result (one merge with a `Lane-Reading`
- *      trailer); a generated file it changed is regenerated once on the merged tree, in the landing
- *      merge, and then every generated file's check, the link check and the reports index check run;
- *      if they pass the result is pushed, with a line saying how many commits it re-merged over. A
- *      failing check or a merge that conflicts refuses the push the same way. At most two re-merges
- *      per run.
+ *      records and generated files is merged into the batch result; a generated file it changed is
+ *      regenerated once on the merged tree, in the landing merge, and then every generated file's
+ *      check, the link check and the reports index check run; if they pass the result is pushed, with
+ *      a line saying how many commits it re-merged over. A failing check or a merge that conflicts
+ *      refuses the push the same way. At most two re-merges per run.
  *
- * A red the merge would have found is found by the promotion that reads the line, and
+ * A red the merge would have found is found by the promotion's own whole-tree reading, and
  * `scripts/bisect-merge.mjs` names the commit that brought it. That is the owner's trade: the seat
  * spends the host once on a batch's build, not once more on a plan run nobody asked for.
  *
@@ -68,11 +66,12 @@
  * promotion measures the tip with the full fast layer on every back end and compares it with the previous promotion.
  *
  * Usage:
- *   node scripts/merge-batch.mjs --seat <worktree> --lane <branch>[@<commit>]=<reading> [--lane ...]
- *        [--lanes <file.json>]      a JSON array of {"branch": ..., "commit": ..., "reading": ...}
- *                                   (`commit` optional). A lane with a commit is merged at it -- the
- *                                   commit the reading was taken on -- not at whatever its branch
- *                                   grew to after it was queued; the commit must be on the branch.
+ *   node scripts/merge-batch.mjs --seat <worktree> --lane <branch>[@<commit>] [--lane ...]
+ *        [--lanes <file.json>]      a JSON array of {"branch": ..., "commit": ...} (`commit`
+ *                                   optional). A lane with a commit is merged at it, not at whatever
+ *                                   its branch grew to after it was queued; the commit must be on the
+ *                                   branch. A `reading` key in an older file is ignored: a lane no
+ *                                   longer hands one in.
  *        [--build <command>]        run in the seat; {seat} is replaced by the seat path
  *        [--build-config <profile|release>]
  *                                   the configuration the default build names (default `profile`,
@@ -180,11 +179,11 @@ function fail(code, why) {
     process.exit(code)
 }
 
-// `<branch>` or `<branch>@<commit>`: the second merges the branch at the commit its reading was
-// taken on. A branch name holds no `@`, so the last one splits the two.
-function laneSpec(name, reading) {
+// `<branch>` or `<branch>@<commit>`: the second merges the branch at that commit. A branch name
+// holds no `@`, so the last one splits the two.
+function laneSpec(name) {
     const at = name.lastIndexOf('@')
-    return at > 0 ? { branch: name.slice(0, at), pin: name.slice(at + 1), reading } : { branch: name, reading }
+    return at > 0 ? { branch: name.slice(0, at), pin: name.slice(at + 1) } : { branch: name }
 }
 
 // The host staging as the seat's settings name it, or `CAMEL_STAGING_REMOTE` when a caller names it
@@ -235,61 +234,6 @@ function mirrorIntegration(seat, sha) {
     return ''
 }
 
-// What a reading line may be: the record the tool wrote for the lane's tip, one token per lane, or a
-// documentation merge that read nothing. Anything else is prose, and a push refuses prose.
-const READING_TOKEN = /^(camel-read\/[0-9a-f]{7,40}|docs-only)$/
-// The batch's readings, joined: the one line every commit this run writes carries.
-let batchReading = ''
-function readingTokens(value) {
-    const tokens = String(value ?? '')
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-    return tokens.length > 0 && tokens.every((one) => READING_TOKEN.test(one)) ? tokens : null
-}
-
-/**
- * The reading line the lane's own commit carries. A seat told a lane's reading in prose inherits the
- * record from the commit instead: the lane wrote it there when it handed the branch in.
- */
-function inheritedReading(lane) {
-    const body = git(['log', '-1', '--format=%B', lane.pin || lane.branch], { allowFailure: true })
-    if (body.code !== 0) return null
-    const found = /^Lane-Reading:[ \t]*(.+)$/m.exec(body.out)
-    return found ? readingTokens(found[1]) : null
-}
-
-/**
- * The reading each lane hands in, settled before anything is merged: the tokens the seat gave, or the
- * record the lane's own commit carries. A lane that carries neither stops the batch, because the
- * merge that lands it would push a line nobody stands behind.
- */
-function resolveReadings(args) {
-    for (const lane of args.lanes) {
-        if (readingTokens(lane.reading)) continue
-        // Prose, or nothing at all: the commit the lane hands in carries the record, and the line the
-        // merge lands with is that one, not a description of it.
-        const inherited = inheritedReading(lane)
-        if (!inherited) {
-            const handed = lane.reading || 'no reading line'
-            fail(
-                2,
-                `the lane's reading line is missing: ${lane.branch} hands in "${handed}" and its commit carries no ` +
-                    'Lane-Reading: camel-read/<sha> line; the merge that lands it needs one (the tool writes it when the lane reads its own tip)',
-            )
-        }
-        lane.reading = inherited.join(' ')
-    }
-    // Every commit the batch writes carries the batch's readings, so each one passes the push hook on
-    // its own: the merges, the re-merge, the guards baseline, and the generated files.
-    // One token per record, comma separated: two lanes in one batch must not run into each other --
-    // `camel-read/a camel-read/b` read as one word when the separator is lost on the way, and a line
-    // nobody can split is a line no push stands behind.
-    batchReading = [...new Set(args.lanes.flatMap((one) => one.reading.split(/[\s,]+/)))]
-        .filter(Boolean)
-        .join(', ')
-}
-
 function parseArgs(argv) {
     const out = {
         seat: null,
@@ -320,11 +264,10 @@ function parseArgs(argv) {
         if (name === '--seat') out.seat = value()
         else if (name === '--lane') {
             const spec = value()
-            const at = spec.indexOf('=')
-            // `<branch>` alone is enough: the reading is then taken from the commit the lane hands
-            // in, which is where the lane wrote it.
-            if (at === 0) fail(2, `--lane needs <branch>[=<reading>], got '${spec}'`)
-            out.lanes.push(at < 0 ? laneSpec(spec, '') : laneSpec(spec.slice(0, at), spec.slice(at + 1)))
+            if (spec.includes('=')) {
+                fail(2, `--lane takes <branch>[@<commit>], got '${spec}': a lane no longer hands in a reading (the push asks a merge for a build record, not for a Lane-Reading line)`)
+            }
+            out.lanes.push(laneSpec(spec))
         } else if (name === '--lanes') out.lanesFile = value()
         else if (name === '--build') out.build = value()
         else if (name === '--build-config') out.buildConfig = value()
@@ -352,19 +295,15 @@ function parseArgs(argv) {
         }
         if (!Array.isArray(list)) fail(2, `${out.lanesFile} must hold a JSON array`)
         for (const one of list) {
-            const named = laneSpec(String(one?.branch ?? ''), String(one?.reading ?? ''))
+            const named = laneSpec(String(one?.branch ?? ''))
             if (one?.commit) named.pin = String(one.commit)
             out.lanes.push(named)
         }
     }
-    if (out.lanes.length === 0) fail(2, 'no lane given (--lane <branch>[=<reading>] or --lanes <file>)')
+    if (out.lanes.length === 0) fail(2, 'no lane given (--lane <branch>[@<commit>] or --lanes <file>)')
     const seen = new Set()
     for (const lane of out.lanes) {
-        lane.reading = lane.reading.trim()
         if (!lane.branch) fail(2, 'a lane has no branch name')
-        if (/[\r\n]/.test(lane.reading)) {
-            fail(2, `the reading of ${lane.branch} must be one non-empty line`)
-        }
         if (seen.has(lane.branch)) fail(2, `${lane.branch} is given twice`)
         seen.add(lane.branch)
     }
@@ -617,20 +556,10 @@ function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     }
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
     const lines = titles ? titles.split('\n').map((line) => `- ${line}`) : []
-    // A lane that changes only pages and internal records is landed as a documentation merge, the
-    // trailer the push hook documents for it. Its own reading line describes a read that this merge
-    // does not make (there is no plan to read), so the merge says what it is instead.
-    const laneBase = git(['merge-base', baseSha, laneSha], { allowFailure: true })
-    const laneFiles = laneBase.code === 0 && laneBase.out ? git(['diff', '--name-only', laneBase.out, laneSha]).out.split('\n').filter(Boolean) : []
-    const reading = laneFiles.length > 0 && docsOnly(laneFiles) ? 'docs-only' : lane.reading
-    const message = [
-        `Merge ${lane.branch} into ${intoName}`,
-        '',
-        ...lines,
-        '',
-        `Lane-Reading: ${reading}`,
-        '',
-    ].join('\n')
+    // What the merge says is what the lane committed: a merge commit on `integration` is the batch's
+    // record of what it landed, and the push hook asks it for a build record rather than for a
+    // `Lane-Reading` line, so no reading tail is written here.
+    const message = [`Merge ${lane.branch} into ${intoName}`, '', ...lines, ''].join('\n')
     const merged = git(['merge', '--no-ff', '--no-commit', laneSha], { allowFailure: true })
     if (merged.code !== 0) {
         const files = git(['diff', '--name-only', '--diff-filter=U'], { allowFailure: true }).out.split('\n').filter(Boolean)
@@ -836,7 +765,7 @@ function gateGuards(tip, before, lanes) {
         git(['add', '--', 'scripts/guards-baseline.json'])
         git(['commit', '--quiet', '-F', file])
         const side = head()
-        fs.writeFileSync(file, `${title}\n\n${lines}\n\nLane-Reading: ${batchReading}\n`)
+        fs.writeFileSync(file, `${title}\n\n${lines}\n`)
         const tree = git(['rev-parse', `${side}^{tree}`]).out
         result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
     } finally {
@@ -883,7 +812,7 @@ function gateTreeToPush(tip) {
         fs.writeFileSync(file, `${title}\n\n${entries.map((one) => `- ${one.file}: ${one.check}`).join('\n')}\n`)
         git(['commit', '--quiet', '-F', file])
         const side = head()
-        fs.writeFileSync(file, `${title}\n\nLane-Reading: ${batchReading}\n`)
+        fs.writeFileSync(file, `${title}\n`)
         const tree = git(['rev-parse', `${side}^{tree}`]).out
         result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
     } finally {
@@ -950,7 +879,7 @@ function formatBatch(baseSha) {
  * A stale file is regenerated by its own command and checked again -- a check that still fails stops
  * the tool and names the file. The entries marked `host` go to the host in one run (above) and their
  * files arrive in this tree already; every file is then committed once, in a commit that is itself a
- * merge (integration takes merges only) carrying a Lane-Reading trailer. The last run of each local
+ * merge (integration takes merges only). The last run of each local
  * entry's own command is a check on the tree that is committed, so that is the check the step ends
  * on: no file is checked a second time for having been checked once.
  *
@@ -992,7 +921,7 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
             fs.writeFileSync(file, body)
             git(['commit', '--quiet', '-F', file])
             const side = head()
-            fs.writeFileSync(file, `${title}\n\nLane-Reading: ${batchReading}\n`)
+            fs.writeFileSync(file, `${title}\n`)
             const tree = git(['rev-parse', `${side}^{tree}`]).out
             result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
         } finally {
@@ -1266,7 +1195,6 @@ function refuseUnhookedSeat() {
 function main() {
     const args = parseArgs(process.argv.slice(2))
     seat = path.resolve(args.seat)
-    resolveReadings(args)
     buildTimeout = args.buildTimeout
     const startedAt = Date.now()
     // Which configuration this batch builds, said before any build starts: a build log that does not
@@ -1535,15 +1463,15 @@ function main() {
             }
         }
     }
-    // A merge is not read here. The reading is the lane's: it is taken on the lane's own branch and
-    // handed in as the `Lane-Reading` trailer the pre-push hook asks for, and the seat's work is to
-    // merge the batch, build it once, run the cheap checks and push. Nothing below can hold a batch for
-    // a red -- that is the owner's trade: a red the merge would have found is found by the promotion
-    // that reads the line, and `scripts/bisect-merge.mjs` names the commit that brought it.
+    // A merge is not read here, and nothing about a reading is written on it: the seat's work is to
+    // merge the batch, build it once, run the cheap checks and push, and the push asks the merge for a
+    // build record. Nothing below can hold a batch for a red -- that is the owner's trade: a red the
+    // merge would have found is found by the promotion's own whole-tree reading, and
+    // `scripts/bisect-merge.mjs` names the commit that brought it.
     // The tree that is pushed is the one the last checks run on: the batch's own generated-file step
-    // ran before the reading, and an arrival merged on afterwards is the one place the tree can move
-    // again. A stale generated file here is regenerated in the merge that is pushed, and the build and
-    // the reading taken for the tree before it are carried to that merge.
+    // ran before these checks, and an arrival merged on afterwards is the one place the tree can move
+    // again. A stale generated file here is regenerated in the merge that is pushed, and the build
+    // record for the tree before it is carried to that merge.
     if (merged.length > 0) {
         const checked = tip
         tip = gateTreeToPush(tip)
@@ -1638,11 +1566,8 @@ function main() {
             pushedOnto = arrived
             git(['checkout', '--quiet', '--detach', arrived])
             const lanes = merged.map((one) => one.lane.branch).join(', ')
-            // The reading of each lane travels with the merge, so a re-merge over arrivals keeps the
-            // line the push checks.
-            const readings = [...new Set(merged.flatMap((one) => one.lane.reading.split(/[\s,]+/)))].join(', ')
             const merge = git(
-                ['merge', '--no-ff', '--quiet', '-m', `Merge the batch built at ${tip.slice(0, 12)}: ${lanes}\n\nLane-Reading: ${readings}`, tip],
+                ['merge', '--no-ff', '--quiet', '-m', `Merge the batch built at ${tip.slice(0, 12)}: ${lanes}`, tip],
                 { allowFailure: true },
             )
             if (merge.code !== 0) {
@@ -1695,7 +1620,7 @@ function main() {
     for (const one of skipped) process.stdout.write(`    ${one.branch}: ${one.reason}\n`)
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
-    process.stdout.write('  reading   not needed (a merge is not read here: the lane\'s reading is the Lane-Reading line it lands with)\n')
+    process.stdout.write('  reading   none (a merge is not read here, and no reading line is written on it)\n')
     process.stdout.write(`  pushed    ${stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
     process.stdout.write(
         `MERGE_BATCH_RESULT ${JSON.stringify({

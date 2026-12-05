@@ -1107,12 +1107,7 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - **不提交只改生成物的提交。** 覆盖表、AST 哈希、诊断参考这类生成物（`scripts/generated-files.json` 列的那些），合并工具会在合并结果上统一重生成；你换底后重生成再提交，那一笔在合并时被丢掉，还让下一次换底多一处冲突。你的改动若让生成物的检查变红，在交回里写一句"生成物待合并时重生成"即可。
 - **不提交读数页、记录页。** 读数与结论写在交回里，负责方把它摘进事项的 `history.md`；代码分支里只放这件事的代码、用例与它要改的文档。
 - **一条分支只做一个事项。** 冒出另一件事，在交回里单列"不属于本事项"，由负责方立项、开 `lane/<那个事项>`；不顺手做进来，也不把别人的分支并进自己的分支。
-- **换底到尖、在那棵树上读过，交回就能秒合。** 整车只有你一条车道、合出来的树与你的尖逐字节相同、或只差页面与 `internal/` 记录时，合并位直接采用你的读数，不再构建、不再读；
-  条件是你交回的提交已经换底到当时的 integration 尖，并在那棵干净的树上跑了 `pwsh -NoProfile -File <树>internal	oolscamel-remote.ps1 -Path <树> -AsMerge -Jobs 8`（宿主上执行 `node scripts/test.js --as-merge`，取回 summary 并在本机写读数记录；不与 `-Plan`、`-Changed` 同用。它用与合并位同一个函数选出计划与后端，整份读、fast 层，记录里 `mode=merge`；
-  `--changed` 只读点名改动文件的案例，范围比合并窄，快路径不采用）。检出开跑时不干净的读数标 `dirty`，同样不采用。
-  换底之后 integration 又动了，树就不同，合并位会照旧构建与读数；所以换底、读数、交回尽量连着做。
-- **读数记录是静默失败的：`-AsMerge` 收尾要三步自证，不能只看"工具跑了"。** `own-reading` 收尾时若发现有红没有归属行，会 `exit 1` 且**一粒字节都不落盘**，而 `camel-remote` 整体仍报 `state=read`、读数照常有效——只看读数头看不出毛病，交回里写"记录已由工具写好"就会是假的（2026-12-05 真发生过一次：58 条红无归属，记录没写，交回报"已写"）。收尾三步缺一不可：① `grep 'reading record' <run.log>`，既看有没有 `no attribution` 那一块、也看有没有写出路径那一行；② `ls <git common dir>/camel-read/<reading sha>.lane`，确认文件真的在、字节数非零、`red=` 与 `attribute=` 行数一一对应；③ `node scripts/hooks/reading-record-check.mjs <树> <git common dir> camel-read/<reading sha>` 必须 `exit 0`。三步都过才说"记录已写"；否则只报"读数有效、记录缺失"，并把 `--attributes` 的 tsv（列序 `case<TAB>run<TAB>lane<TAB>files`）一并交回。
-- **`Lane-Reading` 指的是读数树，不是落地那笔合并提交**：记录里 `commit=` 是 `-AsMerge` 读的那棵树（`merge of <枝 sha> onto <尖 sha> as <sha>`），合并位落地时会另做一笔合并提交，两者 sha 不同是对的，不要拿合并提交去核记录。
+- **交回不交读数。** 合并位不再采用你的读数、也不问 `Lane-Reading` 行：它只合并、编译一次，推送钩子要的是这一批树的构建记录（`camel-built/<sha>`）。交回前要做的只是**换底到当时的 integration 尖、树干净、一笔一事**；`--as-merge` 之类的读数跑不跑随你（想知道这棵树红不红时有用），但它的记录不是交回的一部分，合并位也不看。
 - **新增或改动基准程序的车道，同一笔里在 smoke 计划里加上或更新它那一条。** 论文里的数出自 `benchmarks/rq1`、`rq2`、`rq3`（及它们跑的 `benchmarks/parallel`）的程序，它们算得对不对由 `test/plans/feat/benchmarks/smoke.plan.toml` 逐条核：每个程序一条，最小规模，结果行整行锚定。改了程序的输出而不改这一条，计划就红；加了程序而没有这一条，没有任何闸门在读它。计时仍是手动的性能层，不在这里。
 - **交回前整理历史。** 在固定的起枝点上 `git rebase -i` 不可用（没有交互），用 `git rebase --onto` 加 `git commit --fixup` 与 `git rebase --autosquash` 的非交互写法，或在起枝点上重新按件提交：同一件事的中间态合成一两笔，每笔的信息写清做了什么、为什么。不 `reset --soft` 到会移动的引用。比 integration 多出 8 笔以上时，插件会提醒负责方退回整理。
 
@@ -1154,12 +1149,6 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - `camel-remote.ps1:993` 的原文是 `-Entry narrows a -UpdateGolden recording; a checking run selects by -Plan`：**判据读数（checking run）只能按计划选**，`-Entry` 只在“录 golden”时收窄。所以“对某一条用例单独点名跑一次看它红不红”这个动作**不存在**——要单条判，就把**它所在的那个计划**整份跑（`-Plan <计划> -Backends all -Build release`），再从输出里摘那一条的判词。
 - 同一晚有两次按“`-Entry` 单条点名”派出去的口径被这条推翻（`split-reds` 的 16 条、`resource-param-identity` 的两条新用例）；**派工里写“点名”时，落在计划名上**。
 - `-Plan` 可以给多份计划（`-Plan a -Plan b …` 或一份目录），`-Tier all -Backends all` 与它同用；**范围判断的标准是“目标是不是整棵树”**（见上一节），不是有没有写 `-Tier all`。
-
-## `reading-record-check.mjs` 的第一个参数是**工作树路径**，不是 tree sha（2026-12-05）
-
-- 用法是 `node scripts/hooks/reading-record-check.mjs <工作树路径> <公共 .git 目录> camel-read/<40 位>`；把第一个参数写成合并树的 sha 会得到 **rc=1**，而那条拒绝原文说的是“记录指不到”，看起来像记录写错，实际是参数传错。**pre-push 传的也是工作树路径**（它由钩子自己取）。
-- 自己复核记录时，用“跑读数的那棵工作树路径”；若要核的是某笔合并的树，先 `git checkout` 到那棵树再传路径，别把 sha 当路径。
-- 同一晚有两位合并位各踩一次（一个报“记录不存在”、一个报 rc=1），两次都是参数形态，不是记录内容。
 
 ## 用例目录按“测的是哪个特性”命名，不按车道命名（2026-12-05 决策者判）
 
@@ -1262,7 +1251,7 @@ git -C ~/camel-work/<your-checkout> cat-file -t <尖>                       # �
 - checkout：`HEAD = 5075995f857b`、`HEAD^{tree} = a04676d8`、`cat-file -t 033f30aa` = Not a valid object name ❌
 - 取回的 `summary.json > reading_record`：`tree=a04676d8`（不是 `035ff4ae`）
 
-⇒ **实际跑的是 checkout 的 HEAD 树，选面却按尖的 `--changed` 算**（这趟 `-Changed` 30 个文件、整树 10557 条）。读数看起来正常、`reading-record-check` 也 rc=0，**但它度量的树是错的**。
+⇒ **实际跑的是 checkout 的 HEAD 树，选面却按尖的 `--changed` 算**（这趟 `-Changed` 30 个文件、整树 10557 条）。读数看起来正常，**但它度量的树是错的**。
 
 **判读前必核三行**（任何 `-AsMerge` 读数）：
 

@@ -78,7 +78,7 @@ fs.mkdirSync(root, { recursive: true })
     git(dir, ['add', '-A'])
     git(dir, ['commit', '--quiet', '-m', 'adds x'])
     git(dir, ['checkout', '--quiet', 'integration'])
-    const batch = run('node', [tool, '--seat', dir, '--lane', 'lane/a=camel-read/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '--no-fetch', '--build-timeout', '120'])
+    const batch = run('node', [tool, '--seat', dir, '--lane', 'lane/a', '--no-fetch', '--build-timeout', '120'])
     const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []
     check(
         'a batch calls the build once and runs no plan reading',
@@ -135,7 +135,7 @@ function fixture(name) {
     // The line names a record nobody wrote: the shape is right, the record is missing. The push used
     // to refuse this; what it asks now is a build record, which this merge does not need (it touches
     // no path the build reads), so the merge lands and the line is simply not read.
-    const made = run('node', [tool, '--seat', f.seat, '--lane', 'origin/lane/a=camel-read/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', '--build', 'node -p 1', '--no-fetch', '--push'])
+    const made = run('node', [tool, '--seat', f.seat, '--lane', 'origin/lane/a', '--build', 'node -p 1', '--no-fetch', '--push'])
     const landed = git(f.remote, ['log', '-1', '--format=%s', 'refs/heads/integration'])
     check(
         'a merge whose Lane-Reading names a record nobody wrote is no longer refused by the push',

@@ -345,28 +345,22 @@ pre-push: integration was merged into the seat instead of the lanes into integra
 同理，贴任何读数都要带两行：`git rev-parse HEAD`（读的是哪棵树）与 `git ls-remote origin refs/heads/integration`（远端在哪）。
 树不对时，读数不是"偏一点"，而是**另一个问题域的读数**。
 
-## 成批合并后、推送前：在该批碰过的计划上跑一遍，与尖端比红名单
+## 成批合并后、推送前：构建一次，然后推
 
-**这一步现在由工具做、由钩子查。** `merge-batch` 在编译通过后，用座位自己的 `node scripts/test.js --changed --list`
-（基准是这一批起点的 integration 尖端）选出该批碰过的计划，经 `camel-remote.ps1 -Plan … -TokenClass funnel` 在座位上跑，
-读出红的用例名，与 `internal/reports/` 里**编号最大**的 `*-promotion-<n>-reds.tsv` 比；有新红就打印（一行一条，带计划）、
-不推送、退出码 5，不自己找肇事车道，由合并位判。没有新红就在 `<git 公共目录>/camel-read/<sha>` 写读数记录
-（`plans=`、`reds=`、`baseline=`、`new=0`）。推送钩子沿第一父往回走，改了构建输入的区间必须先碰到 `new=0` 的读数记录
-才能推；只改文档的区间不要求。**车道自己的读数一般不能代替这一步**——它是在车道分支上量的，不是在合并后的尖端上量的。
-**唯一的例外是同一棵树**：整车只有一条车道、车道已换底到 integration 尖、合出来的树与车道尖的树逐字节相同，或只差在没有构建、用例、工具会读的路径上（页面、`internal/` 记录、生成物；与推送时"只来了页面和记录就不重读"同一个判定 `arrivalClass`，车道读完后别人合进来的纪要就属于这一种），
-并且车道在那棵树上跑完计划时留下了 `camel-read/<车道尖 sha>.lane`（运行器在干净检出上收尾时写；构建机上跑的由
-`node scripts/own-reading.mjs <取回的 summary.json>` 在本机补写），记录里的层是 fast、整份计划（不是 `--changed` 的案例清单；车道交回前跑 `node scripts/test.js --as-merge`，它与合并位共用 `scripts/lib/merge-selection.mjs` 选计划与后端）、
-开跑时检出干净（`dirty=0`）、计划与后端覆盖合并要读的范围，且车道尖有构建记录——这时 `merge-batch` 不构建、不读，红名单照常与最新晋级的红表逐名比，
-汇总写 `reading   the lane's own, on the same tree <树哈希>`，并把构建与读数记录转写到合并提交上。差一条就走原路。
-所以车道交回前换底到尖、在那棵树上读过，合并位就能秒合。`-AsMerge` 不再要求枝已换底到尖（它自己把枝合到开始读那一刻的尖上，见 `internal/collab/rules.md` 第 24 条）；但**免读路仍要枝尖与合出来的树逐字节相同**，所以为这条快路换底到尖仍然值得。
-手工做的合并也一样：推之前要有这条记录，补法是对该尖端跑 `merge-batch`（或同样的计划读数），不要绕。
+**这条路上没有读数。** `merge-batch` 只编译一次，编过就推；推送钩子问这一批的树有没有构建记录（`camel-built/<sha>`，
+`check_integration_built`），不问读数、不问 `Lane-Reading` 行，`merge-batch` 也不再往合并消息里写它。整树快层由晋级在
+尖上统一读一轮（`promote.mjs start`，约两小时一次，尖上自己读）；某个红是谁带进来的，用 `scripts/bisect-merge.mjs` 在
+integration 的第一父线上二分，不在合并位当场判。
+
+手工做的合并也一样：推之前那棵树要有构建记录，没有就先编一次（`internal/tools/camel-remote.ps1` 会写），不要手写
+`camel-read/` 下的文件。
+
 下面的手工步骤只在工具跑不了时才用。
 
 **`camel-read/<sha>` 只有工具能写。** 跑过一次整层不等于"登记过了"：晋级作业目录里的
-`…/promotion/tree/test/results/fetched/<run>/summary.json` 是**这一次作业的临时件**，不是可以复用的登记——
-`promote.mjs` 唯一的复用通路是 `--from-batch`，它只认 `camel-read/<sha>`（+ 同名 `.summary.json`）。
-所以要么让**合并位按正常通路**把这趟读数写成登记，要么**重跑一次整层**；**不要**把作业目录里的 summary 拷进
-`camel-read/`，也不要手写一条 `reds=… new=0` 的文件——那不是"复用读数"，那是伪造记录
+`…/promotion/tree/test/results/fetched/<run>/summary.json` 是**这一次作业的临时件**，谁也复用它——
+晋级在尖上自己重读一层，合并位不写、不读记录。**不要**把作业目录里的 summary 拷进 `camel-read/`，
+也不要手写一条 `reds=… new=0` 的文件——那不是"复用读数"，那是伪造记录
 （2026-11-29 有一次真实的分叉：晋级跑到发布被拒，读数只留在作业目录，差点被当成"已经量过了"）。
 
 这条规矩来自一次真实的漏失：一批合进来时，我贴的是**该车道自己的读数**加一句 `no new red against <sha>`，
