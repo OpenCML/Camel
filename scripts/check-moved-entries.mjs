@@ -10,17 +10,21 @@
 // checked, and a batch is accepted only when all three hold:
 //
 //   1. every entry of the move map (`test/selection/moved-entries.json`, read from `--after`) is
-//      byte-identical to its source (an entry the map marks `derived` is a copy made from its
-//      source with the time bound taken out, so only its presence is checked), apart from where it
-//      lives, its `name` line and its `case` line: the entry text is cut the one way
-//      (`scripts/lib/plan-entry-text.mjs`) from both trees and compared. The `case` line is a
-//      location as well, but only when the file behind it did not change: a batch that moves an
-//      entry and its case file together is accepted when the two files are the same bytes -- the
-//      reading `git diff --find-renames=100% --name-status` calls a rename. A `case` line whose
-//      file gained or lost a byte is a substantive change, not a move;
+//      the same run as its source (an entry the map marks `derived` is a copy made from its source
+//      with the time bound taken out, so only its presence is checked). The entry text is cut the
+//      one way (`scripts/lib/plan-entry-text.mjs`) from both trees and its fields are read with
+//      what they inherit resolved into them -- a field the entry does not write is read from its
+//      plan's `[defaults]` table, and `tier` also from the plan's own layer -- and the two
+//      readings are compared field by field. What a run reads is the comparison: where a plan file
+//      spells a value, on the entry's own line or in the defaults table it inherits, is not. `name`
+//      is the entry's address and `case` names the file it runs; the case may move with the entry,
+//      but only when the file behind it did not change: the two files must be the same bytes, the
+//      reading `git diff --find-renames=100% --name-status` calls a rename. A case whose file
+//      gained or lost a byte is a substantive change, not a move;
 //   2. the number of entries across every plan under `test/plans` is the same before and after,
 //      plus one for each entry the map marks `split` (an entry that also stays where it was,
-//      without its time bound, so the moved copy is an addition);
+//      without its time bound, so the moved copy is an addition), minus one for each entry the map
+//      marks `merged` (two entries that became one);
 //   3. every old name of the map resolves to exactly one entry before, and every new name to
 //      exactly one entry after; a moved (not split) entry's old name is gone, a split entry's old
 //      name is still one entry; and the batch declares no full name (`<plan id>/<entry name>`) twice
@@ -36,6 +40,7 @@ import { cutPlanText } from './lib/plan-entry-text.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MAP_PATH = 'test/selection/moved-entries.json'
+const LAYERS = new Set(['fast', 'slow', 'milestone', 'debug'])
 
 function usage(message) {
     console.error(`check-moved-entries: ${message}`)
@@ -43,8 +48,70 @@ function usage(message) {
     process.exit(2)
 }
 
-function git(args) {
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
+function git(args, quiet = false) {
+    // `quiet` keeps a probe that is allowed to miss (`git show` of a file a ref does not have) from
+    // printing git's fatal line, which would read as this check's own complaint.
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: quiet ? ['ignore', 'pipe', 'ignore'] : undefined })
+}
+
+/** A value as it reads: surrounding quotes are spelling, not value. */
+function valueOf(text) {
+    const trimmed = text.trim()
+    return trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1).trim() : trimmed
+}
+
+/**
+ * The `key = value` lines of one entry, continuation lines folded into the value they belong to.
+ * A line inside a `"""` or `'''` block is part of the value, a `key =` spelling inside it included.
+ */
+function fieldsOf(text) {
+    const fields = new Map()
+    let key = null
+    let open = false
+    for (const line of text.split('\n')) {
+        const quoted = (line.match(/"""/g) || []).length + (line.match(/'''/g) || []).length
+        if (!open && /^\[+[A-Za-z_]/.test(line)) continue
+        const found = open ? null : line.match(/^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*)$/)
+        if (found !== null) {
+            key = found[1]
+            fields.set(key, valueOf(found[2]))
+        } else if (key !== null) {
+            fields.set(key, `${fields.get(key)}\n${line.trim()}`.trim())
+        }
+        if (quoted % 2 === 1) open = !open
+    }
+    return fields
+}
+
+/** A plan's `[defaults]` table, and the layer its own entries run in (`tier` on the plan, else `fast`). */
+function planShape(text) {
+    const defaults = new Map()
+    let where = 'header'
+    let tier = 'fast'
+    for (const line of text.split('\n')) {
+        if (/^\[+[A-Za-z_]/.test(line)) {
+            where = line.trim() === '[defaults]' ? 'defaults' : 'other'
+            continue
+        }
+        const found = line.match(/^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*)$/)
+        if (found === null) continue
+        const value = valueOf(found[2])
+        if (where === 'defaults') defaults.set(found[1], value)
+        else if (where === 'header' && found[1] === 'tier') tier = LAYERS.has(value) ? value : 'fast'
+    }
+    return { defaults, tier }
+}
+
+/**
+ * What a run reads of one entry: its own fields, each field it does not write taken from the
+ * plan's `[defaults]`, and `tier` from the plan's layer when neither writes it.
+ */
+function effectiveFields(planText, entryText) {
+    const { defaults, tier } = planShape(planText)
+    const fields = new Map(defaults)
+    for (const [key, value] of fieldsOf(entryText)) fields.set(key, value)
+    if (!fields.has('tier')) fields.set('tier', tier)
+    return fields
 }
 
 /** Every entry of every plan under test/plans at a ref, keyed by full name; a name declared twice keeps both. */
@@ -63,19 +130,12 @@ function readTree(ref) {
             total += 1
             const full = `${id}/${entry.name}`
             if (!byName.has(full)) byName.set(full, [])
-            byName.get(full).push({ file, text: entry.text })
+            byName.get(full).push({ file, text: entry.text, plan: text })
         }
     }
     return { byName, total }
 }
 
-const nameless = (text) => text.replace(/^name[ \t]*=.*$/m, 'name = <name>')
-/** The `case` line's value: the file the entry runs, named relative to the plan the entry lives in. */
-function caseOf(text) {
-    const found = text.match(/^case[ \t]*=[ \t]*"([^"]*)"[ \t]*$/m)
-    return found === null ? null : found[1]
-}
-const caseless = (text) => text.replace(/^case[ \t]*=[ \t]*"[^"]*"[ \t]*$/m, 'case = <case>')
 /** The file a `case` line names, resolved the way the runner resolves it: beside its plan. */
 function caseFile(planFile, value) {
     return path.posix.normalize(path.posix.join(path.posix.dirname(planFile), value))
@@ -87,6 +147,13 @@ function blobAt(ref, file) {
     } catch {
         return null
     }
+}
+
+/** A field's two readings, printed short enough to read in one problem line. */
+function shown(value) {
+    if (value === undefined) return '(none)'
+    const text = JSON.stringify(value)
+    return text.length > 48 ? `${text.slice(0, 47)}…` : text
 }
 
 function main(argv) {
@@ -102,7 +169,7 @@ function main(argv) {
     if (!before || !after) usage('both --before and --after are required')
     let map
     try {
-        map = JSON.parse(git(['show', `${after}:${mapPath}`])).entries
+        map = JSON.parse(git(['show', `${after}:${mapPath}`], true)).entries
     } catch (error) {
         usage(`cannot read the move map ${mapPath} at ${after}: ${error.message.split('\n')[0]}`)
     }
@@ -110,7 +177,7 @@ function main(argv) {
     // to an earlier batch, proved against its own range.
     let earlier = []
     try {
-        earlier = JSON.parse(git(['show', `${before}:${mapPath}`])).entries
+        earlier = JSON.parse(git(['show', `${before}:${mapPath}`], true)).entries
     } catch {
         earlier = []
     }
@@ -136,16 +203,19 @@ function main(argv) {
         }
         if (olds.length === 1 && news.length === 1 && entry.derived !== true && entry.merged !== true) {
             if (news[0].file !== entry.plan) problems.push(`${entry.new}: found in ${news[0].file}, the map says ${entry.plan}`)
-            if (nameless(olds[0].text) !== nameless(news[0].text)) {
-                const oldCase = caseOf(olds[0].text)
-                const newCase = caseOf(news[0].text)
-                const apartFromTheCase = nameless(caseless(olds[0].text)) !== nameless(caseless(news[0].text))
-                if (apartFromTheCase || oldCase === null || newCase === null) {
-                    problems.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file} (a moved entry is byte-identical apart from its location, its name and the case file it names)`)
+            const oldRun = effectiveFields(olds[0].plan, olds[0].text)
+            const newRun = effectiveFields(news[0].plan, news[0].text)
+            const changed = [...new Set([...oldRun.keys(), ...newRun.keys()])].filter(
+                (key) => key !== 'name' && (oldRun.get(key) ?? null) !== (newRun.get(key) ?? null),
+            )
+            if (changed.length === 1 && changed[0] === 'case') {
+                // The case moved with the entry; that is a location only when the file it names kept
+                // every byte. Any other field that changed was already reported above.
+                const oldCase = oldRun.get('case')
+                const newCase = newRun.get('case')
+                if (oldCase === undefined || newCase === undefined) {
+                    problems.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file}: one of the two names no case (a moved entry runs the same case)`)
                 } else {
-                    // The case line moved; it is a location only when the file it names kept every
-                    // byte. A `kind`, a `tier`, an `args`, a `desc` or a `verify_*` that changed
-                    // above is already a problem, whatever the case did.
                     const oldFile = caseFile(olds[0].file, oldCase)
                     const newFile = caseFile(news[0].file, newCase)
                     const oldBytes = blobAt(before, oldFile)
@@ -156,6 +226,10 @@ function main(argv) {
                         problems.push(`${entry.new}: its case moved from ${oldFile} to ${newFile}, and the two files are not byte-identical (a case line is a location only when the case is the same bytes)`)
                     }
                 }
+            } else if (changed.length > 0) {
+                const detail = changed.slice(0, 3).map((key) => `${key} ${shown(oldRun.get(key))} -> ${shown(newRun.get(key))}`).join(', ')
+                const more = changed.length > 3 ? ` and ${changed.length - 3} more` : ''
+                problems.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file}: ${detail}${more} (a moved entry is the same run: every field's value, written or inherited, must be the same)`)
             }
         }
     }
