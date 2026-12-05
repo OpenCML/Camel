@@ -773,8 +773,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // The three below take the calling thread's region in whatever state it is and leave it in
     // whatever state their last step needed. `tailNode` receives the FUNC node of a tail call.
     // `callerWaitsOnThisItem`: for a graph's entry scope, whether the step the calling thread runs
-    // after the call that entered it waits for this scope; ignored for any other scope, whose
-    // caller step the plan of this scope states itself.
+    // after the call that entered it waits for this scope. For any other scope the walk that
+    // reaches it states it too: the caller of a branch's arm has the join of the branch to run,
+    // and a scope at the end of a list inherits the answer of the list it ends (`runItems`).
     void runScope(
         GraphPlan &plan, PlanScope &scope, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         TaskflowGcRegion &region, bool callerWaitsOnThisItem = false);
@@ -782,9 +783,13 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // an item's `nextWaits` is about the item the walk reaches next. A chain's list is a
     // subsequence of it and the answer would be about another item, so a chain walk hands nothing
     // out.
+    // `listCallerWaits`: whether the thread that runs this list has a step of its own after it. It
+    // is what the last item of the list -- and a branch item, whose join is a node of the item --
+    // hands to the scope it reaches, since no item follows them to state the answer.
     void runItems(
         GraphPlan &plan, std::span<const PlanItem> items, ctx::Frame *frame,
-        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false);
+        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false,
+        bool listCallerWaits = false);
     // A call the walk handed to a worker while the caller runs the item after it (design principles
     // 3.6). One per walk: a second call is run by its caller, which is what keeps a thread from
     // chaining one wait after another and, with it, from doing any work of its own -- the rule the

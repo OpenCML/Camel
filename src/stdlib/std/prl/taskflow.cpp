@@ -1958,23 +1958,20 @@ void TaskflowExecSchedPass::runScope(
     // pieces all wait for the step before starting the next one). The thread arriving here is
     // inside one item list, and the item it runs next is the one the plan puts after the item it is
     // at; when that item waits for this one, the thread can only wait, so the work is not
-    // independent and it runs in place. `PlanItem::nextWaits` is that answer, filled once per list
-    // from the edges the items were ordered by (buildStructuredPlan); the entry scope of a graph
-    // has no item list here and the call site answers it (`callerWaitsOnThisItem`).
+    // independent and it runs in place. `PlanItem::nextWaits` is that answer for the step after an
+    // item of the same list, filled once per list from the edges the items were ordered by
+    // (buildStructuredPlan). Where a list ends, or where the step after the item is a node of the
+    // item rather than the next item -- the join of a branch -- the item cannot answer it, and the
+    // walk states it instead (`callerWaitsOnThisItem`).
     //
     // A scope that came out as one chain answers the same question from the other side: the
     // arriving thread has no second chain of its own to run while the first is out. It is inlined
     // for that reason, not as a granularity judgement, and before the reservation, so that a piece
     // nothing is split from does not spend one.
-    bool callerWaits = callerWaitsOnThisItem;
-    if (scope.parentScope >= 0) {
-        const PlanScope &parent = *plan.scopes[static_cast<size_t>(scope.parentScope)];
-        callerWaits =
-            scope.parentItem < parent.items.size() && parent.items[scope.parentItem].nextWaits;
-    }
+    const bool callerWaits = callerWaitsOnThisItem;
     const bool oneChain = scope.chains.size() <= 1;
     if (oneChain || nativeStackIsTight(region.thread())) {
-        runItems(plan, scope.items, frame, tailNode, region, true);
+        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
         return;
     }
     const bool forced = fanOutAll_;
@@ -1986,7 +1983,7 @@ void TaskflowExecSchedPass::runScope(
             ++counts.grainAsked;
             ++counts.grainInPlace;
         }
-        runItems(plan, scope.items, frame, tailNode, region, true);
+        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
         return;
     }
     const bool reserved = !forced && reserveFreeWorker();
@@ -2006,7 +2003,7 @@ void TaskflowExecSchedPass::runScope(
         }
     }
     if (!forced && !reserved) {
-        runItems(plan, scope.items, frame, tailNode, region, true);
+        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
         return;
     }
     // The reservation is given back however this runs out -- the flow finishing, a failure in the
@@ -2085,7 +2082,7 @@ void TaskflowExecSchedPass::runScope(
 
 void TaskflowExecSchedPass::runItems(
     GraphPlan &plan, std::span<const PlanItem> items, Frame *frame, std::atomic<uint32_t> &tailNode,
-    TaskflowGcRegion &region, bool walkIsScopeItems) {
+    TaskflowGcRegion &region, bool walkIsScopeItems, bool listCallerWaits) {
     // The work one thread does for one chain of a scope: the stretch a scope task is counted by. A
     // chain run inside another stretch (the entry graph's own items, a nested call) counts nothing
     // here.
@@ -2167,12 +2164,23 @@ void TaskflowExecSchedPass::runItems(
                 throw std::runtime_error("Taskflow BRCH arm index is out of range.");
             }
             if (const int32_t armScope = branch.armScopes[arm]; armScope >= 0) {
+                // What the thread runs after this arm: the join the walk runs below, which waits
+                // for the arm's value; nothing at all when the arm ends in a tail call, since the
+                // graph hands its answer on and leaves; or, when this item is the end of the list,
+                // whatever the list itself has after it (`listCallerWaits`). In the first two cases
+                // the arm is not work this thread has something else to run beside, so it runs
+                // where it is; only a list with its own next step lets the arm go out.
+                // `PlanItem::nextWaits` cannot answer for a Branch item: the join is a node of the
+                // item, not the item after it.
+                const bool armCallerWaits = item.nextWaits || item.afterTail ||
+                                            (index + 1 == items.size() && listCallerWaits);
                 runScope(
                     plan,
                     *plan.scopes[static_cast<size_t>(armScope)],
                     frame,
                     tailNode,
-                    region);
+                    region,
+                    armCallerWaits);
             }
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
                 break; // the arm ended in a tail call: there is no value to join
