@@ -48,7 +48,7 @@ test/plans/feat/linear/loops.plan.toml#loops.native_callback.fault.scheduler
 builder_literal.cpp:807 后面那个 :823
 ```
 
-第一条里，案子 `test/cases/loops/native_callback_fault.cml` 的那次除零在**第 6 行第 41 列**（数到 `/` 是第 41 字；第 3 行只有一个 `}`），于是两条用例报 `output does not contain 'native_callback_fault.cml:3:61'`，形状与真缺陷一样，红行原文在读数记录里。第二条更糟：裸简写连"指向哪个符号"都没说，`scripts/check-doc-links.mjs` 直接判 `is a line shorthand; cite a symbol instead`。
+第一条里，案子 `test/cases/linear/loops/native_callback_fault.cml` 的那次除零在**第 6 行第 41 列**（数到 `/` 是第 41 字；第 3 行只有一个 `}`），于是两条用例报 `output does not contain 'native_callback_fault.cml:3:61'`，形状与真缺陷一样，红行原文在读数记录里。第二条更糟：裸简写连"指向哪个符号"都没说，`scripts/check-doc-links.mjs` 直接判 `is a line shorthand; cite a symbol instead`。
 
 反方向同样成立，而且更危险：把一个事实压成编号会造假绿。`test/tools/writing-freedom.mjs#nodeContentKey` 的注释说 `id` 是位置、`type` 是类型表的下标，两者都跟着写入顺序走，所以读数里必须去掉它们；去掉之后，**两处类型不同、编号恰好相同的图会读成同一张图**。
 

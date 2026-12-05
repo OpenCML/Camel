@@ -266,7 +266,7 @@ edit the number, re-emit the generated files, run the gate again, once per lane 
 
 `scripts/diagnostics-renumber.mjs` is that repair, and it is deliberately a script of its own. The
 catalog runs inside the build (`CMakeLists.txt` makes its `--check` a dependency of
-`libcamel_objects`) and has no git dependency at all (`test/cases/diagnostics/registry_proof.mjs`
+`libcamel_objects`) and has no git dependency at all (`test/cases/compile/diag_catalog/registry_proof.mjs`
 drives it through `--root` on a scratch tree), while this one reads a baseline out of git and writes
 a repair that a person decides on. Keeping the two apart also keeps the catalog's promise intact:
 it still refuses every collision it meets and still repairs nothing.
