@@ -480,7 +480,7 @@ function Get-CamelAsMergeArgRefusal {
         }
     }
     if ($UpdateGolden -or @($Entry).Count -gt 0) {
-        return '-AsMerge reads what a merge reads; -UpdateGolden and -Entry record goldens, which is not a reading of this tree.'
+        return '-AsMerge reads what a merge reads, on the tree and the layer the merge names; -UpdateGolden writes a golden and -Entry narrows a reading, and neither of them is part of this reading.'
     }
     if ($UpdateAstHashes -or @($AstOnly).Count -gt 0 -or @($AstDrop).Count -gt 0) {
         return '-AsMerge reads what a merge reads; -UpdateAstHashes, -AstOnly and -AstDrop rewrite a record of this tree, which a merge reading must not do.'
