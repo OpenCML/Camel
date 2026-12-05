@@ -1,6 +1,0 @@
-program,name,args,fvm_t1_ms,prl_t1_ms,prl_t2_ms,prl_t4_ms,prl_t8_ms,prl_t16_ms,speedup_1,speedup_2,speedup_4,speedup_8,speedup_16,worst_round_spread,marker
-C0,markov_chain,states=64 steps=200,79.3739,75.6026,77.9839,77.0523,77.8166,76.8927,1.05,1.02,1.03,1.02,1.03,1.28,prelim-not-quiet
-C1,monte_carlo,seeds=8 m=20000,16.7022,16.3442,11.4561,9.8981,9.4101,9.631,1.02,1.46,1.69,1.77,1.73,1.24,prelim-not-quiet
-C2,mandelbrot_rows,n=200,178.8367,185.2227,96.7356,53.1377,34.0916,30.4573,0.97,1.85,3.37,5.25,5.87,1.1,prelim-not-quiet
-C3,kfold,n=2000 epochs=5,34.5373,40.9327,25.911,16.7167,14.2892,14.1395,0.84,1.33,2.07,2.42,2.44,1.58,prelim-not-quiet
-C4,fib,,98.1747,200.6433,96.2007,99.8261,99.5112,98.8186,0.49,1.02,0.98,0.99,0.99,1.14,prelim-not-quiet

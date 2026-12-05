@@ -1,1 +1,0 @@
-func main() sync { println(1 + 1) }

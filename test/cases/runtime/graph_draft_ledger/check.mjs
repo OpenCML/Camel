@@ -7,13 +7,13 @@
  * wired to `GraphDraft`, and a gate that names whoever enters or leaves one of them.
  *
  * `GraphDraft` is going away. Until it does, the ledger in
- * `internal/reviews/graph-store-step2-b-ledger.cn.md` records which places still connect to it
+ * `` records which places still connect to it
  * directly, "one row per commit", so that "deleted" is a name and not a claim. This file is the same
  * three lists as a gate, because a ledger nobody checks is a promise nobody keeps.
  *
  * ## Why these are lists and not numbers
  *
- * the rule (`internal/reviews/questions-2026-10-29.md`): a count
+ * the rule (``): a count
  * that can drift while the behaviour stays the same protects nothing.
  *
  *   * The `references` count is **gone**. It counted how many times the whole word `GraphDraft`

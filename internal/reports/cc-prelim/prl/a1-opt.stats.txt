@@ -1,1 +1,0 @@
-GRAPH_STATS {"graphs":3,"nodes":18,"edges":19,"opers":6,"direct_calls":4,"indirect_calls":0,"closures":0,"branches":1,"loops":0,"eaches":0,"bytes":716,"specializations":0,"cycle_dropped_sessions":0,"graph_names":["__root__","main","fib"],"macro":[false,false,false]}

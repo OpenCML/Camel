@@ -10,10 +10,6 @@
 //   node scripts/check-doc-links.mjs --all      every tracked *.md of the repository
 //   node scripts/check-doc-links.mjs --source-line-citations  outside internal no source is cited
 //                                               by line (a line moves with every edit; name the symbol)
-//   node scripts/check-doc-links.mjs --questions-defaults  every page under internal/questions
-//                                               names a default in a heading and gives it text (the
-//                                               author's rule of 2026-11-03: a question is asked with
-//                                               the answer this side would start on)
 //   node scripts/check-doc-links.mjs --technical-index  every page under docs/technical is listed
 //                                               in docs/technical/README.md (the list is the tree)
 //   node scripts/check-doc-links.mjs --citations  every *.md path cited anywhere in the tree — in a
@@ -36,11 +32,8 @@
 // answer is to add the name, never to wait an hour or to read the wait as a red check.
 //
 // Exit status 1 when a link is broken or a citation does not resolve, 2 when the scope is empty or
-// names a missing entry: a check of nothing is refused, never reported as a pass. `--questions-index`
-// is the mode whose scope is two directories rather than a file pattern -- `internal/questions/` and
-// `internal/reviews/`, the pages and the answers to them -- and a tree carrying only one of them is
-// refused the same way, naming the directory the run could not read. External links (http, mailto)
-// are not fetched.
+// names a missing entry: a check of nothing is refused, never reported as a pass. External links
+// (http, mailto) are not fetched.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -56,6 +49,19 @@ const root = rootFlag < 0 ? scriptRoot : path.resolve(args[rootFlag + 1] ?? '')
 if (rootFlag >= 0 && (args[rootFlag + 1] === undefined || !fs.existsSync(root))) {
     console.log(`--root ${args[rootFlag + 1] ?? ''}: no such directory`)
     process.exit(2)
+}
+
+// Two modes were retired with the handover directories they read. An unknown flag is not an error
+// in this script -- it is ignored and the document walk runs -- so a caller that still asks for one
+// of them would get a green reading of a different scope. They are refused by name instead, which is
+// the report that says the mode is gone rather than that its tree is clean.
+for (const retired of ['--questions-index', '--questions-defaults']) {
+    if (args.includes(retired)) {
+        console.log(
+            `${retired}: retired with the handover directories it read; no page of that kind is in the tree`
+        )
+        process.exit(2)
+    }
 }
 
 const SCOPE = [
@@ -278,8 +284,6 @@ function check(file) {
 // check above. This mode derives the page list from the tree, so the index cannot quietly fall
 // behind it. The pages of a subdirectory (jit/) are pages too; the top-level README is the index.
 const TECHNICAL = path.join(root, 'docs', 'technical')
-const QUESTIONS_DIR = path.join(root, 'internal', 'questions')
-const QUESTIONS_INDEX = path.join(QUESTIONS_DIR, 'README.md')
 const TECHNICAL_INDEX = path.join(TECHNICAL, 'README.md')
 
 function technicalPages(directory = TECHNICAL) {
@@ -295,297 +299,6 @@ function technicalPages(directory = TECHNICAL) {
         }
     }
     return pages.sort()
-}
-
-// The pending table of internal/questions lists the pages in that directory, and its header
-// says how many rows it has. Hand-kept counts went wrong three times in one night: a merge resolved
-// to their side dropped a row and the header still carried the old number. So both are derived here:
-// the rows of the pending table are the *.md files beside it (README.md aside), one row each, and
-// the header's number is the number of those pages.
-//
-// `--write` generates that table instead of checking it, and the author's 11:10 ruling is why the
-// generator exists at all: an index kept by hand and then compared against the directory is two
-// sources of truth for one fact, and the second one costs a merge conflict every night. One page,
-// one row, the page's own title as the sentence. With `--write` the file is written, and a caller
-// that wants a gate runs the generator and then `git diff --exit-code`: a diff means somebody
-// edited the page by hand.
-//
-// THE FACT SOURCE IS THE UNION OF TWO SETS: the rows the file already has, and the pages in the
-// directory. The directory alone is a read that deletes rows: a page that
-// leaves `questions/` -- answered into `reviews/`, or dropped by a revert -- takes its row with it
-// on the next `--write`, and the check then passes on the smaller table, because the file and the
-// generator agree again. That is exactly what the generator did (65 rows to 17, the deleted
-// rows still unanswered), and on a live tree the same read gave "2 page(s) in the
-// directory" against 62 rows in the file: one `--write` would have deleted 61 rows and reported a
-// green check. So the generator only ever adds. A row whose page is gone is kept -- retargeted to
-// the page of the same name in `reviews/` when that is where it moved, and left as a bare name
-// with no link when the page is nowhere in the tree -- because "this question was asked" does not
-// stop being true when its page moves. Deleting a row is a human edit and it sticks: a row that is
-// neither in the file nor backed by a page in the directory has no source to come back from. The
-// cost is that a held row's sentence is not compared against a page (there is no page); every row
-// that is backed by a page is still rebuilt from that page, so a hand edit there is still a red.
-function pendingPageSentence(pageFile) {
-    const text = fs.readFileSync(path.join(QUESTIONS_DIR, pageFile), 'utf8')
-    const heading = text.match(/^#\s+(.+)$/m)
-    let sentence = heading === null ? '' : heading[1].trim()
-    sentence = sentence.replace(/^问[:：]\s*/, '')
-    if (sentence === '') {
-        const line = text
-            .split('\n')
-            .map((l) => l.trim())
-            .find((l) => l !== '' && !l.startsWith('#') && !l.startsWith('```'))
-        sentence = line === undefined ? '' : line
-    }
-    sentence = sentence.replace(/\|/g, '\\|').replace(/\s+/g, ' ')
-    return sentence.length > 120 ? `${sentence.slice(0, 117)}...` : sentence
-}
-
-// The rows the file already has, in the order it writes them. Two shapes are read, because the
-// generator emits two: a pending row whose first cell is the stem linked to the page beside it, and
-// a kept row with a third cell saying where the page is. The first cell of a kept row whose page is
-// nowhere in the tree is a bare stem and no link, so a broken link is never written. A cell never
-// carries an unescaped `|` (the sentence escapes it), so the cells are read from both ends of the
-// line instead of by splitting on the pipe. (No example path is written here: this file is scanned
-// as a citation source too, and the first draft of this paragraph was reported as a citation it
-// never made -- a path needs only the backticks.)
-function questionsRowsInFile() {
-    const rows = []
-    if (!fs.existsSync(QUESTIONS_INDEX)) return rows
-    const text = fs.readFileSync(QUESTIONS_INDEX, 'utf8').replace(/\r\n/g, '\n')
-    for (const line of text.split('\n')) {
-        const linked = line.match(/^\|\s+\[`([^`]+)`\]\(([^)]+)\)\s+\|\s+(.*?)\s+\|(?:\s+.*?\s+\|)?$/)
-        if (linked !== null) {
-            rows.push({ stem: linked[1], target: linked[2], sentence: linked[3] })
-            continue
-        }
-        const bare = line.match(/^\|\s+`([^`]+)`\s+\|\s+(.*?)\s+\|\s+.*?\s+\|$/)
-        if (bare !== null) rows.push({ stem: bare[1], target: null, sentence: bare[2] })
-    }
-    return rows
-}
-
-function renderQuestionsIndex() {
-    const pages = fs
-        .readdirSync(QUESTIONS_DIR)
-        .filter((name) => name.endsWith('.md') && name !== 'README.md')
-        .sort()
-    const onDisk = new Set(pages.map(pageStem))
-    // Where a page that left the directory went. A same-name page in `reviews/` is the author's own
-    // record that he read it (the 18:30 ruling below), and the held row points at it rather than at
-    // a file that is not there; nothing else is guessed at, so a row for a page that is nowhere in
-    // the tree keeps its name and gets no link.
-    const movedTo = new Map()
-    if (fs.existsSync(REVIEWS_DIR)) {
-        for (const name of fs.readdirSync(REVIEWS_DIR).filter((n) => n.endsWith('.md')).sort()) {
-            const stem = pageStem(name)
-            if (!movedTo.has(stem)) movedTo.set(stem, name)
-        }
-    }
-    // The union, file first: a row whose page is back in the directory is rebuilt from that page
-    // (its title is the sentence, as before), every other row is carried over unchanged. One row
-    // per page: the file this replaced held two table bodies, and a duplicate stem is written once.
-    const kept = []
-    const seen = new Set()
-    for (const row of questionsRowsInFile()) {
-        if (onDisk.has(row.stem) || seen.has(row.stem)) continue
-        seen.add(row.stem)
-        const moved = movedTo.get(row.stem)
-        kept.push({
-            stem: row.stem,
-            sentence: row.sentence,
-            target: moved === undefined ? null : `../reviews/${moved}`,
-        })
-    }
-    kept.sort((a, b) => (a.stem < b.stem ? -1 : a.stem > b.stem ? 1 : 0))
-    const lines = [
-        '# 待裁索引',
-        '',
-        '> 一页一问。作者把读过的页整体挪进 `reviews/`；这里只放**还在等回答**的页。',
-        '>',
-        '> 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：',
-        '> 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。',
-        '',
-        `## 现在在等作者：${pages.length} 页`,
-        '',
-    ]
-    if (pages.length === 0) {
-        lines.push('（目录为空：没有页在等回答。）')
-    } else {
-        lines.push('| 页 | 问什么 |', '| --- | --- |')
-        for (const page of pages) {
-            const stem = pageStem(page)
-            lines.push(`| [\`${stem}\`](${page}) | ${pendingPageSentence(page)} |`)
-        }
-    }
-    lines.push('')
-    if (kept.length > 0) {
-        lines.push(`## 生成器不会删的行：${kept.length} 行（页已不在 \`questions/\` 里）`, '')
-        lines.push(
-            '> 这些行是从上一版的表里原样带过来的：**生成器只增不删**，页走了行也留着。',
-            '> 页搬进了 `reviews/` 的行指到那一页；树里已经没有这一页的行只留名字，不编一个指不到的目标。',
-            '> 要删哪一行是作者的编辑，删掉之后生成器不会再把它写回来。',
-            '',
-            '| 页 | 问什么 | 页在哪 |',
-            '| --- | --- | --- |',
-        )
-        for (const row of kept) {
-            const cell = row.target === null ? `\`${row.stem}\`` : `[\`${row.stem}\`](${row.target})`
-            const where = row.target === null ? '页不在（`questions/` 与 `reviews/` 都没有）' : '在 `reviews/`'
-            lines.push(`| ${cell} | ${row.sentence} | ${where} |`)
-        }
-        lines.push('')
-    }
-    return { text: lines.join('\n'), pages: pages.length, kept: kept.length, rows: pages.length + kept.length }
-}
-
-function writeQuestionsIndex() {
-    const { text, pages, kept } = renderQuestionsIndex()
-    fs.writeFileSync(QUESTIONS_INDEX, text, 'utf8')
-    console.log(`wrote the pending table: ${pages} page(s) in the directory, ${kept} kept row(s), one row each`)
-    return 0
-}
-
-// The check is the generator run against the file: the same function builds what the page should
-// say and the page is compared with it. There is no second opinion to hold -- a count kept by hand
-// beside a directory is the ledger the author retired at 08:10, and a comparator that only knows
-// how to count rows is a weaker version of the generator that already knows the whole answer.
-function checkQuestionsIndex() {
-    if (!fs.existsSync(QUESTIONS_INDEX)) {
-        console.log('internal/questions/README.md: no such file')
-        return 2
-    }
-    const { text: expected, pages, kept, rows } = renderQuestionsIndex()
-    const actual = fs.readFileSync(QUESTIONS_INDEX, 'utf8').replace(/\r\n/g, '\n')
-    if (actual === expected) {
-        console.log(
-            `the pending table lists ${rows} row(s): ${pages} page(s) in the directory and ${kept} kept row(s), one row each, as the header says`,
-        )
-        return 0
-    }
-    const actualLines = actual.split('\n')
-    const expectedLines = expected.split('\n')
-    const limit = Math.max(actualLines.length, expectedLines.length)
-    for (let i = 0; i < limit; i += 1) {
-        if (actualLines[i] !== expectedLines[i]) {
-            console.log(`internal/questions/README.md:${i + 1}: the page is not what the generator writes`)
-            console.log(`  generated: ${expectedLines[i] === undefined ? '(no line)' : expectedLines[i]}`)
-            console.log(`  on disk:   ${actualLines[i] === undefined ? '(no line)' : actualLines[i]}`)
-            break
-        }
-    }
-    console.log(
-        `the pending table is hand-edited: run "node scripts/check-doc-links.mjs --questions-index --write" (${pages} page(s) in the directory, ${kept} kept row(s))`,
-    )
-    return 1
-}
-
-// The author's 18:30 ruling: whether a page has been answered is decided by `reviews/`, not by
-// what is left in `questions/` -- a merge can leave the answered page behind, and a leftover reads
-// as an unanswered question nobody is working on. So a page in `questions/` that already has a
-// page of its own in `reviews/` is a stale copy, and this check names the two files.
-const REVIEWS_DIR = path.join(root, 'internal', 'reviews')
-
-function pageStem(name) {
-    return name.replace(/\.cn\.md$|\.md$/, '')
-}
-
-// The two directories are this mode's whole scope: `questions/` holds the pages that may have been
-// answered and `reviews/` holds the answers, so a tree with only one of them is half a scope and not
-// a clean one. What stood here was `if (!existsSync(QUESTIONS_DIR) || !existsSync(REVIEWS_DIR))
-// return 0`, and on a tree without `reviews/` the half below printed no sentence at all: the gate
-// exited 0 on the index half alone, having read nothing about the question it exists to ask
-// (measured on a tree holding two pages in `internal/questions/` and no
-// `internal/reviews/`: exit 0, and the "no answered page is left" sentence was simply absent). The
-// script's other two modes already refuse an empty scope -- `--citations` exits 2 with "no citation
-// in N file(s): nothing was checked", the document walk exits 2 with "no Markdown document in the
-// given scope" -- and a missing half of this scope is that same state, not a pass.
-function missingQuestionDirectories() {
-    return [QUESTIONS_DIR, REVIEWS_DIR].filter((directory) => !fs.existsSync(directory))
-}
-
-// What the run could not see, printed, and exit 2 -- or 0 when both directories are there.
-// `--questions-index` calls this before either half: the index half needs it too, because its
-// generator retargets every kept row into `reviews/`, and a generator that cannot see that
-// directory writes a table this tree does not have -- the 243 kept rows of
-// `internal/questions/README.md` lost their targets the moment `reviews/` was renamed on
-// 2026-11-25, and the comparison then reports a hand edit nobody made.
-function refuseMissingQuestionDirectories() {
-    const missing = missingQuestionDirectories()
-    if (missing.length === 0) return 0
-    for (const directory of missing) console.log(`${directory}: no such file or directory`)
-    console.log(
-        `${missing.length === 1 ? 'it is' : 'they are'} half of this check's scope -- a page in ` +
-            'internal/questions/ is answered by a page in internal/reviews/ -- and a run that cannot ' +
-            `read ${missing.length === 1 ? 'it' : 'them'} has read nothing about the question it is asked`,
-    )
-    console.log('refusing: a check of half a scope is not a pass')
-    return 2
-}
-
-function checkAnsweredPages() {
-    const refused = refuseMissingQuestionDirectories()
-    if (refused !== 0) return refused
-    const reviews = fs.readdirSync(REVIEWS_DIR).filter((name) => name.endsWith('.md'))
-    // A page is answered when the reviewer's index names it, whichever way that reads: a page of
-    // its own in reviews/, or its name inside the index of a batch of questions
-    // (`reviews/questions-<date>.md`), where the reply is a line and not a file. Both are the
-    // author's rule of 18:30, and reading only the first would leave every page of a batch
-    // looking unanswered.
-    // The two halves do different jobs and must not be merged: a file of the same name is strong
-    // evidence, so per-question replies (`questions-<slug>.md`) are matched by NAME only and their
-    // text is never read; a name inside a batch index (`questions-<date>[-word].md`) is strong
-    // because that is where a batch's replies are lines rather than files. A word found in the
-    // body of some other page's reply is weak evidence and would report a question nobody answered.
-    const indexFiles = reviews.filter((name) => /^questions-\d{4}-\d{2}-\d{2}(-[A-Za-z0-9_]+)?\.md$/.test(name))
-    const indexLines = indexFiles.map((name) => ({
-        name,
-        lines: fs.readFileSync(path.join(REVIEWS_DIR, name), 'utf8').split(/\r?\n/),
-    }))
-    const problems = []
-    for (const page of fs.readdirSync(QUESTIONS_DIR)) {
-        if (!page.endsWith('.md') || page === 'README.md') continue
-        const stem = pageStem(page)
-        const answered = reviews.filter((review) => {
-            if (review.startsWith('questions-')) return false // matched by name only; see indexFiles
-            const reviewStem = pageStem(review)
-            return reviewStem === stem || reviewStem.endsWith(`-${stem}`) || reviewStem.endsWith(stem)
-        })
-        // A stem shorter than this is a word rather than a page name, and matching one would
-        // report a page nobody answered; a wrong report here blocks the next real question, which
-        // is worse than a miss.
-        const namedIn =
-            stem.length < 20
-                ? []
-                : indexLines
-                      .map(({ name, lines }) => {
-                          const hits = []
-                          lines.forEach((line, i) => {
-                              if (line.includes(stem)) hits.push(i + 1)
-                          })
-                          return { name, hits }
-                      })
-                      .filter((entry) => entry.hits.length > 0)
-        const where = [
-            ...answered.map((review) => `internal/reviews/${review}`),
-            ...namedIn.map((entry) => `internal/reviews/${entry.name}:${entry.hits.join(',')}`),
-        ]
-        if (where.length > 0) {
-            problems.push(
-                `internal/questions/${page}: already answered by ${where.join('; ')}` +
-                    ' -- the page was read and the reply is in reviews/, so this copy is left over',
-            )
-        }
-    }
-    for (const problem of problems) console.log(problem.replace(/\\/g, '/'))
-    if (problems.length > 0) {
-        console.log(
-            `${problems.length} answered page(s) still in questions/: the reviewer's ruling lives in ` +
-                'reviews/, and a page left behind reads as a question nobody is answering',
-        )
-        return 1
-    }
-    console.log('no answered page is left in questions/: every page there is still waiting')
-    return 0
 }
 
 function checkTechnicalIndex() {
@@ -1014,70 +727,6 @@ function selfTestSkipDirs() {
 if (args.includes('--self-test')) {
     process.exit(selfTestSkipDirs())
 }
-// A rule about the pages that only a reader of the rule could keep: "我方新问题一律一页一问放进
-// internal/questions/" and "每页都要写默认建议，并当轮按默认开工". The second
-// half is a property of the page, so it is checked on the page rather than remembered: a section
-// whose heading names a default, and at least one line of text under it. The report names which of
-// the two is missing, because "this page is not compliant" sends the reader back to the rule to work
-// out which half it broke.
-function checkQuestionsHaveDefaults() {
-    if (!fs.existsSync(QUESTIONS_DIR)) {
-        console.log(`${QUESTIONS_DIR}: no such directory`)
-        return 2
-    }
-    const pages = fs
-        .readdirSync(QUESTIONS_DIR)
-        .filter((name) => name.endsWith('.cn.md'))
-        .sort()
-    if (pages.length === 0) {
-        // An empty queue is the normal end state, not a hole in the check: the author's process
-        // moves a page they have read whole into `reviews/`, so `questions/` empty while
-        // `reviews/` holds the pages that were read is the state this directory is meant to
-        // reach. A check that reds in its own success state is a permanent red -- and this one
-        // hangs off `scripts/release-gate.mjs`, so it would red the release on the day the work
-        // finished. Only "neither directory has a page" means nothing was ever written, which is
-        // the state the second half of the rule is about, and that stays a failure.
-        const reviewed = fs.existsSync(REVIEWS_DIR)
-            ? fs.readdirSync(REVIEWS_DIR).filter((name) => name.endsWith('.md')).length
-            : 0
-        if (reviewed > 0) {
-            console.log(
-                `0 pages: nothing is waiting for an answer, and ${reviewed} page(s) under reviews/ are the ones that were read`,
-            )
-            return 0
-        }
-        console.log(
-            `${QUESTIONS_DIR}: no page to check and no page under ${REVIEWS_DIR} either, so no question was ever written`,
-        )
-        return 2
-    }
-    let checked = 0
-    for (const page of pages) {
-        const file = path.posix.join(QUESTIONS_DIR, page)
-        const lines = fs.readFileSync(path.join(QUESTIONS_DIR, page), 'utf8').replace(/\r\n/g, '\n').split('\n')
-        const isHeading = (line) => /^#{1,6}\s+\S/.test(line)
-        const start = lines.findIndex((line) => isHeading(line) && /(默认|default)/i.test(line))
-        if (start === -1) {
-            console.log(`${file}: no section names a default: a heading has to hold 默认 or default, and the answer goes under it`)
-            continue
-        }
-        let body = 0
-        for (let i = start + 1; i < lines.length && !isHeading(lines[i]); i += 1) {
-            if (lines[i].trim() !== '') body += 1
-        }
-        if (body === 0) {
-            console.log(`${file}: the default section "${lines[start].replace(/^#{1,6}\s+/, '')}" has no text, so there is no default to start on`)
-            continue
-        }
-        checked += 1
-    }
-    if (checked !== pages.length) {
-        console.log(`${checked} of ${pages.length} pending page(s) give a default; a page without one is a question nobody can start on`)
-        return 1
-    }
-    console.log(`every pending page names a default and gives it: ${checked} page(s) in ${QUESTIONS_DIR}`)
-    return 0
-}
 // The rule the handover index states: a citation names a file and a symbol (`file#Symbol`), never a
 // line, because a line moves with every edit. Inside internal/ the line numbers are that day's
 // reading and stay; outside it, a line number on a repository source is a citation that will rot.
@@ -1110,20 +759,6 @@ function checkSourceLineCitations() {
 }
 if (args.includes('--source-line-citations')) {
     process.exit(checkSourceLineCitations())
-}
-if (args.includes('--questions-defaults')) {
-    process.exit(checkQuestionsHaveDefaults())
-}
-if (args.includes('--questions-index')) {
-    // Before the generator as well as before the comparison, and once: `--write` without `reviews/`
-    // would retarget the kept rows away from pages that are there (see the function's comment), and
-    // the comparison would then name a hand edit nobody made instead of the directory it lacks.
-    const refused = refuseMissingQuestionDirectories()
-    if (refused !== 0) process.exit(refused)
-    if (args.includes('--write')) process.exit(writeQuestionsIndex())
-    const indexCode = checkQuestionsIndex()
-    const answeredCode = checkAnsweredPages()
-    process.exit(indexCode !== 0 ? indexCode : answeredCode)
 }
 if (args.includes('--technical-index')) {
     process.exit(checkTechnicalIndex())

@@ -7,7 +7,7 @@
 #
 # The driver is `benchmarks/cc/paper-data/w8-field-equality.mjs`: it runs each of its five programmes twice
 # and compares the whole `GRAPH_STATS` line -- every counter, not just the node count -- so "same" means
-# same in all of them. The page it answers is `internal/reports/2026-11-30-w8-saturation-vs-greedy.cn.md`.
+# same in all of them. The page it answers is kept in this repository's history.
 #
 # What is printed: the driver's own per-programme lines (`IDENTICAL` / `not identical` and the counters
 # that differ), then a count, then `OK` when nothing differs. A programme the pipeline *refuses* is counted

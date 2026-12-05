@@ -330,7 +330,7 @@ timeout_ms = 20000
 # listed its halves' ports from `normPorts` and from the call's `with` inputs, and the read was in
 # neither map -- the refusal both halves gave was `the port is not a parameter of the graph, so
 # neither half takes it`, measured on `vjp((ww) => dot<ww>(x))(w)` with `x` the capture, which is the
-# shape of item 3 of `2026-11-04-where-the-library-and-the-engine-still-differ.cn.md`.
+# shape of item 3 of the reading kept in this repository's history.
 #
 # The forward half now declares one port per closure node of the source, in the source's order, and
 # takes the source's closure type when it states one (`addCapturePorts`): the operator already hands

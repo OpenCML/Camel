@@ -222,7 +222,7 @@ def main():
     verdict = ' '.join(n4['lines'])[:400] if n4['lines'] else 'the program printed no N4 line'
     meta = {
         'claim_rq3_l5': CLAIM,
-        'spec': 'internal/reports/cc-prelim/READINGS-SPEC.md: RQ3-L5 N4, full Lang library chain with in-program ONNX',
+        'spec': 'Camel-Archive/CC2027/eval/results/prelim-2026-12-04/paper-data/READINGS-SPEC.md: RQ3-L5 N4, full Lang library chain with in-program ONNX',
         'program': PROGRAM,
         'command': ' '.join(shlex.quote(c) for c in command),
         'exit_code': proc.returncode,

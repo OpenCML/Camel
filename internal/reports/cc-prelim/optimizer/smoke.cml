@@ -1,9 +1,0 @@
-func sq(x: int) => int {
-    return x * x
-}
-
-func main() sync {
-    let a = sq(3)
-    let b = a + 1
-    println(b * 2)
-}

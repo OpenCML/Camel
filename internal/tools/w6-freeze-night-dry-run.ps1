@@ -108,7 +108,7 @@ function Get-W6Steps {
             title   = 'Whole-layer reading (-Plan test/plans -Tier all -Backends all)'
             site    = 'workstation drives host'
             command = 'pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <tree> -Plan test/plans -Tier all -Backends all -Jobs 8 -QueueOnTreeLock -FetchFile summary.json -FromThisRun'
-            source  = 'internal/reports/2026-12-03-freeze-night-plan.cn.md:43; internal/backlog.md:3596 (the usable shape); internal/reports/2026-12-01-daily-all-126f9065f2.cn.md:17 (the same command with -FetchFile)'
+            source  = 'git history 62f5bf4b22dd:internal/reports/2026-12-03-freeze-night-plan.cn.md:43; internal/backlog.md:3596 (the usable shape); git history 62f5bf4b22dd:internal/reports/2026-12-01-daily-all-126f9065f2.cn.md:17 (the same command with -FetchFile) -- the first and last left the tree on 2026-12-05'
             repo    = @('internal/tools/camel-remote.ps1', 'test/plans')
             late    = @()
             outdir  = 'out'
@@ -120,8 +120,8 @@ function Get-W6Steps {
             title   = 'Which reds are new against the baseline'
             site    = 'workstation'
             command = '$red = @(Get-Content internal/reports/red-baseline.tsv | Where-Object { $_ -notmatch ''^#'' } | ForEach-Object { ($_ -split "`t")[0] }); Select-String -Path <run log> -Pattern ''^\[FAIL\] (\S+)'' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $red -notcontains $_ }'
-            source  = 'internal/reports/red-baseline.tsv:1-4 (the header: one row per red, plan/test, tier, owner) and 2026-12-03-freeze-night-plan.cn.md 三.3 ("与 red-baseline.tsv 逐名比；新增的才是新红") -- the page carries the rule, not a command: the one printed here is this tool''s suggestion, not a repo script'
-            repo    = @('internal/reports/red-baseline.tsv')
+            source  = 'git history 62f5bf4b22dd:internal/reports/red-baseline.tsv:1-4 (the header: one row per red, plan/test, tier, owner) and 62f5bf4b22dd:internal/reports/2026-12-03-freeze-night-plan.cn.md 三.3 ("与 red-baseline.tsv 逐名比；新增的才是新红") -- both left the tree on 2026-12-05; the page carries the rule, not a command: the one printed here is this tool''s suggestion, not a repo script'
+            repo    = @('git history 62f5bf4b22dd:internal/reports/red-baseline.tsv')
             late    = @('<run log> of step 6')
             outdir  = ''
             product = 'the names the run failed that the baseline does not list'

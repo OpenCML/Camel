@@ -443,7 +443,7 @@
       },
       "today": {
         "columns": ["lines", "rules", "operators"],
-        "source": "internal/reports/cc-eval-prelim/2026-11-28/A-libraries-files.csv (per file, physical lines) and benchmarks/cc/paper-data/w9-module-operators.csv (run-time operators per module)"
+        "source": "Camel-Archive/CC2027/eval/results/camel-reports/cc-eval-prelim/2026-11-28/A-libraries-files.csv (per file, physical lines) and benchmarks/cc/paper-data/w9-module-operators.csv (run-time operators per module)"
       },
       "reread": {
         "columns": ["lines", "rules", "operators"],
@@ -525,7 +525,7 @@
       },
       "today": {
         "columns": ["kind", "fault", "injected"],
-        "source": "internal/reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv and the injected passes in src/stdlib/test/commit_checks.cpp"
+        "source": "Camel-Archive/CC2027/eval/results/camel-reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv and the injected passes in src/stdlib/test/commit_checks.cpp"
       },
       "reread": {
         "columns": ["injected", "caught_commit", "caught_difftest"],

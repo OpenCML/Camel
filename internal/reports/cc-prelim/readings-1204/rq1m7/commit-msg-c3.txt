@@ -1,8 +1,0 @@
-matrix: the c3 row carries the size the batch of 3 December measured
-
-The table said n=200 epochs=20 for c3's bench cell and the batch that filled the matrix row ran
-n=2000 epochs=100, which is also the scale the in-tree expected value (11221 micro-units of loss)
-belongs to: 8 folds of n=200 samples cannot reach a figure that reads above 1.6e3, so the value
-baked into the material package is the larger run's. The reading was taken on this branch at
-n=2000 epochs=100 (benchmarks/rq1/matrix row c3, 30 rows in the batch's raw file, all `same`
-against that expected value), so the table follows the reading rather than the other way round.

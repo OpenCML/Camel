@@ -1,8 +1,0 @@
-claim(CC2027/eval/DESIGN.md:191): "开放的代价：从源码到开始执行的耗时，拆成前端、各阶段、提交校验；提交校验随图规模的变化（原 E8）；多版本图的内存（原 V1）。"
-program: benchmarks/mlp/model.cml (CAMEL_BENCH_WORKLOAD=train), run with std::profile commit_check_counts=true + a rewriting pass, then std::fvm/std::jit
-what was counted: the [commit-check-count] lines printed to stderr, one per commit (src/kernel/runtime/draft_session.cpp:2215-2227). The count is a reading of its own: no timing, insensitive to host load.
-profile binary: D:\Projects\Camel-wt\read-install\out\profile-install\bin\camel.exe sha256=33c90e43a607d4df1ab550584576b144aeeb7ca5e0c13545e6bf41cb5fccfff6 (RelWithDebInfo, npm run profile), stdlib 32 .cmo under out\profile-install\stdlib
-tree: da7c07491f8a30da8849c8f2122fb70388202faa clean=yes (the shared readings install of lane-backend-speed)
-env: CAMEL_BENCH_INPUT=benchmarks\artifacts\mlp\input.npy, CAMEL_BENCH_PARAMS=<C0 params>, CAMEL_BENCH_WEIGHTS=benchmarks\artifacts\mlp\weights, CAMEL_BENCH_THREADS=28, CAMEL_BENCH_REPS=10, CAMEL_BENCH_WARMUP=1, CAMEL_PACKAGES=benchmarks\common
-load_1m: 55.55 on the build host at the time (its own warning: "[load] WARNING: 1m load 49.91 > 8 -- readings taken now are not comparable to quiet-host readings"); this count does not depend on load, so it is comparable within the same load, and the numbers carry no timing.
-why the earlier row said unavailable: this workstation and the build host had no profile build then; the shared readings install (lane-backend-speed) produced one later the same evening, and the four rows above were measured on it.

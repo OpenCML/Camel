@@ -10,7 +10,7 @@
     python3 test/tools/faultshapes/inject.py --have-camel
 
 WHAT THE THIRTEEN SHAPES ARE. They are the rows of
-`internal/reports/cc-prelim/stage-faults-injected.csv`, which reads the commit checks of
+`Camel-Archive/CC2027/eval/results/prelim-2026-12-04/paper-data/stage-faults-injected.csv`, which reads the commit checks of
 `test/passes/test/commit_checks.cpp` (and `test/plans/feat/opt/commit_refusal.plan.toml`, which is
 the same checks as cases): ten illegal graphs, each of which a commit must refuse, and three legal
 graphs whose meaning a bad rewrite changes, which no commit refuses and only a differential run can
@@ -36,7 +36,7 @@ in table order, until the total is N. 40 is therefore 39 + 1, and 60 is 39 + 21;
 floor. A shape with fewer available cells than its share stops at its own count, and the driver
 prints the shortfall rather than inventing a cell.
 
-WHAT A COUNT MEANS (the columns of `internal/reports/cc-prelim/stage-faults-injected.csv`):
+WHAT A COUNT MEANS (the columns of `Camel-Archive/CC2027/eval/results/prelim-2026-12-04/paper-data/stage-faults-injected.csv`):
 
     cells       parameter cells read for this shape
     injected    cells in which the fault really was in the program for the run
@@ -75,7 +75,7 @@ CAMEL = os.environ.get("CAMEL", os.path.join(ROOT, "out", "latest", "bin", "came
 BACKENDS = ["std::nvm", "std::fvm", "std::jit", "std::prl"]
 FIXTURES = os.path.join(ROOT, "test", "tools", "faultshapes", "fixtures")
 
-# The thirteen rows of internal/reports/cc-prelim/stage-faults-injected.csv, in its order. `pass`
+# The thirteen rows of the stage-faults-injected table in the paper's archive repository, in its order. `pass`
 # is the test channel's pass that injects the shape (test/passes/test/commit_checks.cpp); `case` is
 # the program it drafts over (test/cases/opt/commit_checks/); `fixture` is the Camel program whose
 # rules inject a changed-meaning rewrite. A row names one of the two, never both.

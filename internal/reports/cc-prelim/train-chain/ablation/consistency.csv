@@ -1,5 +1,0 @@
-config,outputs_vs_C0,max_abs_diff,note
-C0,same,0.0,final parameters and inference output
-C1,same,0.0,final parameters and inference output
-C2,different,1.0132789611816406e-06,final parameters and inference output
-C3,different,1.0728836059570312e-06,inference at the initial weights only; the training step is not part of C3

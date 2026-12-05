@@ -1,9 +1,0 @@
-==============================================================================
-step 5 form rewritten
-==============================================================================
-jax 0.12.1 jaxlib 0.12.1
-devices [CpuDevice(id=0)] default_backend cpu
-
---- devices and placement ---
-jax.devices() [CpuDevice(id=0)] default_backend cpu
-no device other than the CPU is visible to this jaxlib

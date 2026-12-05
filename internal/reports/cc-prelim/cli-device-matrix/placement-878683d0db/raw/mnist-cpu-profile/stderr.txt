@@ -1,7 +1,0 @@
-warning[SemanticDiag::TagHasNoReader]: The tag 'jit' is written, but none of the passes it names (jit::compile) is in the pipeline.
-note: No module in this build registers itself a reader of tag facts under these names, so adding one of them to the pipeline would not read the tag either.
-help: A tag only allows a pass to do something; with no such pass in the pipeline the tag has no effect. Add the pass it names ('read_by'), or remove the tag.
-
-[camel] live-version-holders: current_programs=1 current_graphs=0 detached_programs=0 detached_graphs=0 pinned_programs=42 pinned_graphs=151 provisional_programs=42 provisional_graphs=151 run_programs=0 run_graphs=0 rooted_graphs=151 marked_graphs=151 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=42
-[camel] live-version-holders: current_programs=1 current_graphs=50 detached_programs=2 detached_graphs=26 pinned_programs=53 pinned_graphs=213 provisional_programs=0 provisional_graphs=0 run_programs=1 run_graphs=50 rooted_graphs=280 marked_graphs=280 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=83
-[camel] live-version-holders: current_programs=1 current_graphs=50 detached_programs=2 detached_graphs=26 pinned_programs=53 pinned_graphs=213 provisional_programs=0 provisional_graphs=0 run_programs=1 run_graphs=50 rooted_graphs=280 marked_graphs=280 marked_graphs_outside_roots=0 marked_programs_outside_roots=0 programs=56

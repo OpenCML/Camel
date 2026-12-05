@@ -25,7 +25,10 @@ param(
     [int]$Reps = 5,
     [int]$FirstCore = 24,
     [int]$CoreCount = 4,
-    [string]$Out = 'internal/reports/e8-commit'
+    # Where the reading goes. There is no default: reading pages are not kept in this tree any more (the
+    # paper's readings are archived in the paper's archive repository), and a default that writes into a
+    # directory the cleanup removed is a run that looks like it worked and left a page nobody owns.
+    [Parameter(Mandatory = $true)][string]$Out
 )
 
 $ErrorActionPreference = 'Stop'

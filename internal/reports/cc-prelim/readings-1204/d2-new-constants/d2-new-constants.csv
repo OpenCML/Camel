@@ -1,9 +1,0 @@
-backend,opt,median_ms,reps,note
-nvm,0,29.3274,5,"the cell the paper cites"
-nvm,1,29.4409,5,""
-fvm,0,29.1018,5,""
-fvm,1,29.6287,5,""
-jit,0,28.9167,5,""
-jit,1,29.0984,5,""
-cpp,0,NA,0,"translation refused: tensor:eye, see d2-cpp-refused.txt"
-cpp,1,NA,0,"translation refused: tensor:eye"

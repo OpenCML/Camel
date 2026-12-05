@@ -1,4 +1,0 @@
-program,camel_file,natural_form,scan_form,natural_lines,scan_lines,lines_added,lines_removed,bound_given_ahead,bound,lang_lines_changed
-variable-length RNN,benchmarks/rq3/autodiff/rnn_varlen.cml,rnn_eager,rnn_scan,13,14,12,11,yes,"sequences padded to one length; the end of a sequence becomes a mask carried through the scan (alive) and a jnp.where per step",0
-adaptive-step ODE,benchmarks/rq3/autodiff/adaptive_ode.cml,ode_eager,ode_scan,8,8,7,7,yes,"ODE_MAX_STEPS = 400 steps run always; steps past t > 2.0 are masked by jnp.where",0
-early-stopping training loop,benchmarks/rq3/autodiff/early_stop_train.cml,es_eager,es_scan,14,12,7,9,yes,"ES_MAX = 40 (41 rounds run always); the stop test and break become a stopped flag and a jnp.where on the update",0

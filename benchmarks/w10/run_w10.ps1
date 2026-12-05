@@ -8,7 +8,7 @@
 # span is `time::timed`'s), so a repetition is a span the operator took and not a difference
 # of two moments.
 #
-#   pwsh benchmarks/w10/run_w10.ps1 -Tip <sha> -Out internal/reports/cc-eval-w10/2026-11-30
+#   pwsh benchmarks/w10/run_w10.ps1 -Tip <sha> -Out <dir>
 #
 # What it does not do: it does not read the clock around the process. Process wall time is
 # recorded as context beside the span, which is the reading.
@@ -22,7 +22,10 @@ param(
     [int]$BigRounds = 3,
     [int]$FirstCore = 24,
     [int]$CoreCount = 4,
-    [string]$Out = 'internal/reports/cc-eval-w10/2026-11-30'
+    # Where the two CSVs go. There is no default: reading pages are not kept in this tree any more (the
+    # paper's readings are archived in the paper's archive repository), and a default that writes into a
+    # removed directory is a run that looks like it worked and left a page nobody owns.
+    [Parameter(Mandatory = $true)][string]$Out
 )
 
 $ErrorActionPreference = 'Stop'

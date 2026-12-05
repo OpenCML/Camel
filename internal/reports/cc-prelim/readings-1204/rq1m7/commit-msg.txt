@@ -1,6 +1,0 @@
-benchmarks: the facts meta names the host the batch ran on
-
-The meta of the two fact tables had no host at all, and the meta files written before it spell the
-host with the last letters cut off, so a reader comparing them could not tell whether two machines
-were involved. The meta now records the name the host reports for itself, with the core count, and
-says in one line that the shorter spelling in the earlier files is this same machine.

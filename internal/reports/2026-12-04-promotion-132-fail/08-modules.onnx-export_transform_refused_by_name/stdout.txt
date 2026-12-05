@@ -1,3 +1,0 @@
-lang_gradient 3.25
-export_refused: { kind: ExportUnsupported, message: an array fold cannot be exported: the function has an effect, location: <onnx::export_model> }
-refused

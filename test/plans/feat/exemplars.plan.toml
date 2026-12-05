@@ -5,10 +5,10 @@ tags = ["feat", "exemplars"]
 
 [[tests]]
 name = "01_scalar_boundary"
-desc = "Exemplar: Scalar boundary. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Scalar boundary. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "01_scalar_boundary"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -21,10 +21,10 @@ tier = "slow"
 [[tests]]
 name = "02_branch_shape_contract"
 tier = "slow"
-desc = "Exemplar: Branch shape contract. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Branch shape contract. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "02_branch_shape_contract"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -34,10 +34,10 @@ timeout_ms = 60000
 [[tests]]
 name = "03_export_capability"
 tier = "slow"
-desc = "Exemplar: Export capability. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Export capability. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "03_export_capability"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -47,10 +47,10 @@ timeout_ms = 60000
 [[tests]]
 name = "04_staticness"
 tier = "slow"
-desc = "Exemplar: Staticness. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Staticness. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "04_staticness"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -60,10 +60,10 @@ timeout_ms = 60000
 [[tests]]
 name = "05_effect_order"
 tier = "slow"
-desc = "Exemplar: Effect and callback order. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Effect and callback order. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "05_effect_order"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -73,10 +73,10 @@ timeout_ms = 60000
 [[tests]]
 name = "06_loop_carried_state"
 tier = "slow"
-desc = "Exemplar: Loop-carried graph state. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Loop-carried graph state. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "06_loop_carried_state"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -86,10 +86,10 @@ timeout_ms = 60000
 [[tests]]
 name = "07_export_integrity"
 tier = "slow"
-desc = "Exemplar: Export graph integrity. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Export graph integrity. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "07_export_integrity"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -99,10 +99,10 @@ timeout_ms = 60000
 [[tests]]
 name = "08_structured_control_flow"
 tier = "slow"
-desc = "Exemplar: Structured control flow. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
+desc = "Exemplar: Structured control flow. test/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
-case = "../../../internal/exemplars/check.mjs"
+case = "../../exemplars/check.mjs"
 args = ["${case}", "08_structured_control_flow"]
 expect_exit = 0
 expect_stdout_contains = ["exemplars: all checks passed"]
@@ -110,5 +110,5 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 # The mark this entry carried (`known_fail_msg = "stdout differs from
 # expected/dump.agir.dot at line 50"`, a graph-name renumbering) is gone: the dump was
-# re-recorded with `node internal/exemplars/check.mjs --update`, which is what the mark said would
+# re-recorded with `node test/exemplars/check.mjs --update`, which is what the mark said would
 # end it.

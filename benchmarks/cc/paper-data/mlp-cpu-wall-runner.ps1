@@ -2,7 +2,7 @@
 # `BENCH ... train_ns=` segment (mlp-e-size.cml on the Camel side, mlp-e-size.pytorch.py on the
 # PyTorch side), the process's wall clock, and its TotalProcessorTime, so `cpu/wall` (the average
 # number of cores actually busy) is a reading and not an inference.
-# Quoted by: internal/reports/2026-12-02-mlp-thread-window.cn.md (the four-cell and five-cell tables).
+# Quoted by: the reading kept in this repository's history (the four-cell and five-cell tables).
 # Needs: a built camel (out\latest\bin\camel.exe, passed with -CamelHome or -CamelExe), a Python
 # interpreter that can import torch, and a quiet workstation window; -DryRun prints the commands
 # without running anything, -SelfTest checks the parsed output of one run.

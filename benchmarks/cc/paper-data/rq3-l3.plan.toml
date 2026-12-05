@@ -5,7 +5,7 @@
 #       -FetchFile pass/rq3-l3/rq3_l3.n1_commit_count/stdout.txt -FromThisRun
 #
 # The one entry is the reading driver. It takes the N1 chain's commit count (the commit-count entry
-# of `READINGS-SPEC.md`) over three variants -- the spec's literal pipeline, the same with
+# of the paper's readings spec) over three variants -- the spec's literal pipeline, the same with
 # `std::macro` in front, and a rewriting-pass control -- and records the R2 probe's `[camel] spaces:`
 # line for the facts-per-version row of the runtime-cost table, which on this tree has a reason and
 # no value. It prints its three blocks (CSV, runtime-cost CSV, META JSON) on stdout so one fetch

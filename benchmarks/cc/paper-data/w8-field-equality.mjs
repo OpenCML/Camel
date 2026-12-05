@@ -5,7 +5,7 @@
 /**
  * W8, re-read: does the saturating road and the greedy road end on the same graph?
  *
- * The page `internal/reports/2026-11-30-w8-saturation-vs-greedy.cn.md` answered this at `04bb6db2cc`.
+ * The reading answered this; it is kept in this repository's history.
  * This script answers the same question at the tip it is run on, with the same two command lines and
  * the same five programs, and it compares the whole `GRAPH_STATS` line -- every counter
  * (`graphs/nodes/edges/opers/direct_calls/indirect_calls/closures/branches/loops/eaches/bytes/
