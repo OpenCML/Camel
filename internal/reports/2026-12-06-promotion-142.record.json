@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 139,
-  "tip": "93e06f31d593a62e78ef8f9d08bdcc62394c0956",
+  "promotion": 142,
+  "tip": "30879c57d469ab20d54624b4df369d0caa6d4945",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1087 entries of the fast layer declare more than one back end (3666 copies); the reading names fvm, so the other copies are not read",
+    "read": "all",
+    "why": "all (because src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/exec/include/camel/execute/node_step.h (exec) changed)",
+    "note": "1087 entries of the fast layer declare more than one back end (3666 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1087,
     "copies": 3666,
     "names": [
@@ -421,6 +421,7 @@
       "test/plans/feat/runtime/oper_shape.plan.toml",
       "test/plans/feat/runtime/pass_call_in_program.plan.toml",
       "test/plans/feat/runtime/program_graphs.plan.toml",
+      "test/plans/feat/runtime/range_function_value.plan.toml",
       "test/plans/feat/runtime/range_rounds.plan.toml",
       "test/plans/feat/runtime/timed.plan.toml",
       "test/plans/feat/tools/argv.plan.toml",
@@ -435,6 +436,7 @@
       "test/plans/feat/tools/inspect_copies.plan.toml",
       "test/plans/feat/tools/inspect_reuse.plan.toml",
       "test/plans/feat/tools/lsp.plan.toml",
+      "test/plans/feat/tools/portability.plan.toml",
       "test/plans/feat/tools/selfchecks.plan.toml",
       "test/plans/feat/tools/selftest.plan.toml",
       "test/plans/feat/trans/annotated_dump.plan.toml",
@@ -463,112 +465,82 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 435,
-    "hash": "37b5f57b35ad1f8f1009524910e7b41b3fa6bf090df10b45d928d31e3427e446"
+    "count": 437,
+    "hash": "7faebc8cb2d6844647f0c6eded8374de19d33c0c295ba208ca089428a3d967cf"
   },
   "jobs": 16,
-  "measured_at": "2026-12-05T19:27:46.840Z",
+  "measured_at": "2026-12-05T23:45:07.649Z",
   "readings": {
-    "total": 5360,
-    "pass": 5309,
-    "fail": 27,
+    "total": 7944,
+    "pass": 7885,
+    "fail": 34,
     "skip": 22,
-    "known": 2
+    "known": 4
   },
   "comparison": {
-    "against": "2026-12-06-promotion-138-reds.tsv",
-    "new_reds": 2,
+    "against": "2026-12-06-promotion-141-reds.tsv",
+    "new_reds": 1,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "opt.generic specialization_survives_the_round.results_are_unchanged",
-      "transforms transpose_refusal_is_one_cause_in_four_places"
+      "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl"
     ],
-    "vanished_reds": 12,
-    "red_names_file": "internal/reports/2026-12-06-promotion-139-reds.tsv"
+    "vanished_reds": 4,
+    "red_names_file": "internal/reports/2026-12-06-promotion-142-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 5,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
     "still_red_not_timeout": [
       {
-        "case": "para.core/map_chunks.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "para.core/map_chunks.prl_one_worker",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "prl_handoff_functional/prl.four_threads_shapes",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "prl_handoff_functional/prl.gc_stress_generational",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "prl_handoff_functional/prl.gc_stress_major",
-        "reason": "timed out again at the doubled limit"
+        "case": "consistency.comprehension/each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
+        "reason": "the re-run ended pass"
       }
     ]
   },
-  "red_table": "internal/reports/2026-12-06-promotion-139-reds.tsv",
-  "red_table_rows": 27,
-  "durations_file": "internal/reports/2026-12-06-promotion-139-durations.tsv",
-  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-139-reds.tsv",
+  "red_table": "internal/reports/2026-12-06-promotion-142-reds.tsv",
+  "red_table_rows": 34,
+  "durations_file": "internal/reports/2026-12-06-promotion-142-durations.tsv",
+  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-142-reds.tsv",
   "new_red_names": [
-    "opt.generic specialization_survives_the_round.results_are_unchanged",
-    "transforms transpose_refusal_is_one_cause_in_four_places"
+    "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl"
   ],
   "merges_in_range": [
-    "93e06f31d5 Merge the lane at 032bf553cd: a plan says which builds its entries are worth running on",
-    "ebb148200e Merge fsh-dev at 935dd6795b into integration: the owner's branch -- ten wording fixes the topic rewrites turned up, and part one of the principle problems is done",
-    "9ef4876f02 Merge the lane at e5c6ea15e3b7: one file per node family, out of the member walk's switch",
-    "5662566cad Merge the lane at e4afae4401: a written name is looked for in one table, and an ambiguous one is reported once",
-    "70fc81f9f4 Merge the lane at c3e3546be432: the exit-code-only entries get an assertion that says what they test, and ort_library_in_build asserts the line the listing prints",
-    "235cbb4444 Merge fsh-dev at 07a95d9cbd into integration: the owner's branch -- the first drafts of three release topics and the principle problems they turned up",
-    "78d981d10f Merge the lane at 6771c585ba: the live-version-holders line is printed only when a run asks for it",
-    "92c1cd20fd Merge the lane at e2ecdd00b5: a run that never started says so, and one place decides it",
-    "d35fd0bdb7 Merge the lane at b223e702a5: the block's value is the refusal, so these three pass on exit 0, and the case says so",
-    "c04b5780f8 Merge the lane at 52616aa7bc5d: the cleanup audit's cards and the third-oldest promotion's records leave, as the rule says",
-    "b78afb1dde Merge fsh-dev at 8a68569fca into integration: the owner's branch -- the principles the graph-editing work now rests on, and the design pages that cite them",
-    "6ffbe3f601 Merge record/promotion-138-a029641972da into integration",
-    "1e237dff71 Merge the lane at e5895745f2: the cleanup audit takes the parked items' phase and the outdated cards whose tooling is gone",
-    "ccecb99f57 Merge the lane at faaad52ff8: a \u000bar parameter's cell is a value moving, not a resource",
-    "b366d510ad Merge the lane at 4f00c2baa0: the edge-kind guard's own test names the symbols the guard names now",
-    "6d87d63cf2 Merge the lane at 6dfd9b37c6: two case files no plan names are deleted, and the AST record follows the tree",
-    "6d0c47c4f7 Merge the lane at fe0f8ed55e: the moved-entry table is asked with the entry's name, and the publish step keeps the last three promotions' records",
-    "c131bd6720 Merge the lane at 588fd6bfb2: the promotion records keep the last three, as the internal tree's retention rule says",
-    "6b081aabf7 Merge the night's documentation up to the 02:00 report into integration: rules 34-36, the moved-entry and arithmetic cards, and the item record for the retention cleanup and the concurrency budget."
+    "30879c57d4 Merge fsh-dev: the seven-twenty record joins the plan page",
+    "d59b3c0cb0 Merge record/promotion-141-b52bd05b7680 into integration",
+    "a651ce2ab3 Merge the regenerated selection table after the operator-records text changed",
+    "ed8453e5bb Merge the lane at d552968577: the operator-records page states what its four readings print",
+    "3e0aca72ad Merge the lane at 9e28743c13: Type::mangle is exhaustive, and a type self-test pins every spelling",
+    "ac2c643b42 Merge the lane at 12143a51f5: the split_transpose declaration carries the example its sibling carries",
+    "552612aec7 Merge the lane at 6bd5027597: a value pointer does not outlive a call that may reach a safepoint",
+    "9e7342e91a Merge fsh-dev: the six-fifty record joins the plan page",
+    "906d6e6dbb Merge the record page: the night's work items and two corrections",
+    "66d2be4184 Merge the lane at acc3ea1901: the guards that only count references are read at the fast layer",
+    "d775aa8c1a Merge the lane at 8e78f7f979: what a back end does with a node of a kind is one table",
+    "b1a2e5cbac Merge the lane at c59b753e65: a reading names its switches, and an install of another build is refused",
+    "8c807657cf Merge the lane at d008079834: the definition graph can say a refusal, and the mangler spells never",
+    "8321116ae6 Merge the plan page's newest record",
+    "a569457666 Merge the collaboration notes: five cards from tonight's readings",
+    "f92ea355a9 Merge the lane at 4184e23da2: an each that falls back to an ordered loop hands its arm the range's integer"
   ],
   "accepted_tip_reds": [
     {
-      "plan": "opt.generic",
-      "test": "specialization_survives_the_round.results_are_unchanged",
-      "run": "20261206_030322_48780_swzp",
-      "load": "16.18,30.42,37.74->30.26,33.21,36.31",
-      "baseline_same_red": "false",
-      "item": "release-0-3-0",
-      "fixed_by": ""
-    },
-    {
-      "plan": "transforms",
-      "test": "transpose_refusal_is_one_cause_in_four_places",
-      "run": "20261206_030322_48780_swzp",
-      "load": "16.18,30.42,37.74->30.26,33.21,36.31",
+      "plan": "consistency.comprehension",
+      "test": "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
+      "run": "20261206_073606_8088_1m3q",
+      "load": "26.58,42.69,52.95->104.95,63.94,55.44",
       "baseline_same_red": "false",
       "item": "release-0-3-0",
       "fixed_by": ""
     }
   ],
-  "accepted_tip_reds_reason": "the reading covered the fvm back end only (1087 entries of the fast layer declare more than one back end, 3666 copies, and the reading named fvm, so the other copies were not read), the build was release, and the window was not quiet (load 16.18 before and 30.26 after); of the two rows, one is the CPU-budget judgement alone (used 2016 ms of CPU against a 8000 ms timeout, below the 4x margin, exit 0, stdout unchanged) and is to be read again by name in a quiet window, and the other is a behaviour red whose entry the tip merge changed (exit 1 and two expected sentences absent), so it goes to that lane and no revert or bisect is indicated until it has been read on that lane",
-  "accepted_tip_reds_registered_at": "2026-12-05T19:29:20.913Z",
+  "accepted_tip_reds_reason": "the reading covered every back end on the release build and the window was not quiet (load 26.58 before and 104.95 after the run); the one row is a race on eight threads that failed on the first attempt and passed when the run re-ran it alone (re-run 1, re-run passed 1), so it is a reading not comparable under this load rather than a failure of the program, and it is to be read again by name in a quiet window",
+  "accepted_tip_reds_registered_at": "2026-12-05T23:45:38.044Z",
   "pushed_as": "develop",
-  "develop_before": "a029641972daf3021d6f67b000bad3f61a1c529c",
-  "pushed_develop_sha": "93e06f31d593a62e78ef8f9d08bdcc62394c0956",
+  "develop_before": "b52bd05b7680ebcf886f4dc4d0bc593c3fd2fef6",
+  "pushed_develop_sha": "30879c57d469ab20d54624b4df369d0caa6d4945",
   "published_by": "promote.mjs publish, after the measurement"
 }
