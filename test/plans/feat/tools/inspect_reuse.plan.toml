@@ -27,6 +27,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "inspect.reuse.operator_rows"
+build = ["release"]
 desc = "Every `REUSE` line of the reading is one of its three shapes -- an operator row `REUSE <file>:<line>:<column> <op> uses=<n> last-use=<position|-> alias=unknown`, a graph summary `REUSE <graph> operators <n>`, or the program's `REUSE observed ...` line -- the operator rows name their place in the source, `uses` is a count, `last-use` is a position or `-`, and the alias column is `unknown` and never a guess."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["inspect", "--reuse", "${case}"]
@@ -64,6 +65,7 @@ verify_script = '''
 
 [[tests]]
 name = "inspect.reuse.observed_is_the_runs_half"
+build = ["release"]
 desc = "The `REUSE observed` line prints what the run recorded: `plans <n>` counts the plans whose marks the profile kept, and the two count columns are the arrays' own answers (in-place / copied). Under `inspect` nothing executes, so the counts are 0 while the plan count is not: the line is a reading of what happened, and a run that did not happen is not a run that answered nothing."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["inspect", "--reuse", "${case}"]
@@ -97,6 +99,7 @@ verify_script = '''
 
 [[tests]]
 name = "inspect.copies_does_not_carry_the_new_reading"
+build = ["release"]
 tier = "slow"
 desc = "`camel inspect --copies` is unchanged by the new flag: its output holds no `REUSE` line, every line is still a `COPIES` update row, a graph summary or a `no-plan`, and the summaries still count exactly the rows printed. The two readings share a subject and answer different questions; the new one must not leak into the old one's output."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"

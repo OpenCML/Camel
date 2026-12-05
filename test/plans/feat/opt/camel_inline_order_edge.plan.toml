@@ -83,6 +83,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "camel_inline.two_call_sites.order_edge_and_boundary"
+build = ["release"]
 desc = "The graph after the same program through `std::opt` without executing: the two console writes are two copies of one body, the ORDER edge the program's statement order asks for runs from the first to the second, and the pass boundary reports no lost resource, no lost order and no internal error."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/ordered_call_sites.cml"

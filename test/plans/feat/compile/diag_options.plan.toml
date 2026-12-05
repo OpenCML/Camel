@@ -250,6 +250,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.wno"
+build = ["release"]
 desc = "-Wno-<name> switches a warning off; the name is matched without case, '-' and '_'."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -262,6 +263,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.wnone"
+build = ["release"]
 tier = "slow"
 desc = "-Wnone switches every warning off."
 kind = "behavior"
@@ -393,6 +395,7 @@ tier = "slow"
 
 [[tests]]
 name = "warn.wno_pass_warning"
+build = ["release"]
 desc = "A warning raised by a pass is switched off like any other."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"

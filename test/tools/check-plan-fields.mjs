@@ -219,6 +219,11 @@ const ALWAYS_EVALUATED = [
     // object and the re-run block is the only reader. An entry that wrote it and had it reported as
     // unread would be the one shape this table exists to catch, so it is listed here.
     'flaky',
+    // Also read for every entry, before anything runs: `buildAnswer` compares the entry's list with
+    // the build this run measures and skips the entry with the reason when it is not in it. It is not
+    // an assertion about the program's output, so it is not in `GATED`; it is read for entries of
+    // every kind, which is why it belongs here.
+    'build',
 ]
 
 // The three blocks `validateTest` gates on the kind, and the fields each one reads. Written as

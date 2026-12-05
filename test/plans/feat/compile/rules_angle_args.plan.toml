@@ -167,6 +167,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "transpose_needs_parameter_shape"
+build = ["release"]
 desc = "The negative of the reading above: the same function declared `x: float[...]`. The type states no shape, the transposed function is handed the cotangent alone, and no value in the program carries the shape the law reads `xs` for -- so `transpose(loss_mean)` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, whose sentence names the parameter and says to write the shape in the type. A transposition is the adjoint of a linear map, and the adjoint needs the shape of its domain; the program must not run, and the repair is the declaration."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/transpose_needs_parameter_shape.cml"

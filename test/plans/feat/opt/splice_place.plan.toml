@@ -122,6 +122,7 @@ args = ["${case}", "std::cxx::inline", "${backend}"]
 
 [[tests]]
 name = "perf_fib_smoke.reference"
+build = ["release"]
 tier = "slow"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 desc = "The timed helper's twenty rounds with nothing but the executor, and the summary line the case writes after them: the numbers are the measurement, the lines and the exit code are the behavior. The summary used to be dropped -- a bare `->println` statement whose value nobody takes -- and runs now, because a write to a resource outside the program is used by the region it is written in (design principles 3.1)."
@@ -147,6 +148,7 @@ verify_script = """
 
 [[tests]]
 name = "perf_fib_smoke.opt"
+build = ["release"]
 tier = "slow"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 desc = "`std::opt` inlines the closure the helper is given: the seal reports no fork, and the run still reports the twenty rounds, the summary line and exits 0."
@@ -172,6 +174,7 @@ verify_script = """
 
 [[tests]]
 name = "perf_fib_smoke.opt_twice"
+build = ["release"]
 tier = "slow"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 desc = "The same graph through the pass twice: the second round finds nothing left to splice and no fork to report."

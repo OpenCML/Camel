@@ -21,6 +21,7 @@ expect_output_not_contains = ["[Warn]", "[Error]"]
 
 [[tests]]
 name = "modules_213.self_entry_error"
+build = ["release"]
 desc = "A module that imports itself is not loaded a second time: an error of it is reported once, as one of it (it was reported again for the copy, followed by ImportedModuleHasErrors)."
 kind = "negative"
 case = "../../../cases/compile/modules_213/self_entry_error.cml"

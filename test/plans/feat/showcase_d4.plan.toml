@@ -15,6 +15,7 @@ tags = ["feat", "showcase", "d4", "mcts", "search", "recursion"]
 
 [[tests]]
 name = "search.win"
+build = ["release"]
 desc = "`XX.OO....`: X to move with a line one place from completion. The search takes it (best=2), the child that wins is worth exactly 1.0 -- its position is over, so every playout through it is the game's result -- and no other move is worth 1.0."
 kind = "behavior"
 case = "../../../showcase/d4-mcts/search.cml"
@@ -55,6 +56,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "search.block"
+build = ["release"]
 desc = "`.X..O.X.O`: O completes 0-4-8 on its next move and X cannot win first, so place 0 is the only move that does not lose. The search finds it: best=0, and every other move is far below it. This is the case a search that always returned the same node fails."
 kind = "behavior"
 case = "../../../showcase/d4-mcts/search.cml"
@@ -90,6 +92,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "search.fork"
+build = ["release"]
 desc = "`X..OX...O`: X forks at 1 or 2 and both win by force. The search separates them from the rest (above 0.9 against below 0.8) and prefers 2. Their means are below 1.0 on purpose: the value of a move is the average of the playouts the tree ran through it, and the tree explores moves below the fork too."
 kind = "behavior"
 case = "../../../showcase/d4-mcts/search.cml"
@@ -125,6 +128,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "search.empty"
+build = ["release"]
 desc = "`.........`: the full search. 5000 playouts build 4937 nodes, the root counts all of them, and the centre (place 4) is the move the search values highest. This is the case that says the search is a search: the tree is built by the playouts, not by a heuristic."
 kind = "behavior"
 case = "../../../showcase/d4-mcts/search.cml"
@@ -163,6 +167,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "guard.no_playouts"
+build = ["release"]
 desc = "`--arg playouts=0` is the guard the example must not pass silently: the search examined nothing, so there is no move to report. The program prints `d4 no search` and exits 1 instead of naming the first place."
 kind = "behavior"
 case = "../../../showcase/d4-mcts/search.cml"

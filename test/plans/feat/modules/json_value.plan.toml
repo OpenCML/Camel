@@ -447,6 +447,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "json.encode.no_document"
+build = ["release"]
 desc = "The same slot at the third read, which this program shape does not reach: `encode`'s indent is a with-argument, and `opt::fold` calls an operator only when every argument is a value it holds, so the arm's empty slot never gets to the Json operand -- the arm is left as written and the run takes the error case, with and without the written indent. The operator refuses a Json that holds no document all the same, so a path that does reach it is a fault of the call and not a read through the empty slot. This case is the canary of that reading: if the fold ever starts calling encode here, it turns red and the guard's report is what the run shows."
 kind = "negative"
 case = "../../../cases/modules/std/json/json_encode_no_document.cml"

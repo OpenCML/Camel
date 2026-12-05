@@ -45,6 +45,8 @@ desc = "`camel inspect --copies` reports, for every update node, whether the upd
 # counts agree, and that each graph is answered for -- with `updates 0` for a graph whose update
 # disappeared. That is the silence they are written against, not this claim.
 
+build = ["release"]
+
 [defaults]
 kind = "behavior"
 expect_exit = 0

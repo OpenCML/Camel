@@ -4,6 +4,8 @@ tier = "fast"
 tags = ["feat", "opt", "control"]
 desc = "The cost bounds (CPU time) of the entries that test/plans/feat/opt/splice_place.plan.toml keeps as functional checks: the same programs and arguments, moved here so that only a machine nobody else is using judges how long they take."
 
+build = ["release"]
+
 [defaults]
 kind = "behavior"
 expect_exit = 0

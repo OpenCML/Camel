@@ -11,6 +11,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "logical_branch.short_circuit"
+build = ["release"]
 desc = "Effects on the right side happen only when it is evaluated; chains stop at the side that decides; a fault on the right side is not reached; `&`, `|`, `&=`, `|=` evaluate both sides. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/logical/short_circuit.cml"

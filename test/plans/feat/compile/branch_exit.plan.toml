@@ -40,6 +40,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "used_arm_exit"
+build = ["release"]
 desc = "No warning where the value of the branch is used: the last expression of a body, the operand of return, a let, an argument, an element, an operand; a lambda or a used branch inside an unused arm."
 kind = "behavior"
 case = "../../../cases/compile/branch_exit/used_arm_exit.cml"
@@ -68,6 +69,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "unused_arm_exit.wno"
+build = ["release"]
 desc = "-Wno-exit-in-unused-branch switches the warning off."
 kind = "behavior"
 case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"

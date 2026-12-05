@@ -3,6 +3,8 @@ tier = "fast"
 tags = ["feat","modules","module-cache"]
 desc = "The numbers two independent units get, read for both import orders."
 
+build = ["release"]
+
 [[tests]]
 name = "order_ab.numbers"
 desc = "the numbers two independent units get when the program imports them a then b"

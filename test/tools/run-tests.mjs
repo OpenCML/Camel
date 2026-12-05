@@ -123,6 +123,9 @@ const BUILDS = {
  */
 const PLAN_FIELDS = new Set([
     'id', 'desc', 'order', 'tier', 'debug_tier', 'parallel', 'tags', 'defaults', 'tests', 'sweeps', 'profile_build',
+    // The builds a file's entries are worth running on (`build = ["release"]`). The same word on an
+    // entry, or in `[defaults]`, overrides it for that entry (`buildAnswer`).
+    'build',
 ])
 const TEST_FIELDS = new Set([
     'name', 'desc', 'kind', 'case', 'args', 'envs', 'tool', 'timeout_ms', 'cpu_budget_ms', 'verify_timeout_ms',
@@ -145,6 +148,9 @@ const TEST_FIELDS = new Set([
     'expect_refusal',
     'perf_budget_mean_ms', 'perf_budget_tolerance_pct', 'perf_budget_platform',
     'verify_script', 'verify_script_path', 'verify_js',
+    // Which builds this entry is worth running on (see `buildAnswer`); a plan-level `build` is the
+    // same declaration for every entry of the file that does not write its own.
+    'build',
 ])
 const SWEEP_FIELDS = new Set([
     'name', 'plans', 'exclude', 'envs', 'args', 'skip_env_prefix', 'skip_args_prefix', 'timeout_scale',
@@ -249,6 +255,34 @@ function checkListFields(planPath, entry, where, fields) {
                     : `: a string is read one character at a time, so this asserts ${letters.length} single ` +
                       `characters (${letters.map((one) => JSON.stringify(one)).join(' ')}) instead of the ` +
                       `sentence it wrote`),
+        )
+    }
+}
+
+/**
+ * `build = ["release"]` -- the builds an entry (or a whole plan file) is worth running on.
+ *
+ * The list is read against the build this run measures, and an entry whose list does not hold it is
+ * skipped with the reason (`buildAnswer`), never started and never reported red: an assertion that
+ * compares a whole stream reads a difference in the build as a difference in the program. A name
+ * outside `BUILDS` is refused here rather than silently matching nothing, for the reason the plan
+ * schema refuses a misspelled key at all: a declaration that answers no build would skip nothing and
+ * hide that it did nothing.
+ */
+function checkBuildField(planPath, entry, where) {
+    const value = entry.build
+    if (value === undefined) return
+    if (!Array.isArray(value) || value.length === 0) {
+        throw new PlanSchemaError(
+            `${planLabel(planPath)}: ${where}: build must be a non-empty list of ${Object.keys(BUILDS).join(', ')}, ` +
+                `got ${JSON.stringify(value)}`,
+        )
+    }
+    for (const one of value) {
+        if (typeof one === 'string' && Object.hasOwn(BUILDS, one)) continue
+        throw new PlanSchemaError(
+            `${planLabel(planPath)}: ${where}: build holds ${JSON.stringify(one)}, which is not a build this runner knows ` +
+                `(${Object.keys(BUILDS).join(', ')})`,
         )
     }
 }
@@ -545,7 +579,11 @@ function validatePlanSchema(doc, planPath) {
             throw new PlanSchemaError(`${planLabel(planPath)}: [defaults] must be a table`)
         }
         checkFields(planPath, doc.defaults, TEST_FIELDS, '[defaults]')
+        checkBuildField(planPath, doc.defaults, '[defaults]')
     }
+    // The plan's own declaration, read before the entries: an entry that writes its own list
+    // overrides it, and one that writes none runs where the file says it does.
+    checkBuildField(planPath, doc, 'plan')
     for (const [index, test] of (doc.tests || []).entries()) {
         if (test === null || typeof test !== 'object' || Array.isArray(test)) {
             throw new PlanSchemaError(`${planLabel(planPath)}: test #${index + 1} is not a table`)
@@ -554,6 +592,7 @@ function validatePlanSchema(doc, planPath) {
             ? `test '${test.name}'`
             : `test #${index + 1}`
         checkFields(planPath, test, TEST_FIELDS, where)
+        checkBuildField(planPath, test, where)
     }
     for (const [index, sweep] of (doc.sweeps || []).entries()) {
         if (sweep === null || typeof sweep !== 'object' || Array.isArray(sweep)) {
@@ -2437,6 +2476,11 @@ function mergeReadingKnownCounts(options, outcome) {
 function printRunSummary(summary, transcript, knownCounts = null) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
+    // The part of `skip` that is the build's: an entry that declares which builds it is worth running
+    // on (`build = [...]`) is skipped on any other build, with its reason. Printed beside `skip` and
+    // only when there are some, so a green run's summary keeps the shape it had. It is a breakdown of
+    // `skip`, not a fourth verdict, and `total` counts each of those cases once.
+    const skippedByBuild = (summary.skippedByBuild || 0) > 0 ? `, skipped by build: ${summary.skippedByBuild}` : ''
     // The cases the test-time cap (`TEST_CAP_MINUTES`) stopped: they measured nothing, so they are
     // neither red nor a pass, and a truncated reading without this number has the same shape -- and
     // nearly the same `total` -- as a complete one. Its own field on the summary line, where a reader
@@ -2491,7 +2535,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
         : ''
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
-        `${skipped}${capped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -2752,7 +2796,42 @@ export function profileBuildAnswer(test, options) {
     return { skip: `needs a profile build (the plan declares profile_build = true); this build is ${label}` }
 }
 
+// The name a field's `build` list uses for each word the binary answers. A Release build says
+// `Build` in its version line and `release` in a plan, because the plan is read by people who name
+// the configuration the way CMake does.
+const BUILD_NAMES = { Build: 'release', Debug: 'debug', Profile: 'profile' }
+
+/**
+ * What an entry that declares `build = [...]` answers about the build this run measures: the builds
+ * in the list are the ones the entry's assertion is meaningful on, and any other build skips it with
+ * the reason rather than starting it and reporting a difference in the build as a difference in the
+ * program. `null` when the entry may run (it declares nothing, or this build is one of its builds).
+ *
+ * The list exists because an assertion can compare a whole stream: a Profile build prints its
+ * readings on stderr (`[camel] live-version-holders`, `[prl-join]`, `[taskflow] threads`, the exit
+ * report's `[camel] spaces:` / `blocks-at-peak:` lines), and an entry that says "stderr is empty" is
+ * then red for a line the build printed, not for anything the program did. Such an entry is marked
+ * `build = ["release"]`: its reading is meaningful only where the readings are not printed.
+ */
+export function buildAnswer(test, options) {
+    const wanted = test.__build
+    if (!Array.isArray(wanted) || wanted.length === 0) return null
+    const word = buildWordOf(options)
+    const name = word === null ? null : BUILD_NAMES[word] ?? null
+    if (name !== null && wanted.includes(name)) return null
+    const label = word === null ? 'a build whose version line names no kind of build' : BUILD_WORD_LABELS[word] ?? word
+    const from = test.__buildFrom === 'plan' ? 'the plan' : test.__buildFrom === 'defaults' ? "the plan's [defaults]" : 'this entry'
+    return {
+        skip: `build: ${from} declares build = [${wanted.join(', ')}]; this build is ${label}`,
+        build: true,
+    }
+}
+
 async function checkPrecondition(test, sharedVars, scratch, scratchRelative, options) {
+    // The build comes before the profile declaration: an entry that says which builds it is worth
+    // running on has said more about the build than `profile_build = true` says for its file.
+    const declared = buildAnswer(test, options)
+    if (declared) return declared
     const profile = profileBuildAnswer(test, options)
     if (profile) return profile
     if (!test.skip_unless || test.skip_unless.length === 0) {
@@ -2792,7 +2871,11 @@ const PRECONDITION_TIMEOUT_MS = 120000
  * message for a probe that did not return.
  */
 function preconditionOutcome(test, answer) {
-    if (answer.skip !== undefined) return { status: 'skip', reason: answer.skip }
+    if (answer.skip !== undefined) {
+        // A skip about the build is counted apart from the rest (`skipped by build`), so a reader of a
+        // profile run can tell the cases it did not read from the cases the host could not prepare.
+        return { status: 'skip', reason: answer.skip, build: answer.build === true }
+    }
     const result = runnerErrorResult(entryCasePath(test), answer.fail)
     return { status: 'fail', result, metric: '', failures: result.failures }
 }
@@ -4345,8 +4428,21 @@ export function loadPlanEntries(planPath) {
     const doc = parseTomlFile(planPath)
     validatePlanSchema(doc, planPath)
     const planId = doc.id || path.basename(planPath, '.plan.toml')
+    const defaultsBuild = doc.defaults ? doc.defaults.build : undefined
     const entries = (doc.tests || [])
-        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId, __profileBuild: doc.profile_build === true ? true : undefined }))
+        .map((test) => ({
+            ...(doc.defaults || {}),
+            ...test,
+            __planPath: planPath,
+            __planId: planId,
+            __profileBuild: doc.profile_build === true ? true : undefined,
+            // The entry's own list wins over `[defaults]`'s, which wins over the file's: a plan that runs
+            // as a whole on one build except for two entries says so once and twice, and `[defaults]` is
+            // an entry's list too — a `build` written there must be the one the entry gets, not a line the
+            // schema accepts and then ignores.
+            __build: test.build !== undefined ? test.build : defaultsBuild ?? doc.build,
+            __buildFrom: test.build !== undefined ? 'entry' : defaultsBuild !== undefined ? 'defaults' : 'plan',
+        }))
     return { doc, entries }
 }
 
@@ -5851,6 +5947,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
     const verifications = new Slots(options.jobs)
     const summary = {
         pass: 0, fail: 0, skip: 0, xfail: 0, timedOut: 0, crashed: 0,
+        // How many of the skips are the build's, not the host's: an entry that declares
+        // `build = [...]` and is read on another build is skipped with its reason and counted here as
+        // well, so the number is a part of `skip` and is printed beside it (`skipped by build: N`).
+        skippedByBuild: 0,
         // The cases that got no token within the wait: they ran nothing, so they are neither a pass
         // nor a red, and their names are listed under the summary (`printNoTokenRoster`).
         notoken: 0, noTokenRows: [],
@@ -5955,7 +6055,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
         }
         if (outcome.status === 'skip') {
             summary.skip++
-            transcript.caseLine(printStatusLine('skip', test.name))
+            if (outcome.build === true) summary.skippedByBuild++
+            // The word on the line is where a reader looking at a screen of skips finds the ones the
+            // build caused; the detail line below says which list and which build.
+            transcript.caseLine(printStatusLine('skip', test.name, outcome.build === true ? 'build' : ''))
             // Where the case came from, before why it did not run: a skip count is read per plan,
             // and for a copy the plan a reader would open is the sweeper's.
             const source = sweepSourceLine(test)

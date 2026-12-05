@@ -310,6 +310,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "merge_sort_small.prl"
+build = ["release"]
 desc = "merge_sort at a small size under PRL: the result is sorted and the two recursive calls of a split run concurrently (each of the 8 leaf sorts meets a peer at a rendezvous)."
 kind = "behavior"
 case = "../../../cases/para/core/merge_sort_small.cml"
@@ -427,6 +428,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "console_file_whole_writes.prl"
+build = ["release"]
 desc = "Long lines written to standard output, to standard error and to a file by concurrent calls under PRL come out whole, each exactly once, whatever their order; a read of a file other calls replace sees one whole text. Without the console lock and the file lock the reads tear in every run."
 kind = "behavior"
 case = "../../../cases/para/core/console_file_whole_writes.cml"

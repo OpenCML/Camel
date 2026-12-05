@@ -1275,6 +1275,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "element_assigned.in_place_form"
+build = ["release"]
 desc = "The update `arr[0] = 9` on a `var` array is the copying `:op/set_index` and the plan decides whether it reuses the array: `camel inspect --copies` names the row and its verdict. The array is `[1, 2, 3]`, a constant of the program that the name holds too, so the write copies once (the same reading the cell lowering gave the same program). Not a graph shape: there is no cell to take the array out of, and the guarantee is the plan's decision (`ExecPlan::storageReuseAt`), design principles 10.5."
 kind = "behavior"
 tool = "camel"
@@ -1319,6 +1320,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "element_assigned_append.in_place_form"
+build = ["release"]
 desc = "The append `v = v->append<4>` at the value's last use runs the in-place form: `camel inspect --copies` answers `append in-place` for it, and the plan's summary counts one in-place update and no copy. Not a graph shape, because there is no cell to take the array out of: `v` is a same-region local `var`, so it is a name for the value it was given (design principles 3.5), and the decision is the plan's (`ExecPlan::storageReuseAt`, `ExecPlan::operatorUriFor`) -- design principles 10.5 that in-place is the execution plan's reuse decision and not the front end claiming a statement by its shape."
 kind = "behavior"
 tool = "camel"

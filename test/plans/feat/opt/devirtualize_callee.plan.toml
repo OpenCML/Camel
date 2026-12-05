@@ -29,6 +29,7 @@ tags = ["feat", "opt", "devirtualize", "typecheck"]
 
 [[tests]]
 name = "callee_fits.arity"
+build = ["release"]
 desc = "A call through a static function value, both calls devirtualized: `std::stats` before the pass reads 3 calls through a value and no direct call, the same line after it reads 0 and 3, and the program prints 7 + 10 = 17. This is the reverse proof: the two calls the cases below build do get rewritten when the callee fits."
 kind = "behavior"
 case = "../../../cases/opt/devirtualize/recallee_arity.cml"
@@ -48,6 +49,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "callee_fits.type"
+build = ["release"]
 desc = "The same for the type half: 3 calls through a value become 3 direct calls, and the program prints `3 2`."
 kind = "behavior"
 case = "../../../cases/opt/devirtualize/recallee_type.cml"

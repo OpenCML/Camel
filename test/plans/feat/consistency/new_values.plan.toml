@@ -497,6 +497,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "new_values.sort_rebinding.segments"
+build = ["release"]
 tier = "slow"
 desc = "The same program on std::prl with the plan printed (`segments=true`): the graph is one segment run inline, and the print names that segment for every operator of the graph exactly once, so the reader can tell a segment that was cut from one that was cut and not scheduled. Printing the plan does not change the program's output."
 kind = "behavior"
@@ -558,6 +559,7 @@ expect_stdout = "[1, 2] [9, 2]\n[[0], [1]] [1, 2]\n"
 
 [[tests]]
 name = "new_values.container_held.copies"
+build = ["release"]
 desc = "`camel inspect --copies` on the container-held program: two updates, both `copied` -- the path assignment whose array is a struct field read and the append whose array is an element of an array of references. Neither is `in-place` (the plan did not make the value) and neither is `by-count` (the array's count cannot see the container)."
 kind = "behavior"
 tool = "camel"
@@ -581,6 +583,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "new_values.two_names_for_a_struct.copies"
+build = ["release"]
 desc = "`camel inspect --copies` on the two-names case: all three path assignments read `copied`. Each one writes an array the struct holds, and the struct has a second name whose leaves are not counted, so the plan must not hand the storage over -- this is the reading that says the case above still holds for that reason."
 kind = "behavior"
 tool = "camel"
@@ -604,6 +607,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "new_values.value_used.copies"
+build = ["release"]
 desc = "`camel inspect --copies` on the value-used case: the append whose array is an element of `rows` reads `copied`, so `rows` keeps `[[0], [1]]`; the `var`-less parameter of `plus_two` copies too, its array being the caller's. Neither may read `in-place` or `by-count`, because the outer array's slot is a holder the array's own count does not see."
 kind = "behavior"
 tool = "camel"

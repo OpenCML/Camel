@@ -278,6 +278,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "failed_depth.without_macro"
+build = ["release"]
 desc = "The program that std::macro fails on for the evaluation depth runs without the pass and prints 20, 100, 7."
 kind = "behavior"
 case = "../../../cases/trans/macro/failed_depth.cml"
@@ -345,6 +346,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "not_static.quiet"
+build = ["release"]
 desc = "The same program at the default log level: no diagnostic and nothing on stderr."
 kind = "behavior"
 case = "../../../cases/trans/macro/not_static.cml"

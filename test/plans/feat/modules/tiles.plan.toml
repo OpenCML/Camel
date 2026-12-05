@@ -871,6 +871,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_probe.once_per_process"
+build = ["release"]
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 # No device: available() probes once, and the four preferred calls take the host fallback from that
@@ -898,6 +899,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_probe.host_only_is_silent"
+build = ["release"]
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 # `--devices cpu` is answered before the probe: the host-only selection never constructs the
@@ -1311,6 +1313,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.inspect_segments"
+build = ["release"]
 desc = "What a `#gpu` scope is, read without a device (plan 2.1-2.3, 2.5): the body of a function tagged `#gpu` or `#cpu` is one segment of its own operators, an empty scope is planned as nothing at all (question 5: an empty scope is not a defect), and a body written in a loop keeps its segment in the loop."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_inspect.cml"
@@ -1340,6 +1343,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.placement_facts"
+build = ["release"]
 desc = "The placement fact the scope is (plan 2.1-2.3): the declaration of a `#gpu` function and every node written in it carry `gpu`, the body region is `gpu-required`, a `#cpu` body is the host's, and an empty `#gpu` scope is a device unit with no operator in it. Nothing warns: the tag has the reader it names."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
@@ -1455,6 +1459,7 @@ tier = "slow"
 
 [[tests]]
 name = "gpu_scope.write_outside_a_sync_block_runs_and_is_not_warned"
+build = ["release"]
 desc = "A write to a resource outside the program is used by the region it is written in (design principles 3.1): a `println` written in a `#gpu` function body that is not a sync block runs, and nothing is reported for it -- the warning that named a statement which does not run went with the region roots. What stays demand-driven is a read. The reading belongs to the program and not to the device, so it holds whether the scope is cut into segments or not -- this entry is the run without `tiles::compile`, and it is red when the print stops running or when a warning is reported for it. The one diagnostic the program does report is the tag's, which the run without the pass carries."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_unused_effect.cml"

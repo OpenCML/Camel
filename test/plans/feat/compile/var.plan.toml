@@ -334,6 +334,7 @@ timeout_ms = 30000
 # stores, not the write's node, so asking the node reported a value that was being read).
 [[tests]]
 name = "var.unused_assigned_value_both_bodies"
+build = ["release"]
 desc = "A write whose value nobody reads is reported in a body that is not a `sync` block (17:7) and in one that is (24:7), and a write whose value the `return` reads is reported in neither (30:7, 37:7): the case holds one of each shape in each body, so the two columns of the rule are read off one run, and the program prints `a`, `b`, `c`, `d` and `1 1`."
 kind = "behavior"
 case = "../../../cases/compile/var/unused_assigned_value_both_bodies.cml"

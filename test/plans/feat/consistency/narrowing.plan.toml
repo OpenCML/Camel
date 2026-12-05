@@ -11,6 +11,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "narrowing.behaviour"
+build = ["release"]
 desc = "`x != null`, `null != x`, `x == null`, several tests and a test among other operands joined by `&&`, the right side of `&&` / `||`, an `if` without `else`, nested `if`s, a lambda capturing the narrowed name, the comparison as an expression, a nullable function value compared with null. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/narrowing/narrow.cml"
@@ -125,6 +126,7 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "compare_two_nulla
 
 [[tests]]
 name = "narrowing.plain_with_null"
+build = ["release"]
 desc = "A value that cannot be null may be compared with `null` (design principles 3.8): a name or any other value, either order; the result is fixed and each test is warned about (NullTestNeverNull)."
 kind = "behavior"
 case = "../../../cases/consistency/narrowing/compare_plain_with_null.cml"
@@ -144,6 +146,7 @@ assert(warned.some((l) => l.includes("'a' has type 'int', which is never null: t
 
 [[tests]]
 name = "narrowing.after_narrowing"
+build = ["release"]
 desc = "In the arm where `x` is narrowed, `??` and a `match` with `case null` on `x` are allowed (KnownNotNull), also in a nested arm, and testing `x` against null again gives a fixed result (NullTestNeverNull); design principles 3.8. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/narrowing/after_narrowing.cml"
