@@ -1331,7 +1331,7 @@ GCGraph *expanded = session.commit(/*detached=*/true);
 
 **待问（给负责人）**：
 1. 随机数生成器的效应：按 8.1 的注释算外部效应，于是它与打印、文件之间也保持先后；若定为"程序内部的状态"，调度器就可以让抽样与输出交换次序（它们彼此仍保持先后，因为都读改写 `rng`）。
-2. ~~`mean` 对空张量：内核与定义的故障种类不同~~ 按原则正文收口：`docs/design-principles.cn.md` 写"对空数组或空轴求 `sum` 得单位元 0（乘积得 1）；求 `mean`、`min`、`max`、`argmax`、`argmin` 是故障（种类 `InvalidArgument`），它们没有单位元"，所以**空张量的 `mean` 是故障 `InvalidArgument`（"a reduction over no elements"），整数与浮点同一条口径**，与按轴形式的拒绝同词同位；它**不是** 7.1 说的浮点除零——那条律除的是两个写下来的值，这里一个值都没有。内核、声明与生成程序三处一致，`definitions` 计划的 `mean_empty_fault` / `mean_empty_int_fault` 钉住它。**已记录的缺口**：`stdlib/tensor_definitions.cml` 的定义图只能除——定义体里的拒绝要写 `fail(...)`，而定义构建器持不住 `never` 型节点（`test::definitions` / `test::expand_definitions` 报 `Unknown TypeCode`），所以展开后的图上空张量仍给 `0.0 / 0.0` 的 NaN；`mean_empty_expanded` 把这条读数钉住并在注释里写明它是缺陷（修好时它该红），缺口另卡处理。
+2. ~~`mean` 对空张量：内核与定义的故障种类不同~~ 按原则正文收口：`docs/design-principles.cn.md` 写"对空数组或空轴求 `sum` 得单位元 0（乘积得 1）；求 `mean`、`min`、`max`、`argmax`、`argmin` 是故障（种类 `InvalidArgument`），它们没有单位元"，所以**空张量的 `mean` 是故障 `InvalidArgument`（"a reduction over no elements"），整数与浮点同一条口径**，与按轴形式的拒绝同词同位；它**不是** 7.1 说的浮点除零——那条律除的是两个写下来的值，这里一个值都没有。内核、声明与展开的定义图给同一个答案，`definitions` 计划的 `mean_empty_fault` / `mean_empty_int_fault` / `mean_empty_expanded` 钉住它：定义图自己在 `numel(x) == 0` 时 `fail('InvalidArgument', "a reduction over no elements")`，展开与内核同一条拒绝（`stdlib/tensor_definitions.cml` 的 `mean`）。
 3. 定义库在第一次被问到时编译，而不是模块装载时（第 9 节开头的理由）；若要"装载时建出"，每个导入 `tensor` 的程序都要多编一个库。
 
 ---

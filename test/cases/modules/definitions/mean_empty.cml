@@ -5,10 +5,10 @@
 // InvalidArgument），它们没有单位元"). It is not the float division 7.1 makes a value: that rule
 // divides two written values, and here there is no value at all.
 //
-// The kernel refuses, with the fault name and the words the axis form uses. The expanded
-// definition does not: its graph can only divide, and it answers the NaN of 0.0 / 0.0 -- the one
-// place this operator's two paths disagree, recorded by `mean_empty_expanded` in the plan and named
-// in stdlib/tensor_definitions.cml's comment (the definitions builder cannot hold a refusing node).
+// The kernel refuses with the fault name and the words the axis form uses, and the expanded
+// definition refuses the same way: the graph carries the refusal itself (`fail` in the branch, its
+// `never` unified with the element type), so both paths raise `InvalidArgument` with the same
+// words, "a reduction over no elements".
 // The line above is the same reduction over elements, so the two calls differ only by the element
 // count: 0.0 is printed, then the second call faults.
 import { zeros, mean } from tensor
