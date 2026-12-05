@@ -190,7 +190,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "refuse_each_if"
-desc = "A comprehension with an `if` is refused by name. `[x for x in xs if x > 0.0]` keeps only the rounds its condition accepts, so its length is decided while the model runs, and an ONNX array is one value on one axis whose length the model states or a Loop decides. Under `--comprehension each` the front end writes that as a non-`collect` join (the condition's rounds contribute no element), and the refusal says so at the position of the comprehension."
+desc = "A comprehension with an `if` is refused by name. `[x for x in xs if x > 0.0]` keeps only the rounds its condition accepts, so its length is decided while the model runs, and an ONNX array is one value on one axis whose length the model states or a Loop decides. The front end writes it as an EACH node whose join is not `collect` (the condition's rounds contribute no element), and the refusal says so at the position of the comprehension."
 kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_if.cml"
 backends = false
