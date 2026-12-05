@@ -41,7 +41,7 @@ Array *
 concat(std::span<const Array *const> inputs, int64_t axis, mm::IAllocator &allocator);
 
 /// Rows of `input` along its first axis, in the order `indices` gives: rank-1 `indices` select
-/// rows, and the result is [indices.size(), input.shape[1:]]. The rows are copied: an arbitrary
+/// rows, and the result is [indices.size(), input.shape[1..]]. The rows are copied: an arbitrary
 /// row order is not a view of the input (design principles 5.4, 10.5).
 Array *
 take(const Array *input, std::span<const int64_t> indices, mm::IAllocator &allocator);

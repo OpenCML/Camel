@@ -936,9 +936,9 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
     // A subscript is one node per written dimension, from the last dimension written back to the
     // first (design principles 5.4). Going backwards is what keeps the axis of every dimension the
     // one the subscript gave it: a node takes or slices one dimension and leaves the number of
-    // every dimension before it as it was, so `t[a:b, c]` slices on axis 0 and then takes the
+    // every dimension before it as it was, so `t[a..b, c]` slices on axis 0 and then takes the
     // position on axis 1 of that slice, and the reading of the sliced dimension is the same one
-    // `t[a:b]` has. The dimensions the subscript does not write are kept whole and stay where they
+    // `t[a..b]` has. The dimensions the subscript does not write are kept whole and stay where they
     // are; the axis of a written dimension is the position it has in the subscript, counted from
     // the first dimension, so `t[i]` -- the first dimension's position -- is the node a two-word
     // call is.
@@ -1001,7 +1001,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         // A dimension written as a range: the slice node along it, which is the value with that
         // dimension taking the positions the range names. The call is the slice node itself: the
         // value, the axis, the two bounds, the step, and a two-bit mask (bit 0 end, bit 1 start)
-        // saying which of the start and the end the program wrote -- `t[a:]` and `t[:b]` differ,
+        // saying which of the start and the end the program wrote -- `t[a..]` and `t[..b]` differ,
         // and a negative step needs to know whether the start was given. A part that was not
         // written is passed as the value it stands for, 0 for the start and 1 for the step; the
         // end is read only when written.
@@ -1053,9 +1053,9 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
             return node;
         };
         if (writtenDimensions.empty()) {
-            // A subscript that writes no bound anywhere (`t[:]`, `t[:, :]`) keeps every dimension,
-            // which is the whole slice of the first axis: the same value, and the one node an
-            // all-`:` subscript builds.
+            // A subscript that writes no bound anywhere (`t[..]`, `t[.., ..]`) keeps every
+            // dimension, which is the whole slice of the first axis: the same value, and the one
+            // node an all-`:` subscript builds.
             writtenDimensions.push_back({0, nullptr, true});
         }
         node_ptr_t value = visitData(lhsASTNode);

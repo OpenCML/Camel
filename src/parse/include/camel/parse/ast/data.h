@@ -586,9 +586,9 @@ class ConstAsLoad : public DataLoad {
     Reference ref_;
 };
 
-/// One dimension of a subscript that is a slice, `t[a:b]`, `t[:b]`, `t[a:]`, `t[a:b:s]`: its
-/// start, end and step, in that order. A part that was not written is a null load in its slot,
-/// an empty part, never an omitted value (design principles 5.4).
+/// One dimension of a subscript that is a slice, `t[a..b]`, `t[..b]`, `t[a..]`, `t[range(a, b,
+/// s)]`: its start, end and step, in that order. A part that was not written is a null load in its
+/// slot, an empty part, never an omitted value (design principles 5.4).
 class SliceLoad : public DataLoad {
   public:
     SliceLoad() : DataLoad(DataType::Slice) {}

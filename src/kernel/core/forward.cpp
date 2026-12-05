@@ -74,7 +74,8 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
     {":op/slice_sub",
      "slice",
      6,
-     "a slice is written as a subscript (`t[a..b]`, `t[a..b..s]`, `t[..b]`, `t[a..]`) or as the "
+     "a slice is written as a subscript (`t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`) or as "
+     "the "
      "function form (`slice<axis, start, end, step>(t)`), and both spellings build the one node "
      "whose words are read positionally: the value, the axis, the two bounds, the step, and the "
      "mask saying which of the two bounds the program wrote. A subscript is none of `a <op> b`, "
