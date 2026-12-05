@@ -126,7 +126,7 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("nn:adam_rates_step", Kind::AdamRatesStep);
         add("nn:adam_update_trees", Kind::AdamUpdateTrees);
         tensor(Kind::StaticQuery, {"shape", "numel"}, 1);
-        add(":op/eq_l", Kind::StaticIntegerEquality);
+        add(core::uri::EqualsInt64, Kind::StaticIntegerEquality);
         tensor(Kind::CastLike, {"cast_like"}, 2);
         add("tensor:matmul", Kind::Matmul, "matmul");
         // A stated operation computes the base value and verifies the supplied extents.
@@ -970,7 +970,7 @@ class Compiler {
                 return std::span<const rt::gc_node_ref_t>{};
             return graph.normInputsOf(ref);
         };
-        const auto compare = operandsOf(view.condResult(), ":op/lt_l");
+        const auto compare = operandsOf(view.condResult(), core::uri::LessThanInt64);
         if (compare.size() != 2 || graph.node(compare[1])->dataType() != ty::Type::Int64())
             return std::nullopt;
         const auto captures = view.externalInputs(false);
@@ -1004,7 +1004,7 @@ class Compiler {
         for (size_t i = 0; i < next->size(); ++i) {
             if (next->slotOf(i) != static_cast<rt::gc_slot_idx_t>(counter))
                 continue;
-            const auto increment = operandsOf(next->values[i], ":op/add_l");
+            const auto increment = operandsOf(next->values[i], core::uri::AddInt64);
             if (increment.size() != 2 || increment[0] != view.bodyStateParam(counter) ||
                 graph.node(increment[1])->dataType() != ty::Type::Int64() ||
                 graph.view().constantOf(increment[1]) != td::toSlot(int64_t{1}))
@@ -1595,7 +1595,7 @@ class Compiler {
     }
 
     /// Use declared tensor operators and their index instances for composed recipes.
-    Value composeTensorOperator(const char *uri, std::vector<Value> args) {
+    Value composeTensorOperator(std::string_view uri, std::vector<Value> args) {
         const auto op       = core::OperatorTable::instance().intern(uri);
         const auto first    = program.nodes.size();
         const auto indexed  = instance(op, args);
@@ -1644,11 +1644,11 @@ class Compiler {
             return materialize(*argument, "layer_norm epsilon");
         if (argument->type->code() == ty::TypeCode::Float32)
             return materialize(
-                composeTensorOperator(":op/ftod", {*argument}),
+                composeTensorOperator(core::uri::FloatToDouble, {*argument}),
                 "layer_norm epsilon");
         if (argument->type->code() == ty::TypeCode::Int64)
             return materialize(
-                composeTensorOperator(":op/ltod", {*argument}),
+                composeTensorOperator(core::uri::IntToFloat, {*argument}),
                 "layer_norm epsilon");
         if (argument->type->code() == ty::TypeCode::Int32 && argument->constant) {
             const Value widened{
@@ -1757,7 +1757,9 @@ class Compiler {
         const bool narrow = width == DType::F32;
         auto &converted   = narrow ? rates.tensor : rates.scalar;
         if (!converted)
-            converted = composeTensorOperator(narrow ? ":op/dtof" : ":op/ftod", {rates.given});
+            converted = composeTensorOperator(
+                narrow ? core::uri::DoubleToFloat : core::uri::FloatToDouble,
+                {rates.given});
         return *converted;
     }
 
@@ -1800,12 +1802,14 @@ class Compiler {
         }
         // The scalar leaf uses double for both operations and rounds once to the declared type.
         const bool narrow  = type->code() == ty::TypeCode::Float32;
-        const auto primal  = narrow ? composeTensorOperator(":op/ftod", {params}) : params;
-        const auto tangent = narrow ? composeTensorOperator(":op/ftod", {grads}) : grads;
+        const auto primal =
+            narrow ? composeTensorOperator(core::uri::FloatToDouble, {params}) : params;
+        const auto tangent =
+            narrow ? composeTensorOperator(core::uri::FloatToDouble, {grads}) : grads;
         const auto delta =
-            composeTensorOperator(":op/mul_d", {sgdRate(rates, DType::F64), tangent});
-        auto updated = composeTensorOperator(":op/sub_d", {primal, delta});
-        return narrow ? composeTensorOperator(":op/dtof", {updated}) : updated;
+            composeTensorOperator(core::uri::MultiplyDouble, {sgdRate(rates, DType::F64), tangent});
+        auto updated = composeTensorOperator(core::uri::SubtractDouble, {primal, delta});
+        return narrow ? composeTensorOperator(core::uri::DoubleToFloat, {updated}) : updated;
     }
 
     Value zeroAdamTree(ty::Type *type, const Value &parameter) {
