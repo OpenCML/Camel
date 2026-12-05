@@ -1078,7 +1078,7 @@ known_fail = true
 known_fail_owner = "the host's onnxruntime (its CPU execution provider's kernel table: no tree change adds a kernel)"
 known_fail_reason = "`NOT_IMPLEMENTED: Could not find an implementation for ConvTranspose(11)` from the ONNX Runtime this entry opens the exported models on"
 known_fail_msg = "Could not find an implementation for ConvTranspose"
-known_fail_note = "Readings on the gate host 2026-11-29, both doors: `export_train_step_bn.cml` stops at `ConvTranspose` on a float64 model (the provider implements it for float only) and `export_train_step_conv.cml` at `MaxUnpool`, which the CPU provider does not implement at all. `internal/reports/deleted-known-fail-marks-audit.md` recorded this red as the host's on 2026-11-26, when the entry was still aborting earlier, at `export_fold.cml`'s operator door (that leg and the pass's lost `target` are fixed)."
+known_fail_note = "Both doors stop where the provider stops: `export_train_step_bn.cml` at `ConvTranspose` on a float64 model (the provider implements it for float only), `export_train_step_conv.cml` at `MaxUnpool`, which the CPU provider does not implement at all. The red stood as the host's when the entry still aborted earlier, at `export_fold.cml`'s operator door (that leg and the pass's lost `target` are fixed)."
 known_fail_ends_when = { prints = "onnx::export_model equiv: PASS" }
 # A hang guard, four times the CPU bound the performance copy of this entry states, so the
 # runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
@@ -3369,7 +3369,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "export_refusal_is_visible"
-desc = "A refused export must not read as a successful one. `export_model` answers `void!`, so its refusal is a value; a program that discards it with `let _ =` prints its own `exported` line, exits 0, and leaves no file -- which is how `modules.onnx` spent a whole run reporting failures whose stdout said `exported`. This case pins the pair the printed word and the disk must be compared on: the refused program does not print `exported`, the refusal is visible (`ExportUnsupported`, or a non-zero exit), and no model reaches the disk. The discarding form itself is settled: `let _ = export_model(...)` is the wrong writing, and every case, plan and document that used it handles the refusal instead (the rule in internal/reviews/questions-2026-10-29.md; the discovery is recorded in internal/reviews/2026-11-05-does-a-shape-declaration-need-a-length-in-its-return-type.cn.md, section 5)."
+desc = "A refused export must not read as a successful one. `export_model` answers `void!`, so its refusal is a value; a program that discards it with `let _ =` prints its own `exported` line, exits 0, and leaves no file -- which is how `modules.onnx` spent a whole run reporting failures whose stdout said `exported`. This case pins the pair the printed word and the disk must be compared on: the refused program does not print `exported`, the refusal is visible (`ExportUnsupported`, or a non-zero exit), and no model reaches the disk. The discarding form itself is settled: `let _ = export_model(...)` is the wrong writing, and every case, plan and document that used it handles the refusal instead."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_refusal_is_visible.cml"
 args = ["${case}"]

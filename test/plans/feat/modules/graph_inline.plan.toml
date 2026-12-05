@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # `inline` as an operator of a transaction: the two semantics the rule gave
-# section 5, docs/design/graph-editing/README.cn.md 7 and 15.3).
+# (section 5, docs/design/graph-editing/README.cn.md 7 and 15.3).
 #
 # The readings are printed by the program itself, because the two branches are not told apart by
 # counting nodes: both add the body's code. What differs is where it lands and what the block's

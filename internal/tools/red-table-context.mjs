@@ -125,7 +125,7 @@ function parseHeader(lines) {
  *
  * `provenance` is `null` for the last two, and that is the point: a file that does not say what it was
  * taken at is not a table this module will compare (the caller can override deliberately). The bare
- * two-column form is what `internal/reports/*-reds.tsv` used before this module; refusing it is not a
+ * two-column form is what the red tables used before this module; refusing it is not a
  * judgment on that file, it is the statement that a comparison needs more than two columns.
  */
 export function readRedTable(file) {

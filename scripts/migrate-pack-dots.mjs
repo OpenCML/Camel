@@ -34,9 +34,9 @@
 // where a pack stands". The quotes are out of `LEFT` now, and the grammar positions are named here
 // as well, because a production can put the dots right after a `(`.
 //
-// Files: the standard library, the cases, the language and design documents. `internal/reviews/`
+// Files: the standard library, the cases, the language and design documents. The reviews
 // is a record of what was written at the time and is never rewritten; the pages under
-// `internal/questions/` are proposals, and only the one about taking a type pack apart names the
+// The questions are proposals, and only the one about taking a type pack apart names the
 // spelling, so that page is edited by hand rather than by this script.
 
 import { readFileSync, writeFileSync } from 'node:fs';
