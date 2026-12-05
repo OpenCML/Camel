@@ -11,7 +11,7 @@
   import succeeded;
 * nothing the host throws ends the interpreter: it arrives as a Python exception.
 
-    python3 test/cases/feat/bindings/python_boundary.py
+    python3 test/cases/bindings/python_boundary.py
 """
 
 import ctypes

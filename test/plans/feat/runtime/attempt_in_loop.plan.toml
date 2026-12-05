@@ -6,7 +6,7 @@ desc = "A fault that `attempt` catches does not end the loop it was called in: a
 
 [defaults]
 kind = "behavior"
-case = "../../../cases/feat/runtime/attempt_in_loop.cml"
+case = "../../../cases/runtime/attempt_in_loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "nvm", "prl"]
 timeout_ms = 20000

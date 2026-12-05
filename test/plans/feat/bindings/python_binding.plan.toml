@@ -9,7 +9,7 @@ desc = "The Python binding: a Python caller runs a Camel module's exported funct
 # extension module it imports is the one the build puts in out/<tag>/python/.
 [defaults]
 kind = "behavior"
-case = "../../../cases/feat/bindings/python_rules.cml"
+case = "../../../cases/bindings/python_rules.cml"
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 180000
@@ -38,7 +38,7 @@ name = "python_binding.session"
 desc = "The whole contract in one run of the Python test: the module is found by path, the extension is imported by the package, and the addresses, the timing, the memory, the fault and the diagnostic are asserted inside the script. A build that produced no extension module for this interpreter fails the entry, naming the path; the probe below skips only the timing line's host premise."
 kind = "behavior"
 tool = "python"
-case = "../../../cases/feat/bindings/python_binding.py"
+case = "../../../cases/bindings/python_binding.py"
 require_artifacts = ["<install>/python/_camel*"]
 args = ["${case}"]
 skip_unless = ["${python}", "test/tools/have-binding-headroom.py"]
@@ -54,7 +54,7 @@ name = "python_binding.boundary"
 desc = "What crosses the Python boundary and what happens when it may not: an array handed to Python is read-only (the DLPack 1.0 capsule carries READ_ONLY and the NumPy view is not writeable, so a write cannot reach a module-level table), a DLPack import that fails says why and leaves the capsule unconsumed so the producer gets its memory back, an accepted capsule is renamed `used_dltensor`, and a host failure arrives as a Python exception."
 kind = "behavior"
 tool = "python"
-case = "../../../cases/feat/bindings/python_boundary.py"
+case = "../../../cases/bindings/python_boundary.py"
 # The same artifact as the entry above, asked the same way: a probe would answer "not there" as a
 # skip, and this entry's whole subject is what happens across the boundary, so nothing about it can
 # be measured without the module.

@@ -16,7 +16,7 @@ name = "graph_space.grad_in_a_loop"
 tier = "slow"
 desc = "4000 gradients built at run time: the output is right, the collector ran, and the graph space never held more than 6 MB (it held all of them, 12.9 MB, when nothing was freed). Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::nvm"]
 
 expect_exit = 0
@@ -39,7 +39,7 @@ name = "graph_space.grad_in_a_loop_fvm"
 tier = "slow"
 desc = "The same 4000 gradients under FastVM: the bytecode of a graph version the collector frees is given back and the next gradient is compiled into it, so the bytecode vector stays at about 11000 entries (all 4000 gradients kept would take more than 140000)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 
 expect_exit = 0
@@ -59,7 +59,7 @@ timeout_ms = 30000
 name = "graph_space.function_value_keeps_program"
 desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, a function value of its graph, and the program that replaces it, then collects the graph space between passes; the function value still reads its graph afterwards (a freed Program would be a dangling pointer)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["${case}", "test::keepfn", "std::nvm"]
 
 expect_exit = 0
@@ -100,7 +100,7 @@ name = "graph_space.jit_entries_of_freed_versions"
 tier = "slow"
 desc = "The JIT compiles the graph of a run-time specialization the first time it is called and keeps the version it compiled for, by entry, so that the interpreter can find the graph of an entry. A version the collector frees has its entry erased (its address can be given to another graph, and the map would otherwise grow with every specialization). 4000 gradients are 12000 graph versions; with their entries kept it names 4000 versions (the JIT compiles lazily, once per version), with them erased only the versions alive at the end remain: 306. A build without the JIT prints no such line, and the check is skipped (the JIT is compiled on x86-64 only)."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit"]
 
 expect_exit = 0
@@ -123,7 +123,7 @@ timeout_ms = 30000
 name = "graph_space.live_versions_fall_back"
 desc = "4000 gradients are 12000 graph versions made, and the exit statistics say how many the sweeps left alive: at least one sweep ran, and the most it ever left (Programs and versions) is a small fraction of what was made, the last count not above it."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::nvm"]
 
 expect_exit = 0
@@ -151,7 +151,7 @@ timeout_ms = 30000
 name = "graph_space.library_gradients_do_not_pile_up"
 desc = "300 gradients taken with the library's with_grad are 300 transposes built, and none of them is reachable once its round is over: the sweeps leave a number of versions that does not grow with the rounds. The transpose a run has built is remembered by the graph it came from, and a table that rooted that member (a program held for the memo's sake) kept every round's graphs alive, so the live versions went with the rounds."
 kind = "behavior"
-case = "../../../cases/feat/mm/gc/graph_space_vjp.cml"
+case = "../../../cases/mm/gc/graph_space_vjp.cml"
 args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 
 expect_exit = 0

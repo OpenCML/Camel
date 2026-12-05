@@ -25,7 +25,7 @@ What is asserted:
 
 Run it with the interpreter whose extension module was built:
 
-    python3 test/cases/feat/bindings/python_binding.py
+    python3 test/cases/bindings/python_binding.py
 """
 
 import ctypes

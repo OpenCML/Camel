@@ -32,7 +32,7 @@ name = "retype.float_to_int"
 tier = "slow"
 desc = "Every `float` on every graph of the program becomes an `int` (test::retype_f64_i64), and the rebuilt program runs on the node VM, the bytecode VM, the JIT and the parallel scheduler. The pass prints what it checked: the graph count, the node and edge counts the program had, that no `float` is left anywhere in a node, a slot, a signature or a region's form ports, that a rebuild under an empty substitution is recognized as the same content and leaves the same version, and that the graph the program was built from still has the records and the types it had. What the program prints is a value the substitution does not touch, so all four back ends must print the bytes the program prints without the pass: the values of a retyped graph keep the representation of the old type until the rewrite that builds them, which is the limit the primitive documents."
 kind = "behavior"
-case = "../../../cases/feat/mm/retype/retype_trivial.cml"
+case = "../../../cases/mm/retype/retype_trivial.cml"
 args = ["${case}", "test::retype_f64_i64", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -43,7 +43,7 @@ expect_stdout_contains = ["RETYPE identity_changed=0 identity_same_version=1", "
 name = "retype.enum_pair"
 desc = "The probe: the pair type `(float, (float) => float)` of the program is replaced by an enum with one variant carrying exactly that tuple (test::retype_enum), on every graph at once and without touching a node. The commit's validators are the proof -- the branch's two arms and the branch node that merges them, the function's signature and the call that reads it all agree on the enum -- and the graph is then dumped rather than run. Two things the pass reports are why: the static area keeps the entries whose value is an object of the old type (`statics_left=2`: an aggregate the program builds is a static template, and a rebuild may not put a new type over an object that keeps its class), and a rebuilt graph cannot be run at all before the rewrite that builds and matches the variants, because the runtime reads its values as the type the graph now declares."
 kind = "behavior"
-case = "../../../cases/feat/mm/retype/retype_enum_pair.cml"
+case = "../../../cases/mm/retype/retype_enum_pair.cml"
 args = ["${case}", "test::retype_enum", "std::gir", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["RETYPEENUM seal=ok", "arms_ok=1", "pair_after=0", "statics_left=2", "source_unchanged=1", "PullbackValue"]
