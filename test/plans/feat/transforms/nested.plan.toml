@@ -1,6 +1,6 @@
 # 变换嵌套乙 — the readings this change's four items are judged by
 #
-# Section 乙 of `internal/plans/2026-11-18-nested-transforms.cn.md`. Each entry is one of the
+# Section 乙 of `docs/design/program-transforms/nested-transforms.cn.md`. Each entry is one of the
 # shapes that section names, written the way the plan writes it, with the number derived by hand
 # from the derivative (no implementation was read to get it).
 #

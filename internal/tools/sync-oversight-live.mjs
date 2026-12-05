@@ -14,7 +14,7 @@
  * the band) and, by hand, from a shell.
  *
  * The merge seat's tool deliberately does not call it: the owner chose the button, so the merge position
- * stays out of this (`internal/plans/2026-11-24-oversight-live-reload.cn.md`, "按钮怎么做").
+ * stays out of this (that is the button's own job).
  *
  * What it does, in this order, and why the order matters:
  *

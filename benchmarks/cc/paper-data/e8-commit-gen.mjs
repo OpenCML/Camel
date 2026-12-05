@@ -22,7 +22,7 @@
 // filler functions hold, spread over functions of at most `--per-fn` statements, and `target` -- the
 // graph the edit is applied to -- is always `--target-steps` statements long. So `target`'s graph
 // stays the same size at every point of the curve, which is what "the affected graph is fixed" means
-// in the contract page (`internal/plans/2026-12-01-paper-data-contract.cn.md`, ① and ②), and the
+// in the contract's ① and ②, and the
 // only thing that changes from 10^2 to 10^6 is how many other graphs the program carries.
 //
 // A single function of 10^5 statements does NOT work: the front end aborts on this binary at

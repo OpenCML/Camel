@@ -2,7 +2,7 @@
 
 The paper's tables and figures read their numbers from CSV files in the archive repository
 (`CC2027/paper/data/mock/*.csv`), by file name and by column. The contract that binds this directory
-to that data is `internal/plans/2026-12-01-paper-data-contract.cn.md`: every file here is written
+to that data is a name-and-column rule: every file here is written
 with the **same name and the same columns** as its mock file, so a night's readings can replace the
 mock data and the paper re-renders without being edited.
 
@@ -85,7 +85,7 @@ difference is the point.
 **It never times anything itself.** A time cell is copied from a reading the program took *inside*
 itself (`time::timed`, `--time-phases`, `std::profile`). A clock started around a child process
 measures that process's wall time, which is a different quantity and not the one the contract names;
-the reading page `internal/plans/2026-11-30-runtime-cost-probes.cn.md` says which instrument each
+the column metadata beside each CSV (`*.meta.json`) says which instrument each
 number comes from. Where a column needs such a reading and none exists, the cell is empty.
 
 **It never invents a cell.** A column with no reading is empty, and `unreadable` in the meta file

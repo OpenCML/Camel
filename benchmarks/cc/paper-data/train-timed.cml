@@ -74,8 +74,8 @@ func main() sync {
     'TRAIN-STEP seconds={:.9f}'->format<float(step_ns) / 1000000000.0>->println
     'TRAIN-MAIN seconds={:.9f}'->format<float(main_ns) / 1000000000.0>->println
 
-    // The two shares the contract page reads off this programme (⑤ and ⑥ of
-    // `internal/plans/2026-12-01-paper-data-contract.cn.md`): the chain over one step, and the chain
+    // The two shares the contract reads off this programme (its ⑤ and ⑥):
+    // the chain over one step, and the chain
     // over the whole `main` body. They are ratios of two spans measured in this same run, never of a
     // span and a wall clock.
     'TRAIN-CHAIN-PER-STEP ratio={:.6f}'->format<float(chain_ns) / float(step_ns)>->println

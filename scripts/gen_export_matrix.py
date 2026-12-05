@@ -206,7 +206,7 @@ def check() -> int:
         FileNotFoundError made the second half visible.
       * a tree that keeps `export_matrix.csv` / `export_matrix.md` at its root still gets the
         byte-for-byte comparison those files were added for. This tree does not keep them
-        (`2de5b196f8` took them out; `internal/plans/2026-11-22-root-cleanup.cn.md` keeps them
+        (`export_matrix.csv` / `.md` were taken out of the tree root; this tree keeps them
         out, generated into `out/`), so the line says which of the two states it read rather than
         leaving a missing file to look like agreement.
     """

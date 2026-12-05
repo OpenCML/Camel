@@ -34,7 +34,7 @@ function ensureDirSync(dir) {
 
 /**
  * PyPI packaging: one native build per platform, two wheels out of it (the rule,
- * internal/archive/handover-README.cn.md item 7, carried out 2026-11-02):
+ * `scripts/check_wheel_tags.py --ruling`):
  *
  *   camel_lang-<ver>-cp310-abi3-<platform>.whl  body + interop, every CPython 3.10 and later
  *   camel_lang-<ver>-py3-none-<platform>.whl    body only, any Python 3
@@ -267,7 +267,7 @@ const SABI_MINOR = 10
 
 /**
  * PEP 425 tags for the two wheels one native build produces (the rule:
- * internal/archive/handover-README.cn.md item 7, review index C28).
+ * `scripts/check_wheel_tags.py --ruling`).
  *
  * The interop wheel is `cp310-abi3-<platform>`: the extension is built against the limited API, so
  * one file covers every CPython 3.10 and later and the compile-time interpreter no longer appears

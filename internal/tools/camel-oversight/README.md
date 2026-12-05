@@ -80,7 +80,7 @@ message; an urgent reminder stays until clicked.
 ## Reloading it without restarting DSH
 
 Restarting DSH to change a plugin stops every agent at work, so the owner chose a button (2026-11-24,
-`internal/plans/2026-11-24-oversight-live-reload.cn.md`). The plugin is loaded from a directory that holds
+a button). The plugin is loaded from a directory that holds
 only pushed content -- `D:\Projects\camel-oversight-live\` by default -- because the main checkout holds
 merges in flight and lane half-work, and DSH's replacement does not fall back to the code it replaced.
 
