@@ -132,6 +132,18 @@ Check 'a directory is never refused for being a directory' ((@(Get-CamelPlanTarg
 # --- 5. nothing named is no line --------------------------------------------
 Check 'no target means no sentence' ((Format-CamelPlanTargetLine -Targets @() -Tier '') -eq $null) 'a null line is printed as nothing'
 
+# --- 6. a gpu target, decided by the path and not by a word in a name -------------
+# The width of a gpu run is halved, so this classification decides how many processes a run starts.
+# The targets are objects, and reading the wrong field silently classified every gpu target as plain.
+$realRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+$gpuFile = @(Resolve-CamelPlanTarget -Values @('test/plans/gpu/gelu.plan.toml') -Root $realRoot)
+Check 'a plan file under gpu/ is a gpu target' (Test-CamelGpuPlanTarget -Targets $gpuFile) ''
+$gpuDir = @(Resolve-CamelPlanTarget -Values @('test/plans/gpu') -Root $realRoot)
+Check 'a gpu directory is a gpu target' (Test-CamelGpuPlanTarget -Targets $gpuDir) ''
+$plain = @(Resolve-CamelPlanTarget -Values @('test/plans/smoke/core.plan.toml') -Root $realRoot)
+Check 'a plan outside gpu/ is not a gpu target' (-not (Test-CamelGpuPlanTarget -Targets $plain)) ''
+Check 'a word containing gpu in a name is not a path segment' `
+    (-not (Test-CamelGpuPlanTarget -Targets @([pscustomobject]@{ Kind = 'file'; Name = 'test/plans/feat/gpu_fusion.plan.toml' }))) ''
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

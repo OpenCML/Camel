@@ -176,3 +176,19 @@ function Get-CamelPlanTargetRefusal {
         '[camel-remote] this refusal is about the -Plan target; it is not a change selection, and no --changed was given or needed.'
     )
 }
+
+# Is this run's plan target a gpu one? A gpu plan starts a worker pair per case (a cpu worker and the
+# device side), so `camel-remote.ps1` counts its width at two cores a job. Only a path segment counts:
+# a directory named `gpu` or a file `gpu.plan.toml`. A case or plan whose *name* merely contains `gpu`
+# (a `gpu_fusion` case running on the CPU) is not narrowed.
+#
+# The targets are objects, and the field to read is `Name`, the path as the caller wrote it: joining
+# the objects stringifies to nothing that names a path, which is how every gpu target once came out
+# `target class=plain` and ran at the plain width.
+function Test-CamelGpuPlanTarget {
+    param([object[]]$Targets)
+    $text = ((@($Targets) | ForEach-Object {
+        if ($_ -is [string]) { $_ } elseif ($_.PSObject.Properties['Name']) { $_.Name } else { [string]$_ }
+    }) -join '/') -replace '\\', '/'
+    return [bool]($text -match '(^|/)gpu(/|$|\.plan\.toml$)')
+}
