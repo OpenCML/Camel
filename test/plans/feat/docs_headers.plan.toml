@@ -66,3 +66,16 @@ expect_stdout_contains = ["every one of 1 member files"]
 expect_stdout_not_contains = ["undecided", "run.out"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+[[tests]]
+name = "headerweight.draft_graph_builder"
+tier = "fast"
+desc = "draft_graph_builder.h: the source files whose own #include names it, and the TUs whose include tree reaches it."
+kind = "behavior"
+tool = "node"
+case = "../../tools/header-weight.mjs"
+args = ["${case}", "src/compile/include/camel/compile/gir/draft_graph_builder.h"]
+expect_exit = 0
+expect_stdout_contains = ["direct:", "total:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

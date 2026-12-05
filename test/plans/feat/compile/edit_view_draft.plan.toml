@@ -1,0 +1,14 @@
+id = "compile.edit_view_draft"
+tier = "debug"
+tags = ["feat","compile","edit-view"]
+desc = "The design's block head alone, in a Debug build: whatever the compiler says about this file is what it says about the production."
+
+[[tests]]
+name = "probe.editview_b.design_view_min"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+desc = "The design's block head alone (`view d = f { len(nodes(d)) }`, design 15.1), carrying the integer half of design 4 item 5. Whatever the compiler says about this file is what it says about the production, with nothing else in the file to confuse it."
+kind = "negative"
+case = "../../../cases/compile/edit_view_b/design_view_min.cml"
+args = ["${case}"]
+expect_exit = 1

@@ -31,6 +31,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "ssa_lowering.arm_join"
+kind = "behavior"
 desc = "A `var` written in both arms of an `if` and read after it: the branch's JOIN carries the value the arm wrote, so `pick(1) = 21` takes the else arm (20 + 1) and `pick(3) = 11` the then arm (10 + 1). Alike on the three back ends."
 case = "../../../cases/compile/ssa_lowering/arm_join.cml"
 args = ["${case}", "${backend}"]
@@ -41,6 +42,7 @@ expect_stdout = "pick(1) = 21 pick(3) = 11\n"
 
 [[tests]]
 name = "ssa_lowering.arm_one_way"
+kind = "behavior"
 desc = "A `var` written in an arm with no else and read after it: the arm that wrote hands the join 7, and there is no else arm to hand it the value from before the branch. Alike on the three back ends."
 case = "../../../cases/compile/ssa_lowering/arm_one_way.cml"
 args = ["${case}", "${backend}"]
@@ -51,6 +53,7 @@ expect_stdout = "x = 7\n"
 
 [[tests]]
 name = "ssa_lowering.arm_nested"
+kind = "behavior"
 desc = "Two joins, the inner one carrying into the outer arm: a write written inside an arm is the enclosing branch's value, so the three calls answer `0 1 2`, one write on each of the three paths. Alike on the three back ends."
 case = "../../../cases/compile/ssa_lowering/arm_nested.cml"
 args = ["${case}", "${backend}"]
@@ -61,6 +64,7 @@ expect_stdout = "0 1 2\n"
 
 [[tests]]
 name = "ssa_lowering.arm_crossing"
+kind = "behavior"
 desc = "Both arms write `a` and each arm's write reads `a` first: a binding an arm makes is only that arm's, so the second arm reads the value the branch was entered with and not the node the first arm built, and the join hands on the arm that ran. The answer is `[1]`. Alike on the three back ends."
 case = "../../../cases/compile/ssa_lowering/arm_crossing.cml"
 args = ["${case}", "${backend}"]
@@ -71,6 +75,7 @@ expect_stdout_contains = ["[1]"]
 
 [[tests]]
 name = "ssa_lowering.arm_loop_dispatch"
+kind = "behavior"
 desc = "A dispatch on a `var` the loop carries: the arms move it on and the nested branch tests it. The inner test reads the value the round entered with, because what the first arm bound is only that arm's, and the join hands the next `pc` to the loop head. Each round takes one arm, so the answer is `zero one end end 2`."
 case = "../../../cases/compile/ssa_lowering/arm_loop_dispatch.cml"
 args = ["${case}", "${backend}"]
@@ -83,13 +88,14 @@ expect_stdout = "zero\none\nend\nend\n2\n"
 name = "ssa_lowering.loop_carried"
 desc = "The loop-carried `var` with no branch in its way: `acc` is written in a loop body, read there and read after the loop, so the loop head is what carries it, and the program answers `10`."
 kind = "positive"
-case = "../../../cases/probe/ssa-path-write/loop_carried_plain.cml"
+case = "../../../cases/compile/ssa_lowering/ssa_path_write/loop_carried_plain.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["10"]
 
 [[tests]]
 name = "ssa_lowering.writeback"
+kind = "behavior"
 desc = "`acc` is written in a loop and read inside a value-position branch, and `xs` is handed to a call that writes it through its `var` parameter. The callee hands the parameter's final value back with its result and the call rebinds the name."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["${case}", "std::nvm"]
@@ -98,6 +104,7 @@ expect_stdout_contains = ["200 0 39601", "51 51 100 49", "120 b119 [119, 120] [0
 
 [[tests]]
 name = "ssa_lowering.var_parameters"
+kind = "behavior"
 desc = "A `var` parameter: each callee hands the final value of its `var` parameters back with its result, and the call binds the argument's name -- or writes the argument's place -- to it. The shapes are a result with a write, a write with no result, two parameters in one call, a path (`v[1]`, `c.n`) as the argument, a call in a loop and in an arm, and a parameter passed on."
 case = "../../../cases/compile/ssa_lowering/var_parameters.cml"
 args = ["${case}", "${backend}"]
@@ -108,6 +115,7 @@ expect_stdout = "12 6\n1\n4 3\n[10, 21, 30]\n42\n6\n7\n10\n"
 
 [[tests]]
 name = "ssa_lowering.fannkuch"
+kind = "behavior"
 desc = "The fannkuch program of the consistency corpus: `count_flips` writes its `var` parameter through two nested loops, the generator step rotates `perm1` in an arm of a loop whose own state is a pair, and `perm` is handed to the call in the round. Every `var` is a value."
 case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
 args = ["${case}", "--arg", "n=7", "std::nvm"]
@@ -116,6 +124,7 @@ expect_stdout = "228\nPfannkuchen(7) = 16\n"
 
 [[tests]]
 name = "ssa_lowering.closure_value"
+kind = "behavior"
 desc = "A closure holds the value a name had where the closure was made, not the name (design principles 3.5): a name written after the closure's last use, a closure made in a loop body holding the values of its own round (`[10, 21, 32]`: `acc` is 10, 20, 30 and `i` is 0, 1, 2 where each closure is made), and a function declared in a body naming a `var` around it."
 case = "../../../cases/compile/ssa_lowering/closure_value.cml"
 args = ["${case}", "${backend}"]
@@ -126,8 +135,9 @@ expect_stdout = "1\n5\n[10, 21, 32] 30\n101 102\n"
 
 [[tests]]
 name = "ssa_lowering.no_cell"
+kind = "behavior"
 desc = "`two_writes_in_arm.cml` up to the graph and no further (`std::gir` prints it, `std::nop` drops it): two functions, two `var`s each, an `if` per function, and each arm hands the names it wrote to the branch's JOIN, so the graph holds no `:var/` operator at all. The count is of the operator namespace's name, not of nodes: a node total moves whenever any lowering changes, while \"is there a `:var/` operator\" is the question itself."
-case = "../../../cases/probe/ssa-path-write/two_writes_in_arm.cml"
+case = "../../../cases/compile/ssa_lowering/ssa_path_write/two_writes_in_arm.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 timeout_ms = 20000
@@ -139,3 +149,84 @@ const cells = text.split(':var/').length - 1
 assert(cells === 0, 'the graph holds ' + cells + ' `:var/` operator node(s), expected none')
 }
 """
+
+[[tests]]
+name = "inplace_append_arm.runs"
+kind = "behavior"
+case = "../../../cases/compile/ssa_lowering/inplace_append/arm_last_use.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 2]"]
+
+[[tests]]
+name = "inplace_append_arm.dump"
+kind = "behavior"
+case = "../../../cases/compile/ssa_lowering/inplace_append/arm_last_use.cml"
+args = ["${case}", "std::gir", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = [":struct/append_arr", "GRAPH_STATS", "\"branches\":1", "\"loops\":1"]
+expect_stdout_not_contains = ["assn_owned"]
+
+[[tests]]
+name = "ip.ssa_arm_hands_out_the_value_it_carries"
+kind = "behavior"
+case = "../../../cases/compile/ssa_lowering/inplace_append/arm_last_use.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 2]"]
+
+[[tests]]
+name = "ip.legal_shape_ssa"
+kind = "behavior"
+case = "../../../cases/compile/ssa_lowering/inplace_append/flat_append.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[1]"]
+
+[[tests]]
+name = "probe.branch_carry.ssa.nvm"
+desc = "Both shapes, executed by the node VM."
+kind = "positive"
+tier = "fast"
+case = "../../../cases/compile/ssa_lowering/ssa_path_write/two_writes_in_arm.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["pick(1) = 7 pick(3) = 3", "half(1) = 207 half(3) = 101"]
+
+[[tests]]
+name = "probe.branch_carry.ssa.fvm"
+desc = "Both shapes, executed by the bytecode VM: the same answers as the node VM, with the standard optimization pipeline in front of it."
+kind = "positive"
+tier = "fast"
+case = "../../../cases/compile/ssa_lowering/ssa_path_write/two_writes_in_arm.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["pick(1) = 7 pick(3) = 3", "half(1) = 207 half(3) = 101"]
+
+[[tests]]
+name = "probe.branch_carry.tuple.ssa"
+desc = "An arm that writes a `var` holding a tuple, executed by the node VM: the arm's write is carried by the JOIN like any other, so the read after the branch answers 11 and 15. The tuple literal's operand scope is not a block of the program, so the value's shape does not decide whether the name can be carried; read before that rule was stated, the program was refused as `a branch arm`."
+kind = "positive"
+tier = "fast"
+case = "../../../cases/compile/ssa_lowering/ssa_path_write/arm_writes_a_tuple.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["pick(1) = 11 pick(-1) = 15"]
+
+[[tests]]
+name = "probe.corpus_arm.mandelbrot_rows"
+desc = "The parallel benchmark the shape table lists under `branch arm`: its branch carries, so the reading is that it compiles and the graph is dropped without being run."
+kind = "positive"
+tier = "fast"
+case = "../../../../benchmarks/parallel/cases/mandelbrot_rows.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+
+[[tests]]
+name = "probe.corpus_arm.fannkuch_model"
+desc = "The fannkuch model the shape table lists under `branch arm`: `perm` is handed to a call that writes it through its `var` parameter, and the call binds the name to the value the callee hands back, so the model compiles and the graph is dropped without being run."
+kind = "positive"
+tier = "fast"
+case = "../../../../benchmarks/rq1/fannkuch-redux/model.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0

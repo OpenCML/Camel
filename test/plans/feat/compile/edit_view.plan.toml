@@ -7,7 +7,7 @@ desc = "The two readings of a headed block, in the layer the merge gate runs: an
 name = "compile.edit_view.edit_value_is_the_function"
 desc = "An edit block whose body's last expression prints: the tail runs (the line says 42), and the block's value is still the function (`answer= 6`). A lowering that made the block's value the body's tail answers something else."
 kind = "behavior"
-case = "../../../cases/probe/editview/body_last_expression_42.cml"
+case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
@@ -19,7 +19,7 @@ timeout_ms = 20000
 name = "compile.edit_view.edit_value_is_the_function_twin"
 desc = "The twin, whose body's tail says 43: the two differ in the body's own line and agree in the answer, so the answer comes from the function and not from that tail."
 kind = "behavior"
-case = "../../../cases/probe/editview/body_last_expression_43.cml"
+case = "../../../cases/compile/edit_view/body_last_expression_43.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
@@ -31,7 +31,7 @@ timeout_ms = 20000
 name = "compile.edit_view.view_is_its_own_statements"
 desc = "A view block whose body ends in a plain value stands for that value where it is written: the position states `int`, and `check` accepts the block there."
 kind = "behavior"
-case = "../../../cases/probe/editview/view_value_is_a_plain_value.cml"
+case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
 args = ["check", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -41,9 +41,84 @@ timeout_ms = 20000
 name = "compile.edit_view.view_head_name_is_a_graph"
 desc = "The counter-proof: a view block's head binds the block's root, a `Graph`, so calling that name is refused. A compiler that accepted the call would be reading the name as the function the block is over."
 kind = "behavior"
-case = "../../../cases/probe/editview/root_observable_as_function.cml"
+case = "../../../cases/compile/edit_view/root_observable_as_function.cml"
 args = ["check", "${case}"]
 expect_exit = 1
 expect_output_contains = ["Invalid call to 'd' with argument types"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "probe.t345_blocks_nvm"
+case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+kind = "behavior"
+desc = "The program on the node VM."
+args = ["${case}", "std::nvm"]
+
+[[tests]]
+name = "probe.t345_blocks_fvm"
+case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+kind = "behavior"
+desc = "The program on the bytecode VM."
+args = ["${case}", "std::fvm"]
+
+[[tests]]
+name = "probe.t345_blocks_jit"
+case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+kind = "behavior"
+desc = "The program with the JIT on."
+args = ["${case}", "std::jit"]
+
+[[tests]]
+name = "probe.t345_blocks_inline"
+case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+kind = "behavior"
+desc = "The same program with the block inlined."
+args = ["${case}", "std::cxx::inline", "std::fvm"]
+
+[[tests]]
+name = "probe.t345_blocks_opt"
+case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+kind = "behavior"
+desc = "The same program with the optimizer run."
+args = ["${case}", "std::opt", "std::fvm"]
+
+[[tests]]
+name = "block_footprint.keeps_its_promise"
+desc = "A function holding an edit block whose body prints keeps a `uses var console` promise, and the block still commits and hands its function back."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/block_footprint_ok.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body ran", "answer = 3"]
+timeout_ms = 20000
+
+[[tests]]
+name = "block_footprint.names_the_one_resource"
+desc = "The block's body writes a file while the enclosing function promises only `console`: the check names `fs` and not 'anything'."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/block_footprint_exceeds.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["UsesPromiseViolated", "does not keep its resource promise: fs"]
 timeout_ms = 20000

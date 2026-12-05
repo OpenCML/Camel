@@ -1,0 +1,16 @@
+id = "compile.frame_header"
+tier = "debug"
+tags = ["feat","compile","frame"]
+desc = "The frame header a standalone build writes: the reading is the header the compiler emits for a program run by the standalone harness."
+
+[[tests]]
+name = "probe.frame_header.stands_alone"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 300000
+desc = "A unit whose only include is `camel/core/context/frame.h` compiles with `frame.cpp`'s own flag line from the compile database, `-M` on that unit lists no `camel/runtime/graph.h`, and a unit that calls the removed `Frame::hasRuntimeGraph` is rejected with a diagnostic naming it. The two outcomes come from the same header, so they say the check reads the header and not only the compiler; the closure reading is there because a header can compile while still forwarding the graph's."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/frame_header/frame_header_standalone.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS frame header standalone: all readings taken"]

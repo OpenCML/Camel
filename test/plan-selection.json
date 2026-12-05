@@ -64,10 +64,6 @@
             "comment": "The progen finding corpus is the seed corpus of the simplify plan and of the capacity plan, not of the progen plan itself.",
             "paths": ["test/cases/opt/progen/findings/"],
             "plans": ["feat/parse/frontend.plan.toml", "feat/opt/progen_simplify.plan.toml", "feat/mm/capacity.plan.toml"]
-        },{
-            "comment": "The probe corpus is read by the probe plans, which are named by hand and never by an ordinary change: the rule names the plans the generic rule gives this directory beside the ones the corpus feeds.",
-            "paths": ["test/cases/probe/"],
-            "plans": ["feat/probe/dpack.plan.toml", "feat/probe/dpack5.plan.toml", "feat/parse/frontend.plan.toml", "probe/blockscope.plan.toml", "probe/editview.plan.toml", "probe/editview_ast.plan.toml", "probe/editview_jgir.plan.toml", "probe/fill_slots.plan.toml", "probe/foreach_lambda.plan.toml", "probe/foreach_lambda_family.plan.toml", "probe/inplace_append/arm.plan.toml", "probe/inplace_append/ssa.plan.toml", "probe/jvp_discrete_zero.plan.toml", "probe/module_cache_ownership.plan.toml", "probe/pools.plan.toml", "probe/ssa-path-write/branch_carry.plan.toml", "probe/t317_axis_read.plan.toml", "probe/t345_blocks_passes.plan.toml", "feat/compile/edit_view.plan.toml"]
         },
         {
             "comment": "The onnx C++-API programs are read by the two plans of that door beside the plans the directory already names.",
@@ -117,7 +113,7 @@
         {
             "comment": "The printable plan reads the trans/cml programs the parser hands on.",
             "paths": ["test/cases/trans/cml/"],
-            "plans": ["feat/parse/frontend.plan.toml", "probe/cml_printable.plan.toml"]
+            "plans": ["feat/parse/frontend.plan.toml", "feat/trans/cml.plan.toml"]
         },
         {
             "comment": "The ratio gate's arithmetic and its check: the plan that starts the check is feat/tools/selfchecks, which holds dozens of other checks, most of them slow, so it follows `--tier` and only its fast entries run for an edit here.",
@@ -184,11 +180,7 @@
             "paths": ["test/tools/cml-sweep.mjs"],
             "plans": ["feat/trans/cml_sweep.plan.toml"]
         },
-        {
-            "comment": "The probe cases of the canonical pack spelling (test/cases/probe): the programs that must still be refused and the accepted twins written with the canonical spelling. They are named as file rules because a directory rule cannot name them: its plan path is looked up by the segments below test/cases/probe/, and these cases are directly in that directory, so the lookup has no segment to add and answers with no plan. Naming the three files is the rule the self-test asks for -- every plan under test/plans must be selected by a case path it names.",
-            "paths": ["test/cases/probe/"],
-            "plans": ["feat/probe/dpack.plan.toml", "feat/probe/dpack5.plan.toml"]
-        },
+
         {
             "comment": "The counted-box probes of test/probe/refleak (call_box.cml, fill_carries.cml; ad44fca33). They are named as a file rule for the reason the test/cases/probe rule above gives -- a directory rule cannot reach a plan under test/plans/feat/probe from a case path -- and theirs is the one directory in the tree that no rule named at all, which the self-test reports as a tracked file `--changed` can never run. The plan is `tier = \"debug\"`, so it is exempt from the reachability check and is never run by `--changed`; what the rule buys is that the two programs are not an unowned file.",
             "paths": ["test/probe/refleak/"],
@@ -350,7 +342,7 @@
         {
             "comment": "The other test harnesses (cppexec, parsecheck, jitcov, gcbench, ...): no plan tests a harness directly, and naming the plan that invokes one would mean naming most of feat/. The smallest honest check is smoke plus the runner plan, which is what a harness change can break first. The specific debugger and LSP clients above are narrower because their plans own them.",
             "paths": ["test/tools/"],
-            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "probe/header_weight.plan.toml"]
+            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "feat/docs_headers.plan.toml"]
         },
         {
             "comment": "The selection records (`test/selection/moved-entries.json` and the coverage table beside it) are read by the tools that answer which plan reads a moved file, so a change to one of them is read at the plans that run those tools: the self-checks and the smoke plan. Without this rule such a branch changed a file no rule reached, and `--changed` refused the empty selection instead of reading it.",
@@ -826,7 +818,7 @@
         {
             "comment": "The benchmark programs the paper's numbers come from (rq1, rq2, rq3 and the programs they run): their output is checked by the smoke plan, one entry per program at its smallest size. Timing stays the manual perf layer; this is only whether each program still computes what it computed. A change to a program (or to its page) reads the plan, and a .cml also reads the AST record through the rule for every file of that kind.",
             "paths": ["benchmarks/rq1/", "benchmarks/rq2/", "benchmarks/rq3/", "benchmarks/parallel/"],
-            "plans": ["feat/benchmarks/smoke.plan.toml", "feat/capture/lang_column.plan.toml", "probe/ssa-path-write/corpus_arm.plan.toml"]
+            "plans": ["feat/benchmarks/smoke.plan.toml", "feat/capture/lang_column.plan.toml"]
         },
         {
             "comment": "The compiler benchmark's smoke test (benchmarks/compile/bench.py) is feat/tools/compile_bench: a change to its case must select the plan that runs it. The rest of benchmarks/ stays the manual perf layer, as the rule-less allowlist says.",
