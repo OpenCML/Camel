@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Scalar Rodinia HotSpot recurrence and conversion of flat text grids to NPY."""
 
 import argparse

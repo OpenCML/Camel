@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Run tiny HotSpot grids and compare every element to the scalar reference."""
 
 import argparse

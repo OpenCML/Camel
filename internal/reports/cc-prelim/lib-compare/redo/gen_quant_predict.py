@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Third redo item: writes quant_predict.cml from the weights quant_train.cml printed.
 
 The program embeds the trained weights as constants of the body (which is what makes the rule's

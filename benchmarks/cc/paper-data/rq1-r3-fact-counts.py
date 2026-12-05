@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Read how many facts each graph version stores, and the versions the probe keeps alive.
 
 RQ1-R3 asks for "facts per version". The fact store has no byte counter, and its `counts()` is an

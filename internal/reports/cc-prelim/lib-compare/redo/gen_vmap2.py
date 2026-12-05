@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Second attempt at the batching reading: the library's vmap (reinterp<rulesets.vmap>) applied to
 one per-example function, against a loop that calls that same function once per example, on the
 same input.

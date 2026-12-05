@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Generates the two large MLP programs (n=64, n=256) that the gradient reading needs.
 
 Same network as benchmarks/cc/paper-data/mlp-e-size.cml (rows=32, features=64, classes=10, three

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Stage 2, second route: bind the trained weights with --arg and let the passes fold them.
 
 Chain (the one section 5.3 / audit D12 names):
