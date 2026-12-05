@@ -2,7 +2,7 @@
 # program's own `Mergesort completed in <t> seconds` / `sort_seconds` span, the process's wall clock and
 # CPU time, and the scheduler counters from the same stderr (task_graphs, offered/taken, fork: calls,
 # task_graph_budget_left, fork_ceiling).
-# Quoted by: internal/reports/2026-12-02-merge-sort-threaded-criterion.cn.md (the case before and after,
+# Quoted by: the reading kept in this repository's history (the case before and after,
 # the same-window ratios, the timed fixture and the scalar-recursion leg).
 # Needs: a built tree at D:\Temp\prl-msort (its out\latest\bin\camel.exe), the four programs named in
 # the body, ProcessorAffinity 0-15 and High priority; every leg's raw stdout and stderr is kept under

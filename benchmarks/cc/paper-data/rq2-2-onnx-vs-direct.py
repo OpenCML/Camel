@@ -142,7 +142,7 @@ def main():
 
     meta = {
         'claim_rq2_2': CLAIM,
-        'spec': 'internal/reports/cc-prelim/READINGS-SPEC.md: RQ2-2 onnx::run against the direct call',
+        'spec': 'Camel-Archive/CC2027/eval/results/prelim-2026-12-04/paper-data/READINGS-SPEC.md: RQ2-2 onnx::run against the direct call',
         'program': PROGRAM,
         'pass': PASS,
         'command': f'{binary} {PROGRAM} {PASS}',
@@ -184,7 +184,7 @@ def main():
                     'C0 eval of this program prints',
         },
         'previous_reading': {
-            'file': 'internal/reports/cc-prelim/c3-onnx-run-phases-prelim.csv',
+            'file': 'Camel-Archive/CC2027/eval/results/prelim-2026-12-04/paper-data/c3-onnx-run-phases-prelim.csv',
             'program': 'benchmarks/rq2/c3_onnx_run.cml (a standalone program)',
             'binary': 'e89386c34beba449e4e90846ecf83ebecbeee687786af4237944dc1163068e84',
             'build_ms': [59.3, 66.5],

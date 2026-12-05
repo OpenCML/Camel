@@ -517,7 +517,7 @@ const GENERATORS = {
     inputs: [],
     columnsFrom: {},
     unreadable: {
-      all: 'the root causes are recorded as a markdown table in internal/reports/2026-11-28-progen-findings/tab-stage-faults.md; transcribing prose into cells would not be a reading'
+      all: 'the root causes are recorded as a markdown table in Camel git history (git show 62f5bf4b22dd:internal/reports/2026-11-28-progen-findings/tab-stage-faults.md); transcribing prose into cells would not be a reading'
     }
   }),
 

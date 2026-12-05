@@ -1,7 +1,0 @@
-# cmd: D:\Projects\Camel\out\latest\bin\camel.exe D:\Projects\Camel\benchmarks\mlp\model.cml
-# env: {"CAMEL_BENCH_EXPORT": "D:\\Temp\\cc-eval\\train-chain\\ablation\\outputs\\C3\\mlp_forward.onnx", "CAMEL_BENCH_INPUT": "D:\\Projects\\Camel\\benchmarks\\artifacts\\mlp\\input.npy", "CAMEL_BENCH_REPS": "10", "CAMEL_BENCH_THREADS": "28", "CAMEL_BENCH_WARMUP": "1", "CAMEL_BENCH_WEIGHTS": "D:\\Projects\\Camel\\benchmarks\\artifacts\\mlp\\weights", "CAMEL_HOME": "D:\\Projects\\Camel\\out\\latest", "CAMEL_PACKAGES": "D:\\Projects\\Camel\\benchmarks\\common"}
-# exit: 0
-# ---- stdout ----
-CAMEL_BENCH export_ms=96.90475463867188
-
-# ---- stderr ----

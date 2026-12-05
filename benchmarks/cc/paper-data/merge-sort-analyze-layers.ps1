@@ -1,7 +1,7 @@
 # Produces the per-layer medians the layered-window table is read from: it only reads the raw stdout
 # files the window runner wrote (no measuring, no binary needed) and aggregates them by n, the two
 # sides side by side, into the csv the table quotes.
-# Quoted by: internal/reports/2026-12-02-merge-sort-layer-comparison.cn.md (the per-layer table, the
+# Quoted by: the reading kept in this repository's history (the per-layer table, the
 # per-layer self-cost and the leaf share).
 # Needs: only the -RawDir tree that merge-sort-window-run.ps1 wrote; run it after that window.
 # 逐层聚合：把 window\raw\ 里的原样 stdout 按 n 聚起来，两份逐层并排。

@@ -1,6 +1,0 @@
-error[RuntimeDiag::TranslationRefused]: Translation pass 'std::cpp' refused the graph: function 'main' uses the operator 'tensor:eye', whose result of type 'f32[28, 28]' has no translation in std::cpp yet.
-   --> benchmarks\cc\paper-data\image-pipeline.cml:98:44
-    |
- 98 |     let image = reshape<[1, 1, 28, 28]>(eye::<f32>(28) * f32(0.5) - f32(0.015625))
-    |                                            ^^^^^^^
-help: A translation pass only translates the graph the preceding passes left. Run the passes named in the message before it, or remove the construct it cannot express.

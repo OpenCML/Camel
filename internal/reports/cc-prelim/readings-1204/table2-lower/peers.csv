@@ -1,6 +1,0 @@
-program,class,size,cpython_ms,node_ms,clang_ms,camel_nvm_ms,cpython_x,node_x,clang_x,reps
-c0,C,states=64 steps=2400,387.4308,10.3156,2.1818,,,,,5
-c1,C,streams=8 m=8000,1144.5384,68.2208,2.0985,,,,,5
-c2,C,size=340,352.7367,11.9399,12.1432,,,,,5
-c3,C,n=2000 epochs=150,1163.4058,12.8162,9.9709,,,,,5
-c4,C,n=34 cutoff=25,469.9773,32.5776,8.7816,,,,,5

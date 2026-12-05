@@ -1,9 +1,0 @@
-{'config': 'C0', 'status': 'ran', 'handoff_ms': 'not measurable', 'step_ms': 1.2418, 'eval_ms': 0.3983}
-{'config': 'C1', 'status': 'ran', 'handoff_ms': 'not measurable', 'step_ms': 1.6518, 'eval_ms': 0.2601}
-{'config': 'C2', 'status': 'ran', 'handoff_ms': 'not measurable', 'step_ms': 3.1565, 'eval_ms': 1.3911}
-{'config': 'C3', 'status': 'export ran; ORT run driven from Python (the language has no run side yet)', 'handoff_ms': 'not measurable', 'eval_ms': 0.0779}
-{'config': 'C1_tag', 'status': 'accepted'}
-{'config': 'C0', 'outputs_vs_C0': 'same', 'max_abs_diff': 0.0}
-{'config': 'C1', 'outputs_vs_C0': 'same', 'max_abs_diff': 0.0}
-{'config': 'C2', 'outputs_vs_C0': 'different', 'max_abs_diff': 1.0132789611816406e-06}
-{'config': 'C3', 'outputs_vs_C0': 'different', 'max_abs_diff': 1.0728836059570312e-06}

@@ -1,9 +1,0 @@
-arm,stage,ms,exit
-C0,read,402.64,0
-C0,scalar,568.87,0
-C0,train,333.08,0
-C0,eval,28.24,0
-C2,read,423.23,0
-C2,scalar,511.77,0
-C2,train,1271.01,0
-C2,eval,188.40,0

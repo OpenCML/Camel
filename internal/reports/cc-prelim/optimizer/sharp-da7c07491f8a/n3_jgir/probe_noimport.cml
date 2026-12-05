@@ -1,5 +1,0 @@
-func f04(x: int) => int { let a = x * 2; let b = x * 2; return a + b }
-
-func main() sync {
-    println(f04(3))
-}

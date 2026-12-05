@@ -1,7 +1,7 @@
 # Produces the poison gate the paper's scheduler section quotes: the poisoned-handoff program run 300
 # times under `std::prl`, every run's stdout compared against the one number the program must print,
 # counting the runs that differ and the runs that exit non-zero.
-# Quoted by: internal/reports/2026-12-02-merge-sort-threaded-criterion.cn.md (the 300/300 line).
+# Quoted by: the reading kept in this repository's history (the 300/300 line).
 # Needs: a built tree (its out\latest\bin\camel.exe) and --gc-check support in that binary; the run
 # takes about a minute and a half of wall clock at one second per run.
 # 开毒 300 次：每次必须打印 15729940。任何别的数/非零退出都记下来。

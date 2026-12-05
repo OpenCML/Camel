@@ -13,7 +13,8 @@
   Three modes, and a fourth way to fail them all:
 
     -Commands   Replays the night's commands **from the page's own text**. The only source is
-                internal/reports/2026-12-01-w4-prl-window-recipe.cn.md: its three `Measure-Command`
+                internal/reports/2026-12-01-w4-prl-window-recipe.cn.md (in the tree on a checkout that still
+                carries it, and in git history at `$script:RecipeRef` after the 2026-12-05 cleanup): its three `Measure-Command`
                 shapes (T_S = `std::fvm -t 1`, T_1 = `std::prl -t 1`, T_P = `std::prl -t P`), the P
                 ladder of the design page, and the window discipline of its 第三节 (pinning,
                 PriorityClass, power plan recorded and restored, load before and after). No parameter
@@ -86,6 +87,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $script:RecipePage = 'internal/reports/2026-12-01-w4-prl-window-recipe.cn.md'
+# The last commit that carried the page; it left this tree with the reading pages.
+$script:RecipeRef = '62f5bf4b22dd'
 $script:DesignPage = 'docs/design/parallel-scheduling/README.cn.md'
 
 # --- the tree and the pages ---------------------------------------------------------------------
@@ -770,7 +773,16 @@ if ($Programs.Count -gt 0) {
 if ($SelfTest) { exit (Invoke-SelfTest) }
 
 $root = Get-TreeRoot
-$sourcePath = if ($Source) { $Source } else { Join-Path $root $script:RecipePage }
+$sourcePath = if ($Source) { $Source } else {
+    $inTree = Join-Path $root $script:RecipePage
+    if (Test-Path -LiteralPath $inTree) { $inTree } else {
+        # The page is not in this tree: take it from the commit that carried it, into a scratch file, so
+        # -Commands replays the same page instead of stopping on a path the cleanup removed.
+        $scratchPage = Join-Path ([IO.Path]::GetTempPath()) ('prl-window-recipe-' + [guid]::NewGuid().ToString('N') + '.cn.md')
+        $shown = & git -C $root show ('{0}:{1}' -f $script:RecipeRef, $script:RecipePage) 2>$null
+        if ($LASTEXITCODE -eq 0 -and $shown) { Set-Content -LiteralPath $scratchPage -Value $shown -Encoding utf8; $scratchPage } else { $inTree }
+    }
+}
 
 if ($Commands) {
     $pageLines = Read-PageLines $sourcePath

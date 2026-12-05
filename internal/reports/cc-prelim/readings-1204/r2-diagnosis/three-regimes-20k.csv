@@ -1,4 +1,0 @@
-regime,gc,rounds,exit,elapsed_s,rss_peak_kb,rss_peak_mb,graph_peak_kb,graph_peak_mb,rss_over_space,rss_per_round_kb,graph_collections,graph_versions_live_max,graph_versions_live_final,graph_allocs,graph_limit_mb,blocks_peak_bytes
-default,graph_mb unset,20000,0,21.35,2142176,2092,37568,36.69,57,107.11,1,20045,20045,80094,256,160000
-gc8,graph_mb=8,20000,0,7.8,768996,751,8263,8.07,93.1,38.45,5,4416,2602,80094,256,160000
-gc1,graph_mb=1,20000,0,3.17,175080,171,1095,1.07,159.8,8.75,37,593,390,80094,256,160000

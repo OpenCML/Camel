@@ -673,7 +673,7 @@ export const RULES = [
             if (minutes < limits.dayEndMinutes) return null
             return {
                 key: d.toDateString(),
-                text: '收工：在合并后的 develop 上跑一轮 GitHub Actions，读数写进车道的合并说明或 internal/reports/；红的逐条进 backlog。',
+                text: '收工：在合并后的 develop 上跑一轮 GitHub Actions，读数写进车道的合并说明（论文读数归档到 Camel-Archive；`internal/reports/` 自 2026-12-05 起只存晋级记录）；红的逐条进 backlog。',
             }
         },
     },

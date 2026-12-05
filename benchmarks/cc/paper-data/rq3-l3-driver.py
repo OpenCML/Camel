@@ -197,7 +197,7 @@ def main():
     meta = {
         'claim_rq3_l3': CLAIM,
         'claim_rq1_r3': CLAIM_FACTS,
-        'spec': 'internal/reports/cc-prelim/READINGS-SPEC.md: RQ3-L3 N1 commit count; RQ1-R3 Facts per version',
+        'spec': 'Camel-Archive/CC2027/eval/results/prelim-2026-12-04/paper-data/READINGS-SPEC.md: RQ3-L3 N1 commit count; RQ1-R3 Facts per version',
         'program': PROGRAM,
         'variants': per_variant,
         'tree': git(root, 'rev-parse', 'HEAD'),

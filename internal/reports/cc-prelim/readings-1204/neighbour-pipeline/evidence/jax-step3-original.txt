@@ -1,9 +1,0 @@
-==============================================================================
-step 3 form original
-==============================================================================
-jax 0.12.1 jaxlib 0.12.1
-devices [CpuDevice(id=0)] default_backend cpu
-
---- a python print inside a jitted loop body (the Lang shape) ---
-progress python-print JitTracer(int32[]) JitTracer(float32[])
-python print executed 1 times for 5 rounds
