@@ -1009,3 +1009,196 @@ concurrency/README.cn.md：
 10. **9.3 与别人的约定变量**：`NO_COLOR`（`src/kernel/core/error/diagnostics/render.cpp:77`）会改变诊断的输出字节，`CUDA_PATH` 决定去哪里找工具链。检查脚本把非 `CAMEL_*` 的名字当作"别人的约定"放过。原则没说这类变量算不算"改变输出的设置"；建议明说：业界通行的约定变量可以读，登记在台账里。
 11. **9.2 没说 `.opencmlrc` 从哪里找**。本组定为"从入口文件所在目录往上最近的一个，与当前目录无关"，依据是 9.3"同一条命令行在哪台机器上都得到同样的结果"的精神；请决策者确认。
 12. **9.8 没说推出来的 `main` 返回类型要不要写出**；实现按"写出来的才写出"。本组按"不论什么类型都是同一个意思"定为"非 `void` 都写出"，请确认。
+
+## testing/
+
+核对基于 `Camel-fsh-dev` 当前检出（HEAD `a7794af4b7`），只读代码与计划文件，没跑构建与测试。行号是读到时的位置。
+
+### 一、与实现的差距
+
+#### 检验入口与规则检验
+
+1. **没有 `camel check-module`。** 命令表只有 `check`（前端的词法、语法检查，`src/tools/camel-cli/config.cpp:932-942`、`:1042`）与 `inspect`（`:1043-1047`）。原则 10.5 合进这个工具的四项契约检查，今天都没有统一入口。顺带：`camel check`（前端）、`rewrite::check`（规则）、`camel check-module`（模块）三个"check"同名不同事。
+2. **`check` 吃手写清单，不按模块枚举。** `src/stdlib/rewrite.cml:175-177` 的输入是 `rules: Rule[]`；"库导出的规则都进了检验"由另一个用例拿名单对照断言（`test/cases/modules/rules/check_every_rule.cml:1-27` 与它的 verify 脚本），名单仍是手写的。
+3. **`proved` 有两条翻译路。** 运行时的 `check` 永不给 `proved`（`src/stdlib/rewrite.cml:171`；`src/stdlib/rewrite/module.cpp:4169-4171`），它的翻译层只覆盖整数标量（`src/stdlib/verify/translate.h:14-18`）；`proved` 只出自 `scripts/rule-proofs.mjs`，它读 `src/stdlib/rules.cml` 的源文本（`:6-7`），是语言的第二个读者。设计要求证明器读编译好的规则值（checking 2.2）。
+4. **带条件的规则不直接采样。** `src/stdlib/rewrite/module.cpp:4288-4291`：有 `when` 的规则跳过采样，只走引擎那条路。设计要求在条件成立的样本上比较（checking 2.4）。
+5. **采样器只造标量与张量，没有资源。** `src/stdlib/rewrite/module.cpp:3297-3300`。两侧是语句块的规则、动作规则无从采样（原则 9.11 要求这两类采样检验）。
+6. **采样流的身份不含 `with` 实参。** `src/stdlib/rewrite/module.cpp:1017-1028`：身份是"名字 + 类型元组"。设计按实例的键（含 `with` 值）派生（checking 2.3）。
+7. **`nondeterministic` 的行与采样过的行没有分开列。** 判决与证据已经分开（`module.cpp:4280-4285` 写 `sampled` + `none` + 原因），报告的渲染没有单列"未检验"。小项。
+
+#### 事实与原生实现
+
+8. **事实的两条律没有按声明枚举的检验。** `src/kernel/facts/include/camel/facts/facts.h:38-44` 说"枚举规则与事实声明的测试工具检查它们"，这个工具不存在；`test/tools/facts/main.cpp:517-525` 只在自造的三节点视图上核对框架本身。登记的种类只有两个（`facts.h:55-56`），标准库里还没有 Camel 的 `fact` 声明。
+9. **`#impl` 的对照逐个手写。** `test/cases/compile/native/impl_agreement.cml:1-12`、`test/plans/feat/compile/impl.plan.toml:146-151`：一个函数一个用例，没有按 `#impl` 枚举、按采样比较。
+10. **声明求值器是张量模块里的测试专用遍。** `src/stdlib/tensor/passes/index_eval.h:4-9`（`tensor::test_index_eval`），只核张量算子，不在 `check-module` 里，也不随工具链给第三方用。
+11. **契约的运行时检查与测试时检查多数缺。** 见 `operators/_audit` 第 11 条（第 2 条返回类型比对、第 1 条调试构建的访问记录都没有）；本组的"确定性""内部状态（冷热）""并行调用"三项对比今天没有工具。
+
+#### 差分对照与比较的尺子
+
+12. **后端的参考按列表位置定。** `docs/test-plans.md:1338-1341`（后面的副本与第一个比）；`--backends` 收窄后"第一个留下的"成参考（`:1062-1063`）。现有约 1308 个 `backends` 列表以 `nvm` 开头，另有约 70 个以 `fvm`、`prl`、`jit` 等开头，那些条目的"参考"不是 nvm。
+13. **`std::cpp` 对照的是 `fvm`，且是单独的驱动。** `test/plans/feat/trans/cpp.plan.toml:38`（`agree_with_fvm`），不在 `backends` 副本里，参考也不是 nvm。
+14. **没有多重集比较。** 规范化器清单（`docs/test-plans.md:1473-1540`，`test/tools/normalizers.mjs`）里没有不计先后的比较；带效应的 `each` 一族只能逐字节比或不比。条目也没有字段声明"这段按多重集比"。
+15. **差分对照不认精化。** `test/tools/diff-compare.mjs:8-10` 退出状态总是比，原程序故障、优化后不故障报"不同"；一致性矩阵要求优化前后读数相同（`test/conformance/README.md:46-48`）。
+16. **差分对照的数值界是固定的。** `test/tools/diff-compare.mjs:294-297`：默认 2 ulp、53 位；设计要求按元素类型与算子声明推出。
+17. **"两张图相同"有三个定义。** `test/tools/same_graph.py:7-23`（规范 JSON 逐字节，与设计一致）；`test/tools/cml_roundtrip.py:5-20`（自写的双射同构，往返扫描 `test/tools/cml-sweep.mjs:19-21` 用它）；`test/tools/gir-dot.mjs:95`（DOT 同构，快照的 `gir_dot_isomorphic` `test/tools/run-tests.mjs:2982` 与 `diff-compare.mjs:17-20` 用它）。另外 `cml_roundtrip.py:45` 把 `control`、`sync`、`order` 并成一个关系比，一条同步边换成顺序边它看不出（原则 3.1 两者含义不同）。
+18. **另起的格式。** `test/conformance/cases.json` + `scripts/check-conformance.mjs`；`test/exemplars/*/exemplar.toml` + `test/exemplars/check.mjs`。各有自己的"读数"与比较。一致性矩阵"读数从原则推出、写明节号"的做法是对的，应推广到计划条目，而不是留在旁边的格式里。
+
+#### 计划、期望与读数
+
+19. **构建种类有四种写法。** `tier = "debug"`、`debug_tier`、`profile_build`、`build`（`test/tools/run-tests.mjs:125-128`；调试层的选择 `:4778`）；`docs/test-plans.md:494-500` 自认是缺陷。调试构建只读标了的计划，不按目标与层选。`test/plans/debug/` 是为此单设的目录。
+20. **`flaky`（失败重跑一次）还在。** `test/tools/run-tests.mjs:137`、`:315-326`、`:945`；计划里一处都没用。按设计删掉。
+21. **种类不读的字段只是棘轮报告，不是装载错误。** `docs/test-plans.md:2324-2342`、`test/tools/check-plan-fields.mjs`、基线 `test/tools/plan-fields-baseline.json`。
+22. **已知失败的"结束读数"不必填。** `docs/test-plans.md:1419-1424`：`known_fail_ends_when` 装载时不要求，`mark-without-end-trigger` 只是不许增长的计数；`known_fail_msg` 与它二选一（`:1445-1456`）。设计要求每个标记写出结束它的读数。
+23. **种类目录之外还有 `test/plans/gpu/`。** `test/tools/plan-kinds.mjs:28` 只认四类，`gpu/` 是第五个顶层目录（`:116-120` 还让 `stress/` 镜像它）。设计里设备是宿主条件，GPU 计划按判什么归进 `feat/` 等。
+24. **回归类几乎是空的。** `test/plans/regress/` 只有 `nested_loop_stale_read.plan.toml`；钉住修过缺陷的条目仍散在 `feat/`。
+25. **默认后端写了两处。** `test/vars.toml:3`（`default_backend = "fvm"`）与 `std::run` 编进去的默认目标；没有检查核对二者（`test/tools/backends-default.test.mjs` 只核选择逻辑，不问二进制）。
+26. **运行器不管模块缓存。** `test/tools/run-tests.mjs` 不传 `--no-cache`、不给临时缓存目录。缓存本身还没有（源码里没有 `__cmc__`，`--no-cache` 只是一个选项 `src/tools/camel-cli/config.cpp:883`），落地时一起做。
+27. **没有整份语料的重复运行读数。** 运行器没有重复模式；红线 4、5 的比对散在个别用例里（如 `test/plans/feat/compile/*` 里的几处）。按不同回收频率重跑的副本只在 `--gc-stress` 计划里，不是对整份语料的确定性读数。
+
+#### 性能
+
+28. **性能有三套判法。** `scripts/perf-gate.mjs:5-23`（负载带内、绝对 CPU 中位数对 `test/perf-baseline.json`）；`scripts/perf-run.mjs:5-15`（比值）；计划里的 `cpu_budget_ms` 绝对预算由运行器判（`docs/test-plans.md:1244-1256`）。设计只留比值。比值闸门的基线表 `test/selection/perf-ratios.json` 不存在（目录里只有 `coverage-table.json`、`moved-entries.json`），两个阈值的实验没在测量机上做。
+29. **同名计划分在两类。** `test/plans/feat/reduce_layout_counts.plan.toml` 与 `test/plans/perf/reduce_layout_counts.plan.toml` 并存（计数已回 `feat/`，`perf/` 那份待核是不是只剩时间）。小项。
+
+#### 文档片段与设施
+
+30. **设计文档的代码不检查。** `scripts/check-doc-snippets.mjs:155-157`：`docs/design/` 里没有 `func main` 的代码块一律当摘录。设计改为按读者页面检查（`release/` 各篇已经给片段写了标记）。
+31. **测试设施在标准库与 `libcamel` 里。** `src/stdlib/std/selftest/`（`test::params`、`test::declared`，`test/README.md` 说它们必须登记在 libcamel 里）、`src/stdlib/test_support.cml:4-7`、`src/stdlib/tensor/passes/index_eval.h:4`；另见 `modules/_audit` 第 23 条（`dup_probe`、`sim`）。
+32. **检查工具读 `.cml` 源文本。** `scripts/rule-proofs.mjs:6-7`；`test/tools/check-transforms-closure.mjs:7-9`（读 `transpose.cml`、`jvp.cml` 两个文件）。设计要求读编译好的声明（checking 第 1 节）。
+33. **覆盖面的读出口缺。** `camel inspect --ops --support` 不存在（`src/tools/camel-cli/config.cpp:960` 只有 `--ops`）；求导库对引擎的覆盖对照在 `scripts/vjp-parity.mjs` 等脚本里，后端对算子的覆盖没有统一的清单差。
+34. **往返语料的覆盖受 `std::cml` 限制。** `src/stdlib/std/cml/cml.cpp:4-11` 按名拒绝 `EACH`（注释还把推导式说成 `EACH`，与原则 3.6 不符，归 `graph-model/` 或 `backends/`），用 `map`、`filter` 的程序都落进"写不出"。不是本组的欠账，影响往返的读数。
+
+### 二、旧文档里丢掉的
+
+#### `docs/design/testing/README.cn.md`
+
+- 三类加压力共四类、"判定里有时间的就是性能""整树不含性能""回归的说明写缺陷本身"、层与种类正交：保留（suite 第 5 节）。
+- "构建机只跑判对错的、性能只在工作站量"：保留为"判对错的读数任何机器、判时间的只在安静的测量机"，去掉机器名与车道、负载的描述。
+- 令牌池不为性能留位置：运维，不写。
+- "论文里的每个时间数字出自工作站的测量线"：保留为"对外说的数只出自测量机"（suite 第 8 节），不点名哪篇稿件。
+- 落地顺序（现在 / CC 截稿之后的迁移）：过程，不写；迁移没做完的记为差距第 24、28 条。
+- 待定一"既验功能又是缺陷复现放哪"：定为"说明写的是缺陷就是回归"（原稿的暂定），写进 suite 第 5 节。
+- 待定二"与 PyTorch、ONNX Runtime 的对照拆成功能与性能两条"：写成规则（suite 第 5 节）。
+
+#### `docs/design/testing/stable-performance-metrics.cn.md`
+
+- 确定性读数的来源表（`std::fvm stats=`、`std::profile gc_stats=1`、`GRAPH_STATS` 等的具体出口）：参考资料，不写；结论"计数是功能读数、与基线精确相等、基线按构建分、受调度影响的只在单线程后端上要求相等"保留（suite 2.2）。
+- 共享容器上的实测表与读法（CPU 时间差 2.5 倍等）：证据，不写；结论"CPU 时间在共享机上同样不能当闸门"保留（suite 第 8 节）。
+- 三层表（计数 / 比值 / 绝对时间）：保留；"用户态指令数作补充"一行：不进 0.3.0 设计（只是可选读数）。
+- "计数测不到的"表：并行加速比的读法保留为 `repetition/` 的三个量；缓存命中、内存带宽、启动时间、GEMM 吞吐的读法：测量线的做法，不写。
+- "需要工作站做的测量"三件、"对现有计划的影响"（48 条时间界、`gc_collections` 的 36 条）：过程，不写。
+- 待定"提交检查的步数、遍的收敛轮数没有统一读出口"：不进 0.3.0 设计；若要，归 `pipeline/`（诊断出口）。
+- 待定"并行后端的哪些计数可以断言相等要多核连跑 20 次再定"：保留为规则"受调度影响的计数只在单线程后端上要求相等，并行后端只断言上界或守恒式"，测定办法不写。
+- PMU、`perf_event_paranoid`：运维，不写。
+
+#### `docs/design/testing/ratio-gate-experiment.cn.md`
+
+- 比值闸门的构成（固定原生基准、首尾各量一次、首尾差超限记不可比、无基线不判红、未跑与无读数单列）：保留（suite 第 8 节）。
+- 基准程序的两种形态（计算型、扫 16 MB 访存型）、构建命令、`perf-run.mjs` 的命令行与退出码、基线表的 JSON 格式：实现细节，不写。
+- 实验步骤、三种取法与三种基线、"阈值取实测离散的约三倍、不小于 1.2"：保留"约三倍、写进基线表"，步骤与下限不写。
+- 开发机的参考读数：不写。
+
+### 三、原则里的问题（只报，不改）
+
+1. **9.11"检验的对象是模块导出的全部规则"漏了私有规则。** 模块自己的遍用到的私有规则同样改写用户程序，却不在"导出的"里。建议改为"模块声明的全部规则"。本组按"声明的"写（checking 第 1 节）。
+2. **9.11 采样种子的"身份"与同节"实例的键"不一致。** 种子"由规则的身份（名字与类型元组）派生"；泛型实例化一条说实例的键是"规则 + 类型实参 + `with` 值"。带 `with` 参数的规则两种绑定会抽到同一条流。建议改为"由规则实例的键派生"。本组按键写（checking 2.3）。
+3. **9.11"`nondeterministic` 的规则采样与'未检验（原因）'分开写"与"判决只有三种"读法有歧义。** `operators/` permissions 第 7 节写成像第四种判决。本组的读法：判决仍是 `sampled`，证据 `none`，原因写明，报告单列（checking 2.1）。建议原则写明这一读法。
+4. **9.11 程序级事实的"开、关这个遍各跑一次，结果一致"没顾到 9.6 的精化。** 原程序出故障的输入上，开了遍的程序可以继续算下去；照字面"结果一致"会把合法的精化判成失败。建议改为"按 9.6 的保持含义比较"。
+5. **红线 3"测试工具枚举 `rule`、`fact` 声明"与 10.4"差分测试保证两者结果一致"没有指名机制。** 第 1 节要求每条"必须"写明靠什么查、代价多大；10.5 只把 (1)(3)(5)(6) 合成 `camel check-module`。本组把规则、事实、`#impl` 与声明的核对并进同一个入口（checking 第 1 节）；原则若同意，可在红线 3 与 10.4 处写"由 `camel check-module` 检查"。
+6. **D5 那句挪出之后，10.5 不再说何时跑 `check-module`。** 已写进 checking 第 1 节（仓库内每次合并都跑，第三方发布前自己跑）。只是提醒两边对得上。
+
+### 四、相邻主题转来的项
+
+- `graph-model/`：规范文档的字段写进 checking 第 9 节（内容清单）。`canon(P)` 的颜色细化算法、`PrintedGraph` 视图、`cml_roundtrip.py`、`std::cml` 的实施步骤 S0–S6、探针与扫描读数：实现与过程，不写；`cml_roundtrip.py` 的问题记为差距第 17 条。标签块的边界算不算内容：`graph-model/` 未定，本组只写"标签按声明与实参进规范文档"，没有替它定。
+- `transforms/`：有限差分作第三方裁判写进 checking 第 5 节；标准规则集互相覆盖、库不少于引擎写进 checking 第 6 节；残差个数归确定性计数（suite 2.2）。有限差分的步长与误差界的具体数、三组嵌套组合的期望值、ADBench 的 GMM/BA/LSTM 验收：用例与验收项，不进设计。百万步耐久测试归压力类（suite 第 5 节"长时间训练的耐久"）。算子支持矩阵写成覆盖面检查，`inspect --ops --support` 不存在记为差距第 33 条。
+- `arrays/`："小型逻辑计算不因新的内存管理变慢、张量程序的时间与峰值内存下降"：验收项，不进设计；做的时候按 suite 第 8 节的性能读数量。
+- `modules/`：缓存的检验在 `modules/` cache 第 7 节；本组只接"运行器默认关缓存或用独立的临时目录""性能读数写明缓存状态"（suite 第 6、8 节）。
+- `repetition/`、`evaluation/`、`operators/`、`types/`：各自表里的接口都已对上（README 第 4 节）。
+
+### 五、本组自己定的取舍（请确认）
+
+1. `camel check-module` 作一个模块全部测试时检查的唯一入口，规则、事实、`#impl` 与声明的核对都并进去（原则 10.5 只列了四项契约）。
+2. 后端对照的参考按规则是 `std::nvm`，不按列表次序；`std::cpp` 也对 nvm。
+3. `build` 不写时三种构建都有意义，取消"调试层"：调试构建上的读数与发布构建一样按目标与层选择。代价是调试构建上读一层要读全部条目；好处是"由构造成立"那一档提交检查能在整层上核对（`evaluation/` effect-facts 第 4 节）。
+4. 删掉 `flaky`：时好时坏按缺陷处理，不重跑。
+5. 设计文档按读者页面的规则检查片段（今天 `docs/design/` 一律当摘录）。
+6. 性能只留比值闸门；`perf-gate.mjs` 的负载带判法与计划里的 `cpu_budget_ms` 绝对预算退掉。
+
+## streams/
+
+核对基于工作树 `Camel-fsh-dev`（提交 a7794af4b7）只读阅读代码，没有构建、没有运行；凡是只读代码推断、没有用例佐证的，标"未运行核实"。路径相对仓库根。
+
+### 一、与实现的差距
+
+已经实现、与文档一致的部分（不是欠账，列出来方便核对范围）：`T..` 的类型与后缀读法（`src/kernel/core/type/composite/stream.cpp`，`test/cases/parse/rulings/stream_type_marks.cml`）；流值即步进函数、`s()` 即拉取（`src/compile/src/gir/builder_call.cpp:2861-2870`）；`for x in s` 先判条件再拉（`src/compile/src/gir/builder_control.cpp:4052-4070` 起的 `buildStreamLoop`）；生成器（`src/compile/src/gct/builder_func.cpp:553` 起的 `visitGeneratorBody`，`YieldRequiresStreamHead` 在 571-579）；一次消费在建图后的检查与 `StreamConsumedTwice`/`StreamConsumedInLoop`/`StreamCaptured`（`src/compile/src/gir/builder_linearity.cpp`，`src/compile/src/gir/program.cpp:1530,1541`）；`StreamInContainer`；`tee` 用 `Ref` 写、`TeeHintNotPositive`、`STREAM_TEE` 报告（`src/stdlib/stream.cml:193-273`，`src/kernel/profile/profile.cpp:1352`）；`unfold`、`empty`、`from_array`、`iterate`、`map`、`filter`、`take`、`scan`、`chunks`、`zip`、`collect`（`src/stdlib/stream.cml`）；`Range` 的 `operator for` 交出流（`src/stdlib/prelude.cml:1265`）。
+
+欠账：
+
+1. **提交检查不核对一次消费**。原则 5.4 要"遍必须保持线性，提交检查核对"；今天只有建图后的 `settleStreamLinearity`（`src/compile/src/gir/program.cpp:1530`，`src/compile/src/gir/builder_linearity.cpp:124`），内核的提交路径里没有任何流的判定（`src/kernel/runtime` 下只有 `retype.cpp:137` 提到 `TypeCode::Stream`）。遍交出的图上流被读两次不会被拒。
+2. **合并不排除流类型的节点**。`opt::cse` 的 `mergeable_operation`（`src/stdlib/opt.cml:82-84`）与 `std::cxx::cse` 的 `cseDraft`（`src/stdlib/std/cxx/opt/generic/generic.cpp:1910-1977`，判据 `isPureOper` 在 `src/stdlib/std/cxx/opt/generic/rewrite.cpp:86-94`）只看纯不纯、写没写，不看值类型；饱和与规则引擎里没有任何流的判定。今天的流值多半来自闭包与调用，平时碰不上；取元组成员（`p.1`，纯 `OPER`）交出流时会被合并成一个节点、两个消费者（未运行核实）。
+3. **闭包捕获流的规则与原则不一致，且有漏洞**。实现只在闭包"读"它捕获的流时拒绝，只转交的不拒（`builder_linearity.cpp:305` 起的 `erase_if`；`test/plans/feat/compile/stream.plan.toml:862` 的 desc 写明"a closure that only hands a stream on is not refused"）；`readOnce`（`builder_linearity.cpp:49-62`）不追元组里的流，于是流的库靠"把流放进元组"绕过检查（`src/stdlib/stream.cml:66-79` 的 `advance`，注释直说 "a tuple can hold one"）。这也让一个能调用多次的普通闭包捕获装着流的元组、每次调用都拉一次（未运行核实）。文档按"闭包不能捕获流，本身就是流的步进函数除外"写（`streams.cn.md` 第 4 节），实现应改成按闭包自身的类型是否只消费一次来判，并去掉元组的绕法。
+4. **流的消费者被量成"什么都碰"，流的变换链因此不纯**。经一个没写子句的函数值调用时，`readUnknownValue` 把它当成碰到全部资源类别与外部资源（`src/compile/src/gir/builder_resources.cpp:632-650`，入口 `reachOfCall` 在 1178-1205）。任何拿流作参数并拉取它的函数（`collect`、用户的 `total(s)`）都因此不是纯的，与别的效应按"全局"排序，挡住了重排与并行。原则 3.3 的"没写子句的函数类型对资源泛型、按实例化定、进特化键"没有落到流上；这本是 `evaluation/`、`types/` 的欠账，流是它最直接的受害者。
+5. **`attempt` 不对流逐次隔离**。`isolatedResultType`（`src/stdlib/std/exec/fault_isolation.cpp:23-28`）与 `attemptFunctionType`（52-69）把结果包成 `(T..)!`，不是原则 3.9 的 `T!..`；拉取里的故障穿过边界。
+6. **没有 `merge`**；`stream.cml` 的模块注释反而说按到达顺序合并"不在这里，属于拥有时钟的库"（`src/stdlib/stream.cml:20-21`），与原则 5.4、裁定日志 12-05 条相反。`each`、`find`、`race` 还不是关键字（`src/parse/include/camel/parse/syntax/token_kinds.def` 只有 `KwYield`:51、`KwSync`:55），`merge` 今天写不出来（另见第三部分第 3 条）。
+7. **流的库缺件**：没有 `batch(s, k) => T[k]..`（只有 `chunks<k> => T[]..`，`src/stdlib/stream.cml:155-163`）、`drop`、`window`、流上的 `fold`/`foreach`。
+8. **没有来源与去处**：`fs` 只有整文件读写与 `read_chunk`（`src/stdlib/fs.cml:26-43`），没有 `read_lines`/`read_chunks`/`write_lines`；`io` 没有标准输入的行流（`src/stdlib/io.cml:16-46`）。
+9. **`std::prl` 不驻留执行流**：`src/stdlib/std/prl/taskflow.cpp` 里没有流的处理（"resident" 只出现在进程常驻内存的统计里，267-535）。这是 `repetition/scheduling.cn.md` 第 6 节的欠账，流的"两种调度结果相同"今天只有逐元素一种可比。
+10. **`TeeHintNotPositive` 按库函数的名字查**：`builder_call.cpp:3042` 判 `baseGraphName(targetGraph->name()) == "stream::tee"`，是编译器里按名字的特例（目标架构 README 2.4 要取代的那一类）。应当有一个通用的"常量实参的前提"机制，或把这条检查挂在 `tee` 的声明上。
+11. **`tee_note` 没有资源声明**：`src/stdlib/prelude.cml:1573-1580` 既不写 `pure` 也不写 `uses`，按原则 3.3 当作写"全局"资源，每次 `tee` 拉取都与一切效应排序。文档按只写、不被读的观察通道（`observed`，与 `debug::channel` 同类）写。
+12. **生成器的状态装了全部局部变量**：`ssaSlots = true`（`src/compile/src/gct/builder_func.cpp:788-815`，800 行）让每个局部都进状态，原则 5.4 只要"活过某个 `yield` 的"。语义不受影响，状态偏大。另外生成器在 GCT 阶段（类型检查之前）降低，靠 `typeof` 占位、由 GIR 回填类型；目标架构核心抽象第 8 节要它在建图阶段降低一次。
+13. **`unfold` 的 `step` 是普通参数**：`src/stdlib/stream.cml:31` 写 `unfold(state, step)`，按原则 11.4（`step` 是配置）应是 `state->unfold<step>`，文档按后者写。`scan` 的初值叫 `init`（`stream.cml:125`），`repetition/` 里数组的 `fold` 叫 `initial`；原则 4.4 要同名重载在含义相同的位置用同一个名字，文档统一写 `initial`。
+14. **`StreamInContainer` 只查写出来的类型**：三处都在 GCT 的类型构造上（`src/compile/src/gct/builder_type.cpp:283,1222,1261`）。数组字面量里放流、泛型实例化出流的数组（`wrap::<T>(x: T) => T[]` 传流）有没有被拒，没看到对应检查（未运行核实）。
+15. **融合没有证据**：没有专门把步进函数内联进消费者循环的遍；`for i in 0 .. n` 不造数组靠的是 `Range` 的 `operator for` 与 `buildStreamLoop`，不是融合。`opt::inline` 能不能把 `map<f>->filter<p>` 的两层步进闭包内联成一个循环，未运行核实。
+16. **过时的注释与引用**（替换旧文档时要一起改）：`src/kernel/include/camel/core/type/composite/stream.h:16,19` 把开秩数组写成 `T[..]`（原则与测试是 `T[...]`）；`src/compile/src/gct/builder_func.cpp:531,1009`、`test/cases/compile/stream/yield_keyword.cml:4`、`test/cases/compile/stream/yield_statement.cml:8`、`test/plans/feat/compile/stream.plan.toml:553` 指向 `docs/design/io-concurrency-streams/plan.cn.md`；`docs/design/effects/plan.cn.md:200,404` 仍写"`Stream` 加 `#resource`、`next` 写 `uses s`"（已被推翻的句柄方案）；`docs/design/showcase/README.cn.md:41`、`docs/design/stdlib/README.cn.md:57`、`docs/design-principles.cn.md:927` 链到旧组。
+17. **按块读文件的原语声明了 `panic`**：`fs::read_chunk`（`src/stdlib/fs.cml:43`）因负数偏移、大小是故障而写 `panic`，建在它上面的来源于是"可能出故障"，按原则 3.4 永远不是可自由安排的，`execution.cn.md` 第 3 节说的读文件预取落不了地。来源要有一个对合法参数不出故障的读块原语（或把参数检查挪到来源自己建流时）。
+18. 下列文档写成设计、实现里没找到对应检查，未运行核实：流作 `with` 实参（`f<s>`）被拒；从同一元组两次取出同一个流成员被当成两次消费（`builder_linearity.cpp:46-48` 的注释只说取不同成员不算两次）。
+
+### 二、旧文档里丢掉的
+
+旧组 `docs/design/io-concurrency-streams/` 的 `README.cn.md` 与 `plan.cn.md`：
+
+- README 第 1 节"目标与已有的基础"的三方向表（智能体、流式处理、大数据）：动机材料，新文档的"为什么"只留流本身。
+- 第 2.1 节无序资源 `resource net unordered`：已是原则 3.3 的修饰词，归 `evaluation/`。
+- 第 2.2 节 IOCP、io_uring、epoll 的 I/O 层：后端实现；"等待时执行别的就绪节点"归 `evaluation/concurrency.cn.md`，本组只引用。
+- 第 2.3 节超时、2.4 节 `first_of` 与取消：已是原则 3.3、3.9，归 `evaluation/`、`repetition/`；本组只留"超时的拉取交出错误元素""`merge` 输掉的拉取按取消规则"。
+- 第 2.5 节 `net`、`http` 模块（TCP/UDP、TLS、`Json` 正文）：标准库与领域库，归 0.4.0；本组只写"等待外界的来源照同一个形状"。
+- 第 2.6 节智能体示例 D9：示例，不是设计。
+- 第 3.1 节"`Stream<T>` 是句柄、`next(s)` 写 `uses s`"与第 6 节第 5 条：已被推翻；新文档第 2 节写了为什么不是句柄。
+- 第 3.3 节"编译时融合成一个循环"：保留为"内联步进函数是普通优化"，不设专门的融合规则。
+- 第 3.4 节"要定的"四件事：已由原则 5.4 与 `scheduling.cn.md` 第 6 节定下。
+- 第 4 节表格与 Arrow C 数据接口：库，归 0.4.0。
+- 第 5 节多机分布式运行时：长期方向，不属于 0.3.0。
+- 第 6 节作者问题、第 7 节定稿闭环：已裁定，内容已进原则 3.3、5.4。
+- 第 3.5 节生成器的驻留与预取条件：保留，进 `execution.cn.md` 第 1、3 节。
+- `plan.cn.md` 全文是一份施工计划（探针、切片、验收、风险），大部分已落地；其中已被推翻的：`f..g` 组合（改为 `f <> g`）、`?..` 记号（已删）、`as T..` 两种读法（`as` 右边总是类型）、`range(start, end)`（改为 `a .. b` 与三参数 `range`）、`for` 走 `__iter__` 的新重载（改为展开成循环）、"流的驻留与 GPU 驻留共用一层执行器"（`scheduling.cn.md` 第 6 节按字节码段加有界队列另定）。没写进新文档、仍可能成立的：片 I 的 `map(map(s, f), g)` 融合规则——归 `optimizer/`（`repetition/` 的接口表已写数组上的这条）；4.3 节"`vmap` 与流是两件事"——留了一句在 `streams.cn.md` 第 8 节。
+
+### 三、原则里的问题
+
+1. **5.4 与 9.12 对不上**：5.4 说"遍必须保持线性，提交检查核对"，9.12 的提交六项检查里没有线性这一项。要么在 9.12 加一项（按碰过的区域查流值的出度），要么改 5.4 的说法。
+2. **5.4"lambda 不能捕获流"写得过宽**：理由是"它可能被调用任意多次"，可流的变换本身就是一个握着上游流的步进闭包（`unfold` 交出的那个），它只被消费一次，不该被这条禁止；用 Camel 写流的库离不开它。今天的实现因此另立了"读才算"并开了元组的口子（第一部分第 3 条）。建议改成"能被调用多次的闭包不能捕获流；本身就是流的闭包可以"。
+3. **`merge` 用 `race` 写，按现行规则写不出来**：（a）流不能作数组的元素，`race` 的迭代空间只有数组与范围，只能在体里按下标挑流；（b）`race` 的体是每轮一次的区域，在里面消费外面的流就是"在循环体里消费循环外定义的流"；（c）每轮输掉的拉取：不可取消的按 3.3 执行完、结果丢弃——元素丢了；可取消的被取消了，但那支流已经被这次拉取"消费"，下一轮不能再拉。三条都要裁定。候选：给 `race` 一种汇合方式，把输掉的轮的输入原样交回；或把来源的拉取拆成"等就绪"（可取消、不消费）与"取走"两步，只对前一步竞速；或让 `merge` 成为内核原语（与"库里的重复全部用 Camel 写"冲突）。文档只写了 `merge` 的契约与"用 `race` 写"，没写机制。
+4. **`tee` 两侧的消费者之间有没有先后，原则没说**。按 3.5 用 `Ref` 写缓冲，两侧拉取都访问它，同一函数体里两个消费者按 3.3 按书写顺序排，`(sum(a), max(b))` 必然把整串留在缓冲里；5.4 的"执行器可以阻塞领先的一方"预设两侧能同时消费，在这种写法下永远用不上。文档按前一种（与实现一致）写了。若要两侧能并发，需要把缓冲声明成写可交换的资源，或把 `tee` 定为不经程序可见资源的原语，请裁定。另外 5.4 没说 `tee` 交出几支（"各个结果"），实现是两支。
+5. **`T..` 的资源没有写法**：流的值是步进函数，按 3.3"没写子句的函数类型对资源泛型"它在签名里对资源泛型，这只能推出来，原则没写；也没有写法要求传进来的流是纯的（`f: (x: T) => U pure` 的对应物），或写出它握着哪个句柄（3.3"握着什么，类型就提到什么"对流无从落实）。
+6. **`attempt` 作用于返回流的函数，`f` 在交出流之前出的故障怎样处理，3.9 没说**：只说"每一次拉取都在边界内"。文档没有替它选（候选：由第一次拉取交出这个错误，然后流结束）。
+7. **2.1 的对应表里没有流**：`T..`、拉取、`for x in s`、`yield` 与生成器都没有一行，图上的形态散在 3.10 与 5.4。
+8. **3.4 的"可自由安排"让训练的数据读取失去预取**：谓词要求"不读本程序里被写的资源"，训练程序写检查点（写 `fs`）就让所有读 `fs` 的拉取都不能预取，而 `transforms/training.cn.md:138` 写"由运行时预取"。要么把谓词细化到"同一资源上两次写之间"，要么让只读的数据集成为单独的资源；文档按现行谓词写了后果。
+9. **5.4 的 `batch(s, k)` 与 11.4 的调用风格冲突**：11.4 说被处理的值之外都是 `with` 参数，可 `k` 要进类型只能是 `constas` 普通参数（5.4"值进入类型只经 constas 参数"）。凡是"配置进类型"的函数都会碰到。另外 `batch` 在流不满 `k` 的倍数时尾巴怎么办，原则没说（文档选了"不交出，要尾巴用 `chunks`"）。
+10. **5.4"在循环体里消费循环外定义的流是错误"只说了循环**：`each`、`find`、`race` 的体同样每轮一次，应当同样适用，原则没写。
+11. **5.4 只说流不能作数组、映射、集合的元素、元组可以**：结构体的字段能不能放流没说（文档没写）。
+12. **13.3"流、事件、重叠执行是后端的实现"里的"流"指设备上的执行队列**，与 `T..` 同名，读者容易混；建议改称"设备的执行队列"。
+
+### 四、文档里作的选择（原则未覆盖，请核）
+
+- `batch(s, k)` 不交出不满 `k` 个的尾巴；滑动窗口 `window(s, k)`；流上的 `drop`、`fold`、`foreach`；`scan` 的初值统一叫 `initial`。
+- 来源与去处的名字与形状：`fs::read_lines => string!..`、`fs::read_chunks<size, from> => Bytes!..`、`io::read_lines() => string..`、`fs::write_lines<path>`；打不开的文件在第一次拉取时交出一个错误元素再结束，读到一半出错同样交出错误元素再结束；来源的状态是值（路径加偏移），系统句柄是运行时的缓存。
+- 续读的游标：循环状态里记消费的个数，续训时 `drop<k>`，能定位的来源收起点参数。
+- `attempt` 对流：出故障的那次拉取交出错误后流结束（这是推论：故障的拉取没有剩下的流）。
+- `tee` 的报告走 `observed` 一类的观察通道；两侧消费者按书写顺序（见第三部分第 4 条）。
+- 流只作普通参数（由 2.1"`f<w>` 是捕获"与 5.4"闭包不能捕获流"推出）。
+- 按时间的窗口与定时器归 `time` 模块，结果随时间变是效应、不是不确定。
+
+### 五、与相邻主题文档的出入
+
+- `repetition/scheduling.cn.md:77` 写"来源上的读取是效应……不预取来源"。按原则 3.3 读文件是读（依赖，不是效应），按 3.4 它可以是可自由安排的；本组 `execution.cn.md` 第 3 节按谓词逐类写了，请让两处一致。
+- `transforms/training.cn.md:138` 的"由运行时预取"受第三部分第 8 条的限制。
+- 其余接口（`evaluation/README.cn.md:53`、`repetition/README.cn.md:58`、`arrays/README.cn.md:64`、`operators/permissions.cn.md:117`）与本组一致。

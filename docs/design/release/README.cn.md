@@ -32,7 +32,7 @@
 | `graph-model/` 图模型与存储（初稿，决策者审阅中） | graph-model、graph-store | — |
 | `evaluation/` 求值、效应与资源（初稿，决策者审阅中） | effects、state、concurrency | — |
 | `repetition/` 重复与并行调度（初稿，决策者审阅中） | repetition、parallel-scheduling | — |
-| `streams/` 流（驻留执行的调度一侧在 `repetition/`） | io-concurrency-streams | — |
+| `streams/` 流（驻留执行的调度一侧在 `repetition/`）（初稿，决策者审阅中） | io-concurrency-streams | — |
 | `types/` 类型、泛型与类型函数（初稿，决策者审阅中） | generic-structure、generic-values | — |
 | `operators/` 算子语义与数值（初稿，决策者审阅中） | op-semantics | — |
 | `arrays/` 数组、张量与内存（初稿，决策者审阅中） | arrays-memory | — |
@@ -43,6 +43,6 @@
 | `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
 | `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
 | `pipeline/` 命令行与流水线（初稿，决策者审阅中） | cli | — |
-| `testing/` 检验与测试 | testing | — |
+| `testing/` 检验与测试（初稿，决策者审阅中） | testing | — |
 
 不进 0.3.0 设计的：`incremental`（归 0.4.0）；`showcase`、`public-repo`（不是设计，移出 `docs/design`）。
