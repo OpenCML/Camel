@@ -516,6 +516,21 @@ function tierNamedBy(command) {
 
 function refuseUnapprovedLayer(flags) {
     const layer = flags.layer || DEFAULT_LAYER
+    // `--layer` is a template, and a template that leaves the build out does not fail: `camel-remote`
+    // falls back to its own default (`RelWithDebInfo`), and the reading then answers a question
+    // nobody asked. A promotion's red table is what every lane compares against, and a profile build
+    // reports cases differently, so a layer command that does not name `-Build release` is refused
+    // here -- before any child runs -- rather than being measured and discovered afterwards.
+    if (!/-{1,2}Build\s+release\b/.test(layer)) {
+        fail(
+            2,
+            `--layer must name the build: this template is\n  ${layer}\n` +
+                'and it does not carry `-Build release`. Without it camel-remote falls back to its own ' +
+                'default build (RelWithDebInfo), and this promotion would then be refused a reading it ' +
+                'had already spent half an hour taking. Add `-Build release` (the default layer has it), ' +
+                'or say `-Build release` in the template explicitly.',
+        )
+    }
     const tier = tierNamedBy(layer)
     const approved = flags['approved-by']
     if (approved !== undefined && !APPROVED_BY_PATTERN.test(String(approved))) {
@@ -965,7 +980,14 @@ function readSummary(file) {
     }
     // The layer the runner was asked for, as it wrote it: the record names what was measured, not
     // what this tool's default command asks for, since --layer may ask for another tier.
-    return { rows: doc.test_timings, tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null }
+    return {
+        rows: doc.test_timings,
+        tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null,
+        // The build the runner actually measured with, as it wrote it (`release`, or the profile name
+        // it fell back to). A promotion takes release readings only: another configuration answers
+        // for cases this table does not hold.
+        build: typeof doc.build === 'string' && doc.build ? doc.build : null,
+    }
 }
 
 function localDate() {
@@ -1069,7 +1091,25 @@ async function runWorker(flags) {
         summaryFile = fetchedSince(tree, 'summary.json', layerStarted) ?? path.join(tree, 'test', 'results', 'fetched', '(no run fetched a summary.json)')
         if (layer.error) throw new Error(`the layer command could not run: ${layer.error.message}`)
         appendLog(dir, `[layer] exit ${layer.code}`)
-        if (at() !== tip) throw new Error('the measuring tree moved while the layer ran, so the reading is not about the tip')
+        // The post-check lines below are a *copy*: `camel-remote` prints them and owns their meaning
+        // ("report only: does not decide the run"); this tool repeats them under one heading so that
+        // a red post check is not read as a broken reading. A copy, not a second judgement.
+        try {
+            const postChecks = fs
+                .readFileSync(path.join(dir, 'worker.log'), 'utf8')
+                .split('\n')
+                .filter(
+                    (line) =>
+                        /--- .*: exit \d+ ---$/.test(line) ||
+                        /exit \d+ \(report only: does not decide the run/.test(line),
+                )
+            if (postChecks.length > 0) {
+                appendLog(dir, '[post checks] report only: does not decide the run')
+                for (const line of postChecks) appendLog(dir, line)
+            }
+        } catch {
+            // No worker log yet (or it went away): the copy is not the reading, so its absence is not a problem.
+        }        if (at() !== tip) throw new Error('the measuring tree moved while the layer ran, so the reading is not about the tip')
 
         // ---- the plan list this reading stands for
         // What the promotion read, said as a list and a count, so `job.json` can be checked against the
@@ -1108,14 +1148,29 @@ async function runWorker(flags) {
         }
         let rows = null
         let readTier = null
+        let readBuild = null
         try {
             const read = readSummary(summaryFile)
             rows = read.rows
             readTier = read.tier
+            readBuild = read.build
         } catch (error) {
             problems.push(error.message)
         }
         if (rows && !readTier) problems.push(`${summaryFile} does not say which tier it measured, so the record could not name it`)
+        // The reading has to be a release one. A profile build does not answer the same table: some
+        // cases read green there that Release reports red, and the reverse. The refusal names the
+        // build the run actually used and does not touch the red/green counts -- this run is not a
+        // red and not a pass, it is a reading of another configuration.
+        if (rows && readBuild !== null && readBuild !== 'release') {
+            problems.push(
+                `this reading was taken with \`${readBuild}\`, not release: a promotion takes release readings only ` +
+                    `(add \`-Build release\` to the layer command; the run is not counted as red or green)`,
+            )
+        }
+        if (rows && readBuild === null) {
+            problems.push(`${summaryFile} does not say which build it measured, so the record could not name the configuration`)
+        }
         const reportsRef = config.reportsRef || tip
         let previous = null
         let previousError = null
@@ -1773,6 +1828,13 @@ async function publishLater(flags) {
                     how: { later: true, by: 'promote.mjs publish' },
                     verify: config.verifyPublish && flags['no-verify-publish'] !== true,
                 })
+                if (layer.code !== 0) {
+                    // Green and red have separate sources, and this is the one place they can look
+                    // like one: the layer exited non-zero (some case red) and the promotion still
+                    // publishes because the reds are accounted for. Say which came from where.
+                    say(`[verdict] layer exit ${layer.code}, verdict from the summary (the cases the summary names red are accounted for)`)
+                }
+                say(`[verdict] published ${tip.slice(0, 12)} to ${config.remote}/${config.develop} (job ${id}, promotion ${record.promotion})`)
                 outcome = { published: tip, record: record.promotion }
             } catch (error) {
                 fs.writeFileSync(recordPath, recordText)
@@ -1784,8 +1846,13 @@ async function publishLater(flags) {
     } finally {
         releaseLock(lockDir, id)
     }
-    if (outcome.refused) refuse(outcome.refused)
+    if (outcome.refused) {
+        say(`[verdict] refused: ${outcome.refused}`)
+        refuse(outcome.refused)
+    }
+    if (job.published) say(`[verdict] nothing to publish (already published ${job.published.sha.slice(0, 12)})`)
     if (outcome.failed) fail(2, `job ${id} is not published: ${outcome.failed}`)
+    say(`[verdict] published ${outcome.published.slice(0, 12)} to develop (job ${id}, promotion ${outcome.record})`)
     say(`published ${outcome.published.slice(0, 12)} to develop from job ${id} (promotion ${outcome.record})`)
 }
 
