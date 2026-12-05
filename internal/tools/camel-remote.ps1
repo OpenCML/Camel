@@ -401,7 +401,7 @@ param(
     [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
-    [int]$Jobs = 16,
+    [int]$Jobs = 8,
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
     # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
@@ -1721,13 +1721,32 @@ if ($astProblems.Count -gt 0) {
 # after the build, to learn how many plan files the run was about -- and that line never says whether
 # the number is the target's own contents or a layer the target was silently widened to.
 . (Join-Path $PSScriptRoot 'camel-remote-targets.ps1')
-if ($Changed -and $Plan.Count -gt 0) {
-    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
+# These three are read unconditionally when the host script is built, and only one of the three
+# target paths (`-Plan`, `-Changed`, `-Clean`) computes them: a run with no `-Plan`, or a `-Clean`,
+# or a `-Changed`, must still build. So they get their defaults here, before the branch, and the
+# `-Plan` branch only refines them. `$null.ToString()` on the host-script path was what turned a
+# `-Clean` into "You cannot call a method on a null-valued expression".
+$planTargetsText = ''
+# This run's kind, for the reading's [budget] line: a funnel-class run (the merge seat, a promotion)
+# is not narrowed by this tool, and the line has to say which kind it was.
+$budgetKind = if ($TokenClass -eq 'funnel') { 'funnel' } else { 'lane' }
+$planIsGpuPlan = $false
+if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
     # `-Plan` list (`$runPlan` below). Saying which of the two is being read is the whole point here.
     Write-Host ("[camel-remote] plan target: -Changed selects the plans this change touches; the {0} -Plan target(s) named here ({1}) are not read" -f `
         $Plan.Count, ($Plan -join ', '))
 } elseif (-not $Clean -and $Plan.Count -gt 0) {
     $planTargets = @(Resolve-CamelPlanTarget -Values $Plan -Root $Path)
+# `--jobs` and the token pool are two rulers, and this is the first one: how wide one run works. A
+# `gpu` target starts a worker pair per case (a cpu worker and the device side), so its width is
+# counted at two cores a job and is half the plan width; a funnel-class run (the merge seat, a
+# promotion) is not narrowed here -- its width is the caller's, and the reading says so.
+# Only a path segment counts: a directory named `gpu` or a file `gpu.plan.toml`. A case or plan whose
+# *name* happens to contain `gpu` (a `gpu_fusion` case that runs on the CPU) is not a gpu plan, and
+# narrowing it would be measuring the wrong tree.
+$planTargetsText = (($planTargets -join '/') -replace '\\', '/')
+$planIsGpuPlan = ($planTargetsText -match '(^|/)gpu(/|$|\.plan\.toml$)')
+
     # The whole plan tree is a layer question, and the runner answers it silently with `fast`. A run
     # that starts one layer while its target says "the whole tree" cannot be told from a complete
     # reading afterwards, so the target is refused before anything is pushed -- one word says what
@@ -3302,7 +3321,7 @@ SUMMARYCHECK
 '@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     }
 
-    # The width the plan asks for: 16 processes, narrowed by -Jobs and never widened. It is a ceiling,
+    # The width the plan asks for: 8 processes, narrowed by -Jobs and never widened. It is a ceiling,
     # not a promise: `camel-run plan` runs the plan with that many workers and says it as `HOST_JOBS=`
     # (the number the registry records), and each case takes a token from the pool when it starts, so
     # how many of the workers are running is the pool's decision from one moment to the next.
@@ -3317,11 +3336,31 @@ echo "HOST_JOBS=$CAMEL_JOBS"
 '@
     } else {
         @'
+# A gpu plan starts a worker pair per case (a cpu worker and the device side), so its width is
+# counted at two cores a job: half the plan width, never less than one. The class is decided by the
+# target path and printed, so a run that came out at four says why instead of looking narrowed.
+plan_class='plain'
+plan_requested=$PLAN_JOBS
+if [ 'GPUCLASSMARK' = 'True' ]; then
+    plan_class='gpu'
+    PLAN_JOBS=$((PLAN_JOBS / 2))
+    if [ "$PLAN_JOBS" -lt 1 ]; then PLAN_JOBS=1; fi
+fi
 export CAMEL_JOBS="$(budget_jobs "$PLAN_JOBS")"
 echo "HOST_JOBS=$CAMEL_JOBS"
+if [ "$plan_class" = 'gpu' ]; then
+    echo "[budget] this run works at $CAMEL_JOBS of $requested_jobs (kind=KINDMARK, target class=gpu: two cores per job, width halved from $plan_requested)"
+else
+    echo "[budget] this run works at $CAMEL_JOBS of $requested_jobs (kind=KINDMARK, target class=plain)"
+fi
 '@
     }
 
+    # The two marks are PowerShell-side facts and have to be written into the host text: a
+    # single-quoted here-string interpolates nothing, so `GPUCLASSMARK` and `KINDMARK` are placed
+    # after construction. `GPUCLASSMARK` is decided by the target paths this invocation resolved
+    # (`-Plan` naming a `gpu` directory or file); `KINDMARK` is this run's token class.
+    $jobsBudget = $jobsBudget.Replace('GPUCLASSMARK', $planIsGpuPlan.ToString()).Replace('KINDMARK', $budgetKind)
     # The editor grammar's snapshot tests skip without their dev dependencies, and this helper runs
     # `npm run build`, which is not the repo's install step. A fresh checkout would therefore skip
     # that plan silently, so install them once per checkout, only when a plan will actually run.
@@ -4400,7 +4439,7 @@ echo "HOST_OVERLAP_START=`$(others_now)"
 # Two numbers are left, and neither is a lock. `PLAN_JOBS` is the width a plan run asks for, narrowed
 # by the caller's -Jobs; its cases then take tokens one at a time, so the pool is what actually
 # decides. A build takes its tokens the same way, one per compile (see the build stage).
-PLAN_JOBS=16
+PLAN_JOBS=8
 requested_jobs=$Jobs
 budget_jobs() {
     if [ "`$requested_jobs" -lt "`$1" ]; then printf '%s' "`$requested_jobs"; else printf '%s' "`$1"; fi
@@ -5014,7 +5053,7 @@ case "`${orphan_copy:-}" in
     '') ;;
     *) if [ -f "`$orphan_copy" ]; then cp -a -n "`$orphan_copy" "`$readings/stream.out" 2>/dev/null || true; fi ;;
 esac
-for f in `$remoteScratch/*.out; do
+for f in '$remoteScratch'/*.out; do
     [ -f "`$f" ] || continue
     cp -a -n "`$f" "`$readings/" 2>/dev/null || true
 done

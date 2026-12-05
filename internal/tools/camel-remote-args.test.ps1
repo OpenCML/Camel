@@ -454,6 +454,24 @@ if ($haveGit) {
     Check 'and the path added during the run was not removed' (Test-Path (Join-Path $repo 'added.txt')) ''
 }
 
+# --- the run script is text, and one missing escape costs every reading -----------------
+# The host script is written as a here-string into `run.sh`, so a `$variable` that is not escaped is
+# copied literally: under `set -u` the run dies with `remoteScratch: unbound variable`, exits 1 before
+# `__CAMEL_REMOTE_EXIT__`, and every run looks red while the build was green -- the repair is one
+# quote, and the cost of missing it is that people stop believing the readings. The source is the
+# text that becomes `run.sh`, so the cheap check is on the source.
+$toolPath = Join-Path $PSScriptRoot 'camel-remote.ps1'
+$toolText = [System.IO.File]::ReadAllText($toolPath)
+Check 'the kept-reading loop quotes $remoteScratch the way the removal does' `
+    ($toolText.Contains('for f in ''$remoteScratch''/*.out; do')) ''
+Check 'no line writes a bare $remoteScratch into the run script' `
+    (-not ($toolText -match '(?m)^for f in \$remoteScratch/')) ''
+# `kind=` empty is what a deleted assignment looks like: `String.Replace('KINDMARK', $null)` does
+# not throw, it substitutes the empty string, so a tool whose `$budgetKind` was removed still builds
+# and still prints, and the line reads `kind=`. The reading, not the absence of an exception, is the
+# assertion.
+Check 'the reading kind is computed, so the budget line can say kind=lane or kind=funnel' `
+    ($toolText.Contains('$budgetKind = if ($TokenClass -eq ''funnel'')')) ''
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }
