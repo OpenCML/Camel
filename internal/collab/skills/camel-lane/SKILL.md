@@ -1197,3 +1197,26 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - **判“读数是否过期”只能用于无冲突的合并**：`merge-tree(尖, 枝) == 记录里的 tree=` 成立的前提是无 CONFLICT。
 - **有冲突的车**：判据是“**有没有 CONFLICT**”，不是树 sha；有冲突就停手换底重放，别拿三个 sha 之一去对记录。
 - **算采用判据时**：用**和读数工具相同的命名**重算，否则你算出的 sha 天生对不上。读数的 `tree=` 是工具在它自己的合并里写出来的，最稳的做法是直接看那条记录头的 `reading tree = merge of <枝> onto <尖> as <合并提交>`，再确认该合并提交的 `tree` 与本地重算一致。
+
+## 一次“小验”也要付 gpu 观测的代价（2026-12-05，实测）
+
+`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测：
+
+```
+[camel-remote] --- gpu-plans: node scripts/test.js test/plans/gpu --jobs 8 --tier fast,slow ---
+check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
+[camel-remote] gpu-plans: exit 1 (report only: does not decide the run, and is not one of the checks counted above)
+```
+
+它 **~150 秒、187 例**，`report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以：**一次 3 例的小验，整趟要 ~2.5 分钟**。排窗口时按这个算；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+
+## 什么时候必须 install 构建机（2026-12-05，读脚本+实测）
+
+读数一趟分两半：**本地那半是树里的 PowerShell/JS**（改了立即生效，不用 install）；**宿主那半用已装的那两份**：
+
+- `internal/tools/camel-remote.ps1:4762` `CAMEL_RUN="${CAMEL_RUN:-$HOME/camel-work/bin/camel-run}"`
+- `internal/tools/camel-remote.ps1:3918` `TOKENS_SH="${CAMEL_RUN_HOME:-$HOME/camel-work/bin}/host-tokens.sh"`
+- 同处注释（L3913）：`a run loads the installed copy of it -- 'bin/host-tokens.sh', put there by camel-run.sh install -- not the copy in whichever tree it was told to run`
+
+⇒ **触发条件**：车改了 `internal/tools/host/camel-run.sh` 或 `internal/tools/host-tokens.sh` ⇒ **必须 install**；只改本地 `.ps1` / `.mjs` / 测试 ⇒ **不用 install**（但新脚本若要调用宿主侧不存在的新行为，就是“树新宿主旧”的错配，要先 install 再说）。
+`host-tokens.sh` 树里那份与已装那份不同时，工具会打一行提示——那行提示就是"该 install 了"的信号，不是噪音。
