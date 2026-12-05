@@ -8,8 +8,10 @@
  * Section 7 ("守护") lists the mechanical checks that keep the target architecture from eroding:
  * only the semantic layer enumerates the kinds of an edge, an effect is decided in the fact layer,
  * an operator's URI is spelled in its definition, and a layer includes only the layers below it.
- * Each is a script of its own that prints a last line `guard-count: <name> <n>`. This tool runs
- * them, prints the table, and compares each count with `scripts/guards-baseline.json` (one number
+ * Each is a script that prints a last line `guard-count: <name> <n>` -- one script per guard, except the
+ * two counts of the internal tree, which one measurement serves so that the pair cannot be taken from
+ * two walks of the same tree. This tool runs them, prints the table, and compares each count with
+ * `scripts/guards-baseline.json` (one number
  * per guard):
  *
  *   - a count **above** its baseline is a NEW FINDING and is printed as one -- the guard has found
@@ -60,6 +62,10 @@ export const GUARDS = [
     ['check-effect-facts', 'statements assembling an effect answer outside the fact layer'],
     ['check-operator-uri-literals', 'operator URI literals outside a definition or a registry'],
     ['check-layer-includes', 'includes that point to a layer above'],
+    // The two counts of the internal tree, from one measurement (`check-internal-size`): the third
+    // element names the script when it is not the guard's own name.
+    ['check-internal-files', 'files under internal/, the size the retention rules hold down', 'check-internal-size'],
+    ['check-internal-lines', 'lines under internal/, the same tree by its other count', 'check-internal-size'],
 ]
 
 /** The number on a `guard-count: <name> <n>` line of `output`, or null. */
@@ -82,8 +88,8 @@ export function compareToTip(count, before) {
     return count < before ? 'fell' : 'same'
 }
 
-function runGuard(name) {
-    const run = spawnSync(process.execPath, [path.join(HERE, `${name}.mjs`)], {
+function runGuard(script) {
+    const run = spawnSync(process.execPath, [path.join(HERE, `${script}.mjs`)], {
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
         timeout: 240000,
@@ -135,8 +141,8 @@ function main(argv) {
     const unreadable = []
     const rows = []
     let rose = []
-    for (const [name, measures] of GUARDS) {
-        const { status, output } = runGuard(name)
+    for (const [name, measures, script] of GUARDS) {
+        const { status, output } = runGuard(script ?? name)
         const count = parseCount(name, output)
         if (status !== 0 || count === null) {
             unreadable.push(name)

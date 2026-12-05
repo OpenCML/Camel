@@ -144,11 +144,34 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
         'check-effect-facts': 0,
         'check-operator-uri-literals': 0,
         'check-layer-includes': 1000000,
+        'check-internal-files': 1000000,
+        'check-internal-lines': 100000000,
     }) })
     const file = path.join(root, 'baseline.json')
     const out = run('guards.mjs', ['--baseline', file])
     assert.equal(out.status, 0, out.stdout + out.stderr)
     assert.match(out.stdout, /check-edge-kind-layer: \d+ .*NEW FINDING/)
     assert.match(out.stdout, /check-layer-includes: \d+ .*below the baseline/)
+    assert.match(out.stdout, /check-internal-files: \d+ .*below the baseline/)
+    assert.match(out.stdout, /check-internal-lines: \d+ .*below the baseline/)
     assert.equal(run('guards.mjs', ['--baseline', file, '--enforce']).status, 1)
+})
+
+test('the internal tree is counted by its files and its lines of text', async () => {
+    const { measure, lineCount } = await load('check-internal-size.mjs')
+    // A last line without its newline is still a line; an empty file has none.
+    assert.equal(lineCount(''), 0)
+    assert.equal(lineCount('a\n'), 1)
+    assert.equal(lineCount('a'), 1)
+    assert.equal(lineCount('a\nb'), 2)
+    assert.equal(lineCount('a\nb\n'), 2)
+    const root = tree({
+        'internal/README.md': '# a\n\nb\n',
+        'internal/reports/one.cn.md': 'x\n',
+        'internal/reports/picture.png': '\u0000\u0001binary',
+        'docs/public.md': 'not internal\n',
+    })
+    // Three files under the internal tree, two of them text: the binary is a file and no lines, and the
+    // page outside that tree is neither.
+    assert.deepEqual(measure(root), { files: 3, lines: 4, binary: 1 })
 })
