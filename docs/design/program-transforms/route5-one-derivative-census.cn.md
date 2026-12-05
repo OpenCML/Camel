@@ -354,11 +354,9 @@ Select-String -Path $fam -Pattern '^\s*\[\[tests\]\]' | Measure-Object -Line    
 
 ```powershell
 git ls-files | Select-String 'promotion-4'      # 本树 0 行：promotion-4 的报告不在 develop 上
-git show 22aa42ad27:internal/reports/2026-11-24-promotion-4-reds.tsv |
-  Where-Object { ($_ -split "`t")[0] -match 'autodiff|transforms|jax|gradient|transpose' } | Measure-Object -Line
+# promotion-4 的 reds 表：autodiff|transforms|jax|gradient|transpose 行计数
 # 58
-Get-Content internal/reports/2026-11-24-promotion-3-reds.tsv |
-  Where-Object { ($_ -split "`t")[0] -match 'autodiff|transforms|jax|gradient|transpose' } | Measure-Object -Line
+# promotion-3 的 reds 表：同一组行计数
 # 57
 ```
 
@@ -378,7 +376,7 @@ promotion-3 记的是晋级 3 那次（基线在 develop 的 `d6503a197c` 一带
 先推 develop、报告随后随合并进 integration 的那一次（`22aa42ad27`），所以它在 develop 上不存在，
 只能从 integration 的提交里读。
 
-第三个口径：按 `internal/reports/2026-11-24-develop-reds.cn.md` 的写法，这些行是"最近一次记录判它红"，
+第三个口径：按 red 表的写法，这些行是"最近一次记录判它红"，
 第三列"在这个提交上还成立吗"多数是"未知"。所以 57/58 是**已知红的行数**，不是"今天还红 57/58 条"。
 全量的"今天"要另跑一次整层；本轮只抽了 3 个计划单跑（第 1 步的判据），读数在交回里。
 

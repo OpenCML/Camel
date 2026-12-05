@@ -25,4 +25,4 @@
 | `architecture.cn.md` 目标架构 | `docs/design/architecture/` | 未开始 |
 | 主题文档组（约 18 组，由现有 31 组合并） | `docs/design/<主题>/` | 未开始 |
 
-主题的分组按盘点（`internal/reports/2026-12-05-principles-audit.cn.md` 与本轮文档结构盘点）拟定，开写时在这里列出。
+主题的分组按盘点拟定，开写时在这里列出。
