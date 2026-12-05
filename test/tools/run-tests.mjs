@@ -4236,6 +4236,18 @@ export function limitBackends(list) {
 }
 
 /**
+ * Whether `name` is a back end: one of the `run_<name>` keys of test/vars.toml, which is what
+ * `expandAllBackends` appends to an entry's name. Exported for the callers that split a measured case
+ * name into the plan and entry the moved-entries table keeps: the suffix is read out of this
+ * vocabulary, not guessed at the last dot of the name.
+ */
+export function isBackEndName(name) {
+    if (typeof name !== 'string' || name.length === 0) return false
+    const vars = fs.existsSync(VARS_PATH) ? parseTomlFile(VARS_PATH) : {}
+    return vars[`run_${name}`] !== undefined
+}
+
+/**
  * Whether `name` is a back end copy (`run_<name>` is in test/vars.toml) that the limit set by
  * `limitBackends` leaves out. A name that is no back end, or no limit set, is not left out. Exported
  * for the callers that compare one reading with another and have to tell a copy the limit did not
@@ -4243,8 +4255,7 @@ export function limitBackends(list) {
  */
 export function backendCopyLeftOut(name) {
     if (backendFilter === null) return false
-    const vars = fs.existsSync(VARS_PATH) ? parseTomlFile(VARS_PATH) : {}
-    return vars[`run_${name}`] !== undefined && !backendListed(name)
+    return isBackEndName(name) && !backendListed(name)
 }
 
 function expandAllBackends(test) {

@@ -95,6 +95,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
+import { movedTarget } from './lib/case-name-parts.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
@@ -1164,9 +1165,17 @@ async function runWorker(flags) {
             // reading holds was renamed or moved, not lost. A case (or its new name) that the plan tree
             // still holds under another tier or kind left this layer: it is listed, not judged. Only a
             // case the tree no longer has and nothing maps is gone.
+            //
+            // The table holds `<plan id>/<entry name>`, and a measured case of an entry that runs over
+            // back ends is `<plan id>/<entry name>.<back end>`: asking for the whole name asks with the
+            // back end still attached and always misses. The split is made on the runner's own back end
+            // vocabulary (`run_<name>` of test/vars.toml, the names it appends), never on the last dot:
+            // an entry name carries dots of its own (`editview.block_type_not_a_function`). A hit on the
+            // two-part name gets its back end put back, because the entry moved and its copies did not.
             const moved = movedEntries(tree)
+            const movedTo = (name) => movedTarget(moved, name, runner.isBackEndName)
             const lost = absent.filter((name) => {
-                const to = moved.get(name)
+                const to = movedTo(name)
                 if (to && present.has(to.replace('/', '\t'))) {
                     renamedCases.push(`${name} -> ${to}`)
                     return false
@@ -1183,7 +1192,7 @@ async function runWorker(flags) {
                     listingFailed = error.message
                 }
                 gone = lost.filter((name) => {
-                    const where = [name, moved.get(name)].find((candidate) => candidate && inTree.has(candidate))
+                    const where = [name, movedTo(name)].find((candidate) => candidate && inTree.has(candidate))
                     if (!where) return true
                     leftLayer.push({ case: name, now: where, tier: inTree.get(where) })
                     return false
