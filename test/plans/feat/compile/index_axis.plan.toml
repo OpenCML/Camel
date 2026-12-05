@@ -24,6 +24,7 @@ kind = "behavior"
 case = "../../../cases/compile/index_axis/legal_reads.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["4.0", "5.0", "3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -31,6 +32,7 @@ timeout_ms = 20000
 name = "probe.t317_axis_read"
 case = "../../../cases/compile/index_axis/t317_axis_read.cml"
 expect_exit = 0
+expect_stdout_contains = ["v=4.0 d00=1.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 kind = "behavior"

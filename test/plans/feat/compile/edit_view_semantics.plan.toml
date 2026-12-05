@@ -21,6 +21,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/syntax_only.cml"
 args = ["check", "-s", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -31,6 +32,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/syntax_only.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -41,6 +43,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/edit_value.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -112,6 +115,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -122,6 +126,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_not_an_int.cml"
 args = ["check", "${case}"]
 expect_exit = 1
+expect_stderr_contains = ["does not match the function's declared return type 'int'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -132,6 +137,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/view_only.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -142,6 +148,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_fold.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -152,6 +159,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -162,6 +170,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_count.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -172,6 +181,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/sec12_step.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -193,6 +203,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -203,6 +214,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/root_observable_as_graph.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -247,6 +259,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/p_inline_after_the_fix.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -257,6 +270,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/p_replace_after_the_fix.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -311,6 +325,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log_as_argument.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

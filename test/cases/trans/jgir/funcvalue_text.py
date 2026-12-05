@@ -26,7 +26,14 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
-REPO = HERE.parents[3]
+# The directory that holds `test/cases`, found rather than counted: this program moved once already
+# (`test/cases/probe` -> `test/cases/trans/jgir`), and a `parents[3]` here named `test` instead of the
+# repository root after that move -- `stream_pull.cml` then read as `test/test/cases/...`, the three
+# entries that run this program passed on their exit code alone, and the reading they exist for was
+# not taken at all.
+REPO = HERE.parent
+while not (REPO / "test" / "cases").is_dir() and REPO != REPO.parent:
+    REPO = REPO.parent
 
 PROGRAMS = {
     # A function value nothing calls first: it is a top-level value, so the graph carries it.
