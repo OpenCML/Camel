@@ -41,7 +41,7 @@
 | `transforms/` 程序变换与训练 | program-transforms、training | — |
 | `backends/` 执行后端与 `std::cpp` | cpp-standalone | — |
 | `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
-| `modules/` 模块、编译单位与缓存 | module-cache、stdlib | — |
+| `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
 | `pipeline/` 命令行与流水线 | cli | — |
 | `testing/` 检验与测试 | testing | — |
 
