@@ -229,6 +229,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_form.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -239,6 +240,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_value_form.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -249,6 +251,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_form.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -259,6 +262,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_filter.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -269,6 +273,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_filter.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -279,6 +284,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_typed.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -289,6 +295,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_map.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -299,6 +306,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_map.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -309,6 +317,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_reduce.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -319,6 +328,7 @@ kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_reduce.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

@@ -79,6 +79,7 @@ tool = "python"
 case = "../../../cases/trans/jgir/funcvalue_text.py"
 args = ["${case}", "jgir"]
 expect_exit = 0
+expect_stdout_contains = ["[jgir top_level_fn] parses as JSON", "[jgir returned_closure] structured", "[jgir stream_pull] exit 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 600000
 
@@ -91,6 +92,7 @@ tool = "python"
 case = "../../../cases/trans/jgir/funcvalue_text.py"
 args = ["${case}", "print"]
 expect_exit = 0
+expect_stdout_contains = ["[print top_level_fn] exit 0, stdout '3'", "[print returned_closure] exit 0, stdout '11'", "[print println_fn] exit 0, stdout '(a: int, b: int) => int pure'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 600000
 
@@ -103,5 +105,6 @@ tool = "python"
 case = "../../../cases/trans/jgir/funcvalue_text.py"
 args = ["${case}", "refuse"]
 expect_exit = 0
+expect_stdout_contains = ["[refuse stream_pull std::opt std::gir std::nop] exit 0", "[refuse stream_pull std::opt std::jgir std::nop] exit 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 600000

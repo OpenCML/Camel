@@ -221,6 +221,7 @@ tier = "fast"
 case = "../../../../benchmarks/parallel/cases/mandelbrot_rows.cml"
 args = ["${case}", "std::nop"]
 expect_exit = 0
+expect_no_diagnostics = true
 
 [[tests]]
 name = "probe.corpus_arm.fannkuch_model"
@@ -230,3 +231,4 @@ tier = "fast"
 case = "../../../../benchmarks/rq1/fannkuch-redux/model.cml"
 args = ["${case}", "std::nop"]
 expect_exit = 0
+expect_no_diagnostics = true

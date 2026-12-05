@@ -10,6 +10,7 @@ kind = "behavior"
 case = "../../../cases/compile/blockscope/imported_type_at_top_level.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -20,6 +21,7 @@ kind = "behavior"
 case = "../../../cases/compile/blockscope/imported_type_in_body.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

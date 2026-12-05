@@ -12,3 +12,4 @@ kind = "negative"
 case = "../../../cases/compile/edit_view_b/design_view_min.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_stderr_contains = ["'is_function' is declared in module 'types'"]
