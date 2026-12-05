@@ -64,35 +64,42 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 
 #### 4.3.1 Task granularity (粒度规则)
 
-The parallel scheduler does not make every node, or every call, a task. A scope of a graph (its
-top level, or one arm of a branch) runs as a task graph only when it contains at least two items
-with no path between them that are each worth a task: a higher-order operator (`map`, `filter`,
-`reduce`, `foreach`, ...), a call of a *heavy* graph, or a branch one of whose arms contains such
-an item. Every other scope runs inline on the calling thread, in the linear order.
+The parallel scheduler does not make every node, or every call, a task. It asks one question with two
+halves, at run time, wherever independent work appears: does the thread that would hand this piece
+out have a step of its own to run while the piece is out, and is a worker free right now. The first
+half is a dependency the plan already carries. A thread is always
+inside one list of steps, and the step it runs next is the item the plan puts after the one it is
+at: when that item waits for this one (a join), the thread can only wait, the work is not
+independent, and it runs in place, in the linear order, on the thread that reached it. Nothing else
+is read to answer it: not the depth of the recursion, not whether a graph is heavy, not where in the
+program the work was written, not a count of what the run has already started, and not the name of
+the operator. The reservation is the second half (`src/stdlib/std/prl/taskflow.cpp`, `runScope` and
+`reserveFreeWorker`): a token is worth `workers - 1`, because the calling thread is the pool's other
+half and is never a token, so a pool of one hands nothing out and every scope runs in place.
 
-A graph is heavy when its body, or the body of a graph it calls directly or indirectly,
-contains a higher-order operator, an operator of a module (`tensor:matmul`, `array:sort`: any
-operator that is not one of the built-in `:...` operators), or a call of a function value (whose
-callee is not known when the plan is built). A graph that only does built-in arithmetic and
-comparisons and calls such graphs, like the body of `fib`, is light: a task per call costs more
-than the call. A recursive graph is heavy exactly when its body is heavy apart from the
-recursive calls.
+The plan states the shape and nothing more: which items are ordered against which, whether that
+order is total (`PlanScope::sequential`), and, for the step a thread runs, whether the step after it
+waits for it (`PlanItem::nextWaits`, filled from the same edges the order came from). A scope whose
+items are one chain is inlined for the same reason from the other side -- the arriving thread has no
+second chain to run while the first is out. The ordered operators (`reduce`, `foreach`) are not a
+special case of this rule; they are the shape that makes it true on every step: step i + 1 starts
+only once step i's value is in, so the join of a step is the step after it and no step of theirs is
+independent work. The unordered ones hand their elements out in measured chunks (4.3.2).
 
-The rule is static: it is decided once per graph when its plan is built, and nothing is measured
-at run time. The higher-order operators decide for themselves, whatever the rule says about the
-scope they sit in: the ordered ones (`reduce`, `foreach`) run their steps on the calling thread,
-the unordered ones hand their elements out in measured chunks (4.3.2). `std::prl fanout_all=true`
-switches the rule off (every scope that is not totally ordered runs as a task graph) for
-comparison; `std::prl gc_stats=1` prints the number of task graphs a run started and the number
-of workers (`[taskflow] run: task_graphs=N workers=W`; scopes, and unordered operators that
-asked for helpers).
+`std::prl fanout_all=true` switches the question off and hands every scope that is not totally
+ordered to the pool, for comparison. `std::prl stats=true` makes the run write the rule's own account
+on one line -- `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`, where
+every scope that asked is taken by a free worker, runs in place, or (under `fanout_all`) is forced
+out without asking, so `taken + in_place + forced == asked` -- and `std::prl gc_stats=1` writes the
+number of task graphs a run started and the number of workers (`[taskflow] run: task_graphs=N
+workers=W`; scopes, and unordered operators that asked for helpers).
 
 #### 4.3.2 What the parallel scheduler costs, and what it is for (开销模型)
 
 `std::prl` (`std::prl`) evaluates a graph with its own node-by-node evaluator
 (`src/passes/sched/taskflow/`), on the thread that reached the graph, and hands work to other
-workers in two places only: a scope with two unordered heavy items (4.3.1), and the elements of
-an unordered higher-order operator. The number of workers is `-t` / `--threads`, by default the
+workers in two places only: a scope with two items that no path joins and whose caller has a step of
+its own to run (4.3.1), and the elements of an unordered higher-order operator. The number of workers is `-t` / `--threads`, by default the
 number of hardware threads. Everything below was measured on one machine (Linux x86-64 in a
 container, 18 logical CPUs of a laptop processor with two kinds of cores, release build) while
 other builds were running on it; each table row comes from rounds in which the configurations
@@ -271,8 +278,10 @@ that G reaches through direct calls (`FUNC`, G included) satisfies all of
    concurrently, and all of them call a function value.
 2. H has no call of a function value (`CALL`): the callee is not known before the run and may
    not be serial.
-3. No scope of H runs as a task graph: H has no two unordered items that the granularity rule
-   (4.3.1) would fork.
+3. No scope of H is one the granularity rule (4.3.1) could run as a task graph: every scope of its
+   plan is totally ordered (`PlanScope::sequential`), so a step of H never has another step of its
+   own to run beside it either. Whether the pool would in fact have a worker for such a scope is the
+   run's question and not this one.
 4. Every operator of H is found without importing a module, and H has a frame layout (what the
    bytecode compiler needs). An operator of a module the program did not import, such as the
    global `exit` without `import ... from process`, keeps its graph on the scheduler.

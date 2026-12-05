@@ -1,8 +1,13 @@
 /**
  * `reduce` and `foreach` are ordered: step i runs after step i - 1. The parallel scheduler runs
- * their steps one after the other on the thread that reached the operator, and starts no task
- * graph for them (a chain of one task per step is the same order at the price of a task each).
- * The test reads the number of task graphs from the scheduler's statistics: 0.
+ * their steps one after the other on the thread that reached the operator, because the plan says
+ * that thread has nothing else to run: the step it runs after a step of the operator waits for that
+ * step (the join), and design principles 3.6 hands out only work the caller has something to run
+ * beside. So no scope of this run becomes a task graph (`task_graphs=0`) and no scope that reaches
+ * the granularity question is taken by a worker (`taken=0`); the rule is stated in
+ * stdlib/std/prl/taskflow.cpp, `runScope`. The operator is not special-cased by name: the reading
+ * comes from the dependency the plan already carries (`PlanItem::nextWaits`), the same one that
+ * puts step i + 1 after step i.
  */
 
 func main() sync {

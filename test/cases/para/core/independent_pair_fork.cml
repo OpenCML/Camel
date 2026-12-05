@@ -1,0 +1,16 @@
+/**
+ * Two pieces of real work with no value between them, in one expression: `fib(20)` and `fib(21)`
+ * are two calls the plan puts in different chains, so the thread that reaches the first one has the
+ * second one to run while the first is out -- the work is independent, and with a worker free it
+ * becomes a task graph. That is the whole rule (design principles 3.6): the count below is not "the
+ * shape is there", it is the run's own account of handing the work out, and it reads non-zero when
+ * the pool can take it and zero when it cannot.
+ */
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    println(fib(20) + fib(21))
+}

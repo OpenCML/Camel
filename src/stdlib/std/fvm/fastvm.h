@@ -70,76 +70,8 @@ inline void fastVmCallBoundarySafepoint() {
 }
 
 /**
- * One call the interpreter is about to enter, offered to the host that runs bytecode on threads
- * of its own (FastVmForkHook).
- *
- * A host that installs no hook is never asked and never builds this; a host that does installs
- * one for the duration of a hosted call, the way it installs FastVmSafepointHook.
+ * The graph and entry pc a higher-order operator (map, foreach, ...) calls.
  */
-struct FastVmForkCall {
-    /// The graph the call enters and the pc its activation starts at. Null for a call through a
-    /// function value, whose callee is not a graph the image holds.
-    camel::runtime::GCGraph *callee = nullptr;
-    size_t entryPc                  = 0;
-    /// The FUNC / TAIL / CALL instruction that makes the call, and the frame it is made from:
-    /// the caller runs on after the call, so the callee's activation needs frames of its own.
-    const Bytecode *site    = nullptr;
-    ctx::Frame *callerFrame = nullptr;
-    /// The calls already open on this thread; the callee would run at this depth.
-    uint64_t openCalls = 0;
-    /// Whether no reading of the caller's arguments bounds what the callee costs: its body reaches
-    /// itself through direct calls, so the cost the call is about is the one its argument decides
-    /// (design principles 3.6, the static floor). A call whose callee does not answer this is not
-    /// worth a thread of its own -- a task would cost more than the call.
-    bool costIsUnbounded = false;
-    /// The caller's slot the callee's result belongs in: the join writes it there, and the first
-    /// instruction that reads that slot is where the caller waits for the callee.
-    data_idx_t resultSlot = 0;
-    /// The arguments, taken from the caller's frame here, on the caller's thread, while that frame
-    /// is still stable: the thread that ends up running the activation has a frame of its own to
-    /// put them in, and takes it from the pool it will give it back to. Reading the caller's frame
-    /// from another thread -- the frame is the caller's and the caller goes on -- would race with
-    /// it.
-    std::vector<slot_t> argValues;
-};
-
-/**
- * Whether a call is run on another thread.
- *
- * `took` answers with the handle of the activation it took, or nullptr when the calling thread
- * runs the call itself. A handle is the host's own object: the interpreter only keeps it and hands
- * it back to `join`, which answers the call's value once the host has it, waiting if it must.
- * A host that takes a call must therefore be able to answer `join` for every handle it made.
- * nullptr: the calling thread runs every call itself (std::fvm, std::jit, and a host with no
- * thread to give a call to), which is what a run without a hook did before there was one.
- */
-struct FastVmForkHook {
-    void *(*took)(void *host, const FastVmForkCall &call) = nullptr;
-    slot_t (*join)(void *host, void *handle)              = nullptr;
-    void *host                                            = nullptr;
-};
-
-/// The fork hook of the calling thread (thread-local; hosted.cpp).
-FastVmForkHook &fastVmForkHook() noexcept;
-
-/// Whether this thread has one. A run without a hook pays this load and nothing else.
-inline bool fastVmForkInstalled() noexcept { return fastVmForkHook().took != nullptr; }
-
-/// Waits for the call `frame` handed to another thread and writes its value into the frame's
-/// `index` slot when that is the slot it waits in (fastvm.cpp). Out of line: the readers ask
-/// `frame->pendingFork` first, and that word is null on a run that forks nothing.
-void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index);
-
-/// Writes the pending call's value where it belongs, whatever is being read (fastvm.cpp). Called
-/// where a frame may go away.
-void fastVmDrainPendingFork(ctx::Frame *frame);
-
-/// Drops the frame's pending call without waiting for it (fastvm.cpp). Only a run that is
-/// unwinding does this: the fault that ends it is the one raised first, and it never comes out of
-/// another thread.
-void fastVmAbandonPendingFork(ctx::Frame *frame);
-
-/// The graph and entry pc a higher-order operator (map, foreach, ...) calls.
 struct HigherOrderCallSite {
     camel::runtime::GCGraph *runtimeGraph = nullptr;
     size_t entryPc                        = 0;
@@ -249,9 +181,8 @@ struct CodeLease {
 
 class FastVMSchedPass;
 
-/// The interpreter of this thread's run, and the setter its loop uses: a slot read that waits for a
-/// forked call reaches the join without knowing its interpreter, and the frame of that call goes
-/// back to the pool it came from.
+/// The interpreter of this thread's run, and the setter its loop uses: a higher-order operator of
+/// one of this pass's runs finds its way back to the run it belongs to.
 FastVMSchedPass *fastVmRunningPass() noexcept;
 void fastVmSetRunningPass(FastVMSchedPass *pass) noexcept;
 
@@ -277,51 +208,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// run, and nullptr when the run starts at the program's own entry.
     const camel::runtime::GCGraph *entryGraph_ = nullptr;
 
-    /// Offers a call to the thread's fork hook (FastVmForkHook) before the interpreter enters the
-    /// callee: the arguments are taken from the caller's frame here, and the thread that runs the
-    /// activation makes a frame for them. Answers whether the call was taken: true means another
-    /// thread runs it and the caller goes on without entering the callee. Out of line: only a
-    /// thread with a hook installed reaches it.
-    bool offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame);
-
   public:
-    /// Runs an activation another thread took, on a frame this thread takes from its own pool and
-    /// gives back to it: the pool that hands a frame out is the one that takes it back, and that is
-    /// the thread that runs the activation, not the caller that offered it.
-    slot_t callPrepared(
-        const Bytecode *site, camel::runtime::GCGraph *graph, size_t entryPc,
-        std::span<const slot_t> argValues, size_t hostOpenCalls);
-
-    /// Waits for the call this frame handed to another thread, puts its value in the frame's
-    /// `index` slot, and gives the callee's frame back to the pool it came from.
-    void joinPendingFork(ctx::Frame *frame, data_idx_t index);
-    /// Puts the value of the pending call where it belongs, whatever slot is being read. Called
-    /// before a frame goes away (a return, the end of a hosted call), so that no caller can read a
-    /// slot after the frame that owned the waiting is gone.
-    void drainPendingFork(ctx::Frame *frame);
-    /// Waits for the pending call and throws its value away (the run is unwinding): the frame the
-    /// call was run on goes back to the pool it came from, and the waiting on the caller's frame
-    /// ends. A fault of the child is dropped with the value -- the fault that ends this run is the
-    /// one that was raised first.
-    void abandonPendingFork(ctx::Frame *frame);
-
-  private:
-    /// The one wait for a pending call: waits for it, gives the callee's frame back to the pool it
-    /// came from, and ends the waiting on the caller's frame -- on the way out of a fault as well,
-    /// since neither the frame nor the host's handle may outlive the wait.
-    slot_t takePendingFork(ctx::Frame *frame);
-
-    /// Whether a call of `graph` has a cost that no reading of its arguments bounds: the graph
-    /// reaches itself through direct calls. Asked once per graph and remembered -- the static
-    /// floor of the granularity rule (design principles 3.6), not a walk per activation.
-    bool costIsUnbounded(camel::runtime::GCGraph *graph);
+    /// are keyed by a graph address, and the space may hand that address to the next graph it
+    /// builds.
     void dropFreedGraphs();
-    std::unordered_map<camel::runtime::GCGraph *, bool> costIsUnbounded_;
     /// The graphs the context freed since an answer was kept: their entries go, as the space may
     /// hand the address to the next graph it builds.
     std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;
-    /// The program a hosted image was compiled from: the graph version each id in it is read in.
-    const camel::runtime::Program *hostProgram_ = nullptr;
 
     void populateDirectCallFrame(
         ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots,
@@ -546,11 +439,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// (see "Hosted interpreters" below); nullptr for a pass that runs programs itself.
     FastVMSchedPass(
         const ctx::context_ptr_t &ctx, const FastVMConfig &config = {},
-        bytecode_vec_t *hostImage = nullptr, const camel::runtime::Program *hostProgram = nullptr)
+        bytecode_vec_t *hostImage = nullptr)
         : RuntimeGraphSchedulePass(ctx),
           maxRecursionDepth_(camel::execute::recursionLimit(*ctx).frames),
           framePool_(camel::execute::framePoolBytes(maxRecursionDepth_)),
-          bytecodes_(hostImage ? *hostImage : ownBytecodes_), hostProgram_(hostProgram)
+          bytecodes_(hostImage ? *hostImage : ownBytecodes_)
 #if ENABLE_FASTVM_JIT
           ,
           jitConfig_([&config]() {

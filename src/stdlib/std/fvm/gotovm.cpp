@@ -100,16 +100,6 @@ static thread_local size_t s_jit_save_depth = 0;
 
 #define NEXT()                                                                                     \
     do {                                                                                           \
-        /* A call this frame handed to another thread is waited for here, at the boundary of the   \
-         * instruction after it: that instruction is what the value is used by. The boundary and   \
-         * not the slot read, because a slot read is not the only reader of a call's value -- an   \
-         * operator reads its operands straight off the frame (label_OPER, label_CAST, label_COPY  \
-         * go through Frame::get, not through the frame helpers), and asking at every read cost    \
-         * std::fvm 1.5 to 2 percent on the programs that read slots most. It is not the return    \
-         * either: a return is where a frame goes away, this is where the value is used.        */ \
-        if (currFrame->pendingFork() != nullptr) [[unlikely]] {                                    \
-            fastVmDrainPendingFork(currFrame);                                                     \
-        }                                                                                          \
         pc += bc->opsize;                                                                          \
         /* FVM has no per-bytecode GC safepoint; calls poll (fastVmCallBoundarySafepoint).         \
                                                                                                  \ \
@@ -229,8 +219,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
     const Bytecode *bc           = nullptr;
     const size_t stackDepthBase  = stackDepth_;
     const size_t nestedCallsBase = nestedCalls_;
-    // The wait in a slot read asks this interpreter, and the frame of a forked call goes back to
-    // the pool it came from, so the loop says which pass is running.
+    // A higher-order operator of this pass's runs finds its way back to the run it belongs to, so
+    // the loop says which pass is running.
     struct CurrentPassScope {
         FastVMSchedPass *saved;
         explicit CurrentPassScope(FastVMSchedPass *pass) : saved(fastVmRunningPass()) {
@@ -335,9 +325,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         opperf::ScopeTimer _timer(bc->opcode);
 
         slot_t result = bc->fastop[0] == 0 ? NullSlot : fastFrameGetSlot(currFrame, bc->fastop[0]);
-        // A call this frame handed to another thread whose value the caller never read: the frame
-        // is about to go away, so its value is written where it belongs now.
-        fastVmDrainPendingFork(currFrame);
         if (currFrame == rootActiveFrame) {
             return CallResult{result, currFrame};
         }
@@ -705,17 +692,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             GUARD(
                 runtimeTarget != nullptr,
                 "FastVM direct FUNC target must have a materialized runtime graph.");
-            // The host may take this call before any frame is made for it: the arguments are taken
-            // from the caller's frame (this thread's), and the thread that runs the activation
-            // makes a frame of its own in its own pool. Offered here and nowhere else -- a direct
-            // call is the one call the criterion is about, and the instruction after it is the
-            // caller's continuation. When it is taken the caller pushes nothing and makes no frame:
-            // the callee does not return to this thread.
-            if (fastVmForkInstalled()) [[unlikely]] {
-                if (offerCallForFork(bc, currFrame)) {
-                    NEXT();
-                }
-            }
             // The push comes before the frame is taken: `push` is where the recursion limit is
             // checked, and it throws. A frame taken first would be in the pool but not on the call
             // stack this activation belongs to, and the unwinding path releases by that stack,
@@ -804,12 +780,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         GUARD(
             runtimeTarget != nullptr,
             "FastVM direct FUNC target must have a materialized runtime graph.");
-        // See the offer in the JIT-enabled build above: the same one place, the same reason.
-        if (fastVmForkInstalled()) [[unlikely]] {
-            if (offerCallForFork(bc, currFrame)) {
-                NEXT();
-            }
-        }
         Frame *funcFrame = acquireFrameForCall(runtimeTarget);
         if (LIKELY(srcArgs.size() == 1)) {
             fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));

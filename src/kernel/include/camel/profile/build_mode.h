@@ -10,7 +10,7 @@
  * compiles as Release, so a file added later cannot be a diagnostic by accident.
  *
  * Why a compile-time switch and not a run-time flag: the counting stood on the hot path of every
- * operator call and of every fork the parallel scheduler decides, and a run-time flag could only
+ * operator call and of every scope the parallel scheduler decides, and a run-time flag could only
  * make the additions cheap, never make them absent -- an unwritten request to count still put one
  * cache line's worth of writes per call on every worker (`std::prl -t 8` on a loop with one branch
  * a round measured 1.01x the single-threaded interval against 6.1x with the writes gone).

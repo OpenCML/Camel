@@ -15,7 +15,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 expect_exit = 0
 expect_stdout_starts_with = "Generating 200000 source values...\nPreparing bootstrap samples sequentially...\nSorting 8 sampled arrays in parallel...\nmedians = [99594, 99942, 99931, 99982, 99714, 99558, 99370, 100466]\nmean = 99819.62\nstdev = 338.95\nsample preparation took "
-expect_stdout_matches = ["^sample preparation took [0-9]+\\.[0-9][0-9] seconds$", "^parallel sorting stage took [0-9]+\\.[0-9][0-9] seconds$"]
+expect_stdout_matches = ["^sample preparation took [0-9]+\.[0-9][0-9] seconds$", "^parallel sorting stage took [0-9]+\.[0-9][0-9] seconds$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 120 s: the serial side (`std::nvm`) shuffles 200000 values and sorts eight 40000-element
 # replicas one after another; the parallel sides are far under a second. The bound is the hang
@@ -495,13 +495,16 @@ expect_output_not_contains = ["400000\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
-# Granularity: a scope runs as a task graph only when it has two unordered items that are each
-# a higher-order operator or a call of a heavy graph (one that reaches a higher-order operator,
-# a module operator or a call of a function value). Asserted through the scheduler's statistics
-# line (std::prl gc_stats=1: "[taskflow] run: task_graphs=N workers=W"), not through time.
+# Granularity: one rule, two halves -- is this step work the caller can run beside (the plan's next
+# step is not its join), and is a worker free right now. Nothing about the piece is read to answer it
+# (a graph is not "too light" and a call is not "unbounded"), so the counts below are read as the
+# pool's answer and not as a property of the program: with four workers the recursion of a scalar
+# program is split while a worker is free, and with one worker no task graph is built at all.
+# Asserted through the scheduler's statistics line (std::prl gc_stats=1:
+# "[taskflow] run: task_graphs=N workers=W"), not through time.
 [[tests]]
 name = "scalar_recursion_inline.prl"
-desc = "Light side of the granularity rule: fib and a mutual recursion, bodies of built-in arithmetic only, make unordered recursive calls but run inline under PRL: 0 task graphs."
+desc = "A scalar recursion is not a special case: `fib` and the mutual `ways`/`steps` make two calls with no path between them and with no join after either, so the thread holding one of them has the other to run -- the scope that holds them asks the pool, and at four workers a worker is free, so the program does build task graphs. This entry read 0 before the rule changed, and the 0 came from the rule, not from the program: a depth ceiling of four (`forkDepthCeiling(4)` of the rule that is gone) stopped the split, and a plan-time worthiness said a light graph deserves no task. Both are gone, so the verdict is `>= 1` here and the exact zero is read with one worker below. The count is the pool's answer and moves with it, so only positivity is asserted."
 kind = "behavior"
 case = "../../../cases/para/core/scalar_recursion_inline.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
@@ -520,14 +523,61 @@ const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join('
 assert(out === '6765 | 987', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
-assert(Number(m[1]) === 0, `${m[1]} task graph(s) ran for a scalar recursion, expected 0`)
+assert(Number(m[1]) >= 1, `no task graph was built for two unordered recursive calls with four workers`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "scalar_recursion_inline.prl_one_thread"
+desc = "The same program with one worker: no task graph is built at all, because a reservation asks for a worker that is not the caller and one worker has none -- the run that would have nothing beside itself runs in place. This is the zero the rule promises, and it is asserted as an exact count."
+kind = "behavior"
+case = "../../../cases/para/core/scalar_recursion_inline.cml"
+args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
+const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
+assert(out === '6765 | 987', `unexpected output: ${out}`)
+const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
+assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
+assert(Number(m[1]) === 0, `${m[1]} task graph(s) with one worker, expected 0: there is no other worker to hand one to`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "scalar_recursion_inline.prl_eight_threads"
+desc = "The same program with eight workers: the rule asks the pool and the pool answers 8, so the count of task graphs is positive and the runs' own statistics lines name eight workers. A reading of the same rule where the reservation is wider than the program's own parallelism: what limits the split here is the program's two calls per activation, not a count of threads."
+kind = "behavior"
+case = "../../../cases/para/core/scalar_recursion_inline.cml"
+args = ["-t", "8", "${case}", "${run_prl_gc_stats1}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
+const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
+assert(out === '6765 | 987', `unexpected output: ${out}`)
+const run = /\[taskflow\] run: task_graphs=([0-9]+) workers=([0-9]+)/.exec(input.normalized.stderr)
+assert(run !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
+assert(Number(run[1]) >= 1, `no task graph was built with eight workers`)
+assert(Number(run[2]) === 8, `the run reports ${run[2]} workers, expected the eight it was given`)
 }
 """
 timeout_ms = 30000
 
 [[tests]]
 name = "scalar_recursion_inline.prl_fanout_all"
-desc = "The same program with the rule switched off (std::prl fanout_all=true) does run task graphs: the 0 above comes from the rule, not from the program."
+desc = "The same program under the comparison reading (std::prl fanout_all=true), which hands every independent scope to the pool and ignores the free-worker answer: it builds many more task graphs than the rule does, which is what makes the reading above a reading of the pool and not of the program."
 kind = "behavior"
 case = "../../../cases/para/core/scalar_recursion_inline.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_fanout_all}"]
@@ -545,14 +595,14 @@ if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === '6765 | 987', `unexpected output: ${out}`)
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null && Number(m[1]) > 1000, `expected many task graphs with the rule off: ${input.normalized.stderr}`)
+assert(m !== null && Number(m[1]) > 1000, `expected many task graphs under the comparison reading: ${input.normalized.stderr}`)
 }
 """
 timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc.prl_fans_out"
-desc = "Heavy side of the granularity rule: the two halves of a merge sort call module operators (array), so each split runs as a task graph under PRL: at least 12 task graphs (the program sorts 13 arrays; measured 32, the whole budget four workers are given)."
+desc = "A scope with work beside it: the two halves of the merge sort are unordered, each receives a piece of the value and neither is the join of the other, so a half is handed to the pool when a worker is free and the program runs task graphs instead of the linear order (at least 12; the count is not capped by a budget any more, it is how often a free worker was there)."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
@@ -570,15 +620,14 @@ if (!counted) return
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
 assert(Number(m[1]) >= 12, `only ${m[1]} task graph(s) ran for the merge sort, expected at least 12`)
-// The count is read against the two caps the shape of the machine sets, and the run says what they
-// are: four workers split to three levels (two, then each doubling up to the workers) and may start
-// 32 graphs in all.
-const c = /fork_ceiling=([0-9]+)/.exec(input.normalized.stderr)
-assert(c !== null, `the statistics line does not say what the depth ceiling is: ${input.normalized.stderr}`)
-assert(Number(c[1]) === 3, `four workers split to 3 levels, the run says ${c[1]}`)
-const b = /task_graph_budget_left=([0-9]+)/.exec(input.normalized.stderr)
-assert(b !== null, `the statistics line does not say what is left of the task-graph budget: ${input.normalized.stderr}`)
-assert(Number(b[1]) <= 32, `the budget is 32 graphs for four workers, the run says ${b[1]} left`)
+// The count is not held to a limit the program cannot see: the run says what the pool was, and the
+// granularity rule asks -- is this step work the caller can run beside, and is a worker free right
+// now -- whose answer moves, so no ceiling and no remaining budget are printed any more (the old
+// line named a depth and a count that the change deleted; the count here is how often the
+// reservation was taken).
+const r = /\[taskflow\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
+assert(r !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
+assert(Number(r[1]) === 4, `four workers were given, the run says ${r[1]}`)
 }
 """
 timeout_ms = 30000
@@ -587,14 +636,18 @@ timeout_ms = 30000
 # thread; the unordered ones (map, filter, unordered_foreach) hand their elements out in chunks
 # whose size is measured, to helpers that are started at once or when the work proves worth it
 # (docs/technical/06_runtime_and_execution.md, 4.3.2). Which elements shared a chunk and whether
-# a light map got helpers depend on time and are not asserted; what is asserted is the result,
-# and the task graphs that do not depend on time.
+# a light map got helpers depend on time and are not asserted; what is asserted is the result, the
+# order of the ordered steps, and the two lines the run reports about granularity. The ordered
+# operator is not a special case: the plan puts the join of a step after that step, so the step is
+# not work the caller can run beside anything -- no task graph is built (`task_graphs=0`) and no
+# scope that reaches the question is taken (`taken=0`), a reading that does not depend on how busy
+# the machine is.
 [[tests]]
 name = "ordered_operators_inline.prl"
-desc = "reduce over 2000 elements and foreach over 5 start no task graph under PRL (0 in the scheduler's statistics) and give the result and the order of the linear back ends."
+desc = "reduce over 2000 elements and foreach over 5 are not independent work: the plan puts the join of a step after that step, so the arriving thread has nothing else to run and the run builds no task graph (`task_graphs=0`) and takes no scope (`taken=0`, `in_place=asked`). The rule is the dependency the plan already carries, not a list of operator names; the result and the order of the steps are the linear back ends'."
 kind = "behavior"
 case = "../../../cases/para/core/ordered_operators_inline.cml"
-args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
+args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -602,15 +655,99 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // counts asserted below, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
-const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] run: task_graphs=/.test(stderr) && /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === '790806 | step 0 | step 1 | step 2 | step 3 | step 4', `unexpected output: ${out}`)
-const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
-assert(Number(m[1]) === 0, `${m[1]} task graph(s) ran for reduce and foreach, expected 0`)
+// No scope of this run became a task graph: the scheduler reports every scope it would have handed
+// out, and this program has none. Read from the run's own line.
+const run = /\[taskflow\] run: task_graphs=(\d+) workers=(\d+)/.exec(stderr)
+assert(run !== null, `no statistics line of the scheduler in stderr: ${stderr}`)
+assert(Number(run[1]) === 0, `${run[1]} task graph(s) ran: the ordered operator's steps are not independent work`)
+assert(Number(run[2]) === 4, `four workers were given, the run says ${run[2]}`)
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line: ${stderr}`)
+const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
+// The steps of reduce and foreach are ordered, so they are not independent work: a scope that
+// reaches the question runs where it was reached, and nothing is handed to a worker (the rule is
+// stated in stdlib/std/prl/taskflow.cpp, `runScope`; the plan fact it reads is
+// `PlanItem::nextWaits`, filled from the same edges that order the steps).
+assert(taken === 0, `${taken} scope(s) were taken: the ordered operator's steps are not independent work`)
+assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}: every scope that asked must have run in place`)
+assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
+assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
+}
+"""
+timeout_ms = 30000
+
+# The other side of the same rule, with a number in it: two pieces of real work that the plan puts
+# in different chains. The caller has one to run while the other is out, so the work is
+# independent; with a worker free it becomes a task graph, and the run says so. This entry exists
+# because `ordered_operators_inline` is a reading of zero -- a zero that would also be produced by a
+# scheduler that never hands anything out.
+[[tests]]
+name = "independent_pair_fork.prl_four_threads"
+desc = "fib(20) + fib(21) in one expression: two calls with no value between them, so the plan puts them in different chains and the arriving thread has one to run while the other is out. With four workers the run hands work out (`taken >= 1`, `task_graphs >= 1`) and still prints the value the linear back ends print."
+kind = "behavior"
+case = "../../../cases/para/core/independent_pair_fork.cml"
+args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] run: task_graphs=/.test(stderr) && /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
+assert(input.normalized.stdout.trim() === '17711', `unexpected output: ${input.normalized.stdout}`)
+if (!counted) return
+const run = /\[taskflow\] run: task_graphs=(\d+) workers=(\d+)/.exec(stderr)
+assert(run !== null, `no statistics line of the scheduler in stderr: ${stderr}`)
+assert(Number(run[1]) >= 1, `${run[1]} task graph(s) ran for two independent calls: the pool was not asked`)
+assert(Number(run[2]) === 4, `four workers were given, the run says ${run[2]}`)
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line: ${stderr}`)
+const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
+assert(taken >= 1, `taken=${taken}: two independent calls reached the question and no worker was found`)
+assert(taken + inPlace + forced === asked, `taken=${taken} in_place=${inPlace} forced=${forced} asked=${asked}: the three answers to one question do not add up`)
+assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
+assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
+}
+"""
+timeout_ms = 30000
+
+# The same program with one worker: a function, not a shape. The two calls are still independent
+# and the plan still puts them in different chains, but there is no worker to hand the second one
+# to (the reservation keeps one for the caller), so the run takes nothing and the value is the same.
+[[tests]]
+name = "independent_pair_fork.prl_one_thread"
+desc = "The same two independent calls with one worker: the plan is unchanged and the work is still independent, but no worker is free, so the run takes no scope (`taken=0`, `in_place=asked`) and prints the same value. The count moves with the pool, not with the program."
+kind = "behavior"
+case = "../../../cases/para/core/independent_pair_fork.cml"
+args = ["-t", "1", "${case}", "std::prl", "gc_stats=1", "stats=true"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
+assert(input.normalized.stdout.trim() === '17711', `unexpected output: ${input.normalized.stdout}`)
+if (!counted) return
+const run = /\[taskflow\] run: task_graphs=(\d+) workers=(\d+)/.exec(stderr)
+assert(run !== null, `no statistics line of the scheduler in stderr: ${stderr}`)
+assert(Number(run[1]) === 0, `${run[1]} task graph(s) ran with one worker: there was no second worker to hand work to`)
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line: ${stderr}`)
+const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
+assert(Number(m[5]) === 1, `one worker was given, the grain line says ${m[5]}`)
+assert(taken === 0, `taken=${taken}: one worker cannot hand work to itself`)
+assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}`)
+assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 }
 """
 timeout_ms = 30000

@@ -28,8 +28,9 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 #
 #   run_prl               the default: a serial graph goes to the bytecode interpreter, and the
 #                         rest is laid out from the plan;
-#   run_prl_fanout_all    every scope whose items are not totally ordered becomes a task graph
-#                         (`fanout_all=true`), so the edges are what cuts it. Measured on these
+#   run_prl_fanout_all    the comparison reading: every scope whose items are not totally ordered
+#                         becomes a task graph whatever the pool is doing (`fanout_all=true`), so the
+#                         edges are what cuts it. Measured on these
 #                         six programs with `segments=true`: the arm of `sumTo` in branch.cml,
 #                         the body of `inner` in sync_block.cml and `main` in fault.cml are cut
 #                         into chains of tasks. The others are totally ordered (a linear chain, a
