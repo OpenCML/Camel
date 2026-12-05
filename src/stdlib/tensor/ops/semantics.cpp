@@ -197,8 +197,8 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
                 f64,
                 kReduce,
                 "the sum of `sum` (f64; int64 for int64 and bool elements) converted to f64 and "
-                "divided by the element count in f64; an empty tensor is a fault "
-                "(DivisionByZero, as its definition divides by zero)"));
+                "divided by the element count in f64; a tensor without elements is a fault "
+                "(InvalidArgument: mean has no unit element, as by axis), not a division"));
         t.emplace(
             "sum_axis",
             rounded(

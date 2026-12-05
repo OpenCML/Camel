@@ -1124,8 +1124,10 @@ Rules buildRules() {
     // (design principles: `mean` answers `T`), so a mean of integers is `int(sum / numel)` -- the
     // conversion `int(·)` already has, `[1, 2, 4]` giving `2` -- and a mean of f32 elements is not
     // the f32 sum divided again: the sum is the f64 one, exactly as the interpreter's `sumAll`
-    // returns it. A value with no element divides by zero, and the interpreter raises that fault
-    // rather than answering a NaN.
+    // returns it. A value with no element has no mean: `mean` has no unit element, so the site is
+    // that fault (`InvalidArgument`, "a reduction over no elements") for every element type, which
+    // is what the interpreter raises and what the axis form raises -- not a division by zero, since
+    // there is no value to divide.
     //
     // The answer's element type is the one the operator states, which is not always the source's,
     // so it is passed as the runtime template argument: the one place in this file where the rule
@@ -1146,7 +1148,7 @@ Rules buildRules() {
                 "rt::meanAll<{}>({}, {})",
                 c.cppType(c.resultType()),
                 c.operand(0),
-                c.site(RuntimeDiag::DivisionByZero, marks(0)));
+                c.site(RuntimeDiag::InvalidArgument, {"mean", "a reduction over no elements"}));
         },
         false,
     };
