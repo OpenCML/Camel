@@ -11,6 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
 const { RULES, DEFAULT_LIMITS } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
+// The runner enforces the cap and the plugin reports it: the two have to name the same number.
+const { TEST_CAP_MINUTES } = await import(pathToFileURL(path.resolve(here, 'run-tests.mjs')).href)
 
 let checks = 0
 let failed = 0
@@ -25,7 +27,7 @@ const flagged = RULES.find((r) => r.id === 'run-flagged')
 const run = (extra) => ({ runId: 'r1', worktree: 'wt-seat', branch: 'lane/x', kind: 'merge', testSeconds: 0, buildSeconds: 0, queueSeconds: 0, ...extra })
 const read = (runs, extra = {}) => ({ m: { panel: { running: runs, flagged: [], ...extra } }, limits: DEFAULT_LIMITS })
 
-check('the limits sit with the others', DEFAULT_LIMITS.mergeTestMinutes === 15 && DEFAULT_LIMITS.promoteTestMinutes === 30 && DEFAULT_LIMITS.testCapMinutes === 45)
+check('the limits sit with the others', DEFAULT_LIMITS.mergeTestMinutes === 15 && DEFAULT_LIMITS.promoteTestMinutes === 30 && DEFAULT_LIMITS.testCapMinutes === TEST_CAP_MINUTES)
 check('the rule is urgent and tells the decision-maker per run', rule.level === 'urgent')
 
 // ---- merge: 15 minutes -------------------------------------------------------------------------
@@ -76,7 +78,7 @@ check('the rule is urgent and tells the decision-maker per run', rule.level === 
     const none = flagged.check({ m: { panel: { running: [], flagged: [] } }, limits: DEFAULT_LIMITS })
     check('no flagged run, no alert', none === null)
     const capped = flagged.check({ m: { panel: { running: [], flagged: [{ runId: 'r9', worktree: 'wt-a', branch: 'lane/y', capped: true, cappedUnrun: 12, approvedBy: null }] } }, limits: DEFAULT_LIMITS })
-    check('a capped run says so in the agreed words', capped.tells[0].text === '测试运行超过 45 分钟已截断：wt-a / lane/y，未跑 12 项', capped.tells[0].text)
+    check('a capped run says so in the agreed words', capped.tells[0].text === '测试运行超过 30 分钟已截断：wt-a / lane/y，未跑 12 项', capped.tells[0].text)
     check('the capped run is told once, keyed by run', capped.tells[0].key === 'r9:capped' && flagged.level === 'urgent')
     const approved = flagged.check({ m: { panel: { running: [], flagged: [{ runId: 'r8', worktree: 'wt-b', branch: null, capped: false, approvedBy: 'D-1202-340' }] } }, limits: DEFAULT_LIMITS })
     check('an approved full-tier run is announced with its approval id', approved.tells[0].text.includes('D-1202-340') && approved.tells[0].key === 'r8:approved', approved.tells[0].text)
