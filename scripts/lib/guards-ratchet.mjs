@@ -23,6 +23,13 @@
  *   - a count that **cannot be read**, or that the tip had no count for, is red. A guard that reads
  *     nothing proves nothing, and growth cannot hide behind a missing number.
  *
+ * A **cap** -- the two counts of the internal tree, named by `_caps` in the numbers file -- is not
+ * judged by growth. It is a fixed ceiling: a batch may grow the internal tree as long as the count
+ * stays at or under the cap, and passing the cap is red here as it is in `guards.mjs`. A batch never
+ * moves a cap in either direction: not up (a cap is not written from a reading) and not down (a cap
+ * that followed the reading would be a baseline again, the shape the internal tree reached 1.12
+ * million lines under). The cleanup lowers the tree; the number stays.
+ *
  * `--enforce` keeps its own meaning (a count above its baseline is red) and is red while the debt
  * stands; that is the mode the gate becomes once the debt is repaid and the counts are at or under
  * the baseline, and the batch only lowers baselines so it walks that way by itself.
@@ -84,16 +91,24 @@ export function snapshot({ root, node = process.execPath, timeout = 240000 }) {
  * How the tree that would be pushed stands against where the batch started.
  *
  * Answers `{ red, lower }`: `red` entries name the guard, its count, the number it is measured against
- * (`before`) and `by`, which is the growth this batch made; `lower` entries are the baselines the batch
- * lowers. The baseline a `red` entry carries is the tip's own, for the reader, not the measure.
+ * (`before`) and `by`, which is the growth this batch made -- or, for a cap, `cap` and the amount it is
+ * over by; `lower` entries are the baselines the batch lowers. The baseline a `red` entry carries is
+ * the tip's own, for the reader, not the measure.
  */
 export function ratchet({ before, after }) {
     const red = []
     const lower = []
     const was = before?.counts
+    const caps = new Set(Array.isArray(after.baseline?._caps) ? after.baseline._caps : [])
     for (const name of Object.keys(after.counts).sort()) {
         const now = after.counts[name]
         const base = after.baseline[name]
+        if (caps.has(name) && typeof base === 'number') {
+            // A fixed ceiling, not a ratchet: growth under it is not this batch's finding, and the
+            // number is neither raised nor lowered by a batch -- the cleanup lowers the tree.
+            if (now > base) red.push({ name, count: now, cap: base, by: now - base, phase: 'over-cap' })
+            continue
+        }
         if (!was) {
             red.push({ name, count: now, phase: 'unmeasured' })
             continue
@@ -118,7 +133,9 @@ export function sentence({ red }) {
         .map((one) =>
             one.phase === 'rose'
                 ? `${one.name} rose from ${one.before} to ${one.count} -- NEW FINDING: ${one.by} above the tip it merged onto`
-                : one.phase === 'unreadable'
+                : one.phase === 'over-cap'
+                  ? `${one.name} is ${one.count}, over the cap ${one.cap} by ${one.by} -- clean up per internal/collab/dead-tree-criteria.md (the cap does not move)`
+                  : one.phase === 'unreadable'
                   ? `${one.name} could not be read, and a guard that reads nothing proves nothing`
                   : one.phase === 'not-at-the-tip'
                     ? `${one.name} is ${one.count} and the tip it merged onto has no count for it`

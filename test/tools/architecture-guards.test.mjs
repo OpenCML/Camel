@@ -127,15 +127,51 @@ test('layer includes: an upward edge is reported, a downward and a system includ
 })
 
 test('guards: counts compare with the baseline, and a count above it is a new finding', async () => {
-    const { parseCount, compare, GUARDS } = await load('guards.mjs')
+    const { parseCount, compare, compareCap, capsOf, GUARDS } = await load('guards.mjs')
     assert.equal(parseCount('g', 'x\nguard-count: g 12\ny\n'), 12)
     assert.equal(parseCount('g', 'guard-count: other 12\n'), null)
     assert.equal(compare(5, 4), 'new')
     assert.equal(compare(4, 4), 'same')
     assert.equal(compare(3, 4), 'better')
     assert.equal(compare(3, undefined), 'unbaselined')
+    // A cap is a ceiling, not a debt: over it is the wall, at it is still a pass, under it a pass.
+    assert.equal(compareCap(5, 4), 'over')
+    assert.equal(compareCap(4, 4), 'at')
+    assert.equal(compareCap(3, 4), 'under')
     const baseline = JSON.parse(fs.readFileSync(path.join(SCRIPTS, 'guards-baseline.json'), 'utf8'))
     for (const [name] of GUARDS) assert.equal(typeof baseline[name], 'number', `${name} has a baseline`)
+    // The two counts of the internal tree are caps, and the file says so: no other entry is one.
+    assert.deepEqual([...capsOf(baseline)].sort(), ['check-internal-files', 'check-internal-lines'])
+    assert.equal(capsOf({}).size, 0)
+})
+
+test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a reading never writes it', () => {
+    // A cap is judged by the ceiling alone, so a plain run (no `--enforce`) is red above it: the number
+    // names a size the tree may not pass. `--update-baseline` writes the baselines and leaves the caps
+    // alone -- writing the reading back is the path the internal tree reached 1.12 million lines on.
+    const root = tree({})
+    const file = path.join(root, 'numbers.json')
+    const numbers = {
+        _caps: ['check-internal-files', 'check-internal-lines'],
+        'check-edge-kind-layer': 1000000,
+        'check-effect-facts': 0,
+        'check-operator-uri-literals': 383,
+        'check-layer-includes': 64,
+        'check-internal-files': 1000000,
+        'check-internal-lines': 1,
+    }
+    fs.writeFileSync(file, JSON.stringify(numbers))
+    const over = run('guards.mjs', ['--baseline', file])
+    assert.equal(over.status, 1, over.stdout)
+    assert.match(over.stdout, /check-internal-files: \d+ .*under the cap 1000000/)
+    assert.match(over.stdout, /check-internal-lines: \d+ .*OVER THE CAP 1 by \d+/)
+    assert.match(over.stdout, /internal\/collab\/dead-tree-criteria\.md/)
+    run('guards.mjs', ['--baseline', file, '--update-baseline'])
+    const after = JSON.parse(fs.readFileSync(file, 'utf8'))
+    assert.equal(after['check-internal-lines'], 1, 'the cap is not written from the reading')
+    assert.equal(after['check-internal-files'], 1000000, 'the other cap is not written either')
+    assert.deepEqual(after._caps, numbers._caps, 'the names stay')
+    assert.notEqual(after['check-edge-kind-layer'], 1000000, 'a baseline does follow the reading')
 })
 
 test('guards: the tool runs every guard, prints each count, and --enforce fails on a rise', () => {

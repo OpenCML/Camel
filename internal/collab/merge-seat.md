@@ -49,7 +49,7 @@ node scripts/merge-batch.mjs --seat <座位工作树> --lanes <lanes.json> --pus
 不是尖自己的旧债**。尖上本来就高于基线的数不算这一批的账：那笔债由造成它的车道还（`D-1202-197`/`200`），
 `node scripts/guards.mjs --enforce` 在债没还清前**故意是红的**，债还清后它才成为判据。
 整批把某条守卫的数**降下来**时，同一批把基线改低（只降不升），用一笔带 `Lane-Reading` 的合并提交带上，且要求
-`--enforce` 对推出去的那棵树退出 0。**基线只能由批往下降；往上升要单独立项、写理由、决策者批** —— 看到红就回去改车道，别改基线。
+`--enforce` 对推出去的那棵树退出 0。**基线只能由批往下降；往上升要单独立项、写理由、决策者批** —— 看到红就回去改车道，别改基线。两处例外：`internal/` 的两个计数（`check-internal-files`、`check-internal-lines`）由 `scripts/guards-baseline.json` 的 `_caps` 标为**固定上限**，批既不升也不降，读数在限内就过、超限就红（普通运行也红），到限时要降的是树（`dead-tree-criteria.md` 的留存规则）而不是数字。
 
 推送钩子还查一件事：推上 integration 的这一段里，凡是改了构建要读的路径（`scripts/common.js` 的 `BUILD_INFO_ROOTS`），
 从尖端顺第一父往回走，在碰到这样一笔之前必须先碰到一笔"构建过"的提交。`camel-remote.ps1` 在干净的树上把某个提交编过时，
