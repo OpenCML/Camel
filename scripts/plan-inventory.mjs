@@ -710,10 +710,10 @@ const INDEX_FILES = new Set(['test/plan-selection.json'])
 // three layouts is read the same way. `src/` is one root and not five: it holds every block since the
 // 2026-11-22 move, and listing `src/` beside `src/kernel/` would count every file of the compiler
 // twice (the walk returns a list per root, and the same file under two roots is two entries).
-// The exemplars moved from the top level to `internal/exemplars/`: the root is the moved directory
-// itself and not `internal/`, because the other blocks under `internal/` are notes and drafts, and
-// `exemplars/` stays in the legacy set so a checkout from before the move is read the same way.
-const NAMING_ROOTS = ['test/', 'scripts/', 'src/', 'lib/', 'tools/', 'include/', 'stdlib/', 'modules/', 'examples/', 'internal/exemplars/']
+// The exemplars sit under `test/exemplars/`, inside `test/`, so the `test/` root reads them and
+// they are not a root of their own; the `exemplars/` name stays in the legacy set so a checkout of an
+// older layout is read the same way.
+const NAMING_ROOTS = ['test/', 'scripts/', 'src/', 'lib/', 'tools/', 'include/', 'stdlib/', 'modules/', 'examples/']
 
 // The names of the layouts before the move. They stay in the list so a checkout of an older layout is
 // read the same way, and they are the only roots whose absence is expected: every root the tree of
@@ -737,7 +737,7 @@ const REQUIRED_ROOTS = [
     'src',
     ...scanDirs([...ENGINE_PARTS, 'tools']), // scripts/lib/source-roots.mjs
     'examples',
-    'internal/exemplars',
+    'test/exemplars',
 ]
 
 /** The roots this checkout does not have and the check cannot be taken without. */

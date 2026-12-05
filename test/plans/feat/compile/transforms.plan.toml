@@ -110,7 +110,7 @@ timeout_ms = 20000
 # the graph had to land, and none of them is a patch at this program:
 #  - the reverse walk. `transpose`'s loop case iterates `range(n - 1, -1, -1)` and reads each round's
 #    element with `:op/idx_arr` instead of copying the sequence (path B of
-#    `internal/reviews/2026-11-02-does-reversing-a-backward-need-a-new-operator.cn.md`), so no
+# ``), so no
 #    operator is added.
 #  - the residual taken *after* the loop. The tangent side of the exit states the length it reads
 #    (`pick_at(dxs, 0, len(xs))`), and that length is computed from the loop's
@@ -580,7 +580,7 @@ timeout_ms = 20000
 #
 # Pinned as a reading, not as an exit code: the exit is 1 because the program asks for something the
 # shapes do not allow, which is the point. The day the answer gets a width (a value port or a split
-# residual -- `internal/reviews/2026-11-04-what-shape-a-zero-with-no-stated-extent-has.cn.md`,
+# residual -- ``,
 # road 丙) this entry is red on `dx= []` and says so, and the control next door
 # (`vjp_const_function_answers_zero`, `float[3]`) is what the new reading has to match.
 [[tests]]
@@ -1637,7 +1637,6 @@ timeout_ms = 20000
 # This entry is the refusal of a wish, and the wish has moved twice. The count is the body's answer
 # (`residuals=4` here), so a program never names, indexes or counts them (2026-11-01;
 # the findings are in
-# internal/reviews/questions-2026-11-01-the-residual-slot-has-no-type-until-execution.md).
 #
 # Under the binary-tuple ABI the wish was spelled `let (r0, r1) = residuals` and refused with
 # `SemanticDiag::ResidualsAreNotVisible` at that `let`. That diagnostic and the `TupleType::isResiduals()`
@@ -1735,7 +1734,6 @@ timeout_ms = 15000
 # (`TRANSPOSE function=rulesets.jvp::index_into<float> graph=388 type=(int, float[], float) =>
 # (float[],)`), so the extent in the type is not what answers it -- the split's residual is. The
 # measurement of both sources, and why neither reaches a law, is
-# `internal/reviews/2026-11-04-does-a-shape-in-the-type-reach-the-law.cn.md`.
 [[tests]]
 name = "grad_array_fixed_shape"
 desc = "A `float[3]` parameter read at two positions: `xs[1] * xs[0]` over `[3.0, 2.0, 5.0]` answers `6.0`, and the cotangent is `2.0`, `3.0`, `0.0` position by position -- the third one the zero the body never reads. This is `grad_array_no_int` with the extent stated in the type, which is the shape the rule asks a caller to write."
@@ -2435,7 +2433,6 @@ expect_output_not_contains = ["skip=arity uri=tensor:mean_axis", "skip=call-no-t
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 # `exp` on the D1 difference set: the cheapest member, and the discriminator for the cut question
-# (`internal/reviews/2026-11-03-when-the-tangent-recomputes-a-value-what-does-split-carry.cn.md`).
 [[tests]]
 name = "exp_gradient_through_the_engine"
 desc = "The gradient of `sum(exp(x))` through the engine's own rule (`expVjp`, `src/stdlib/tensor/ops/elementwise_ops.cpp`, registered by `setVjp(defs, `"exp`", ...)`), both components written out: `[2.718281828459045, 7.38905609893065]` on `[1.0, 2.0]`. Both components are the criterion: a `exp_t` written as `ct` answers `[1.0, 1.0]` and one written as `ct * x` answers `[1.0, 2.0]`, so the pair separates the three laws without a tolerance, while a single component or an aggregate would not. This is the number the library's rules reproduce in the neighbouring case."

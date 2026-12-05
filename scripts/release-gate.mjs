@@ -120,12 +120,7 @@ const STATIC_CHECKS = [
     // selects nothing. The runner refuses such a target now; this keeps the pairing
     // documented instead of discovered.
     { name: 'plan directories: a fixtures directory beside its plan says it holds no plan', args: ['scripts/plan-dir-markers.mjs', '--check'] },
-    // A page the reviewer has already answered belongs in reviews/, and a copy left in questions/
-    // reads as a question nobody is working on. The author's rule of 2026-11-03 is why this is a
-    // gate check and not a habit: the answer is decided by reviews/, never by what is left behind.
-    { name: 'pending questions: no page already answered in reviews', args: ['scripts/check-doc-links.mjs', '--questions-index'] },
-    // `scripts/check-doc-links.mjs --questions-defaults` still exists for a reader to run, but it
-    // is not a gate check: a pending page's default is the author's to state, not a release condition.
+
     // The other half of the same reading rule: outside internal/ a source is cited by symbol
     // (`file#Symbol`) and never by line, because a line moves with every edit. Inside handover the
     // line numbers are that day's reading, and the index says so once for all 203 pages instead of

@@ -36,7 +36,6 @@
  * `vjp(f)` under a declared type of `F` was deleted, and nothing has replaced it. So both plan entries measure
  * the engine's `with_grad` only. Writing the composition makes the differentiated lambda end in a
  * call to a `with`-parameterised function, and the cut refuses that graph in two places, measured:
- * `2026-11-03-when-a-lambda-ends-with-a-with-call-what-does-split-cut.cn.md`.
  */
 
 import { grad, with_grad } from autodiff

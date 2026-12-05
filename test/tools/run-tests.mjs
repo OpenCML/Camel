@@ -496,8 +496,7 @@ function checkKnownFailMark(planPath, entry, inherited, where) {
     // plan, as "this case fails for this reason" long after that reason moved.
     //
     // What that field may hold is now exactly two things, because a promise nobody evaluates is a
-    // mark nobody re-reads -- the rule 18:xx (see internal/questions/
-    // 2026-11-24-deleting-known-fail-ends-when-would-unmake-11-marks.cn.md):
+    // mark nobody re-reads:
     //
     //   known_fail_ends_when = { prints = "the line this entry prints when the wall moves" }
     //   known_fail_ends_when = { passes = "another case, whose passing means this one is over" }

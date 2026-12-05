@@ -82,9 +82,8 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 
 - `⑭` 的 stdlib 冲突取车道侧：它同时带来编译器侧的 `72db33d786` 与 stdlib 的 `for i in 0 .. n`，
   依赖在同一个 merge 里到达。
-- `⑱` 的 `internal/questions/README.md`、`⑲` 的 `docs/reference/camel-ai-*.md` 是**生成物**：
-  取一侧后交给生成器重写（`node scripts/check-doc-links.mjs --questions-index --write`、
-  `node scripts/camel-for-ai.mjs`），不手合。
+- `⑲` 的 `docs/reference/camel-ai-*.md` 是**生成物**：取一侧后交给生成器重写
+  （`node scripts/camel-for-ai.mjs`），不手合。
 - `⑳` 的 `rulesets/jvp.cml` / `transpose.cml` 是**相邻 import 行**：取并集，两侧定律一条不丢。
 
 ## 3. `std-nop`（原 ⑰）为什么移到最后

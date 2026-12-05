@@ -1478,7 +1478,7 @@ Rules buildRules() {
     };
     // A type name applied to a one-dimensional numeric array converts every element, at every
     // element type this back end has -- bf16 and f16 included, now that the runtime holds them
-    // (reduced-precision.md b1). A value with several dimensions or an open rank is not a flat run
+    // A value with several dimensions or an open rank is not a flat run
     // here, so it is refused the way the other array operators refuse a shape they were not
     // written for.
     for (const auto &[uri, element] :

@@ -540,7 +540,6 @@ timeout_ms = 20000
 # today (`rulesets.vmap#vmap_dim` writes that spread per row, in Camel, over `shape(xs)[0]`). The
 # question is written up for the author, with the three ways to answer it and the default this change
 # works by until then:
-# `internal/reviews/2026-11-14-a-vmap-of-a-constant-body-answers-one-line.cn.md`.
 #
 # What the pair above does prove about this case: after the walk was made to read the nodes in the
 # order the graph's own edges impose, `width`'s four places are read as the two nodes that are there
