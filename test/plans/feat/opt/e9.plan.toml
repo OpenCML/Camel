@@ -339,7 +339,7 @@ expect_output_not_contains = ["enters region", "PassInternalError", "internal er
 # really do run this loop. The defect is fixed; nothing about this entry's reading is what changed.
 
 # The A16 group of the same campaign (A16a-A16e, pages
-# `internal/reviews/questions-2026-10-29.md`): five reduced programs that came back from the
+# ``): five reduced programs that came back from the
 # optimizer with the *wrong program*, not with a refusal. Every one of them exits 0, and the fault
 # is the value it prints -- which is why each entry here pins the exact stdout rather than "no
 # error", and why the same program with no pass at all is in the plan beside it: that run is the

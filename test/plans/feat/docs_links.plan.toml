@@ -388,7 +388,7 @@ timeout_ms = 60000
 # for an array, the module's own `spread_over` for an element). The three readings below are the
 # three the change was accepted on: the tree's own laws, and the two directions of one disagreement.
 #
-# the rule (`internal/reviews/questions-2026-10-29.md`, "秩 0：
+# the rule (``, "秩 0：
 # 只有一个转换点") withdrew the allowance this check briefly carried: the ports say `T[...]` and the
 # rank-zero conversion is the compiler's, at the one place a value's type goes from `T` to `T[...]`.
 # So the pair that was allowed is now the third negative control, and the library is green because
@@ -396,7 +396,6 @@ timeout_ms = 60000
 #
 # The axis the crash itself was on -- the type the transform hands a law at build time -- is not
 # reachable from a source-only check and is recorded, with its measurement, in
-# `internal/reviews/2026-11-04-where-a-laws-port-disagrees-with-the-value-it-is-handed.cn.md`.
 # Slow layer: over the 2 s the fast layer allows -- 2.65 s of
 # child wall clock.
 tier = "slow"
