@@ -102,6 +102,7 @@ case = "../../../../benchmarks/cc/programs/fig5/v4_draft.cml"
 args = ["${case}", "std::gir", "std::nop"]
 timeout_ms = 30000
 expect_exit = 0
+expect_stdout_contains = ["Function(graph=main, tupleSlots=0)"]
 
 [[tests]]
 name = "fig5_rejected_commit.mnist_anchor_unreachable"

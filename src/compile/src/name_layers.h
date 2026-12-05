@@ -4,15 +4,20 @@
 /*
  * The order in which a written name is looked for (design principles 10.2, "模块与命名空间").
  *
- * One rule, in one list: the first row that has the name wins. A value name and a type name are to
- * read the same rows -- the value chain does now (`names.cpp`'s `valueNameByRow`) -- each row being
- * asked with the table of its kind and a row a chain has nothing to ask answering "not this row's",
- * so a layer added or moved here is added or moved for every name, and no chain can be changed
- * halfway. `builder_type.cpp`'s `lookupType` is the copy that is not joined yet; it lists the same
- * rows itself, and the step after this one makes it ask this one. It used to be written twice for
- * values as well, `names.cpp`'s chain putting `preludeEntity` last while `builder_type.cpp` carried
- * its own copy, and a rule written twice is a defect that never fails: half a change still
- * compiles, so whoever adds the next layer edits the copy that still runs.
+ * One rule, in one list: the first row that has the name wins. A value name and a type name read
+ * the same rows -- `names.cpp`'s `valueNameByRow` (values, entities, generics) and
+ * `builder_type.cpp`'s `lookupType` (types) both ask this table -- each row being asked with the
+ * table of its kind, and a row a chain has nothing to ask answering "not this row's", so a layer
+ * added or moved here is added or moved for every name, and no chain can be changed halfway. It
+ * used to be written twice, `names.cpp`'s chain putting `preludeEntity` last while
+ * `builder_type.cpp` carried its own copy, and a rule written twice is a defect that never fails:
+ * half a change still compiles, so whoever adds the next layer edits the copy that still runs.
+ *
+ * A name a row holds several times, in a way that row's own rule cannot tell apart, is
+ * AmbiguousName: one report, whose words and whose position are made in `reportAmbiguousName`
+ * below, and the end of the build. Which candidates a row holds is that row's business (a type is
+ * told apart from another type by the type it denotes, an entity by the overloads it merges); that
+ * there are several, and what the reader then sees, is decided here and nowhere else.
  *
  * The rows are the five layers of that rule and the steps that stand between them, and they are
  * listed once: in `nameRows` below, with what each one means. Read that array for the order; a copy
@@ -25,9 +30,10 @@
  * The rows above the imports are answered where the scopes are, by each builder in its own way (the
  * value chain from the graph and template scopes, the type chain from the type scope), except
  * `BlockHead`, which the module-level chain answers itself from the block the name is written in;
- * so a module-level lookup starts at `rowsFrom(NameRow::BlockHead)`; the rows above it are listed
- * here because the order is one statement, and the reader of either chain has to see where it
- * starts.
+ * so a value lookup starts at `rowsFrom(NameRow::BlockHead)` and a type lookup at
+ * `rowsFrom(NameRow::Module)` -- a type name has no local row, since parameters and lets are
+ * values; the rows above those starts are listed here because the order is one statement, and the
+ * reader of either chain has to see where it starts.
  */
 #pragma once
 
@@ -35,7 +41,12 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
+#include <vector>
+
+#include "camel/core/error/abort.h"
+#include "camel/core/error/diagnostics.h"
 
 namespace camel::compile {
 
@@ -105,6 +116,13 @@ template <typename Result> struct RowAnswer {
     /// 10.2) -- reads it here rather than asking the rows again in its own order, which would be
     /// the rule written twice.
     NameRow row = NameRow::Local;
+    /// The candidates when this row holds the name several times and its own rule cannot tell them
+    /// apart, each written the way the report shows it (its full name), in the order the row read
+    /// them. Empty in the ordinary case; `several` says which case this is.
+    std::vector<std::string> shown;
+    /// This row holds the name and holds more than one thing with it: `found` is empty, the walk
+    /// stops here rather than asking the rows below, and the report is `reportAmbiguousName`'s.
+    bool several = false;
 
     /// Not this row's: the next row is asked.
     static RowAnswer absent() { return {}; }
@@ -114,6 +132,14 @@ template <typename Result> struct RowAnswer {
     }
     /// This row has the name and has nothing to give for it.
     static RowAnswer nothing() { return RowAnswer{true, std::nullopt}; }
+    /// This row has the name more than once and cannot tell the candidates apart.
+    static RowAnswer many(std::vector<std::string> shown) {
+        RowAnswer answer;
+        answer.holds   = true;
+        answer.several = true;
+        answer.shown   = std::move(shown);
+        return answer;
+    }
 };
 
 /// Asks the rows in the order `nameRows` lists them and stops at the first that has the name: the
@@ -129,6 +155,34 @@ RowAnswer<Result> firstRowHolding(std::span<const NameRowMeaning> rows, Probe &&
         }
     }
     return RowAnswer<Result>::absent();
+}
+
+/// The one place a name a row holds several times is reported: its words are made here, the
+/// position -- the token the name is written at -- comes from the caller, and the build ends here.
+/// `shown` names each candidate by its full name, in the order the row read them.
+template <typename Diags, typename Position>
+[[noreturn]] void reportAmbiguousName(
+    Diags &diags, const std::string &written, const std::vector<std::string> &shown,
+    Position &&position) {
+    std::string sources;
+    for (const std::string &candidate : shown) {
+        sources += (sources.empty() ? "" : ", ") + candidate;
+    }
+    auto diag = diags->of(camel::core::error::SemanticDiag::AmbiguousName);
+    position(diag);
+    diag.commit(written, sources);
+    throw camel::core::error::BuildAbortException();
+}
+
+/// The rows asked, with the several case reported where it is decided: a walk never hands back a
+/// name that means more than one thing.
+template <typename Result, typename Diags, typename Position>
+RowAnswer<Result> answerOrReportAmbiguous(
+    RowAnswer<Result> answer, Diags &diags, const std::string &written, Position &&position) {
+    if (answer.several) {
+        reportAmbiguousName(diags, written, answer.shown, position);
+    }
+    return answer;
 }
 
 } // namespace camel::compile

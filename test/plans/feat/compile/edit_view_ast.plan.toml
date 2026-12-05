@@ -43,6 +43,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/view_only.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -53,5 +54,6 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/block_bound_only.cml"
 args = ["${case}", "std::macro", "std::jgir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["graph:commit", "graph:open", "bound_only"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

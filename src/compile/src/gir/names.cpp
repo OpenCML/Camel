@@ -9,8 +9,9 @@
  *
  * There is one rule of precedence -- the first row that has the name wins -- and its rows are
  * listed in ONE place: `name_layers.h`. This file asks that order for a value name once, in
- * `valueNameByRow`. The type names are the chain that still carries its own copy of the rows
- * (`lookupType`, `builder_type.cpp`); it is joined to this table in the step after this one.
+ * `valueNameByRow`; `builder_type.cpp`'s `lookupType` asks the same table for a type name. The
+ * several-candidates case of a row is decided and worded in `name_layers.h`, so the two chains
+ * report an ambiguous name in the same words and neither makes its own.
  *
  * Within a row, functions of one name form a set of overloads; across rows nothing is merged,
  * except the operators (`__add__` and the like), whose overloads come from everywhere.
@@ -195,12 +196,17 @@ Builder::throughUsing(const std::string &written, const GCT::node_ptr_t &at) {
         }
     }
     if (!mergeable) {
-        std::string sources;
+        // The candidates by their full names, in the order the frames were read; the words and
+        // the report are `name_layers.h`'s, since a name that means several things is decided
+        // there and not by the reader that happened to ask.
+        std::vector<std::string> shown;
+        shown.reserve(matches.size());
         for (const UsingMatch &match : matches) {
-            sources += (sources.empty() ? "" : ", ") + match.shown;
+            shown.push_back(match.shown);
         }
-        diags_->of(SemanticDiag::AmbiguousName).atOrigin(at->origin()).commit(written, sources);
-        throw BuildAbortException();
+        reportAmbiguousName(diags_, written, shown, [&](auto &diag) {
+            diag.atOrigin(at->origin());
+        });
     }
     UsingMatch overloads;
     overloads.shown  = written;
@@ -280,7 +286,7 @@ auto Builder::valueNameByRow(
             }
             case NameRow::UsingNamespace: {
                 // A `using namespace` applies to the block it is written in; two that bring things
-                // that cannot be told apart are AmbiguousName here (throughUsing reports it).
+                // that cannot be told apart are AmbiguousName, reported in `name_layers.h`.
                 auto match = throughUsing(written, at);
                 if (!match.has_value()) {
                     return RowAnswer<ValueName>::absent();

@@ -1394,7 +1394,12 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             buildModuleBody(*unit);
         } catch (const camel::core::mm::MemoryExhausted &e) {
             // A memory space is at its limit: reported like any other limit the program runs
-            // into, at the function that was being compiled (buildFuncBody says which).
+            // into, at the function that was being compiled (buildFuncBody says which). The
+            // spaces are the program's, not the compiler's -- `docs/cli.cn.md` names the graph,
+            // permanent, meta and auto spaces under RuntimeDiag::MemoryExhausted -- and the
+            // compiler fills them while building the program, so a run-time fault is met (and
+            // reported) here. The name is the runtime's on purpose; the stage line below says
+            // which compile step was filling the space.
             camel::core::error::setPipelineStage("compile");
             auto diag = unit->diags->of(RuntimeDiag::MemoryExhausted);
             if (e.origin() != camel::source::kInvalidOriginId) {

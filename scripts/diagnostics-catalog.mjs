@@ -4,8 +4,9 @@
 // The diagnostics registry, and the code tables it generates.
 //
 //   src/kernel/diagnostics/registry.tsv      the one place a diagnostic is declared: its section, name,
-//                                 severity, message and help text, and the number it was
-//                                 published with (empty until `--write` numbers it)
+//                                 severity, message and help text, the number it was published
+//                                 with (empty until `--write` numbers it), and the stage whose
+//                                 rule it reports (parse, gct, gir, library, runtime, internal)
 //   include/.../messages/*.h      the enums the compiler uses, generated
 //   src/.../messages/*.cpp        the message tables, generated
 //   docs/diagnostics.md           the reference, generated
@@ -77,6 +78,16 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const REGISTRY_REL = 'src/kernel/diagnostics/registry.tsv'
 const DOC_REL = 'docs/diagnostics.md'
 const EXAMPLES_REL = 'src/kernel/diagnostics/examples.tsv'
+
+// The eighth column of the registry: the stage whose rule the diagnostic reports. It is the
+// ownership reading `scripts/check-diagnostic-ownership.mjs` holds the code to, not something this
+// script prints: the generated tables do not depend on it. Every row has one -- an empty cell
+// would read as "not decided yet" rather than as a stage -- and the two sections that are not
+// compile stages name themselves: `runtime` for the run's own faults and `internal` for the
+// compiler's broken state. `names` is the shared name rule (`src/compile/src/name_layers.h`): the
+// one list of rows a written name is looked for in, and the one report of a name those rows
+// cannot tell apart, read by both builders and owned by neither.
+const OWNER_STAGES = new Set(['parse', 'gct', 'gir', 'library', 'names', 'runtime', 'internal'])
 
 // The number of semantic codes with no case that asserts them by name, which `--name-coverage-check`
 // refuses to see grow. It counts what is *not* done, so it is the one number here expected to fall,
@@ -299,16 +310,24 @@ function readRegistry(root) {
             continue
         }
         const fields = raw.split('\t')
-        if (fields.length !== 7) {
+        if (fields.length !== 7 && fields.length !== 8) {
             problems.push(
-                `${where}: expected section, name, number, severity, message, help and fix separated ` +
-                    `by tabs (${fields.length} field(s))`
+                `${where}: expected section, name, number, severity, message, help, fix and (optional) ` +
+                    `stage separated by tabs (${fields.length} field(s))`
             )
             continue
         }
         const [sectionId, name, codeText, severityId, message] = fields
         const suggestion = fields[5]
         const fix = fields[6]
+        const ownerStage = (fields[7] ?? '').trim()
+        if (!OWNER_STAGES.has(ownerStage)) {
+            problems.push(
+                `${where}: ${ownerStage ? `'${ownerStage}' is not` : 'no'} stage is declared; every row says ` +
+                    `which stage owns its rule (${[...OWNER_STAGES].join(', ')})`
+            )
+            continue
+        }
         const section = SECTION_BY_ID.get(sectionId)
         const severity = SEVERITIES[severityId]
         if (!section) {

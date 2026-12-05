@@ -1980,7 +1980,11 @@ void Builder::rejectLiteralConversion(
     } catch (const camel::core::error::RuntimeFault &fault) {
         // Why the conversion has no value, in the words the conversion uses: the text is not a
         // number, or it is a number the type cannot hold (which names the range, as an
-        // out-of-range literal does).
+        // out-of-range literal does). The fault's identity is read here, not raised: the
+        // conversion the compiler runs to reject a constant is the run's own
+        // (camel/core/numeric_convert.h), so it throws a RuntimeFault even when the value is a
+        // constant and the diagnostic that says so is the compile stage's. A RuntimeDiag name
+        // appearing in this file is that reading; no RuntimeDiag is constructed here.
         const std::string reason =
             text ? (fault.diag() == camel::core::error::RuntimeDiag::ConversionOutOfRange
                         ? "out of range (" + literal::rangeText(target) + ")"
