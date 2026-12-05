@@ -5,7 +5,9 @@
 //
 //   src/kernel/diagnostics/registry.tsv      the one place a diagnostic is declared: its section, name,
 //                                 severity, message and help text, and the number it was
-//                                 published with (empty until `--write` numbers it)
+//                                 published with (empty until `--write` numbers it), and after it the
+//                                 stage whose rule it reports (empty for the runtime's own section
+//                                 and the compiler's internal state)
 //   include/.../messages/*.h      the enums the compiler uses, generated
 //   src/.../messages/*.cpp        the message tables, generated
 //   docs/diagnostics.md           the reference, generated
@@ -77,6 +79,12 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const REGISTRY_REL = 'src/kernel/diagnostics/registry.tsv'
 const DOC_REL = 'docs/diagnostics.md'
 const EXAMPLES_REL = 'src/kernel/diagnostics/examples.tsv'
+
+// The eighth column of the registry: the stage whose rule the diagnostic reports. It is the
+// ownership reading `scripts/check-diagnostic-ownership.mjs` holds the code to, not something this
+// script prints: the generated tables do not depend on it. Empty is a declaration of its own --
+// the runtime's section and the compiler's internal state belong to no compile stage.
+const OWNER_STAGES = new Set(['parse', 'gct', 'gir', 'library'])
 
 // The number of semantic codes with no case that asserts them by name, which `--name-coverage-check`
 // refuses to see grow. It counts what is *not* done, so it is the one number here expected to fall,
@@ -299,16 +307,24 @@ function readRegistry(root) {
             continue
         }
         const fields = raw.split('\t')
-        if (fields.length !== 7) {
+        if (fields.length !== 7 && fields.length !== 8) {
             problems.push(
-                `${where}: expected section, name, number, severity, message, help and fix separated ` +
-                    `by tabs (${fields.length} field(s))`
+                `${where}: expected section, name, number, severity, message, help, fix and (optional) ` +
+                    `stage separated by tabs (${fields.length} field(s))`
             )
             continue
         }
         const [sectionId, name, codeText, severityId, message] = fields
         const suggestion = fields[5]
         const fix = fields[6]
+        const ownerStage = (fields[7] ?? '').trim()
+        if (ownerStage && !OWNER_STAGES.has(ownerStage)) {
+            problems.push(
+                `${where}: '${ownerStage}' is not a stage (${[...OWNER_STAGES].join(', ')}), and empty ` +
+                    `means no compile stage`
+            )
+            continue
+        }
         const section = SECTION_BY_ID.get(sectionId)
         const severity = SEVERITIES[severityId]
         if (!section) {

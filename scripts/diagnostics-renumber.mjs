@@ -109,9 +109,10 @@ function readRegistry(file) {
         const raw = lines[i]
         if (!raw.trim() || raw.startsWith('#')) continue
         const fields = raw.split('\t')
-        if (fields.length !== 7) {
+        if (fields.length !== 7 && fields.length !== 8) {
             problems.push(
-                `${REGISTRY_REL}:${i + 1}: expected seven tab-separated fields (${fields.length} found); ` +
+                `${REGISTRY_REL}:${i + 1}: expected seven tab-separated fields and the optional ` +
+                    `stage after them (${fields.length} found); ` +
                     `\`node scripts/diagnostics-catalog.mjs --check\` says what the line should be`
             )
             continue
@@ -152,7 +153,7 @@ function readBaseline(root, base, baseFile) {
         const raw = lines[i]
         if (!raw.trim() || raw.startsWith('#')) continue
         const fields = raw.split('\t')
-        if (fields.length !== 7) continue
+        if (fields.length !== 7 && fields.length !== 8) continue
         records.push({
             section: fields[0],
             name: fields[1],
