@@ -4,7 +4,7 @@ tier = "slow"
 tags = ["feat", "showcase", "s2", "vjp", "autodiff", "gradient"]
 
 # S2 is one end-to-end training example written with the library's own derivative
-# (`internal/archive/batches-2026-10-31-72h.cn.md`). Its first step is where the library's gradient can
+# Its first step is where the library's gradient can
 # be held against the engine's, and this plan pins that step on the ONE model the library can lift
 # today. That model is SCALAR -- `pred = x * w + b`, `loss = 0.5 * (pred - t)^2`, two gradient
 # elements -- and it is not S2's tensor model: `vjp` cannot reverse a `sum` over an array, a

@@ -1,7 +1,7 @@
 # 目录所有权表（搬家后生效）
 
-依据：`docs/design/architecture/refactor-plan.cn.md` 第 2、3 节（车道按**目录所有权**划分）、
-（阶段 0 的六条车道）。
+依据：`docs/design/architecture/refactor-plan.cn.md` 第 2、3 节（车道按**目录所有权**划分）。
+阶段 0 的六条车道即按此划分（见下表）。
 
 两条规则，搬家（阶段 1）之后生效：
 

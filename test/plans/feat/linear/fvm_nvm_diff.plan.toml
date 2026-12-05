@@ -3,7 +3,7 @@ order = 362
 tier = "slow"
 tags = ["feat", "linear", "fvm", "nvm", "differential"]
 
-# The differential plan of design principle 9.2 (`internal/plans/2026-11-24-default-is-fvm.cn.md`,
+# The differential plan of design principle 9.2 (default `std::fvm`,
 # "the differential test"): `std::nvm` is the reference semantics, so one program is run on both
 # interpreters and the second is read against the first -- exit code, standard output and the
 # position of every diagnostic it reported, byte for byte. `linear.fvm_nvm_agree` does that on

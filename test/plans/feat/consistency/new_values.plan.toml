@@ -543,7 +543,7 @@ expect_stdout = "a [1, 2]\nb [9, 2]\n[3, 4] [7, 4]\n[5, 6] [5, 8]\n"
 # `valueMadeHere` is what answers for these updates today, and the answer is `copied`. It has to be
 # `copied` and not `by-count`: `Array::writableInPlace` answers from the element's own block count,
 # and a container's slot never increments it, so the array's own count cannot see the container's
-# hold (internal/plans/2026-11-20-container-held-elements-as-one-clause.cn.md, sections 3-4).
+# hold (sections 3-4 of the container-held-elements design).
 # The first reading below is the shape itself; the other three pin the two standing cases that the
 # clause exists for, so that the day the guard is loosened one of these goes red because a verdict
 # moved rather than because someone read the cases and noticed.
