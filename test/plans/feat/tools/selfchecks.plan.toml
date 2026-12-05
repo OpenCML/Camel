@@ -1010,26 +1010,13 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.merge_batch_docs_only"
 tier = "slow"
-desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge (`Lane-Reading: docs-only`), builds nothing and reads no plan."
+desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge, builds nothing, reads no plan and writes no `Lane-Reading` line."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/merge-batch-docs-only.test.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["merge-batch-docs-only: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 300000
-
-[[tests]]
-name = "selfchecks.merge_batch_slow_reds"
-tier = "slow"
-desc = "`test/tools/merge-batch-slow-reds.test.mjs`: a merge reads the fast and the slow entries of the plans its change selects, and the two layers are compared by their own tables."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/merge-batch-slow-reds.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["merge-batch-slow-reds: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 

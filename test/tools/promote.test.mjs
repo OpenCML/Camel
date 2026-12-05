@@ -648,74 +648,15 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('a failed job frees the lock and cleans the remote run', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && fs.existsSync(s.file('cleanup.log')))
 }
 
-// ---- 9. --from-batch reuses the merge seat's whole-layer reading instead of running the layer
+// ---- 9. a start reads the layer itself, on the tip, and says so
 {
-    const readDir = path.join(path.resolve(repo, git(repo, ['rev-parse', '--git-common-dir'])), 'camel-read')
-    const none = scenario({})
-    const refused = promote('start', [...none.args, '--from-batch'])
-    check('--from-batch with no reading of the merge batch fails at start with exit 2 and says so', refused.code === 2 && /no merge-batch reading/.test(refused.err) && /without --from-batch/.test(refused.err) && !fs.existsSync(path.join(none.state, 'promotion', 'lock')), `${refused.code} ${refused.err}`)
-    // A reading of only the plans a batch touched (scope=selected, or a record from before scopes) is
-    // not the whole layer: the promotion reads the layer itself at the tip and says why.
-    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ tier: 'fast', test_timings: BASE_ROWS }))
-    for (const [label, text] of [['scope=selected', 'scope=selected\nplans=smoke\nreds=1\ntier=fast\nnew=0\n'], ['a record with no scope', 'plans=test/plans\nreds=1\ntier=fast\nnew=0\n']]) {
-        write(path.join(readDir, tip), text)
-        const p = scenario({})
-        const partial = promote('start', [...p.args, '--from-batch'])
-        const partialEnd = await until(p, ended)
-        const partialFiles = reportsOf(partialEnd.job)
-        const partialRecord = partialFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(partialFiles['promotion-5.record.json'], 'utf8')) : {}
-        check(`a reading with ${label} is not taken for the whole layer: the layer is run at the tip`, partial.code === 0 && /read only the plans its batch touched/.test(partial.out) && partialRecord.reading_source === 'layer run' && fs.existsSync(p.file('pids.jsonl')), `${partial.code} ${partial.out}${partial.err} ${JSON.stringify(partialRecord)}`)
-    }
-
-    write(path.join(readDir, tip), 'scope=whole\nplans=test/plans\nreds=1\nbaseline=x\ntier=fast\nnew=0\n')
-    const s = scenario({})
-    const begun = promote('start', [...s.args, '--from-batch', '--publish'])
-    check('--from-batch says which commit it took and that it is the merge batch\'s reading', begun.code === 0 && begun.out.includes(tip.slice(0, 12)) && /merge batch/.test(begun.out), `${begun.out}${begun.err}`)
-    const { job } = await until(s, ended)
-    const files = reportsOf(job)
-    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
-    const log = fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8')
-    check('the layer command is not run, and the job completes on the reused reading', job.phase === 'done' && job.verdict === 'no new red' && !fs.existsSync(s.file('pids.jsonl')) && /reused the merge batch's whole-layer reading of /.test(log), `${job.phase} ${job.error ?? ''} ${log}`)
-    check('the promotion record says the reading came from the merge batch, and the tip is still published', record.reading_source === 'merge batch' && record.tip === tip && record.readings?.total === 5 && fs.existsSync(s.file('published.json')), JSON.stringify(record))
-    // A range after the reading that changes nothing a reading reads leaves the reading standing.
-    const above = (name, file) => {
-        git(repo, ['checkout', '--quiet', '-b', name, tip])
-        write(path.join(repo, file), `${name}\n`)
-        const sha = commitAll(repo, name)
-        git(repo, ['checkout', '--quiet', 'main'])
-        return sha
-    }
-    const withTip = (args, sha) => args.map((a, i, all) => (all[i - 1] === '--tip' ? sha : a))
-    const toolTip = above('after-notes', 'internal/plans/something.md')
-    const k = scenario({})
-    const kept = promote('start', withTip([...k.args, '--from-batch'], toolTip))
-    const keptEnd = await until(k, ended)
-    const keptFiles = reportsOf(keptEnd.job)
-    const keptRecord = keptFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(keptFiles['promotion-5.record.json'], 'utf8')) : {}
-    check('a range of notes after the reading keeps the tip, does not run the layer, and the record names the reading commit', kept.code === 0 && keptEnd.job.phase === 'done' && !fs.existsSync(k.file('pids.jsonl')) && keptRecord.tip === toolTip && keptRecord.reading_source === 'merge batch' && keptRecord.reading_commit === tip, `${kept.err} ${keptEnd.job.phase} ${keptEnd.job.error ?? ''} ${JSON.stringify(keptRecord)}`)
-    for (const [name, file] of [['after-source', 'src/something.cpp'], ['after-plans', 'test/plans/something.json'], ['after-tooling', 'internal/tools/something.ps1'], ['after-scripts', 'scripts/something.mjs']]) {
-        const moved = above(name, file)
-        const m = scenario({})
-        const back = promote('start', withTip([...m.args, '--from-batch'], moved))
-        const backEnd = await until(m, ended)
-        const backFiles = reportsOf(backEnd.job)
-        const backRecord = backFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(backFiles['promotion-5.record.json'], 'utf8')) : {}
-        check(`a change to ${file} after the reading moves the tip back to the reading's commit and names the file`, back.code === 0 && backRecord.tip === tip && backRecord.reading_commit === tip && back.out.includes(tip.slice(0, 12)) && back.out.includes(file), `${back.out}${back.err} ${JSON.stringify(backRecord)}`)
-    }
-    // The completeness check still applies to a reused reading.
-    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ tier: 'fast', test_timings: BASE_ROWS.slice(0, 2) }))
-    const t = scenario({})
-    promote('start', [...t.args, '--from-batch'])
-    const incomplete = await until(t, ended)
-    check('a reused reading that lacks a case of the previous reading fails like a layer run would', incomplete.job.phase === 'failed' && /absent from this one/.test(incomplete.job.error || ''), `${incomplete.job.phase} ${incomplete.job.error}`)
     // A normal start records the layer run as the source.
     const u = scenario({})
     promote('start', u.args)
     const ran = await until(u, ended)
     const ranFiles = reportsOf(ran.job)
     const ranRecord = ranFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(ranFiles['promotion-5.record.json'], 'utf8')) : {}
-    check('a start without --from-batch records the layer run as the reading source', ranRecord.reading_source === 'layer run' && fs.existsSync(u.file('pids.jsonl')), JSON.stringify(ranRecord.reading_source))
-    fs.rmSync(readDir, { recursive: true, force: true })
+    check('a start runs the layer and records it as the reading source', ranRecord.reading_source === 'layer run' && fs.existsSync(u.file('pids.jsonl')), JSON.stringify(ranRecord.reading_source))
 }
 
 // ---- 10. `publish --job` publishes a finished job on the reading it already has

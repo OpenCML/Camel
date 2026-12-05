@@ -41,17 +41,6 @@
  * Options of `start` (kept in `job.json`, so the other subcommands need none of them):
  *   --tip <ref>             what to measure; default origin/integration, else integration
  *   --publish               fast-forward develop to the measured commit when no red is new
- *   --from-batch            reuse the whole-fast-layer reading the merge seat took: from the tip, walk the
- *                           first-parent chain back (at most 50 commits) to the first commit that has
- *                           `<git common dir>/camel-read/<sha>.summary.json` and a record with
- *                           `scope=whole` and `new=0`. If nothing between that commit and the tip
- *                           changes a path the build or a plan reads (scripts/lib/reading-scope.mjs), the
- *                           reading stands for the tip; otherwise that commit becomes the tip. Its summary
- *                           stands in for the layer run (the completeness check and everything after are
- *                           unchanged; the record says `reading_source` and `reading_commit`). A merge
- *                           reading that says `scope=selected` (only the plans its batch touched) is
- *                           not reused: when it is the newest, the layer is read at the tip. No merge
- *                           reading at all: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
  *
@@ -105,14 +94,12 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { BATCH_WALK, findBatchReading as findBatchReadingIn } from './lib/batch-reading.mjs'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { landRecords } from './lib/records-landing.mjs'
-import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import {
     Children,
     TERMINAL,
@@ -173,7 +160,7 @@ function parseArgs(argv) {
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'reds', 'reason', 'unread',
     ])
-    const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
+    const bare = new Set(['publish', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
         const word = argv[i]
         if (!word.startsWith('--')) {
@@ -470,27 +457,13 @@ function holderAlive(root) {
 // ---------------------------------------------------------------- start
 
 /**
- * The newest reading the merge seat left on the first-parent chain from `tip`. Which file is a record,
- * what makes one whole, and what stands in for a missing `summary.json` live in
- * `scripts/lib/batch-reading.mjs`, beside the test that reads them.
- */
-function findBatchReading(repo, tip) {
-    const commonRaw = git(repo, ['rev-parse', '--git-common-dir'], { allowFailure: true })
-    if (!commonRaw) return null
-    const readDir = path.join(path.resolve(repo, commonRaw), 'camel-read')
-    const chain = (git(repo, ['rev-list', '--first-parent', '-n', String(BATCH_WALK), tip], { allowFailure: true }) || '').split('\n').filter(Boolean)
-    return findBatchReadingIn(readDir, chain)
-}
-
-
-/**
  * The files whose content decides a promotion's verdict, and why each is on the list. The orchestrating
  * tree (the one this script runs from) judges the reading of the measured commit; when its copy of any of
  * them differs from the measured commit's, the verdict is made by a different tool than the code under
  * measurement: a copy without the absence classification fails a reading the measured commit's own
  * copy would pass.
  *   - scripts/promote.mjs                this script: the comparison, the absence classes, the verdict
- *   - scripts/lib/{job,fetched,reading-scope,list-backends}.mjs, scripts/common.js, test/tools/kill-tree.mjs
+ *   - scripts/lib/{job,fetched,list-backends}.mjs, scripts/common.js, test/tools/kill-tree.mjs
  *                                        what promote.mjs imports at run time
  *   - test/tools/run-tests.mjs           lists the cases of a plan tree (--list-cases) and names red statuses
  *   - scripts/test.js                    names the back ends a range needs (--list-backends)
@@ -500,7 +473,6 @@ const VERDICT_TOOLS = [
     'scripts/promote.mjs',
     'scripts/lib/job.mjs',
     'scripts/lib/fetched.mjs',
-    'scripts/lib/reading-scope.mjs',
     'scripts/lib/list-backends.mjs',
     'scripts/common.js',
     'test/tools/kill-tree.mjs',
@@ -575,32 +547,6 @@ function doStart(flags) {
         if (tip) break
     }
     if (!tip) fail(2, `the tip ${refs.join(' / ')} does not resolve to a commit in ${repo}`)
-
-    let batchReading = null
-    if (flags['from-batch']) {
-        batchReading = findBatchReading(repo, tip)
-        if (batchReading?.selected) {
-            say(`--from-batch: the newest merge reading (${batchReading.selected.slice(0, 12)}) read only the plans its batch touched, so the whole fast layer is read at the tip ${tip.slice(0, 12)}`)
-            batchReading = null
-        } else if (!batchReading) {
-            fail(2, `no merge-batch reading was found within ${BATCH_WALK} commits of ${tip.slice(0, 12)} (first-parent); start without --from-batch`)
-        }
-        if (!batchReading) {
-            // The layer is run at the tip below.
-        } else if (batchReading.sha === tip) {
-            say(`--from-batch: the tip is ${tip.slice(0, 12)}, the commit the merge batch read the whole fast layer at; its reading is reused and the layer is not run`)
-        } else {
-            const changed = (git(repo, ['diff', '--name-only', batchReading.sha, tip], { allowFailure: true }) || '').split('\n').filter(Boolean)
-            const reaching = changed.filter((file) => reachesBuild([file]) || reachesCases([file]) || reachesMachinery([file]))
-            if (reaching.length === 0) {
-                say(`--from-batch: the tip stays ${tip.slice(0, 12)}; the merge batch read the whole fast layer at ${batchReading.sha.slice(0, 12)} and nothing after it changes a path the build or a plan reads, so that reading stands and the layer is not run`)
-            } else {
-                const named = reaching.slice(0, 2).join(', ')
-                tip = batchReading.sha
-                say(`--from-batch: the tip moves back to ${tip.slice(0, 12)}, the commit the merge batch read the whole fast layer at; a later change reaches the build or the plans (${named}); its reading is reused and the layer is not run`)
-            }
-        }
-    }
 
     // A promotion of the commit develop already names measures nothing new, and would take a number
     // and leave a record for a publish that moves nothing.
@@ -680,7 +626,6 @@ function doStart(flags) {
             heartbeatInterval: Number(flags['heartbeat-interval'] || 20),
             fetch: flags['no-fetch'] !== true,
             verifyPublish: flags['no-verify-publish'] !== true,
-            batchReading,
             // A sentence the record carries instead of the reading's counts: the run measured, and the
             // owner has not read it, so the record says that rather than four numbers nobody checked.
             unread: typeof flags.unread === 'string' ? flags.unread : null,
@@ -1099,15 +1044,7 @@ async function runWorker(flags) {
         // something else stops here, and the refusal names the configuration it found.
         const offConfig = releaseRefusal(tree)
         if (offConfig) fail(2, offConfig)
-        const reading = config.batchReading
-            ? {
-                  list: config.batchReading.backends ?? null,
-                  text: 'the merge reading',
-                  multi: null,
-                  why: config.batchReading.backends ? `asked (${config.batchReading.backends.join(',')})` : 'all (the merge record names no limit)',
-                  note: 'the batch read the whole layer; its record names the back ends',
-              }
-            : await layerBackends({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
+        const reading = await layerBackends({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
         values.backends = reading.text
         // What this reading reads, in the job as well as in the record: a promotion that says only
         // "no new red" cannot be told from one that read fvm alone, and that is the difference a
@@ -1125,35 +1062,13 @@ async function runWorker(flags) {
         updateJob(dir, { backends: backendsRead })
         appendLog(dir, `[layer] backends: ${reading.text} -- ${reading.why}`)
         if (reading.note) appendLog(dir, `[layer] back ends note: ${reading.note}`)
-        let layer
-        if (config.batchReading) {
-            // The merge seat already read the whole fast layer at this commit: its summary stands in
-            // for a layer run, and goes through the same completeness check below. A record without
-            // its `summary.json` still names the reading -- its rows are its reds and its numbers are
-            // its own `total=`/`pass=`/`fail=` -- so the file is written here rather than the reading
-            // being refused for a file the merge seat did not keep.
-            if (config.batchReading.summary) {
-                summaryFile = config.batchReading.summary
-            } else {
-                summaryFile = path.join(dir, 'batch-record-summary.json')
-                fs.writeFileSync(
-                    summaryFile,
-                    JSON.stringify({
-                        tier: config.batchReading.record.tier,
-                        test_timings: config.batchReading.record.rows,
-                        from_record: config.batchReading.sha,
-                    }),
-                )
-            }
-            layer = { code: 0 }
-            appendLog(dir, `[layer] reused the merge batch's whole-layer reading of ${config.batchReading.sha}; no layer run${config.batchReading.summary ? '' : ' (the record alone: it kept no summary.json)'}`)
-        } else {
-            const layerStarted = Date.now()
-            layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout })
-            summaryFile = fetchedSince(tree, 'summary.json', layerStarted) ?? path.join(tree, 'test', 'results', 'fetched', '(no run fetched a summary.json)')
-            if (layer.error) throw new Error(`the layer command could not run: ${layer.error.message}`)
-            appendLog(dir, `[layer] exit ${layer.code}`)
-        }
+        // The reading is taken here, on the tip: the merge batch no longer takes one for a promotion to
+        // reuse, so the layer run is the only source and there is no second path to keep in step.
+        const layerStarted = Date.now()
+        const layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout })
+        summaryFile = fetchedSince(tree, 'summary.json', layerStarted) ?? path.join(tree, 'test', 'results', 'fetched', '(no run fetched a summary.json)')
+        if (layer.error) throw new Error(`the layer command could not run: ${layer.error.message}`)
+        appendLog(dir, `[layer] exit ${layer.code}`)
         if (at() !== tip) throw new Error('the measuring tree moved while the layer ran, so the reading is not about the tip')
 
         // ---- the plan list this reading stands for
@@ -1161,7 +1076,7 @@ async function runWorker(flags) {
         // run it claims to summarise: the whole fast layer, not a selection. The run's own
         // `[tier] fast: N plan file(s)` is the other side of that check.
         const layerPlanList = await layerPlans(tree)
-        const layerPlanCount = config.batchReading ? null : layerRunPlanCount(dir)
+        const layerPlanCount = layerRunPlanCount(dir)
         const countMatchesRun = layerPlanCount === null ? null : layerPlanCount === layerPlanList.count
         updateJob(dir, {
             plans: { ...layerPlanList, layer_count: layerPlanCount, count_matches_run: countMatchesRun },
@@ -1171,7 +1086,7 @@ async function runWorker(flags) {
             layer_count: layerPlanCount,
             count_matches_run: countMatchesRun,
             backends: values.backends,
-            reading_source: config.batchReading ? 'merge batch' : 'layer run',
+            reading_source: 'layer run',
         })
         appendLog(
             dir,
@@ -1193,9 +1108,6 @@ async function runWorker(flags) {
         }
         let rows = null
         let readTier = null
-        // A reading taken from the record alone has no per-case pass rows: its rows are the reds. Its
-        // counts are the record's, so the record's `readings` block says what the merge seat measured.
-        const recordTotals = config.batchReading && !config.batchReading.summary ? config.batchReading.record.totals : null
         try {
             const read = readSummary(summaryFile)
             rows = read.rows
@@ -1234,7 +1146,7 @@ async function runWorker(flags) {
         // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
         // reading adds (a first reading of it) from a red of a layer both readings held (new).
         let inTree = new Map()
-        if (rows && previous?.cases && !recordTotals) {
+        if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
             // chose among the copies of an entry, and the copy it left out was read by the promotion that
@@ -1293,7 +1205,7 @@ async function runWorker(flags) {
         }
         if (problems.length) throw new Error(`no complete reading, nothing was recorded or published: ${problems.join('; ')}`)
         if (previousError) throw previousError
-        const acceptedAbsent = previous.cases && !recordTotals
+        const acceptedAbsent = previous.cases
             ? [...accepted].filter((name) => !rows.some((row) => `${row.plan}/${row.test}` === name) && previous.cases.has(name.replace('/', '\t')))
             : []
         fs.copyFileSync(summaryFile, path.join(dir, 'layer-summary.json'))
@@ -1334,21 +1246,13 @@ async function runWorker(flags) {
         const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
-        const readings = recordTotals && Number.isInteger(recordTotals.total)
-            ? {
-                  total: recordTotals.total,
-                  pass: Number.isInteger(recordTotals.pass) ? recordTotals.pass : Math.max(0, recordTotals.total - red.size),
-                  fail: red.size,
-                  skip: Math.max(0, recordTotals.total - (Number.isInteger(recordTotals.pass) ? recordTotals.pass : 0) - red.size),
-                  known: 0,
-              }
-            : {
-                  total: rows.length,
-                  pass: count('pass'),
-                  fail: red.size,
-                  skip: count('skip'),
-                  known: count('xfail'),
-              }
+        const readings = {
+            total: rows.length,
+            pass: count('pass'),
+            fail: red.size,
+            skip: count('skip'),
+            known: count('xfail'),
+        }
         const merges = previous.tip
             ? (git(repo, ['log', '--merges', '--first-parent', '--format=%h %s', `${previous.tip}..${tip}`], { allowFailure: true }) || '')
                   .split('\n').filter(Boolean)
@@ -1400,17 +1304,12 @@ async function runWorker(flags) {
                     .sort()
                     .join('\n') + '\n',
         )
-        // A red the newest promotion does not list is no longer a refusal on its own: a reading whose
-        // every new red names the lane that owns it (`attribute=` in the record) is a reading a merge
-        // may land on, and the promotion publishes with those reds recorded. What still refuses is a
-        // red nobody has answered for.
-        const attributedCases = new Set((config.batchReading?.attributes ?? []).map((one) => String(one).trim()))
-        const unanswered = newReds.filter((key) => !attributedCases.has(String(key).replace('\t', '/')))
-        const willPublish = config.publish && unanswered.length === 0
-        if (newReds.length > 0) {
-            appendLog(dir, `[attributed] ${newReds.length - unanswered.length} of ${newReds.length} new red(s) name a lane; ${unanswered.length} do not`)
-            for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
-        }
+        // A red the newest promotion does not list keeps a publish from happening on its own. The
+        // owner's trade -- publish with the reds recorded -- is made by reading them first: `note-tip-reds`
+        // registers them at `start`, and a registration the tip has outlived stops counting.
+        const unanswered = newReds
+        const willPublish = config.publish && newReds.length === 0
+        for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
         const developBefore = willPublish ? remoteDevelop(config, repo) : null
         const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
         const record = unreadNote
@@ -1424,7 +1323,7 @@ async function runWorker(flags) {
                   promotion,
                   tip,
                   tier: readTier,
-                  reading_source: config.batchReading ? 'merge batch' : 'layer run',
+                  reading_source: 'layer run',
                   scope: WHOLE_SCOPE,
                   measured_at: new Date().toISOString(),
                   unread: true,
@@ -1436,8 +1335,7 @@ async function runWorker(flags) {
             promotion,
             tip,
             tier: readTier,
-            reading_source: config.batchReading ? 'merge batch' : 'layer run',
-            ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
+            reading_source: 'layer run',
             scope: WHOLE_SCOPE,
               // Which back ends this reading read, and why: ll when the layer holds entries that
               // declare more than one (every copy of them is read), else the selection's answer. A row
@@ -1698,11 +1596,11 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     }
     // The records land on integration with the promotion, not after it. They are committed above the
     // measured tip, so a records-only merge whose first parent is integration's tip is exactly the
-    // arrival the push hook asks for: one merge, on the tip it landed on, carrying
-    // `Lane-Reading: docs-only`. That tip moves while a promotion publishes -- the merge seats land
-    // batches -- so the tip is fetched again before every attempt and the merge is made on it; five
-    // attempts, then the record branch is left standing for the merge seat and it is said, not thrown:
-    // the promotion itself has already happened by this point and cannot be undone.
+    // arrival the push hook asks for: one merge, on the tip it landed on, changing nothing the build
+    // reads. That tip moves while a promotion publishes -- the merge seats land batches -- so the tip is
+    // fetched again before every attempt and the merge is made on it; five attempts, then the record
+    // branch is left standing for the merge seat and it is said, not thrown: the promotion itself has
+    // already happened by this point and cannot be undone.
     const landing = await landRecords({
         recordBranch,
         promotion,
@@ -1713,8 +1611,8 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
             const read = git(repo, ['rev-parse', '--verify', '--quiet', `${config.remote}/integration^{commit}`], { allowFailure: true })
             if (!read || !/^[0-9a-f]{40}$/.test(read)) return null
             // A merge on a tip that does not carry the measured commit would bring the promotion itself
-            // into integration under a `docs-only` reading; that arrival needs a build record and is the
-            // merge seat's to make (see `scripts/lib/records-landing.mjs`).
+            // into integration; that arrival needs a build record and is the merge seat's to make (see
+            // `scripts/lib/records-landing.mjs`).
             const carries = spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', tip, read], { encoding: 'utf8' }).status === 0
             return { tip: read, carries }
         },
@@ -1775,8 +1673,6 @@ function mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch }) {
             '--no-edit',
             '-m',
             `Merge ${recordBranch} into integration`,
-            '-m',
-            'Lane-Reading: docs-only',
             recordCommit,
         ],
         { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },

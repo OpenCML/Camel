@@ -1018,10 +1018,9 @@ fast layer's cases, so a reading names a set of back ends and says why:
   end when it does. It counts the layer's entries that declare several back ends and reports the copies
   its answer leaves out; it does not widen the answer because of them, since a count that replaced the
   rule would be a second rule.
-  `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when its record says
-  `scope=whole`; when the newest record says `selected`, the promotion reads the layer at its own tip. A
-  red the merge did not look for is found there, and a promotion that finds it is repeated without the
-  branch that caused it.
+  A promotion takes that reading itself, at its own tip: there is no second reading to reuse (the
+  merge seat builds and does not read), so a red the merge did not look for is found there, and a
+  promotion that finds it is repeated without the branch that caused it.
 - The **daily full run** passes `--backends all` (`-Backends all` to `camel-remote.ps1`).
 
 The back end to source map is the `backends` block of `test/plan-selection.json`: `touches` maps a back

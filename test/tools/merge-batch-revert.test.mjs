@@ -132,8 +132,8 @@ const lanesFile = path.join(root, 'lanes.json');
 fs.writeFileSync(
     lanesFile,
     JSON.stringify([
-        { branch: 'lane/behind', reading: 'records: the lane line and the extra record' },
-        { branch: 'lane/same', reading: 'records: the entry' },
+        { branch: 'lane/behind' },
+        { branch: 'lane/same' },
     ]),
 );
 

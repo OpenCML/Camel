@@ -51,8 +51,8 @@ const stubDir = path.join(root, 'stub-bin')
 const argvFile = path.join(root, 'pwsh-argv.txt')
 fs.mkdirSync(stubDir, { recursive: true })
 
-// The stub `pwsh`: it records the argv `merge-batch` passed and exits 0, so the batch goes on to its
-// plan run (which the caller stubs as a failure -- the build step is what this test reads).
+// The stub `pwsh`: it records the argv `merge-batch` passed and exits 0, so the batch goes on after the
+// build -- the build command is what this test reads, not what comes after it.
 fs.writeFileSync(path.join(stubDir, 'pwsh.cmd'), '@echo off\r\n> "%BUILD_ARGV%" echo %*\r\n')
 
 execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', remote])
@@ -77,15 +77,15 @@ identity(seat)
 git(seat, ['fetch', '--quiet', 'origin', 'lane/one:lane/one'])
 
 const lanesFile = path.join(root, 'lanes.json')
-fs.writeFileSync(lanesFile, JSON.stringify([{ branch: 'lane/one', reading: 'adds src-thing.cpp' }]))
+fs.writeFileSync(lanesFile, JSON.stringify([{ branch: 'lane/one' }]))
 
-// `--read` is stubbed: after the build step the tool would look for a summary the stub does not
-// write, which stops it -- after the argv this test reads has already been recorded.
+// The build command is a stub, so the batch stops somewhere after it; by then the argv this test
+// reads has been recorded.
 function run(extra) {
     fs.rmSync(argvFile, { force: true })
     const result = spawnSync(
         process.execPath,
-        [tool, '--seat', seat, '--lanes', lanesFile, '--no-fetch', '--read', 'node -e "process.exit(2)"', ...extra],
+        [tool, '--seat', seat, '--lanes', lanesFile, '--no-fetch', ...extra],
         {
             encoding: 'utf8',
             env: { ...process.env, PATH: `${stubDir}${path.delimiter}${process.env.PATH ?? ''}`, BUILD_ARGV: argvFile },
