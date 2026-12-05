@@ -33,6 +33,21 @@
 //
 // Configuration runs the compiler checks; it compiles nothing, and nothing is installed.
 //
+// Two facts that decide how the reading is taken:
+//
+//   * `ninja -t deps` with no target prints nothing at all (ninja 1.12.1) -- not a warning, not an
+//     empty table, just no output, which reads like a tree with no dependencies. It prints per
+//     target, so a dump of a whole tree is one `-t deps <object>` per built output, and the object
+//     names come from the build graph (`-t targets all`).
+//   * `-M` stops after the preprocessor. A configured build tree is therefore enough and nothing has
+//     to be compiled first: the flags come from the build's own database, but no object, no
+//     generated code and no link is produced. That is what turns this reading from a full build into
+//     less than a minute.
+//
+// Where the reading is recorded: `docs/design/architecture/header-coupling.txt`, beside the
+// section of the architecture that cites it -- the file is this command's output unedited, so a
+// later reading is `diff`ed against it.
+//
 // Output is the shape `scripts/code-size.mjs` prints (so both read alike, and a recorded baseline is
 // a file to `diff` against):
 //
