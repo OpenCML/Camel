@@ -1491,6 +1491,10 @@ acquire() {
         # `serve` answers the gives that arrived while this take waits, so a token a case has just
         # finished with is in the pool before the next pass looks at it.
         [ -z "${WAIT_HOOK:-}" ] || "$WAIT_HOOK"
+        # A taker that was killed while it waited leaves its ticket behind, and nobody walks the
+        # queue after the last taker leaves: the ticket is reaped here, on every pass a taker waits,
+        # so the queue is clean once the waiters are gone and not only when the next one arrives.
+        reap_gone
         # A taker in the queue re-reads the load on every pass. Past the limit it hands back what it
         # holds and keeps its place -- the head does not move, and a token held while the host is over
         # the limit is the thing the limit exists to stop -- and it waits for the load to fall, which
@@ -2185,7 +2189,13 @@ st_stream() {
 st_pool() {
     POOL_SIZE="$1"
     export CAMEL_TOKENS="$1"
-    rm -rf "$TOKEN_DIR/queue" "$TOKEN_DIR/funnel"
+    # The pool is a directory of its own: the checks before a serve check leave holders behind on
+    # purpose (a lease that was asked to keep its tokens), and a token one of them still holds would
+    # make the next check wait for a token rather than for what it is testing. A fresh directory says
+    # "this check's pool" without depending on which check ran before it.
+    TOKEN_DIR="$(mktemp -d)/pool"
+    export CAMEL_TOKEN_DIR="$TOKEN_DIR"
+    mkdir -p "$TOKEN_DIR"
     prepare
 }
 
