@@ -150,6 +150,43 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
     }
+    /// Every graph `root` reaches through its reference table, nested entries included.
+    /// `traceGraphs` is the walk an ordinary pass takes and it skips the nested entry that leads to
+    /// the body of an
+    /// `#impl` function; a program that holds such a body holds what the body refers to (design
+    /// principles 10.4), so the question "what does this program hold" is asked with this walk.
+    std::vector<GCGraph *> heldGraphs(GCGraph *root) const {
+        std::vector<GCGraph *> graphs;
+        if (root == nullptr) {
+            return graphs;
+        }
+        std::unordered_set<const GCGraph *> seen;
+        std::vector<GCGraph *> worklist{root};
+        while (!worklist.empty()) {
+            GCGraph *graph = worklist.back();
+            worklist.pop_back();
+            if (graph == nullptr || !seen.insert(graph).second) {
+                continue;
+            }
+            graphs.push_back(graph);
+            for (const GraphId id : graph->refs()) {
+                if (GCGraph *next = this->graph(id)) {
+                    worklist.push_back(next);
+                }
+            }
+            // A FUNC node names its callee statically, outside the reference table: the callee is
+            // part of what the graph holds, so a walk that stops at the references leaves a callee
+            // behind and a program that binds the caller without it has a call nothing can run.
+            if (graph->hasNodePayload()) {
+                for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                    if (GCGraph *callee = calleeOf(*graph, it.ref())) {
+                        worklist.push_back(callee);
+                    }
+                }
+            }
+        }
+        return graphs;
+    }
     /// True when `graph` is the version this program holds of its graph.
     bool contains(const GCGraph *graph) const {
         return graph != nullptr && this->graph(graph->id()) == graph;
@@ -182,6 +219,33 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
         return bodies;
+    }
+    /// The graphs that hold what this program holds: its root, the semantic body of each `#impl`
+    /// function, the graph of each type specialization, and the graphs a static entry table names.
+    /// A graph only one of these reaches is still read on demand (design principles 10.4), so this
+    /// is the one list of holders -- a commit asks each of them whether it reaches a graph before
+    /// taking it away, and a consumer that looks inside a graph reads what they hold here.
+    std::vector<GCGraph *> holders() const {
+        std::vector<GCGraph *> holders;
+        std::unordered_set<const GCGraph *> seen;
+        const auto add = [&](GCGraph *graph) {
+            if (graph != nullptr && seen.insert(graph).second) {
+                holders.push_back(graph);
+            }
+        };
+        add(root_);
+        for (GCGraph *graph : byId_) {
+            if (graph == nullptr) {
+                continue;
+            }
+            if (graph->isImplBody() || graph->typeSpecializationRoot() != kInvalidGraphId) {
+                add(graph);
+            }
+            for (GCGraph *entry : staticGraphRefs(*graph)) {
+                add(entry);
+            }
+        }
+        return holders;
     }
     /// One more than the largest id the table has room for.
     size_t tableSize() const { return byId_.size(); }
