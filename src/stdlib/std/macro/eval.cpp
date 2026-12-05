@@ -1048,7 +1048,8 @@ std::optional<slot_t> MacroEvaluator::runMarkedOperator(
         if (normInputs.empty()) {
             return std::nullopt;
         }
-        ::Function *callee = frame.get<::Function *>(dataIndexOf(graph, normInputs.front()));
+        const gc_data_idx_t calleeSlot = dataIndexOf(graph, normInputs.front());
+        ::Function *callee             = frame.get<::Function *>(calleeSlot);
         if (callee == nullptr || callee->graph() == nullptr) {
             return std::nullopt;
         }
@@ -1091,9 +1092,17 @@ std::optional<slot_t> MacroEvaluator::runMarkedOperator(
             }
             return camel::execute::isolatedFaultToError(fault);
         }
-        const Type *calleeResult = callee->graph()->funcType() != nullptr
-                                       ? callee->graph()->funcType()->loweredExitType()
-                                       : nullptr;
+        // The call above ran program code, so it may have reached a safepoint; the callee is a
+        // value of the program, a young object the collection moves, while the root the call takes
+        // for its own parameter lasts only as long as the call. The slot is read again instead of
+        // reusing the pointer taken before it (docs/technical/36_gc_handle_rules.md).
+        const Type *calleeResult = nullptr;
+        if (const ::Function *called = frame.get<::Function *>(calleeSlot); called != nullptr) {
+            const auto *calledGraph = called->graph();
+            if (calledGraph != nullptr && calledGraph->funcType() != nullptr) {
+                calleeResult = calledGraph->funcType()->loweredExitType();
+            }
+        }
         return camel::execute::wrapIsolatedResult(value, calleeResult, node->dataType());
     }
     default:
