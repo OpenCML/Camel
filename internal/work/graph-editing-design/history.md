@@ -70,3 +70,7 @@ A 的实现与代价评估交回 `designs/a-impl-r6.cn.md`（自己读了代码�
 ## 2026-12-06T03:25+08:00 决策者：交接
 
 B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questions.cn.md`（上一稿在 git 历史）：按三件套组织，开头分工表；撤回 E8/E9 记号加剥层与 E5 推转换管道，改由 `reinterp`/`split`/`transpose` 与 `reinterp` 的换表示宿主承担；`edit`/`view` 保留节点级查询与编辑作逃生口；动作规则保留；新增调度标签与单点施加 `apply<r>(n)`；守 12-05 裁定不采用 `matches`，`choose` 与"全局信息放事实"的出入列为问题第 4 条。C 第 2 稿（`designs/c-r2.cn.md`）同样按三件套，与之大体一致，主要分歧：体写成函数变量还是带自由变量的表达式；E5 用新的声明式"表示的改变"还是 `reinterp` 宿主；E7 用 `view` 算计划加 `at:` 还是 `choose`；加形参用对函数值 `match` 还是 `edit`。
+
+## 2026-12-06T04:10+08:00 负责人：裁定
+
+体的表示定为函数变量（含义是函数，不设"体"这一新概念）；写法：规则形参里 `body 名字(入口: 类型, …) => 类型` 声明，两边只写名字、入口按名字接上，代入写 `B where 入口 = 值, …`。见 `open-questions.cn.md`"已定"。
