@@ -203,15 +203,6 @@ appendUniqueRefs(std::span<const gc_node_ref_t> lhs, std::span<const gc_node_ref
 /// statement before it) were then attached to the callee's recorded entry node only, and the code
 /// behind that entry ran whether the arm was taken or not, and before the statements it was
 /// written after.
-bool isExecutableEntryKind(GCNodeKind kind) {
-    switch (kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-        return false;
-    default:
-        return true;
-    }
-}
 
 std::vector<gc_node_ref_t> collectExecutableEntryRoots(
     const GCGraph *sourceGraph, const std::vector<gc_node_ref_t> &sourceToCloned) {
@@ -240,7 +231,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
     for (auto it = sourceGraph->nodes().begin(); it != sourceGraph->nodes().end(); ++it) {
         const gc_node_ref_t sourceRef = it.ref();
         const GCNode *node            = *it;
-        if (!node || !reachable.contains(sourceRef) || !isExecutableEntryKind(node->kind)) {
+        if (!node || !reachable.contains(sourceRef) || !kindFactsOf(node->kind).isExecutableEntry) {
             continue;
         }
 
@@ -305,7 +296,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
     std::vector<gc_node_ref_t> roots;
     for (gc_node_ref_t sourceRef = 0; sourceRef < sourceDraft.nodeSlotCount(); ++sourceRef) {
         const DraftNodeHeader *node = sourceDraft.header(sourceRef);
-        if (!node || !reachable.contains(sourceRef) || !isExecutableEntryKind(node->kind)) {
+        if (!node || !reachable.contains(sourceRef) || !kindFactsOf(node->kind).isExecutableEntry) {
             continue;
         }
 

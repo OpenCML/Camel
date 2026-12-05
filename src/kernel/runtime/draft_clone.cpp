@@ -99,18 +99,6 @@ std::vector<std::byte> clonePayloadBytes(
 /// draft-to-draft overload below are where the answer is used -- each of them rewrites exactly
 /// those references, so a copy that skips one would leave the reference pointing into the graph
 /// the node came from.
-static bool payloadCarriesReferences(GCNodeKind kind) {
-    switch (kind) {
-    case GCNodeKind::Brch:
-    case GCNodeKind::Func:
-    case GCNodeKind::Bind:
-    case GCNodeKind::Loop:
-    case GCNodeKind::Call:
-        return true;
-    default:
-        return false;
-    }
-}
 camel::core::type::Type *resolveRuntimeNodeDataType(const GCGraph *graph, const GCNode *node) {
     ASSERT(graph != nullptr, "Runtime draft clone type resolution requires a non-null graph.");
     ASSERT(node != nullptr, "Runtime draft clone type resolution requires a non-null node.");
@@ -662,7 +650,7 @@ gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {
     }
     if (sourceNode != nullptr) {
         GUARD(
-            !payloadCarriesReferences(sourceNode->kind),
+            !kindFactsOf(sourceNode->kind).payloadCarriesReferences,
             "ensureDraftNode: the payload of node " + std::to_string(sourceRef) + " of '" +
                 graphName +
                 "' refers to another node or graph, so it cannot be brought in on its own; bring "

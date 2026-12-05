@@ -74,19 +74,6 @@ size_t adjacencyBytes(
            sizeof(gc_node_ref_t);
 }
 
-size_t growthSlackBytes(GCNodeKind kind) {
-    switch (kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-        return 0;
-    case GCNodeKind::Brch:
-    case GCNodeKind::Call:
-    case GCNodeKind::Oper:
-        return 24;
-    default:
-        return 12;
-    }
-}
 
 camel::core::type::Type *resolveDraftNodeDataType(const GCGraph *graph, const GCNode *sourceNode) {
     ASSERT(graph != nullptr, "Draft node type resolution requires a non-null graph.");
@@ -1084,7 +1071,7 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
     // A node that has outgrown its storage once is likely to grow again: a block that holds many
     // inputs doubles, so that adding them one by one costs the inputs and not their square (the
     // old block stays with the pool until the draft goes).
-    size_t reservedTailBytes = tailBytes + growthSlackBytes(init.kind);
+    size_t reservedTailBytes = tailBytes + kindFactsOf(init.kind).growthSlackBytes;
     if (existing != nullptr && existing->header.capacityBytes >= 128) {
         reservedTailBytes = std::max<size_t>(reservedTailBytes, 2 * existing->header.capacityBytes);
     }
