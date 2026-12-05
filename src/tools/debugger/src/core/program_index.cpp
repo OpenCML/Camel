@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 #include "program_index.h"
-#include "graph_pair.h"
+#include "camel/execute/node_step.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/program.h"
+#include "graph_pair.h"
 #include "values.h"
 
 #include "camel/core/module/module.h"
@@ -62,17 +63,6 @@ namespace {
 /// Positions of ordinary ports in ProgramIndex::inheritedPortNames_ start here; `with` ports
 /// are below.
 constexpr size_t kNormPortBase = size_t{1} << 20;
-
-bool executesKind(GCNodeKind kind) {
-    switch (kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-    case GCNodeKind::Gate:
-        return false;
-    default:
-        return true;
-    }
-}
 
 std::string normalisedPath(const std::string &path) {
     std::error_code ec;
@@ -320,7 +310,7 @@ void ProgramIndex::collect(
                 }
                 auto &line = lines[LineKey{l.file, l.line}];
                 line.all.insert(o);
-                if (executesKind(n->kind)) {
+                if (camel::execute::nodeStepFactsOf(n->kind).isStep) {
                     line.executing.insert(o);
                 }
             }
@@ -885,7 +875,7 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
             node.origin   = gImpl->nodeOrigin(node.ref);
             node.loc      = loc(node.origin);
             node.function = functionOf(node.loc);
-            node.executes = executesKind(n->kind);
+            node.executes = camel::execute::nodeStepFactsOf(n->kind).isStep;
             node.controlRegion = info->regions->controlOf(node.ref);
             if (auto port = portRegion.find(node.ref); port != portRegion.end()) {
                 node.controlRegion = port->second;

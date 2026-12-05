@@ -18,7 +18,7 @@
       "src/stdlib/graph/read.cpp": 2,
       "src/stdlib/onnx/exporter.cpp": 16,
       "src/stdlib/rewrite/fact.cpp": 3,
-      "src/stdlib/std/cpp/function_emitter.cpp": 10,
+      "src/stdlib/std/cpp/function_emitter.cpp": 7,
       "src/stdlib/std/cxx/opt/generic/rewrite.cpp": 6,
       "src/stdlib/std/cxx/opt/generic/screen.cpp": 7,
       "src/stdlib/std/cxx/opt/inline/engine.cpp": 9,
@@ -27,10 +27,9 @@
       "src/stdlib/std/macro/eval.cpp": 14,
       "src/stdlib/std/nvm/nodevm.cpp": 8,
       "src/stdlib/std/prl/taskflow.cpp": 40,
-      "src/stdlib/std/stats/stats.cpp": 7,
       "src/stdlib/std/tns/topo_node_seq.cpp": 7,
       "src/stdlib/verify/translate.cpp": 3,
-      "src/tools/debugger/src/core/program_index.cpp": 8
+      "src/tools/debugger/src/core/program_index.cpp": 5
     },
     "switch-view": {
       "src/stdlib/onnx/passes/export.cpp": 3

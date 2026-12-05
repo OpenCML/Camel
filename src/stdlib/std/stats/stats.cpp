@@ -7,6 +7,7 @@
 
 #include "stats.h"
 
+#include "camel/execute/node_step.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/reachable.h"
@@ -14,8 +15,8 @@
 #include <format>
 #include <ostream>
 
+using camel::execute::StepCounter;
 using camel::runtime::GCGraph;
-using camel::runtime::GCNodeKind;
 
 namespace {
 
@@ -119,29 +120,33 @@ GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *ro
             stats.bytes += sizeof(camel::runtime::GCNode) +
                            inputs * sizeof(camel::runtime::gc_node_ref_t) +
                            graph->nodePayloadBytes(ref).size();
-            switch (node->kind) {
-            case GCNodeKind::Oper:
+            // Which counter a node is counted as is the kind's answer
+            // (`camel/execute/node_step.h`): a kind the table does not name is counted where every
+            // node is, and the table states that rather than a `default:` that would quietly make
+            // a new kind count as none of the readings below.
+            switch (camel::execute::nodeStepFactsOf(node->kind).countedAs) {
+            case StepCounter::Operator:
                 ++stats.opers;
                 break;
-            case GCNodeKind::Func:
+            case StepCounter::DirectCall:
                 ++stats.directCalls;
                 break;
-            case GCNodeKind::Call:
+            case StepCounter::IndirectCall:
                 ++stats.indirectCalls;
                 break;
-            case GCNodeKind::Brch:
+            case StepCounter::Branch:
                 ++stats.branches;
                 break;
-            case GCNodeKind::Loop:
+            case StepCounter::Loop:
                 ++stats.loops;
                 break;
-            case GCNodeKind::Each:
+            case StepCounter::Each:
                 ++stats.eaches;
                 break;
-            case GCNodeKind::Bind:
+            case StepCounter::Closure:
                 ++stats.closures;
                 break;
-            default:
+            case StepCounter::None:
                 break;
             }
         }
