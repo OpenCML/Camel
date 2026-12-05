@@ -72,6 +72,14 @@
  * step. A check whose baseline can be refreshed without friction is not a check; a check that makes
  * every deletion an argument is one people stop running.
  *
+ * A member the tree keeps needs a reason, and the reasons are `baseline.json`'s `residents`: one line
+ * per member saying which step introduced it and why the connection is direct. `--record` carries the
+ * map through and drops the lines whose member left the tree; a line whose member is gone is red,
+ * because a justification nobody can check is a justification nobody re-read. A member with no line is
+ * not red -- most of the lists are older than the map -- but a member added with `--force` is where the
+ * next reader looks, and a line there is what makes the addition a fact about the design instead of a
+ * refresh.
+ *
  * ## The files that must name the type nowhere
  *
  * `ZERO_FILES` is the endpoint, and it was already a list: a handle names a transaction, a reader
@@ -448,6 +456,36 @@ function printDifference({ entered, left }) {
     )
 }
 
+/** The reasons the baseline carries, as `member -> the step that introduced it, and why`. */
+function recordedReasons(baseline) {
+    const carried = baseline && baseline.residents
+    return carried && typeof carried === 'object' && !Array.isArray(carried) ? carried : {}
+}
+
+/**
+ * The reasons `--record` writes back: every line whose member the tree still has, in the file's own
+ * order. A line whose member left the lists is dropped here rather than carried as a stale excuse.
+ */
+function keptReasons(baseline, now) {
+    const present = new Set(Object.values(now).flat())
+    const kept = {}
+    for (const member of Object.keys(recordedReasons(baseline)).sort(byMember)) {
+        if (present.has(member)) kept[member] = recordedReasons(baseline)[member]
+    }
+    return kept
+}
+
+/**
+ * The lines a reason is recorded for whose member is not in the tree: a reason for a connection that
+ * is gone cannot be checked, and a check that cannot be checked is not one.
+ */
+function staleReasons(baseline, measured) {
+    const present = new Set(LEDGERS.flatMap((ledger) => measured.lists[ledger.key]))
+    return Object.keys(recordedReasons(baseline))
+        .sort(byMember)
+        .filter((member) => !present.has(member))
+}
+
 const measured = measure()
 const baseline = readBaseline()
 
@@ -485,10 +523,13 @@ if (RECORD) {
             '`constructions` (`file#symbol` of every `make_unique<...GraphDraft>`) and `decode` ' +
             '(`file#symbol` of every `GraphDraft::decode`). A member that enters the tree is a new direct ' +
             'connection and fails the check; a member that leaves it fails until the same commit takes it ' +
-            'off this list. There is no count of references here: the author deleted it (ruling of ' +
-            '2026-11-03 13:30), because a line of prose could move it while nothing was wired to the draft. ' +
+            'off this list. There is no count of references here: the author deleted it (rule), because a ' +
+            'line of prose could move it while nothing was wired to the draft. `residents` gives the ' +
+            'reason a member the tree keeps is still direct -- one line per member, which step introduced ' +
+            'it and why that step reads the draft itself -- and a line whose member left the tree is red. ' +
             'Record the lists with check.mjs --record.',
         lists: now,
+        residents: keptReasons(baseline, now),
     }
     // LF and a trailing newline: this file is read by the check on every platform, and a change to it
     // should diff as one line per member that entered or left.
@@ -520,6 +561,19 @@ const { entered, left } = difference(measured, baseline)
 
 if (entered.length > 0 || left.length > 0) {
     printDifference({ entered, left })
+    process.exit(1)
+}
+
+const stale = staleReasons(baseline, measured)
+if (stale.length > 0) {
+    for (const member of stale) {
+        console.log(`[LEDGER] RED stale reason: ${member} is recorded in residents and is not in the tree`)
+    }
+    console.log(
+        '[LEDGER] RED a reason for a connection the tree no longer has: a line nobody can check is not a ' +
+            'justification, so take it off residents in the commit that took the member off the lists ' +
+            '(--record does both)',
+    )
     process.exit(1)
 }
 
