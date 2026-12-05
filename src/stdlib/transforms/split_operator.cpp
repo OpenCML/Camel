@@ -14,6 +14,7 @@
 #include "split_operator.h"
 
 #include "readings.h"
+#include "refusal_text.h"
 #include "split.h"
 
 #include "camel/core/context/context.h"
@@ -139,35 +140,7 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     const SplitGraph built = buildSplitGraph(
         ctx.shared_from_this(), function->program(), function->graph(), readings());
     if (built.forward == nullptr || built.backward == nullptr) {
-        if (!built.refusedSentence.empty()) {
-            throw camel::core::error::RuntimeFault(
-                RuntimeDiag::RuntimeError,
-                {built.refusedSentence},
-                "",
-                nullptr,
-                camel::core::error::ExecutionSiteHint{
-                    .cachedOrigin  = built.refusedOrigin,
-                    .keepRaiseSite = true});
-        }
-        if (built.refusedOrigin == camel::source::kInvalidOriginId) {
-            throwRuntimeFault(
-                RuntimeDiag::RuntimeError,
-                built.refusedWhy.empty() ? "transforms: split has no rule for this function"
-                                         : "transforms: split does not build this function (" +
-                                               built.refusedWhy + ")");
-        }
-        const std::string why =
-            built.refusedConstruct.empty()
-                ? std::format(
-                      "transforms: split has no rule for `{}` ({})", built.refusedUri,
-                      built.refusedWhy)
-                : std::format(
-                      "transforms: split does not copy {} yet ({})", built.refusedConstruct,
-                      built.refusedWhy);
-        throw camel::core::error::RuntimeFault(
-            RuntimeDiag::RuntimeError, {why}, "", nullptr,
-            camel::core::error::ExecutionSiteHint{
-                .cachedOrigin = built.refusedOrigin, .keepRaiseSite = true});
+        raiseRefusal(TransformName::Split, built.stop);
     }
     camel::runtime::ProgramHold forwardProgram(ctx, built.program);
     if constexpr (Reverse) {

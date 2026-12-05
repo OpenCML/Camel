@@ -16,6 +16,7 @@
 
 #include "jvp.h"
 #include "readings.h"
+#include "refusal_text.h"
 #include "reinterp_operator.h"
 #include "transpose_operator.h"
 
@@ -177,52 +178,6 @@ class JvpResolver final : public FuncTypeResolver {
     }
 };
 
-/// The fault a refused build raises, naming what stopped it: the place when one is known, and
-/// otherwise the construct or the fallback sentence.
-[[noreturn]] void raiseRefusedBuild(const JvpGraph &built) {
-    if (built.refusedOrigin == camel::source::kInvalidOriginId) {
-        // No place is known, so the fault stays where it was raised and the fallback sentence
-        // stays whole (a plan entry pins it on this shape). What is added, only when the build
-        // wrote it down, is **what stopped**: a loop the forward lift could not rebuild carries
-        // a sentence (`jvp.cpp`, the walk's loop give-up) and without it a reader of
-        // `int_escape` was told that something had no forward transform, never which construct
-        // -- and the loop's iterable is what a reader has to know first.
-        std::string why = "transforms: jvp has no forward transform for this function";
-        if (!built.refusedConstruct.empty()) {
-            why += std::format(" ({}: {})", built.refusedConstruct, built.refusedWhy);
-        }
-        throwRuntimeFault(RuntimeDiag::RuntimeError, why);
-    }
-    // The fault stands where the primitive was written, not where `jvp` was called: the hint
-    // names the node's origin and keeps the raising site as a related position, so the error
-    // reads `f`'s `file:line` and still tells two calls of the same `jvp` apart
-    // (ExecutionSiteHint::keepRaiseSite). A refusal that only prints a reading would leave the
-    // reader at the call site, guessing which operator in `f` it was.
-    //
-    // A named construct is refused with the sentence the language would write for it, not with
-    // "this transform does not reinterpret it yet": the constructs
-    // that reach here are outside the rule -- a loop whose element has a tangent, a call whose
-    // callee takes nothing but its `with` values -- and the rule plus the reading is the whole
-    // answer, so nothing is promised for later.
-    const std::string why = built.refusedConstruct.empty()
-                                ? std::format(
-                                      "transforms: jvp has no forward rule for `{}` ({})",
-                                      built.refusedUri,
-                                      built.refusedWhy)
-                                : std::format(
-                                      "transforms: jvp cannot differentiate through {} ({})",
-                                      built.refusedConstruct,
-                                      built.refusedWhy);
-    throw camel::core::error::RuntimeFault(
-        RuntimeDiag::RuntimeError,
-        {why},
-        "",
-        nullptr,
-        camel::core::error::ExecutionSiteHint{
-            .cachedOrigin  = built.refusedOrigin,
-            .keepRaiseSite = true});
-}
-
 /// jvp(f) at run time: the new graph, as a function value. Nothing of `f`'s graph is changed --
 /// `buildJvpGraph` reads it and reserves a member of its own group -- and the value keeps `f`'s
 /// closure, because the nodes copied out of the body may read it.
@@ -273,7 +228,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const JvpGraph built =
         buildJvpGraph(ctx.shared_from_this(), function->program(), function->graph(), readings());
     if (built.graph == nullptr) {
-        raiseRefusedBuild(built);
+        raiseRefusal(TransformName::Jvp, built.stop);
     }
     // The spellings of the operator, side by side. `signature()` is the text a declaration writes
     // (stdlib/signatures/transforms.cml repeats it) and the type `resolve()` gives the call; the
@@ -357,7 +312,7 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         readings(),
         directions);
     if (built.graph == nullptr) {
-        raiseRefusedBuild(built);
+        raiseRefusal(TransformName::Jvp, built.stop);
     }
     auto *result =
         ::Function::create(built.program, built.graph->id(), lifted->tupleType(), mm::autoSpace());

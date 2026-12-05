@@ -6128,10 +6128,10 @@ bool transposePairCall(
     SplitGraph cut = buildSplitGraph(state.context, state.program, call.callee, os);
     if (cut.forward == nullptr || cut.backward == nullptr) {
         return fail(
-            cut.refusedWhy.empty()
+            cut.stop.why.empty()
                 ? "the callee answers the pair (value, tangent) and the cut does not build it"
                 : "the callee answers the pair (value, tangent) and the cut does not build it: " +
-                      cut.refusedWhy);
+                      cut.stop.why);
     }
     // The values the second half reads, found at the call **by identity**: a residual that is a
     // parameter is that parameter's argument, and a residual that is a `with` port is that `with`

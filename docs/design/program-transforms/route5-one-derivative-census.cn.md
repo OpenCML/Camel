@@ -247,10 +247,10 @@ foreach($d in 'examples','showcase','benchmarks'){
    库路线没有这个 id：它的拒绝来自 `transforms` 模块，**至少 20 处**不同文本，例如
    `transforms: first_with_as_param needs a function with a first `with` parameter that …`
    （`src/stdlib/transforms/first_with_as_param_operator.cpp#firstWithAsParamSignature`）、
-   `transforms: jvp has no forward rule for `{}` ({})`（`src/stdlib/transforms/jvp_operator.cpp#JvpResolver`）、
-   `transforms: split has no rule for this function`（`src/stdlib/transforms/split_operator.cpp#splitKernel`）、
+   `transforms: jvp has no forward rule for `{}` ({})`（`src/stdlib/transforms/refusal_text.cpp#refusalText`）、
+   `transforms: split has no rule for this function`（`src/stdlib/transforms/refusal_text.cpp#refusalText`）、
    `transforms: transpose has no transpose for this function: …`
-   （`src/stdlib/transforms/transpose_operator.cpp#refusalSentence`）。同一个程序写错，
+   （`src/stdlib/transforms/refusal_text.cpp#refusalSentence`）。同一个程序写错，
    两套给的是**两句不同的英文和一个有的 id**。
 8. **谁能读到用户的自定义律不同。** `#vjp(rule)` 只有引擎读（`src/stdlib/autodiff/rules.cpp#ruleOf`）。
    `src/stdlib/transforms/` 里没有任何 `ruleGraphs`/`rule_of`/`kGraphRefRule` 的读取

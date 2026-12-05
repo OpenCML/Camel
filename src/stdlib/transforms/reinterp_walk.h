@@ -20,6 +20,7 @@
 #pragma once
 
 #include "graph/graph_view.h"
+#include "walk_stop.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/rtdata/tuple.h"
@@ -47,16 +48,6 @@ struct Lift {
     bool constant = false;
 
     bool valid() const { return chain != camel::runtime::kInvalidNodeRef; }
-};
-
-/// Where and why a walk stopped, and what the rule set was asked up to there.
-struct WalkStop {
-    camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
-    std::string uri;
-    std::string why;
-    std::string construct;
-    size_t asked = 0;
-    size_t found = 0;
 };
 
 /// The key a callee's lift is filed under: the original graph's id and the variant of the lift

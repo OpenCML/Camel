@@ -13,6 +13,7 @@
 #include "vmap_operator.h"
 
 #include "readings.h"
+#include "refusal_text.h"
 #include "reinterp_operator.h"
 #include "vmap.h"
 
@@ -133,23 +134,7 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         ctx.shared_from_this(), function->program(), function->graph(), function->tuple(),
         readings());
     if (built.graph == nullptr) {
-        if (built.refusedOrigin == camel::source::kInvalidOriginId) {
-            throwRuntimeFault(
-                RuntimeDiag::RuntimeError,
-                "transforms: vmap has no batching for this function");
-        }
-        const std::string why =
-            built.refusedConstruct.empty()
-                ? std::format(
-                      "transforms: vmap has no rule for `{}` ({})", built.refusedUri,
-                      built.refusedWhy)
-                : std::format(
-                      "transforms: vmap does not batch {} yet ({})", built.refusedConstruct,
-                      built.refusedWhy);
-        throw camel::core::error::RuntimeFault(
-            RuntimeDiag::RuntimeError, {why}, "", nullptr,
-            camel::core::error::ExecutionSiteHint{
-                .cachedOrigin = built.refusedOrigin, .keepRaiseSite = true});
+        raiseRefusal(TransformName::Vmap, built.stop);
     }
     const std::string spelled  = VmapResolver{}.signature();
     const auto resolved        = VmapResolver{}.resolve({}, type_vec_t{function->graph()->funcType()});

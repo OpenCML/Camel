@@ -291,6 +291,12 @@ struct TransposeRefusal {
     std::string answeredOperandType;
 };
 
+/// The sentence a refused transpose says to a reader: the cause's own words, rendered with the
+/// where the walk recorded. The raise site adds the prefix a reader greps for and the plans pin
+/// (`transforms: transpose has no transpose for this function: `), so the sentence here is the
+/// part after the colon.
+std::string refusalSentence(const TransposeRefusal &refusal);
+
 /// The graph of `transpose(f)` and the program of the graphs built with it. `refusal` is what the
 /// build said when `graph` is null: a null graph on its own would leave the caller with the log
 /// string as its only account of why.
