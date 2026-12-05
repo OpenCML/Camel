@@ -1746,8 +1746,11 @@ if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the cha
 # Only a path segment counts: a directory named `gpu` or a file `gpu.plan.toml`. A case or plan whose
 # *name* happens to contain `gpu` (a `gpu_fusion` case that runs on the CPU) is not a gpu plan, and
 # narrowing it would be measuring the wrong tree.
-$planTargetsText = (($planTargets -join '/') -replace '\\', '/')
-$planIsGpuPlan = ($planTargetsText -match '(^|/)gpu(/|$|\.plan\.toml$)')
+# The question lives beside the resolver: `$planTargets` are objects (`Kind`/`Name`/`Full`/`Plans`), and
+# joining the objects themselves stringifies to nothing that names a path, so this pattern never
+# matched and every gpu target ran at the plain width. `Test-CamelGpuPlanTarget` reads `Name` and has
+# its own checks in camel-remote-targets.test.ps1.
+$planIsGpuPlan = Test-CamelGpuPlanTarget -Targets $planTargets
 
     # The whole plan tree is a layer question, and the runner answers it silently with `fast`. A run
     # that starts one layer while its target says "the whole tree" cannot be told from a complete
