@@ -1,6 +1,6 @@
 # 原则初稿：重写主题文档时冒出的问题（决策者分拣）
 
-来源：`graph-model-audit`、`evaluation-audit`、`types-audit` 第三部分，原则审查报告里改不动的项（scratchpad `rel/principles-apply.md`）。编号：GM 图模型，EV 求值，TY 类型，AP 审查未改项。
+来源：`audits.cn.md` 各组"原则里的问题"，原则审查报告里改不动的项（scratchpad `rel/principles-apply.md`）。编号：GM 图模型，EV 求值，TY 类型，AP 审查未改项。
 
 ## 甲、决策者按已定的规则直接改（不改含义，只改正写法、对齐已有规则）——已改（12-06）
 
