@@ -1,0 +1,18 @@
+/**
+ * Two calls hand the same box over in a row, and the caller reads it after both. Each call's part is
+ * the caller's place, so the uses are: the first call, the second call, and the read at the end --
+ * the give-back belongs after the last of them, and the box the second call wrote is what is read.
+ */
+
+import state
+
+func bump(var cell: state::Ref<int>) {
+    state::set(cell, state::get(cell) + 1)
+}
+
+func main() sync {
+    var box = state::ref(0)
+    bump(box)
+    bump(box)
+    println(state::get(box))
+}

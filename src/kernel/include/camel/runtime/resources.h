@@ -276,6 +276,34 @@ size_t declaredWithPorts(const GCGraph &graph);
 /// no built graph has one, and a reader that meets one has no number to give.
 std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t ref);
 
+// ---- The place a value handed back for a `var` argument stands for
+// ----------------------------------------------------------------
+//
+// A `var` parameter is a value handed in and handed back (design principles 3.5): the call's value
+// is the pack of its result and the final value of each `var` argument (`FunctionType::
+// loweredExitType`), and each of those parts is the caller's own place -- the value the call
+// received -- not a value the callee made. A reader that takes such a part for a value made in the
+// body under-reports what the body reaches (an access through the part is an access through the
+// place) and releases the caller's value too early (the part is a use of the place, not its end).
+
+/// The place `value` stands for when it is a value handed back for a `var` argument of a direct
+/// call: the value the call received for that argument, in this graph's numbering. Nothing when
+/// `value` is not one of those parts, or when the pack is not a direct call's (a call through a
+/// value states its own types, and the place is not read from them here).
+std::optional<gc_node_ref_t>
+handedBackPlaceOf(const Program &program, const GCGraph &graph, gc_node_ref_t value);
+
+/// The graph a FUNC node calls, answered by whoever holds the graphs: `Program::calleeOf` when a
+/// caller holds one, the owner's own resolver when it does not (a fact computation is anchored on
+/// a graph and reads another through the store, `facts::GraphAccess::callee`).
+using CalleeGraphOf = std::function<const GCGraph *(const GCGraph &, gc_node_ref_t)>;
+
+/// The same answer for a caller that reaches the callee through `calleeOf` rather than through a
+/// program. The two entries read one implementation, so a reader that has a program and one that
+/// has only the graphs' owner cannot disagree about which part of a pack is a place.
+std::optional<gc_node_ref_t>
+handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf &calleeOf);
+
 // ---- Effect containment, the first commit check of the effect analysis --------------------------
 //
 // docs/design/effects/analysis.cn.md 4.1: "at each call site, the footprint of the function value

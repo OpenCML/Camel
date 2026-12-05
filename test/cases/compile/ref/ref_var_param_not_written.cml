@@ -1,0 +1,18 @@
+/**
+ * A `var` parameter the callee never writes: the part the call hands back holds the same box it was
+ * given, so the caller's read after the call is a read of that box and not of something the callee
+ * made. The control beside `ref.var_param_read_after`: what is handed back is the place either way,
+ * whether or not the callee wrote it.
+ */
+
+import state
+
+func read_it(var cell: state::Ref<int>) => int {
+    return state::get(cell)
+}
+
+func main() sync {
+    var box = state::ref(7)
+    println(read_it(box))
+    println(state::get(box))
+}

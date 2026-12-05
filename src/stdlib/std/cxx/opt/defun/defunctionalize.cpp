@@ -340,7 +340,8 @@ sem::ResourceSignature capturesAsParameters(
     const auto say = [&clause](size_t index, const sem::Resource &resource, sem::AccessMode mode) {
         const auto found =
             std::find_if(clause.params.begin(), clause.params.end(), [&](const auto &use) {
-                return use.index == static_cast<uint8_t>(index);
+                return use.index == static_cast<uint8_t>(index) && use.cls == resource.cls &&
+                       use.name == resource.name;
             });
         if (found == clause.params.end()) {
             clause.params.push_back(
@@ -351,14 +352,10 @@ sem::ResourceSignature capturesAsParameters(
                     .mode  = mode});
             return;
         }
-        // One parameter, one resource: two uses of it are one use, with the wider mode
-        // (the same joining the builder does when it writes a clause).
-        if (found->cls != resource.cls) {
-            found->cls = sem::ResourceClass::Unknown;
-        }
-        if (found->name.empty()) {
-            found->name = resource.name;
-        }
+        // One resource, one use: two uses of the same class and name are one use, with the wider
+        // mode (the same joining the builder does when it writes a clause). Another resource of the
+        // same parameter -- the place it names and what the place holds -- is another entry, as it
+        // is in the builder.
         found->mode = sem::uniteAccess(found->mode, mode);
     };
     for (const sem::ResourceAccess &access : footprint.accesses) {

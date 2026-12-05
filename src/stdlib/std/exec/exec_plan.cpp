@@ -606,7 +606,8 @@ struct ValueUses {
     std::vector<uint8_t> keptByProgram;                // by node ref
     std::vector<uint32_t> endOf; // by node ref: where the value stops mattering
 };
-void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses);
+void planValueUses(
+    const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf);
 void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses);
 bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 
@@ -748,13 +749,13 @@ bool nothingElseReadsIt(
 /// allocates, the safe answer (design principles 10.5, "都证明不了就拷贝"). An update that is
 /// already in its in-place form decides for itself at run time, from the array's own count, and
 /// the plan records nothing for it.
-void planStorageReuse(const GCGraph &graph, ExecPlan &plan) {
+void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
     const size_t count = plan.topo.size();
     plan.storageReuseAt.assign(count, StorageReuse::None);
     // The uses of every value first: this walk and the references that come back read one answer
     // ( the last use is computed here, not written twice).
     ValueUses valueUses;
-    planValueUses(graph, plan, valueUses);
+    planValueUses(graph, plan, valueUses, calleeOf);
     const auto &table      = camel::core::OperatorTable::instance();
     const size_t nodeCount = graph.nodeCount();
     // Who reads each value, along the data edges (the two data roles, `normal` and `with`, are
@@ -1104,7 +1105,8 @@ bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
 /// is computed once, not written a second time: the two walks read the same edges
 /// (executionPredecessorsOf, the one shared answer to "whose value runs first"), so they are one
 /// walk with two tables rather than two walks that must agree.
-void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
+void planValueUses(
+    const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf) {
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
     auto &carried          = uses.carried;
@@ -1135,6 +1137,16 @@ void planValueUses(const GCGraph &graph, ExecPlan &plan, ValueUses &uses) {
         const GCNode *node = graph.node(at);
         if (node == nullptr || node->kind == GCNodeKind::Data) {
             continue; // a constant is the program's: the graph neither takes nor gives it
+        }
+        // A part of a packed call's value that stands for a `var` argument is the caller's own
+        // place, not a value the callee made (design principles 3.5; `runtime::handedBackPlaceOf`).
+        // The part carries what the place carries, so a read of the part is a use of that place at
+        // the position it is read: the give-back of an argument belongs after the last read the
+        // caller makes through the handed-back value, and not at the call that handed it on.
+        if (const auto place = runtime::handedBackPlaceOf(graph, at, calleeOf);
+            place.has_value() && *place < nodeCount) {
+            carried[at] = carried[*place];
+            continue;
         }
         if (!forwardsItsValue(graph.view(), at)) {
             carried[at].push_back(at);
@@ -1987,7 +1999,7 @@ std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
     return std::string(declared);
 }
 
-std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
+std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf) {
     // The helpers of graph_runtime_support read the graph through its const interface only.
     auto *mutableGraph = const_cast<GCGraph *>(&graph);
     auto plan          = std::make_unique<ExecPlan>();
@@ -2140,7 +2152,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
     // The storage plan and the references that come back are one walk
     // (the last use is computed by the storage walk, not written twice), so the second
     // table is filled from inside the first and has no call of its own here.
-    planStorageReuse(graph, *plan);
+    planStorageReuse(graph, *plan, calleeOf);
 
     for (gc_node_ref_t portRef : graph.normPorts()) {
         plan->calleePortSlots.push_back(dataIndexOf(graph, portRef));
@@ -2176,7 +2188,7 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
         .merges     = false,
         .monotone   = false,
         .perObject  = true,
-        .compute    = [](std::span<const facts::Anchor> anchors, const facts::GraphAccess &,
+        .compute    = [](std::span<const facts::Anchor> anchors, const facts::GraphAccess &access,
                          facts::ReadLog &) -> std::shared_ptr<const void> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node != facts::kWholeGraph) {
@@ -2195,7 +2207,18 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
                     "until they are extracted.");
             }
             const camel::profile::PhaseScope timed("exec:plan");
-            std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen);
+            // A packed call's `var` part is the caller's place, and which part that is comes from
+            // the callee's function type. The computation is anchored on this graph and reaches the
+            // callee through the store's own resolver (facts.h, GraphAccess::callee): reading it
+            // out of a program here would be a second way of answering one question.
+            const CalleeGraphOf calleeOf =
+                [&access](const GCGraph &graph, gc_node_ref_t call) -> const GCGraph    *{
+                if (!access.callee) {
+                    return nullptr;
+                }
+                return dynamic_cast<const GCGraph *>(access.callee(graph, call));
+            };
+            std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf);
             return std::shared_ptr<const void>(std::move(built));
         },
         .merge = {},

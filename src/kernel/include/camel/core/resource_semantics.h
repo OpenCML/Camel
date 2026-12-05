@@ -378,7 +378,11 @@ struct ResourceSignature {
     };
 
     Mode mode = Mode::Generic; // the default: a type that says nothing
-    /// Sorted by parameter index; at most one use per parameter.
+    /// Sorted by parameter index, then class, then name; one use per (parameter, class, name).
+    /// A parameter can carry more than one resource: the value handed to it is one place, and a
+    /// `var` parameter is read both as the cell it names and as what the cell holds (`var r` handed
+    /// to a callee that declares its cell, then used as a handle), so the place and the box are two
+    /// entries of one parameter and neither widens the other to Unknown.
     std::vector<ParamUse> params;
     /// The captures used, by capture position (only an inferred closure type has them).
     std::vector<uint8_t> captures;

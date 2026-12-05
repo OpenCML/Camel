@@ -1,0 +1,45 @@
+// A `var` handle parameter that carries two resources: the cell the parameter names, and the handle
+// that cell holds. `cell_only` declares the cell (its clause names the console only, so the
+// parameter list says a `var` parameter is handed back) and `as_handle` names the parameter as a
+// handle, and one parameter is handed to both -- in the two orders, because the write-back of the
+// first call is what used to lose the second call's access.
+//
+// A `var` parameter is a value handed in and handed back (design principles 3.5): what a call hands
+// back for it is the caller's own place, so the access the later call makes through that value is an
+// access through the parameter, not through a value the body made.
+//
+// This program prints the two signatures and runs nothing else: the reads and writes the two
+// helpers declare are in their own graphs, and calling one of them here would run them (the box's
+// give-back is `test/plans/feat/probe/refleak.plan.toml`'s subject, not this one).
+
+import state
+
+/// The clause names only the console, so the parameter carries the cell it names: `(variable, "")`.
+func cell_only(var c: state::Ref<int>) => int uses var console {
+    return 0
+}
+
+/// The clause names the parameter, so it carries the handle: `(handle, state::Ref)`.
+func as_handle(var c: state::Ref<int>) => int uses c {
+    return state::get(c)
+}
+
+/// One parameter, both resources: the cell first, the handle second.
+func cell_then_handle(var r: state::Ref<int>) => int {
+    let a = cell_only(r)
+    let b = as_handle(r)
+    return a + b
+}
+
+/// The same two resources, the handle first: the order the calls are written in is the order the
+/// write-back of the first is read back, and one access must not lose the other.
+func handle_then_cell(var r: state::Ref<int>) => int {
+    let b = as_handle(r)
+    let a = cell_only(r)
+    return a + b
+}
+
+func main() {
+    println(cell_then_handle)
+    println(handle_then_cell)
+}
