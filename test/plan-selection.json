@@ -720,7 +720,7 @@
         },
         {
             "comment": "The exemplars and their checker: feat/exemplars re-runs every exemplar and checks its recorded output.",
-            "paths": ["internal/exemplars/"],
+            "paths": ["test/exemplars/"],
             "plans": ["feat/exemplars.plan.toml"]
         },
         {

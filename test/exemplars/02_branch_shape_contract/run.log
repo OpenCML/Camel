@@ -1,0 +1,91 @@
+# Branch shape contract
+# recorded by exemplars/check.mjs --update
+
+$ camel test/exemplars/02_branch_shape_contract/program.cml std::agir std::nop
+exit 0
+digraph GraphIR {
+    subgraph cluster_F01 {
+        label="main";
+        subgraph cluster_F02 {
+            label="pick";
+            F02 [label="ARGS", type="ARGS"];
+            O02 [label="EXIT", type="EXIT"];
+            N00 [label="flag", type="PORT", param_name="flag", param_kind="normal", param_index="0", value_type="bool", origin=<ORIGIN>, span="11:10-11:20", srcfile="test/exemplars/02_branch_shape_contract/program.cml"];
+            N01 [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="12:11-12:69", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[?, ?]"];
+            N02 [label="[2, 3]", type="DATA", origin=<ORIGIN>, span="12:37-12:43", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="int[]"];
+            N03 [label="tensor:zeros", type="OPER", origin=<ORIGIN>, span="12:29-12:36", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[2, 3]"];
+            N04 [label="[3, 2]", type="DATA", origin=<ORIGIN>, span="12:62-12:68", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="int[]"];
+            N05 [label="tensor:ones", type="OPER", origin=<ORIGIN>, span="12:54-12:61", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[3, 2]"];
+            F02 -> N00 [label="0", type="NORM_PORT"];
+            N01 -> O02 [label="0", type="EXIT"];
+            N00 -> N01 [label="0|0", type="NORM"];
+            N03 -> N01 [label="0|1", type="NORM"];
+            N05 -> N01 [label="0|2", type="NORM"];
+            N02 -> N03 [label="0|0", type="NORM"];
+            N04 -> N05 [label="0|0", type="NORM"];
+        }
+        O01 [label="EXIT", type="EXIT"];
+        N06 [label="[3, 4]", type="DATA", origin=<ORIGIN>, span="16:24-16:30", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="int[]"];
+        N07 [label="tensor:ones", type="OPER", origin=<ORIGIN>, span="16:16-16:23", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[3, 4]"];
+        N08 [label="FLAG", type="DATA", origin=<ORIGIN>, span="17:26-17:32", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="string"];
+        N09 [label="env:get_env", type="OPER", role="effect", accesses="read ambient env", origin=<ORIGIN>, span="17:18-17:25", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="string?"];
+        N0A [label=":op/tag_is_null", type="OPER", origin=<ORIGIN>, span="17:34-17:36", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="bool"];
+        N0B [label="DATA", type="DATA", origin=<ORIGIN>, span="17:37-17:39", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="string"];
+        N0C [label=":op/tag_null_value", type="OPER", origin=<ORIGIN>, span="17:34-17:36", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="string"];
+        N0D [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="17:34-17:36", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="string"];
+        N0E [label="true", type="DATA", origin=<ORIGIN>, span="17:44-17:50", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="string"];
+        N0F [label=":op/eq_s", type="OPER", origin=<ORIGIN>, span="17:41-17:43", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="bool"];
+        N10 [label="pick", type="FUNC", origin=<ORIGIN>, span="17:12-17:51", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[...]"];
+        N11 [label="tensor:matmul", type="OPER", origin=<ORIGIN>, span="17:52-17:53", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[...]"];
+        N12 [label=":io/println", type="OPER", role="effect", accesses="write ambient console", origin=<ORIGIN>, span="17:4-17:11", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="f32[...]"];
+        N13 [label="GATE", type="GATE", value_type="f32[...]"];
+        N13 -> O01 [label="0", type="EXIT"];
+        N06 -> N07 [label="0|0", type="NORM"];
+        N08 -> N09 [label="0|0", type="NORM"];
+        N07 -> N09 [label="0|0", type="CTRL"];
+        N07 -> N09 [label="SYNC", type="SYNC"];
+        N09 -> N0A [label="0|0", type="NORM"];
+        N09 -> N0A [label="0|0", type="CTRL"];
+        N09 -> N0A [label="SYNC", type="SYNC"];
+        N09 -> N0C [label="1|0", type="NORM"];
+        N0A -> N0D [label="0|0", type="NORM"];
+        N0B -> N0D [label="0|1", type="NORM"];
+        N0C -> N0D [label="0|2", type="NORM"];
+        N0A -> N0D [label="0|0", type="CTRL"];
+        N0A -> N0D [label="SYNC", type="SYNC"];
+        N0D -> N0F [label="0|0", type="NORM"];
+        N0E -> N0F [label="0|1", type="NORM"];
+        N0F -> N10 [label="0|0", type="NORM"];
+        N0D -> N10 [label="0|0", type="CTRL"];
+        N0D -> N10 [label="SYNC", type="SYNC"];
+        N10 -> N11 [label="0|0", type="NORM"];
+        N07 -> N11 [label="0|1", type="NORM"];
+        N10 -> N11 [label="0|0", type="CTRL"];
+        N10 -> N11 [label="SYNC", type="SYNC"];
+        N11 -> N12 [label="0|0", type="NORM"];
+        N11 -> N12 [label="0|0", type="CTRL"];
+        N11 -> N12 [label="SYNC", type="SYNC"];
+        N12 -> N13 [label="0|0", type="NORM"];
+        N12 -> N13 [label="0|0", type="CTRL"];
+        N12 -> N13 [label="SYNC", type="SYNC"];
+    }
+    O00 [label="EXIT", type="EXIT"];
+    N14 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="15:0-18:1", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="() => f32[...] uses var console, env"];
+    N15 [label="CALL", type="CALL", accesses="write ambient console;read ambient env", value_type="f32[...]"];
+    N15 -> O00 [label="0", type="EXIT"];
+    N14 -> N15 [label="0|0", type="WITH"];
+    subgraph cluster_legend {
+        label="roles";
+        "legend_branch-contract" [label="branch contract (arms agree on the result type)", type="LEGEND", role="branch-contract"];
+        "legend_effect" [label="effect (ordered, never folded or removed)", type="LEGEND", role="effect"];
+    }
+}
+
+$ FLAG=true camel test/exemplars/02_branch_shape_contract/program.cml std::nvm
+exit 0
+[[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+
+$ FLAG=false camel test/exemplars/02_branch_shape_contract/program.cml std::nvm
+exit 1
+(program)test/exemplars/02_branch_shape_contract/program.cml:18:53: [Error]: Array shape mismatch in 'matmul': matmul inner dimensions differ: 2 vs 3. Check the shapes of all operands involved in the operation and ensure they are compatible for broadcasting or direct computation. (name=RuntimeDiag::TensorDimensionMismatch, code=0x04000009)
+

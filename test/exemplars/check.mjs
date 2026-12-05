@@ -25,7 +25,7 @@
  *   onnx_outputs = "output"
  *
  * Usage:
- *   node internal/exemplars/check.mjs [--update] [exemplar ...]   (a directory, or a name under internal/exemplars/)
+ *   node test/exemplars/check.mjs [--update] [exemplar ...]   (a directory, or a name under test/exemplars/)
  * --update rewrites the expected stdout files and run.log from the current
  * build (review the diff); without it the exemplars are checked. Exits 1 when
  * a check fails.
@@ -39,7 +39,7 @@ import { spawnSync } from 'child_process'
 import { applyNormalizers } from '../../test/tools/normalizers.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-// The checker sits two levels below the repository root (`internal/exemplars/`), so the root is the
+// The checker sits two levels below the repository root (`test/exemplars/`), so the root is the
 // grandparent of this file: the goldens' `srcfile` is a path relative to it.
 const REPO_ROOT = path.dirname(path.dirname(HERE))
 const { parseTomlFile } = await import(url.pathToFileURL(path.join(REPO_ROOT, 'test/tools/toml-lite.mjs')).href)
