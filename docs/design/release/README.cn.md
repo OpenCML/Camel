@@ -34,7 +34,7 @@
 | `repetition/` 重复与并行调度（初稿，决策者审阅中） | repetition、parallel-scheduling | — |
 | `streams/` 流与驻留执行 | io-concurrency-streams | — |
 | `types/` 类型、泛型与类型函数（初稿，决策者审阅中） | generic-structure、generic-values | — |
-| `operators/` 算子语义与数值 | op-semantics | — |
+| `operators/` 算子语义与数值（初稿，决策者审阅中） | op-semantics | — |
 | `arrays/` 数组、张量与内存（初稿，决策者审阅中） | arrays-memory | — |
 | `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
 | `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
