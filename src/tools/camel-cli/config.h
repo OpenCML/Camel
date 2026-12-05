@@ -20,7 +20,7 @@ struct ParsedOptions {
 
 bool parseArgs(int argc, char *argv[], ParsedOptions &options);
 /// The exit code of the process when parseArgs returns false (an info command such as
-/// --explain can fail; a usage error is reported by the caller as before).
+/// `camel explain` can fail; a usage error is reported by the caller as before).
 extern int exitCode;
 
 namespace CmdLineArgs {
@@ -45,7 +45,7 @@ extern int maxErrors;
 extern int maxWarnings;
 /// The -W... arguments in command-line order, without the leading "-W".
 extern std::vector<std::string> warningSpecs;
-/// --explain <name|code>: the catalog entry to print ("" = none).
+/// `camel explain <name|code>`: the catalog entry to print ("" = none).
 extern std::string explain;
 } // namespace Diag
 

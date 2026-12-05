@@ -50,7 +50,7 @@ Camel 让**程序本身就是图**。你写下的是计算的意图与依赖，�
 7. **One language, all the way down.** 只有一门语言：类型、规则、遍都用 Camel 自己写。
 8. **Let compilers bear the burden.** 调度、映射、融合、降级是编译器的事，不是你的事。
 
-`camel --zen` 会打印它们。
+`camel zen` 会打印它们。
 
 ## 亮点
 
@@ -179,7 +179,7 @@ y = stats.normalize(x)               # NumPy 数组零拷贝进出
 | 📖 [语言参考](language/README.md) | 每个构造的精确规则 |
 | 📚 [标准库](stdlib-reference.md) | 每个模块、每个函数 |
 | 🧪 [示例](../examples/README.cn.md) | 按任务组织的短程序：文件、JSON、命令行工具、并行 `map`、训练一步 |
-| ⌨️ [命令行](cli.cn.md) · [诊断](diagnostics.md) | 选项、遍，以及 `camel --explain <名字>` |
+| ⌨️ [命令行](cli.cn.md) · [诊断](diagnostics.md) | 选项、遍，以及 `camel explain <名字>` |
 | 🤖 [给 AI 的 Camel](reference/camel-for-ai.md) · [`llms.txt`](../llms.txt) | 模型写 Camel 需要知道的 |
 | 🧱 [设计原则](design-principles.cn.md) | 语言建立在哪些规则上 |
 | ⚙️ [技术文档](technical/README.md) | 编译流水线、图 IR、运行时 |

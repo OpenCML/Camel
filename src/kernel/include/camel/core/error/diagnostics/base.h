@@ -68,7 +68,7 @@ struct DiagCatalogEntry {
 };
 
 /// Every diagnostic the compiler and the runtime can report, ordered by code. This is what
-/// `camel --explain` and the command-line warning names are checked against.
+/// `camel explain` and the command-line warning names are checked against.
 const std::vector<DiagCatalogEntry> &diagnosticCatalog();
 
 template <typename ErrorEnum> DiagInfo getDiagInfo(ErrorEnum err) {
