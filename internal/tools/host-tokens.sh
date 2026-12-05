@@ -238,24 +238,26 @@ WHO="${CAMEL_TOKEN_WHO:-$$}"
 # starts real serves there without touching the host's own lock or pool. That is also why the
 # installed-only rule below stands aside when it is set: a host home of its own is a pool of its own.
 #
-# Two things keep the lock with the installed copy after the start (D-1204-71), because a serve that is
-# not the installed one can still appear while the host runs: `install` finds a serve that is running
-# with *no* lock -- a copy that kept none, or one whose lock was removed under it -- and stops each whose
-# command line names another copy (saying `stopped <pid> started by <script> (cwd <dir>)` before it stops
-# it) instead of refusing; and a running serve reads the lock every $SERVE_LOCK_CHECK_S (30 s by default)
-# and takes it back from a lock that names another copy. A lock that names the *installed* copy with
-# another PID is a restart of the host's own serve, and neither of them stops it.
+# `install` keeps the broker with the installed copy after the start : a broker whose command
+# line names another copy is stopped there, by the PID the record names, and said before it is stopped. A
+# broker that is the installed copy with another PID is a restart of the host's own serve, and is left alone.
 HOST_HOME="${CAMEL_HOST_HOME:-${HOME:-/tmp}/.cache/camel-host}"
 SERVE_LOCK="$HOST_HOME/tokens/serve.lock"
-SERVE_LOCK_HELD=0
-# The path of this file, absolute, for the lock: `$0` is whatever the caller typed, and the lock is read
-# by other processes from other directories (and by a post-mortem, later).
+# The broker is the pool's one server, and the pool (the token directory every home on this host shares)
+# is what it serves: the lock that says "one broker" is a kernel flock on this file *in the pool*, taken by
+# the serving process and held until it exits. A PID written in a file cannot say whether its holder is
+# alive -- that reading cost a night of stale-lock guessing -- but the kernel can, and it releases this
+# lock however the process dies.
+#
+# A run's lease (`lease`) is not the broker and takes no lock: two runs' leases on one host must both get
+# their tokens, and a lock there is the shape of a run that exits at a broker lock -- the second run exits at the lock, its lease
+# waits out, and the run reports `no token within the wait` on a pool that had free tokens all along.
+BROKER_LOCK="$TOKEN_DIR/serve.broker"
+BROKER_FD=''
+# The path of this file, absolute, for the record below: `$0` is whatever the caller typed, and the record
+# is read by other processes from other directories (and by a post-mortem, later).
 SELF_SCRIPT=$(cd "$(dirname "$0")" 2>/dev/null && printf '%s/%s' "$(pwd)" "$(basename "$0")")
 [ -n "$SELF_SCRIPT" ] || SELF_SCRIPT="$0"
-# The singleton is a property of a daemon, and this pool is also used by a per-run lease: a host that
-# runs several runs at once can turn the lock off with `CAMEL_TOKENS_SERVE_SINGLE=0` rather than
-# change this script.
-SERVE_SINGLE="${CAMEL_TOKENS_SERVE_SINGLE:-1}"
 # Who may be the host's serve: the installed copy only (D-1204-58). `CAMEL_TOKENS_SERVE_FROM_INSTALLED=0`
 # turns the rule off for a host that means to run a serve out of a checkout.
 SERVE_FROM_INSTALLED_ONLY="${CAMEL_TOKENS_SERVE_FROM_INSTALLED:-1}"
@@ -371,10 +373,11 @@ serve_strays() {
 }
 
 serve_refuse() {
-    local whose=''
-    [ -n "${5:-}" ] && whose=" script $5"
-    echo "host-tokens: a serve is already running: pid $1, version $2, started $3, cwd $4$whose" >&2
-    echo "host-tokens: the lock is $SERVE_LOCK (stop that serve, or run \`host-tokens.sh install\` to replace it)" >&2
+    # The sentence names the PID, because "already running" without one is what sent a person looking for a
+    # process they could not name. The PID is the kernel's: whoever holds the broker lock open.
+    echo "host-tokens: serve is already running (pid ${1:-unknown})" >&2
+    [ -n "${2:-}" ] && echo "host-tokens: that serve is version $2, started $3, cwd $4${5:+ script $5}" >&2
+    echo "host-tokens: the broker lock is $BROKER_LOCK (stop that serve, or run \`host-tokens.sh install\` to replace it)" >&2
     exit 3
 }
 
@@ -399,84 +402,58 @@ serve_require_installed() {
     exit 4
 }
 
-serve_lock_acquire() {
-    [ "$SERVE_SINGLE" = 1 ] || return 0
-    mkdir -p "$(dirname "$SERVE_LOCK")" 2>/dev/null || die "the serve lock directory $SERVE_LOCK cannot be made"
-    local tries=0
-    while [ "$tries" -lt 100 ]; do
-        if mkdir "$SERVE_LOCK" 2>/dev/null; then
-            printf '%s\n' "$$" >"$SERVE_LOCK/pid"
-            printf '%s\n' "$(tokens_version "$0")" >"$SERVE_LOCK/version"
-            printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$SERVE_LOCK/started"
-            printf '%s\n' "$(pwd)" >"$SERVE_LOCK/cwd"
-            printf '%s\n' "$SELF_SCRIPT" >"$SERVE_LOCK/script"
-            SERVE_LOCK_HELD=1
-            return 0
-        fi
-        # Somebody holds it: still running is a refusal, and a PID the kernel no longer has is a
-        # stale lock (a reboot, a killed serve) that this start takes over instead of being locked
-        # out for ever.
+# The broker lock: a kernel flock on a file in the pool, held by this process until it exits. The kernel
+# is the reading -- a PID in a file says who *wrote* it, not who is alive -- and the file is in the pool
+# rather than in a cache directory because the pool is what every home on the host shares: two homes with
+# one pool used to be able to start two brokers over the same tokens.
+#
+# The record beside it (`$SERVE_LOCK`: pid, version, started, cwd, script) is written after the lock is
+# taken and is what `show` and `install` read to name the broker. It is a record, not a lock: nothing is
+# refused or stopped because of what it says, only reported.
+# The broker's PID, for the refusal sentence: the record's when that process is alive, else the first
+# process the kernel names as holding the lock file open. `fuser` lists every process with the file open
+# and a broker's children inherit the descriptor, so its list is not one PID -- the record is, and the
+# kernel's first entry is the fallback for a broker that died before writing its record.
+broker_pid() {
+    local p
+    p=$(serve_lock_pid 2>/dev/null)
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+        printf '%s\n' "$p"
+        return 0
+    fi
+    p=$(fuser "$BROKER_LOCK" 2>/dev/null | tr -s ' ' '\n' | sed -n '1p')
+    printf '%s\n' "$p"
+}
+
+serve_broker_lock() {
+    mkdir -p "$TOKEN_DIR" 2>/dev/null || die "the pool directory $TOKEN_DIR cannot be made"
+    exec {BROKER_FD}>>"$BROKER_LOCK" || die "the broker lock $BROKER_LOCK cannot be opened"
+    if ! flock -n "$BROKER_FD" 2>/dev/null; then
         local pid version started cwd script
+        pid=$(broker_pid)
         if fields=$(serve_lock_fields); then
-            pid=$(printf '%s\n' "$fields" | sed -n '1p')
             version=$(printf '%s\n' "$fields" | sed -n '2p')
             started=$(printf '%s\n' "$fields" | sed -n '3p')
             cwd=$(printf '%s\n' "$fields" | sed -n '4p')
             script=$(printf '%s\n' "$fields" | sed -n '5p')
-            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-                serve_refuse "$pid" "${version:-unknown}" "${started:-unknown}" "${cwd:-unknown}" "${script:-}"
-            fi
-            echo "host-tokens: the serve lock names pid ${pid:-?} (version ${version:-?}), which is gone; taking the stale lock over" >&2
-            rm -rf "$SERVE_LOCK" 2>/dev/null
-        else
-            # A directory with no `pid` yet: a start that has not finished writing. Give it time.
-            sleep 0.1
         fi
-        tries=$((tries + 1))
-    done
-    die "the serve lock $SERVE_LOCK could not be taken after 10 s"
+        serve_refuse "${pid:-unknown}" "${version:-}" "${started:-}" "${cwd:-}" "${script:-}"
+    fi
 }
 
-serve_lock_release() {
-    [ "$SERVE_LOCK_HELD" = 1 ] || return 0
-    # Only its own: a lock taken over by a newer serve is that serve's to remove.
+serve_record_write() {
+    mkdir -p "$SERVE_LOCK" 2>/dev/null || die "the serve record directory $SERVE_LOCK cannot be made"
+    printf '%s\n' "$$" >"$SERVE_LOCK/pid"
+    printf '%s\n' "$(tokens_version "$0")" >"$SERVE_LOCK/version"
+    printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$SERVE_LOCK/started"
+    printf '%s\n' "$(pwd)" >"$SERVE_LOCK/cwd"
+    printf '%s\n' "$SELF_SCRIPT" >"$SERVE_LOCK/script"
+}
+
+serve_record_release() {
+    # Only its own record: a newer broker's record is that broker's to keep.
     [ "$(serve_lock_pid)" = "$$" ] || return 0
     rm -rf "$SERVE_LOCK" 2>/dev/null
-    SERVE_LOCK_HELD=0
-}
-
-# The lock this serve took can be taken from outside: an `acquire` removes a lock whose PID is gone, so a
-# checkout's serve started while this one slept takes the directory that way. The host's serve is the
-# installed copy's only (D-1204-58), so a lock that names another copy is taken back -- that serve is said
-# and stopped by the PID the lock names, and the lock is written again for this one. A lock that names the
-# installed copy with another PID is a restart: that serve is the host's own, and it is left alone
-# (D-1204-71 -- stopping it would be the one thing worse than losing the lock).
-serve_lock_selfcheck() {
-    [ "$SERVE_SINGLE" = 1 ] || return 0
-    local pid script want
-    pid=$(serve_lock_pid)
-    [ -n "$pid" ] && [ "$pid" != "$$" ] || return 0
-    kill -0 "$pid" 2>/dev/null || return 0
-    script=$(cat "$SERVE_LOCK/script" 2>/dev/null)
-    # A lock written before the field existed has no script; the process's own command line says the same
-    # thing. When neither does, this cannot tell the installed copy from another one, and a lock whose owner
-    # cannot be named is left alone rather than guessed at.
-    [ -n "$script" ] || script=$(proc_script_of "$pid")
-    [ -n "$script" ] || return 0
-    want=$(installed_path)
-    [ "$script" = "$want" ] && return 0
-    echo "host-tokens: lock held by $pid running ${script:-unknown}; that is not the installed copy, stopping it and taking the lock back" >&2
-    kill "$pid" 2>/dev/null
-    local waited=0
-    while [ "$waited" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
-        sleep 0.1
-        waited=$((waited + 1))
-    done
-    if kill -0 "$pid" 2>/dev/null; then
-        kill -9 "$pid" 2>/dev/null
-    fi
-    rm -rf "$SERVE_LOCK" 2>/dev/null
-    serve_lock_acquire
 }
 
 # Milliseconds since the epoch, in a variable and not on stdout: a `$(date +%s%N)` costs a fork and
@@ -1159,14 +1136,14 @@ show() {
         # A lock whose PID is gone is not a serve: say so rather than print a version for nothing.
         if [ -d "/proc/$serve_pid" ]; then
             echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=$serve_version reading=$(reading_mode)"
-            echo "serve: pid $serve_pid version $serve_version started ${serve_started:-?} cwd ${serve_cwd:-?} (lock $SERVE_LOCK)"
+            echo "serve: pid $serve_pid version $serve_version started ${serve_started:-?} cwd ${serve_cwd:-?} (record $SERVE_LOCK)"
         else
             echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(reading_mode)"
-            echo "serve: none running; the lock at $SERVE_LOCK names pid $serve_pid version $serve_version, which is gone (a stale lock the next start takes over)"
+            echo "serve: none running; the record at $SERVE_LOCK names pid $serve_pid version $serve_version, which is gone (a record the next broker overwrites)"
         fi
     else
         echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE serve=none reading=$(reading_mode)"
-        echo "serve: none (no lock at $SERVE_LOCK; a serve that starts here takes it)"
+        echo "serve: none (no record at $SERVE_LOCK; a broker that starts here writes one)"
     fi
     count_funnel_held
     echo "funnel holders: $FUNNEL_HELD of share $FUNNEL_SHARE (a funnel ticket orders as build at or above the share)"
@@ -1866,38 +1843,50 @@ LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
 # second by default: a ticket left by a killed run costs the next caller at most this much, and the
 # sweep itself is a `stat` per file.
 SERVE_POLL_S="${CAMEL_TOKEN_POLL_S:-1}"
-# How often a serve reads the lock it took, and takes it back from a copy that is not the installed one
-# (D-1204-71). A `cat` and a `kill -0` unless it fires; the restart of the installed copy names it and is
-# not touched.
-SERVE_LOCK_CHECK_S="${CAMEL_SERVE_LOCK_CHECK_S:-30}"
+# `serve` is the host's broker: the one process every run on the host leases tokens through. It takes the
+# pool's broker lock and holds it for its whole life, so the kernel's account of the lock -- not a PID in a
+# file -- is what says whether a broker is already running. A second start says who holds it and exits.
 serve() {
     local line verb rest rc
     # The host's serve is the installed copy's: a checkout that finds no serve does not become one.
     serve_require_installed
-    # One serve per host: taken before anything is prepared, released on the way out by any path --
-    # `quit`, the silence timeout, a signal, a crash that still runs the trap.
-    serve_lock_acquire
-    # Its tickets are its own to clear: a helper that is killed leaves the tickets it was waiting on,
-    # and the next 	ake must not queue behind them.
-    trap 'serve_lock_release; reap_gone' EXIT
+    serve_broker_lock
+    serve_record_write
+    # Its tickets are its own to clear: a helper that is killed leaves the tickets it was waiting on, and
+    # the next take must not queue behind them.
+    trap 'serve_record_release; reap_gone' EXIT
     trap 'exit 0' INT TERM
+    serve_loop 1
+}
+
+# `lease` is one run's own serve: the process a run's plan runner talks to for the whole of that run. It is
+# not the broker -- it takes no lock, because two runs' leases on one host must both get their tokens, and a
+# lock there is the same shape -- and it ends when its caller stops asking (EOF or silence).
+lease() {
+    local line verb rest rc
+    serve_require_installed
+    trap 'reap_gone' EXIT
+    trap 'exit 0' INT TERM
+    serve_loop 0
+}
+
+serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
+    local broker="$1"
     prepare
     BUSY_SET=' '
     SERVING=1
     CAMEL_TOKEN_QUIET=1
     echo ready
     # The caller asks every second (its lease reads the pool on a timer), so silence is a caller that is
-    # stopped or wedged: its tokens come back after $LEASE_SILENCE_S without a line, as they do when it dies.
-    # Between lines the lock is read every $SERVE_LOCK_CHECK_S: that is how a lock a copy took outside is
-    # noticed (D-1204-71), and the queue is swept every $SERVE_POLL_S (a ticket left by a killed run costs
-    # the next caller at most one poll). A `read` that times out is a check and not a stop; the silence is
-    # counted from the last line.
+    # stopped or wedged: its tokens come back after $LEASE_SILENCE_S without a line, as they do when it dies,
+    # and the queue is swept every $SERVE_POLL_S (a ticket left by a killed run costs the next caller at most
+    # one poll). A `read` that times out is a check and not a stop; the silence is counted from the last line.
     #
-    # The host's broker and a run's own serve end differently. The broker -- started by `install`, one per
-    # host -- has no caller to lose: its stdin is a fifo, or /dev/null when a person starts it by hand, and
-    # a writer that went away is not a reason to stop serving the other lanes. A per-run serve does have a
-    # caller: EOF or silence means the run is gone, and its tokens come back.
-    local last=$SECONDS idle=0 check=$SECONDS broker="${CAMEL_TOKENS_BROKER:-0}"
+    # The broker and a run's lease end differently. The broker -- started by `install`, one per pool -- has no
+    # caller to lose: its stdin is a fifo, or /dev/null when a person starts it by hand, and a writer that
+    # went away is not a reason to stop serving the other lanes. A lease does have a caller: EOF or silence
+    # means the run is gone, and its tokens come back.
+    local last=$SECONDS idle=0
     while :; do
         if IFS= read -r -t "$SERVE_POLL_S" line; then
             last=$SECONDS
@@ -1905,7 +1894,7 @@ serve() {
         else
             rc=$?
             if [ "$rc" -le 128 ]; then
-                # EOF. A run's serve: the caller closed the pipe without saying `quit`, and the trap reaps
+                # EOF. A run's lease: the caller closed the pipe without saying `quit`, and the trap reaps
                 # on the way out. The broker: whatever its stdin was, it keeps the pool -- measured
                 # tonight, a broker whose stdin was /dev/null printed `ready` and exited at once, and the
                 # host went back to having no broker at all.
@@ -1922,10 +1911,6 @@ serve() {
             fi
             idle=$((SECONDS - last))
             reap_gone
-            if [ $((SECONDS - check)) -ge "$SERVE_LOCK_CHECK_S" ]; then
-                check=$SECONDS
-                serve_lock_selfcheck
-            fi
             if [ "$idle" -ge "$LEASE_SILENCE_S" ] && [ "$broker" != 1 ]; then exit 0; fi
             continue
         fi
@@ -2011,8 +1996,8 @@ start_serve() {
     # serve `install` reported was gone before the next prompt.
     local launcher=''
     command -v setsid >/dev/null 2>&1 && launcher='setsid'
-    # `CAMEL_TOKENS_BROKER=1`: this serve is the host's, not a run's, and does not end when its stdin does.
-    ( exec env CAMEL_TOKENS_SERVE_FROM_INSTALLED=0 CAMEL_TOKENS_BROKER=1 $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
+    # `serve`: the broker -- it is the host's, not a run's, and does not end when its stdin does.
+    ( exec env CAMEL_TOKENS_SERVE_FROM_INSTALLED=0 $launcher bash "$script" serve <"$fifo" >"$log" 2>&1 ) &
     pid=$!
     # Its stdio goes to /dev/null: a caller capturing this function's output waits for every writer of
     # the pipe, and a holder that inherits stdout never closes it.
@@ -2800,7 +2785,7 @@ self_test() {
     ( take 1; exec sleep 60 ) >/dev/null 2>&1 &
     other=$!
     sleep 1
-    coproc SRV { exec bash "$0" serve; }
+    coproc SRV { exec bash "$0" lease; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     read -r -t 20 l0 <&"$srv_out"
@@ -2828,7 +2813,7 @@ self_test() {
     # queue while a token is free: the state counts it, a grow takes nothing, and once its holder is gone
     # (a dead ticket is nobody waiting) the same grow takes the token.
     st_pool 3
-    coproc SRV { exec bash "$0" serve; }
+    coproc SRV { exec bash "$0" lease; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     read -r -t 20 l0 <&"$srv_out"
@@ -2858,7 +2843,7 @@ self_test() {
     st_tick '21c. a killed lease returns every toke'
     # 21c. a killed lease returns every token: the kernel releases the locks with the process.
     st_pool 3
-    coproc SRV { exec bash "$0" serve; }
+    coproc SRV { exec bash "$0" lease; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     read -r -t 20 l0 <&"$srv_out"
@@ -2880,7 +2865,7 @@ self_test() {
     # of three answers `held 2`, and the census counts two held by this lease and one free. This is the
     # unit a run takes -- its `--jobs` in cores -- rather than a first token and growth into the rest.
     st_pool 3
-    coproc SRV { exec bash "$0" serve; }
+    coproc SRV { exec bash "$0" lease; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     read -r -t 20 l0 <&"$srv_out"
@@ -2901,7 +2886,7 @@ self_test() {
     # for CAMEL_LEASE_SILENCE_S seconds the lease gives everything back and ends, and a caller that keeps
     # asking inside that time keeps them.
     st_pool 3
-    coproc SRV { CAMEL_LEASE_SILENCE_S=3 exec bash "$0" serve; }
+    coproc SRV { CAMEL_LEASE_SILENCE_S=3 exec bash "$0" lease; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     srv_pid=$SRV_PID
@@ -2933,7 +2918,7 @@ self_test() {
     ( take 1; exec sleep 30 ) >/dev/null 2>&1 &
     first=$!
     sleep 1
-    coproc SRV { exec bash "$0" serve; }
+    coproc SRV { exec bash "$0" lease; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     read -r -t 20 l0 <&"$srv_out"
@@ -2958,20 +2943,20 @@ self_test() {
     fi
     checks=$((checks + 1))
 
-    st_tick '22. serve inside a covering token (a t'
-    # 22. serve inside a covering token (a test case that runs a plan of its own) takes nothing: the
+    st_tick '22. a lease inside a covering token (a t'
+    # 22. a lease inside a covering token (a test case that runs a plan of its own) takes nothing: the
     # outer case's token covers what it starts, so the inner run does not wait on the pool the outer run
     # is using. The pool is held whole by another process while it runs.
     st_pool 1
     ( take 1; exec sleep 30 ) >/dev/null 2>&1 &
     holder=$!
     sleep 1
-    cover_out=$(printf 'hold\nquit\n' | CAMEL_TOKENS_COVERED=1 timeout 10 bash "$0" serve 2>/dev/null | tr '\n' '|')
+    cover_out=$(printf 'hold\nquit\n' | CAMEL_TOKENS_COVERED=1 timeout 10 bash "$0" lease 2>/dev/null | tr '\n' '|')
     kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
     if [ "$cover_out" = 'ready|covered|' ]; then
-        echo 'ok    serve under a covering token answers at once and takes nothing'
+        echo 'ok    a lease under a covering token answers at once and takes nothing'
     else
-        echo "FAIL  serve under a covering token: '$cover_out'"; bad=$((bad + 1))
+        echo "FAIL  a lease under a covering token: '$cover_out'"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
 
@@ -3099,7 +3084,7 @@ self_test() {
     printf '0.00\n' > "$load_file"
     export CAMEL_TOKEN_LOAD_FILE="$load_file"
     errf=$(mktemp)
-    coproc SRV { exec bash "$0" serve 2> "$errf"; }
+    coproc SRV { exec bash "$0" lease 2> "$errf"; }
     srv_in=${SRV[1]}
     srv_out=${SRV[0]}
     read -r -t 20 l0 <&"$srv_out"
@@ -3381,6 +3366,7 @@ case "$cmd" in
         exit "$code"
         ;;
     serve)    serve ;;
+    lease)    lease ;;
     install)  install_tokens "$@" ;;
     run-quiet)
         [ "${1:-}" = '--' ] && shift

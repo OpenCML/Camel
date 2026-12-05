@@ -119,16 +119,15 @@ export class Slots {
 }
 
 /**
- * The runner's end of `host-tokens.sh serve`: one process for the whole run, asked one question at a
+ * The runner's end of `host-tokens.sh lease`: one process for the whole run, asked one question at a
  * time over its standard input and answering on its standard output (the protocol is in that script's
- * header). A runner that dies ends the pipe, which ends the script and returns the tokens.
+ * header). A runner that dies ends the pipe, which ends the lease and returns the tokens.
  *
- * Two things this process is not: it is not the host's serve, and it is not the pool's lock holder. The
- * one-serve lock belongs to the daemon `install` starts; a per-run lease asks for its own tokens and
- * holds them on its own descriptors, so it runs with the singleton turned off
- * (`CAMEL_TOKENS_SERVE_SINGLE=0`). Without that the second run of an evening to lease exited at the lock,
- * and its lease reported `no token within the wait` after `tokenWaitSeconds=0.0` -- it never asked --
- * while the pool showed free tokens.
+ * Two things this process is not: it is not the host's broker, and it does not take the broker's lock.
+ * That lock belongs to the daemon `install` starts; a run's lease asks for its own tokens and holds them
+ * on its own descriptors. The command says which role it is -- `lease`, not `serve` -- so a second run
+ * of an evening did not exit at the broker's lock with `tokenWaitSeconds=0.0` while the pool showed free
+ * tokens, and so a person reading `ps` can tell the two apart.
  */
 export class Helper {
     constructor(script, env = process.env) {
@@ -137,9 +136,9 @@ export class Helper {
         this.gone = false
         this.chain = Promise.resolve()
         this.ready = null
-        this.child = spawn('bash', [script, 'serve'], {
+        this.child = spawn('bash', [script, 'lease'], {
             stdio: ['pipe', 'pipe', 'inherit'],
-            env: { ...env, CAMEL_TOKEN_QUIET: '1', CAMEL_TOKENS_SERVE_SINGLE: '0' },
+            env: { ...env, CAMEL_TOKEN_QUIET: '1' },
         })
         this.child.stdin.on('error', () => {})
         this.child.stdout.setEncoding('utf8')
