@@ -10,7 +10,7 @@ from camel_arg import camel_from_argv  # noqa: E402
 
 # The install this case measures: `--camel <path>` names it; without it this tree's `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
 EXE, ARGV = camel_from_argv(ROOT)
-SOURCE = str(ROOT / "test/cases/loops/captures.cml")
+SOURCE = str(ROOT / "test/cases/linear/loops/captures.cml")
 def export(name):
     # Why the pipeline ends in `std::nop`: the case reads the dump this call writes -- a DOT graph
     # for `gir`/`rgir`/`agir`/`argir` and a version 3 JSON document for `jgir` -- and every one of

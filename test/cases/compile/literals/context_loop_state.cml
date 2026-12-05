@@ -11,7 +11,7 @@
  * the loop's value was that type, so the declaration below was a `DeclaredTypeMismatch`.
  *
  * A composite literal as a state is not this rule: it has a shape of its own, and the state keeps
- * it (cases/loops/zero_leaf_state.cml pins the zero-leaf case).
+ * it (cases/linear/loops/zero_leaf_state.cml pins the zero-leaf case).
  */
 
 func fromWhile() => f32 {

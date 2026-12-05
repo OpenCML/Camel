@@ -51,7 +51,7 @@ RuntimeDiag::PassesNeverRun	test/cases/linear/byref/order_direct_user.cml
 RuntimeDiag::ProgramFault	test/cases/consistency/fail_never/fail_located.cml
 RuntimeDiag::RuntimeError	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::SliceOutOfRange	test/cases/consistency/faults/slice_out_of_range.cml
-RuntimeDiag::TensorDimensionMismatch	test/cases/loops/fault_tensor_rank0.cml
+RuntimeDiag::TensorDimensionMismatch	test/cases/linear/loops/fault_tensor_rank0.cml
 RuntimeDiag::TranslationLinksRuntime	test/cases/trans/cpp/runtime_bridge.cml
 RuntimeDiag::TranslationRefused	test/cases/compile/collections/refuse_export.cml
 RuntimeDiag::TransposeNeedsParameterShape	test/cases/modules/autodiff/transpose_needs_parameter_shape.cml
@@ -172,10 +172,10 @@ SemanticDiag::LiteralNotRepresentable	test/cases/compile/generics/err_literal.cm
 SemanticDiag::LogicalOperandNotBool	test/cases/compile/tagged/err_optional_operand.cml
 SemanticDiag::LoopBodyNeedsNextState	test/cases/compile/stream/generators_loop_body_without_next_state.cml
 SemanticDiag::LoopBodyTypeMismatch	test/cases/compile/static_expansion/static_loop_body_type.cml
-SemanticDiag::LoopConditionNotBool	test/cases/loops/err_condition.cml
+SemanticDiag::LoopConditionNotBool	test/cases/linear/loops/err_condition.cml
 SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_name_repeated.cml
-SemanticDiag::LoopSequenceNotIterable	test/cases/loops/err_not_iterable.cml
-SemanticDiag::LoopStateWithoutType	test/cases/loops/err_untyped_state.cml
+SemanticDiag::LoopSequenceNotIterable	test/cases/linear/loops/err_not_iterable.cml
+SemanticDiag::LoopStateWithoutType	test/cases/linear/loops/err_untyped_state.cml
 SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard.cml
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml
 SemanticDiag::MatchWildcardRedundant	test/cases/compile/enum/warn_redundant_wildcard.cml

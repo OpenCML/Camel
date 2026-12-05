@@ -314,7 +314,7 @@ class BlockExecutor final : public Executor {
 /// program like any other, and nothing outside `test::block_body` reads the prefix. Do not move it
 /// into the compiler, the parser or a plan: a body becomes a body here only because a case asked
 /// this pass to read one. A source file that names no such function contributes no body, which is
-/// why the reading this pass started with (`test/cases/loops/captures.cml`) still measures the
+/// why the reading this pass started with (`test/cases/linear/loops/captures.cml`) still measures the
 /// bodies it always measured.
 constexpr std::string_view kSourceBodyPrefix = "block_";
 

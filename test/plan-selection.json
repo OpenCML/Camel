@@ -643,11 +643,7 @@
             "paths": ["scripts/diagnostics-catalog.mjs", "src/kernel/diagnostics/registry.tsv", "src/kernel/diagnostics/examples.tsv"],
             "plans": ["feat/compile/diag_catalog.plan.toml", "feat/docs_links.plan.toml"]
         },
-        {
-            "comment": "The failure-path proof of the diagnostics catalog (`test/cases/diagnostics/registry_proof.mjs`, `catalog.failure_paths`): no plan directory mirrors test/cases/diagnostics, so the directory rule widens to all of feat, and the one plan that runs it is named here.",
-            "paths": ["test/cases/diagnostics/registry_proof.mjs"],
-            "plans": ["feat/compile/diag_catalog.plan.toml"]
-        },
+        
         {
             "comment": "The header sweep: docs.headers runs headers.mjs --check over the tree, and --check --root over its own fixture (test/plans/feat/headers/fixture).",
             "paths": ["scripts/headers.mjs"],
@@ -789,13 +785,13 @@
             "plans": ["feat/compile/effects_syntax.plan.toml", { "plan": "feat/compile/inferred_resources.plan.toml", "ownCases": true }]
         },
         {
-            "comment": "A case directory with no plan directory of its own: the loop cases are tested by the linear loop plans. loops.plan.toml is not the only one: hof_declared (higher-order declarations), loops_in_arms and loop_collect each name cases in this directory, and a change to those cases has no other rule to select them.",
-            "paths": ["test/cases/loops/"],
+            "comment": "The loop cases, in the directory that mirrors `loops.plan.toml` now that they live under test/cases/linear: the directory rule alone names that one plan, and three other linear plans read cases here too -- hof_declared (higher-order declarations), loops_in_arms and loop_collect -- so a change to those cases has no other rule to select them.",
+            "paths": ["test/cases/linear/loops/"],
             "plans": ["feat/linear/loops.plan.toml", "feat/linear/hof_declared.plan.toml", "feat/linear/loops_in_arms.plan.toml", "feat/linear/loop_collect.plan.toml"]
         },
         {
-            "comment": "Case directories with no plan directory of their own: their cases are exercised by the module, tool and translation plans.",
-            "paths": ["test/cases/definitions/", "test/cases/facts/", "test/cases/resources/"],
+            "comment": "Case directories that mirror the plan file which owns each of them -- test/cases/modules/definitions -> feat/modules/definitions.plan.toml, test/cases/modules/resources -> feat/modules/resources.plan.toml, test/cases/tools/facts -> feat/tools/facts.plan.toml -- so the directory rule names the owning plan; several programs here are also read by the module, tool and translation plans, which are named beside it.",
+            "paths": ["test/cases/modules/definitions/", "test/cases/modules/resources/", "test/cases/tools/facts/"],
             "plans": ["feat/modules", "feat/tools", "feat/trans"]
         },
         {

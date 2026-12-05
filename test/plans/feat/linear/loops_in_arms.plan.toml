@@ -9,7 +9,7 @@ desc = "A loop written as the value of a branch arm: the first round starts wher
 name = "loops_in_arms"
 desc = "The matrix of that case, every value computed by hand: the whole `then` arm (6) and the whole `else` arm (6), a `while` in an arm (3), a loop of two states ((5, 10)), a loop followed by more statements in the same arm (61), an `if` inside the loop's body (2 + 4 = 6), a loop in a `match` arm (6, -1), a loop in each arm (6, 100 + 6 = 106), a collecting loop ([0, 7, 7, 7], [9]), the same function called twice (6 6), and a loop in an arm of the root graph (4 + 5 = 9). The other arm (-1) does not disturb the loop, and the four back ends agree."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops.cml"
+case = "../../../cases/linear/loops/arm_loops.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -23,7 +23,7 @@ timeout_ms = 20000
 name = "loops_in_arms.compiled"
 desc = "The same matrix with the loops in arms compiled by the JIT: `std::jit hot_threshold=0` compiles the callees at their first call (framed code, the loop events are native), and `std::cxx::inline std::jit hot_threshold=0` compiles main with the arms and their loops in it. The compiled values are the interpreters' (`backends_agree` with nvm)."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops.cml"
+case = "../../../cases/linear/loops/arm_loops.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit_hot_threshold0", "inline_jit_hot_threshold0"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -37,7 +37,7 @@ timeout_ms = 30000
 name = "loops_in_arms.inline"
 desc = "The matrix after `std::cxx::inline`, and with `std::prl bytecode=false` (the scheduler evaluates every graph itself instead of handing it to the bytecode interpreter): the arms and their loops are inlined into their callers, and the values are still the matrix's."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops.cml"
+case = "../../../cases/linear/loops/arm_loops.cml"
 args = ["${case}", "${backend}"]
 backends = ["inline_nvm", "inline_fvm", "prl_no_bytecode"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -51,7 +51,7 @@ timeout_ms = 30000
 name = "loops_in_arms.edges"
 desc = "The edges of a loop in an arm, every value computed by hand: a loop that runs no round (0), `for ... while` stopping at 3 and finding nothing (-1), a loop in an arm inside a loop's body (0 + 60 + 90 = 150), a loop of a loop in an arm (3 + 6 + 9 = 18), an arm with a loop and another `if` whose arm has a loop (42, 12, -1), a macro function's arm (6, -1), four calls in one expression (24), an effect after the loop in a `sync` arm (`sum 6`, then 7), a body that ignores its state (5), two loops in one arm (6 + 12 = 18), an initial value computed in the arm (20 + 6 = 26), and the loop's value feeding a condition (12, 1, 0)."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops_edges.cml"
+case = "../../../cases/linear/loops/arm_loops_edges.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -65,7 +65,7 @@ timeout_ms = 20000
 name = "loops_in_arms.edges.compiled"
 desc = "The edge shapes with the loops in arms compiled (`std::jit hot_threshold=0`), inlined into main (`std::cxx::inline std::jit hot_threshold=0`), and on `std::prl bytecode=false`: the same values as the interpreters."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops_edges.cml"
+case = "../../../cases/linear/loops/arm_loops_edges.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit_hot_threshold0", "inline_jit_hot_threshold0", "prl_no_bytecode"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -79,7 +79,7 @@ timeout_ms = 30000
 name = "loops_in_arms.edges.macro"
 desc = "The macro evaluator runs the loop in the macro function's arm (`std::macro`): `macro_arm(true)` folds to 6 and `macro_arm(false)` to -1 before the graph runs, and the rest of the program gives the same values."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops_edges.cml"
+case = "../../../cases/linear/loops/arm_loops_edges.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 expect_stdout_contains = ["empty 0\nfor-while 3 -1\nnested 150\nnested-loops 18 -1\nthree-deep 42 12 -1\nmacro 6 -1\nfour 24\nsum 6\nsync 7\nconst-body 5 -1\ntwo-loops 18\ninitial 26 -1\nfeeds 12 1 0\n"]
@@ -91,7 +91,7 @@ timeout_ms = 30000
 name = "loops_in_arms.regions"
 desc = "The commit-time check of a loop's regions: a test-only pass gives the body of the loop of `then_for` a second body region in the body of the graph instead of in the arm the loop runs in, and the commit refuses the graph with a message that names both regions (`LOOP ... is in arm 0 of BRCH ... (region ...) but its body region ... is a region of the body (region 0)`). No Camel program builds that graph: the pass edits it through the draft API, the way a rewrite could. The refused commit leaves the program as it was, so it still prints the matrix."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops.cml"
+case = "../../../cases/linear/loops/arm_loops.cml"
 args = ["${case}", "test::arm_loop_regions", "std::nvm"]
 
 expect_exit = 0
