@@ -3,49 +3,74 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The architecture guards of section 7, run together, each count against its recorded baseline.
+ * The architecture guards of section 7, run together, each count against the number recorded for it.
  *
  * Section 7 ("守护") lists the mechanical checks that keep the target architecture from eroding:
  * only the semantic layer enumerates the kinds of an edge, an effect is decided in the fact layer,
  * an operator's URI is spelled in its definition, and a layer includes only the layers below it.
  * Each is a script that prints a last line `guard-count: <name> <n>` -- one script per guard, except the
  * two counts of the internal tree, which one measurement serves so that the pair cannot be taken from
- * two walks of the same tree. This tool runs them, prints the table, and compares each count with
- * `scripts/guards-baseline.json` (one number
- * per guard):
+ * two walks of the same tree. This tool runs them, prints the table, and compares each count with the
+ * number `scripts/guards-baseline.json` holds for it.
  *
- *   - a count **above** its baseline is a NEW FINDING and is printed as one -- the guard has found
- *     something the tree did not have when the baseline was written;
- *   - a count below it is printed as an improvement, with the line to put in the baseline;
- *   - a guard that cannot be read (exit 2, no `guard-count` line, not in the baseline) is a
- *     failure: a guard that reads nothing proves nothing.
+ * **Two kinds of number**, and the file says which is which in `_caps`:
  *
- * Report-only: the exit status is 0 unless a guard could not be read, and a new finding does not
- * fail the run. `--enforce` makes a new finding exit 1; that is the mode the gate becomes once the
- * baselines are at zero, or when a person wants the count to be a wall now. The baseline is
- * updated deliberately, by `--update-baseline` (it writes the current counts, lower or higher, and
- * the diff of the file is the record of the decision).
+ *   - a **baseline** (the five guards of the architecture): an amount of debt the tree is paying down.
+ *     A count **above** its baseline is a NEW FINDING and is printed as one; a count below it is
+ *     printed as an improvement, with the line to put in the baseline. `--enforce` makes a count above
+ *     a baseline exit 1 -- the mode the gate becomes once the debt is repaid.
+ *   - a **cap** (`check-internal-files` and `check-internal-lines`, the two counts of the internal
+ *     tree): a **fixed ceiling**, not a ratchet. A count **at or under** the cap passes, whatever the
+ *     count was before; a count **above** it is red in every mode, and the sentence says by how much
+ *     and what the cleanup is (the retention rules of the internal tree): a finished `backlog.md` entry
+ *     is deleted after seven days, a finished `history.md` entry moves to the archive repository with
+ *     a pointer left here, and a dated report is deleted after fourteen days. A reading never moves a
+ *     cap: `--update-baseline` does not write one, and the merge batch neither raises nor lowers one.
+ *
+ * The caps hold the **whole** internal tree, records included, rather than only the pages that
+ * describe code. The reason is the history: the tree reached 1.12 million lines under a baseline that
+ * was raised to the reading, and the records -- `history.md`, `backlog.md`, the dated reports, the
+ * reports of individual readings -- are most of what grew it. Excluding the records from the count
+ * would put the gate back where it was, so when a cap is reached the tree is lowered by the retention
+ * rules, never the number.
+ *
+ * **Which cap binds first is the file count, not the line count.** The caps were set from readings of
+ * 243 of the 300 files and 79 698 of the 85 000 lines: 57 files of headroom (19% of the cap) against
+ * 5 302 lines (7%). The line cap is the looser of the two, so the tree runs into the file cap first,
+ * and a report of "a few thousand lines still to spare" is not a report of room.
+ *
+ * A guard that cannot be read (exit 2, no `guard-count` line, no number in the file) is a failure: a
+ * guard that reads nothing proves nothing.
+ *
+ * The exit status is 0 unless a guard could not be read, a number is missing, or a cap is passed -- a
+ * cap is a wall in every mode, since it names a size the tree may not pass. A baseline finding is
+ * report-only; `--enforce` makes it exit 1 as well, which is the mode the gate becomes once the
+ * baselines are at zero, or when a person wants the count to be a wall now. Baselines are updated
+ * deliberately, by `--update-baseline` (it writes the current counts, lower or higher, and the diff of
+ * the file is the record of the decision); the two caps are never written by it.
  *
  * Two modes, because the wall has two parties to judge:
  *
- *   `--mode baseline` (the default) judges the tree against the baseline: the baselines name what the
- *   tree is expected to hold, and `--enforce` makes a count above one fail. This is the mode the gate
- *   ends in, once the debt the baselines are above has been repaid.
+ *   `--mode baseline` (the default) judges the tree against the numbers: the file names what the tree
+ *   is expected to hold, and `--enforce` makes a count above a baseline fail. This is the mode the gate
+ *   ends in, once the debt the baselines are above has been repaid. A cap is judged the same way in
+ *   both modes: at or under it passes, above it is red.
  *
  *   `--mode batch --before <file|json>` judges **growth against another tree's counts** -- the tip a
- *   merge batch merged onto -- and ignores the baseline: `NEW FINDING: N above the tip it merged onto`.
- *   The debt a tip already carries is not a batch's finding, and a batch that refused on it would
- *   refuse every batch until somebody else repaid it. `--before` takes a file (written by `--json`) or
- *   the counts themselves as JSON. A count that rose, a guard that cannot be read, and a guard the tip
- *   had no count for are red; a count held or lowered is not.
+ *   merge batch merged onto -- and ignores the baselines: `NEW FINDING: N above the tip it merged
+ *   onto`. The debt a tip already carries is not a batch's finding, and a batch that refused on it
+ *   would refuse every batch until somebody else repaid it. `--before` takes a file (written by
+ *   `--json`) or the counts themselves as JSON. A count that rose, a guard that cannot be read, and a
+ *   guard the tip had no count for are red; a count held or lowered is not. A cap is not judged by
+ *   growth: growth under a cap is fine, and only passing the cap is red, in this mode too.
  *
- *   node scripts/guards.mjs                    run all, report against the baseline
- *   node scripts/guards.mjs --enforce          exit 1 on a count above its baseline
- *   node scripts/guards.mjs --update-baseline  write the current counts as the baseline
- *   node scripts/guards.mjs --baseline <file>  another baseline file (a sample)
+ *   node scripts/guards.mjs                    run all, report against the recorded numbers
+ *   node scripts/guards.mjs --enforce          exit 1 on a count above its baseline, or above a cap
+ *   node scripts/guards.mjs --update-baseline  write the current counts as the baseline (never a cap)
+ *   node scripts/guards.mjs --baseline <file>  another file of numbers (a sample)
  *   node scripts/guards.mjs --json             the counts on one line, for a caller to compare with
  *   node scripts/guards.mjs --mode batch --before <file|json>
- *                                              exit 1 only on growth over the counts given
+ *                                              exit 1 only on growth over the counts given, or a cap
  */
 
 import { spawnSync } from 'node:child_process'
@@ -63,10 +88,20 @@ export const GUARDS = [
     ['check-operator-uri-literals', 'operator URI literals outside a definition or a registry'],
     ['check-layer-includes', 'includes that point to a layer above'],
     // The two counts of the internal tree, from one measurement (`check-internal-size`): the third
-    // element names the script when it is not the guard's own name.
-    ['check-internal-files', 'files under internal/, the size the retention rules hold down', 'check-internal-size'],
+    // element names the script when it is not the guard's own name. These two are caps, not
+    // baselines: `_caps` in the numbers file names them (see the doc above).
+    [
+        'check-internal-files',
+        'files under internal/, a size the retention rules hold under the cap',
+        'check-internal-size',
+    ],
     ['check-internal-lines', 'lines under internal/, the same tree by its other count', 'check-internal-size'],
 ]
+
+/** The names the recorded numbers call caps: a fixed ceiling, not an amount of debt. */
+export function capsOf(numbers) {
+    return new Set(Array.isArray(numbers?._caps) ? numbers._caps : [])
+}
 
 /** The number on a `guard-count: <name> <n>` line of `output`, or null. */
 export function parseCount(name, output) {
@@ -79,6 +114,12 @@ export function compare(count, baseline) {
     if (baseline === undefined) return 'unbaselined'
     if (count > baseline) return 'new'
     return count < baseline ? 'better' : 'same'
+}
+
+/** How `count` stands against a cap: 'over' (above), 'at' (equal, the wall itself), 'under'. */
+export function compareCap(count, cap) {
+    if (count > cap) return 'over'
+    return count === cap ? 'at' : 'under'
 }
 
 /** How `count` stands against the same guard's count on the tree it is compared with. */
@@ -137,10 +178,12 @@ function main(argv) {
         }
     }
     const baseline = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : {}
+    const caps = capsOf(baseline)
     const counts = {}
     const unreadable = []
     const rows = []
     let rose = []
+    const overCap = []
     for (const [name, measures, script] of GUARDS) {
         const { status, output } = runGuard(script ?? name)
         const count = parseCount(name, output)
@@ -150,6 +193,21 @@ function main(argv) {
             continue
         }
         counts[name] = count
+        if (caps.has(name) && typeof baseline[name] === 'number') {
+            // A cap is a fixed ceiling: at or under it passes whatever the count was before, and the
+            // number is not a measure of debt to be improved on. Above it is the wall, in every mode.
+            const cap = baseline[name]
+            const standing = compareCap(count, cap)
+            if (standing === 'over') overCap.push(name)
+            const note =
+                standing === 'over'
+                    ? `OVER THE CAP ${cap} by ${count - cap}: clean up per internal/collab/dead-tree-criteria.md -- a finished backlog entry after seven days, a finished history.md entry to the archive repository with a pointer left here, a dated report after fourteen days. Raising the cap is not the cleanup`
+                    : standing === 'at'
+                      ? `at the cap ${cap}: the next line the internal tree gains passes it`
+                      : `under the cap ${cap} by ${cap - count}, a fixed ceiling (a reading does not move it)`
+            rows.push(`  ${name}: ${count} ${measures} -- ${note}`)
+            continue
+        }
         if (mode === 'batch') {
             const standing = compareToTip(count, tip[name])
             if (standing === 'rose') rose.push(name)
@@ -180,23 +238,46 @@ function main(argv) {
     console.log(banner)
     for (const row of rows) console.log(row)
     if (update) {
-        const next = { ...baseline, ...counts }
-        fs.writeFileSync(baselineFile, `${JSON.stringify(next, null, 4)}\n`)
+        // A cap is not a reading's business: writing one back would turn the ceiling into a number
+        // that follows the tree, which is the road the internal tree grew to 1.12 million lines on.
+        const written = { ...baseline }
+        const capsNotWritten = []
+        for (const [name, count] of Object.entries(counts)) {
+            if (caps.has(name)) {
+                capsNotWritten.push(name)
+                continue
+            }
+            written[name] = count
+        }
+        fs.writeFileSync(baselineFile, `${JSON.stringify(written, null, 4)}\n`)
         console.log(`${NAME}: wrote ${path.relative(process.cwd(), baselineFile) || baselineFile}`)
+        if (capsNotWritten.length > 0) {
+            console.log(
+                `${NAME}: ${capsNotWritten.join(', ')} is a cap, not a baseline: a reading does not move it, ` +
+                    'so it was not written -- reaching it lowers the tree (internal/collab/dead-tree-criteria.md), never the number',
+            )
+        }
     }
     const unbaselined = mode === 'baseline' ? Object.keys(counts).filter((name) => baseline[name] === undefined && !update) : []
     if (mode === 'batch') {
-        console.log(`${NAME}: ${rose.length} guard(s) above the tip it merged onto, ${unreadable.length} unreadable`)
+        console.log(
+            `${NAME}: ${rose.length} guard(s) above the tip it merged onto, ${overCap.length} over a cap, ` +
+                `${unreadable.length} unreadable`,
+        )
     } else {
         console.log(
-            `${NAME}: ${rose.length} guard(s) above the baseline, ${unreadable.length} unreadable, ` +
-                `${unbaselined.length} without a baseline`,
+            `${NAME}: ${rose.length} guard(s) above the baseline, ${overCap.length} over a cap, ` +
+                `${unreadable.length} unreadable, ${unbaselined.length} without a baseline`,
         )
     }
     if (json) {
-        console.log(JSON.stringify({ mode, counts, unreadable, baseline, tip: tip ?? {}, rose }))
+        console.log(
+            JSON.stringify({ mode, counts, caps: [...caps], overCap, unreadable, baseline, tip: tip ?? {}, rose }),
+        )
     }
     if (unreadable.length > 0 || unbaselined.length > 0) return 1
+    // A cap is a wall in every mode: it names a size the tree may not pass.
+    if (overCap.length > 0) return 1
     if (mode === 'batch') return rose.length > 0 ? 1 : 0
     if (enforce && rose.length > 0) return 1
     return 0

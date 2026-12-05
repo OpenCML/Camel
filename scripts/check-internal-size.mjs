@@ -8,8 +8,8 @@
  * The internal tree is the one place where the repository keeps pages that no reader of the published
  * project needs: reports, reviews, plans, item records, the collaboration protocol. It is also the one
  * place nothing measured, so it only grew. These two counts are its size, and `scripts/guards-baseline.json`
- * holds the number each must not pass: a size that is only measured when somebody remembers to look is
- * a size that grows by default.
+ * holds the number each must not pass -- a cap, named in that file's `_caps`: a size that is only measured
+ * when somebody remembers to look is a size that grows by default.
  *
  * Both numbers are read from the files a checkout tracks under the internal tree, not from whatever a disk
  * happens to hold: a developer's ignored local settings file is not content of the tree, and a count
@@ -17,11 +17,13 @@
  * its first four kilobytes is counted as a file and contributes no lines (it is not text, and its
  * newlines would be a number about bytes).
  *
- * The cap is the baseline entry, and it only goes down. `scripts/guards.mjs` compares this script's
- * count with that entry and calls a rise a new finding; `--enforce` is what makes the rise a wall, and
- * the merge batch lowers the entry in the same push when a count falls below it. The entry was written
- * from the tree as it stood before the retention rules took effect and must be lowered to the reading
- * the cleanup leaves; raising it is a decision with a reason, and never a batch's accident.
+ * The cap is a fixed ceiling, not a ratchet, and a reading never moves it: `--update-baseline` does not
+ * write one back, and the merge batch neither raises nor lowers it. When the tree reaches the cap, what
+ * is lowered is the tree -- the retention rules of the internal tree -- never the number: the internal
+ * tree reached 1.12 million lines under a baseline that was raised to the reading, and the records are
+ * most of what grew it. Of the two caps the file count binds first: the caps were set from readings of
+ * 243 of 300 files and 79 698 of 85 000 lines, so the tree runs out of files before it runs out of
+ * lines.
  *
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-internal-size.mjs                both counts, last lines `guard-count: …`

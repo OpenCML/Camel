@@ -50,6 +50,6 @@
 
 这四条是上限而不是目标：能更早就更早。删之前按 `collab/dead-tree-criteria.md` 的四条读数判断有没有人还要用，判断过的与跳过的都写进那一次清理的报告里。
 
-`internal/` 的规模只有两个数——文件数与行数，由 `scripts/guards.mjs` 的 `check-internal-files` 与 `check-internal-lines` 读，上限写在 `scripts/guards-baseline.json` 里，**只降不升**：一批把这数降下来，就在同一次推送里把上限一起改掉；升回去是一次决定，要有理由和出处，不能是某批的顺手。
+`internal/` 的规模只有两个数——文件数与行数，由 `scripts/guards.mjs` 的 `check-internal-files` 与 `check-internal-lines` 读，数字写在 `scripts/guards-baseline.json` 里（该文件的 `_caps` 标明这两个数是**上限**，其余是基线）。它们是**固定上限**，不是随读数走的基线：读数在限内就过，过了限要降的是树——按 `collab/dead-tree-criteria.md` 的留存规则清理——不是把数字改上去；`--update-baseline` 不写这两个数，合并批也不动它。**先撞到的是文件数**：243 / 300 对 79 698 / 85 000，文件余量 19%，行余量 7%。
 
 **清理前的完整内容在提交 `62f5bf4b22`（本地标签 `archive/pre-0.3.0-cleanup`）**
