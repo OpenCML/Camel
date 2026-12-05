@@ -1,0 +1,41 @@
+/**
+ * A function value built at run time is a graph of its own, and the graph is freed once nothing
+ * names it; the space may give its address to the next graph a commit builds. One call site that
+ * reaches a value after value, each a different graph (alternately times three and times five),
+ * must run the graph it was given, never the one that stood at the same address before.
+ */
+
+import { Node, Graph, nodes, inputs, op, op_name, open, commit, replace } from graph
+
+func three(x: int) => int {
+    return (x + 0) * 3
+}
+
+func five(x: int) => int {
+    return (x + 0) * 5
+}
+
+func isAddZero(n: Node) => bool spelling {
+    let ins = inputs(n)
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == ':op/add_l' && len(ins) == 2
+    }
+}
+
+func fresh(f: (x: int) => int) => (x: int) => int spelling {
+    let d = open(f)
+    nodes(d)->filter<isAddZero>->foreach<func (n: Node) {
+        replace(n, inputs(n)[0])
+    }>
+    return commit::<(x: int) => int, (x: int) => int>(d) !! f
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() spelling sync {
+    let total = loop sum = 0 for k in 0..300 do sum + apply(if k % 2 == 0 then fresh(three) else fresh(five), k)
+    println(total)
+}

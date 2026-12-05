@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/view.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/pure.h"
+#include "camel/utils/brpred.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -115,13 +116,29 @@ class Tuple : public rtdata::Object {
     /// renders a value that may still be under construction (a collection a higher-order
     /// operator is filling) and shows its unwritten elements instead of aborting.
     slot_t slotAt(size_t index) const {
+        if (CAMEL_UNLIKELY(index >= size())) {
+            failField(index);
+        }
+        // A stored tuple is the common case and is one load; a view of compact bytes is read
+        // out of line, so the read of a field is small enough to be inlined where it is made.
+        if (!CAMEL_UNLIKELY(isView())) {
+            return data_[index];
+        }
+        return slotAtView(index);
+    }
+
+  private:
+    [[noreturn]] __attribute__((noinline, cold)) void failField(size_t index) const {
         GUARD(
-            index < size(),
+            false,
             std::format(
                 "Tuple field out of range: field {} of a tuple with {} fields",
                 index,
                 size()));
-        if (isView()) {
+        __builtin_unreachable();
+    }
+    __attribute__((noinline)) slot_t slotAtView(size_t index) const {
+        {
             const ViewData *view = viewData();
             if (view->layout->slotShaped) {
                 // Every field is an 8-byte leaf: the bytes are slot data, so this is one load.
@@ -149,9 +166,9 @@ class Tuple : public rtdata::Object {
             }
             return rtdata::readPureScalar(at, fieldType->code());
         }
-        return data_[index];
     }
 
+  public:
     template <typename T> T get(size_t index) const {
         return rtdata::fromSlot<T>(slotAt(index));
     }

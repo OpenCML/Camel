@@ -668,6 +668,10 @@ class Builder {
     // body declared `: void` follows (design principles 11.3). The set is emptied when a module's
     // body begins, for the reason `droppedBodies_` is.
     std::unordered_set<const GCT::Node *> droppedByPosition_;
+    /// The declaration facts of the named function whose body is being built, or `kNoAttrs`: a
+    /// lambda written in the body of a `#macro` function is part of that function and is evaluated
+    /// with it (`std::macro`), so it takes the `macro` fact of the declaration it is written in.
+    camel::core::attr::AttrSetId enclosingDeclaration_ = camel::core::attr::kNoAttrs;
     /// Their graphs, by `UnitGraphKey`: a graph is dropped after it is built and its address is
     /// reused, its id is not (camel/runtime/graph_id.h) -- and the unit is part of the name,
     /// because a compile per unit names each unit's graphs from that unit's own counter.
@@ -1547,7 +1551,7 @@ class Builder {
     // Set while the callee of a call is visited, when that callee is a `WITH`: the arguments
     // bound there are arguments of this call, so one whose parameter type is only known after
     // the ordinary arguments are typed can be built at the call instead (design principles 5.9:
-    // a lambda's parameter types come from the parameter it is passed to, and `reduce<f, 0>`
+    // a lambda's parameter types come from the parameter it is passed to, and `fold<f, 0>`
     // binds the element type from the array it reduces).
     bool withArgsOfCall_ = false;
     // The type of the position the expression being built stands at: the value the expression
@@ -2846,8 +2850,7 @@ class Builder {
     };
     OperandReach readFunctionOperandReach(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t id, const camel::core::sem::ResourceBinding &where,
-        camel::core::sem::ElementShape shape) const;
+        draft_node_ref_t id, const camel::core::sem::ResourceBinding &where) const;
     void readUnknownValue(BodyReach &walk) const;
     // Merges the measured reach of a closure the program writes where an operator takes it into a
     // body's own reach: what the operator runs is what that body reaches, so the ambient, class,
@@ -3854,7 +3857,8 @@ class Builder {
     /// (ProgramExports::exportedOperatorOverloads of the ambient layer): the layer a name needs
     /// no import for, and the one the import sets do not bring. Computed once per operator: the
     /// prelude does not change while a program is built.
-    const OperatorOverloads &preludeOperatorOverloadsOf(const std::string &group);
+    const OperatorOverloads &
+    preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePrelude = false);
     std::map<std::string, OperatorOverloads> preludeOperators_;
     /// The two types the range conversion is declared with, and the declaration itself, read once
     /// (`rangeValueType`).
@@ -3862,6 +3866,13 @@ class Builder {
     camel::core::type::Type *rangeValueType_ = nullptr;
     camel::core::type::Type *rangeArrayType_ = nullptr;
     compile_graph_ptr_t rangeConversionGraph_;
+    /// The prelude's `range_count(r)` and `range_nth(r, k)`: how many rounds a range value makes
+    /// and the integer of round k. An EACH over a range that is not written `a .. b` takes both.
+    compile_graph_ptr_t rangeCountGraph_;
+    compile_graph_ptr_t rangeNthGraph_;
+    /// The nodes the interval reading of `a .. b` made (graph, node): the ones whose two bounds are
+    /// the node's own inputs.
+    std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;
     /// The DREF for a use of the operator `group` (visitDRefNode).
     node_handle_t operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct);
     /// The program's overload a call of an operator takes (an instance for a generic one), or
@@ -3901,14 +3912,6 @@ class Builder {
     /// ask it, so neither says "the element is this" a second time. Null for a type nothing
     /// walks, and for a type that still has a type variable.
     camel::core::type::Type *walkedElementTypeOf(camel::core::type::Type *type);
-    /// Whether this function is a list comprehension's element function: the one the compiler
-    /// makes from `[e for x in xs]`, which has no name and wrote no clause about resources. Its
-    /// signature keeps saying no clause -- a measurement of its body is a fact about the body,
-    /// not a promise the element function makes (design principles 3.3) -- and this is the one
-    /// place that answers "which function is a comprehension's element function": the
-    /// measurement of a body asks it, and the refusal of a comprehension asks it, so the
-    /// compiler-made function is identified once, by the label it was made with.
-    bool isElementFunction(const GCT::node_ptr_t &func) const;
     /// Adds what the declaring modules of the operands export as overloads of `group` to the
     /// set of `dref`, once each: an overload the module also imports (or one found by both
     /// routes) stays one candidate. `!=` takes the `==` overloads, as it does for the ones the
@@ -3946,7 +3949,8 @@ class Builder {
     bool genericCandidateBinds(
         const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs, const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes, std::vector<std::string> *unmetConditions);
+        const camel::core::type::type_vec_t &normTypes, std::vector<std::string> *unmetConditions,
+        camel::core::type::type_bindings_t *bound = nullptr);
     /// A candidate as a report names it: its name, its type, and the condition it wrote.
     std::string describeGenericCandidate(const generic_template_ptr_t &tmpl);
     /// OperatorOverloadConflict when the overload `funcType` of the operator `group` takes
@@ -4160,6 +4164,11 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// A call of one of the prelude's range helpers (`rangeCountGraph_`, `rangeNthGraph_`) on
+    /// `args`, written the way `rangeArrayNode` writes its call.
+    node_handle_t rangeHelperCall(
+        const compile_graph_ptr_t &graph, const std::vector<node_handle_t> &args,
+        const GCT::node_ptr_t &origin);
     /// `node` where a value of type `target` is expected (design principles 5.5): `node`
     /// itself when its type is assignable; otherwise the value put into `T?` / `T!` (one
     /// CAST per level), `null` as a `T?`, or the empty literal `[]` given the element type of

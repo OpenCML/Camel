@@ -3,7 +3,7 @@
 
 /*
  * Test-only check of an EACH draft: the node and its body region. A comprehension is lowered to one
- * when the front end is told to (`--comprehension=each`, `ComprehensionLowering::Each`); this pass
+ * by the front end; this pass
  * drafts one directly on a graph of the program it is given, prints the three documents a reader
  * compares (`std::jgir`, the same with `canonical=true`, and the DOT form) with the EACH node in
  * them, and then commits the draft.

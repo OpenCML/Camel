@@ -12,7 +12,7 @@ func main() sync {
     let base_seed = 0
     
     let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, base_seed + i * 7919)
-    let total_hits = hits->reduce<func (acc: int, cur: int) => int {
+    let total_hits = hits->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
     let pi = 4.0 * float(total_hits) / float(total_samples)

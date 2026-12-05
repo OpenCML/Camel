@@ -1,7 +1,7 @@
 """A fold over an array on ONNX Runtime: the model the export writes computes the sum of the
 elements from left to right, for arrays of more than one length.
 
-`export_array_fold.cml` folds `xs` with `add` (`xs->reduce<add, 0.0>`), and the export rewrites the
+`export_array_fold.cml` folds `xs` with `add` (`xs->fold<add, 0.0>`), and the export rewrites the
 fold into the loop it is. The expected values below are the analytic sums of the arrays, so the
 comparison does not go through Camel's own fold: it checks that the loop the exporter wrote starts
 at the first value and carries the accumulator through the array it is given.

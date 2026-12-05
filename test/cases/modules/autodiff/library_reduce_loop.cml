@@ -17,17 +17,17 @@ import { abs } from math
 
 with <w: float[]>
 func total() => float {
-    return w->reduce<func (acc: float, x: float) => float { acc + x }, 0.0>
+    return w->fold<func (acc: float, x: float) => float { acc + x }, 0.0>
 }
 
 with <w: float[]>
 func affine() => float {
-    return w->reduce<func (acc: float, x: float) => float { acc * x + x }, 1.0>
+    return w->fold<func (acc: float, x: float) => float { acc * x + x }, 1.0>
 }
 
 with <w: float[]>
 func squares() => float {
-    return w->reduce<func (acc: float, x: float) => float { acc * acc + x }, 0.5>
+    return w->fold<func (acc: float, x: float) => float { acc * acc + x }, 0.5>
 }
 
 func close(a: float, b: float) => bool {

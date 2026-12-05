@@ -8,7 +8,7 @@ func collatz_steps(n: int, steps: int) => int {
 
 func main() sync {
     let steps = each for n in 1 .. 20001 do collatz_steps(n, 0)
-    println(steps->reduce<func (acc: int, cur: int) => int {
+    println(steps->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>)
 }

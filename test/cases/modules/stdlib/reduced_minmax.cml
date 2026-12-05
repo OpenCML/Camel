@@ -2,7 +2,7 @@
  * `math::min`, `math::max` and
  * `math::abs` over `bf16` and `f16`, and
  * `array::min` / `array::max` over an array of either, which could not compute before: the fold
- * `xs->reduce<math::min, xs[0]>` had no overload to take, so the call site reported
+ * `xs->fold<math::min, xs[0]>` had no overload to take, so the call site reported
  * `'math::min' is used as a value here, but it names an operator with 6 signatures`, a message
  * about arity where the real reason was a missing element type. Both halves of this case were red
  * before the overloads existed, with that diagnostic at the two `reduce` lines of `stdlib/array.cml`

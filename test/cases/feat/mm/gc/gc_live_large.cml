@@ -22,7 +22,7 @@ func blocks(count: int, n: int) => int[][][] {
 }
 
 func probe(live: int[][][], n: int) => int {
-    return live->reduce<func (acc: int, b: int[][]) => int {
+    return live->fold<func (acc: int, b: int[][]) => int {
         acc + b[n - 1][1] + b[0][0]
     }, 0>
 }

@@ -174,8 +174,8 @@ ${calls.join('\n')}
     let run_reads = func (spans: float[], index: int) => float[] {
         spans->append<read_span(index)>
     }
-    let commits = (0 .. ${reps})->reduce<run_commits, []>
-    let reads = (0 .. ${reps})->reduce<run_reads, []>
+let commits = (0 .. ${reps})->fold<run_commits, []>
+    let reads = (0 .. ${reps})->fold<run_reads, []>
     'E8-DONE reps=${reps} A={} B={}'->format<commits->len, reads->len>->println
 }
 `

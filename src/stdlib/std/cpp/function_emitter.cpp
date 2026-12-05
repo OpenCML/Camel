@@ -2305,63 +2305,38 @@ bool FunctionEmitter::lowerFail(
     return true;
 }
 
-// ---- Operators that call function values (hof.h) ----
+// ---- The operator that calls a function value (hof.h) ----
 
 bool FunctionEmitter::lowerHigherOrder(
     Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out) {
-    // The generated program's own runtime (hof.h) has one entry per shape of call; which one an
-    // operator uses is its declaration's (OperatorSemantics::elementCalls).
-    using camel::core::sem::ElementShape;
+    // The generated program's own runtime (hof.h) has one entry, the marked call of `attempt`; an
+    // operator is it when its declaration says it isolates faults
+    // (OperatorSemantics::elementCalls).
+    (void)uri;
     const auto *g     = frame.graph;
     const auto *calls = camel::core::OperatorTable::instance().elementCalls(operatorId(g, ref));
     if (calls == nullptr) {
         return false;
     }
-    const std::pair<camel::core::OperId, std::string> entry{
-        operatorId(g, ref),
-        calls->shape == ElementShape::Map       ? "map"
-        : calls->shape == ElementShape::Filter  ? "filter"
-        : calls->shape == ElementShape::Fold    ? "reduce"
-        : calls->shape == ElementShape::Foreach ? "foreach"
-                                                : "attempt"};
-    const auto *it = &entry;
-    // Each call of the element function counts as an open call made here.
+    // The marked call of the value `attempt(f)` (f, args...): the result's payload type is the C++
+    // type of the `T!`'s T. Each call of the function counts as an open call made here.
     const std::string site = program_.sites.siteFor(
         g,
         ref,
         RuntimeDiag::MaxRecursionDepthExceeded,
         {g->name(), std::to_string(program_.recursionLimit)},
         std::to_string(program_.recursionLimit));
-    const auto norm = g->view().inputs(ref, PortGroup::Normal);
-    const auto with = g->view().inputs(ref, PortGroup::Context);
-    std::string expr;
-    if (it->second == "attempt") {
-        // The marked call of the value `attempt(f)` (f, args...): the result's payload type is the
-        // C++ type of the `T!`'s T.
-        const Type *result            = g->node(ref)->dataType();
-        const auto *tagged            = static_cast<const camel::core::type::TupleType *>(result);
-        const Type *payload           = tagged->payloadType();
-        const std::string payloadType = isVoid(payload) ? "rt::Unit" : cppType(g, ref, payload);
-        expr                          = std::format("rt::attempt<{}>(depth, {}", payloadType, site);
-        for (gc_node_ref_t input : norm) {
-            expr += ", " + valueOf(frame, input).text;
-        }
-        expr += ")";
-    } else {
-        expr = std::format(
-            "rt::{}{}(depth, {}, {}, {}",
-            it->second,
-            it->second == "reduce" ? std::format("<{}>", cppType(g, ref, g->node(ref)->dataType()))
-                                   : std::string(),
-            site,
-            valueOf(frame, norm.front()).text,
-            valueOf(frame, with.front()).text);
-        for (size_t i = 1; i < with.size(); ++i) {
-            expr += ", " + valueOf(frame, with[i]).text; // the initial value of reduce
-        }
-        expr += ")";
+    const auto norm               = g->view().inputs(ref, PortGroup::Normal);
+    const Type *result            = g->node(ref)->dataType();
+    const auto *tagged            = static_cast<const camel::core::type::TupleType *>(result);
+    const Type *payload           = tagged->payloadType();
+    const std::string payloadType = isVoid(payload) ? "rt::Unit" : cppType(g, ref, payload);
+    std::string expr              = std::format("rt::attempt<{}>(depth, {}", payloadType, site);
+    for (gc_node_ref_t input : norm) {
+        expr += ", " + valueOf(frame, input).text;
     }
-    bind(frame, ref, std::move(expr), false, out, it->second);
+    expr += ")";
+    bind(frame, ref, std::move(expr), false, out, "attempt");
     return true;
 }
 

@@ -60,7 +60,7 @@ golden = "golden/generic_values.txt"
 
 [[tests]]
 name = "generic_values.graph"
-desc = "The graph of `apply(id, 3)` and `xs->map<pair>` holds the instances apply<int, int>, id<int>, pair<int> and no template, no type variable and no unresolved name."
+desc = "The graph of `apply(id, 3)` and `xs->map<pair>` holds the instances apply<int, int>, id<int>, pair<int>, the library map for them, and no template, no type variable and no unresolved name."
 case = "../../../cases/consistency/generic_values/graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
@@ -135,7 +135,7 @@ expect_output_contains = ["name=SemanticDiag::GenericArgumentsMismatch", "the ty
 
 [[tests]]
 name = "generic_values.overloads_to_operators"
-desc = "A name with several ordinary functions handed to a built-in higher-order operator: the operator is asked about each, and the one it accepts is taken (`map<abs>` over ints and over floats, `reduce<max, 0>`, `filter<is_even>` with two user overloads)."
+desc = "A name with several ordinary functions handed to a built-in higher-order operator: the operator is asked about each, and the one it accepts is taken (`map<abs>` over ints and over floats, `fold<max, 0>`, `filter<is_even>` with two user overloads)."
 kind = "behavior"
 case = "../../../cases/consistency/generic_values/overloads_to_operators.cml"
 expect_stdout_starts_with = "[1, 2, 3] [1.5, 2.5]\n9 [2, 4] [bb]\n"

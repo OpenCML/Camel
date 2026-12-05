@@ -1243,7 +1243,8 @@ std::string Builder::describeGenericCandidate(const generic_template_ptr_t &tmpl
 bool Builder::genericCandidateBinds(
     const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs, const type_vec_t &withTypes,
-    const type_vec_t &normTypes, std::vector<std::string> *unmetConditions) {
+    const type_vec_t &normTypes, std::vector<std::string> *unmetConditions,
+    type_bindings_t *bound) {
     FunctionType *signature = tmpl->funcType;
     if (signature->hasRest() || withTypes.size() > signature->withTypesCount()) {
         return false;
@@ -1274,6 +1275,17 @@ bool Builder::genericCandidateBinds(
     // and `reduce::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
     // makes `initial: U` a concrete parameter here.
     for (size_t i = 0; i < signature->withTypesCount() && i < withTypes.size(); ++i) {
+        // A with-argument the call has not built yet (a callback waiting for its types) has no
+        // type.
+        if (withTypes[i] == nullptr) {
+            continue;
+        }
+        // A generic function written as the argument has no function type yet: the instance made
+        // for the parameter it is passed to gives it one (`waiting` in the instantiation), so it
+        // binds nothing here and is not held to the parameter either.
+        if (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node)) {
+            continue;
+        }
         if (!bindTypeVars(signature->withTypeAt(i), valueTypeOf(withTypes[i]), bindings)) {
             return false;
         }
@@ -1334,6 +1346,12 @@ bool Builder::genericCandidateBinds(
             // defaulted one in the middle (`x->gg<2, scale: 5>` beside `keepdims = false`).
             continue;
         }
+        if (withTypes[i] == nullptr) {
+            continue;
+        }
+        if (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node)) {
+            continue;
+        }
         Type *actual = valueTypeOf(withTypes[i]);
         Type *wanted = substituteTypeVars(signature->withTypeAt(i), bindings);
         // A parameter or an argument that still names a type variable says nothing here: what is
@@ -1348,7 +1366,7 @@ bool Builder::genericCandidateBinds(
             continue;
         }
         // A literal enters the parameter's type as it does at the call (design principles 5.1):
-        // `reduce<f, 0>` with `U` bound to `float` has `initial: float`.
+        // `fold<f, 0>` with `U` bound to `float` has `initial: float`.
         if (i < withInputs.size()) {
             const std::optional<literal::Value> written = literalValueOfExpr(withInputs[i].expr);
             if (written.has_value() && wanted->isPrimitive() &&
@@ -1381,6 +1399,9 @@ bool Builder::genericCandidateBinds(
         if (!verdict.holds()) {
             reportWhenProblem(verdict, tmpl->name, when->condition);
         }
+    }
+    if (bound != nullptr) {
+        *bound = bindings;
     }
     return true;
 }
@@ -1463,12 +1484,88 @@ generic_template_ptr_t Builder::chooseGenericOverload(
                 strutil::join(unmetConditions, "; ", [](const std::string &s) { return s; }));
         throw BuildAbortException();
     }
+    // A function with a `var` parameter given where a candidate calls its function argument with
+    // values: the reason the arguments fit no candidate is that one argument, and the report is
+    // made at it, as it is for an operator that calls a function argument (`foreach<bump>`).
+    for (size_t i = 0; i < withInputs.size() && i < withTypes.size(); ++i) {
+        Type *type = valueTypeOf(withTypes[i]);
+        if (type == nullptr || type->code() != TypeCode::Function ||
+            withInputs[i].expr == nullptr) {
+            continue;
+        }
+        const auto *func   = tt::as_ptr<FunctionType>(type);
+        bool takesVariable = false;
+        for (size_t p = 0; p < func->normTypesCount(); ++p) {
+            takesVariable = takesVariable || func->normIsVarAt(p);
+        }
+        const bool called = std::ranges::any_of(candidates, [&](const generic_template_ptr_t &c) {
+            return i < c->funcType->withTypesCount() &&
+                   c->funcType->withTypeAt(i)->code() == TypeCode::Function;
+        });
+        if (takesVariable && called) {
+            diags_->of(SemanticDiag::ArgumentsRejected)
+                .atOrigin(withInputs[i].expr->origin())
+                .commit(
+                    candidates.front()->name,
+                    type->toString(),
+                    "a generic function calls a function argument with values, and a function "
+                    "with a var parameter must be given a variable");
+            throw BuildAbortException();
+        }
+    }
+    // The `with` arguments are part of what the call wrote, as they are in the report of an
+    // operator
+    // (`<with types> (argument types)`): a callback that is not the function type a parameter takes
+    // is the reason no candidate fits.
+    std::string written = argTypes;
+    if (!withTypes.empty()) {
+        written = std::format(
+            "<{}> ({})",
+            strutil::join(
+                withTypes,
+                ", ",
+                [](Type *t) { return t != nullptr ? t->toString() : std::string("?"); }),
+            argTypes);
+    }
     yieldToPipe(call);
     diags_->of(SemanticDiag::NoMatchingFunction)
         .atOrigin(call->origin())
-        .commit(argTypes, strutil::join(listed, "; ", [](const std::string &s) { return s; }));
+        .commit(written, strutil::join(listed, "; ", [](const std::string &s) { return s; }));
     throw BuildAbortException();
 }
+
+namespace {
+
+/// The prefix of the extra binding of an instance that carries the function type a `with` parameter
+/// takes in it: the parameter's declared type with the resources of the function the call gives it
+/// (the declared type writes none). The rest of the name only says which parameter; what makes two
+/// calls one instance is the typed component, and function types with equal resources are equal.
+constexpr std::string_view kClauseBindingPrefix = "$resources:";
+
+/// `funcType` with each such parameter's type taking the resources the call's function has.
+FunctionType *adoptCallbackClauses(FunctionType *funcType, const type_bindings_t &bindings) {
+    for (const auto &[name, bound] : bindings) {
+        if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr ||
+            bound->code() != TypeCode::Function) {
+            continue;
+        }
+        const std::string_view param = std::string_view(name).substr(kClauseBindingPrefix.size());
+        for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
+            Type *own = funcType->withTypeAt(i);
+            if (funcType->argNameAt(i) != param || own == nullptr ||
+                own->code() != TypeCode::Function) {
+                continue;
+            }
+            const auto *ownFn = tt::as_ptr<FunctionType>(own);
+            funcType          = funcType->withWithTypeAt(
+                i,
+                ownFn->withResources(tt::as_ptr<FunctionType>(bound)->resources()));
+        }
+    }
+    return funcType;
+}
+
+} // namespace
 
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
@@ -1508,7 +1605,7 @@ compile_graph_ptr_t Builder::instantiateForCall(
         // The candidate that has just refused this call is not one of the bodies the retry is
         // asking about, and asking it again is asking the question it has answered: the set is the
         // prelude's own declarations of the name, so the declaration that refused above is in it,
-        // and the retry would hand it back. Measured on `(0 .. 3)->reduce<keep, 0 .. 3>`: the set
+        // and the retry would hand it back. Measured on `(0 .. 3)->fold<keep, 0 .. 3>`: the set
         // held that one template, `genericCandidateBinds` and `instantiateForCallBinding` read the
         // `with` arguments differently, and the retry answered itself -- `chooseOperatorOverload`
         // chose it, `instantiateForCallBinding` refused it, `instantiateForCall` asked again --
@@ -2013,6 +2110,29 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             reportWhenProblem(verdict, tmpl->name, when->condition);
         }
     }
+    // A `with` parameter written as a function type that says nothing about resources takes the
+    // resources of the function the call gives it (design effects plan: `Generic` is instantiated
+    // at the call site by the actual value). The instance is then one per set of resources: its
+    // body reads the calls through that parameter from the real clause, so a callback that touches
+    // nothing lets the rounds of a repetition in the body run unordered, and a callback that writes
+    // makes them a sequence.
+    for (size_t i = 0; i < withCount; ++i) {
+        Type *declared = signature->withTypeAt(runtimeWithIndices[i]);
+        Type *actual   = valueTypeOf(withTypes[i]);
+        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Function ||
+            actual->code() != TypeCode::Function) {
+            continue;
+        }
+        const auto *declaredFn = tt::as_ptr<FunctionType>(declared);
+        const auto *actualFn   = tt::as_ptr<FunctionType>(actual);
+        if (declaredFn->resources().mode == camel::core::sem::ResourceSignature::Mode::Generic &&
+            actualFn->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+            bindings.emplace_back(
+                std::string(kClauseBindingPrefix) +
+                    std::string(signature->argNameAt(runtimeWithIndices[i])),
+                declaredFn->withResources(actualFn->resources()));
+        }
+    }
     return instantiateGeneric(tmpl, bindings, extents, constas, call);
 }
 
@@ -2132,7 +2252,7 @@ void Builder::settleGenericOperatorArguments(
         return false;
     };
     // A name with several functions: the one the operator accepts, when it is exactly one
-    // (`xs->map<abs>`, `xs->reduce<max, 0>`). The operator is asked about each candidate's
+    // (`xs->map<abs>`, `xs->fold<max, 0>`). The operator is asked about each candidate's
     // type; none or several accepted leave the name without a value, and the diagnostic of
     // that lists the candidates.
     const auto settleOverloaded = [&](Argument &arg, Type *&type) {
@@ -2304,15 +2424,6 @@ void Builder::settleGenericOperatorArguments(
             type     = refusedType;
             return;
         }
-        if (isElementFunction(tmpl->func)) {
-            // The element function of a list comprehension: nothing to take `x` from.
-            Type *source = !normTypes.empty() ? valueTypeOf(normTypes.front()) : nullptr;
-            quiet.attach();
-            diags_->of(SemanticDiag::ComprehensionSourceRefused)
-                .atOrigin(call->origin())
-                .commit(source != nullptr ? source->toString() : std::string("void"));
-            throw BuildAbortException();
-        }
         quiet.attach();
         rejectGenericValue(
             tmpl,
@@ -2400,8 +2511,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     const std::vector<std::string> ownNames = typeParameterNames(tmpl);
     type_bindings_t bindings;
     for (const auto &binding : callBindings) {
+        const bool hiddenClause = binding.first.rfind(kClauseBindingPrefix, 0) == 0;
         const bool own =
-            std::find(ownNames.begin(), ownNames.end(), binding.first) != ownNames.end() &&
+            (hiddenClause ||
+             std::find(ownNames.begin(), ownNames.end(), binding.first) != ownNames.end()) &&
             findTypeBinding(tmpl->outerBindings, binding.first) == nullptr;
         const bool seen = findTypeBinding(bindings, binding.first) != nullptr;
         if (own && !seen) {
@@ -2677,6 +2790,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         lastSyncedNode_       = {};
 
         FunctionType *funcType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        funcType               = adoptCallbackClauses(funcType, bindings);
         const auto graphId     = context_->graphIds().allocate();
         graph = tmpl->name.empty()
                     ? createCompileGraph(graphId, funcType, currGraph_)

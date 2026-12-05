@@ -429,7 +429,7 @@ export func fusion::<F>(f: F) => F! when is_function::<F>() {
 /// @example-fragment used as the cost of an extraction
 /// @example f->extract<nodes>
 export func nodes(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->reduce<func (a, b) {
+    return 1.0 + inputs->fold<func (a, b) {
         a + b
     }, 0.0>
 }
@@ -444,7 +444,7 @@ export func nodes(n: Node, inputs: float[]) => float {
 /// @example-fragment used as the cost of an extraction
 /// @example f->extract<default>
 export func default(n: Node, inputs: float[]) => float {
-    return relative_cost(n) + inputs->reduce<func (a, b) {
+    return relative_cost(n) + inputs->fold<func (a, b) {
         a + b
     }, 0.0>
 }

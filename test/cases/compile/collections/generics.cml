@@ -32,7 +32,7 @@ func singleton::<K, V>(k: K, v: V) => Map<K, V> {
 }
 
 func count_words(words: string[]) => Map<string, int> {
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> {
+    return words->fold<func (acc: Map<string, int>, w: string) => Map<string, int> {
         acc->put<w, (acc[w] ?? 0) + 1>
     }, [] as Map<string, int>>
 }

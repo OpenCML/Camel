@@ -18,7 +18,7 @@ func step(n: int) => int {
 }
 
 func each(n: int) => int {
-    return (0 .. 3)->map<depth>->reduce<func (a: int, x: int) => int {
+    return (0 .. 3)->map<depth>->fold<func (a: int, x: int) => int {
         a + x
     }, n>
 }

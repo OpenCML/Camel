@@ -159,9 +159,9 @@ ${spanBody(not_editing, 'E8P-NOT-EDITED', 'read_span')}
 // the turn that commits starts from the program as it stands, because the block hands the changed
 // function back and the next turn reads that one.
 func main() sync {
-    let counts = view d = prog {
+let counts = view d = prog {
         let gs = graphs(d)
-        [len(gs), gs->reduce<sum_nodes, 0>]
+        [len(gs), gs->fold<sum_nodes, 0>]
     }
     'E8P-SIZE steps=${totalSteps} functions=${partCount} calls=${partCount} graphs={} nodes={}'->format<counts[0], counts[1]>->println
 
@@ -171,8 +171,8 @@ func main() sync {
     let run_reads = func (spans: float[], index: int) => float[] {
         spans->append<read_span(index)>
     }
-    let commits = (0 .. ${reps})->reduce<run_commits, []>
-    let reads = (0 .. ${reps})->reduce<run_reads, []>
+let commits = (0 .. ${reps})->fold<run_commits, []>
+    let reads = (0 .. ${reps})->fold<run_reads, []>
     'E8P-DONE reps=${reps} A={} B={}'->format<${reps}, commits->len, reads->len>->println
 }
 `

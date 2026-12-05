@@ -30,7 +30,7 @@ func main() sync {
     let xs: int[] = 1 .. 11    // [1, ..., 10]
     let squares = xs->map<func (x) { x * x }>
     let evens = squares->filter<func (x) { x % 2 == 0 }>
-    let total = evens->reduce<func (acc: int, x: int) => int { acc + x }, 0>
+    let total = evens->fold<func (acc: int, x: int) => int { acc + x }, 0>
 
     println(xs)
     println(squares)
@@ -64,7 +64,7 @@ item c
 - `->` is the pipe: `xs->map<f>` is `map(xs, f)`, and a chain of them reads better (chapter 3).
 - The function handed to `map` or `filter` is a lambda: `<func (x: int) { x * x }>`, with its value in the angle
   brackets.
-- `reduce` needs a starting value, so it is `reduce<f, 0>`.
+- `reduce` needs a starting value, so it is `fold<f, 0>`.
 - The functions handed to these four operators stay pure: they should not carry state (there is a counter-example
   below).
 
@@ -142,7 +142,7 @@ func main() sync {
 
     seed(42)
     // reduce runs in element order on every back end.
-    let ordered = (0..8)->reduce<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
+    let ordered = (0..8)->fold<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
     println(ordered)
 }
 ```
@@ -176,7 +176,7 @@ func main() sync {
 
     seed(42)
     // reduce runs in element order on every back end.
-    let ordered = (0..8)->reduce<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
+    let ordered = (0..8)->fold<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
     println(ordered)
 }
 ```

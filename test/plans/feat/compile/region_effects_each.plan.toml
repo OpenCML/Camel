@@ -8,7 +8,7 @@ name = "region.effects.each_body_and_cond"
 desc = "An each whose comprehension wrote no `if` answers with its body's effects and an empty condition; one that wrote an `if` answers with a condition too. Asking used to answer `no answer` for every each."
 kind = "behavior"
 case = "../../../cases/compile/comprehension_context/annotated.cml"
-args = ["--comprehension", "each", "${case}", "test::region_effects", "std::nop"]
+args = ["${case}", "test::region_effects", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["REGION-FX kg=EACH", "condRegion=absent", "condRegion=present", "REGION-FX done"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

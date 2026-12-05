@@ -20,13 +20,13 @@ tags = ["feat", "compile", "effects", "hof", "higher_order"]
 # the runtime's resource footprint (`Resolver::oper`). The node-role registry does not state it a
 # fourth time: it reads the footprint fact for the node (`core.resources`,
 # `fact::nodeResourcesOf`), so the role a dump prints is that one answer.
-#   * `map` over a function that writes no clause has no `effect` role; over one that writes
-#     `stdout` it keeps both, and the runtime footprint carries the write. Before the fix the
-#     declaration said "external, itemizes nothing" and every `map` was an effect, whatever the
-#     callback.
+#   * a call of the library `map` over a function that writes no clause touches nothing; over one
+#     that writes `stdout` it touches the console, and the runtime footprint carries the write: the
+#     instance of `map` is made for the callback it is given, so the clause the callback writes is
+#     the instance's own.
 [[tests]]
 name = "map.runtime_footprint"
-desc = "The runtime's resource footprint reads the same clause: the `map` over a callback that writes `stdout` carries that write, the one over a callback that writes nothing carries nothing, and neither is read as touching nothing."
+desc = "The runtime's resource footprint reads the same clause: the call of `map` over a callback that writes `stdout` carries that write, the one over a callback that writes nothing carries nothing, and neither is read as touching nothing."
 case = "../../../cases/effects/hof_callback_effect_footprint.cml"
 kind = "behavior"
 args = ["${case}", "test::resources"]
@@ -35,11 +35,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
-    const nodes = out.split('\n').filter((l) => l.includes(':mark/map_arr:'))
+    const nodes = out.split('\n').filter((l) => l.startsWith('RESOURCES node main ') && l.includes(' FUNC prelude::map<'))
     assert(nodes.length === 1,
-        `expected one map node to touch something, got ${nodes.length}: ${nodes.join(' | ')}`)
-    assert(/^RESOURCES node main \d+ :mark\/map_arr: rmw ambient console; external$/.test(nodes[0]),
+        `expected one call of map in main to touch something, got ${nodes.length}: ${nodes.join(' | ')}`)
+    assert(/ uses var console>: rmw ambient console; result unknown; external$/.test(nodes[0]),
         `the map over a printing callback does not carry its write: ${nodes[0]}`)
+    const pure = out.split('\n').filter((l) => /^RESOURCES footprint prelude::map<.* pure> none$/.test(l))
+    assert(pure.length === 1, `the instance made for the callback that writes nothing touches something: ${out}`)
     const footprint = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint main '))
     assert(footprint.length === 1, `expected one footprint line for main, got: ${footprint.join(' | ')}`)
     assert(/rmw ambient console/.test(footprint[0]) && /result fresh/.test(footprint[0]),
@@ -59,9 +61,9 @@ verify_script = """
 ({ input, assert }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
     const lines = input.normalized.output.split('\n')
-    const map = lines.find((line) => line.includes('label=":mark/map_arr"'))
-    assert(map !== undefined, 'no :mark/map_arr node in the dump')
-    assert(!map.includes('role="'), `the map node carries a role: ${map}`)
+    const map = lines.find((line) => line.includes('type="FUNC"') && line.includes('label="prelude::map<'))
+    assert(map !== undefined, 'no call of the library map in the dump')
+    assert(!map.includes('role="') && !map.includes('accesses='), `the call of map carries an effect: ${map}`)
     assert(!lines.some((line) => line.includes('legend_effect')),
         'the dump lists an effect role, so the map was counted as one')
 }
@@ -79,9 +81,9 @@ verify_script = """
 ({ input, assert }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
     const lines = input.normalized.output.split('\n')
-    const map = lines.find((line) => line.includes('label=":mark/map_arr"'))
-    assert(map !== undefined, 'no :mark/map_arr node in the dump')
-    assert(map.includes('role="effect"'), `the map node lost its effect role: ${map}`)
+    const map = lines.find((line) => line.includes('type="FUNC"') && line.includes('label="prelude::map<'))
+    assert(map !== undefined, 'no call of the library map in the dump')
+    assert(map.includes('accesses="rmw ambient console"'), `the call of map lost the write it carries: ${map}`)
     assert(lines.some((line) => line.includes('legend_effect')),
         'no effect legend, so nothing was counted as an effect')
 }
@@ -89,7 +91,7 @@ verify_script = """
 
 [[tests]]
 name = "node_role_reads_the_fact"
-desc = "Both directions of the union, read at the node: `state:set` carries the `effect` role because it writes the reference, and `map` over a function that writes nothing carries no role, because the operator declares nothing for itself either. The role registry reads the fact layer's answer for the node (`core.resources`) rather than a predicate of its own, so a reader that spelled the union out a fourth time would have to disagree with this case to be noticed."
+desc = "Both directions of the union, read at the node: `state:set` carries the `effect` role because it writes the reference, and the call of `map` over a function that writes nothing carries no access, because the instance made for that function touches nothing. The role registry reads the fact layer's answer for the node (`core.resources`) rather than a predicate of its own, so a reader that spelled the union out a fourth time would have to disagree with this case to be noticed."
 case = "../../../cases/trans/annotated/effect_union.cml"
 kind = "behavior"
 args = ["${case}", "std::agir", "std::nop"]
@@ -103,9 +105,9 @@ verify_script = """
     assert(write !== undefined, 'no state:set node in the dump')
     assert(write.includes('role="effect"'),
         `the set node lost its effect role, though it writes the reference: ${write}`)
-    const map = lines.find((line) => line.includes('label=":mark/map_arr"'))
-    assert(map !== undefined, 'no :mark/map_arr node in the dump')
-    assert(!map.includes('role="'),
-        `the map over a function that writes nothing carries a role: ${map}`)
+    const map = lines.find((line) => line.includes('type="FUNC"') && line.includes('label="prelude::map<'))
+    assert(map !== undefined, 'no call of the library map in the dump')
+    assert(!map.includes('role="') && !map.includes('accesses='),
+        `the map over a function that writes nothing carries an effect: ${map}`)
 }
 """

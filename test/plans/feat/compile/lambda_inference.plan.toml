@@ -149,7 +149,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.with_arguments"
-desc = "With-arguments take the types of the signature once the ordinary arguments are typed (design principles 5.9): `reduce<(a, b) => a + b, 0>` on an int array, with a float accumulator `0.0`, and a tuple parameter that follows the element type of the array `map` maps over."
+desc = "With-arguments take the types of the signature once the ordinary arguments are typed (design principles 5.9): `fold<(a, b) => a + b, 0>` on an int array, with a float accumulator `0.0`, and a tuple parameter that follows the element type of the array `map` maps over."
 kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_arguments.cml"
 args = ["${case}", "std::nvm"]

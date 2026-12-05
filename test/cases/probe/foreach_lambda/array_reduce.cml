@@ -1,5 +1,5 @@
 // The array form of the same call, green before this change: `T` comes from the receiver.
 func main() sync {
-    let total = [1, 2, 3, 4]->reduce<func (acc, x) { acc + x }, 0>
+    let total = [1, 2, 3, 4]->fold<func (acc, x) { acc + x }, 0>
     println(total)
 }

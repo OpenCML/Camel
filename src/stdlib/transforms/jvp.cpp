@@ -12,8 +12,8 @@
 #include "node_operator.h"
 #include "node_order.h"
 
+#include "fold_loop.h"
 #include "law_readings.h"
-#include "reduce_loop.h"
 #include "refusal_readings.h"
 #include "rule_expand.h"
 #include "rule_types.h"
@@ -5347,11 +5347,11 @@ bool liftGraph(
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
     }
-    // A left fold is lifted as the loop it is (`reduce_loop.h`): the loop form computes the same
-    // value, and an array of elements that carry a tangent is what the loop lift walks. A fold
-    // whose function is not written where the fold is keeps the refusal of an operator with no
-    // rule.
-    if (ReduceLoop foldForm = reduceLoopOf(state.context, state.program, function);
+    // A call of the library's left fold is lifted as the loop it is (`fold_loop.h`): the loop form
+    // computes the same value, and an array of elements that carry a tangent is what the loop lift
+    // walks. A fold whose function is not written where the fold is keeps the refusal of a call the
+    // lift has no rule for.
+    if (FoldLoop foldForm = foldLoopOf(state.context, state.program, function);
         foldForm.graph != nullptr) {
         os << "REINTERP jvp function=" << name << " fold=loop\n";
         const camel::runtime::GCGraph &loop = *foldForm.graph;

@@ -14,7 +14,7 @@ func is_even(x: int) => bool {
 }
 
 func total_of(xs: int[]) => int {
-    return xs->reduce<func (acc: int, x: int) => int {
+    return xs->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }
@@ -32,7 +32,7 @@ func rows(n: int, k: int) => Row[] {
 func probe_rows(t: Row[], n: int) => int {
     return (0 .. n)->map<func (i: int) => int {
         len(t[i]) + t[i][0] + t[i][len(t[i]) - 1]
-    }>->reduce<func (acc: int, x: int) => int {
+    }>->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }

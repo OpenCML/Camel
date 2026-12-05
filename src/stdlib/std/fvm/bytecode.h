@@ -152,10 +152,6 @@ inline bool isDirectCallOpcode(OpCode opcode) {
 }
 
 enum class MarkOpCode {
-    MapArr, // also `apply`, which returns a new array as `map` does
-    ReduceArr,
-    FilterArr,
-    ForeachArr,
     Isolate, // the fault-isolation node (camel/execute/fault_isolation.h)
 };
 

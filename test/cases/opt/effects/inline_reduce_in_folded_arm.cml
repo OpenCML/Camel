@@ -21,7 +21,7 @@
 func sum(a3: string) => int {
     return concat(['']->map<func (p12: string) => string {
         ''
-    }>, ['', a3])->reduce<func (p10: int, p11: string) => int {
+    }>, ['', a3])->fold<func (p10: int, p11: string) => int {
         -1
     }, 0>
 }

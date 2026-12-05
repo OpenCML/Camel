@@ -421,8 +421,8 @@ accepted. Inside an argument list write the arrow form, `f(m->has<a>, m->has<b>)
 hand-written parser applies the "angle brackets touch" rule of 4.1.
 
 **`map_values` and `filter` are not operators.** An operator that calls a function value is
-a "marked" operator that each backend implements itself (`:mark/map_arr` in NVM, FVM, JIT,
-PRL). They are compositions of what exists, visible to passes:
+an operator that calls a function value has to be taught to every backend, and the library's
+`map` and `filter` are written in Camel, as repetitions (`EACH`). They are compositions of what exists, visible to passes:
 
 ```camel
 func map_values::<K, V, U>(m: Map<K, V>, f: (v: V) => U) => Map<K, U> {

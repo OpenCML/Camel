@@ -16,7 +16,7 @@ type P = { x: int, y: int }
 type Q = { ok: bool, y: int }
 
 func bestTuple(xs: (int, int)[]) => (int, int) {
-    return xs->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return xs->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         if b.1 > a.1 then b else a
     }, (0, 5)>
 }
@@ -24,33 +24,33 @@ func bestTuple(xs: (int, int)[]) => (int, int) {
 // The accumulator itself selected in every round: any aliasing of `a` with the current element
 // shows immediately (the result must stay the initial value).
 func keepInit(xs: (int, int)[]) => (int, int) {
-    return xs->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return xs->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         a
     }, (0, 5)>
 }
 
 // A new tuple each round: the result is built, not taken from the element.
 func addTuple(xs: (int, int)[]) => (int, int) {
-    return xs->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return xs->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         (a.0 + b.0, a.1 + b.1)
     }, (0, 0)>
 }
 
 func bestStruct(xs: P[]) => P {
-    return xs->reduce<func (a: P, b: P) => P {
+    return xs->fold<func (a: P, b: P) => P {
         if b.y > a.y then b else a
     }, { x: 0, y: 5 }>
 }
 
 func bestUnshaped(xs: Q[]) => Q {
-    return xs->reduce<func (a: Q, b: Q) => Q {
+    return xs->fold<func (a: Q, b: Q) => Q {
         if b.y > a.y then b else a
     }, { ok: false, y: 5 }>
 }
 
 // A nested aggregate: the outer element is not slot-shaped; its first field is.
 func bestNested(xs: ((int, int), int)[]) => ((int, int), int) {
-    return xs->reduce<func (a: ((int, int), int), b: ((int, int), int)) => ((int, int), int) {
+    return xs->fold<func (a: ((int, int), int), b: ((int, int), int)) => ((int, int), int) {
         if b.1 > a.1 then b else a
     }, ((0, 0), 5)>
 }
@@ -67,7 +67,7 @@ func bestFiltered(xs: (int, int)[]) => (int, int) {
     let kept = xs->filter<func (p: (int, int)) => bool {
         p.1 > 10
     }>
-    return kept->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return kept->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         if b.1 > a.1 then b else a
     }, (0, 5)>
 }
@@ -76,7 +76,7 @@ func bestMapped(xs: (int, int)[]) => (int, int) {
     let doubled = xs->map<func (p: (int, int)) => (int, int) {
         (p.0, p.1 * 2)
     }>
-    return doubled->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return doubled->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         if b.1 > a.1 then b else a
     }, (0, 5)>
 }
@@ -84,7 +84,7 @@ func bestMapped(xs: (int, int)[]) => (int, int) {
 // Identity/selection: the callback returns the element itself, the hardest case for the view
 // boundary (the value that survives is exactly the view that was read).
 func identity(xs: (int, int)[]) => (int, int) {
-    return xs->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return xs->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         b
     }, (0, 5)>
 }
@@ -96,7 +96,7 @@ func identityMap(xs: (int, int)[]) => (int, int) {
     let same = xs->map<func (p: (int, int)) => (int, int) {
         p
     }>
-    return same->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return same->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         if b.1 > a.1 then b else a
     }, (0, 5)>
 }
@@ -105,7 +105,7 @@ func identityMany(xs: (int, int)[]) => (int, int) {
     let same = xs->map<func (p: (int, int)) => (int, int) {
         p
     }>
-    return same->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return same->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         if b.0 > a.0 then b else a
     }, (0, 0)>
 }
@@ -114,13 +114,13 @@ func identityMany(xs: (int, int)[]) => (int, int) {
 // 128 cells rather than the one reused cell, so three elements do not alias. The accumulator
 // still must not be a view: the 129th read wraps the ring onto the cell the kept view names.
 func bestMany(xs: (int, int)[]) => (int, int) {
-    return xs->reduce<func (a: (int, int), b: (int, int)) => (int, int) {
+    return xs->fold<func (a: (int, int), b: (int, int)) => (int, int) {
         if b.0 > a.0 then b else a
     }, (0, 0)>
 }
 
 func bestManyQ(xs: Q[]) => Q {
-    return xs->reduce<func (a: Q, b: Q) => Q {
+    return xs->fold<func (a: Q, b: Q) => Q {
         if b.y > a.y then b else a
     }, { ok: false, y: 0 }>
 }

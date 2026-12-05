@@ -5,5 +5,5 @@
 func keep(acc: int[], i: int) => int[] { return acc }
 
 func main() sync {
-    println((0 .. 3)->reduce<keep, 0 .. 3>)
+    println((0 .. 3)->fold<keep, 0 .. 3>)
 }

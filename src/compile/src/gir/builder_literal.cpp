@@ -429,7 +429,7 @@ void Builder::readRangeConversion() {
     // different program from the one written: so only a read that found the declaration is the
     // last one.
     const OperatorOverloads &overloads =
-        preludeOperatorOverloadsOf(std::string(camel::core::kRangeToArray));
+        preludeOperatorOverloadsOf(std::string(camel::core::kRangeToArray), true);
     for (const compile_graph_ptr_t &graph : overloads.graphs) {
         FunctionType *type = graph != nullptr ? graph->funcType() : nullptr;
         if (type == nullptr || type->normTypesCount() != 1 || !type->hasExitType()) {
@@ -443,7 +443,20 @@ void Builder::readRangeConversion() {
         rangeValueType_       = param;
         rangeArrayType_       = exit;
         rangeConversionGraph_ = graph;
-        rangeTypesRead_       = true;
+        // The two helpers an EACH over a range value takes its count and its rounds from.
+        const auto helperOf = [&](const char *name, size_t params) -> compile_graph_ptr_t {
+            for (const compile_graph_ptr_t &candidate :
+                 preludeOperatorOverloadsOf(name, true).graphs) {
+                FunctionType *helper = candidate != nullptr ? candidate->funcType() : nullptr;
+                if (helper != nullptr && helper->normTypesCount() == params) {
+                    return candidate;
+                }
+            }
+            return nullptr;
+        };
+        rangeCountGraph_ = helperOf("range_count", 1);
+        rangeNthGraph_   = helperOf("range_nth", 2);
+        rangeTypesRead_  = rangeCountGraph_ != nullptr && rangeNthGraph_ != nullptr;
         return;
     }
 }
@@ -574,6 +587,38 @@ node_handle_t Builder::rangeArrayNode(node_handle_t node, const GCT::node_ptr_t 
     node_handle_t value = visitLinkNode(call);
     nodeScope_->erase(calleeName, false);
     nodeScope_->erase(argName, false);
+    return value;
+}
+
+node_handle_t Builder::rangeHelperCall(
+    const compile_graph_ptr_t &graph, const std::vector<node_handle_t> &args,
+    const GCT::node_ptr_t &origin) {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    const auto make = [&](GCT::node_ptr_t made) {
+        if (origin != nullptr) {
+            made->setOrigin(origin->origin());
+        }
+        return made;
+    };
+    node_handle_t callee = createFuncDataNode(graph, true, false);
+    if (callee == nullptr) {
+        return nullptr;
+    }
+    const std::string calleeName = bindTemporary(callee);
+    std::vector<std::string> argNames;
+    GCT::node_ptr_t call = make(tree_->makeLink(args.size()));
+    *call << make(tree_->makeDRef(calleeName));
+    for (node_handle_t arg : args) {
+        argNames.push_back(bindTemporary(arg));
+        *call << make(tree_->makeDRef(argNames.back()));
+    }
+    node_handle_t value = visitLinkNode(call);
+    nodeScope_->erase(calleeName, false);
+    for (const std::string &name : argNames) {
+        nodeScope_->erase(name, false);
+    }
     return value;
 }
 

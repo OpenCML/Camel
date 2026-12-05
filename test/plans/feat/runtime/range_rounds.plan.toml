@@ -1,0 +1,18 @@
+id = "runtime.range_rounds"
+order = 383
+tier = "fast"
+tags = ["feat", "runtime", "repetition", "range"]
+desc = "An `each` and a `loop` over a Range that is a value (a parameter, the result of `to_range`) read its rounds from the value's start, stop and step when the node runs: a step other than 1, a negative step and an empty range give the integers `to_array` gives, and `map`, `filter` and `foreach` over a Range are written with the same repetitions and make no array."
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/feat/runtime/range_rounds.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "range_rounds.values"
+expect_exit = 0
+expect_stdout_contains = ["[0, 1, 4, 9]\n[1, 16, 49]\n[81, 36, 9]\n[]\n[3, 9]\n38\n[1, 2, 3, 4, 5]\n[10, 50, 90]\n[5, 9]\n3\n4\n5\n"]

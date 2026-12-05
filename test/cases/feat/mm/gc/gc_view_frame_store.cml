@@ -25,20 +25,20 @@ func main() sync {
     
     let leaf = items(m)->map<func (kv: (int, int)) => int {
         kv.0 * 2 + kv.1
-    }>->reduce<func (acc: int, x: int) => int {
+    }>->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
     
     let nested = items(m)->map<func (kv: (int, int)) => int {
         pair_sum(kv)
-    }>->reduce<func (acc: int, x: int) => int {
+    }>->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
     
     let points = ([{ x: 1, y: 2 }, { x: 3, y: 4 }] as { x: int, y: int }[])
     let structs = points->map<func (p: { x: int, y: int }) => int {
         point_sum(p)
-    }>->reduce<func (acc: int, x: int) => int {
+    }>->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
     

@@ -6,9 +6,7 @@
 // assignment, `return` and straight-line `sync`, and branches (`if`, `match`, the join that
 // gives their value), loops (`for`, `while`, `for ... while`, their state and their regions),
 // closures (a lambda as a value, its captures, a body that is a sync block), and `with` and
-// A comprehension is one of them and is not a gap: `[e for x in xs if c]` *is*
-// `xs->filter<...>->map<...>` (docs/language/06_expressions.md:27) and the graph holds no
-// comprehension node of its own (:497), so the printer writes the call the sugar expands to.//
+// A comprehension is not one of them: it is an EACH node, which the printer refuses by name.//
 // `var` parameters. A construct outside that subset is refused by name instead of being printed
 // wrongly.
 
@@ -785,10 +783,10 @@ class CmlPrinter {
             case camel::runtime::GCRegionKind::LoopBody:
             // An EACH owns regions the way a LOOP does (`EachBody`, and `EachCond` when the
             // repetition has an `if`), and this printer has no source form for what such a region
-            // is part of: a comprehension is lowering's (filter-then-map, or an EACH with
-            // `--comprehension each`), and the `loop ... do ...` there is a written `loop`. The
-            // graph is refused at the EACH node instead, where the reason can be named, rather
-            // than here where all this check knows is that the region is not a branch or loop one.
+            // is part of: a comprehension is lowering's (an EACH), and the `loop ... do ...` there
+            // is a written `loop`. The graph is refused at the EACH node instead, where the reason
+            // can be named, rather than here where all this check knows is that the region is not a
+            // branch or loop one.
             case camel::runtime::GCRegionKind::EachBody:
             case camel::runtime::GCRegionKind::EachCond:
             case camel::runtime::GCRegionKind::Atomic:
@@ -2059,9 +2057,8 @@ class CmlPrinter {
     //     operators as `rand:...` (`modules/random/module.h`) -- so the printed `import rand` was
     //     `ModuleNotFound` (`resources/conflict_per_resource.cml`);
     //   * the core's namespace is where an *implementation* lives, not where the name does: a
-    //     module's declaration tags its body `#op(':mark/unordered_reduce_arr')`
-    //     (`stdlib/para.cml`), and the name a program writes is that module's. Printed bare, with
-    //     no import, `unordered_reduce` was `UnresolvedReference`
+    //     module's declaration may tag its body `#op('...')`, and the name a program writes is that
+    //     module's. Printed bare, with no import, it was `UnresolvedReference`
     //     (`compile/native/para_declaration_import.cml`).
     //
     // So the module is asked for instead of being spelled out of the URI: the run's modules are
@@ -3852,7 +3849,7 @@ class CmlPrinter {
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
         case camel::runtime::GCNodeKind::Each:
-            // A comprehension, lowered to an EACH (`--comprehension each`). Its source is `[ ...
+            // A comprehension, lowered to an EACH. Its source is `[ ...
             // for i in ... ]` and nothing here builds that text: a comprehension's iteration space
             // and the name its body reads the element by are the front end's, and the printer's
             // surface is the straight-line subset with branches and `loop ... do ...`. Naming the
@@ -4787,10 +4784,10 @@ class CmlPrinter {
             // `print<'{}-{}'>`, `println<'{:.2f}'>` -- a string the call holds and the source
             // writes in `<>`. A declared operator that states a `with` parameter of its own (`shl`
             // is `with <count: int>`, written `1->shl<4>`) holds a value there, and a value the
-            // printer can write is written: a literal or a string. Anything else (`:mark/map_arr`'s
-            // function value, written `xs->map<f>` by the source) has no spelling here, and writing
-            // the call without it would be a print that dropped the configuration: it is refused by
-            // name instead.
+            // printer can write is written: a literal or a string. Anything else (a
+            // function value written in the angle brackets, `xs->g<f>`) has no spelling here, and
+            // writing the call without it would be a print that dropped the configuration: it is
+            // refused by name instead.
             for (const gc_node_ref_t one : withArgs) {
                 const camel::runtime::GCNode *argument = graph_->node(one);
                 const Type *type   = argument != nullptr ? argument->dataType() : nullptr;

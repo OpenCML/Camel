@@ -36,7 +36,7 @@ func widened(xs: f32[]) => f64[] {
 /// rounds — this is what "round after every step" means, and what `array_sum` did for an f32
 /// array before the array reduction's rule.
 func foldF32(xs: f32[]) => f32 {
-    return xs->reduce<func (acc: f32, item: f32) => f32 {
+    return xs->fold<func (acc: f32, item: f32) => f32 {
         acc + item
     }, f32(0.0)>
 }

@@ -81,7 +81,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "export_array_fold"
-desc = "A fold over an array is exported as the loop it is. The forward pass folds `xs` with `add` (`xs->reduce<add, 0.0>`), which the export rewrites into the loop of it -- `reduceLoopOf` (`transforms/reduce_loop.h`), the one place a fold is read as a loop -- and translates: the model is one `Loop` whose trip count is the length of the array the model is given (a `Shape` and a `Gather` of the input, so the length is not baked in), and its only other node is the output. Before this, a forward pass that folds was refused as an impure operator no ONNX lowering covers, so a model whose body folds could not be exported at all."
+desc = "A fold over an array is exported as the loop it is. The forward pass folds `xs` with `add` (`xs->fold<add, 0.0>`), which the export rewrites into the loop of it -- `foldLoopOf` (`transforms/fold_loop.h`), the one place a fold is read as a loop -- and translates: the model is one `Loop` whose trip count is the length of the array the model is given (a `Shape` and a `Gather` of the input, so the length is not baked in), and its only other node is the output. Before this, a forward pass that folds was refused as an impure operator no ONNX lowering covers, so a model whose body folds could not be exported at all."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_array_fold.cml"
 args = ["${case}"]
@@ -122,10 +122,10 @@ timeout_ms = 120000
 
 [[tests]]
 name = "export_each_map"
-desc = "A comprehension lowered to one EACH node exports: with `--comprehension each` the round of `[x * 2.0 for x in xs]` is a region of the EACH node rather than the `filter`-then-`map` call pair the default lowering writes, and the export emits every round once -- a `Gather` of the element and the round's own nodes -- and joins the results into the array the node's value is. The array states its length, so the model is a static subgraph and no `Loop` is emitted."
+desc = "A comprehension lowered to one EACH node exports: the round of `[x * 2.0 for x in xs]` is a region of the EACH node rather than the `filter`-then-`map` call pair the default lowering writes, and the export emits every round once -- a `Gather` of the element and the round's own nodes -- and joins the results into the array the node's value is. The array states its length, so the model is a static subgraph and no `Loop` is emitted."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_map.cml"
-args = ["--comprehension", "each", "${case}"]
+args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_each_map.onnx"]
 expect_exit = 0
 expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
@@ -152,7 +152,7 @@ name = "export_each_map_dynamic"
 desc = "A comprehension whose array states no length exports as an ONNX Loop. `f32[]` is a dimension the model does not state, so the rounds are not known when the model is written and cannot be emitted one by one: the EACH node becomes one `Loop` whose trip count is `Shape(xs)` gathered at 0 -- read when the model runs -- and whose scan output, the rounds' values stacked along the new first axis, is the array the node's value is. The body gathers the round's element and multiplies it, so the loop carries nothing between rounds."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_map_dynamic.cml"
-args = ["--comprehension", "each", "${case}"]
+args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_each_map_dynamic.onnx"]
 expect_exit = 0
 expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
@@ -194,7 +194,7 @@ desc = "A comprehension with an `if` is refused by name. `[x for x in xs if x > 
 kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_if.cml"
 backends = false
-args = ["--comprehension", "each", "${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_if.onnx", "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_if.onnx", "std::nop"]
 expect_exit = 1
 expect_stderr_contains = ["a comprehension whose join is not `collect` hands out one round's result"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -206,7 +206,7 @@ desc = "A comprehension over a range is refused by name. `[i * 2 for i in 0..n]`
 kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_range.cml"
 backends = false
-args = ["--comprehension", "each", "${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_range.onnx", "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_range.onnx", "std::nop"]
 expect_exit = 1
 expect_stderr_contains = ["a comprehension over a range is not translated"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -218,7 +218,7 @@ desc = "A comprehension whose rounds give a value the model cannot state is refu
 kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_string_element.cml"
 backends = false
-args = ["--comprehension", "each", "${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_string_element.onnx", "std::nop"]
+args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_string_element.onnx", "std::nop"]
 expect_exit = 1
 expect_stderr_contains = ["the array a comprehension walks has no element type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

@@ -39,7 +39,7 @@ func churn(i: int, n: int, acc: int) => int {
 func inner_sum(seed: int) => int {
     return (0 .. 12)->map<func (i: int) => int {
         fib(10 + (seed + i) % 4) + gcd(seed + 12, i + 18)
-    }>->reduce<func (acc: int, cur: int) => int {
+    }>->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
 }

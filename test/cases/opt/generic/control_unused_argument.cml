@@ -10,7 +10,7 @@ func consume(ignored: bool) => int sync {
 
 func main() sync {
     println('before')
-    consume([1.0]->reduce<func (a: bool, b: float) => bool {
+    consume([1.0]->fold<func (a: bool, b: float) => bool {
         false
     }, true>)
 }

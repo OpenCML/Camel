@@ -21,14 +21,14 @@ func sums(n: int, k: int) => int[] {
     return (0 .. n)->map<func (i: int) => int {
         (0 .. n)->map<func (j: int) => int {
             i + j + k
-        }>->reduce<func (acc: int, x: int) => int {
+        }>->fold<func (acc: int, x: int) => int {
             add(acc, x)
         }, 0>
     }>
 }
 
 func shifted(n: int, k: int) => int[] {
-    return (0 .. n)->reduce<func (acc: int[], i: int) => int[] {
+    return (0 .. n)->fold<func (acc: int[], i: int) => int[] {
         acc->map<func (x: int) => int {
             add(x, i + k)
         }>
@@ -36,7 +36,7 @@ func shifted(n: int, k: int) => int[] {
 }
 
 func total_of(xs: int[]) => int {
-    return xs->reduce<func (acc: int, x: int) => int {
+    return xs->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }

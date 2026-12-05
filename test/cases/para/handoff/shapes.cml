@@ -46,7 +46,7 @@ func digits(n: int, acc: int[]) => int[] {
 func inner_sum(seed: int) => int {
     return (0 .. 12)->map<func (i: int) => int {
         fib(10 + (seed + i) % 4) + gcd(seed + 12, i + 18)
-    }>->reduce<func (acc: int, cur: int) => int {
+    }>->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
 }
@@ -58,7 +58,7 @@ func drive(step: int, steps: int, acc: int) => int {
 
 // Not serial (a reduce in the first arm), and its other arm is a tail call of a serial graph.
 func sum_to(n: int) => int {
-    return if n < 50 then (0 .. (n + 1))->reduce<func (acc: int, cur: int) => int {
+    return if n < 50 then (0 .. (n + 1))->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0> else churn(0, n, 7)
 }

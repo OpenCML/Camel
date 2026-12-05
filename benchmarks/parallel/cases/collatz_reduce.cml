@@ -13,7 +13,7 @@ func longer(a: (int, int), b: (int, int)) => (int, int) {
 }
 
 func longest_in(lo: int, hi: int) => (int, int) {
-    return (lo .. hi)->reduce<
+    return (lo .. hi)->fold<
         func (best: (int, int), n: int) => (int, int) {
             longer(best, (n, collatz_steps(n, 0)))
         },

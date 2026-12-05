@@ -13,7 +13,7 @@ func build(d: int, i: int) => int[][] {
 }
 
 func weigh(t: int[][]) => int {
-    return t->reduce<func (acc: int, xs: int[]) => int {
+    return t->fold<func (acc: int, xs: int[]) => int {
         acc + xs[0] + xs[2]
     }, 0>
 }

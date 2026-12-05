@@ -42,7 +42,7 @@ def main() -> int:
         env = {**os.environ, "ONNX_OUT": str(model)}
         env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
         proc = subprocess.run(
-            [str(exe), "--comprehension", "each", str(PROGRAM)],
+            [str(exe), str(PROGRAM)],
             env=env,
             capture_output=True,
             text=True,

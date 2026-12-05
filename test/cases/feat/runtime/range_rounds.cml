@@ -1,0 +1,31 @@
+/**
+ * A range that arrives as a value -- a parameter, an answer, the result of `to_range` -- is walked
+ * by `each` and `loop` from its three numbers when the node runs: the rounds are
+ * `0 .. range_count(r)` and the integer of round `k` is `range_nth(r, k)`, so the step is the
+ * range's own and no array of it is made.
+ */
+
+func squares(r: Range) => int[] {
+    return each for x in r do x * x
+}
+
+func odd_steps(r: Range) => int[] {
+    return each for x in r if x % 2 == 1 do x
+}
+
+func total(r: Range) => int {
+    return loop s = 0 for x in r do s + x
+}
+
+func main() sync {
+    println(squares(0 .. 4))
+    println(squares(to_range(1, 10, 3)))
+    println(squares(to_range(9, 0, -3)))
+    println(squares(to_range(5, 5, 1)))
+    println(odd_steps(to_range(0, 12, 3)))
+    println(total(to_range(2, 20, 5)))
+    println((0 .. 5)->map<func (x: int) => int { x + 1 }>)
+    println(to_range(1, 10, 4)->map<func (x: int) => int { x * 10 }>)
+    println(to_range(1, 10, 4)->filter<func (x: int) => bool { x > 1 }>)
+    (3 .. 6)->foreach<func (x: int) { println(x) }>
+}

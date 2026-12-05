@@ -15,7 +15,7 @@ func main() sync {
     println('io 2', xs)
     let ys = [x * x for x in xs]
     println('io 3', ys)
-    println('io 4', scale(ys->reduce<func (s: float, x: int) {
+    println('io 4', scale(ys->fold<func (s: float, x: int) {
         s + float(x)
     }, 0.0>))
     // Two higher-order calls over two arrays: neither waits for the other, and both are work the

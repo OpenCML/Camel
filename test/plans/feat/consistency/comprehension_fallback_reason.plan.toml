@@ -17,7 +17,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 name = "comprehension.fallback_reason.unnamed"
 desc = "A round that calls a function value the graph knows only by its type cannot be shown independent, so the comprehension is a LOOP that collects the rounds in order: the calls run once each, in the order written."
 case = "../../../cases/consistency/comprehension/fallback_reason_unnamed.cml"
-args = ["--comprehension", "each", "${case}", "std::nvm"]
+args = ["${case}", "std::nvm"]
 expect_stdout_exact = "round 1\nround 2\nround 3\n[2, 3, 4]\n"
 
 # Rounds that write a resource whose declaration lets two writes cross each other do not conflict
@@ -28,7 +28,7 @@ expect_stdout_exact = "round 1\nround 2\nround 3\n[2, 3, 4]\n"
 name = "comprehension.unordered_writes.stay_an_each"
 desc = "A comprehension whose rounds write an `unordered` resource is an EACH marked as overlapping; the one that writes an ordinary resource is a LOOP that fell back for `writes`. The values are the rounds' in both."
 case = "../../../cases/consistency/comprehension/unordered_writes_overlap.cml"
-args = ["--comprehension", "each", "${case}", "test::region_effects", "std::nop"]
+args = ["${case}", "test::region_effects", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["kg=EACH", "overlap=yes", "kg=LOOP", "fallback.reason=\"writes\"", "REGION-FX done"]
 expect_output_not_contains = ["overlap=no"]
@@ -37,7 +37,7 @@ expect_output_not_contains = ["overlap=no"]
 name = "comprehension.unordered_writes.values"
 desc = "The values of the two comprehensions are the rounds' values in the rounds' order, whichever shape each took."
 case = "../../../cases/consistency/comprehension/unordered_writes_overlap.cml"
-args = ["--comprehension", "each", "${case}", "std::nvm"]
+args = ["${case}", "std::nvm"]
 expect_stdout_exact = "[2, 3, 4]\n[2, 4, 6]\n"
 
 # An atomic update (`fetch_add`) is one indivisible access that takes only values: the same one in
@@ -47,7 +47,7 @@ expect_stdout_exact = "[2, 3, 4]\n[2, 4, 6]\n"
 name = "comprehension.atomic_update.stays_an_each"
 desc = "A comprehension whose rounds `fetch_add` one counter is an EACH marked overlapping; one whose rounds `set(get() + 1)` another is a LOOP that fell back for `writes`."
 case = "../../../cases/consistency/comprehension/atomic_update_overlap.cml"
-args = ["--comprehension", "each", "${case}", "test::region_effects", "std::nop"]
+args = ["${case}", "test::region_effects", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["kg=EACH", "overlap=yes", "kg=LOOP", "fallback.reason=\"writes\"", "REGION-FX done"]
 expect_output_not_contains = ["overlap=no"]
@@ -56,5 +56,5 @@ expect_output_not_contains = ["overlap=no"]
 name = "comprehension.atomic_update.values"
 desc = "The counter holds the sum of what the rounds added, whichever order they ran in, and the ordered LOOP gives the running values."
 case = "../../../cases/consistency/comprehension/atomic_update_overlap.cml"
-args = ["--comprehension", "each", "${case}", "std::nvm"]
+args = ["${case}", "std::nvm"]
 expect_stdout_exact = "[true, true, true, true]\n10\n[1, 3, 6, 10]\n"

@@ -58,14 +58,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "value_with.reduce_initial"
-desc = "reduce takes its initial accumulator as a with parameter and it is differentiable. The builder keeps the operator, so it has no derivative rule: the pass refuses at the reduce call (line 14), naming the operator and the parameter, rather than returning 0.0 for a derivative of 2.0."
-kind = "negative"
+desc = "fold takes its initial accumulator as a with parameter and it is differentiable. The fold is a library function written as a loop, so the gradient of the initial value goes through the loop: the derivative of `(3 + w) * 2` is 2.0, not the 0.0 a gradient that lost the initial value would give."
+kind = "behavior"
 case = "../../../cases/modules/autodiff/value_with_reduce.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::ValueWithNoDerivativeRule"
-expect_diagnostic_line = 13
-expect_output_contains = [":mark/reduce_arr", "with parameter 2 (counting from 1)", "of type 'float'", "no derivative rule is registered for it"]
+expect_exit = 0
+expect_stdout_exact = "2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
@@ -141,8 +139,6 @@ const handled = {
   ':struct/append_arr': 'rule',
   ':struct/append_arr_owned': 'rule',
   ':struct/contains_arr': 'no-channel',
-  ':mark/reduce_arr': 'refused',
-  ':mark/unordered_reduce_arr': 'refused',
   ':coll/map_get_or': 'refused',
   ':coll/map_put': 'refused-at-construction',
   ':coll/set_add': 'refused-at-construction',

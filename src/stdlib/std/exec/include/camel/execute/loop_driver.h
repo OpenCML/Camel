@@ -143,7 +143,12 @@ inline void bindLoopRound(
  */
 inline slot_t loopRoundValue(
     ::Array *array, uint64_t round, const camel::core::type::Type *elementType) {
-    const slot_t element = array->firstDimensionElement(round);
+    // A rank-1 array of slots (or of one-slot scalars) gives its element by one load; the other
+    // shapes of array take the general reading.
+    const slot_t element =
+        array->rank() == 1 && array->elementRead() == ::Array::ElementRead::Direct
+            ? array->readElement<::Array::ElementRead::Direct>(round)
+            : array->firstDimensionElement(round);
     // An array whose elements are arrays (`f32[][]`, `f32[][..]`): what the first dimension gives
     // is the inner array, which is already the array the round's declared type says.
     const camel::core::type::Type *elementOfElement = array->elemType();
