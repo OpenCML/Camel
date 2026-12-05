@@ -44,7 +44,7 @@ not move.)
 
 The rules in `rules.cml` are checked when the module loads. A typo in a rule is a diagnostic with a
 file, a line and a column, raised at `camel.load`, not a branch that fails in production a month
-later -- the test suite pins that shape in `test/cases/feat/bindings/python_binding.py`. The array
+later -- the test suite pins that shape in `test/cases/bindings/python_binding.py`. The array
 entry point takes a NumPy array through DLPack, so the million baskets above are not copied on the
 way in: the binding's own test measures the crossing at 12.9 us for 64 MiB against 4818 us to copy
 the same bytes.

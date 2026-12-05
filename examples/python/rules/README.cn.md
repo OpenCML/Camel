@@ -40,7 +40,7 @@ rules module: rules from examples/python/rules/rules.cml
 
 `rules.cml` 里的规则在**模块加载时**就被检查。规则里写错一个名字，是 `camel.load` 那一刻抛出的、
 带文件、行、列的诊断，而不是一个月后在某个分支上才炸的运行时错误——测试套件把这件事的形状钉在
-`test/cases/feat/bindings/python_binding.py` 里。数组入口收的是 DLPack capsule，所以上面那一百万
+`test/cases/bindings/python_binding.py` 里。数组入口收的是 DLPack capsule，所以上面那一百万
 笔订单在进去的路上**没有**被复制：绑定自己的测试量到 64 MiB 交出去 12.9 us，而拷贝同样这些字节是
 4818 us。
 
