@@ -7,7 +7,7 @@
 # held by the serving process; the record beside it (`$HOST_HOME/tokens/serve.lock`: pid, version, started,
 # cwd, script) is read by `show` and `install` to name the broker and is not a lock. Every reading here
 # starts a real `serve` in a temporary `CAMEL_HOST_HOME`, so the host's own pool and broker are never
-# touched. Eleven readings:
+# touched. The readings:
 #
 #   1. a single start: the record names its PID, version and the script that took it, `ready` arrives, and
 #      the record is gone when the serve ends;
@@ -121,7 +121,7 @@ else
 fi
 
 # 2. A second serve while the first runs is refused, naming the first.
-second=$(env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
+second=$(timeout 10 env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
 second_code=$?
 if [ "$second_code" -eq 3 ] && printf '%s' "$second" | grep -q "serve is already running (pid $p1)" && printf '%s' "$second" | grep -q "version $(version_of "$tool")" && printf '%s' "$second" | grep -q "script $tool"; then
     check ok 'a second serve is refused with the first one'"'"'s PID, version and script'
@@ -132,7 +132,7 @@ fi
 # 3. `install` stops the old serve and starts the new one.
 target="$h1/installed/host-tokens.sh"
 old_pid=$p1
-install_out=$(env CAMEL_HOST_HOME="$h1" CAMEL_RUN_HOME="$h1/installed/.." bash "$tool" install "$target" 2>&1)
+install_out=$(env CAMEL_HOST_HOME="$h1" CAMEL_TOKEN_DIR="$h1/pool" CAMEL_RUN_HOME="$h1/installed/.." bash "$tool" install "$target" 2>&1)
 new_pid=$(printf '%s\n' "$install_out" | tail -n 1)
 lock_pid_after=$(cat "$h1/tokens/serve.lock/pid" 2>/dev/null)
 if [ -x "$target" ] && ! kill -0 "$old_pid" 2>/dev/null && [ "$lock_pid_after" = "$new_pid" ] && [ "$(version_of "$target")" = "$(version_of "$tool")" ] && [ "$(cat "$h1/tokens/serve.lock/script" 2>/dev/null)" = "$target" ]; then
@@ -259,7 +259,7 @@ chmod +x "$h8/wild/host-tokens.sh"
 p8=$(start_serve_of "$h8" "$h8/wild/host-tokens.sh" 30 "$h8/wild.log")
 rm -rf "$h8/tokens/serve.lock" # the serve keeps running; nothing describes it now
 target8="$h8/installed/bin/host-tokens.sh"
-install8=$(env CAMEL_HOST_HOME="$h8" CAMEL_RUN_HOME="$h8/installed/bin" bash "$tool" install "$target8" 2>&1)
+install8=$(env CAMEL_HOST_HOME="$h8" CAMEL_TOKEN_DIR="$h8/pool" CAMEL_RUN_HOME="$h8/installed/bin" bash "$tool" install "$target8" 2>&1)
 install8_code=$?
 new8=$(printf '%s\n' "$install8" | tail -n 1)
 if [ "$install8_code" -eq 0 ] &&
@@ -332,7 +332,7 @@ sleep 0.2
 # by name, and a stopped one frees it.
 h11=$(fresh_home)
 target11="$h11/installed/host-tokens.sh"
-out11=$(env CAMEL_HOST_HOME="$h11" CAMEL_RUN_HOME="$h11/installed/.." bash "$tool" install "$target11" 2>&1)
+out11=$(env CAMEL_HOST_HOME="$h11" CAMEL_TOKEN_DIR="$h11/pool" CAMEL_RUN_HOME="$h11/installed/.." bash "$tool" install "$target11" 2>&1)
 pid11=$(printf '%s\n' "$out11" | tail -n 1)
 ppid11=$(ps -o ppid= -p "$pid11" 2>/dev/null | tr -d ' ')
 if [ -n "$pid11" ] && kill -0 "$pid11" 2>/dev/null && [ "$ppid11" = 1 ]; then
@@ -340,7 +340,7 @@ if [ -n "$pid11" ] && kill -0 "$pid11" 2>/dev/null && [ "$ppid11" = 1 ]; then
 else
     check fail "the serve install starts is detached (ppid 1, pid $pid11)" "ppid=$ppid11 alive=$(kill -0 "$pid11" 2>/dev/null && echo yes || echo no) out=$(printf '%s' "$out11" | tr '\n' ' ')"
 fi
-second11=$(env CAMEL_HOST_HOME="$h11" CAMEL_TOKEN_DIR="$h11/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
+second11=$(timeout 10 env CAMEL_HOST_HOME="$h11" CAMEL_TOKEN_DIR="$h11/pool" CAMEL_TOKENS=2 bash "$tool" serve </dev/null 2>&1)
 code11=$?
 if [ "$code11" -ne 0 ] && printf '%s' "$second11" | grep -q "serve is already running (pid $pid11)"; then
     check ok "while the installed serve runs, a second start is refused (exit $code11, naming pid $pid11)"
