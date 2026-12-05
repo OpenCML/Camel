@@ -1241,6 +1241,19 @@ Every `[[tests]]` entry may use these common fields:
   how many declared a budget, and the reasons counted. Before that block the only statement a run
   made about a host with no `/proc/self/stat` was one `[WARN]` line on the console, so a record read
   a week later could not tell "this host has no figure" from "the runner stopped measuring".
+  **Whether the reading was taken on a comparable host is a third answer, not a red**: the rule
+  compares the 1-minute load average with the host's core count through one function
+  (`test/tools/load-comparable.mjs#loadClassOf`, used by the runner, `scripts/release-gate.mjs` and
+  `scripts/perf-run.mjs`), and a margin below four times the work taken while `load1 >= nproc` is
+  `[NOTCOMPARABLE]` -- counted on the summary line as `, not comparable: N`, named with its window
+  on the `[INFO]` roster, and neither in `pass` nor in `fail`. The figures (load, core count, and
+  `CAMEL_AVAILABLE_CORES` where the invoice step exported it) are recorded in `summary.json#load`
+  and in the roster rows, so the verdict can be re-read against the window it was taken in. The
+  old form of this rule was an absolute load figure, which on a 32-core host calls an idle machine
+  busy and on a 4-core host calls an overloaded one quiet ; a host that reports no
+  load or no core count is not called busy, and the run says which figure it could not read.
+  Any red reached some other way (a real timeout, a failed assertion) stays red: this only
+  withholds the margin verdict.
 - `cpu_budget_ms`
   Optional. The test's cost bound in milliseconds of **CPU time** (user + system) of the test's own
   process tree, read by `test/tools/child-cpu.mjs`, which the runner runs the command under. A test

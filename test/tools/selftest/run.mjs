@@ -1949,6 +1949,34 @@ if (emptyFlakyRun.status === 0) {
 // the very figure it measures -- seconds against a bound (13.0 s of work plus a 0.5 s band) that this
 // file's own runs are judged by. A measurement that moves the thing it measures is worse than the
 // number it replaces, so the reading stays where the runner makes it.
+// --- the third state: a reading the host's scheduling made unreadable ---------------------------
+// `notcomparable` is neither a pass nor a red: the case went neither wrong nor right,
+// and the run says so with the two figures that decided it (`loadClassOf`: `load1 < nproc`). Both
+// runs pin the host figures, because the claim is the runner's and not the host's -- the same
+// fixture that is a red under a quiet host is the third state under one carrying more work than it
+// has cores, and the build host's own load (22-31) would otherwise decide which of the two this
+// check asserts on the day it runs.
+const tightBound = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--jobs', '1'], {
+    CAMEL_RUNNER_LOAD_FOR_SELFTEST: '3',
+    CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
+})
+if (tightBound.status !== 1 || !/\[FAIL\] tight_bound/m.test(tightBound.output)) {
+    problems.push(`a tight bound under a quiet host (load 3 of 8) is a red, not exit ${tightBound.status}: ${tightBound.output}`)
+}
+const unreadable = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--jobs', '1'], {
+    CAMEL_RUNNER_LOAD_FOR_SELFTEST: '40',
+    CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
+})
+if (unreadable.status !== 0 || !/\[NOTCOMPARABLE\] tight_bound/m.test(unreadable.output)) {
+    problems.push(`the same bound under load 40 of 8 cores is not comparable and not red, not exit ${unreadable.status}: ${unreadable.output}`)
+}
+if (!/, not comparable: 1/.test(summaryLine(unreadable.output) || '')) {
+    problems.push(`the summary does not count the unread case: ${summaryLine(unreadable.output)}`)
+}
+if (!/not comparable: selftest\.load_class\.tight\/tight_bound \(load 40\.00 of 8 cores/.test(unreadable.output)) {
+    problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
+}
+
 const spentWall = Number(process.hrtime.bigint() - cost.wallStart) / 1e9
 // `width` is what was appended, taken from the set of values actually passed at the spawn; with the
 // constant blanked the set is empty and the line says `inherited`. Four buckets that add up to the

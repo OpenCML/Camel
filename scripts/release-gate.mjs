@@ -331,18 +331,29 @@ function runStreamed(argv) {
     })
 }
 
+// The runner's own `[SUMMARY]` line, read and not re-counted: the gate quotes its numbers, and the
+// third verdict (`notcomparable`, `test/tools/load-comparable.mjs`) is one of them. `not comparable`
+// is read here for the same reason the others are -- a reader of the gate's output has to be able to
+// say whether the green it just read was taken in a window the host made comparable, and a field the
+// gate does not read is a field a promotion cannot be told about. The line's tail is not anchored:
+// the fields after `fail` are printed only when they have something to report, and a reader that
+// pinned the tail would refuse a summary the runner is right to print.
 function readSummary(text) {
     const clean = stripAnsi(text)
     let summary = null
-    for (const match of clean.matchAll(
-        /^\[SUMMARY\] total: (\d+), pass: (\d+), fail: (\d+)(?:, skip: (\d+))?(?:, known failures: (\d+))?$/gm
-    )) {
+    for (const match of clean.matchAll(/^\[SUMMARY\] total: (\d+), pass: (\d+), fail: (\d+)(.*)$/gm)) {
+        const tail = match[4] || ''
+        const field = (name) => {
+            const found = new RegExp(`, ${name}: (\\d+)`).exec(tail)
+            return found ? Number(found[1]) : 0
+        }
         summary = {
             total: Number(match[1]),
             pass: Number(match[2]),
             fail: Number(match[3]),
-            skip: Number(match[4] || 0),
-            xfail: Number(match[5] || 0),
+            skip: field('skip'),
+            xfail: field('known failures'),
+            notComparable: field('not comparable'),
         }
     }
     return summary
@@ -382,9 +393,15 @@ async function runPlanPhase(label, argv) {
         console.log(`[gate] ${label}: FAILED (exit ${result.code}, ${result.seconds.toFixed(1)} s; the runner printed no [SUMMARY])`)
         return { label, ok: false, code: result.code, seconds: result.seconds, summary: null }
     }
+    // A case the host's scheduling left unread is not a pass and not a red: the runner already
+    // refused to call it red, and this gate must refuse to call it green on the runner's behalf. The
+    // phase passes on `fail: 0`, states the not-comparable count beside it, and names the window --
+    // a gate that hid the third number would report a green whose evidence it never read
+    // (the same `loadClassOf` the runner and `perf-run` judge with).
     const ok = result.code === 0 && summary.fail === 0
     const details = `total ${summary.total}, pass ${summary.pass}, fail ${summary.fail}, skip ${summary.skip}` +
-        (summary.xfail ? `, known failures ${summary.xfail}` : '')
+        (summary.xfail ? `, known failures ${summary.xfail}` : '') +
+        (summary.notComparable ? `, not comparable ${summary.notComparable} (not a pass, not a red)` : '')
     console.log(`[gate] ${label}: ${ok ? 'PASS' : 'FAIL'} (${details}; ${result.seconds.toFixed(1)} s)`)
     return { label, ok, code: result.code, seconds: result.seconds, summary }
 }

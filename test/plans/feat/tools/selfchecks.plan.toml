@@ -40,6 +40,19 @@ desc = "The tooling's own tests: every self-check under test/tools, internal/too
 # file printed its summary line and that nothing failed.
 
 [[tests]]
+name = "selfchecks.load_comparable"
+tier = "slow"
+desc = "The one judgement three callers share (`loadClassOf`): `load1 < nproc` is comparable and the line itself is not, the same load on a host with more cores is comparable, a host below its core count is comparable whatever the absolute figure, a missing load or core count is not a busy host, and the invoice-time available cores are recorded without deciding it."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/load-comparable.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.reading_normal"
 tier = "slow"
 desc = "Both directions of `normalizeReading`: under-normalising makes every comparison say changed, over-normalising makes two different failures one string. The file asserts its three cases and exits non-zero when either direction regresses."
