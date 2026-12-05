@@ -9,7 +9,7 @@ test/cases/trans/cpp/exec_mod_scalar.cml
 # arithmetic rounded once, comparison of the widened values, conversion in both directions, the
 # module reductions and comparisons over a value of either, the mean (a total and a division, both
 # in f64), the positions argsort and the two arg loops read from a value of either, and the reports
-# a conversion or a division gives.
+# a conversion gives -- a division gives a value, the infinity or NaN of the type (7.1).
 test/cases/trans/cpp/narrow_floats.cml
 test/cases/trans/cpp/narrow_reductions.cml
 test/cases/trans/cpp/narrow_mean.cml
@@ -56,12 +56,13 @@ test/cases/consistency/entry/undeclared_int.cml
 test/cases/consistency/entry/declared_string.cml
 test/cases/linear/runtime/recursion_depth_limit.cml
 test/cases/compile/diag_render/runtime_format.cml
-# The three reports a reduced-precision conversion can give, and the one its division gives: the
-# whole standard output and the exit code are the interpreter's, byte for byte (not a keyword).
+# The three reports a reduced-precision conversion can give, and the value its division gives now
+# that a float division by zero is not a fault (design principles 7.1): the whole standard output and
+# the exit code are the interpreter's, byte for byte (not a keyword).
 test/cases/trans/cpp/fault_narrow_text_number.cml
 test/cases/trans/cpp/fault_narrow_text_range.cml
 test/cases/trans/cpp/fault_narrow_f16_range.cml
-test/cases/trans/cpp/fault_narrow_div_zero.cml
+test/cases/trans/cpp/narrow_div_zero.cml
 
 # Tail calls.
 test/cases/consistency/values/tail_deep.cml
@@ -220,7 +221,8 @@ test/cases/trans/cpp/loop_state_in_place.cml
 test/cases/trans/cpp/loop_state_in_place_multi.cml
 
 # Complex numbers: c64 and c128 are std::complex<float>/<double>, ^ is repeated squaring for
-# an integer exponent, / faults on the complex zero, and one format specification writes both parts.
+# an integer exponent, / by the complex zero is the IEEE division of the two parts (a value, 7.1),
+# and one format specification writes both parts.
 test/cases/trans/cpp/complex_scalar.cml
 
 # A literal of several dimensions keeps its shape: the flat run and the extents in one block, so
@@ -229,8 +231,8 @@ test/cases/trans/cpp/complex_scalar.cml
 test/cases/trans/cpp/literal_rank.cml
 
 # A rank-2 literal whose leaves are computed is one value of four elements, not two rows of them:
-# the flat run carries the two computed leaves as the elements they sit in, and the divisions
-# fault where they are written.
+# the flat run carries the two computed leaves as the elements they sit in, and the divisions by
+# zero there are the NaN they give, not a fault (7.1).
 test/cases/trans/cpp/literal_rows_computed.cml
 
 # Folding a filled value of several dimensions: the run and the shape are what is left, and the
@@ -341,8 +343,11 @@ test/cases/trans/cpp/extreme_axis_rank.cml
 test/cases/trans/cpp/arg_axis_rank.cml
 
 # The mean of a whole value: the sum divided by the number of elements, both in f64, and the
-# answer's element type reached by one conversion -- a mean of integers is an f32, not integer
-# division, and a mean of f32 elements is not the f32 sum divided again.
+# answer's element type reached by one conversion -- the answer keeps the element type, so a mean of
+# integers is `int(sum / numel)` (toward zero: `2` and `1` for the two integer values here), and a
+# mean of f32 elements is not the f32 sum divided again. A value with no element is a fault, not a
+# division, so it cannot be in this list: that one is checked by its translation (mean_empty in
+# feat/trans/cpp.plan.toml) and on four back ends by feat/modules/definitions.
 test/cases/trans/cpp/mean_rank.cml
 # A `var` handed to a `var` parameter is the variable's own cell (design principles 3.5): the
 # callee's write is the caller's, so the generated call passes an `rt::Cell<T>` where the parameter

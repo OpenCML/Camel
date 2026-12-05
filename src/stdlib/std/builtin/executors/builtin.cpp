@@ -304,8 +304,8 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
 
         {"op/div_i", __builtin__div__},
         {"op/div_l", __builtin__div__},
-        {"op/div_f", __builtin__div__},
-        {"op/div_d", __builtin__div__},
+        {"op/div_f", __builtin__div_f__},
+        {"op/div_d", __builtin__div_d__},
         {"op/div_c", __builtin__div_cc__},
         {"op/div_z", __builtin__div_zz__},
         {"op/div", __builtin__div__},

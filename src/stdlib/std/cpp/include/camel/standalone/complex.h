@@ -10,8 +10,8 @@
  *
  *   - +, -, * and unary - are std::complex's, the same arithmetic the runtime's
  *     complexBinary computes in the width of the parts;
- *   - / is DivisionByZero at the site for a zero divisor (std::complex's own division would
- *     give an infinity);
+ *   - / is std::complex's division, which is the IEEE division of each part: a zero divisor gives
+ *     an infinity or a NaN, not a fault (design principles 7.1).
  *   - `z ^ w` is the runtime's complexPower: a whole exponent is repeated squaring (so `z ^ 2`
  *     is exactly `z * z`, and a negative one takes the reciprocal), any other exponent is
  *     std::pow;
@@ -43,12 +43,9 @@ inline void appendText(std::string &out, const std::complex<double> &value) {
     out += camel::utils::complexText<double>(value.real(), value.imag());
 }
 
-/// `a / b` (:op/div_c, :op/div_z): a zero divisor is DivisionByZero at `site`.
-template <typename T>
-std::complex<T> complexDiv(std::complex<T> a, std::complex<T> b, const Site &site) {
-    if (b == std::complex<T>{}) [[unlikely]] {
-        fault(site);
-    }
+/// `a / b` (:op/div_c, :op/div_z): the IEEE division of each part, so a zero divisor is an
+/// infinity or a NaN and cannot fault; there is no site to report.
+template <typename T> std::complex<T> complexDiv(std::complex<T> a, std::complex<T> b) {
     return a / b;
 }
 

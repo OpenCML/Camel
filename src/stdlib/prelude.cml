@@ -204,11 +204,11 @@ export func operator *(x: c128, y: c128) => c128
 
 /// The quotient of two 32-bit floats.
 #op(':op/div_f')
-export func operator /(x: f32, y: f32) => f32 panic
+export func operator /(x: f32, y: f32) => f32
 
 /// The quotient of two 64-bit floats.
 #op(':op/div_d')
-export func operator /(x: float, y: float) => float panic
+export func operator /(x: float, y: float) => float
 
 /// The truncated quotient of two 32-bit integers.
 #op(':op/div_i')
@@ -220,19 +220,19 @@ export func operator /(x: int, y: int) => int panic
 
 /// The quotient of two 16-bit floats.
 #op(':op/div_f6')
-export func operator /(x: f16, y: f16) => f16 panic
+export func operator /(x: f16, y: f16) => f16
 
 /// The quotient of two `bf16` values.
 #op(':op/div_bf')
-export func operator /(x: bf16, y: bf16) => bf16 panic
+export func operator /(x: bf16, y: bf16) => bf16
 
 /// The quotient of two single-precision complex numbers.
 #op(':op/div_c')
-export func operator /(x: c64, y: c64) => c64 panic
+export func operator /(x: c64, y: c64) => c64
 
 /// The quotient of two double-precision complex numbers.
 #op(':op/div_z')
-export func operator /(x: c128, y: c128) => c128 panic
+export func operator /(x: c128, y: c128) => c128
 
 /// The negation of a 32-bit float.
 #op(':op/neg_f')

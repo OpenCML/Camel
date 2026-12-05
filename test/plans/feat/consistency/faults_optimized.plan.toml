@@ -67,14 +67,10 @@ expect_diagnostic_line = 7
 expect_diagnostic_column = 41
 expect_stdout_starts_with = "1\n"
 
-[[tests]]
-name = "fault.float_div_zero"
-desc = "Floating-point division by zero is the same fault as the integer one."
-case = "../../../cases/consistency/values/float_div_zero.cml"
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_line = 6
-expect_diagnostic_column = 14
-expect_stdout_starts_with = "before\n0.25\n"
+# The floating-point division by zero is not a fault (design principles 7.1): the case reads as
+# a value on the four back ends, in `values.plan.toml`
+# (`value.float_div_zero`). The integer division by zero is still the fault the entries around this
+# one pin.
 
 [[tests]]
 name = "fault.top_level"

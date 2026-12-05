@@ -68,12 +68,17 @@ template <std::signed_integral T> constexpr T wrapNeg(T a) {
     return static_cast<T>(U{0} - static_cast<U>(a));
 }
 
-template <typename T> T divide(T a, T b, const Site &site) {
+/// The integer quotient: a zero divisor is a fault, and the smallest value divided by -1 wraps.
+template <std::signed_integral T> T divide(T a, T b, const Site &site) {
     if (b == T{0}) [[unlikely]] {
         fault(site);
     }
     return camel::utils::quotient(a, b);
 }
+
+/// The float quotient: a zero divisor gives an infinity or a NaN, as IEEE 754 says, so there is no
+/// fault here and no site to report (design principles 7.1).
+template <std::floating_point T> constexpr T divide(T a, T b) { return a / b; }
 
 template <typename T> T remainder(T a, T b, const Site &site) {
     if (b == T{0}) [[unlikely]] {
@@ -104,20 +109,20 @@ template <std::same_as<int32_t> T> constexpr T absOf(T a) {
     return a < T{0} ? detail::wrapNeg(a) : a;
 }
 
-/// `a / b` (:op/div_*): dividing by zero is DivisionByZero at `site`, for floats too; the
-/// smallest integer divided by -1 wraps around.
+/// `a / b` on the integers (:op/div_i, :op/div_l): dividing by zero is DivisionByZero at `site`;
+/// the smallest integer divided by -1 wraps around.
 inline int64_t div(int64_t a, int64_t b, const Site &site) { return detail::divide(a, b, site); }
-inline double div(double a, double b, const Site &site) { return detail::divide(a, b, site); }
 template <std::same_as<int32_t> T> T div(T a, T b, const Site &site) {
     return detail::divide(a, b, site);
 }
-template <std::same_as<float> T> T div(T a, T b, const Site &site) {
-    return detail::divide(a, b, site);
-}
-/// `a / b` on a bf16 or an f16 (:op/div_bf, :op/div_f6): dividing by zero is DivisionByZero at
-/// `site` as it is for f32, and the quotient is computed in f32 and rounded once into the type.
-template <typename Format> Half<Format> div(Half<Format> a, Half<Format> b, const Site &site) {
-    return Half<Format>(detail::divide(a.toFloat(), b.toFloat(), site));
+/// `a / b` on f32 and f64 (:op/div_f, :op/div_d): the IEEE division, so dividing by zero is an
+/// infinity or a NaN and cannot fault; there is no site to report.
+inline double div(double a, double b) { return detail::divide(a, b); }
+template <std::same_as<float> T> T div(T a, T b) { return detail::divide(a, b); }
+/// `a / b` on a bf16 or an f16 (:op/div_bf, :op/div_f6): the quotient is computed in f32 and
+/// rounded once into the type, and a zero divisor is the IEEE infinity or NaN of that step.
+template <typename Format> Half<Format> div(Half<Format> a, Half<Format> b) {
+    return Half<Format>(detail::divide(a.toFloat(), b.toFloat()));
 }
 
 /// `a % b` (:op/mod_*): integers only; by zero is DivisionByZero at `site`; any % -1 is 0.

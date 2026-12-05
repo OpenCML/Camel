@@ -1409,14 +1409,17 @@ Array<int64_t> argminAxis(
 /// mean of f32 elements is not the f32 sum divided again.
 ///
 /// `R` is the answer's element type, which the operator states apart from the source's: a mean of
-/// integers is an f32 (an integer's mean is not integer division), and a mean of f64 or f32 keeps
-/// that element type.
+/// integers is the integer type the operator answers (`int(sum / numel)`, the conversion `int(·)`
+/// already has), and a mean of f64 or f32 keeps that element type.
 ///
-/// A value with no element divides by zero, and the interpreter raises that fault rather than
-/// answering a NaN; so does this.
-template <typename R, typename T> R meanAll(const Array<T> &xs, const Site &division) {
+/// A value with no element has no mean: `mean` has no unit element (design principles: the sum of
+/// no elements is 0 and the product is 1, but mean, min, max, argmax and argmin are
+/// `InvalidArgument`), so the reduction is that fault at `empty`, for every element type -- a float
+/// value with no element reports it too, and it is not a division by zero: there is no value to
+/// divide.
+template <typename R, typename T> R meanAll(const Array<T> &xs, const Site &empty) {
     if (xs.size() == 0) [[unlikely]] {
-        fault(division);
+        fault(empty);
     }
     if constexpr (std::is_same_v<T, int64_t> || std::is_same_v<T, int32_t>) {
         std::uint64_t acc = 0;

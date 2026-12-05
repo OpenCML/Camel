@@ -1,0 +1,12 @@
+// mean of an integer tensor without elements: the same fault as the floating one, because the
+// reason is the same -- mean has no unit element, so there is no value to answer (design
+// principles: "求 mean、min、max、argmax、argmin 是故障（种类 InvalidArgument），它们没有单位元").
+// The element type decides what a mean of elements answers, not whether a mean of no elements is a
+// value at all. The first call reduces the four elements of [2, 2] and prints 0; the second faults,
+// with the fault's name, message and position.
+import { zeros, mean } from tensor
+
+func main() sync {
+    println(mean(zeros::<int>([2, 2])))
+    println(mean(zeros::<int>([0, 4])))
+}

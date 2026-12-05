@@ -55,8 +55,22 @@ export func log_softmax(x: f32[...], axis: int) => f32[...] {
 /// A definition has one graph and is written at the element type this library serves, f32; a mean
 /// of another element type is the operator's own kernel, not an expansion. The widening is written
 /// `f64(x)` because `float(x)` is a scalar conversion and a conversion does not map over an
-/// array (measured: `No matching function found for argument types: <> (f32[...])`). A tensor
-/// without elements is a fault.
+/// array (measured: `No matching function found for argument types: <> (f32[...])`).
+///
+/// A tensor with no element is a fault, not a division: `mean` has no unit element (design
+/// principles: "对空数组或空轴求 `sum` 得单位元 0（乘积得 1）；求 `mean`、`min`、`max`、`argmax`、
+/// `argmin` 是故障（种类 `InvalidArgument`），它们没有单位元"). The operator refuses it
+/// (`InvalidArgument`, "a reduction over no elements", the axis form's own words) and the kernel
+/// raises that fault before it divides (modules/tensor/ops/reduction_ops.cpp, meanAllKernel).
+///
+/// This graph cannot say that, and the gap is recorded rather than hidden: a refusal in a body is
+/// written `fail(...)`, whose type is `never`, and the definitions builder cannot hold such a node
+/// -- `test::definitions` and `test::expand_definitions` stop with "Unknown TypeCode" when the body
+/// carries one. So the graph below is written for the case that has elements (a division, which is a
+/// value there), and an empty tensor expanded through it divides 0.0 by 0.0 and answers that NaN
+/// instead of refusing: the declaration refuses, this expansion does not. The reading is pinned by
+/// `definitions` plan's `mean_empty_expanded`, whose comment names this defect; when the builder can
+/// hold a refusal the definition refuses here too and that entry must be updated with it.
 export func mean(x: f32[...]) => f32 {
     return f32(sum(f64(x)) / float(numel(x)))
 }

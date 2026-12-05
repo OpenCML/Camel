@@ -1,7 +1,8 @@
 /**
  * The mean of a whole value: the sum divided by the number of elements, both in f64, and the
- * answer's element type reached by one conversion. A mean of integers is an f32 -- not integer
- * division -- and a mean of f32 elements is not the f32 sum divided again.
+ * answer's element type reached by one conversion -- the answer keeps the element type, so a mean
+ * of integers is `int(sum / numel)` (toward zero: `2` and `1` below, not `2.5` and `1.6666666`),
+ * and a mean of f32 elements is not the f32 sum divided again.
  *
  * The readings are the lines below; `agree_with_fvm` compares them with std::fvm byte for byte.
  */

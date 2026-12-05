@@ -52,14 +52,6 @@ slot_t assign(ArgsView &norm, const std::function<float(float, float)> &op) {
     return toSlot(cell);
 }
 
-template <typename Half> float divide(float lhs, float rhs) {
-    if (rhs == 0.0f) {
-        // As for f32 (ops.cpp, __builtin__div__): division by zero is a fault.
-        throwRuntimeFault(RuntimeDiag::DivisionByZero);
-    }
-    return lhs / rhs;
-}
-
 } // namespace
 
 // ---- bf16 (`bf`) ----------------------------------------------------------------------------
@@ -74,7 +66,7 @@ slot_t __builtin__mul_bfbf__(ArgsView &, ArgsView &norm, Context &) {
     return binary<BFloat16>(norm, [](float a, float b) { return a * b; });
 }
 slot_t __builtin__div_bfbf__(ArgsView &, ArgsView &norm, Context &) {
-    return binary<BFloat16>(norm, [](float a, float b) { return divide<BFloat16>(a, b); });
+    return binary<BFloat16>(norm, [](float a, float b) { return a / b; });
 }
 slot_t __builtin__pow_bfbf__(ArgsView &, ArgsView &norm, Context &) {
     return binary<BFloat16>(norm, [](float a, float b) { return std::pow(a, b); });
@@ -112,7 +104,7 @@ slot_t __builtin__assn_mul_bf__(ArgsView &, ArgsView &norm, Context &) {
     return assign<BFloat16>(norm, [](float a, float b) { return a * b; });
 }
 slot_t __builtin__assn_div_bf__(ArgsView &, ArgsView &norm, Context &) {
-    return assign<BFloat16>(norm, [](float a, float b) { return divide<BFloat16>(a, b); });
+    return assign<BFloat16>(norm, [](float a, float b) { return a / b; });
 }
 slot_t __builtin__assn_pow_bf__(ArgsView &, ArgsView &norm, Context &) {
     return assign<BFloat16>(norm, [](float a, float b) { return std::pow(a, b); });
@@ -130,7 +122,7 @@ slot_t __builtin__mul_f6f6__(ArgsView &, ArgsView &norm, Context &) {
     return binary<Float16>(norm, [](float a, float b) { return a * b; });
 }
 slot_t __builtin__div_f6f6__(ArgsView &, ArgsView &norm, Context &) {
-    return binary<Float16>(norm, [](float a, float b) { return divide<Float16>(a, b); });
+    return binary<Float16>(norm, [](float a, float b) { return a / b; });
 }
 slot_t __builtin__pow_f6f6__(ArgsView &, ArgsView &norm, Context &) {
     return binary<Float16>(norm, [](float a, float b) { return std::pow(a, b); });
@@ -168,7 +160,7 @@ slot_t __builtin__assn_mul_f6__(ArgsView &, ArgsView &norm, Context &) {
     return assign<Float16>(norm, [](float a, float b) { return a * b; });
 }
 slot_t __builtin__assn_div_f6__(ArgsView &, ArgsView &norm, Context &) {
-    return assign<Float16>(norm, [](float a, float b) { return divide<Float16>(a, b); });
+    return assign<Float16>(norm, [](float a, float b) { return a / b; });
 }
 slot_t __builtin__assn_pow_f6__(ArgsView &, ArgsView &norm, Context &) {
     return assign<Float16>(norm, [](float a, float b) { return std::pow(a, b); });

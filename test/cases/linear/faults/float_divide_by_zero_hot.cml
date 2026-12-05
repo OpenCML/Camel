@@ -1,7 +1,8 @@
 /**
- * Float division by zero in a function the JIT compiles (arithmetic and self recursion,
- * already run once with a nonzero divisor): the located DivisionByZero of the interpreters at
- * the division (line 9, column 29), not inf.
+ * Float division by zero in a function made of arithmetic and self recursion, already run once with
+ * a nonzero divisor (the shape the JIT compiles): 1.0 / 0.0 is the IEEE infinity the definition
+ * gives (design principles 7.1), the same value on every back end, and the program goes on to print
+ * `after`. It used to be the located DivisionByZero at the division here.
  */
 
 func g(a: float, b: float, n: int) => float {
@@ -12,5 +13,5 @@ func main() sync {
     println(g(1.0, 2.0, 3))
     let z = 0.0
     println(g(1.0, z, 3))
-    println('not reached')
+    println('after')
 }

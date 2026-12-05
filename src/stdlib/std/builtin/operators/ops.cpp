@@ -66,8 +66,9 @@ slot_t shareForSecondName(slot_t value, const Type *valueType) {
 //
 // The arithmetic is the one of the two IEEE parts in the width of the value. A c64 operand is
 // kept in an object whose parts are exactly f32 values, so the float specialization computes
-// the same bits as an f32 operation. Division by the complex zero is a fault, like a float
-// division by zero (design principles 5.1).
+// the same bits as an f32 operation. Division by the complex zero is the IEEE division of each
+// part, and so it is not a fault: 1/0 is an infinity and 0/0 a NaN, as for a float (design
+// principles 7.1).
 
 template <typename T> std::complex<T> asComplex(const Complex *value);
 
@@ -93,9 +94,6 @@ std::complex<T> complexCompute(const Complex *left, const Complex *right, Comple
     case ComplexOp::Mul:
         return a * b;
     case ComplexOp::Div:
-        if (b == std::complex<T>{}) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
         return a / b;
     }
     return {};
@@ -374,10 +372,6 @@ slot_t __builtin__assn_div_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 lhs = cell->get<Float32>(0);
     Float32 rhs = norm.get<Float32>(1);
 
-    if (rhs == 0.0f) {
-        throwRuntimeFault(RuntimeDiag::DivisionByZero);
-    }
-
     lhs = camel::utils::quotient(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
@@ -387,10 +381,6 @@ slot_t __builtin__assn_div_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Float64 lhs = cell->get<Float64>(0);
     Float64 rhs = norm.get<Float64>(1);
-
-    if (rhs == 0.0) {
-        throwRuntimeFault(RuntimeDiag::DivisionByZero);
-    }
 
     lhs = camel::utils::quotient(lhs, rhs);
     cell->set(0, lhs);
@@ -613,6 +603,17 @@ slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
 }
 
+// The two float quotients have kernels of their own that raise nothing: a float division by zero is
+// the IEEE division of the two operands, +-inf or NaN, so `:op/div_f` and `:op/div_d` state no
+// `panic` (design principles 7.1). The dispatching `__builtin__div__` below is what the untyped
+// `:op/div` runs; its two integer arms fault on a zero divisor.
+slot_t __builtin__div_f__(ArgsView &, ArgsView &norm, Context &) {
+    return toSlot(norm.get<Float32>(0) / norm.get<Float32>(1));
+}
+slot_t __builtin__div_d__(ArgsView &, ArgsView &norm, Context &) {
+    return toSlot(norm.get<Float64>(0) / norm.get<Float64>(1));
+}
+
 slot_t __builtin__div__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode lhsType = norm.code(0);
     switch (lhsType) {
@@ -637,18 +638,12 @@ slot_t __builtin__div__(ArgsView &with, ArgsView &norm, Context &ctx) {
     case TypeCode::Float32: {
         Float32 lhs = norm.get<Float32>(0);
         Float32 rhs = norm.get<Float32>(1);
-        if (rhs == 0.0f) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
         return toSlot(camel::utils::quotient(lhs, rhs));
     }
 
     case TypeCode::Float64: {
         Float64 lhs = norm.get<Float64>(0);
         Float64 rhs = norm.get<Float64>(1);
-        if (rhs == 0.0) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
         return toSlot(camel::utils::quotient(lhs, rhs));
     }
 

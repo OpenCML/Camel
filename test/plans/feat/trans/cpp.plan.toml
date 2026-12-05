@@ -17,7 +17,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "complex_numbers"
-desc = "A complex number is translated as std::complex of its parts' width (c64 is std::complex<float>, c128 is std::complex<double>): the literal is a std::complex of two float literals, `/` goes through rt::complexDiv, which faults on the complex zero at a located site, abs is rt::complexAbs (hypot of the parts), and `^` with an integer exponent is rt::pow (repeated squaring). The program itself is built and run by agree_with_fvm."
+desc = "A complex number is translated as std::complex of its parts' width (c64 is std::complex<float>, c128 is std::complex<double>): the literal is a std::complex of two float literals, `/` goes through rt::complexDiv, which is the IEEE division of the two parts and gives an infinity or a NaN for the complex zero instead of faulting (design principles 7.1), abs is rt::complexAbs (hypot of the parts), and `^` with an integer exponent is rt::pow (repeated squaring). The program itself is built and run by agree_with_fvm."
 kind = "behavior"
 case = "../../../cases/trans/cpp/complex_scalar.cml"
 args = ["${case}", "std::cpp", "std::nop"]
@@ -257,11 +257,11 @@ tier = "slow"
 [[tests]]
 name = "narrow_reductions_four_backends"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-desc = "A bf16 and an f16 on all four scheduling back ends: std::nvm, std::fvm, std::cpp (the program std::cpp writes, built and run) and std::jit, on the five programs that pin the two types -- the readings of a value of either, and the four faults a conversion or a division can give. What is compared is each back end's own output and exit code, byte for byte: a type is implemented when the four say the same sentence, not when one of them can run it. Nothing is skipped inside the comparison: a back end that could not run a program would say so in its cell, and the cell that differs is named. Where the build has no JIT at all the four are not four (see the comment above), so the entry is skipped there rather than compared."
+desc = "A bf16 and an f16 on all four scheduling back ends: std::nvm, std::fvm, std::cpp (the program std::cpp writes, built and run) and std::jit, on the five programs that pin the two types -- the readings of a value of either, the three faults a conversion can give, and the value its division by zero gives now that a float division is not a fault (design principles 7.1). What is compared is each back end's own output and exit code, byte for byte: a type is implemented when the four say the same sentence, not when one of them can run it. Nothing is skipped inside the comparison: a back end that could not run a program would say so in its cell, and the cell that differs is named. Where the build has no JIT at all the four are not four (see the comment above), so the entry is skipped there rather than compared."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
-args = ["${case}", "--four-backends", "test/cases/trans/cpp/narrow_reductions.cml", "test/cases/trans/cpp/fault_narrow_text_number.cml", "test/cases/trans/cpp/fault_narrow_text_range.cml", "test/cases/trans/cpp/fault_narrow_f16_range.cml", "test/cases/trans/cpp/fault_narrow_div_zero.cml"]
+args = ["${case}", "--four-backends", "test/cases/trans/cpp/narrow_reductions.cml", "test/cases/trans/cpp/fault_narrow_text_number.cml", "test/cases/trans/cpp/fault_narrow_text_range.cml", "test/cases/trans/cpp/fault_narrow_f16_range.cml", "test/cases/trans/cpp/narrow_div_zero.cml"]
 expect_exit = 0
 expect_stdout_contains = ["PASS: 5 of 5 programs say the same thing on four back ends"]
 expect_output_not_contains = ["differs", "not run on", "does not build"]
@@ -363,14 +363,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "fault_narrow_div_zero"
-desc = "Dividing a bf16 by zero is a fault, not an infinity: `/` on these types goes through rt::div for that reason, and the report at that site is the interpreter's DivisionByZero. Pinned as the site the program carries; agree_with_fvm compares the whole report with the interpreter's byte for byte."
+name = "narrow_div_zero"
+desc = "A bf16 and an f16 divided by zero are the IEEE infinity of their type, not a fault: `/` on these types is still `rt::div` (the value is computed in f32 and rounded once, as the other arithmetic is), but the call carries no site because there is no report to make, and the program goes on to print `after` and exits 0. The four back ends print the same lines (narrow_reductions_four_backends); the last two cases of the family, which pin the reports of the conversions, are still faults."
 kind = "behavior"
-case = "../../../cases/trans/cpp/fault_narrow_div_zero.cml"
+case = "../../../cases/trans/cpp/narrow_div_zero.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["rt::div(", "Attempted division by zero."]
-expect_output_not_contains = ["TranslationRefused"]
+expect_stdout_contains = ["rt::div("]
+expect_output_not_contains = ["TranslationRefused", "DivisionByZero", "Attempted division by zero."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 # Slow layer: over the 2 s the fast layer allows -- 2.10 s of
@@ -394,13 +394,13 @@ tier = "slow"
 
 [[tests]]
 name = "literal_rows_computed"
-desc = "A nested literal at a position that states a rank is one value of that shape even when a leaf is computed: `[[1.0, 0.0 / 0.0], [0.0 / 0.0, 2.0]]` is the four elements of a `float[2, 2]` in row order, so the generated program holds `rt::Array<double>{{1.0, 0.0, 0.0, 2.0}, {2, 2}}` and the two computed leaves are the elements they sit in. Built as two rows it was refused before it was a value at all (`Cannot insert data of type 'float[]' into a(n) array with element type 'float'`, reported against the first row). The two divisions fault where they are written, and agree_with_fvm compares the report with std::fvm byte for byte."
+desc = "A nested literal at a position that states a rank is one value of that shape even when a leaf is computed: `[[1.0, 0.0 / 0.0], [0.0 / 0.0, 2.0]]` is the four elements of a `float[2, 2]` in row order, and the two computed leaves are the elements they sit in. Built as two rows it was refused before it was a value at all (`Cannot insert data of type 'float[]' into a(n) array with element type 'float'`, reported against the first row). The two divisions are the values the language gives them, a NaN each (design principles 7.1), so the program prints `[1, nan, nan, 2]` and no report is written; the division is left to the operator (`rt::div(0.0, 0.0)`) rather than folded, and agree_with_fvm compares the program's output with std::fvm byte for byte. The constant the folder also writes keeps `0.0` where a zero divisor stands -- a defect of the compile-time folder (`src/compile/src/literal.cpp`), reported with this card and not pinned here (the case's comment says where)."
 kind = "behavior"
 case = "../../../cases/trans/cpp/literal_rows_computed.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["const rt::Array<double> array{{1.0, 0.0, 0.0, 2.0}, {2, 2}};", "RuntimeDiag::DivisionByZero at 15:37", "Attempted division by zero."]
-expect_output_not_contains = ["TranslationRefused", "ElementTypeMismatch", "internal error"]
+expect_stdout_contains = ["rt::div(0.0, 0.0)"]
+expect_output_not_contains = ["RuntimeDiag::DivisionByZero", "Attempted division by zero.", "TranslationRefused", "ElementTypeMismatch", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 # Slow layer: over the 2 s the fast layer allows -- 2.03 s of
@@ -472,12 +472,24 @@ timeout_ms = 8000
 
 [[tests]]
 name = "mean_rank"
-desc = "The mean of a whole value is the sum divided by the number of elements, both in f64, and the answer's element type reached by one conversion: `2.5` for `int[4]` where a mean of integers is an f32 and not integer division, `1.6666666` for `int[3]` (the f32 rounding, not `1`), `0.2` for an `f32[3]` whose f32 sum divided again would not be that, `3.5` for a rank-2 value, and `7.0` for a single element. The answer's element type is the one the operator states and not the source's, so the rule writes it as the runtime template argument -- the one place in the file where a rule reads the result's type to write the call. A value with no element divides by zero; that fault agrees with the interpreter's too, checked by hand because a faulting program cannot sit in a list that must exit zero. The program is built and run by agree_with_fvm, which compares it with std::fvm byte for byte."
+desc = "The mean of a whole value is the sum divided by the number of elements, both in f64, and the answer's element type reached by one conversion: the answer keeps the element type, so `mean([1, 2, 3, 4])` is `int(10 / 4)` = `2` and `mean([1, 2, 2])` is `int(5 / 3)` = `1` -- the conversion `int(·)` toward zero, not integer division and not an f32; `0.2` for an `f32[3]` whose f32 sum divided again would not be that, `3.5` for a rank-2 value, and `7.0` for a single element. The answer's element type is the one the operator states and not the source's, so the rule writes it as the runtime template argument -- the one place in the file where a rule reads the result's type to write the call. A value with no element is a fault, not a division by zero (mean_empty), because a faulting program cannot sit in a list that must exit zero. The program is built and run by agree_with_fvm, which compares it with std::fvm byte for byte."
 kind = "behavior"
 case = "../../../cases/trans/cpp/mean_rank.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["rt::meanAll<"]
+expect_output_not_contains = ["TranslationRefused", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "mean_empty"
+desc = "The mean of a value with no element is a fault, not a division: the generated call carries the site the interpreter raises (`RuntimeDiag::InvalidArgument`, 'a reduction over no elements'), for every element type, and it does not divide. The program faults at the second call, so it is not in `test/tools/cppexec/expect.txt` (that list compares programs which exit zero) and the check is the translation's text; the fault itself is checked on four back ends by feat/modules/definitions.plan.toml's mean_empty_fault, and the standalone runtime's own empty arm is the same `fault(empty)` call `array:min_*` uses (src/stdlib/std/cpp/include/camel/standalone/array.h, meanAll)."
+kind = "behavior"
+case = "../../../cases/trans/cpp/mean_empty.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["rt::meanAll<", "RuntimeDiag::InvalidArgument"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

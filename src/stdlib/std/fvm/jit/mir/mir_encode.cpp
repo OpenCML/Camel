@@ -163,19 +163,9 @@ void encodeMirBuffer(
         if (checked)
             enc.patchRel32At(doneRel, static_cast<int32_t>(enc.here() - (doneRel + 4)));
     };
-    // The interpreters fault on a floating-point divisor that compares equal to zero (+0.0 or
-    // -0.0): every bit but the sign is clear.
-    auto emitFloatDivisorCheck = [&](int rr, bool isDouble, uint32_t pc) {
-        if (isDouble) {
-            enc.emitMovRegReg(kRegR11, u8(rr));
-            enc.addRegReg(kRegR11, kRegR11);
-        } else {
-            enc.movRegReg32(kRegR11, u8(rr));
-            enc.addRegReg32(kRegR11, kRegR11);
-        }
-        emitFaultIf(Encoder::kCondE, pc, JitFaultKind::DivisionByZero);
-    };
-    // Floating-point arithmetic on the bit patterns held in general registers.
+    // Floating-point arithmetic on the bit patterns held in general registers. A floating-point
+    // division has no divisor check: dividing by zero is the IEEE division, +-inf or NaN, not a
+    // fault (design principles 7.1).
     auto emitFloatArith = [&](int dr, int lr, int rr, bool isDouble, uint8_t opcode) {
         if (isDouble) {
             enc.movqXmmFromReg(0, u8(lr));
@@ -745,8 +735,6 @@ void encodeMirBuffer(
                                        : (m.op == MirOp::VXmmMul || m.op == MirOp::VXmm32Mul)
                                            ? 0x59
                                            : 0x5e;
-                if (opcode == 0x5e && (m.imm64 & 1) != 0)
-                    emitFloatDivisorCheck(rr, isDouble, static_cast<uint32_t>(m.imm64 >> 1));
                 emitFloatArith(dr, lr, rr, isDouble, opcode);
             }
             break;

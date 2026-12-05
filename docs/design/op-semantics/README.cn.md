@@ -126,7 +126,7 @@ IC 稿（2026-10-15，`wzj-dev`）是一份**拟议的目标架构**：计算图
 - **`max`/`min` 的特殊值规则是位置相关的**【实测，附录 A.1】：逐元素 `maximum(a, b)` 有 NaN 时返回 `a`、±0 平局时返回 `a`，所以 `maximum(a, b)` 与 `maximum(b, a)` 不同；`max(x, 0)` 只在**第一个元素**是 NaN 时得 NaN（`[1, NaN, 3]` 得 3，`[NaN, 1, 3]` 得 NaN），`[0, −0]` 得 0、`[−0, 0]` 得 −0。实现是 `std::max(a, b)` 与 `v > best`【读码：`lib/tensor/kernels/elementwise.cpp#applyBinary`、`reduce.cpp#max`】。
 - **`relu(NaN) = 0`、`relu(−0) = +0`**【实测】；实现是 `x > 0.0f ? x : 0.0f`【读码：`lib/tensor/kernels/unary_loops.inl` 的 `Relu` 分支】。**Tiles 的 `relu` 走 `Maximum(a, 0)`，NaN 规范化为 qNaN，−0 取 +0**【读码：`lib/tiles/src/scalar_expr.cpp#ScalarExpr`】。两者在逐位相同的契约下不能并存（Q6）。
 - **融合的 `softmax` 内核与"max、减、exp、sum、除"的组合不是同一个算法**【读码：`lib/tensor/kernels/reduce.cpp#softmax`】：最大值从 −∞ 起用 `std::max` 累计（于是 NaN 一律被忽略，与 `max_axis` 的"首个 NaN 传播"不同）；`exp` 用 `vmath::exp`；和在 f64 里累加；最后乘以 f32 舍入过的倒数 `1/sum`，而不是除以和。Tiles 把 softmax 写成组合（README），所以"CPU 的 `tensor:softmax`"与"Tiles 的 softmax"在位上不同是预期的；问题在于 `tensor:softmax` 的规范算法到底是哪一个（第 9 节，Q10）。
-- **标量浮点除以零是故障**【实测：`let nan = zero / zero` 报 `RuntimeDiag::DivisionByZero`】，**张量逐元素除以零按 IEEE 得 NaN/±∞**【实测：附录 A.1 用 `m / m` 造出 NaN】。两者都与 3.9"除零是故障"的字面不完全一致，但这是张量算子既有的语义（Tiles README 也这样说），本稿不改；声明里如实写（4.2 的 `FaultSpec`）。
+- **标量与数组同一条规则：浮点除以零按 IEEE 得无穷或 NaN，不是故障（7.1）**，声明里如实写（4.2 的 `FaultSpec`）；这与 3.9"除零是故障"的字面不完全一致，以 7.1 为准。
 
 ---
 
@@ -1331,7 +1331,7 @@ GCGraph *expanded = session.commit(/*detached=*/true);
 
 **待问（给负责人）**：
 1. 随机数生成器的效应：按 8.1 的注释算外部效应，于是它与打印、文件之间也保持先后；若定为"程序内部的状态"，调度器就可以让抽样与输出交换次序（它们彼此仍保持先后，因为都读改写 `rng`）。
-2. ~~`mean` 对空张量：内核与定义的故障种类不同~~ 已按 7.1（"故障也包括在内"）改：内核也报 `DivisionByZero`，与定义的除法相同的诊断（`definitions` 计划的 `mean_empty_fault*` 对照两边的故障种类与消息）。
+2. ~~`mean` 对空张量：内核与定义的故障种类不同~~ 按原则正文收口：`docs/design-principles.cn.md` 写"对空数组或空轴求 `sum` 得单位元 0（乘积得 1）；求 `mean`、`min`、`max`、`argmax`、`argmin` 是故障（种类 `InvalidArgument`），它们没有单位元"，所以**空张量的 `mean` 是故障 `InvalidArgument`（"a reduction over no elements"），整数与浮点同一条口径**，与按轴形式的拒绝同词同位；它**不是** 7.1 说的浮点除零——那条律除的是两个写下来的值，这里一个值都没有。内核、声明与生成程序三处一致，`definitions` 计划的 `mean_empty_fault` / `mean_empty_int_fault` 钉住它。**已记录的缺口**：`stdlib/tensor_definitions.cml` 的定义图只能除——定义体里的拒绝要写 `fail(...)`，而定义构建器持不住 `never` 型节点（`test::definitions` / `test::expand_definitions` 报 `Unknown TypeCode`），所以展开后的图上空张量仍给 `0.0 / 0.0` 的 NaN；`mean_empty_expanded` 把这条读数钉住并在注释里写明它是缺陷（修好时它该红），缺口另卡处理。
 3. 定义库在第一次被问到时编译，而不是模块装载时（第 9 节开头的理由）；若要"装载时建出"，每个导入 `tensor` 的程序都要多编一个库。
 
 ---
@@ -1449,5 +1449,7 @@ tensor(     -0., dtype=float32)                                    max([-0, 0])
 ```
 
 同一通道里 `let zero = 0.0; let nan = zero / zero` 报 `RuntimeDiag::DivisionByZero`（标量浮点除以零是故障）。Camel 源码里没有 `nan` 这个名字（`UnresolvedReference`）。
+
+**【零除以零得 `nan`，不是故障（7.1）。】**
 
 **A.2 读码的位置**：本稿引用的文件与行号都以 `6bf31d1f` 为准；Tiles 的源码在 `lib/tiles/src/`，CPU 内核在 `lib/tensor/kernels/`，编译选项在 `CMakeLists.txt:48-54` 与 `lib/tensor/CMakeLists.txt:37-52`（`6bf31d1f` 时的路径与行号；今日该文件在 `src/stdlib/tensor/CMakeLists.txt`）。GPU 上的行为本稿没有运行（核心的容器里没有 GPU），凡涉及 CUDA 的都是【读码】或【未查】。

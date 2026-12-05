@@ -1,7 +1,16 @@
-// mean of a tensor without elements: the kernel and its expanded definition
-// (sum and division in f64, one rounding into the element type, stdlib/tensor_definitions.cml)
-// fault the same way, with DivisionByZero (design principles 7.1: a kernel agrees with its
-// definition, faults included).
+// mean of a tensor without elements: it is a fault, and the element type does not change it. The
+// reduction has no unit element -- the sum of no elements is 0 and the product is 1, but mean, min,
+// max, argmax and argmin have none, so there is no value to answer (design principles: "对空数组或
+// 空轴求 sum 得单位元 0（乘积得 1）；求 mean、min、max、argmax、argmin 是故障（种类
+// InvalidArgument），它们没有单位元"). It is not the float division 7.1 makes a value: that rule
+// divides two written values, and here there is no value at all.
+//
+// The kernel refuses, with the fault name and the words the axis form uses. The expanded
+// definition does not: its graph can only divide, and it answers the NaN of 0.0 / 0.0 -- the one
+// place this operator's two paths disagree, recorded by `mean_empty_expanded` in the plan and named
+// in stdlib/tensor_definitions.cml's comment (the definitions builder cannot hold a refusing node).
+// The line above is the same reduction over elements, so the two calls differ only by the element
+// count: 0.0 is printed, then the second call faults.
 import { zeros, mean } from tensor
 
 func main() sync {

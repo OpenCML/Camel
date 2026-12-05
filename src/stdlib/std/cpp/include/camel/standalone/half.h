@@ -151,9 +151,9 @@ template <> inline float halfFloatFromBits<F16Format>(uint16_t bits) {
  *
  * Arithmetic on two of them is computed in f32 and rounded once into the element type, which is the
  * one arithmetic path of the element type: an operator returns the rounded sum, difference, product
- * or negation. Division is `rt::div`, because dividing by zero is a fault and an operator cannot
- * report one (num.h). Comparison is the comparison of the widened values, so a NaN equals nothing
- * and every order against it is false.
+ * or negation. Division is `rt::div` as the same f32 step rounded once, so a zero divisor is the
+ * IEEE infinity or NaN of that step, not a fault (design principles 7.1; num.h). Comparison is the
+ * comparison of the widened values, so a NaN equals nothing and every order against it is false.
  */
 template <typename Format> struct Half {
     uint16_t bits = 0;

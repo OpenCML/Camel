@@ -1,0 +1,10 @@
+before
+0.25
+inf
+-inf
+nan
+[inf, -inf]
+[2, 2]
+nan
+inf+nani
+after

@@ -116,6 +116,8 @@ slot_t __builtin__assn_pow_z__(ArgsView &with, ArgsView &norm, camel::core::cont
 
 slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
+slot_t __builtin__div_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __builtin__div_d__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__div__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 slot_t __builtin__mod__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

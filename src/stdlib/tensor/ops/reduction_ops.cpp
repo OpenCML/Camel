@@ -21,11 +21,20 @@
  *   - `sum(t)`, `mean(t)`: accumulate exactly as the axis forms do — f64 for a floating
  *     element type (kernels/reduce.h `sumAll`), the exact int64 accumulator for an int64
  *     or bool one — and answer the element type, converting once at the end: the same
- *     element type and the same one rounding as `sum(t, axis, ...)`. A mean of an integer
- *     or bool tensor is f32, as by axis.
- *   - `sum(t, axis, ...)`, `mean(t, axis, ...)`: keep the element type (bf16, f16 and
- *     f64 keep theirs; a mean of integers or bools is f32) and accumulate in f64,
- *     rounding once when the element is stored (kernels/reduce.cpp).
+ *     element type and the same one rounding as `sum(t, axis, ...)`. The answer keeps the
+ *     element type: a mean of an integer tensor is `int(sum / numel)` (the conversion
+ *     `int(·)` already has, toward zero), and a bool one the int64 count (unreachable, as
+ *     `is_numeric` excludes bool) — `reductionDtype` below states it for both forms.
+ *   - `sum(t, axis, ...)`, `mean(t, axis, ...)`: keep the element type (a mean of integers
+ *     is that integer type, of bools the int64 count) and accumulate in f64, rounding once
+ *     when the element is stored (kernels/reduce.cpp).
+ *   - a reduction over no element: `sum` answers its unit element, 0 (a product 1), but
+ *     `mean`, `min`, `max`, `argmax` and `argmin` have none and are `InvalidArgument`
+ *     (design principles: "对空数组或空轴求 sum 得单位元 0（乘积得 1）；求 mean、min、max、
+ *     argmax、argmin 是故障（种类 InvalidArgument），它们没有单位元"). The element type
+ *     does not change it: a float tensor with no element is the same fault as an integer
+ *     one, and it is not the float division 7.1 speaks of -- there is no divisor to divide
+ *     by, because there is no value.
  *   - `max` / `min` / `argmax` / `argmin` over an axis: no accumulator at all; they
  *     carry element values and IEEE 754-2019 maximum/minimum are exactly
  *     associative and commutative (7.7). Their rule is not this one: nothing is
@@ -224,12 +233,18 @@ slot_t meanAllKernel(ArgsView &, ArgsView &norm, context::Context &) {
     // The definition of `mean` is sum(x) / (numel(x) as float) (stdlib/tensor_definitions.cml),
     // and the canonical form of the element type T is T(sum(float(x)) / float(numel(x))): the
     // sum and the division both happen in f64 and the result is rounded into T once, which is
-    // what this kernel computes. For a tensor without elements that float division by zero
-    // faults, so the kernel raises the same fault (design principles 7.1: a kernel agrees with
-    // its definition, faults included). Raised outside runKernel, which would turn it into a
-    // kernel error.
+    // what this kernel computes.
+    //
+    // A tensor with no element is a fault, and the division is not what makes it one: `mean` has
+    // no unit element, unlike `sum` (0) and a product (1), so there is no value the definition
+    // could give (design principles: "求 mean、min、max、argmax、argmin 是故障（种类
+    // InvalidArgument），它们没有单位元"). The element type does not change it -- a float tensor
+    // with no element is the same fault as an integer one, raised where the axis form raises it
+    // and with the same words (kernels/reduce.cpp), not the float division 7.1 speaks of: 0.0/0.0
+    // is a division between two written values, and here there are no values at all. Raised
+    // outside runKernel, which would turn it into a kernel error.
     if (t->numel() == 0) {
-        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+        throwRuntimeFault(RuntimeDiag::InvalidArgument, "mean", "a reduction over no elements");
     }
     const TypeCode result = resultElementCode(norm.resultType());
     return runKernel("mean", [&] {
