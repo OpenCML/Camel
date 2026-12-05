@@ -3,7 +3,7 @@
 
 # The two count readings of this lane, taken on one clean tip build:
 #
-#   the N1 chain's commit count (the commit-count entry of `READINGS-SPEC.md`) -- the training
+#   the N1 chain's commit count (the commit-count entry of the paper's readings spec) -- the training
 #   program of Fig. sup-training through the chain's pipeline, with `std::profile
 #   commit_check_counts=true` asking the profile build for one `[commit-check-count]` line per
 #   commit; three variants, because the chain's own comment says the program is run as
