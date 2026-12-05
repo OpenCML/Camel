@@ -787,7 +787,7 @@ func pick(x: int): string { return 'wide' }
 | 分支与臂归属 | `BRCH` + `Arm` 区域（`edges.cn.md:47`：臂只靠区域归属，`BRCH` 与臂之间没有边） | `if`/`match` | **能** | 分支语料打印并等价 |
 | 闭包与函数值 | 函数常量 + `FILL` + `capturePorts` | lambda、被捕获的名字 | **能**（有边界） | 共享的 lambda（一个函数值多处用）与匿名捕获名被拒绝（`cml.cpp#validateGraph`） |
 | 调用（直接/间接） | `FUNC`/`CALL` | `f(x)`、函数值调用 | **直接能，间接常拒绝** | 26 个用例 `an indirect call without one function value`（`cml.cpp#callExpression`） |
-| 效应与资源 | 效应的资源顺序来自 `sync` 与资源（`edges.cn.md:11`）；资源冲突由 `resources.cpp` 判定 | 效应就是普通调用 | **取决于 wn 算子是否有源码形式** | `test/cases/resources/effects.cml` → `the operator 'array:sort_in_place'`；`conflict_per_resource.cml` → `the operator 'rand:seed'` |
+| 效应与资源 | 效应的资源顺序来自 `sync` 与资源（`edges.cn.md:11`）；资源冲突由 `resources.cpp` 判定 | 效应就是普通调用 | **取决于 wn 算子是否有源码形式** | `test/cases/modules/resources/effects.cml` → `the operator 'array:sort_in_place'`；`conflict_per_resource.cml` → `the operator 'rand:seed'` |
 | 写法（egraph 等价类） | `hasWritings` + 抽取（`pass.cpp#applyPassesDetailed`） | **没有**（第一份计划 §7 已答：打印抽取后的图） | **拒绝，除非驱动器先抽取** | `std::cml` 的 `acceptsWritings()` 为假（`cml.h#CmlDumpPass::acceptsWritings`）；`std::cxx::saturate std::cml` 实测打印成功（抽取后的可执行图） |
 | 命名类型（struct/enum）与类型参数 | `StructType::named()`/`typeArgCount()` | `type Point = { x: int }`、`enum` | **拒绝** | `checkType` 的 `Struct` 分支（`cml.cpp#checkType`）；`Option<int>`、`Tensor`、`Mlp`、`Node`、`Program` 全走这里 |
 | 带标签/可空/单元的元组与返回类型 | `TupleType::isTagged()/isNullable()/isCell()` | `T?`、`$tagged` 元组 | **拒绝** | `cml.cpp#checkType`（元组）、`cml.cpp#checkSignatureType`（返回类型；实测 31 个用例） |

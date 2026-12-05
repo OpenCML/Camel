@@ -187,11 +187,11 @@ exactly). Expanding before `std::macro` makes both sides go through the definiti
 ## 3. Tests
 
 - `test/plans/feat/modules/resources.plan.toml`: the registration checks, mapped regions, and the
-  resolution in a program (`test::resources` on `test/cases/resources/effects.cml`): cells written
+  resolution in a program (`test::resources` on `test/cases/modules/resources/effects.cml`): cells written
   through assignments, a var parameter, a capture and a recursion; an array sorted in place;
   ambient and external effects; the ordered pairs; `inspect --ops` shows the declared resources.
 - `test/plans/feat/modules/definitions.plan.toml`: the definitions the tensor module declares and
   each refusal (`test::definitions`); the kernels against their expanded definitions on
-  `std::nvm` and `std::fvm` (`test/cases/definitions/kernels.cml`, run with and without
+  `std::nvm` and `std::fvm` (`test/cases/modules/definitions/kernels.cml`, run with and without
   `test::expand_definitions`, the same golden output on four back ends); gradients through the definitions against the operators'
   own derivative rules; `inspect --ops` shows each definition.
