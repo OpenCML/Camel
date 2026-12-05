@@ -6163,7 +6163,7 @@ void refuseUnendedUnrolling(
             "specific than the loop's own (a more precise type, or a constant), so one more "
             "level was unrolled each time. Give the values the recursion carries and the "
             "constants it uses types that say their element type and shape (`x as f32[...]`, "
-            "`x as f32[const [...] ]`)",
+            "`x as f32[n, 1024]`)",
             isSourceName(name) ? std::format(" of '{}'", name) : std::string(),
             full->graph(),
             full->bytes(),

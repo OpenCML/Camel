@@ -41,7 +41,7 @@
 - 实际：`[[[0,99],[-99,99]],[[2,299],[-97,299]]]` = **按轴 1 算**（契约读法），逐值与手算一致
 - 按调用者布局（channels 在轴 2）：`[[[0,-1],[1,99]],[[2,199],[3,299]]]` ⇒ **8 个元素里 6 个不同**，形状全过、无任何诊断
 - 定性：与 `sum_to`/`broadcast_like` 同类——**参数里只有长度、没有轴身份**；`bnTrainGeometry` 的"`d>=2` 乘进 `inner`"是轴 1 契约的**定义**，本身没错
-- 修法（已派）：`rank >= 3` 且参数长度与多于一根轴相等 ⇒ 拒绝并点名候选轴（`axes 1 or 2`），用既有 `DimensionMismatch`；`rank == 2` 不动
+- 修法（已派）：`rank >= 3` 且参数长度与多于一根轴相等 ⇒ 拒绝并点名候选轴（`axes 1 or 2`），用既有 `TensorDimensionMismatch`；`rank == 2` 不动
 - 判据：探针改拒绝（逐字+位置+exit code+不 abort）、rank-2 契约读法逐值不变、`feat/modules/nn`+`nn_laws` 新增红 0、`vjp-parity --strict` PASS
 
 ### H. `layer_norm` 的 `gamma/beta` 只核"尾随 extents"，不核"该尾随是否唯一"（疑似第四条静默错数，`lane-ssa-residue` 2026-11-28 读源，**未实测**）
