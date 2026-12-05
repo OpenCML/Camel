@@ -1,4 +1,0 @@
-program,reps,transpose_lines,transpose_op_lines,formula
-rnn_varlen,8,730,56,"26 + 88*reps"
-rnn_varlen,16,1426,112,"26 + 88*reps"
-rnn_varlen,32,2818,224,"26 + 88*reps"

@@ -1,4 +1,0 @@
-func main() sync {
-    let k = 0 .. 5000000
-    println(len(k))
-}

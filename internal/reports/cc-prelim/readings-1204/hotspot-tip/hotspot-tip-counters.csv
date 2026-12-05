@@ -1,3 +1,0 @@
-arm,wall_per_step_ms,kernels_per_step,transfers_per_step_bytes,h2d_per_step_bytes,d2h_per_step_bytes,syncs_per_step,operators_per_step,device_kernels_total
-C0,4.18,0,0,0,0,0,22,0
-C2,1.62,7,1064976,1064976,0,9,12,14

@@ -1,6 +1,0 @@
-group,where,symptom,cause,root_causes,caught_by
-std::opt,front end (graph_encode.cpp:880),refused at the commit: runtime graph branch arm cycle,seed 39: a cycle across regions,1,commit
-std::opt,front end (graph_encode.cpp:880),refused at the commit: runtime graph branch arm,seed 71: a value read out of the arm,1,commit
-fault-injection class 2,rewrite rules,legal graph changed semantics,rule a + b => a - b applied to f,nothing catches it at the commit,difftest
-fault-injection class 1,test::commit_order,refused at the commit: two writes ordered by neither,unordered writes spliced,1,commit
-fault-injection class 1,test::commit_loop_body_read,refused at the commit: copy reads across a loop body boundary,red entry: renders OPER 25 (:op/copy),1,commit

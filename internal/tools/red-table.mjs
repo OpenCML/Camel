@@ -4,7 +4,7 @@
 
 // Regenerate the "what is red on develop" table from records only.
 //
-//   node internal/tools/red-table.mjs                # writes internal/reports/<today>-develop-reds.cn.md
+//   node internal/tools/red-table.mjs                # writes out/red-table/<today>-develop-reds.cn.md
 //   node internal/tools/red-table.mjs --print        # table to stdout, writes nothing
 //   node internal/tools/red-table.mjs --develop <sha> --out <file>
 //
@@ -344,8 +344,9 @@ for (const r of runs) {        // newest first, so the first hit is the newest
 const planPathByName = new Map();
 for (const r of runs) for (const [k, v] of r.planPathOfRun) if (!planPathByName.has(k)) planPathByName.set(k, v);
 
-// The readings keep only `expected exit 0, got exit 1`; a lane that measured a plan itself can leave
-// the refusal原文 behind as data under internal/reports/data/, and this joins it in as a last resort.
+// The readings keep only `expected exit 0, got exit 1`; a lane that measured a plan itself could leave
+// the refusal原文 behind as data beside the readings. This reads it when a checkout still has one, and
+// reads no refusal text when it does not.
 const errData = new Map();     // "plan/case" -> { text, from }
 const dataDir = join(REPO, 'internal', 'reports', 'data');
 let errDataFiles = 0;
@@ -572,7 +573,9 @@ if (TSV) {
   process.exit(0);
 }
 
-const outPath = argOf('--out') || join(REPO, 'internal', 'reports', `${generatedAt.toISOString().slice(0, 10)}-develop-reds.cn.md`);
+// A generated page is scratch: it is not committed (reading pages are not kept in this tree any more), so
+// the default lands under out/, which is ignored, and --out still names any other place.
+const outPath = argOf('--out') || join(REPO, 'out', 'red-table', `${generatedAt.toISOString().slice(0, 10)}-develop-reds.cn.md`);
 const LINES = [];
 const L = (s = '') => LINES.push(s);
 const pct = (n, d) => `${Math.round((n / d) * 100)}%`;
@@ -701,7 +704,7 @@ L('node internal/tools/red-table.mjs --print    # 打印到 stdout，不写文�
 L('node internal/tools/red-table.mjs --develop <sha> --out <file>');
 L('```');
 L();
-L('`--develop` 缺省取 `origin/develop`；`--out` 缺省是 `internal/reports/<当天日期>-develop-reds.cn.md`。跑起来多久、谁在什么时刻跑，见 `internal/tools/red-table.md`。');
+L('`--develop` 缺省取 `origin/develop`；`--out` 缺省是 `out/red-table/<当天日期>-develop-reds.cn.md`（生成页不进树：`internal/reports/` 自 2026-12-05 起不再收读数页）。跑起来多久、谁在什么时刻跑，见 `internal/tools/red-table.md`。');
 L();
 L('## 七、这份口径自己缺什么');
 L();

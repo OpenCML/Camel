@@ -3,7 +3,7 @@
 # and on this tree, at the default width and at `-t 1`); block A is the 8e6 `-t 8` against `-t 1` leg
 # with the counters (task_graphs, `fork: calls`, offered/taken); block B is `T_S/T_1`; block C is the
 # shape that cannot fork.
-# Quoted by: internal/reports/2026-12-02-merge-sort-layer-comparison.cn.md (the L, A, B and C tables).
+# Quoted by: the reading kept in this repository's history (the L, A, B and C tables).
 # Needs: a built tree at -Tree (out\latest\bin\camel.exe), an installed older root for the 10-14 legs
 # (-OldRoot and -OldCase; that installation needs <root>\libs on PATH, or the binary stops with
 # 0xC06D007E), and a quiet workstation window. Each leg's raw stdout is kept under -OutDir\raw.

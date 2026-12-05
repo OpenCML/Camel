@@ -63,7 +63,7 @@ export const FAST_TARGETS = ['test/plans']
 // are read only when someone names one.
 //
 // The list grew on 2026-11-24 with the 261 cases the first full fast-layer record measured over
-// 2 s (internal/reports/2026-11-24-test-suite-inventory.cn.md, appendix B): a case is out of the
+// 2 s (the reading kept in this repository's history, appendix B): a case is out of the
 // developer loop but still worth reading, so it says `tier = "slow"` and its file is named here,
 // because naming the file is what makes the release gate run it. A `slow` test outside these
 // files is a problem this check reports: the fast layer would drop it and no other layer would

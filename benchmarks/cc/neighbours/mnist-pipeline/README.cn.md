@@ -1,6 +1,6 @@
 # 邻域对照：论文 §5.3 的六步流水线，JAX 与 PyTorch 2 各写一遍
 
-这份目录是 `internal/reports/cc-prelim/readings-1204/neighbour-pipeline/` 那一页的程序。它不产出
+这份目录是论文侧归档仓库里 `readings-1204/neighbour-pipeline/` 那一页的程序。它不产出
 读数以外的结论：每一个开关做的事情就是**把某一步按那边的框架写出来、跑起来、把原文留下**。
 
 ## 两个文件

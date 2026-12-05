@@ -1,5 +1,0 @@
-fvm_code_bytecodes=259
-fvm_jit_entries=0
-[camel] gc: major=0 requested=0 deferred=0 by_large_budget=0 by_elder_exhausted=0 by_elder_block_budget=0 by_other=0 alloc_young_mb=0.0 alloc_elder_mb=0.0 alloc_large_mb=0.0 elder_overflow_objects=0 elder_overflow_mb=0.0 large_live_mb=0.0 large_high_water_mb=0.0 budget_mb=64.0 growth_percent=400 minor=0 moved=0 promoted=0 elder_live_mb=0.0 elder_reserved_mb=32.0 elder_segments=1 elder_block_live_mb=0.0 elder_block_budget_mb=64.0 minor_pause_ms=0.00 minor_pause_max_ms=0.000 major_pause_ms=0.00 major_pause_max_ms=0.000
-[camel] spaces: graph_used_kb=0 graph_peak_kb=14 graph_reserved_mb=64 graph_segments=1 graph_allocs=21 graph_limit_mb=256 graph_collections=1 graph_sweep_ms=0.0015 graph_programs_max=0 graph_programs_final=0 graph_versions_max=0 graph_versions_final=0 graph_versions_live_max=10 graph_versions_live_final=10 perm_used_kb=253 perm_peak_kb=253 perm_reserved_mb=32 perm_segments=1 perm_allocs=1029 perm_limit_mb=256 meta_used_kb=5 meta_peak_kb=5 meta_reserved_mb=16 meta_segments=1 meta_allocs=5 meta_limit_mb=256
-[camel] blocks: live=0 bytes=0 peak=0 created=0 freed=0

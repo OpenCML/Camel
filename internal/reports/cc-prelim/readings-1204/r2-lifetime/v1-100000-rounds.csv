@@ -1,3 +1,0 @@
-run,rounds,gc,exit,stdout_total,graph_versions_live_max,graph_versions_live_final,graph_versions_max,graph_versions_final,graph_peak_kb,graph_used_kb,graph_collections,graph_sweep_ms,graph_programs_max,graph_allocs,graph_limit_mb,status,note
-v1-100k-gc1,100000,graph_mb=1,0,rounds=100000 total=575000.000000,593,528,46,46,1095,0,183,1796.84,5,400094,256,ok,"the space is squeezed so that a collection runs every few hundred rounds; the counters are read at exit, after the last collection"
-v1-100k-default,100000,default (graph_mb unset),not-reached,,,,,,,,,,,,256,stopped,"stopped by hand at 18.2 GB resident and 28 min without a single collection; no spaces line was printed, so this budget has no reading at 10^5 rounds"

@@ -1,8 +1,0 @@
-func u46(a47: string?, a48: string) => string {
-    return 'm'
-}
-
-func main() sync {
-    var v68 = ''
-    u46(v68, '{},{}'->format<true, 2>)
-}

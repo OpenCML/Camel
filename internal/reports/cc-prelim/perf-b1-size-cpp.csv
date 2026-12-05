@@ -1,7 +1,0 @@
-size,cpp_s,compile_ms_median,wall_ms_median,reps,note
-50,1.826,1677,18,3,whole run incl. g++ build
-100,1.732,1592,17,3,whole run incl. g++ build
-200,1.718,1580,22,3,whole run incl. g++ build
-400,1.717,1565,35,3,whole run incl. g++ build
-800,1.829,1623,82,3,whole run incl. g++ build
-1600,1.972,1571,264,3,whole run incl. g++ build

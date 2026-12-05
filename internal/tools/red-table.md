@@ -1,7 +1,7 @@
 # `red-table.mjs` —— 「`develop` 上现在有哪些红」那张表的生成器
 
 ```
-node internal/tools/red-table.mjs                    # 重写 internal/reports/<当天日期>-develop-reds.cn.md
+node internal/tools/red-table.mjs                    # 重写 out/red-table/<当天日期>-develop-reds.cn.md
 node internal/tools/red-table.mjs --print            # 打印到 stdout，不写文件
 node internal/tools/red-table.mjs --develop <sha> --out <file>
 node internal/tools/red-table.mjs --tsv <file> [--jobs 8] [--load 84.5,87.2,90.1] [--tier fast]
@@ -24,7 +24,7 @@ node internal/tools/red-table.mjs --diff <a.tsv> <b.tsv>
 | 闸门放行记录 | `.git/camel-passed/<sha>.json` | 每次合并的闸门自己的记录（车道、计划集、哪些用例动了） |
 | 跑样本 | `test/results/log/<run>/{run.json,fail/,xfail/}` | `run.json` 给那次跑的**提交**与**是否脏树**、选中了哪些计划；`fail/<plan>/<case>/meta.json` 与 `stderr.txt` 给失败原文；`xfail/` 是 `known_fail` 标记 |
 | 计划树 | `test/plans/**/*.plan.toml` | 覆盖率的**分母**：一共 420 个计划 |
-| 补充原文 | `internal/reports/data/*.tsv` | 闸门读数只存 `expected exit 0, got exit 1`，不存 stderr。车道自己量过的计划可以把「用例 → 报错原文」留成一张这样的表 |
+| 补充原文 | 读数旁留下的 `*.tsv` 表（那个目录已随清理移出树；还在的检出才读得到） | 闸门读数只存 `expected exit 0, got exit 1`，不存 stderr。车道自己量过的计划可以把「用例 → 报错原文」留成一张这样的表 |
 
 `--develop` 缺省是 `git rev-parse origin/develop`。
 

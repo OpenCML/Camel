@@ -1,3 +1,0 @@
-# 4 failed in this layer; 3 taken in as known, 0 as flaky; 1 left in this table
-# plan	test	class	evidence
-transforms	transpose_loop_escape.two_values_of_two_kinds.nvm	assertion	verify_ms=38, status=fail

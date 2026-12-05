@@ -1,5 +1,0 @@
-arm,read_ms,scalar_ms,train_ms,eval_ms,device_kernels,exit
-train_gpu_C0,486.6,512.6,151.8,26.9,0,0
-train_gpu_C2,406.8,486.4,437.0,133.4,3816,0
-train_gpu_lib_C0,702.0,491.7,296.5,27.9,0,0
-train_gpu_lib_C2,,,,,,1

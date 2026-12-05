@@ -1,5 +1,0 @@
-func main() sync {
-    let n = (-2) .. (-1)->reduce<func (p: string, q: int) => string {
-        p
-    }, 'cd'>
-}

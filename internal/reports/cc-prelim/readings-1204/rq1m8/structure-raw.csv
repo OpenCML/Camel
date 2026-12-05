@@ -1,4 +1,0 @@
-"program","exits","identical","graphs","nodes","edges","opers","direct_calls","indirect_calls","closures","branches","loops"
-"c1_monte_carlo.cml","0/0/0","True","20","232","248","77","18","5","3","12","2"
-"c2_mandelbrot_rows.cml","0/0/0","True","7","158","172","57","4","1","1","6","3"
-"c4_pfib.cml","0/0/0","True","4","32","38","9","6","1","0","2","0"

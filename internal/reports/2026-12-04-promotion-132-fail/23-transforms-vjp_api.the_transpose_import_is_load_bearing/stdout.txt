@@ -1,9 +1,0 @@
-the library imports rulesets.transpose (stdlib/vjp.cml:63)
-dropping that one line in a copy of the library, and running the same program against the copy:
-  it exits 1, and its diagnostics are:
-    error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: transpose has no transpose for this function: this call's callee has no transpose of its own, so the call cannot be turned around.
-    --> /tmp/camel-vjp-kvXuBq/stdlib/vjp.cml:117:19
-putting the line back, the same program exits 0 and prints 4 of 4 readings
-
-rulesets.transpose is not guarded the way this case claims:
-  the walk's own reading does not say `skip=rule uri=:op/add_d reason=no-such-family`
