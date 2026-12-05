@@ -791,7 +791,7 @@ concurrency/README.cn.md：
 21. **没有内核接口目录**：`kernel/include/camel/` 下是 `common`、`core`、`execute`、`profile`、`runtime`、`utils`，没有 `kernel/` 这一组公开头文件（架构路线四）。
 22. **"只作参考"的签名文件还在**：`stdlib/{autodiff,ckpt,nn,tensor,tiles,transforms}/signatures/*.cml`；`stdlib/prelude.cml:18-22` 写明调用匹配仍由 C++ 规则决定、声明与 C++ 两边要保持相等。原则 9.3：签名只来自声明。
 23. **测试设施在标准库里**：`stdlib/dup_probe/`（`module.cpp:4-11`：只为一次读数存在，故意重复登记一个协议）、`stdlib/test_support.cml`（`:4-7`："Facilities for tests of the runtime, not for programs"）、`stdlib/sim.cml`。
-24. （不属本组，转 `pipeline/`）`stdlib/std.cml` 里去函数化那条声明的文档写"The pipeline runs it ahead of `std::opt` whether or not the program names it"，与原则 9.1"执行器不在调度时替任何遍补插步骤、去函数化是 `std::opt` 的一步"不合。
+24. （不属本组，转 `pipeline/`）**已修（12-06）**：`stdlib/std.cml` 里那句 *The pipeline runs it ahead of `std::opt` whether or not the program names it* 已删，改写为"降级是 `std::opt` 自己的第一步"；驱动侧 `FixedLoweringStep`/`fixedLoweringSteps[]`/`expandFixedLoweringSteps()` 三个符号连同那句注释一起删掉（`src/kernel/execute/pass.cpp`，`git grep -in 'defunction\|fixedLowering' -- src/kernel/execute` 现为空）。
 
 ### 二、旧文档里丢掉的
 
@@ -894,7 +894,7 @@ concurrency/README.cn.md：
 
 20. **对照的参考不是 `std::nvm`**：`test/tools/cppexec/run.py:5,620` 拿 `std::cpp` 与 `std::fvm` 比；`test/tools/backend-differential.mjs:5-9,39-40` 只比 `std::nvm` 与 `std::fvm`，`std::jit`、`std::prl` 排除在外。原则 9.2 定 `std::nvm` 为参考（归 `testing/`）。
 21. **`std.cml` 里 `std::jit` 的声明放在"The allocator"一节下**（`stdlib/std.cml:179-198`），`:451-467` 留着一行没写完的文档注释与一串空行。
-22. **顺带看到、归别组的**：流水线在 `std::opt` 前自动插入去函数化（`kernel/execute/pass.cpp:2586-2600`，`std.cml:38-39` 也这样写），违反原则 9.1、9.2"执行器不替任何遍补插步骤"，应当是 `std::opt` 组合遍自己的一步（归 `optimizer/`）；`.opencmlrc` 还读 `passes.prefix`、`passes.suffix`、`passes.fallback`（`tools/camel-cli/opencmlrc.cpp:154-162`），原则 9.2 说 `.opencmlrc` 关于流水线只记一条默认流水线（归 `pipeline/`）。
+22. **顺带看到、归别组的（前半已修，12-06）**：流水线在 `std::opt` 前自动插入去函数化——**已改**：驱动不再插任何步骤，跑的就是程序写的 `passes`；`std::opt` 自己先跑 `std::defunctionalize report=false` 再简化（`stdlib/std/cxx/opt/opt/opt.cpp`），声明也这样写。原先的违反见原则 9.1、9.2"执行器不替任何遍补插步骤"已消；`.opencmlrc` 还读 `passes.prefix`、`passes.suffix`、`passes.fallback`（`tools/camel-cli/opencmlrc.cpp:154-162`），原则 9.2 说 `.opencmlrc` 关于流水线只记一条默认流水线（归 `pipeline/`）。
 
 ### 二、旧文档里丢掉的
 
@@ -946,7 +946,7 @@ concurrency/README.cn.md：
 1. **`.opencmlrc` 的键不对**：实现读 `passes.prefix`、`passes.suffix`、`passes.fallback`、`passes.run`，流水线 = prefix + 命令行 + suffix，跑完没空再跑 fallback 列表（`src/tools/camel-cli/opencmlrc.cpp:34-40, 154-167, 213-246`；`main.cpp:977-998`）。设计：只有 `passes.default`（命令行一个遍都没写时用）与 `passes.run`；跑完没空交给的永远是 `std::run`。
 2. **`.opencmlrc` 从哪里读**：实现先读当前目录，再读入口文件所在目录并逐键覆盖（`opencmlrc.cpp:182-207`），在哪个目录下敲命令会改变流水线。设计：从入口文件所在目录往上最近的一个，只读一个，不合并。
 3. **`.opencmlrc` 写错被静默忽略**：读不了、不是 JSON、`passes` 不是对象都返回空配置（`opencmlrc.cpp:132-152`），列表里的非字符串被跳过（`opencmlrc.cpp:61-69`），不认识的键不报。设计：开跑前报错，位置指向文件里那一处。
-4. **驱动程序往流水线里插遍**：`std::opt` 之前固定插入 `std::defunctionalize report=false`（`src/kernel/execute/pass.cpp:2585-2630`，`applyPassesDetailed` 在 `pass.cpp:2989` 调用；`src/stdlib/std.cml:39-41` 的说明也这样写）。违反原则 9.1、9.2；去函数化应写进 `std::opt` 自己的定义（12-05 裁定）。
+4. **驱动程序往流水线里插遍（已修，12-06）**：原来 `std::opt` 之前固定插入 `std::defunctionalize report=false`；现在驱动只跑程序写的遍，`std::opt` 的组合实现自己先跑那一步（`stdlib/std/cxx/opt/opt/opt.cpp:14-33`，与 `OptimizeSaturatePass` 跑 `opt::saturate` 同一写法），`src/stdlib/std.cml` 的声明与 `docs/cli.md` 的叙述同步改。拒绝文本里点的名也从被插入那一步改成程序自己写的 `std::opt`。判据：点名用例 `defun.fixed_before_opt` 改前改后都 PASS、`defun.*` 快层 21/21 与慢层 5/5 PASS。
 5. **流水线按遍的类别做判断**：类别由 C++ 类表示（`GraphSchedulePass`/`GraphTranslatePass`，`src/kernel/include/camel/execute/pass/sched.h:8-37`、`trans.h`），读它的有：`firstConsumingPass`（`pass.cpp:2730-2746`）与开跑前的 `PassesNeverRun` 警告（`pass.cpp:2804-2818`，`main.cpp:805-811`）；`passListEndsWithoutExecuting` 按名字 `std::nop` 决定入口模块要不要有 `main`（`pass.cpp:2748-2761`，`main.cpp:402-405`）；`requireRunPassTarget` 用 `dynamic_cast` 查 `passes.run` 是不是调度遍（`pass.cpp:2688-2711`）；诊断的阶段名 `run` 与 `pass:<名字>` 按类别分（`pass.cpp:3037-3044`）；`executesTheProgram` 决定要不要查 `main` 的实参（`pass.cpp:3030-3069`）。设计：流水线只看遍交回的值；"图变空之后的遍不运行"的警告在图变空时给；`passes.run` 指向的遍跑完图没空时报错；实参与可执行状态由执行或消费程序的遍在自己的入口查。
 6. **遍驱动认识具体的遍**：`std::profile opstats=true` 要在编译前读出（`pass.cpp:2763-2802`，`main.cpp:431-434`）；`std::nop` 按名字（上条）；`std::opt` 按名字（第 4 条）。违反目标架构核心抽象第 9 节"调遍的驱动不认识具体的遍"。`opstats` 的时机问题要换一种做法（例如内核计时的跳板改成运行时可开），不能靠驱动程序预读某个遍的参数。
 7. **只在命令行流水线上查、源码调用里不查的条件**：可执行状态（写法附加表非空时拒绝，`pass.cpp:3070-3079`）与 `main` 的实参齐全（`pass.cpp:3045-3069`）只在 `applyPassesDetailed` 里查；源码调用走的 `applyRegisteredPass`（`pass.cpp:2495-2577`）不查。设计：这些是遍自己入口的检查，在哪里调用都一样（passes 第 5 节）。另外可执行状态的检查以遍上的标志 `acceptsWritings`（`base.h`）开关，是驱动程序替遍查。
