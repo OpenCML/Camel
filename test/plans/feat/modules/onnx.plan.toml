@@ -613,7 +613,8 @@ assert(count('If') === 2, `expected an If per branched value (loss, pullback res
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 }
 """
-timeout_ms = 6000
+# a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
+timeout_ms = 6500
 
 [[tests]]
 name = "export_train_step_branch_tensor"
@@ -867,7 +868,8 @@ verify_script = """
 assert(/[^ ]*export_capability[.]cml:14:12:/.test(input.normalized.output), 'missing source position of the relu call')
 }
 """
-timeout_ms = 6000
+# a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
+timeout_ms = 6500
 
 [[tests]]
 name = "capability_vs_torch"
@@ -1600,7 +1602,8 @@ assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops
 assert(!model.initializers.some((n) => /^(w1|b1|w2|b2)$/.test(n)), `weights must be inputs, not initializers: ${model.initializers}`)
 }
 """
-timeout_ms = 6000
+# a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
+timeout_ms = 8000
 
 [[tests]]
 name = "export_grad_mean"

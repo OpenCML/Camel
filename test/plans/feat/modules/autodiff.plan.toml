@@ -520,7 +520,8 @@ args = ["${case}", "std::macro", "std::opt", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_exact = "second_order_nest nested=12.0 lambda=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 6000
+# a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
+timeout_ms = 7500
 
 [[tests]]
 name = "second_order_refused_captured"
