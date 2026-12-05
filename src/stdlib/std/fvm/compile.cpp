@@ -183,17 +183,10 @@ static bytecode_vec_t compileRuntimeGraph(
     std::unordered_set<camel::runtime::gc_node_ref_t> topoNodeSet(
         topoSortedIndices.begin(),
         topoSortedIndices.end());
-    // The merges of branches in tail position, and the calls in tail position (the plan's rule):
-    // a call ending an arm of a tail branch is a tail call.
-    const std::unordered_set<camel::runtime::gc_node_ref_t> tailBranchValues(
-        plan.tailBranchValues.begin(),
-        plan.tailBranchValues.end());
-
     // By position of the plan: the jumps that land where an arm starts (brchTargetMap) and the
     // ones that land at a merge (joinTargetMap).
     unordered_map<size_t, vector<size_t>> brchTargetMap;
-    unordered_map<size_t, vector<pair<size_t, size_t>>> joinTargetMap;
-    unordered_map<camel::runtime::gc_node_ref_t, size_t> valueProducerMap;
+    unordered_map<size_t, vector<size_t>> joinTargetMap;
     // By loop of the plan: the pc after its LBEG (where a round starts) and the pc of its LTST.
     unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc;
 
@@ -220,7 +213,6 @@ static bytecode_vec_t compileRuntimeGraph(
         GUARD(record != nullptr, "Runtime topo node is missing runtime metadata.");
 
         size_t currIdx             = bytecodes.size();
-        const size_t bytecodeStart = bytecodes.size();
         const auto nodeOrigin      = graph->view().originOf(runtimeNodeIndex);
 
         if (auto it = brchTargetMap.find(i); it != brchTargetMap.end()) {
@@ -465,16 +457,10 @@ static bytecode_vec_t compileRuntimeGraph(
             continue;
         } else if (plan.step[i] == camel::runtime::ExecStep::BranchMerge) {
             const camel::runtime::ExecBranch &branch = *plan.branchAtStep(i);
-            const bool isTail                        = tailBranchValues.contains(branch.value);
 
             if (joinTargetMap.find(i) != joinTargetMap.end()) {
-                for (const auto &[jumpIdx, fromIdx] : joinTargetMap[i]) {
-                    auto &jump     = bytecodes[jumpIdx];
-                    auto &from     = bytecodes[fromIdx];
-                    jump.fastop[0] = as_index(bytecodes.size());
-                    if (opt.enableTailCallDetection && isTail && from.opcode == OpCode::FUNC) {
-                        from.opcode = OpCode::TAIL;
-                    }
+                for (const size_t jumpIdx : joinTargetMap[i]) {
+                    bytecodes[jumpIdx].fastop[0] = as_index(bytecodes.size());
                 }
                 joinTargetMap.erase(i);
             }
@@ -502,7 +488,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 break;
 
             case camel::runtime::GCNodeKind::Func: {
-                bool isTail              = plan.directCallTailEligible[i] != 0;
+                bool isTail              = plan.isTailCallAt(i);
                 auto *targetRuntimeGraph = program.calleeOf(*graph, runtimeNodeIndex);
                 GUARD(
                     targetRuntimeGraph != nullptr,
@@ -645,17 +631,10 @@ static bytecode_vec_t compileRuntimeGraph(
             case camel::runtime::GCNodeKind::Data:
                 [[fallthrough]];
             case camel::runtime::GCNodeKind::Gate: {
-                const auto normInputs =
-                    graph->view().inputs(runtimeNodeIndex, camel::graph::PortGroup::Normal);
-                if (!normInputs.empty()) {
-                    // The value a GATE hands on is its first normal input (design principles 3.1);
-                    // the inputs after it are the reads of the region's
-                    // writes and are not what it produces.
-                    const auto valueInput = normInputs.front();
-                    if (auto it = valueProducerMap.find(valueInput); it != valueProducerMap.end()) {
-                        valueProducerMap[runtimeNodeIndex] = it->second;
-                    }
-                }
+                // The value a GATE hands on is its first normal input (design principles 3.1);
+                // the inputs after it are the reads of the region's writes and are not what it
+                // produces. The node emits no instruction of its own: the value is the input's
+                // slot.
                 break;
             }
 
@@ -677,29 +656,9 @@ static bytecode_vec_t compileRuntimeGraph(
             (*localPcNodes)[currIdx] = runtimeNodeIndex;
         }
 
-        if (bytecodes.size() > bytecodeStart) {
-            valueProducerMap[runtimeNodeIndex] = currIdx;
-        }
-
         if (auto exits = armExitMerges.find(i); exits != armExitMerges.end()) {
-            size_t fromIdx = currIdx;
-            if (auto it = valueProducerMap.find(runtimeNodeIndex); it != valueProducerMap.end()) {
-                fromIdx = it->second;
-            }
-            // The producer is a tail-call candidate (see the JOIN case) only when the arm does
-            // nothing after it: a GATE on the way to the tail may wait on an effect that runs
-            // after the call (`let r = f(x); println(..); return r` inlined into the arm).
-            // Otherwise the JUMP stands in as "from", which is never a FUNC.
-            const auto armValue =
-                camel::execute::resolveRuntimeForwardedValueRef(graph, runtimeNodeIndex);
-            const bool armEndsWithValue =
-                armValue != camel::runtime::kInvalidNodeRef &&
-                camel::execute::runtimeArmEndsWithValue(graph, runtimeNodeIndex, armValue);
             for (const auto mergePosition : exits->second) {
-                joinTargetMap[mergePosition].push_back({
-                    bytecodes.size(),
-                    armEndsWithValue ? fromIdx : bytecodes.size(),
-                });
+                joinTargetMap[mergePosition].push_back(bytecodes.size());
                 appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
             }
         }

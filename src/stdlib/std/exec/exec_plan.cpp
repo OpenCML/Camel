@@ -2132,16 +2132,8 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     }
     plan->tailAnchorOk = anchorOk;
     if (anchorOk) {
-        if (plan->tailValueIsBranch) {
-            plan->tailBranchValues.push_back(plan->tailValueRef);
-        }
-        for (const gc_node_ref_t value : tailBranchArmValues) {
-            if (graph.view().isBranchValue(value)) {
-                plan->tailBranchValues.push_back(value);
-            }
-        }
         for (size_t idx = 0; idx < count; ++idx) {
-            if (plan->directCallTailEligible[idx] || plan->directCallFeedsTailBranch[idx]) {
+            if (plan->isTailCallAt(idx)) {
                 plan->tailCalls.push_back(plan->topo[idx]);
             }
         }
