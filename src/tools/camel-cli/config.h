@@ -64,8 +64,9 @@ extern std::string inputFile;           // input from --input (alternative to fi
 // Resolved after parse (used by main): no need to branch on --input/--passes vs positional
 extern std::string resolvedInputPath;             // effective input file path (or "" for stdin)
 extern std::vector<std::string> resolvedPassList; // effective pass list for run
-extern std::vector<std::string> fallbackPasses;   // run when graph != null after list; from rc
-                                                  // passes.fallback or ["std::run"]
+// What a graph that is not empty after the list goes to: always `std::run` (`.opencmlrc` can
+// change the pass it stands for, not this list).
+extern std::vector<std::string> fallbackPasses;
 /// passes.run from .opencmlrc: the scheduling pass `std::run` stands for ("" = the kernel's
 /// default, std::fvm). Handed to camel::execute::setRunPassTarget after the rc is read.
 extern std::string runPassTarget;

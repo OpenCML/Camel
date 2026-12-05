@@ -9,19 +9,25 @@
 namespace opencmlrc {
 
 /**
- * Resolve effective pass list using .opencmlrc.
- * Loads config from cwd first, then from scriptDir (script dir overrides cwd).
- * Returns: prefix + cliPassList + suffix. Fallback is not part of the list; it is
- * used only when graph != null after running this list (system default fallback: std::run, the
- * scheduling pass that runs the program).
- * If outFallbackPasses is non-null, sets it to passes.fallback from rc, or ["std::run"] when
- * unset.
- * If outRunTarget is non-null, sets it to passes.run -- the scheduling pass `std::run` stands for
- * -- and leaves it empty when the rc names none, which keeps the kernel's default.
+ * Resolve the pass list a run starts with, from `.opencmlrc`.
+ *
+ * The file is found from the entry file's directory upward (the nearest one; `cwd` is used only
+ * when there is no entry file), and it holds exactly two settings: `passes.default`, the pipeline a
+ * command line that writes no pass runs, and `passes.run`, the scheduling pass `std::run` stands
+ * for. A command line that writes a pass is the pipeline as written -- there is no prefix or suffix
+ * to prepend, and no fallback list: a graph that is not empty when the list is done goes to
+ * `std::run`.
+ *
+ * A file that is wrong (unreadable, not JSON, an unknown key, a value of the wrong type) is
+ * reported on standard error with its path, line and column, and this function returns false: the
+ * caller refuses the run before anything executes.
+ *
+ * On success `outPassList` is the effective list and `*outRunTarget` is `passes.run` -- left empty
+ * when the file names none, which keeps the kernel's default. On failure neither is written.
  */
-std::vector<std::string> resolvePassListWithRc(
-    const std::string &cwd, const std::string &scriptDir,
-    const std::vector<std::string> &cliPassList,
-    std::vector<std::string> *outFallbackPasses = nullptr, std::string *outRunTarget = nullptr);
+bool resolvePassListWithRc(
+    const std::string &entryDir, const std::string &cwd,
+    const std::vector<std::string> &cliPassList, std::vector<std::string> &outPassList,
+    std::string *outRunTarget = nullptr);
 
 } // namespace opencmlrc
