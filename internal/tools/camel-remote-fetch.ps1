@@ -162,6 +162,29 @@ function New-CamelFetchStampCommand {
     return 'camel_fetch_stamp=$(stat -c %y "$R/' + $Rel + '" 2>/dev/null || echo absent)'
 }
 
+# The file `-FetchFile <suffix> -FromThisRun` asked for, read out of the run's own kept directory
+# (`~/<workroot>/.readings/<run id>/`) instead of out of the checkout's `test/results/log/<run id>`.
+#
+# The checkout is reused: the next run's `git clean` and a `-Clean` both remove what is under it, so
+# a reading that only lives there lasts until somebody needs the disk. Every run copies what it wrote
+# into a directory named by its own run id, beside the checkouts: `plan/` after the plan, `late/`
+# before the scratch goes, and the run's stream beside them. Asking the host for the first of
+# `plan/<suffix>`, `late/<suffix>`, `<suffix>` is asking *this run* -- the directory is named by the
+# run id -- and that order says which stage's copy wins when two stages wrote the same file name.
+function New-CamelReadingFileCommand {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ReadingsRootOnHost,
+        [Parameter(Mandatory = $true)][string]$Run,
+        [Parameter(Mandatory = $true)][string]$Suffix
+    )
+    if (-not (Test-CamelRunName -Name $Run)) {
+        throw "camel-remote: '$Run' is not a plain run name"
+    }
+    $root = $ReadingsRootOnHost.TrimEnd('/')
+    return 'd="' + $root + '/' + $Run + '"; for p in "plan/' + $Suffix + '" "late/' + $Suffix + '" "' + $Suffix + '"; do if [ -f "$d/$p" ]; then echo "$d/$p"; break; fi; done'
+}
+
 function New-CamelFetchStageCommand {
     [CmdletBinding()]
     param(

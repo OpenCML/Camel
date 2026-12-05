@@ -1982,6 +1982,12 @@ if [ -f "`$d/HEAD" ] && [ -d "`$d/objects" ]; then echo "refusing to remove `$d:
 # non-empty destination. Report what was there and remove it either way.
 if [ -e "`$d" ]; then n=`$(du -sm "`$d" 2>/dev/null | cut -f1); rm -rf "`$d"; if [ -e "`$d" ]; then echo "still there after rm -rf: `$d"; else echo "removed `$n MB"; fi; else echo 'already gone'; fi
 rm -f "`$root/.records/$name"
+# `-Clean` removes a checkout, not what the checkout left behind as a reading. The kept readings live
+# beside the checkouts (`~/<workroot>/.readings/<run id>/`), are counted here so a person can see they
+# survived, and are removed by the retention rule for readings and by nothing else -- a cleanup that
+# deletes the record too is how evidence was lost the night this was written.
+kept=`$(ls -1 "`$root/.readings" 2>/dev/null | wc -l)
+echo "readings kept: `$kept run director(ies) under `$root/.readings (not removed by -Clean)"
 "@
     # A here-string carries its line endings verbatim, and a carriage return before a newline
     # makes the remote shell read `d` with a trailing CR: `[ -e "$d" ]` is false for a directory
@@ -2562,6 +2568,12 @@ $astPayloadText = $null
 # The file `-FetchFile` asks for: same shape as the AST record above.
 $fetchCapture = $null
 $fetchPayloadText = $null
+# The plan's `summary.json` with `-FromThisRun`, captured in band *after the plan and before the
+# checkers and the gpu observation* (the host sends it there, see the run script): the copy is written
+# to the workstation the moment its markers close, so a later stage cannot rewrite it first.
+$summaryCapture = $null
+$summarySentBack = $false
+$summaryTarget = $null
 # Set when the host says the run did not write the file (or the host has none): nothing is fetched.
 $fetchRefused = $false
 # The generated files `-Generate` sends back (`__CAMEL_REMOTE_GENERATED_FILE__`), and the ones the
@@ -2668,7 +2680,11 @@ $run = @{
     # limit of its kind. `planStartedAt` below is when the test phase began.
     kind            = $readingKind
     # The dispatch id that approved a full-tier or stress run, and what the runner said about its cap:
-    # `capped` when the 45-minute test-time cap ended the run, `cappedUnrun` the cases it did not run.
+    # `capped` when the runner's 30-minute *layer* test-time cap (`test/tools/run-tests.mjs:913`
+    # `TEST_CAP_MINUTES`) ended the run -- the clock starts at the layer's first case, so the build,
+    # the merge and every stage after the layer (`gpu-plans`, `check-doc-links`) are not counted --
+    # and `cappedUnrun` the cases it did not run. A capped reading is not usable as a criterion: the
+    # cases it never ran measured nothing, so it is neither red nor a pass.
     approvedBy      = $null
     capped          = $false
     cappedUnrun     = 0
@@ -4912,8 +4928,41 @@ else
 fi
 $goldenStage
 $fetchStage
-# The plan's tokens went back when `camel-run plan` returned, before the checkers: they read a
-# finished run and take what they need from the pool themselves (clang-syntax does).
+# --- this run's own reading, copied out of the checkout it was taken in ---------------------
+# `test/results/log/<run id>` lives inside the checkout, and the checkout is reused: the next run's
+# `git clean` and a `-Clean` both remove what is under it. A reading that only exists there lasts
+# until somebody needs the disk -- which is how a run that printed `fail=136` was left with a set
+# difference and no stderr. So every run copies what it wrote into a directory named by its own run
+# id, beside the checkouts (`~/<workroot>/.readings/`): the checkout sweep walks `"$root"/*/` and
+# never matches a dot-name, and `-Clean` removes one checkout and its record, so the readings outlive
+# both. `plan/` is taken here, right after the plan and before the checkers and the gpu observation,
+# so the plan's own `.out` files are what lands there; everything the later stages write is taken
+# into `late/` before the scratch goes. Nothing is overwritten: `cp -n` leaves an earlier copy alone,
+# because the earlier copy is the one that was read.
+readings="`$HOME/$($cfg.hostWorkRoot)/.readings/$runName"
+mkdir -p "`$readings/plan"
+if [ -d "`$R/test/results/log/$runName" ]; then
+    cp -a -n "`$R/test/results/log/$runName/." "`$readings/plan/" 2>/dev/null || true
+    echo "[camel-remote] readings: this run's reading is kept at `$readings (named by its run id, outside the checkout that a later run or -Clean would remove)"
+else
+    echo "[camel-remote] readings: this run wrote no test/results/log/$runName in `$R; the kept directory is empty and says so rather than staying absent"
+fi
+# --- the reading goes back before anything else can touch it -------------------------------
+# The order is the fix, not the care taken later: the plan's `summary.json` is sent back here, in
+# band, before the checkers, the gpu observation and the generated-file step run. Those stages write
+# into the same run directory and can rewrite a name the plan already used -- a plan's `.out` being
+# replaced by a later stage's `.out` is what left one run with a set difference and no stderr. Sent
+# back first, the plan's own bytes are on the workstation before the later stages have a chance to
+# touch them, and the log's order shows that they were.
+if [ -f "`$R/test/results/log/$runName/summary.json" ]; then
+    echo "SUMMARY_BYTES=`$(wc -c < "`$R/test/results/log/$runName/summary.json")"
+    echo '__CAMEL_REMOTE_SUMMARY_BEGIN__'
+    base64 "`$R/test/results/log/$runName/summary.json"
+    echo '__CAMEL_REMOTE_SUMMARY_END__'
+    echo "[camel-remote] readings: the plan's summary.json is on its way back now, before the checkers and the gpu observation run"
+else
+    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading"
+fi
 # --- the checkers -----------------------------------------------------------
 # One stage, one report: each checker prints its own output verbatim between a header naming it and
 # a footer naming its exit code. The stage carries the first failure out, so a red checker makes the
@@ -4950,6 +4999,26 @@ if [ -n "`${symlinked_install:-}" ]; then
     rm -f "`$R/out/$verifyTag"
     echo "[camel-remote] out/${verifyTag}: the symlink to `$install_found is removed with this run (until the next build, this checkout's out/$verifyTag is empty)"
 fi
+# --- everything the later stages wrote, taken before the scratch goes -------------------------
+# The checkers, the gpu observation and the generated-file step all write into the same run
+# directory, and each of them can rewrite a name the plan already used (a case's `.out` is the one a
+# `fail=136` run lost). `late/` is copied here so the plan's copy in `plan/` and the later stages'
+# copy in `late/` are both readable, and neither is the last writer's alone. The run's stream and the
+# line naming where it came from go beside them, so a person given a run id can find that run's
+# `[FAIL]` lines rather than whichever run wrote last.
+mkdir -p "`$readings/late"
+if [ -d "`$R/test/results/log/$runName" ]; then
+    cp -a -n "`$R/test/results/log/$runName/." "`$readings/late/" 2>/dev/null || true
+fi
+case "`${orphan_copy:-}" in
+    '') ;;
+    *) if [ -f "`$orphan_copy" ]; then cp -a -n "`$orphan_copy" "`$readings/stream.out" 2>/dev/null || true; fi ;;
+esac
+for f in `$remoteScratch/*.out; do
+    [ -f "`$f" ] || continue
+    cp -a -n "`$f" "`$readings/" 2>/dev/null || true
+done
+printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$(uname -n)" "`$(date -Is)" > "`$readings/where.txt"
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (`/tmp/camel-remote-<name>-<stamp>`, made above by `scp -r`), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
@@ -5028,6 +5097,34 @@ exit `$code
             }
             if ($cleanLine -match '^HOST_ALIVE\s*$') {
                 if (((Get-Date) - $publishClock.at).TotalSeconds -ge 60) { Publish-Run }
+                return
+            }
+            # The plan's `summary.json` comes back here, before the checkers and the gpu observation,
+            # and is written the moment its markers close: "sent back first" is the property this
+            # keeps, so it must not wait for the end of the run the way the AST record does.
+            if ($line -match '__CAMEL_REMOTE_SUMMARY_BEGIN__') {
+                $summaryCapture = New-Object System.Text.StringBuilder
+                return
+            }
+            if ($line -match '__CAMEL_REMOTE_SUMMARY_END__') {
+                if ($null -ne $summaryCapture) {
+                    $decoded = [System.Text.Encoding]::UTF8.GetString(
+                        [System.Convert]::FromBase64String(($summaryCapture.ToString() -replace '\s', '')))
+                    $summaryTarget = Join-Path (Join-Path $Path "test/results/fetched/$runName") 'summary.json'
+                    $summaryDir = Split-Path -Parent $summaryTarget
+                    if ($summaryDir -and -not (Test-Path -LiteralPath $summaryDir)) {
+                        New-Item -ItemType Directory -Path $summaryDir -Force | Out-Null
+                    }
+                    [System.IO.File]::WriteAllText($summaryTarget, $decoded, (New-Object System.Text.UTF8Encoding($false)))
+                    $summarySentBack = $true
+                    Write-Host ("[camel-remote] readings: run {0}'s summary.json ({1} bytes) is on the workstation at {2} -- sent back before the checkers and the gpu observation ran" -f
+                        $runName, $decoded.Length, $summaryTarget)
+                }
+                $summaryCapture = $null
+                return
+            }
+            if ($null -ne $summaryCapture) {
+                [void]$summaryCapture.Append($cleanLine)
                 return
             }
             # -UpdateAstHashes sends the recorded file back on this stream, base64 between two markers.
@@ -5927,7 +6024,8 @@ function Write-CamelCancelled([string]$Marker) {
 # answer is missing: a run directory that is not there, and a file that is not in it, each say so and
 # name the run.
 if ($FromThisRun -and $FetchFile -ne '') {
-    $remoteLogRoot = '$HOME/camel-work/{0}/test/results/log' -f $name
+    $remoteLogRoot = '$HOME/{0}/{1}/test/results/log' -f $cfg.hostWorkRoot, $name
+    $readingsRoot = '$HOME/{0}/.readings' -f $cfg.hostWorkRoot
     $runPath = ''
     try {
         $runPath = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
@@ -5938,17 +6036,57 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # A cancelled run has a directory and no reading: the marker is checked first, so the answer is
     # "this run was cancelled" rather than "that file is not there".
     $cancelMarker = if ($runPath -ne '' -and $runPath -like '/*') { Get-CamelCancelMarker ('test/results/log/{0}' -f $runName) } else { '' }
+    $fileOnHost = ''
+    $fileFrom = ''
+    $alreadyHere = $false
+    if ($cancelMarker -eq '') {
+        # The run's own kept directory first: `~/<workroot>/.readings/<run id>/`, named by this run's
+        # id, holding `plan/` (what the plan wrote), `late/` (what the checkers and the gpu observation
+        # wrote afterwards) and the stream. It is outside the checkout, so a later run's `git clean`
+        # and a `-Clean` cannot take it. The checkout's own `test/results/log/<run id>` is read only
+        # when the kept copy has nothing to offer -- a run from before this directory existed.
+        if ($summarySentBack -and $fetchSuffix -eq 'summary.json') {
+            # Already here: the host sent it back right after the plan, before the later stages. A
+            # second copy fetched now would be the one the later stages could have touched, so the
+            # answer is the copy taken first, and the line says so.
+            $alreadyHere = $true
+            $fileFrom = 'the copy sent back after the plan'
+            Write-Host ("[camel-remote] -FetchFile -FromThisRun: run {0}'s summary.json is already on the workstation at {1} -- it was sent back after the plan, before the checkers and the gpu observation" -f
+                $runName, $summaryTarget)
+            $fileOnHost = ''
+        } else {
+            try {
+                $fileOnHost = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
+                    -Command (New-CamelReadingFileCommand -ReadingsRootOnHost $readingsRoot -Run $runName -Suffix $fetchSuffix)
+            } catch {
+                $fileOnHost = ''
+            }
+            if ($fileOnHost -like '/*') {
+                $fileFrom = 'the run''s kept reading'
+            } elseif ($runPath -like '/*') {
+                $candidate = "$runPath/$fetchSuffix"
+                $found = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
+                    -Command ('if [ -f "' + $candidate + '" ]; then echo "' + $candidate + '"; fi')
+                if ($found -like '/*') {
+                    $fileOnHost = $found
+                    $fileFrom = 'the checkout copy (this run predates the kept reading)'
+                }
+            }
+        }
+    }
     if ($cancelMarker -ne '') {
         Write-CamelCancelled $cancelMarker
         $code = 2
-    } elseif ($runPath -eq '' -or $runPath -notlike '/*') {
-        Write-Host "[camel-remote] -FetchFile -FromThisRun: the host has no run directory $runName under camel-work/$name/test/results/log; nothing was fetched"
+    } elseif ($alreadyHere) {
+        # Already delivered and reported above: nothing to copy, nothing missing.
+    } elseif ($fileOnHost -notlike '/*') {
+        # Two different things, said apart: "this run's reading was not sent back" is about a run that
+        # existed and whose file is missing, and it names every place the file was looked for.
+        Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: run {0} has no {1} under {2}/{0} (looked in plan/, late/ and the run root) and none under {3}/{0}; nothing was fetched" -f
+            $runName, $fetchSuffix, $readingsRoot, $remoteLogRoot)
         $code = 2
     } else {
-        $runRoot = $runPath.Substring(0, $runPath.Length - $runName.Length - 1)
-        $fetched = Get-CamelFetchPaths -LogRootOnHost $runRoot -Run $runName `
-            -Suffix $fetchSuffix -LocalRoot (Join-Path $Path "test/results/fetched/$runName")
-        $fetchTarget = $fetched.LocalPath
+        $fetchTarget = Join-Path (Join-Path $Path "test/results/fetched/$runName") ($fetchSuffix -replace '/', '\')
         $fetchDir = Split-Path -Parent $fetchTarget
         if ($fetchDir -and -not (Test-Path -LiteralPath $fetchDir)) {
             New-Item -ItemType Directory -Path $fetchDir -Force | Out-Null
@@ -5956,14 +6094,14 @@ if ($FromThisRun -and $FetchFile -ne '') {
         if (Test-Path -LiteralPath $fetchTarget) {
             Remove-Item -LiteralPath $fetchTarget -Force
         }
-        $scpOutput = & $scpExe -q "${sshHost}:$($fetched.HostPath)" $fetchTarget 2>&1
+        $scpOutput = & $scpExe -q "${sshHost}:$fileOnHost" $fetchTarget 2>&1
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $fetchTarget)) {
-            Write-Host ("[camel-remote] -FetchFile -FromThisRun: run {0} has no {1}; nothing was written ({2})" -f
-                $runName, $fetchSuffix, ($scpOutput | Out-String).Trim())
+            Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: {0} is at {1} but could not be copied ({2})" -f
+                $fetchSuffix, $fileOnHost, ($scpOutput | Out-String).Trim())
             $code = 2
         } else {
             $bytes = (Get-Item -LiteralPath $fetchTarget).Length
-            Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2}" -f $bytes, $runName, $fetchTarget)
+            Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2} (from {3})" -f $bytes, $runName, $fetchTarget, $fileFrom)
             Write-CamelOwnReading -Summary $fetchTarget
             # Fetched runs are kept for reading, not for ever: the newest twenty run directories
             # stay, and anything else under the fetched directory (a file laid out without its run)
