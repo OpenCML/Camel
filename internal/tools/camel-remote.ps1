@@ -2951,28 +2951,53 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # step that already talks to it: the mirror is brought forward before anything is measured.
     Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
     Add-PhaseMark 'push'
-    $pushOutput = if ($TracePhases) {
-        @(git -C $Path push --quiet --force --progress "$sshHost`:$bare" $pushSource 2>&1)
-    } else {
-        @(git -C $Path push --quiet --force "$sshHost`:$bare" $pushSource 2>&1)
+    # The push is the one step that fails transiently on a busy bench: the staging repository's own
+    # housekeeping takes the lock a receive-pack needs, and a push that arrives inside that window dies
+    # with `failed to push some refs` while the same push seconds later succeeds. One retry is what
+    # tolerance looks like -- and it is here and nowhere else: a build or a test that failed once and
+    # passed on a second try is a red turned green, which no runner may do behind the reader's back.
+    $pushAttempts = @()
+    $pushExit = 0
+    for ($pushTry = 1; $pushTry -le 2; $pushTry++) {
+        $pushOutput = if ($TracePhases) {
+            @(git -C $Path push --quiet --force --progress "$sshHost`:$bare" $pushSource 2>&1)
+        } else {
+            @(git -C $Path push --quiet --force "$sshHost`:$bare" $pushSource 2>&1)
+        }
+        $pushExit = $LASTEXITCODE
+        $pushAttempts += [pscustomobject]@{ Try = $pushTry; Exit = $pushExit; Output = $pushOutput }
+        if ($pushExit -eq 0) { break }
+        if ($pushTry -eq 1) {
+            Write-Host "[camel-remote] the push to $sshHost`:$bare failed (git exit $pushExit); trying it once more after 5 s. A receive-pack and the repository's own housekeeping take turns, so a push that lands in the window fails with nothing wrong with this tree."
+            Start-Sleep -Seconds 5
+        }
     }
     $pushProgress = ''
-    if ($TracePhases) {
-        $pushProgressLine = @($pushOutput | Where-Object { "$_" -match 'Writing objects' } | Select-Object -Last 1)
+    if ($TracePhases -and $pushExit -eq 0) {
+        $pushProgressLine = @($pushAttempts[-1].Output | Where-Object { "$_" -match 'Writing objects' } | Select-Object -Last 1)
         if ($pushProgressLine.Count -gt 0) { $pushProgress = "$($pushProgressLine[0])".Trim() }
         Add-PhaseMark 'pushed'
     }
-    if ($LASTEXITCODE -ne 0) {
-        $pushExit = $LASTEXITCODE
-        Write-Host "[camel-remote] could not push $branch to $sshHost`:$bare (git exit $pushExit)."
-        foreach ($line in $pushOutput) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+    if ($pushExit -ne 0) {
+        # A push failure is not a reading: nothing was built, no plan ran, and the words the reader
+        # gets must not be the ones a red build or a red test prints. Both tries are named with their
+        # own exit code and the tail of their stderr, because "it failed twice" without them reads as
+        # one unknown failure, and the second try's line is what says whether the first one was the
+        # race or the host.
+        Write-Host "[camel-remote] could not push $branch to $sshHost`:$bare -- this is a PUSH failure, not a build or a test failure: nothing was built and no plan ran, so nothing here is a reading. The push was tried twice."
+        foreach ($attempt in $pushAttempts) {
+            Write-Host "[camel-remote]   try $($attempt.Try): git exit $($attempt.Exit)"
+            foreach ($line in @($attempt.Output | Select-Object -Last 8)) {
+                if ("$line".Trim()) { Write-Host "[camel-remote]     $("$line".Trim())" }
+            }
+        }
         # The ref is this run's own (`$scratchRef`, one name per run id) and it lives in a namespace no
         # branch lives in, so a failed push is no longer the stale-branch case earlier versions had to
         # explain: nothing of another run's is in the way, and nothing has to be deleted before the
         # next attempt. What is left is the host itself, and a name that could not be written -- run
         # ids are a pid and a second, so two runs of one second are the only way that happens.
         Write-Host "[camel-remote] the scratch ref $scratchRef belongs to this run alone; nothing of another run's stands in its way, and nothing has to be deleted before the next attempt."
-        Write-Host "[camel-remote] check that $sshHost is reachable and $bare is writable."
+        Write-Host "[camel-remote] check that $sshHost is reachable, $bare is writable, and no housekeeping of the repository is running."
         exit 2
     }
 
