@@ -218,14 +218,14 @@ int runCommand(int argc, char *argv[]) {
     diagnostics->setConfig(compileDiagsConfig);
 
     bool useJsonFormat = (errorFormat == "json");
-    // Where a diagnostic is written: standard error, so that standard output holds what the program
-    // wrote and nothing else. Under `--output-format json` the array of diagnostics is what a tool
-    // reads, and it stays on standard output (docs/cli.md), so the two formats differ in their
-    // destination as well as in their shape.
-    std::ostream &diagOut = useJsonFormat ? os : std::cerr;
+    // Where a diagnostic is written: standard error, in every format. Standard output holds what
+    // the program wrote and nothing else, so a tool that reads the JSON array reads it from the
+    // stream no other output shares (`2>` and nothing else), and the two formats differ in their
+    // shape only, and the array is not on the stream the program writes to.
+    std::ostream &diagOut = std::cerr;
 
     if (selectedCommand == Command::Check && (Check::lexical || Check::syntaxOnly)) {
-        return checkFrontend(*input, diagnostics, Check::lexical, useJsonFormat, os);
+        return checkFrontend(*input, diagnostics, Check::lexical, useJsonFormat, std::cerr);
     }
 
     // Initialize memory management subsystems before any run-mode graph work.

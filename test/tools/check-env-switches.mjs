@@ -71,12 +71,6 @@ const SOURCE_EXTENSIONS = new Set(['.c', '.cc', '.cpp', '.h', '.hpp', '.hh'])
 // `CAMEL_HOME` needs no line at all: it names the installation the run was started from.
 const LEDGER = [
     {
-        at: 'src/stdlib/std/cpp/include/camel/standalone/core.h:briefReports',
-        reads: 'CAMEL_ERROR_FORMAT',
-        owner: 'the environment-variable queue, core batch',
-        why: 'a generated program reads whether its reports are one line: a diagnostic setting, and a switch still',
-    },
-    {
         at: 'src/stdlib/std/cpp/include/camel/standalone/core.h:run',
         reads: 'CAMEL_TIME',
         owner: 'the environment-variable queue, core batch',

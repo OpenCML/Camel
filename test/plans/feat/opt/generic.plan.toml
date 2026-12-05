@@ -1285,7 +1285,7 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-const out = input.normalized.stdout
+const out = input.normalized.output
 assert(!out.includes('"name":"RuntimeDiag::UnrecognizedGraphPass"'), `unexpected unknown-pass diagnostic: ${out}`)
 assert(out.includes('main start'), `the program did not run: ${out}`)
 }

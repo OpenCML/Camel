@@ -408,7 +408,7 @@ function environmentFor(install) {
     env.CAMEL_HOME = install
     // One line per diagnostic, the format `test/tools/diff-compare.mjs` reads a run in: one
     // diagnostic renders the same way on both sides, which is what makes a position comparable.
-    env.CAMEL_ERROR_FORMAT = 'short'
+    // The form is asked for on the command line (see runOnce), not through the environment.
     env.PYTHONDONTWRITEBYTECODE = '1'
     const key = IS_WINDOWS ? Object.keys(env).find((name) => name.toUpperCase() === 'PATH') || 'PATH' : 'PATH'
     env[key] = `${path.join(install, 'bin')}${path.delimiter}${env[key] || ''}`
@@ -430,6 +430,12 @@ function killTree(child) {
 }
 
 function runOnce(command, args, { cwd, env, timeoutMs }) {
+    // One line per diagnostic, the format a reading of a side is compared in (see environmentFor):
+    // asked for on the command line, because the format changes what a run prints and such a
+    // setting does not come from the environment (design principles 9.3).
+    if (!args.some((word) => word === '--diag-format' || String(word).startsWith('--diag-format='))) {
+        args = ['--diag-format', 'short', ...args]
+    }
     return new Promise((resolve) => {
         const started = performance.now()
         let stdout = ''

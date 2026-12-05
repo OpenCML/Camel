@@ -204,7 +204,7 @@ expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
-const out = input.normalized.stdout
+const out = input.normalized.stderr
 const diags = JSON.parse(out.slice(out.indexOf('[\n{')))
 assert(diags.length === 1, `one diagnostic: ${out}`)
 const d = diags[0]

@@ -35,7 +35,8 @@ extern std::string logLevelArg;
 /// How diagnostics are reported; shared by the run, check and inspect commands.
 namespace Diag {
 /// "text" (source excerpts), "short" (one line per diagnostic) or "json". Resolved after
-/// parsing: the option, else the environment variable CAMEL_ERROR_FORMAT, else "text".
+/// parsing from the option alone: `--diag-format <format>`, else "text". It is not read out of
+/// the environment (design principles 9.3), and every format is written to standard error.
 extern std::string format;
 /// --color auto|always|never (default auto: colours only on a terminal).
 extern std::string color;
