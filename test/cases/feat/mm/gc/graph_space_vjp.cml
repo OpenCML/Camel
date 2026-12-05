@@ -18,6 +18,6 @@ func step(acc: float, i: int) => float {
 
 func main() sync {
     let rounds = 300;
-    let total = (0 .. rounds)->reduce<step, 0.0>;
+    let total = (0 .. rounds)->fold<step, 0.0>;
     `rounds=${rounds} total=${total:.6f}`->println
 }

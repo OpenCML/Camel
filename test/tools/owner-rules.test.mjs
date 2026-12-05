@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The owner's rules, asserted where a program can answer for them: the merge seat runs no plan, a
- * hand-written `Lane-Reading` line does not land, a reading taken behind the newest promotion does not
- * land, and a red the promotion found becomes an emergency at two hours instead of a nudge.
+ * The owner's rules, asserted where a program can answer for them: the merge seat runs no plan, the
+ * push asks a merge for a build record and no longer reads its `Lane-Reading` (the reading is written
+ * for the seat's reuse and the promotion's comparison), and a red the promotion found becomes an
+ * emergency at two hours instead of a nudge.
  *
  * Every check builds its own throwaway repository, so a red here is one of these rules and not the
  * state of the checkout it was run in.
@@ -22,7 +23,6 @@ import { releaseRefusal } from '../../scripts/lib/promotion-build.mjs'
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
 const root = path.join(os.tmpdir(), `owner-rules-${process.pid}`)
 const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs')
-const recordCheck = path.resolve(here, '..', '..', 'scripts', 'hooks', 'reading-record-check.mjs')
 const hook = path.resolve(here, '..', '..', 'scripts', 'hooks', 'pre-push')
 
 let checks = 0
@@ -100,10 +100,11 @@ function fixture(name) {
     git(seed, ['config', 'user.email', 't@t'])
     git(seed, ['config', 'user.name', 't'])
     fs.writeFileSync(path.join(seed, 'a.txt'), 'base\n')
-    // The check the hook runs lives in the tree, so it is committed there like any other file and the
-    // seat that clones this remote is a clean tree.
-    fs.mkdirSync(path.join(seed, 'scripts', 'hooks'), { recursive: true })
-    fs.copyFileSync(recordCheck, path.join(seed, 'scripts', 'hooks', 'reading-record-check.mjs'))
+    // The pre-push hook reads `internal/work` through `scripts/work.mjs`; this fixture has no panel,
+    // and that rule belongs to its own test, so the stub is its answer for a tree with nothing in
+    // flight.
+    fs.mkdirSync(path.join(seed, 'scripts'), { recursive: true })
+    fs.writeFileSync(path.join(seed, 'scripts', 'work.mjs'), 'process.exit(0);\n')
     git(seed, ['add', '-A'])
     git(seed, ['commit', '--quiet', '-m', 'base'])
     git(seed, ['branch', '-M', 'integration'])
@@ -128,47 +129,18 @@ function fixture(name) {
     return { base, remote, seed, seat, common: path.join(seat, '.git') }
 }
 
-// --- 2. a hand-written Lane-Reading line does not land -----------------------------
+// --- 2. the push does not read the Lane-Reading line -------------------------------
 {
     const f = fixture('no-record')
-    // The line names a record nobody wrote: the shape is right, the record is missing.
+    // The line names a record nobody wrote: the shape is right, the record is missing. The push used
+    // to refuse this; what it asks now is a build record, which this merge does not need (it touches
+    // no path the build reads), so the merge lands and the line is simply not read.
     const made = run('node', [tool, '--seat', f.seat, '--lane', 'origin/lane/a=camel-read/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', '--build', 'node -p 1', '--no-fetch', '--push'])
     const landed = git(f.remote, ['log', '-1', '--format=%s', 'refs/heads/integration'])
     check(
-        'a merge whose Lane-Reading names a record nobody wrote is refused by the hook',
-        made.status !== 0 && made.out.includes('does not stand') && made.out.includes('there is no record') && landed === 'base',
+        'a merge whose Lane-Reading names a record nobody wrote is no longer refused by the push',
+        made.status === 0 && landed !== 'base' && !made.out.includes('does not stand'),
         `${made.out}\nremote integration tip: ${landed}`,
-    )
-}
-
-// --- 3. a reading taken behind the newest promotion does not land -------------------
-{
-    const f = fixture('behind')
-    const old = git(f.seat, ['rev-parse', 'HEAD'])
-    fs.writeFileSync(path.join(f.seat, 'x.txt'), 'lane\n')
-    git(f.seat, ['add', '-A'])
-    git(f.seat, ['commit', '--quiet', '-m', 'adds x'])
-    const tip = git(f.seat, ['rev-parse', 'HEAD'])
-    fs.mkdirSync(path.join(f.seat, 'internal', 'reports'), { recursive: true })
-    for (const n of [1, 2]) {
-        fs.writeFileSync(path.join(f.seat, 'internal', 'reports', `2026-01-0${n}-promotion-${n}-reds.tsv`), '')
-        fs.writeFileSync(
-            path.join(f.seat, 'internal', 'reports', `2026-01-0${n}-promotion-${n}.record.json`),
-            JSON.stringify({ kind: 'promotion', promotion: n, tip }),
-        )
-        git(f.seat, ['add', '-A'])
-        git(f.seat, ['commit', '--quiet', '-m', `promotion ${n}`])
-    }
-    fs.mkdirSync(path.join(f.common, 'camel-read'), { recursive: true })
-    fs.writeFileSync(
-        path.join(f.common, 'camel-read', `${tip}.lane`),
-        `commit=${tip}\ntree=${git(f.seat, ['rev-parse', 'HEAD^{tree}'])}\nmode=named\nbase=${old}\ndirty=0\ncases=whole\nplans=test/plans/a.plan.toml\ntier=fast\ntotal=1\npass=1\nfail=0\nnew=0\n`,
-    )
-    const outcome = run('node', [recordCheck, f.seat, f.common, `camel-read/${tip}`])
-    check(
-        'a record whose base is behind the newest promotion is refused',
-        outcome.status !== 0 && outcome.out.includes('behind the newest promotion'),
-        outcome.out,
     )
 }
 

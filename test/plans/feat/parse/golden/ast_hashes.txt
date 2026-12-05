@@ -353,7 +353,7 @@ cc11c19808c27939 ok benchmarks/cc/hot/a5_collatz_indirect.cml
 90585eeae5efbfd0 ok benchmarks/cc/neighbours/mnist-pipeline/lang/residual-chain-progress.cml
 7c530c4463c948a6 ok benchmarks/cc/neighbours/mnist-pipeline/lang/residual-chain-threshold-0.5.cml
 0c3dcfed6b53c738 ok benchmarks/cc/paper-data/bounds-timed.cml
-8b25129af63a65fb ok benchmarks/cc/paper-data/first-execution.cml
+4e79599d44e6d2c2 ok benchmarks/cc/paper-data/first-execution.cml
 f867f751972b7523 ok benchmarks/cc/paper-data/image-pipeline.cml
 6192f2686c2f43fe ok benchmarks/cc/paper-data/macro-reads-config.cml
 2033da657f16c461 ok benchmarks/cc/paper-data/mlp-e-size.cml
@@ -371,7 +371,7 @@ caabe9d7119677ae ok benchmarks/cc/paper-data/bounds/kfold-timed.cml
 e94ebc7bd2c350a1 ok benchmarks/cc/paper-data/bounds/markov_chain-timed.cml
 e92e7e8a0105637a ok benchmarks/cc/paper-data/bounds/monte_carlo-timed.cml
 fb1e7a39c2bc4de9 ok benchmarks/cc/probes/v1_version_live.cml
-ad629f33720d1c7a ok benchmarks/cc/probes/v1_version_live_vjp.cml
+20a10345ff20b437 ok benchmarks/cc/probes/v1_version_live_vjp.cml
 029a79aba2eacf2c ok benchmarks/cc/programs/fig5/mnist_train_instrumented.cml
 b236f90fac3abc80 ok benchmarks/cc/programs/fig5/v3_no_declared_effect.cml
 176cf688fbe28c02 ok benchmarks/cc/programs/fig5/v3_pure_target.cml
@@ -3104,7 +3104,7 @@ be0b82acfb0dfdc3 ok test/cases/feat/mm/gc/gc_nested_reduce.cml
 0055289239b2b054 ok test/cases/feat/mm/gc/gc_training_peak.cml
 499417916480a48d ok test/cases/feat/mm/gc/gc_view_frame_store.cml
 8eff9c827e1e2077 ok test/cases/feat/mm/gc/graph_space_grad.cml
-7a43c71255e3e56d ok test/cases/feat/mm/gc/graph_space_vjp.cml
+6cffe13fc7ae177c ok test/cases/feat/mm/gc/graph_space_vjp.cml
 3537189a22f8a468 ok test/cases/feat/mm/gc/versions_do_not_pile_up.cml
 4941885732463887 ok test/cases/feat/mm/retype/retype_enum_pair.cml
 0940dad95050de9d ok test/cases/feat/mm/retype/retype_trivial.cml
@@ -3517,7 +3517,7 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
-b19f0ed09d16a174 ok test/cases/modules/autodiff/library_reduce_fault_order.cml
+7a4df0d599af04e0 ok test/cases/modules/autodiff/library_reduce_fault_order.cml
 559a2402470edec2 ok test/cases/modules/autodiff/library_reduce_loop.cml
 f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 33bb8e7d01308066 ok test/cases/modules/autodiff/library_refuses_reduce.cml
@@ -3709,7 +3709,7 @@ c2d2177e9dfe63bd ok test/cases/modules/graph_pass/unused_target.cml
 3f7311c80d527aab ok test/cases/modules/graph_pass/valuelib.cml
 78c57c20b14705d4 ok test/cases/modules/graph_pass/valuereader.cml
 73e10bd0c6cd8cf8 ok test/cases/modules/graph_pass/values.cml
-347747da962c2a74 ok test/cases/modules/graph_scope/allowed.cml
+96de79ee9eb7ee38 ok test/cases/modules/graph_scope/allowed.cml
 337fd253d7f0b25e ok test/cases/modules/graph_scope/edit_in_view.cml
 44d7681f19dc7fb7 ok test/cases/modules/graph_scope/held_outside.cml
 69d8e3613cfe413c ok test/cases/modules/graph_scope/leaves_as_value.cml
@@ -4016,7 +4016,7 @@ e535efe70d75756e ok test/cases/modules/rename/process_identity.cml
 6c7e83bad44bfe66 ok test/cases/modules/rename/process_new.cml
 e8fea59de7da34d4 ok test/cases/modules/rename/process_old.cml
 22f9828572a2c68d ok test/cases/modules/rewrite_function/apply.cml
-f59f209189b23bd5 ok test/cases/modules/rewrite_function/ordered.cml
+d9072638ca8c690a ok test/cases/modules/rewrite_function/ordered.cml
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml
 59bdb4c0025a56c1 ok test/cases/modules/rewrite_function/simp_target.cml
@@ -4937,7 +4937,7 @@ ccce9ed57dafda84 ok test/cases/opt/progen/judgement/macro_builtin_refused.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
 be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
-17a10ffbb10f1685 ok test/cases/para/core/console_file_whole_writes.cml
+62821e4f68166bc9 ok test/cases/para/core/console_file_whole_writes.cml
 03423a028903fff9 ok test/cases/para/core/file_chunk_hash.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
 cb9abedda8fc04fc ok test/cases/para/core/map_chunks.cml

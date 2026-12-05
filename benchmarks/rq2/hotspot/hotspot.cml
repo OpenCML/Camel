@@ -7,16 +7,15 @@ import { load_npy, save_npy, shape, take, transpose } from tensor
 
 type StencilInputs = {
     power: f32[...], north: int[], south: int[], west: int[], east: int[],
-    scale: f32[1], inv_rx: f32[1], inv_ry: f32[1], inv_rz: f32[1]
+    scale: f32, inv_rx: f32, inv_ry: f32, inv_rz: f32
 }
-type FirstStep = () => (f32[...], StencilInputs) pure
 
 #gpu
-func thermal_step::<R>(
+func thermal_step(
     temperature: f32[...], power: f32[...],
     north: int[], south: int[], west: int[], east: int[],
-    scale: f32[1], inv_rx: f32[1], inv_ry: f32[1], inv_rz: f32[1]
-) => R {
+    scale: f32, inv_rx: f32, inv_ry: f32, inv_rz: f32
+) => f32[...] {
     let columns = transpose(temperature)
     let twice = temperature + temperature
     let vertical = take(temperature, south) + take(temperature, north) - twice
@@ -24,14 +23,7 @@ func thermal_step::<R>(
     let ambient = f32(80.0) - temperature
     let next = temperature + scale * (power + vertical * inv_ry +
                                      horizontal * inv_rx + ambient * inv_rz)
-    return match type R {
-        case f32[...] => next
-        // The private result exposes the first step's input blocks to the host loop.
-        case func => func () => (f32[...], StencilInputs) {
-            return (next, {power: power, north: north, south: south, west: west, east: east,
-                           scale: scale, inv_rx: inv_rx, inv_ry: inv_ry, inv_rz: inv_rz})
-        }
-    }
+    return next
 }
 
 #cpu
@@ -58,27 +50,24 @@ func stencil_inputs(power: f32[...], rows: int, cols: int) => StencilInputs {
     let west = (0 .. cols)->map<func (c: int) => int { if c > 0 then c - 1 else 0 }>
     let east = (0 .. cols)->map<func (c: int) => int { if c + 1 < cols then c + 1 else c }>
     let (scale, inv_rx, inv_ry, inv_rz) = coefficients(rows, cols)
-    // One-element arrays broadcast across the grid and can share the resident input path.
     return {power: power, north: north, south: south, west: west, east: east,
-            scale: [scale] as f32[1], inv_rx: [inv_rx] as f32[1],
-            inv_ry: [inv_ry] as f32[1], inv_rz: [inv_rz] as f32[1]}
+            scale: scale, inv_rx: inv_rx, inv_ry: inv_ry, inv_rz: inv_rz}
 }
 
 func thermal_run(initial: f32[...], inputs: StencilInputs, steps: int) => f32[...] {
-    let (result, _, _) = loop t = initial, i = 0, active = inputs while i < steps do {
-        let (next, placed) = if i == 0 then {
-            let first_step = thermal_step::<FirstStep>(
-                t, active.power, active.north, active.south, active.west, active.east,
-                active.scale, active.inv_rx, active.inv_ry, active.inv_rz)
-            first_step()
-        } else (
-            thermal_step::<f32[...]>(
-                t, active.power, active.north, active.south, active.west, active.east,
-                active.scale, active.inv_rx, active.inv_ry, active.inv_rz),
-            active
-        )
-        (next, i + 1, placed)
-    }
+    let power = inputs.power
+    let north = inputs.north
+    let south = inputs.south
+    let west = inputs.west
+    let east = inputs.east
+    let scale = inputs.scale
+    let inv_rx = inputs.inv_rx
+    let inv_ry = inputs.inv_ry
+    let inv_rz = inputs.inv_rz
+    let (result, _) = loop t = initial, i = 0 while i < steps do (
+        thermal_step(t, power, north, south, west, east, scale, inv_rx, inv_ry, inv_rz),
+        i + 1
+    )
     return result
 }
 
@@ -98,10 +87,6 @@ func main(temperature: string, power: string, output: string, steps: int, stats:
         exit(2)
     }
 
-    if steps == 0 then sync {
-        save_npy(initial, output)
-    } else sync {
-        save_npy(thermal_run(initial, stencil_inputs(sources, rows, cols), steps), output)
-    }
+    save_npy(thermal_run(initial, stencil_inputs(sources, rows, cols), steps), output)
     if stats then println(tiles::memory_stats() !! '{}')
 }
