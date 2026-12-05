@@ -358,25 +358,21 @@ expect_stdout_exact = ""
 # each write without a pipeline around it.
 [[tests]]
 name = "dead_write_dropped_closure.reference"
-desc = "No pass: the write stands after the closure `h` was made, and `h` is put into the tuple `(1, h)`, which design principles 3.5 (198) runs to the end of the scope, so the program is refused (the rule, item 3). It printed the 1 that `p.0` gives while the rule stopped at the closure's last use."
-kind = "negative"
+desc = "No pass: the write stands after the closure `h` was made, and `h` is put into the tuple `(1, h)`. The closure holds the value `c` had when it was made, so the write binds the name and does not reach it: the program prints 1, the value `p.0` gives. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'); the dead write it used to be read as is the shape `dead_write_held_by_program.cml` reads the judgement on."
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::CapturedVarWrittenAfterTheClosure"
-expect_diagnostic_code = "0x03000214"
+expect_exit = 0
+expect_stdout_exact = "1\n"
 
 [[tests]]
 name = "dead_write_dropped_closure.opt"
-desc = "The same program through `std::opt`: refused before the fold runs, because the write of `c` after the closure `h` is made is `CapturedVarWrittenAfterTheClosure` (design principles 3.5, 198). A fold that leaves a write with no reader and no root is read on `dead_write.opt.still_there`."
-kind = "negative"
+desc = "The same program through `std::opt`: the write of `c` after the closure `h` is made is allowed (the rule that refused it was retired, design principles 3.5), and the fold runs on a program whose closure wrote nothing. A fold that leaves a write with no reader and no root is read on `dead_write.opt.still_there`."
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::CapturedVarWrittenAfterTheClosure"
-expect_diagnostic_code = "0x03000214"
+expect_exit = 0
+expect_stdout_exact = "1\n"
 
 [[tests]]
 name = "dead_write_rooted_closure.reference"
