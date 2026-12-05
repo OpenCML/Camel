@@ -2820,8 +2820,9 @@ export function buildAnswer(test, options) {
     const name = word === null ? null : BUILD_NAMES[word] ?? null
     if (name !== null && wanted.includes(name)) return null
     const label = word === null ? 'a build whose version line names no kind of build' : BUILD_WORD_LABELS[word] ?? word
+    const from = test.__buildFrom === 'plan' ? 'the plan' : test.__buildFrom === 'defaults' ? "the plan's [defaults]" : 'this entry'
     return {
-        skip: `build: this entry declares build = [${wanted.join(', ')}]; this build is ${label}`,
+        skip: `build: ${from} declares build = [${wanted.join(', ')}]; this build is ${label}`,
         build: true,
     }
 }
@@ -4416,6 +4417,7 @@ export function loadPlanEntries(planPath) {
     const doc = parseTomlFile(planPath)
     validatePlanSchema(doc, planPath)
     const planId = doc.id || path.basename(planPath, '.plan.toml')
+    const defaultsBuild = doc.defaults ? doc.defaults.build : undefined
     const entries = (doc.tests || [])
         .map((test) => ({
             ...(doc.defaults || {}),
@@ -4423,9 +4425,12 @@ export function loadPlanEntries(planPath) {
             __planPath: planPath,
             __planId: planId,
             __profileBuild: doc.profile_build === true ? true : undefined,
-            // The entry's own list (or the one `[defaults]` gave it) wins over the file's: a plan that
-            // runs as a whole on one build except for two entries says so once and twice.
-            __build: test.build !== undefined ? test.build : doc.build,
+            // The entry's own list wins over `[defaults]`'s, which wins over the file's: a plan that runs
+            // as a whole on one build except for two entries says so once and twice, and `[defaults]` is
+            // an entry's list too — a `build` written there must be the one the entry gets, not a line the
+            // schema accepts and then ignores.
+            __build: test.build !== undefined ? test.build : defaultsBuild ?? doc.build,
+            __buildFrom: test.build !== undefined ? 'entry' : defaultsBuild !== undefined ? 'defaults' : 'plan',
         }))
     return { doc, entries }
 }
