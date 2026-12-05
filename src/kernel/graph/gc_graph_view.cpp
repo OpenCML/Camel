@@ -26,6 +26,8 @@
  */
 
 #include "graph/gc_graph_view.h"
+#include "graph/node_kind_table.h"
+#include "graph/region_kind_table.h"
 #include "camel/runtime/oper_shape.h"
 
 #include "camel/core/tags.h"
@@ -59,12 +61,7 @@ bool viewHasNode(const GCNode *node) {
     if (node == nullptr) {
         return false;
     }
-    switch (node->kind) {
-    case GCNodeKind::Dead:
-        return false;
-    default:
-        return true;
-    }
+    return node->kind != GCNodeKind::Dead;
 }
 
 /// Whether the graph holds a node record at `ref`: the question `inputs`, `users` and
@@ -91,34 +88,8 @@ template <typename Body> bool payloadBodyOf(const GCGraph &graph, std::uint32_t 
 } // namespace
 
 NodeKind FrozenGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
-    switch (stored) {
-    case GCNodeKind::Data:
-        return NodeKind::Data;
-    case GCNodeKind::Port:
-        return NodeKind::Port;
-    case GCNodeKind::Oper:
-        return NodeKind::Oper;
-    case GCNodeKind::Func:
-        return NodeKind::Func;
-    case GCNodeKind::Call:
-        return NodeKind::Call;
-    case GCNodeKind::Bind:
-        return NodeKind::Bind;
-    case GCNodeKind::Brch:
-        return NodeKind::Brch;
-    case GCNodeKind::Loop:
-        return NodeKind::Loop;
-    case GCNodeKind::Each:
-        return NodeKind::Each;
-    case GCNodeKind::Gate:
-        return NodeKind::Gate;
-    case GCNodeKind::Dead:
-        // Not asked: `contains` refuses these before any reader can name one. Answered as the kind
-        // a place of the numbering is closest to, so that a caller which asked anyway gets a value
-        // rather than a trap; nothing in the view treats this answer as a fact about a node.
-        return NodeKind::Data;
-    }
-    return NodeKind::Data;
+    // The correspondence is the table's (`node_kind_table.h`), stated once for both adapters.
+    return viewKindOf(stored);
 }
 
 camel::core::type::FunctionType *FrozenGraphAdapter::funcType() const { return graph_.funcType(); }
@@ -393,38 +364,9 @@ RegionRecord FrozenGraphAdapter::region(RegionId id) const {
         // Region 0 when the table holds nothing but the body, and every id the graph does not have.
         return record;
     }
-    switch (stored->kind) {
-    case camel::runtime::GCRegionKind::Arm:
-        record.kind = RegionKind::Arm;
-        break;
-    case camel::runtime::GCRegionKind::LoopCond:
-        record.kind = RegionKind::LoopCond;
-        break;
-    case camel::runtime::GCRegionKind::LoopBody:
-        record.kind = RegionKind::LoopBody;
-        break;
-    case camel::runtime::GCRegionKind::EachBody:
-        record.kind = RegionKind::EachBody;
-        break;
-    case camel::runtime::GCRegionKind::EachCond:
-        record.kind = RegionKind::EachCond;
-        break;
-    case camel::runtime::GCRegionKind::Inline:
-        record.kind = RegionKind::Inline;
-        break;
-    case camel::runtime::GCRegionKind::Root:
-    case camel::runtime::GCRegionKind::Block:
-    case camel::runtime::GCRegionKind::Atomic:
-    case camel::runtime::GCRegionKind::Dead:
-        // The four the view does not have are read as bodies: an inlined body is an ordinary
-        // region of this graph, a block is a tag set and not a place, an atomic block is a block
-        // that also names what it locks, and a removed region is a tombstone. Their parent, owner
-        // and result still say where each one sits, which is all a reader of this stage asks; no
-        // reader treats one as a control region (ControlRegions' test is on the view's kinds, and a
-        // body is not one).
-        record.kind = RegionKind::Root;
-        break;
-    }
+    // The store's kind and the view's are two enumerations; the correspondence is the table's
+    // (`region_kind_table.h`), stated once for both adapters.
+    record.kind = regionKindOf(stored->kind);
     record.owner = stored->owner == camel::runtime::kInvalidNodeRef
                        ? kNoNode
                        : static_cast<NodeRef>(stored->owner);
@@ -487,72 +429,9 @@ bool FrozenGraphAdapter::isBranchValue(NodeRef ref) const {
 }
 
 std::vector<RegionId> FrozenGraphAdapter::regionsOwnedBy(NodeRef ref) const {
-    std::vector<RegionId> owned;
-    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
-    if (node == nullptr) {
-        return owned;
-    }
-    switch (node->kind) {
-    case GCNodeKind::Brch: {
-        // The arms by index: the graph stores each arm's `index` on its region, so the list is the
-        // table's Arm entries for this owner, put in arm order.
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> arms;
-        for (std::uint32_t id = 0; id < graph_.regionCount(); ++id) {
-            const camel::runtime::GCRegion *part = graph_.region(id);
-            if (part != nullptr && part->kind == camel::runtime::GCRegionKind::Arm &&
-                part->owner == static_cast<camel::runtime::gc_node_ref_t>(ref)) {
-                arms.emplace_back(part->index, id);
-            }
-        }
-        std::sort(arms.begin(), arms.end());
-        owned.reserve(arms.size());
-        for (const auto &[index, id] : arms) {
-            (void)index;
-            owned.push_back(static_cast<RegionId>(id));
-        }
-        break;
-    }
-    case GCNodeKind::Loop: {
-        const camel::runtime::gc_node_ref_t loop = static_cast<camel::runtime::gc_node_ref_t>(ref);
-        const std::uint32_t cond =
-            graph_.loopRegionOf(loop, camel::runtime::GCRegionKind::LoopCond);
-        const std::uint32_t body =
-            graph_.loopRegionOf(loop, camel::runtime::GCRegionKind::LoopBody);
-        if (cond != 0) {
-            owned.push_back(static_cast<RegionId>(cond));
-        }
-        if (body != 0) {
-            owned.push_back(static_cast<RegionId>(body));
-        }
-        break;
-    }
-    case GCNodeKind::Each: {
-        // An EACH owns one body and, when it has an `if`, one condition. The condition comes first,
-        // as a LOOP's does: a round runs it before the body, and the list is read in that order by
-        // everything that asks which regions a node owns (a turn's list is an arm's; a body has no
-        // index of its own to sort by, so the order here is the order the round runs them).
-        for (std::uint32_t id = 0; id < graph_.regionCount(); ++id) {
-            const camel::runtime::GCRegion *part = graph_.region(id);
-            if (part != nullptr && part->kind == camel::runtime::GCRegionKind::EachCond &&
-                part->owner == static_cast<camel::runtime::gc_node_ref_t>(ref)) {
-                owned.push_back(static_cast<RegionId>(id));
-                break;
-            }
-        }
-        for (std::uint32_t id = 0; id < graph_.regionCount(); ++id) {
-            const camel::runtime::GCRegion *part = graph_.region(id);
-            if (part != nullptr && part->kind == camel::runtime::GCRegionKind::EachBody &&
-                part->owner == static_cast<camel::runtime::gc_node_ref_t>(ref)) {
-                owned.push_back(static_cast<RegionId>(id));
-                break;
-            }
-        }
-        break;
-    }
-    default:
-        break;
-    }
-    return owned;
+    // One implementation for both representations: the region list says who owns a region, and the
+    // table says which kinds of region a node of each kind owns (node_kind_table.h).
+    return camel::graph::regionsOwnedBy(*this, ref);
 }
 
 CalleeRef FrozenGraphAdapter::calleeOf(NodeRef ref) const {
