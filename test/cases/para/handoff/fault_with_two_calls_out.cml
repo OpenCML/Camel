@@ -1,0 +1,62 @@
+import state
+
+/**
+ * The fault of the first of two independent calls, while the second is still out.
+ *
+ * `left()` divides an integer by zero, and `right()` makes a box of its own and reads it. Neither
+ * call's next step waits for it, so both are handed to workers; only the sum that reads them waits,
+ * so the walk joins `left` there, and that join is where the fault arrives -- raised on the caller's
+ * thread out of the call's future, while `right` is still out. The walk has to wait for `right` and
+ * give its frame back before it unwinds (stdlib/std/prl/taskflow.h, the second slot and
+ * `abandonPendingCall`): a frame given back while a worker still writes it is handed to the next
+ * activation.
+ *
+ * The frame pool has no reading a plan can take, so the evidence is behaviour, the idiom
+ * `fault_deep.cml` uses:
+ *
+ *   line 1  `Attempted division by zero.` -- the caught fault is the first call's, raised at its
+ *           join, not the second call's and not whichever of the two finished first;
+ *   line 2  `16` -- the same two-call shape runs again after the catch and is right, on the same
+ *           frame pool. A frame the unwind had not waited for is a frame the next activation is
+ *           handed while a worker still writes it, and that round would not be right.
+ *
+ * The box in `right` is work of its own, not a reading: it belongs to `right`'s own walk and comes
+ * home whether or not the caller abandoned the frame.
+ */
+
+func left() => int {
+    return 1 / 0
+}
+
+func right() => int {
+    let box = state::ref(7)
+    return state::get(box) + 1
+}
+
+// The faulting shape: the first call faults at its join while the second is still out.
+func pair() => int {
+    let a = left()
+    let b = right()
+    return a + b
+}
+
+func eight() => int {
+    return 8
+}
+
+// The same shape with nothing to fault: two independent calls, both handed out.
+func pairOk() => int {
+    let a = eight()
+    let b = right()
+    return a + b
+}
+
+func main() sync {
+    let caught = attempt(pair)()
+    let line = match caught {
+        case error e => e.message
+        case v => 'no fault'
+    }
+    println(line)
+    println(pairOk())
+}
