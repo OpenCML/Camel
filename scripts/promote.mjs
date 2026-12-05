@@ -100,6 +100,7 @@ import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
+import { dropOldPromotionRecords } from './lib/promotion-retention.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import {
     Children,
@@ -1655,6 +1656,20 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         },
         { force: true },
     )
+    // The retention rule for promotion records is the publish's, not a person's: the last three
+    // promotions' records are kept. It runs here, after
+    // the push succeeded and the job says published: a publish that failed leaves the records alone.
+    // The set this publish took counts as present even though its own files land on integration a
+    // merge later, so the set the rule calls old is the one that is old once they arrive. A record
+    // that could not be removed is said, not thrown: the promotion itself has happened and cannot be
+    // undone by a file it did not need to keep. Files only -- no git operation; the next commit in
+    // this tree carries the deletion like any other change.
+    try {
+        const { dropped } = dropOldPromotionRecords(path.join(repo, config.reports), promotion)
+        for (const number of dropped) appendLog(dir, `retention: dropped promotion ${number} (3 kept)`)
+    } catch (error) {
+        appendLog(dir, `[retention] the promotion records older than the kept three were not dropped: ${error.message}`)
+    }
 }
 
 /**
