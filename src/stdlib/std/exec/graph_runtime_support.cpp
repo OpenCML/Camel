@@ -700,7 +700,74 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     // encodes the side-effect chain. Starting from returnNodeRef alone drops
     // that control suffix and causes schedulers to compile only the returned
     // constant while silently skipping the observable work.
+    // The program's value is not a statement. The exit forwards the value the last statement makes,
+    // and the writes it waits for arrive through a gate, so a walk from the exit alone reaches that
+    // value -- and everything the last statements read -- before it reaches the block itself. Laid
+    // out that way, a value written beside one statement and used by a later one comes out ahead of
+    // every effect of the block: a reader asking what has run at a position finds the value ready
+    // with no statement that makes it, the declaration lifted above its use. So the skeleton is
+    // laid out first -- the statements of the block in the order they are written, found by
+    // following the exit down to the sync chain and that chain back to its first statement -- and
+    // the value chains follow it by the walk below, each just before the statement that reads it.
+    // The edges are read through executionPredecessorsOf, the one place in this file that asks the
+    // graph for them: a walk of its own would be a second reading of the same edge kinds.
+    const auto waitsOf = [graph](gc_node_ref_t ref) {
+        std::vector<gc_node_ref_t> waits;
+        for (const ExecutionPredecessor &pred : executionPredecessorsOf(*graph, ref)) {
+            if (pred.kind == ExecutionPredecessor::Kind::Sync) {
+                waits.push_back(pred.node);
+            }
+        }
+        return waits;
+    };
     if (startRef != camel::runtime::kInvalidNodeRef) {
+        std::vector<gc_node_ref_t> skeleton;
+        std::vector<uint8_t> onSkeleton(graph->nodeCount(), 0);
+        gc_node_ref_t at = startRef;
+        for (size_t step = 0; at != camel::runtime::kInvalidNodeRef && step < graph->nodeCount();
+             ++step) {
+            const std::vector<gc_node_ref_t> waits = waitsOf(at);
+            if (!waits.empty()) {
+                // The block's own order: each statement's sync input is the statement written
+                // before it (edges.cn.md 1.5), so the chain ends at the block's first statement.
+                // What the exit waits on is a statement of the block only when that statement has
+                // one written before it: a wait nothing of the block precedes is the region exit's
+                // use of the write it owes, which says the write finishes before the exit and
+                // nothing about the block's other statements (design principles 3.4, 9.7). Laid out
+                // by that wait, a block of statements that run in the order of their dependencies
+                // comes out in written order instead, and one value written beside a statement
+                // jumps ahead of the statements it is used after.
+                const gc_node_ref_t tail =
+                    waits.size() == 1 ? waits.front() : camel::runtime::kInvalidNodeRef;
+                if (tail == camel::runtime::kInvalidNodeRef || waitsOf(tail).empty()) {
+                    break;
+                }
+                for (gc_node_ref_t n = tail;
+                     n != camel::runtime::kInvalidNodeRef && onSkeleton[n] == 0;) {
+                    onSkeleton[n] = 1;
+                    skeleton.push_back(n);
+                    const std::vector<gc_node_ref_t> before = waitsOf(n);
+                    n = before.size() == 1 ? before.front() : camel::runtime::kInvalidNodeRef;
+                }
+                break;
+            }
+            // Above the block the exit forwards one thing at a time (the value, the gate that
+            // carries the writes): a node with a single data input is on the way down, anything
+            // else is not the skeleton and the walk stays as it was.
+            std::vector<gc_node_ref_t> inputs;
+            for (const ExecutionPredecessor &pred : executionPredecessorsOf(*graph, at)) {
+                if (pred.kind == ExecutionPredecessor::Kind::Data) {
+                    inputs.push_back(pred.node);
+                }
+            }
+            if (inputs.size() != 1) {
+                break;
+            }
+            at = inputs.front();
+        }
+        for (auto it = skeleton.rbegin(); it != skeleton.rend(); ++it) {
+            visit(*it);
+        }
         visit(startRef);
     }
     // What runs is what the exit reaches along the edges that carry "used" -- data ports and sync

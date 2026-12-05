@@ -527,7 +527,13 @@ slot_t NodeVMSchedPass::call(
             // is installed. It fires after branch-skip resolution and before the node
             // executes, so breakpoints and steps stop at the node that is about to run.
             if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-                observer->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef);
+                // The head of a branch writes no value of the branch: it is read and written once,
+                // at its merge, and a debugger that took it as made here would show the arm's
+                // result before the arm ran (ExecStep::BranchMerge below writes it).
+                camel::execute::NodeSite position;
+                position.branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
+                observer
+                    ->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, nullptr, &position);
             }
 
             EXEC_WHEN_DEBUG({
