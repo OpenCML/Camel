@@ -536,6 +536,27 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     }
                 }
             }
+            // A member is laid out by the walk of its predecessors as well, and the edges that
+            // order it after a node outside the region do not make that node a member: the sync
+            // edge to the statement written before it in the same block, and an order edge. A node
+            // a member runs after has to run before it, so it runs before the first round: laid out
+            // behind the member instead, it would stand between the loop's nodes and the LOOP node,
+            // and the plan refuses a loop whose nodes are not one range (ExecPlan's loop tables).
+            // The data ports above are the third kind and are read there. `runsAfterOf` is the one
+            // that says which two kinds order a node; the walk's own rule still decides whether the
+            // node it names runs at all, so only a node the layout holds is visited.
+            for (uint32_t part : parts) {
+                if (part == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : subtreeOf(part)) {
+                    for (const gc_node_ref_t pred : graph->runsAfterOf(n)) {
+                        if (!inLoop(pred) && pred < live.size() && live[pred] != 0) {
+                            visit(pred);
+                        }
+                    }
+                }
+            }
             // What a part ends with (the last write it makes) is ordered by the region.
             // The statement written directly before the loop is one of the block's statements, and
             // the loop reads it from outside: it belongs before the first round, not after it.
@@ -603,6 +624,22 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                             if (!inPart(input)) {
                                 visit(input);
                             }
+                        }
+                    }
+                }
+            }
+            // The same for the edges that order a member after a node of somebody else without
+            // making it a member, for the reason the LOOP case above writes out: a node a member
+            // runs after runs before the range the EACH's part is laid out as, and only a node the
+            // layout holds is visited.
+            for (const uint32_t part : {cond, body}) {
+                if (part == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : subtreeOf(part)) {
+                    for (const gc_node_ref_t pred : graph->runsAfterOf(n)) {
+                        if (!inPart(pred) && pred < live.size() && live[pred] != 0) {
+                            visit(pred);
                         }
                     }
                 }
