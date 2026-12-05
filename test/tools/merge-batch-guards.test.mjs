@@ -165,12 +165,11 @@ identity(seat)
 
 const remoteIntegration = () => git(remote, ['rev-parse', 'integration'])
 
-function run(laneName, reading, extra = []) {
+function run(laneName, _reading, extra = []) {
     fs.rmSync(buildLog, { force: true })
-    fs.rmSync(readLog, { force: true })
     const result = spawnSync(
         process.execPath,
-        [tool, '--seat', seat, '--lane', `${laneName}=${reading}`, '--build', `node "${buildStub}"`, '--read', `node "${readStub}"`, ...extra],
+        [tool, '--seat', seat, '--lane', laneName, '--build', `node "${buildStub}"`, ...extra],
         { encoding: 'utf8' },
     )
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`

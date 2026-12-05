@@ -148,9 +148,9 @@ const lanesFile = path.join(root, 'lanes.json');
 fs.writeFileSync(
     lanesFile,
     JSON.stringify([
-        { branch: 'lane/trace-then-clean', reading: 'camel-read/1111111111111111111111111111111111111111' },
-        { branch: 'lane/message-trace', reading: 'camel-read/2222222222222222222222222222222222222222' },
-        { branch: 'lane/clean', reading: 'camel-read/3333333333333333333333333333333333333333' },
+        { branch: 'lane/trace-then-clean' },
+        { branch: 'lane/message-trace' },
+        { branch: 'lane/clean' },
     ]),
 );
 
@@ -233,7 +233,7 @@ identity(unreadableSeat);
 git(unreadableSeat, ['fetch', '--quiet', 'origin', `lane/readable:lane/readable`]);
 git(unreadableSeat, ['checkout', '--quiet', '--detach', 'origin/integration']);
 const unreadableLanes = path.join(unreadableRoot, 'lanes.json');
-fs.writeFileSync(unreadableLanes, JSON.stringify([{ branch: 'lane/readable', reading: 'camel-read/4444444444444444444444444444444444444444' }]));
+fs.writeFileSync(unreadableLanes, JSON.stringify([{ branch: 'lane/readable' }]));
 const unreadableRun = spawnSync(
     process.execPath,
     [tool, '--seat', unreadableSeat, '--lanes', unreadableLanes, '--build', `node "${buildStub}"`],

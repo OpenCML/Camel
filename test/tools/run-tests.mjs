@@ -2438,6 +2438,11 @@ function mergeReadingKnownCounts(options, outcome) {
 function printRunSummary(summary, transcript, knownCounts = null) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
+    // The cases the test-time cap (`TEST_CAP_MINUTES`) stopped: they measured nothing, so they are
+    // neither red nor a pass, and a truncated reading without this number has the same shape -- and
+    // nearly the same `total` -- as a complete one. Its own field on the summary line, where a reader
+    // and a merge seat look first, rather than a block below it that they have to notice.
+    const capped = summary.capReached === true ? `, capped: ${summary.capped} not run` : ''
     // The back end copies this run did not read because the limit did not choose them: their own
     // number, beside `skip` and never inside `pass`. `skip` counts cases that ran and were skipped;
     // these never ran at all, and a reader who saw neither number would take a short reading for a
@@ -2487,7 +2492,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
         : ''
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
-        `${skipped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${capped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can

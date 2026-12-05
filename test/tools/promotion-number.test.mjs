@@ -179,8 +179,6 @@ try {
                 '--no-edit',
                 '-m',
                 `Merge ${recordBranch} into integration`,
-                '-m',
-                'Lane-Reading: docs-only',
                 recordCommit,
             ],
             { encoding: 'utf8' },

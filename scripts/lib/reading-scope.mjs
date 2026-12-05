@@ -60,9 +60,9 @@ export function reachesCases(files) {
  *
  * A batch of this shape has no plan to read (the selector names plans whose cases are another layer,
  * so a fast run of them starts nothing and exits 2) and changes nothing the build reads, so the merge
- * lands it as a documentation merge -- `Lane-Reading: docs-only`, which the push hook documents -- and
- * neither builds nor reads. The reports a promotion lands are the shape this exists for: a batch that only added
- * reports used to schedule a reading that had nothing to read.
+ * lands it as a documentation merge and neither builds nor reads. The reports a promotion lands are the
+ * shape this exists for: a batch that only added reports used to schedule a reading that had nothing
+ * to read.
  */
 export function docsOnly(files) {
     return (
