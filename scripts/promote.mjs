@@ -149,6 +149,107 @@ function say(line) {
     process.stdout.write(`${line}\n`)
 }
 
+// ---------------------------------------------------------------- the layer template's switches
+//
+// `--layer` is a command line with `{worktree}`, `{backends}` and `{jobs}` in it, and the default one
+// above is what every promotion means unless the caller says otherwise. The two functions below treat
+// it as what it is -- a template with switches -- so that a template which writes only part of them
+// gets the rest from the default instead of from the tool the template happens to run.
+
+/** A command line split into words, keeping a quoted value in one word. */
+function commandWords(command) {
+    const words = []
+    let word = ''
+    let quoted = false
+    for (const ch of command) {
+        if (ch === '"') {
+            quoted = !quoted
+            word += ch
+            continue
+        }
+        if (!quoted && /\s/.test(ch)) {
+            if (word !== '') words.push(word)
+            word = ''
+            continue
+        }
+        word += ch
+    }
+    if (word !== '') words.push(word)
+    return words
+}
+
+/**
+ * Where the switches of the layer's own tool start: after the `camel-remote.ps1` it runs.
+ *
+ * The words before it belong to the launcher (`pwsh -NoProfile -File`), and appending a launcher's
+ * switch to a template that already has its own launcher would be noise at best. A layer that runs
+ * something else (the tests' stub) has no such word, and there every word after the program is the
+ * tool's, which is where the index falls.
+ */
+function layerSwitchStart(words) {
+    const at = words.findIndex((word) => /(?:^|[\\/])camel-remote\.ps1"?$/.test(word))
+    return at === -1 ? 0 : at + 1
+}
+
+/**
+ * The switches a layer command carries, in order, as `{ name, key, value, text }`.
+ *
+ * `text` is the switch as the line has it (`-Build release`, `-NoGpuWatch`), so a template can be
+ * rebuilt out of its own words; `key` is the spelling-insensitive name (`build` for `-Build`), because
+ * a template may spell a switch the way the tool it runs spells it (`--tier`).
+ */
+function switchesOf(command) {
+    const words = commandWords(command)
+    const switches = []
+    for (let i = layerSwitchStart(words); i < words.length; i += 1) {
+        const word = words[i]
+        const inline = /^(-{1,2})([A-Za-z][\w-]*)=(.*)$/.exec(word)
+        if (inline) {
+            switches.push({ name: inline[2], key: inline[2].toLowerCase(), value: inline[3], text: word })
+            continue
+        }
+        const named = /^(-{1,2})([A-Za-z][\w-]*)$/.exec(word)
+        if (!named) continue
+        const next = words[i + 1]
+        const takesValue = next !== undefined && !/^-{1,2}[A-Za-z]/.test(next)
+        switches.push({
+            name: named[2],
+            key: named[2].toLowerCase(),
+            value: takesValue ? next : '',
+            text: takesValue ? `${word} ${next}` : word,
+        })
+        if (takesValue) i += 1
+    }
+    return switches
+}
+
+/**
+ * A layer template with the switches it leaves out taken from the default one.
+ *
+ * A template that writes only part of the switches does not fail: the tool behind it falls back to
+ * its own default, so a promotion whose template left `-Build` out measured a profile build while its
+ * header -- and the record -- said nothing of the kind, and its red table was compared with tables of
+ * Release. Refusing such a template instead moves the trap one step earlier and leaves a caller
+ * rewriting a command line it copied from documentation; inheriting the default keeps the reading the
+ * one the promotion means. What the template itself writes wins: a template that names another build
+ * is refused where the reading is asked for (`refuseUnapprovedLayer`), never silently replaced.
+ */
+function layerWithDefaults(template) {
+    const given = new Set(switchesOf(template).map((sw) => sw.key))
+    const inherited = []
+    for (const sw of switchesOf(DEFAULT_LAYER)) {
+        if (given.has(sw.key)) continue
+        inherited.push(sw)
+    }
+    const command = inherited.length === 0 ? template : `${template} ${inherited.map((sw) => sw.text).join(' ')}`
+    return { command, inherited }
+}
+
+/** The layer this run will use: the template it was given, or the default, with the default's switches filled in. */
+function effectiveLayerOf(flags) {
+    return layerWithDefaults(flags.layer || DEFAULT_LAYER)
+}
+
 function fail(code, why) {
     process.stderr.write(`promote: ${why}\n`)
     process.exit(code)
@@ -518,20 +619,31 @@ function tierNamedBy(command) {
 }
 
 function refuseUnapprovedLayer(flags) {
-    const layer = flags.layer || DEFAULT_LAYER
-    // `--layer` is a template, and a template that leaves the build out does not fail: `camel-remote`
-    // falls back to its own default (`RelWithDebInfo`), and the reading then answers a question
-    // nobody asked. A promotion's red table is what every lane compares against, and a profile build
-    // reports cases differently, so a layer command that does not name `-Build release` is refused
-    // here -- before any child runs -- rather than being measured and discovered afterwards.
-    if (!/-{1,2}Build\s+release\b/.test(layer)) {
+    const template = flags.layer || DEFAULT_LAYER
+    const layer = effectiveLayerOf(flags).command
+    // `--layer` is a template, and a template that leaves a switch out does not fail: `camel-remote`
+    // falls back to its own default, and the reading then answers a question nobody asked. A
+    // promotion's red table is what every lane compares against, and a profile build reports cases
+    // differently, so the switches a template leaves out are inherited from the default layer
+    // (`layerWithDefaults`) and the ones it writes win -- except a build other than the promotion's
+    // own, which is refused here, before any child runs, rather than being measured and discovered
+    // afterwards.
+    const namedBuild = switchesOf(template).find((sw) => sw.key === 'build')
+    if (namedBuild && namedBuild.value !== 'release') {
         fail(
             2,
-            `--layer must name the build: this template is\n  ${layer}\n` +
-                'and it does not carry `-Build release`. Without it camel-remote falls back to its own ' +
-                'default build (RelWithDebInfo), and this promotion would then be refused a reading it ' +
-                'had already spent half an hour taking. Add `-Build release` (the default layer has it), ' +
-                'or say `-Build release` in the template explicitly.',
+            `--layer names the '${namedBuild.value || '(no value)'}' build: this template is\n  ${template}\n` +
+                'and a promotion reads `-Build release`. Drop the switch (the default layer carries it), ' +
+                'or write `-Build release`.',
+        )
+    }
+    const namedConfig = switchesOf(template).find((sw) => sw.key === 'config')
+    if (namedConfig && namedConfig.value !== 'Release') {
+        fail(
+            2,
+            `--layer names the '${namedConfig.value || '(no value)'}' configuration: this template is\n  ${template}\n` +
+                'and a promotion reads the Release configuration. Drop `-Config` and let the build name the ' +
+                'configuration it is about.',
         )
     }
     const tier = tierNamedBy(layer)
@@ -553,6 +665,20 @@ function refuseUnapprovedLayer(flags) {
 
 function doStart(flags) {
     refuseUnapprovedLayer(flags)
+    // The run's own head: a promotion's reading is compared with the previous promotion's by what was
+    // run, so the template as given and the command that will actually run are both said before any
+    // child starts. A template that writes only part of the switches is completed from the default
+    // layer, and the completion is named -- a reading whose build came from a default nobody wrote
+    // down is how two tables on one tip ended up answering two builds.
+    const effectiveLayer = effectiveLayerOf(flags)
+    if (flags.layer) say(`promote: layer template: ${flags.layer}`)
+    say(`promote: effective layer: ${effectiveLayer.command}`)
+    if (effectiveLayer.inherited.length > 0) {
+        say(
+            `promote: switches the template left out, taken from the default layer: ` +
+                effectiveLayer.inherited.map((sw) => sw.text).join(' '),
+        )
+    }
     const repo = path.resolve(flags.repo || SCRIPT_REPO)
     const root = stateRootOf(flags, repo)
     const remote = flags.remote || 'origin'
@@ -628,7 +754,7 @@ function doStart(flags) {
             remote,
             develop,
             publish: flags.publish === true,
-            layer: flags.layer || DEFAULT_LAYER,
+            layer: effectiveLayer.command,
             layerTimeout: Number(flags['layer-timeout'] || 7200),
             shortTimeout: Number(flags['short-timeout'] || 600),
             listCasesCommand: flags['list-cases-command'] || null,

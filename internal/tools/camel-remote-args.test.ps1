@@ -499,6 +499,37 @@ Check 'no line writes a bare $remoteScratch into the run script' `
 # assertion.
 Check 'the reading kind is computed, so the budget line can say kind=lane or kind=funnel' `
     ($toolText.Contains('$budgetKind = if ($TokenClass -eq ''funnel'')')) ''
+# --- the header's two lines: the switches the reading stands on, and the build it may read --------
+# A reading is compared with another reading of the same command line, and a header that names only the
+# build leaves the tier, the back ends and the target to be remembered -- so the switches are rendered
+# as one line, and a switch the caller did not name renders bare (`-Tier`) instead of vanishing (a
+# vanished switch reads as "the tool's default", which is the thing this line exists to make visible,
+# visible.)
+$set = Get-CamelSwitchSetLine -Switches @('Build=release', 'Config=Release', 'Tier=', 'Jobs=8', 'NoBuild=', '', 'Backends=all')
+Check 'the switch set is one line, in the order given, and names the build' `
+    ($set -eq '-Build release -Config Release -Tier -Jobs 8 -NoBuild -Backends all') $set
+Check 'a switch with no value renders bare, so its absence is not silent' `
+    ($set.Contains('-Tier -Jobs') -and $set.Contains('-NoBuild')) $set
+Check 'a hole in the list (a parameter nobody answered) is not a switch' `
+    (-not $set.Contains('--')) $set
+Check 'an empty set is an empty line, not a bare dash' ((Get-CamelSwitchSetLine -Switches @()) -eq '') ''
+
+# The two lines a reading must not straddle: the header's `build configuration:` and the install's own
+# stamp. Equal (or no stamp to read) is a legal reading; anything else is refused in words that name
+# both lines, because "sources, options or configuration" leaves the reader to find which one moved.
+$refusal = Get-CamelBinaryBuildRefusal -Claimed 'Release' -Installed 'RelWithDebInfo' -Tag latest `
+    -HeaderLine '[camel-remote] build configuration: Release (-Build release)'
+Check 'a header that says Release over a RelWithDebInfo install is refused' ($refusal -ne '') $refusal
+Check 'the refusal names the header line, the stamp file and both builds' `
+    ($refusal.Contains('build configuration: Release (-Build release)') -and $refusal.Contains('out/latest/build-info.json') -and
+        $refusal.Contains('RelWithDebInfo') -and $refusal.Contains('Release')) $refusal
+Check 'and says what to do instead of leaving it at a refusal' ($refusal.Contains('-NoBuild')) $refusal
+Check 'the same configuration on both lines is a reading, not a refusal' `
+    ((Get-CamelBinaryBuildRefusal -Claimed 'Release' -Installed 'Release' -Tag latest -HeaderLine 'x') -eq '') ''
+Check 'a run with no claim, or with no stamp to read, is not refused either' `
+    ((Get-CamelBinaryBuildRefusal -Claimed '' -Installed 'Release') -eq '' -and
+        (Get-CamelBinaryBuildRefusal -Claimed 'Release' -Installed '') -eq '') ''
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

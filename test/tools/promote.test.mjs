@@ -153,7 +153,7 @@ fs.appendFileSync(scenario.pids, JSON.stringify({ stub: process.pid, grandchild:
 await new Promise((resolve) => setTimeout(resolve, scenario.layerMs))
 grand.kill()
 fs.mkdirSync(worktree + '/test/results/fetched/20261129_000000_1_test', { recursive: true })
-fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ tier: scenario.tier ?? 'fast', test_timings: scenario.rows }))
+fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ tier: scenario.tier ?? 'fast', build: scenario.build ?? 'release', test_timings: scenario.rows }))
 process.exit(scenario.layerExit ?? (scenario.rows.some((row) => row.status === 'fail') ? 1 : 0))
 `,
 )
@@ -863,6 +863,67 @@ if (want('publish')) {
     const c = scenario({})
     const refusedLib = promote('start', checked(c, libTip))
     check('a differing imported library refuses the start and names it, not the files that agree', refusedLib.code === 2 && refusedLib.err.includes(lib) && !refusedLib.err.includes('scripts/promote.mjs') && !fs.existsSync(c.file('pids.jsonl')), `${refusedLib.code} ${refusedLib.err}`)
+}
+
+}
+// ---- 12. the layer template: the switches it leaves out are inherited, the ones it names win
+// A `--layer` template that writes only part of the switches has two wrong answers: run against
+// `camel-remote`'s own default build (`RelWithDebInfo`) with a header that names no build, the reading
+// answers another build than the promotion it is compared with; refused for the missing switch, it
+// leaves a caller rewriting a command line it copied from documentation. The switches a template
+// leaves out now come from the default layer, and a template that names another build is refused by
+// name instead of being completed into silence.
+if (want('layer')) {
+{
+    const layerAt = (s) => s.args.indexOf('--layer')
+    const withLayer = (s, extra) => {
+        s.args[layerAt(s) + 1] = `${s.args[layerAt(s) + 1]} ${extra}`
+        return s
+    }
+    const jobConfigOf = (s, id) => JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', id, 'job.json'), 'utf8')).config
+    // The words after the stub the template runs (its program, worktree and scenario are positional):
+    // the two spellings must leave the same switch set, which is what makes their headers identical.
+    const switchWordsOf = (command) => command.split(/\s+/).slice(4).sort().join(' ')
+    const buildSwitches = (command) => (command.match(/(?:^|\s)-Build\s+\S+/g) || []).length
+
+    const a = scenario({ layerMs: 10 })
+    const startedA = promote('start', a.args)
+    const doneA = await until(a, ended)
+    const configA = jobConfigOf(a, doneA.job.id)
+    check(
+        'a layer template that leaves the build out runs the build the default layer carries',
+        startedA.code === 0 && doneA.job.phase === 'done' && /-Build release\b/.test(configA.layer),
+        `${startedA.code} ${startedA.err} ${doneA.job.phase} ${doneA.job.error ?? ''} ${configA.layer}`,
+    )
+    check(
+        'and the start says which switches the template left out, before any child runs',
+        /promote: switches the template left out, taken from the default layer: .*-Build release\b/.test(startedA.out),
+        startedA.out,
+    )
+    check('a switch the template writes itself is not repeated from the default', (configA.layer.match(/--tier fast/g) || []).length === 1, configA.layer)
+
+    const b = withLayer(scenario({}), '-Build profile')
+    const refused = promote('start', b.args)
+    check(
+        'a template that names the profile build is refused by name, naming the template, and starts nothing',
+        refused.code === 2 && /names the 'profile' build/.test(refused.err) && refused.err.includes('--tier fast') && !fs.existsSync(b.file('pids.jsonl')),
+        `${refused.code} ${refused.err}`,
+    )
+
+    const c = withLayer(scenario({ layerMs: 10 }), '-Build release')
+    const startedC = promote('start', c.args)
+    const doneC = await until(c, ended)
+    const configC = jobConfigOf(c, doneC.job.id)
+    check(
+        'a template that writes `-Build release` itself inherits no second copy of it',
+        startedC.code === 0 && doneC.job.phase === 'done' && buildSwitches(configC.layer) === 1 && /-Build release\b/.test(configC.layer),
+        `${startedC.code} ${startedC.err} ${configC.layer}`,
+    )
+    check(
+        'the two spellings leave one switch set, so their readings are of one build',
+        switchWordsOf(configA.layer) === switchWordsOf(configC.layer),
+        `${switchWordsOf(configA.layer)}\n    vs\n    ${switchWordsOf(configC.layer)}`,
+    )
 }
 
 }

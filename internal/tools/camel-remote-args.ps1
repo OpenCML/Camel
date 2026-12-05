@@ -524,3 +524,54 @@ function Get-CamelAsMergeArgRefusal {
     }
     return ''
 }
+
+# The switches a reading stands on, as the one line its header carries.
+#
+# The header names the build configuration, and that line is the only thing a record keeps of how the
+# tree was built: two runs of one command line that differ in `-Build` are two readings of two
+# different builds, and a header that does not say which switches produced it leaves the reader to
+# compare a reading with another one by guesswork.
+#
+# The words arrive as `Name=Value` pairs in the order the caller wants them shown; `Name=` (an empty
+# value) renders as the bare switch `-Name`, which says the switch was named and takes no value. A
+# word without `=` names nothing and is skipped: a caller that builds the list conditionally leaves a
+# hole where a parameter was not answered, and a hole is neither a switch nor a value.
+function Get-CamelSwitchSetLine {
+    param([string[]]$Switches = @())
+    $words = @()
+    foreach ($word in @($Switches | Where-Object { $_ })) {
+        $split = $word.IndexOf('=')
+        if ($split -lt 1) { continue }
+        $name = $word.Substring(0, $split).Trim()
+        if ($name -eq '') { continue }
+        $value = $word.Substring($split + 1).Trim()
+        if ($value -eq '') { $words += "-$name"; continue }
+        $words += "-$name $value"
+    }
+    (@($words) -join ' ')
+}
+
+# Whether a reading may be taken on the install it found: '' when the header's build and the install's
+# own stamp name the same configuration, and the sentence that refuses the reading when they do not.
+#
+# Two lines are compared, and both are lines a record keeps: the header's
+# `[camel-remote] build configuration: Release (-Build release)`, printed before anything runs, and
+# `out/<tag>/build-info.json`'s `config`, which is what the install *is* (`scripts/build-info.js`
+# writes it). A run that reuses an install (`-NoBuild`) reads whichever build that directory holds: a
+# directory holding the other configuration answers another question, so the plan would run the other
+# binary while the header claimed this one, and every count in the reading would belong to the build
+# nobody asked about. That refusal is the fallback; the root is the layer template, which inherits the
+# switches it does not write (`scripts/promote.mjs`).
+function Get-CamelBinaryBuildRefusal {
+    param(
+        [string]$Claimed = '',
+        [string]$Installed = '',
+        [string]$Tag = 'latest',
+        [string]$HeaderLine = ''
+    )
+    if ("$Claimed".Trim() -eq '' -or "$Installed".Trim() -eq '') { return '' }
+    if ("$Claimed".Trim() -eq "$Installed".Trim()) { return '' }
+    $line = if ("$HeaderLine".Trim() -ne '') { "$HeaderLine".Trim() } else { "[camel-remote] build configuration: $Claimed" }
+    return ("binaryBuild refused: the reading's header line `"{0}`" and out/{1}/build-info.json's `"config={2}`" name two different builds. The plan would run the install that is there, so every count below would answer the {2} build and not the {3} one the reading claims. Drop -NoBuild (it builds this tree with the configuration the run is about), or say the build the install actually is." -f `
+        $line, $Tag, $Installed, $Claimed)
+}

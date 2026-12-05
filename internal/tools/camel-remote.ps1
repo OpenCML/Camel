@@ -166,7 +166,15 @@
 # slowness is a cost of the reading, not a reason to quietly build Release instead.
 #
 # The run prints its configuration on its second line (`build configuration: RelWithDebInfo
-# (-Build profile)`), so a log never has to be told from another configuration's by its speed.
+# (-Build profile)`) and the switches that decided what ran on the third, so a log never has to be told
+# from another configuration's by its speed, nor from another command line's by guesswork.
+#
+# A run that names its build reads a reading of that build, and `-NoBuild` is where the two can part:
+# the install on the host is whatever build it is. So a named `-Build`/`-Config` is passed to the guard
+# as the configuration this run is about, and an install of another one refuses the run (exit 4) with
+# `binaryBuild` naming both lines rather than measuring the other build under this header. A run that
+# names neither keeps the fallback and no configuration claim: out/latest holds Release *and*
+# RelWithDebInfo, and a lane's `-NoBuild` re-run is a reading of whichever is there.
 #
 # A checkout that predates the guard has no scripts/build-info.js: the run prints a warning that it
 # cannot be verified and continues. That is the one honest hole: an old branch cannot be guarded, and
@@ -687,6 +695,29 @@ Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $
 # The command-line lists and what a badly-given one means. Also its own file, for the same reason:
 # `camel-remote-args.test.ps1` measures the binding rule without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-args.ps1')
+# The switches this reading stands on, printed beside the configuration for the same reason: a reading
+# is compared with another reading of the same command line, and a header that names only the build
+# leaves the tier, the back ends and the target to be remembered. A switch the caller did not name
+# renders bare (`-Tier`), which says it was not given rather than what it fell back to -- the fallbacks
+# are the tool's own and are documented in `internal/tools/README.md`, and a layer template that means
+# to ask for one of them has to write it (`scripts/promote.mjs` now inherits what a template leaves
+# out).
+$switchWords = @(
+    "Build=$Build"
+    "Config=$Config"
+    "Tier=$Tier"
+    "Backends=$Backends"
+    $(if ($PSBoundParameters.ContainsKey('Jobs')) { "Jobs=$Jobs" } else { 'Jobs=' })
+)
+if ($AsMerge) { $switchWords += 'AsMerge=' }
+elseif ($Changed) { $switchWords += 'Changed=' }
+else { $switchWords += "Plan=$(@($Plan) -join ',')" }
+if ($NoBuild) { $switchWords += 'NoBuild=' }
+if ($AllowStale) { $switchWords += 'AllowStale=' }
+if ($Kind) { $switchWords += "Kind=$Kind" }
+if (@($Entry).Count -gt 0) { $switchWords += "Entry=$(@($Entry) -join ',')" }
+if (@($Check).Count -gt 0) { $switchWords += "Check=$(@($Check) -join ',')" }
+Write-Host ("[camel-remote] switches: {0}" -f (Get-CamelSwitchSetLine -Switches $switchWords))
 # `-AsMerge` is a run of its own kind: it excludes the other two ways to name what to read, and it
 # fetches the run's summary.json, which is where the record of the tree it read travels.
 # The three below are the parameters of those names, or what -AsMerge makes of them; the rest of the
@@ -1609,7 +1640,17 @@ $verifyTag = if ($Tier -eq 'debug' -or $Build -eq 'debug') { 'debug' } else { 'l
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
 # RelWithDebInfo, and `-Tier debug -NoBuild` (which verifies out/debug without building) passes
 # `-Config Release` by default, so naming a configuration there would refuse a correct install.
-$guardConfig = if ($verifyTag -eq 'debug') { '--config Debug' } else { '' }
+# It is named again when the caller names the build (`-Build`/`-Config`): that is the one case where
+# the header's claim is an assertion rather than the tool's fallback, so the guard can answer it -- an
+# install of the other configuration is refused by name (`Get-CamelBinaryBuildRefusal` beside
+# `scripts/build-info.js check`'s own line). A run that names neither keeps the fallback
+# and passes no word about configuration: out/latest may hold either build, so a `-NoBuild` lane run
+# reusing the other one is a reading of that build, not a refused one.
+$script:buildClaimNamed = $script:namedBuild -or $script:namedConfig
+# What the install's own stamp said, when the guard printed a difference of configuration: the refusal
+# below quotes the two lines instead of repeating "sources, options or configuration".
+$script:guardStampConfig = ''
+$guardConfig = if ($verifyTag -eq 'debug') { '--config Debug' } elseif ($script:buildClaimNamed) { "--config $Config" } else { '' }
 $guardArgs = if ($AllowStale) { "--allow-stale $guardConfig" } else { $guardConfig }
 
 $Path = (Resolve-Path $Path).Path
@@ -5539,7 +5580,15 @@ exit `$code
                 Publish-Run
                 return
             }
+            if ($line -match 'the install was collected as a (\S+) build; this run is about the (\S+) build') {
+                # The guard's own line, kept so the refusal below can name the two lines by what they say
+                # instead of repeating "sources, options or configuration".
+                $script:guardStampConfig = $Matches[1]
+            }
             if ($line -match '__CAMEL_REMOTE_STALE_BINARY__') {
+                $binaryBuildRefusal = Get-CamelBinaryBuildRefusal -Claimed $Config -Installed $script:guardStampConfig `
+                    -Tag $verifyTag -HeaderLine ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+                if ($binaryBuildRefusal) { Write-Host "[camel-remote] $binaryBuildRefusal" }
                 Set-BuildPhase 'fail' "[camel-remote] -NoBuild refused: out/$verifyTag was built from different sources, options or configuration"
                 $run.phase = 'fail'
                 $run.lastLine = "[camel-remote] -NoBuild refused: out/$verifyTag was built from different sources, options or configuration"

@@ -567,6 +567,24 @@ expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
 normalizers = ["normalize_newlines"]
 timeout_ms = 90000
 
+# Slow: a few seconds of the file's 104 s: a `--layer` template that writes only part of the switches
+# is completed from the default layer, a template that names another build is refused by name, and the
+# two spellings of one switch set leave the same command -- the layer's own head, so a reading of it
+# says which build it is about before any child runs.
+[[tests]]
+name = "selfchecks.promote.layer"
+desc = "`test/tools/promote.test.mjs --sections layer`: a `--layer` template that leaves `-Build release` out runs the build the default layer carries and says which switches it inherited, a switch the template writes itself is not repeated, a template that names the profile build is refused by name and starts nothing, and the template that writes `-Build release` itself and the one that does not leave one switch set, so their readings are of one build."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "layer"]
+envs = ["CAMEL_SELFCHECK_TRACE=1"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 90000
+
 # Fast: well under a second. The arithmetic of the performance ratio gate over made-up rows: a case's ratio
 # to the anchor, the drift between the anchor's two readings, the verdicts against a baseline table.
 [[tests]]
