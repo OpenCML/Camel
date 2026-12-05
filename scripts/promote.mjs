@@ -1537,6 +1537,22 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     const reportsDir = path.join(tree, config.reports)
     fs.mkdirSync(reportsDir, { recursive: true })
     for (const name of names) fs.copyFileSync(path.join(out, name), path.join(reportsDir, name))
+    // The retention rule for promotion records is the publish's, not a person's: the last three
+    // promotions' records are kept -- this one and the two before it. It is applied here, with this
+    // publish's own records already in the tree and before the commit that carries them, so the set
+    // that goes leaves in that commit. A deletion made after the records are landed is a change no
+    // commit carries, and the next checkout of this tree hands the file back.
+    //
+    // A publish that fails after this point leaves the repository's records alone: the commit that
+    // holds the deletion is the one that is never pushed. A record that cannot be removed is said, not
+    // thrown -- the promotion has happened and is not undone by a file it did not need to keep. Files
+    // only: the one git operation is the commit that already carries these records.
+    let retired = []
+    try {
+        retired = dropOldPromotionRecords(reportsDir, promotion).dropped
+    } catch (error) {
+        appendLog(dir, `[retention] the promotion records older than the kept three were not dropped: ${error.message}`)
+    }
     git(tree, ['add', '--', config.reports])
     git(tree, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', `promotion ${promotion}: records of the whole fast layer on ${tip.slice(0, 12)}`])
     const recordCommit = git(tree, ['rev-parse', 'HEAD'])
@@ -1701,20 +1717,9 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         },
         { force: true },
     )
-    // The retention rule for promotion records is the publish's, not a person's: the last three
-    // promotions' records are kept. It runs here, after
-    // the push succeeded and the job says published: a publish that failed leaves the records alone.
-    // The set this publish took counts as present even though its own files land on integration a
-    // merge later, so the set the rule calls old is the one that is old once they arrive. A record
-    // that could not be removed is said, not thrown: the promotion itself has happened and cannot be
-    // undone by a file it did not need to keep. Files only -- no git operation; the next commit in
-    // this tree carries the deletion like any other change.
-    try {
-        const { dropped } = dropOldPromotionRecords(path.join(repo, config.reports), promotion)
-        for (const number of dropped) appendLog(dir, `retention: dropped promotion ${number} (3 kept)`)
-    } catch (error) {
-        appendLog(dir, `[retention] the promotion records older than the kept three were not dropped: ${error.message}`)
-    }
+    // Said only once the publish has happened: the commit that carries the deletion is the one that
+    // just landed, so a line here is a deletion the tree will see, not one a tree dropped on the floor.
+    for (const number of retired) appendLog(dir, `retention: dropped promotion ${number} (3 kept)`)
 }
 
 /**
