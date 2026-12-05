@@ -466,7 +466,7 @@ expect_output_contains = ["std::opt", "growth_budget: int = 4096"]
 
 [[tests]]
 name = "declaration.guard_script"
-tier = "slow"
+tier = "fast"
 desc = "The pass declarations are the only registry: the guard refuses `registerPass`, a parameter string in C++, a pass that exists on one side only, a module pass with no declaration, and an alias that names no declaration; it asserts the declarations and the kernels are a bijection, and lists every alias as resolved. The population is a lower bound here, not a count: a new pass moves no line of this test."
 kind = "behavior"
 tool = "node"

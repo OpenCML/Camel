@@ -49,7 +49,7 @@ tier = "slow"
 
 [[tests]]
 name = "portability.source_artifacts"
-tier = "slow"
+tier = "fast"
 desc = "No build output (.cmo, .so, .dll, .pdb, .o) sits under a source directory."
 kind = "behavior"
 tool = "node"
