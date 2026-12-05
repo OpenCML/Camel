@@ -349,10 +349,19 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 # written for, and eight is a pool wider than the work is deep, where the reservation rather than any
 # depth is the limit.
 
+# The four- and eight-worker readings below run `map_chunks.cml` rather than the case above. The two
+# items of `fib` above are calls, and a call is handed out whole -- one activation per walk, its scope
+# stays in place -- so that case reads `taken=0` at four and at eight workers while the run is faster
+# for it; a wider pool is not what turns a call's scope into work it can take. What those two readings
+# have left to measure is the element granularity, and the element loop is where the rule has elements
+# to take -- the wider pool is then the only difference between them, which is what the eight-worker
+# reading is about. The one-worker reading below still runs the case above, because what it says is
+# that a pool of one takes nothing.
+
 [[tests]]
 name = "grain.four_threads"
-desc = "The run's own account of the granularity rule at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`. With something to split and four workers, at least one scope is taken; `fanout_all` was not asked for, so nothing is forced, and the three answers add up to the scopes that asked. `workers` is the four the run was given."
-case = "../../../cases/para/handoff/fork_cost.cml"
+desc = "The run's own account of the granularity rule at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`. With something to split and four workers, at least one scope is taken; `fanout_all` was not asked for, so nothing is forced, and the three answers add up to the scopes that asked. `workers` is the four the run was given. The program below is a loop over elements (`map` and `filter` over arrays of thousands), because elements are the size this rule hands out: two independent calls in one body -- the program this entry ran before -- are handed out at the call instead, one activation per walk, so their scopes run in place and read `taken=0` while the run is faster for it. That is the rule answering about a piece of a different size, not the rule gone; element granularity is what is measured here."
+case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 verify_script = """
@@ -407,8 +416,8 @@ assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 
 [[tests]]
 name = "grain.eight_threads"
-desc = "The same reading at eight workers: the reservation is the pool's width minus the caller, so a wider pool takes at least one scope and the three answers still add up. This is where a rule that asks the pool and a rule read from a depth ceiling differ most: the old ceiling was a fixed depth whatever the pool was, and a wider pool is here the only difference."
-case = "../../../cases/para/handoff/fork_cost.cml"
+desc = "The same reading at eight workers: the reservation is the pool's width minus the caller, so a wider pool takes at least one element and the three answers still add up. It runs the same element loop as the four-worker reading, because a wider pool is not what makes a call's scope takeable -- that reading stays `taken=0` at any width -- while the elements of a loop are what a wider pool takes more of. This is where a rule that asks the pool and a rule read from a depth ceiling differ most: the old ceiling was a fixed depth whatever the pool was, and a wider pool is here the only difference."
+case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 verify_script = """
