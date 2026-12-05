@@ -269,6 +269,11 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
 node_handle_t Builder::fillNodeOf(
     node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values,
     const std::vector<runtime::gc_slot_idx_t> &slots) {
+    // The fill this builds is generated from a template, not a construction point the program wrote:
+    // there is no GCT node here to derive an origin from, so nothing is registered. A caller that has
+    // one registers the label of its own construction after this returns (`gir.brch.case`,
+    // `gir.static.tuple.fill`). The name `gir.fill` is not kept: a call that records nothing reads as a
+    // source that can be looked up, and there is none.
     // `fill::<T, ...F>(template: T, ...fields: ...F): T` says a construction is about the type it
     // makes and the values it is made of: the template comes first as an ordinary operand and the
     // values follow it in the order the target lays its components out, which is the order the call
@@ -315,7 +320,6 @@ node_handle_t Builder::fillNodeOf(
                         linkNodes(LinkType::With, placeNode, node);
                     }
                 }
-                registerNodeOrigin(context_, node, nullptr, "gir.fill");
                 return node;
             }
         }
@@ -328,7 +332,6 @@ node_handle_t Builder::fillNodeOf(
         values,
         inOrder ? std::vector<runtime::gc_slot_idx_t>{} : slots);
     stampPermissions(fillNode);
-    registerNodeOrigin(context_, fillNode, nullptr, "gir.fill");
     return fillNode;
 }
 
