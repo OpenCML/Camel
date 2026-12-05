@@ -128,7 +128,7 @@ Both streams carry the same bytes on every platform: a line ends with a line fee
 
   - `short`: one line per diagnostic, `(module)path:line:col: [Error]: message suggestion (name=..., code=0x...)`. This is the form scripts match; the test runner uses it.
   - `json`: an array of objects with `range`, `severity`, `code`, `message`, `relatedInformation` (the secondary locations: `location.path`, `location.range`, `message`) and `data` (`stage`, `name`, `moduleName`, `modulePath`, `suggestion`, `notes`).
-  - The environment variable `CAMEL_ERROR_FORMAT` gives the format when the option is absent.
+  - The format comes from this option and nothing else: a run that names no option gets `text`. It is not read out of the environment (design principles 9.3), so the same command line gives the same result on every machine. Every format is written to standard error, so standard output holds only what the program wrote.
   - Lines and columns start at 1 in `text` and `short` and at 0 in `json`; a column counts characters, not bytes.
 - `--color <auto|always|never>`: colours in `text` and `short` (default `auto`: only when the stream is a terminal, and never when `NO_COLOR` is set).
 - `--max-errors <n>`: compile errors reported before the compiler gives up (default 20; 0: no limit). When the limit is reached, the count line of the `text` format says so: `camel: 2 errors; stopped at the limit of 2 errors (--max-errors <n> raises it, 0 removes it)`. One run reports every independent error it finds; what follows from an error already reported is not reported again (see [technical/30_diagnostics_reporting.md](technical/30_diagnostics_reporting.md)). A run-time fault always ends the run at the first one.
