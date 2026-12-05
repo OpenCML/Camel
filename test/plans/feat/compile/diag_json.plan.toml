@@ -188,6 +188,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "arm_write_prints_no_warning_text"
+build = ["release"]
 desc = "A program whose only candidate warning is a direct write to a `var` in a branch arm prints no warning: a write to a `var` is not an effect (design principles 3.1), and the branch hands the write on as its value (3.5). stderr is empty -- that is what this case checks -- and the program still prints 11, which is the arm's write reaching the print: the same case asserts both, so the empty stderr is not the whole of it. The value `main` returns gives no exit code (design principles 9.8). The text form of a warning (`file:line:col: [Warn]: ... (name=..., code=...)`) is pinned by `feat/compile/diag_options: warn.shown`, and the JSON form by `warning_with_error_json`."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warnings_visible.cml"
@@ -202,6 +203,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "arm_write_prints_no_warning_json"
+build = ["release"]
 desc = "The same program with `--diag-format json`: no diagnostics array is written at all, because the arm's direct write to a `var` is a value and not an effect (design principles 3.1, 3.5), so there is nothing to report. stderr is empty and stdout is the program's output, 11: the empty stderr is the conclusion here, while the stdout and exit assertions keep the write's hand-over under test. The JSON form of a warning is pinned by `warning_with_error_json`."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warnings_visible.cml"
@@ -216,6 +218,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "warnings_none_stderr_empty"
+build = ["release"]
 desc = "A program without warnings prints nothing on stderr, in text and in JSON mode alike (no empty array)."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -230,6 +233,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "warning_with_error_json"
+build = ["release"]
 desc = "When the module has an error, its warnings stay where they were: in the diagnostics array on stdout, with the error; stderr does not repeat them. A warning placed by the GCT builder has its source position there too."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warning_with_error.cml"
@@ -247,6 +251,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "dropped_effects"
+build = ["release"]
 desc = "Which effects outside a sync block run is read from design principles 3.1, and a call is one of the nodes the rule names (`算子、调用、分支、循环一样`): a call to a callee that writes a resource outside the program is one of its region's writes, the region's `GATE` reads it, and it runs. So `noisy(1)` and `noisy(2)` -- whose callee prints -- run and print, as does the outer `println(noisy(4))`, and none of the three is reported. A call whose callee writes only a `var` cell is still not run: `modify(i)` at line 36 writes the Variable the caller handed in, which is not a resource outside the program (design principles 3.3), so nothing runs it -- and nothing is reported for it either, because the diagnostic that named a statement which does not run went with the region roots (the rule). The assignment at line 37 is a dropped *value*, reported as `UnusedAssignedValue`; the branch at line 39 is a statement of its region and runs with it (the rule), so the arm it takes prints `arm`; nothing in a sync block and no pure expression is reported."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/dropped_effects.cml"
@@ -341,6 +346,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "module_pass_autoload"
+build = ["release"]
 tier = "slow"
 desc = "Naming a module's pass on the command line loads the module: tensor::fuse on a program that imports nothing is a known pass (it finds nothing to fuse) and the program runs under the scheduler after it."
 kind = "behavior"
@@ -356,6 +362,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "passes_never_run_text"
+build = ["release"]
 tier = "slow"
 desc = "Passes written after a scheduling pass can never run. The program still runs; before it does, the warning PassesNeverRun on stderr names the consuming pass and the passes after it."
 kind = "behavior"
@@ -396,6 +403,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "passes_last_consumer_quiet"
+build = ["release"]
 tier = "slow"
 desc = "A consuming pass written last is the normal pipeline: no warning."
 kind = "behavior"

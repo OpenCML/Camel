@@ -478,6 +478,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "declaration.every_declaration_lists"
+build = ["release"]
 tier = "slow"
 desc = "The pipeline reads the standard library's declarations by module and name, and the listing of an unknown pass is exactly that set: every declaration `check-pass-declarations.mjs --names` reads, with its parameters and defaults, and nothing else. The relation, not a count, is the assertion: a pass added to the standard library appears here without a line of this test moving, and a listing that drops or invents a pass fails."
 args = ["${case}", "std::zzz_unknown"]

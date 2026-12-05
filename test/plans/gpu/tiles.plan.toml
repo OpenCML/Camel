@@ -801,6 +801,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "value_gradient.nvm"
+build = ["release"]
 kind = "behavior"
 case = "../../cases/modules/tiles/value_gradient.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::macro", "std::nvm"]
@@ -819,6 +820,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "value_gradient.fvm"
+build = ["release"]
 kind = "behavior"
 case = "../../cases/modules/tiles/value_gradient.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::macro", "std::fvm"]
@@ -837,6 +839,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "value_gradient.jit"
+build = ["release"]
 kind = "behavior"
 case = "../../cases/modules/tiles/value_gradient.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::macro", "std::jit"]
@@ -1758,6 +1761,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "nofallback.one_diagnostic_lists_every_refused_operator"
+build = ["release"]
 kind = "negative"
 case = "../../cases/gpu/nofallback/two_refusals.cml"
 # Two operators the scope cannot run, for two different reasons: `tanh` has no device

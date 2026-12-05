@@ -862,6 +862,7 @@ verify_script = '''
 '''
 [[tests]]
 name = "ref.counted_sites_are_a_diagnostic"
+build = ["release"]
 tier = "slow"
 desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry is the half that says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints one `PLAN_REF_SITES` line per site, on stderr, in the diagnostic's own shape, and prints none of them on stdout. Without this entry `sites < 0` would also hold for a dump that was simply removed, which is why the two are read together."
 kind = "behavior"

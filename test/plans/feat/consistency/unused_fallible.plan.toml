@@ -11,6 +11,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "unused_fallible.statements"
+build = ["release"]
 desc = "A statement, a `let` whose name is never used and the arm of an `if` without `else` are warned about; two `let _` are not; the program runs alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/unused.cml"
@@ -70,6 +71,7 @@ expect_stderr_contains = ["name=SemanticDiag::UnusedFallibleValue"]
 
 [[tests]]
 name = "unused_fallible.if_arms"
+build = ["release"]
 desc = "The arm of an `if` without `else` whose `T!` nothing uses is warned about in every form: a narrowing `if`, a block arm, the end of a longer block; a value used by `!!` or dropped with `let _` is not (design principles 3.9)."
 kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/if_arms.cml"

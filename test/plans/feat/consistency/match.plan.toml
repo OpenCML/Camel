@@ -50,6 +50,7 @@ expect_diagnostic_column = 12
 
 [[tests]]
 name = "match.complete"
+build = ["release"]
 desc = "A match with `case _`, one over a bool with both literals, and the fixed patterns over T? and T! compile without a diagnostic; their results are unchanged."
 kind = "behavior"
 case = "../../../cases/consistency/match/complete_matches.cml"

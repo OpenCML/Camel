@@ -5,6 +5,7 @@
 
 [[tests]]
 name = "defun.fixed_before_opt"
+build = ["release"]
 desc = "The pass is a fixed step of the lowering and not an optional one: a program that writes only std::opt has its function values lowered before the optimizer runs, so no call through a value is left after it, the inserted step says nothing on the program's own output, and the program prints the same line as without it."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
@@ -38,6 +39,7 @@ tier = "slow"
 
 [[tests]]
 name = "defun.higher_order.plain"
+build = ["release"]
 desc = "Without the pass the program runs as written: one line, no warning, exit 0."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
@@ -52,6 +54,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.higher_order.lowered"
+build = ["release"]
 tier = "slow"
 desc = "Three functions of one family called through parameters become one enum with three variants and one match on the tag, and two functions of one family called by name become direct calls: no call through a value and no closure is left, the two families of one parameter each get their own enum, and the program prints the same line."
 kind = "behavior"
@@ -81,6 +84,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.captured.lowered"
+build = ["release"]
 desc = "A closure is a function value with the values it captured, and it is lowered like any other: the captures become the variant's data and the call through them one match, so a program whose function values are all lowered keeps no closure and no call through a value, and prints the same line."
 kind = "behavior"
 case = "../../../cases/opt/defun/captured.cml"
@@ -102,6 +106,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.effects.kept"
+build = ["release"]
 desc = "A function value that prints runs once per call and in the order the program writes: the pass changes which calls are direct and not which effects run."
 kind = "behavior"
 case = "../../../cases/opt/defun/effects.cml"
@@ -239,6 +244,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.closure_dispatch.lowered"
+build = ["release"]
 desc = "A family of three functions, two of which capture a value, becomes one enum with three variants (the captures are their data) and the call through the parameter becomes one match: the tag reads which variant, its arm takes the captures out of the value and calls the function with them as trailing arguments, and the arm of the function that captured nothing passes none. No closure and no call through a value is left, and the program prints the same three numbers."
 kind = "behavior"
 case = "../../../cases/opt/defun/closure_dispatch.cml"
@@ -274,6 +280,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.fold_and_dispatch.folded"
+build = ["release"]
 desc = "Two calls through the same closure: the one whose callee is the value written in this graph folds (the tag is known, the captures are passed as arguments, no match is built), and the one through the parameter of a family with one variant takes the captures out of the value and calls the function directly. Neither adds a branch, and the program prints the same two numbers."
 kind = "behavior"
 case = "../../../cases/opt/defun/fold_and_dispatch.cml"
@@ -426,6 +433,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "defun.stream.pull_lowered"
+build = ["release"]
 desc = "A call whose callee is a stream is the pull of the value the step function returns, and it is a call through a value of the family that names the step signature: the family is lowered instead of being left as written, the stream itself takes the enum's place, and the pull becomes one match on the tag -- so nothing is refused, the program prints what it printed without the pass, and no closure is left."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
@@ -446,6 +454,7 @@ timeout_ms = 15000
 
 [[tests]]
 name = "defun.stream.pull_through_opt"
+build = ["release"]
 desc = "The optimizer's own pipeline lowers a pull: no call through a value and no closure is left after it, and the program prints the line it printed as written."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"

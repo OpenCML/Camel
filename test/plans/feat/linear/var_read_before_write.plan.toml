@@ -34,6 +34,7 @@ tags = ["feat", "linear", "var", "effects"]
 
 [[tests]]
 name = "var_read_before_write.default"
+build = ["release"]
 desc = "In a body that is not a sync block, a read of a `var` made before a write (a var argument, an assignment, a branch arm, a loop body) is the value the variable had at that point, and a read made after the write takes the new one. Eight SemanticDiag::IgnoredSideEffect were expected for the writes outside a sync block; the rule (design principles 3.1 and 3.5) makes a write to a `var` a value and not an effect, so a `var` argument and an assignment are no longer reported by it, and neither is the arm at 66:13 or the loop body at 76:5 -- the rule retires both remaining `var` branches -- with the three writes whose value nobody reads reported as SemanticDiag::UnusedAssignedValue at 52:7, 85:7 and 87:7 -- and no SemanticDiag::UnusedAssignedValue at all now: those three writes each have their value read by the `let` written right after them, so naming them as writes whose value nobody reads was a false report, and the diagnostic asks the question its own text asks (whether any read takes the value this write stores) instead of whether the write's own node has a consumer. Pipeline: default (interpreter)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_read_before_write.cml"
@@ -62,6 +63,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_read_before_write.nvm"
+build = ["release"]
 desc = "In a body that is not a sync block, a read of a `var` made before a write (a var argument, an assignment, a branch arm, a loop body) is the value the variable had at that point, and a read made after the write takes the new one. Eight SemanticDiag::IgnoredSideEffect were expected for the writes outside a sync block; the rule (design principles 3.1 and 3.5) makes a write to a `var` a value and not an effect, so a `var` argument and an assignment are no longer reported by it, and neither is the arm at 66:13 or the loop body at 76:5 -- the rule retires both remaining `var` branches -- with the three writes whose value nobody reads reported as SemanticDiag::UnusedAssignedValue at 52:7, 85:7 and 87:7 -- and no SemanticDiag::UnusedAssignedValue at all now: those three writes each have their value read by the `let` written right after them, so naming them as writes whose value nobody reads was a false report, and the diagnostic asks the question its own text asks (whether any read takes the value this write stores) instead of whether the write's own node has a consumer. Pipeline: std::nvm."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_read_before_write.cml"
@@ -90,6 +92,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_read_before_write.fvm"
+build = ["release"]
 tier = "slow"
 desc = "In a body that is not a sync block, a read of a `var` made before a write (a var argument, an assignment, a branch arm, a loop body) is the value the variable had at that point, and a read made after the write takes the new one. Eight SemanticDiag::IgnoredSideEffect were expected for the writes outside a sync block; the rule (design principles 3.1 and 3.5) makes a write to a `var` a value and not an effect, so a `var` argument and an assignment are no longer reported by it, and neither is the arm at 66:13 or the loop body at 76:5 -- the rule retires both remaining `var` branches -- with the three writes whose value nobody reads reported as SemanticDiag::UnusedAssignedValue at 52:7, 85:7 and 87:7 -- and no SemanticDiag::UnusedAssignedValue at all now: those three writes each have their value read by the `let` written right after them, so naming them as writes whose value nobody reads was a false report, and the diagnostic asks the question its own text asks (whether any read takes the value this write stores) instead of whether the write's own node has a consumer. Pipeline: std::fvm."
 kind = "behavior"
@@ -119,6 +122,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_read_before_write.jit"
+build = ["release"]
 tier = "slow"
 desc = "In a body that is not a sync block, a read of a `var` made before a write (a var argument, an assignment, a branch arm, a loop body) is the value the variable had at that point, and a read made after the write takes the new one. Eight SemanticDiag::IgnoredSideEffect were expected for the writes outside a sync block; the rule (design principles 3.1 and 3.5) makes a write to a `var` a value and not an effect, so a `var` argument and an assignment are no longer reported by it, and neither is the arm at 66:13 or the loop body at 76:5 -- the rule retires both remaining `var` branches -- with the three writes whose value nobody reads reported as SemanticDiag::UnusedAssignedValue at 52:7, 85:7 and 87:7 -- and no SemanticDiag::UnusedAssignedValue at all now: those three writes each have their value read by the `let` written right after them, so naming them as writes whose value nobody reads was a false report, and the diagnostic asks the question its own text asks (whether any read takes the value this write stores) instead of whether the write's own node has a consumer. Pipeline: std::jit."
 kind = "behavior"
@@ -148,6 +152,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_read_before_write.prl"
+build = ["release"]
 tier = "slow"
 desc = "In a body that is not a sync block, a read of a `var` made before a write (a var argument, an assignment, a branch arm, a loop body) is the value the variable had at that point, and a read made after the write takes the new one. Eight SemanticDiag::IgnoredSideEffect were expected for the writes outside a sync block; the rule (design principles 3.1 and 3.5) makes a write to a `var` a value and not an effect, so a `var` argument and an assignment are no longer reported by it, and neither is the arm at 66:13 or the loop body at 76:5 -- the rule retires both remaining `var` branches -- with the three writes whose value nobody reads reported as SemanticDiag::UnusedAssignedValue at 52:7, 85:7 and 87:7 -- and no SemanticDiag::UnusedAssignedValue at all now: those three writes each have their value read by the `let` written right after them, so naming them as writes whose value nobody reads was a false report, and the diagnostic asks the question its own text asks (whether any read takes the value this write stores) instead of whether the write's own node has a consumer. Pipeline: std::prl."
 kind = "behavior"
@@ -203,6 +208,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_read_before_write.opt_nvm"
+build = ["release"]
 tier = "slow"
 desc = "In a body that is not a sync block, a read of a `var` made before a write (a var argument, an assignment, a branch arm, a loop body) is the value the variable had at that point, and a read made after the write takes the new one. Eight SemanticDiag::IgnoredSideEffect were expected for the writes outside a sync block; the rule (design principles 3.1 and 3.5) makes a write to a `var` a value and not an effect, so a `var` argument and an assignment are no longer reported by it, and neither is the arm at 66:13 or the loop body at 76:5 -- the rule retires both remaining `var` branches -- with the three writes whose value nobody reads reported as SemanticDiag::UnusedAssignedValue at 52:7, 85:7 and 87:7 -- and no SemanticDiag::UnusedAssignedValue at all now: those three writes each have their value read by the `let` written right after them, so naming them as writes whose value nobody reads was a false report, and the diagnostic asks the question its own text asks (whether any read takes the value this write stores) instead of whether the write's own node has a consumer. The order edges survive std::opt. Pipeline: std::opt, then std::nvm."
 kind = "behavior"

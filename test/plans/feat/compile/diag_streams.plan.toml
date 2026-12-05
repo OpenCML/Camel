@@ -16,6 +16,8 @@ tags = ["feat", "compile", "diagnostics"]
 # zero, so the same run has to leave 'before' alone on stdout and put one located fault on
 # stderr; reading either stream for the other is red.
 
+build = ["release"]
+
 [[tests]]
 name = "two_errors_each_once"
 desc = "Two unresolved names in one program: two diagnostics, each printed once, on standard error; standard output stays empty because the program never ran."

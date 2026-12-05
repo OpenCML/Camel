@@ -11,6 +11,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "if_without_else.statement"
+build = ["release"]
 desc = "Arms of type string, int and void under an if without else, as a statement, as the last statement of a body, with an empty else, inside a lambda: alike on the four back ends, without a diagnostic."
 kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"

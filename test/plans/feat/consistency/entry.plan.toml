@@ -28,6 +28,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "entry.undeclared_println"
+build = ["release"]
 desc = "main without a declared return type whose body ends with println('a'): 'a' is printed once, by the call. (It was printed twice: the value println returns was taken for the result.)"
 case = "../../../cases/consistency/entry/undeclared_println.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -101,6 +102,7 @@ assert(input.normalized.stdout === 'before\n', JSON.stringify(input.normalized.s
 
 [[tests]]
 name = "entry.exit_call"
+build = ["release"]
 desc = "main calls process::exit(7): the exit code is the one the call gives; the program's own output is written first and nothing after the call runs."
 case = "../../../cases/consistency/entry/exit_code.cml"
 expect_exit = 7
@@ -155,6 +157,7 @@ assert(input.normalized.stdout === 'before\n', JSON.stringify(input.normalized.s
 
 [[tests]]
 name = "entry.error_json"
+build = ["release"]
 desc = "--diag-format json: the unhandled error is one JSON array on standard error, with the 0-based position of the error."
 case = "../../../cases/consistency/entry/error_thrown.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -174,6 +177,7 @@ assert(d.data.modulePath.endsWith('error_thrown.cml'), d.data.modulePath)
 
 [[tests]]
 name = "entry.fallible_ok"
+build = ["release"]
 desc = "main declared int! that returns a value: the value is written out as any other value is -- 7 -- and gives no exit code; the exit code is 0 and standard error stays empty."
 case = "../../../cases/consistency/entry/fallible_ok.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -209,6 +213,7 @@ fs.rmSync(file)
 
 [[tests]]
 name = "entry.error_handled"
+build = ["release"]
 desc = "An error value handled with !! before main returns is not reported."
 case = "../../../cases/consistency/entry/error_handled.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

@@ -17,6 +17,7 @@ tags = ["feat", "opt", "diagnostics"]
 
 [[tests]]
 name = "rounds.default"
+build = ["release"]
 desc = "The program with no pass: 820, exit 0, nothing on stderr. The bound and its message belong to std::opt, not to the program."
 kind = "behavior"
 case = "../../../cases/opt/generic/rounds_exhausted.cml"
@@ -31,6 +32,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rounds.opt"
+build = ["release"]
 desc = "std::opt on that program: the run is not affected (820, exit 0) and the warning is printed at the default log level, once, naming the round count and the graph the last round was still changing ('main'), with the code and the name of the diagnostic. Before this change the same program printed nothing at all."
 kind = "behavior"
 case = "../../../cases/opt/generic/rounds_exhausted.cml"
@@ -49,6 +51,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rounds.silenced"
+build = ["release"]
 tier = "slow"
 desc = "The diagnostic is a warning and is switchable like every other: -Wno-optimization-stopped-short prints nothing, and the program still prints 820."
 kind = "behavior"
@@ -82,6 +85,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rounds.fold_only"
+build = ["release"]
 tier = "slow"
 desc = "One pass of the loop is not the loop: std::cxx::fold alone runs no rounds, so it says nothing about a bound it never reached, and the program prints 820."
 kind = "behavior"

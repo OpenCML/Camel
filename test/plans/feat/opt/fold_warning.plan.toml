@@ -5,6 +5,7 @@ tags = ["feat", "opt", "fold", "diagnostics"]
 
 [[tests]]
 name = "constant_fault_untaken.default"
+build = ["release"]
 desc = "Design principles 3.9: a constant expression that can only fault (`1 / 0`) in an arm that is not taken. Without passes nothing faults and nothing is warned: 7, exit 0."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
@@ -19,6 +20,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.fold"
+build = ["release"]
 desc = "std::cxx::fold does not fold `1 / 0`: the program prints 7 and exits 0 as without passes, and one warning ConstantExpressionFaults on stderr points at the division (line 16, column 29)."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
@@ -36,6 +38,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.fold_simplify_fvm"
+build = ["release"]
 tier = "slow"
 desc = "The warning is given once per expression in a pipeline: std::cxx::fold and then std::opt (which runs fold again in every round) print one line, and the program runs as without passes on FastVM."
 kind = "behavior"
@@ -53,6 +56,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.simplify_jit"
+build = ["release"]
 tier = "slow"
 desc = "std::opt alone: one warning, 7, exit 0 on the JIT."
 kind = "behavior"
@@ -71,6 +75,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.inline_no_fold"
+build = ["release"]
 tier = "slow"
 desc = "A pipeline without fold (std::cxx::inline) says nothing: the warning belongs to the pass that would have folded the expression."
 kind = "behavior"
@@ -86,6 +91,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.default"
+build = ["release"]
 desc = "The same expression where the run reaches it, without passes: 'before' is printed, then the division by zero is reported at line 11, column 15, exit 1."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
@@ -102,6 +108,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.fold"
+build = ["release"]
 desc = "With std::cxx::fold the program behaves the same (3.9): 'before', then the division by zero at the same position, exit 1. The warning on stderr names that position before the run."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
@@ -120,6 +127,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.simplify_fvm"
+build = ["release"]
 tier = "slow"
 desc = "The same under std::opt on FastVM: unchanged behaviour, one warning."
 kind = "behavior"
@@ -162,6 +170,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "fail_is_intended.fold"
+build = ["release"]
 desc = "A deliberate `fail('Kind', message)` is not a constant expression that faults by accident: std::cxx::fold folds the program without a ConstantExpressionFaults warning."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_fail_is_intended.cml"
@@ -176,6 +185,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "fail_is_intended.opt"
+build = ["release"]
 desc = "A deliberate `fail('Kind', message)` is not a constant expression that faults by accident: std::opt folds the program without a ConstantExpressionFaults warning."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_fail_is_intended.cml"

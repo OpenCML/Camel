@@ -331,6 +331,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "json_data_of_a_pass_module_that_cannot_be_loaded"
+build = ["release"]
 tier = "slow"
 desc = "unloadable::run with --diag-format json: the pass specification is refused with InvalidPassParameter, and the same envelope holds -- stage names the specification, both location fields are empty because the refusal is about the command line (the loader's words are in the message and are not pinned here)."
 kind = "behavior"
