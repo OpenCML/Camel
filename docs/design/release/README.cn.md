@@ -39,7 +39,7 @@
 | `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
 | `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
 | `transforms/` 程序变换与训练（初稿，决策者审阅中） | program-transforms、training | — |
-| `backends/` 执行后端与 `std::cpp` | cpp-standalone | — |
+| `backends/` 执行后端与 `std::cpp`（初稿，决策者审阅中） | cpp-standalone | — |
 | `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
 | `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
 | `pipeline/` 命令行与流水线 | cli | — |

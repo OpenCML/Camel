@@ -852,3 +852,85 @@ concurrency/README.cn.md：
 9. **10.2 的查找顺序没写 `CAMEL_PACKAGES`**：实现与语言参考都在 `-I` 之后、标准库之前查它（`docs/cli.md:85`）；9.3 允许环境变量给出位置。补一句即可。
 10. **10.3"编号在单位内有效，装载时换成全程序编号"与 2.3"图没有另设的编号身份"相抵**：对图，装载后没有全程序编号。同 `graph-model/` 审计第三部分第 3 条。
 11. **运行时实例化需要编译器在场**：12-05 裁定"运行时才定类型的实例也进这张表"、10.7 宿主按实参类型实例化，都要求进程里带着编译器与模板；10.6 说 `std::cpp` 生成"可以脱离运行时独立部署的程序"。部署出去的程序被宿主以新类型调用泛型 `export func` 时怎么办，原则没写（只能链接运行时与编译器，或在转译时把要的实例列全）。10.7"实例化并缓存实例"的"缓存"指进程内的实例表还是模块缓存，也没写清；新文档按进程内的实例表写。
+
+## backends/
+
+核对基于 `Camel-fsh-dev` 的 `a7794af4b7`，只读代码，没有构建或运行。路径相对 `src/`，除非写明。
+
+### 一、与实现的差距（实现欠账）
+
+#### 宿主与 `std::run`
+
+1. **Python 宿主不跟随 `std::run`**：执行 `export func` 固定用节点虚拟机（`bindings/python/module.cpp:12-16` 的说明，`module.cpp:889-890` 的 `NodeVMSchedPass vm(context); vm.callGraph(...)`）。设计（backends 第 7 节，原则 10.6、10.7）是用 `std::run` 的目标，默认 `std::fvm`。
+2. **Python 宿主的另两条**（归 `arrays/`、`modules/`，这里只记）：执行期间不释放 GIL（`module.cpp` 里没有 `PyEval_SaveThread` 一类的调用）；泛型 `export func` 拒绝调用（`module.cpp:41-42`），原则 10.7 要求按实参类型实例化。
+3. **`std::cpp` 没有 `run` 参数**：`stdlib/std.cml:156-157` 的 `cpp::<F>` 没有 `with` 参数；生成的程序也没有"执行运行时产生的函数"这条路（见下面第 9 条），所以"转译时取 `std::run` 的目标写进程序"无处落地。
+
+#### 执行计划与后端共同守的
+
+4. **经函数值的尾调用不是尾调用**：执行计划的尾调用只收 `FUNC`（`kernel/include/camel/runtime/exec_plan.h:290-291`"The FUNC nodes in tail position"）；字节码的 `TAIL` 只用于直接调用（`stdlib/std/fvm/bytecode.h:43,151`）；节点虚拟机的尾调用帧也只走直接调用（`stdlib/std/nvm/nodevm.cpp:198-260`）。设计（backends 第 4.3 节）按原则 3.9、9.6 要求直接调用与经函数值的调用一样不使栈增长、不计数。`std::cpp` 同样（旧稿 6.3 已记为"照普通调用处理"）。
+5. **浮点除以零是故障**：解释器 `stdlib/std/builtin/operators/ops.cpp:637-652`（`f32`、`f64` 的零除数抛 `DivisionByZero`），生成程序的头文件 `stdlib/std/cpp/include/camel/standalone/num.h:107-121`（"dividing by zero is DivisionByZero at `site`, for floats too"，`bf16`、`f16` 同）。原则 7.1："浮点除以零得无穷或 NaN，不是故障"。两处要在同一笔里改（`operators/` 应当也记了解释器一侧）。
+6. **后端里按名字的实现表**：`std::fvm` 的内联算子表按 URI 文字建（`stdlib/std/fvm/inline_operators_registry.cpp:24-30`），`std::cpp` 的译法表按 URI 查（`stdlib/std/cpp/operator_rules.cpp:1912-1916` 的 `findOperatorRule(uri)`），都不是挂在算子记录上的登记（原则 9.10，`operators/` record 第 4 节）。另：这些 URI 写作 `:op/add_i`，没有原则 9.3 要求的 `std:` 模块前缀（归 `operators/`）。
+7. **遍的类别记在 C++ 类上，驱动按类分派**：`GraphSchedulePass`、`GraphTranslatePass`（`kernel/include/camel/execute/pass/sched.h:8`、`trans.h:8`），驱动以 `dynamic_cast<GraphSchedulePass *>` 判断（`kernel/execute/pass.cpp:2523,2701,2741,3030`）。原则 9.1 说"实现里都是函数，不设字段记录类别"。我在 backends 第 1 节写成"流水线只问这个遍执不执行程序，答案由遍自己给出"（`executesTheProgram()` 已经是这个形状），类层次本身是否要拆，见下面"原则里的问题"第 1 条。
+8. **过时的注释**：`kernel/include/camel/execute/pass/base.h:47-52` 说"驱动在消费程序的遍之前每个值提取一种写法"，实际代码不做隐式提取、直接拒绝（`kernel/execute/pass.cpp:3070-3079`），代码是对的，注释要改。`stdlib/std/macro/eval.cpp:5` 自称"Macro compile-time evaluator"，与原则第 8 节"`std::macro` 不是编译期"相反。
+
+#### `std::cpp`
+
+9. **运行时改图的第三层没有**：桥只运载数、布尔、字符串、数组与外部对象（`stdlib/std/cpp/include/camel/standalone/bridge.h:53,86-161` 的 `Value::Kind`），没有"带着图的函数"；把函数值交给运行时算子在实参类型检查处拒绝（`stdlib/std/cpp/function_emitter.cpp:1013-1022`）。设计（cpp 第 9 节，原则 10.6）是函数带上它的图、改图的调用经桥交给运行时、新函数用 `std::run` 的目标执行。
+10. **`std::cpp` 仍然拒绝程序**：拒绝走诊断 `TranslationRefused`（`stdlib/std/cpp/cpp_export.cpp:35-52`），拒绝点包括带收集输出的循环（`function_emitter.cpp:1481`）、若干函数值类型（`:1844`）、若干转换（`:2237`）、种类不是常量的 `fail`（`:2284`）、按算出的名字或位置取成员（`:1092,2018,2060`）、开秩的遍历（`:1288`）、`main` 的数组与结构体形参（`program_emitter.cpp:457-467`，而 `camel` 命令行能从文件读它们）、算出来的顶层值（`program_emitter.cpp:497-505`）。设计（cpp 第 1、10 节）是不拒绝：独立译法覆盖不到的经桥，`main` 能读的形参类型与 `camel` 相同，顶层值在 `main` 之前照常求。
+11. **没有静态规划**：所有数组都是计数句柄 `rt::Array<T>`（`stdlib/std/cpp/cpp_types.cpp:473-477`），头文件里没有区域分配；转译器不读执行计划里的原地决定（`stdlib/std/cpp/` 下没有 `storageReuse` 的引用），移动只写在少数几处（`function_emitter.cpp:105-122`、`:904`）。设计见 cpp 第 4 节（原则 10.5）。
+12. **`var` 仍有单元**：被闭包捕获的 `var` 与 `var` 形参译成共享的 `rt::Cell<T>`（`cpp_types.cpp:478-481`，`include/camel/standalone/fn.h:13-19`，`function_emitter.cpp:350-354`，`operator_rules.h` 的 `CppValue::Cell`）。原则 3.5：闭包捕获的是值，`var` 形参是传入值、传回新值，没有单元。根子在内核的类型里还有"单元"这种元组（`kernel/include/camel/core/type/composite/tuple.h:104-107`，打印成 `var T`），归 `types/`、`evaluation/`。
+13. **模块形式没有标准类型的包装**：`CppEmitMode::Module` 只是不写 `main`（`program_emitter.cpp:680-814`），导出的函数签名仍是 `rt::` 类型。原则 10.6 要求对外的签名用标准 C++ 类型。另：声明名 `cpp::module_file`（`stdlib/std.cml:171-177`）与诊断里写的 `std::cpp::module`（`cpp_export.cpp:17-19`）不一致。
+14. **桥上的数组逐元素拷贝**：`stdlib/std/cpp/standalone_bridge.cpp:8-12`（"an array ... as its elements copied out"）。设计（cpp 第 8 节）是按数据块交换。
+15. **生成的程序读环境变量**：`CAMEL_ERROR_FORMAT`（`include/camel/standalone/core.h:204-208`）决定报告的格式，`CAMEL_TIME`（`core.h:242`）在退出时往标准错误写一行耗时。两者都在台账里（`test/tools/check-env-switches.mjs:75,81`）；是否算"改变输出的设置"，见下面"原则里的问题"第 7 条。
+16. **注释与文档引用**：`include/camel/standalone/entry.h:21` 还说参数错误的报告"on standard output"，`core.h:249-256` 实际写到标准错误；`core.h:6`、`operator_rules.h:5` 等处引用 `docs/design/cpp-standalone`，替换时一并改。
+
+#### JIT、`std::macro`、`std::prl`
+
+17. **`jit:exec` 回调正在运行的后端**：`stdlib/jit/src/module.cpp:7-16`：算子"asks the backend that is running the program to run the callee's graph"，后端不是 fast VM 时拒绝。设计（backends 第 6 节）按原则 3.6"算子不回调后端"：`jit::compile` 编好机器码，改写出的算子执行这份代码，任何后端照常执行。这条设计是我按原则推出的，见"原则里的问题"第 4 条。
+18. **`std::macro` 有自己的一份求值器**：`stdlib/std/macro/eval.cpp`（1451 行），读执行计划，但节点的求值不是与后端共用的那一套（目标架构 README 2.2"宏求值器也是一个后端，用同一套"）。
+19. **`std::prl` 仍有逐节点的求值器与回调函数值的算子**：`stdlib/std/prl/taskflow.h:298-304`（`linear`）、`:495-515`（不合作用域模型的图"evaluated node by node"）、`:686-690`（`:mark/...` 的 map、apply、filter、reduce、foreach）。`repetition/` scheduling 第 2 节写的是"`std::prl` 没有自己的逐节点解释器"、只有 `EACH`/`LOOP`；这条应已记在 `repetition/` 的欠账里。
+
+#### 对照与杂项
+
+20. **对照的参考不是 `std::nvm`**：`test/tools/cppexec/run.py:5,620` 拿 `std::cpp` 与 `std::fvm` 比；`test/tools/backend-differential.mjs:5-9,39-40` 只比 `std::nvm` 与 `std::fvm`，`std::jit`、`std::prl` 排除在外。原则 9.2 定 `std::nvm` 为参考（归 `testing/`）。
+21. **`std.cml` 里 `std::jit` 的声明放在"The allocator"一节下**（`stdlib/std.cml:179-198`），`:451-467` 留着一行没写完的文档注释与一串空行。
+22. **顺带看到、归别组的**：流水线在 `std::opt` 前自动插入去函数化（`kernel/execute/pass.cpp:2586-2600`，`std.cml:38-39` 也这样写），违反原则 9.1、9.2"执行器不替任何遍补插步骤"，应当是 `std::opt` 组合遍自己的一步（归 `optimizer/`）；`.opencmlrc` 还读 `passes.prefix`、`passes.suffix`、`passes.fallback`（`tools/camel-cli/opencmlrc.cpp:154-162`），原则 9.2 说 `.opencmlrc` 关于流水线只记一条默认流水线（归 `pipeline/`）。
+
+### 二、旧文档里丢掉的
+
+旧组只有 `docs/design/cpp-standalone/README.cn.md` 与 `proto/` 下五个原型文件。
+
+- 状态行、依据、基线提交、计时与负载说明，【实测】【读码】【未查】标注：过程记录。
+- 第 0 节摘要里的实测表（`fib`、两百万字符串、编译时间）与第 5.1、7.4、12.3 节的计时表：读数，不是设计；只把结论留下（计数作形参最快，计数句柄比不回收更快更省）。
+- 第 1.3 节后半那一串工作守则（"同一输入两种输出先停止加用例""把不稳定压成稳定地错""名单两个方向都查""故障句是语言的一部分""语言没有还是我们没有""grep 的口径"等）：过程教训。成立的检验规则收进 cpp 第 11 节与 backends 第 10 节（四个后端说同一句话、转译确定、名单两向、故障句逐字对照）。
+- 第 2 节起点（覆盖率表、旧转译器的结构）、第 12 节分阶段、12.1 覆盖率表、12.2 缺陷 D1–D12、12.4 变基改动、12.5 落地守则、第 14 节"最不放心"、附录 A/B 与 `proto/*.cpp`、`proto/*.cml`：过程与历史。
+- 第 4 节表里 `any` 的拒绝：语言已没有 `any`。
+- 第 4、5.3 节的 `var` 单元写法（旧表的"`var` 名字与形参"一行本已是 SSA，但代码里还有 `rt::Cell`）：按原则 3.5 写成没有单元。
+- 第 5.4 节"经 `Ref` 成环、计数不回收、10.5 允许不回收"：作废。现行原则 3.5、10.5 下 `Ref` 的内容里不能有 `Ref`、闭包类型提到握着的句柄，值不成环，计数能回收一切。
+- 第 5.5 节"没有选的做法"（区域先被否、后被改选；`shared_ptr`、标准库值类型）：讨论过程；保留了"值类型只给元组等"的理由。
+- 第 5.2 节"迁移之前两种后端结果不同"：过渡说明。
+- 第 6.2 节"子图形态的臂（`FUNC` 臂图并入）"、第 6.3 节"`LOOP` 落地前降级为尾递归子图"、第 6.4 节的 `JOIN`、`SYNC`、`wait`：节点模型已改（臂只有区域一种形态，原则 2.2；排序靠 `GATE` 与三种边）。
+- 第 6.3 节"经函数值的尾调用照普通调用处理、计数且用栈"：推翻（原则 3.9、9.6），改成经蹦床不使栈增长。
+- 第 7.1 节"报告写在标准输出上，因为解释器写在那里"：推翻（原则 3.9 诊断一律写到标准错误；代码已改）。
+- 第 7.1 节 `CAMEL_ERROR_FORMAT=short`"显示风格、不钉"：没写进新文档；诊断格式是全局选项（原则 9.3），生成的程序怎样取它见"原则里的问题"第 7 条。
+- 第 7.2 节 `throw error(...)`：语言没有 `throw`（原则 3.9）。第 7.2 节"递归上限的故障能否被隔离【未查】"：没写，提为"原则里的问题"第 3 条。
+- 第 7.3 节"只有显式声明了返回类型的 `main` 才输出返回值，没声明的不打印"：与原则 9.8 不符（返回值不论什么类型都是同一个意思，由驱动写出），新文档按 9.8 写。`exit(n)` 的旧算子名 `:exit` 改为 `process::exit`。
+- 第 8 节的旧 URI 写法（`:op/lt_l`、`:mark/map_arr`、`:mark/isolate`）与"调用子图的算子"一类：按原则 3.6 没有回调子图的算子；URI 写法归 `operators/`。
+- 第 8 节两处意外的打印（Q3）：解释器缺陷，已修。
+- 第 9 节"张量过桥要拷贝，以后零拷贝是不改语义的优化"：改成设计（按数据块交换），现状记为欠账第 14 条。`tensor:zeros` 的元素类型清单、`c64`/`c128` 的签名不一致：归 `arrays/`、`operators/`。
+- 第 10 节编译时间与预编译头、`docs/cpp_export_build.md` 的改写、"不提供 CMake"：前两项是读数与过程；CMake 只留一句"放进自己的构建只要一个目标与一个包含目录"。
+- 第 11 节 `cppexec` 的命令、清单文件名、计划名：归 `testing/`。
+- 第 13 节 Q1–Q8：Q1（报告逐字相同）、Q2（精确计数）、Q7（`--arg`）、Q8（秩 0 打印成元素）写成设计；Q3 已修；Q4、Q5（删 `std::cpp::bench`）已了结；Q6（`map` 先顺序）由 `EACH` 按下标的 `for` 取代。
+- 第 14 节第 8 条"只在 Linux、clang 上实测"：过程；平台相关的只剩大栈线程，写进 cpp 第 5 节。
+
+### 三、原则里的问题（只报，不改）
+
+1. **遍的类别**：原则 9.1 说三类遍"实现里都是函数，不设字段记录类别"，但流水线必须知道一个遍执不执行程序（`main` 的参数是否必须到齐、`std::run` 的目标"不是调度遍就拒绝"——后者写在 `AGENTS.md`，原则 9.2 没写）。建议原则写明"遍自己回答它是否执行程序"，或把 `std::run` 对目标的要求写进 9.2。
+2. **`std::macro` 属于哪一类**：原则 9.1 列调度遍时只举 `std::nvm`…`std::prl` 与 `std::nop`，第 8 节说 `std::macro` 执行程序的一部分、交回剩下的图——按 9.1 的定义它是调度遍（负责人 12-05 也这样说过），原文没有明说。
+3. **`attempt` 隔不隔离资源极限**：原则 3.9 说故障源包括资源极限（递归过深、内存耗尽），`attempt` 把边界内的故障变成错误值，但没说资源极限算不算"边界内的故障"。后端与生成的程序要一致地实现，需要一句话定下。
+4. **`#jit` 不在原则里**：原则只有 `std::jit`（后端）。`jit` 模块的 `#jit` + `jit::compile` 是负责人认可过的"局部改写"用法，我按原则 3.6（算子不回调后端）、13.2（低层计算是图到图的改写，最后一步打印成目标代码）把它写成"编好的代码是改写产物，执行它的是普通算子"（backends 第 6 节）。请确认这条推论。
+5. **经函数值的尾调用**：原则 3.9 只说"尾递归不使栈增长"，9.6 说直接调用与经函数值的调用"数同一个数"。我据此写成两者都不使栈增长（backends 第 4.3 节、cpp 第 5 节的蹦床）。若负责人认为经函数值的尾调用可以用栈，要在 3.9 写明。
+6. **C++ 模块接口的两处空白**（原则 10.6"生成的模块接口用标准 C++ 类型"）：没被处理的错误值与故障到了 C++ 调用方一侧是什么（我照 10.7 写成带种类名的一种异常）；泛型的 `export func` 怎么办（我写成不进模块形式的接口，因为实例化要编译器）。两处都请确认。
+7. **诊断格式的来源**：原则 9.3 把诊断格式列为全局选项，又说改变输出的设置不进环境变量；`camel` 与生成的程序都读 `CAMEL_ERROR_FORMAT`（`docs/cli.md:131` 也这样写）。诊断写在标准错误上，算不算"输出"没有定。
+8. **复数除以零**：原则 7.1 说浮点除以零得无穷或 NaN、不是故障，没提复数；生成的程序与解释器目前把复数的零除数当故障（旧稿第 4 节"复数的零是故障"）。按"浮点一律按 IEEE"推应当也不是故障，请在 7.1 或 5.1 写明。
+9. **`main` 返回值的写法**：原则 9.8 说驱动在 `main` 之后把返回值"写出去"，没说写成什么样（照 `println` 的文字？`void` 什么也不写？）。我在 backends 第 8 节写成写到标准输出、`void` 不写，请确认。
