@@ -1,0 +1,37 @@
+/**
+ * The same shape as `impl_body_beyond_declaration.cml`, with a body that does what its operator
+ * declares: it is the negative control of the judgement, and the program reads as it did before the
+ * judgement existed.
+ *
+ * `t` is the same `#impl` function of the same operator, reached and expanded the same way -- `main`
+ * calls it directly and takes a derivative through a function value -- and its body only computes:
+ * no resource is touched, so every declaration covers it and the program publishes and runs. The
+ * readings are the ones the carry of held graphs made possible: the forward call answers the
+ * kernel's `4.0` for `t(2.0, 2.0)` and the lift answers from the body (`y=4.0 dy=4.0`).
+ */
+import rulesets.jvp
+import { jvp } from transforms
+
+#op(':op/div_d')
+func div_kernel(a: float, b: float) => float
+
+#impl(div_kernel)
+func t(a: float, b: float) => float sync {
+    return a * a
+}
+
+func u(x: float) => float {
+    return t(x, 2.0)
+}
+
+func use(f: (x: float) => float, z: float) => float {
+    return f(z)
+}
+
+func main() sync {
+    let kernel = t(2.0, 2.0)
+    'forward={}'->format<kernel>->println
+    let d = jvp(use)
+    let (y, dy) = d(u, 2.0, (), 1.0)
+    'jvp y={} dy={}'->format<y, dy>->println
+}

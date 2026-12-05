@@ -3456,6 +3456,8 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 7a702677918846cc ok test/cases/modules/autodiff/has_aux_refused_shapes.cml
 38122ecb7d3b3d79 ok test/cases/modules/autodiff/has_aux_vjp_named.cml
 07bd2c1aaff29fdd ok test/cases/modules/autodiff/has_aux_vjp_pair.cml
+89abc57c789c7c30 ok test/cases/modules/autodiff/impl_body_beyond_declaration.cml
+b1d214da54a0ddb1 ok test/cases/modules/autodiff/impl_body_within_declaration.cml
 6d657e338474a297 ok test/cases/modules/autodiff/jax_batching.cml
 366ef2c9017f213d ok test/cases/modules/autodiff/jax_derivatives.cml
 75005bd2520b3b79 ok test/cases/modules/autodiff/jax_has_aux.cml
