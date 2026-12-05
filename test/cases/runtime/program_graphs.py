@@ -29,7 +29,7 @@ from camel_arg import camel_from_argv  # noqa: E402
 # The install this case measures: `--camel <path>` names it; without it this tree's
 # `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
 EXE, ARGV = camel_from_argv(ROOT)
-SOURCE = str(ROOT / "test/cases/loops/captures.cml")
+SOURCE = str(ROOT / "test/cases/linear/loops/captures.cml")
 # The graphs of a library module written in Camel are named after the module that holds them.
 LIBRARY_PREFIXES = ("opt::", "rules::", "types::")
 

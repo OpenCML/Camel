@@ -12,7 +12,7 @@ timeout_ms = 30000
 name = "declared_and_refused"
 desc = "test::definitions (test-only): softmax, log_softmax (key 1.0: only the definition is declared), mean and relu (1.1 + the definition = 1.2) and sigmoid are built from tensor_definitions, each with its parameters and a portable content hash; a definition is built once; matmul has none; a definition without a function is rejected when declared. Refused when built, each with its reason: a cycle of two definitions (exp defined with softmax, which uses exp) and, since, softmax on that cycle too; a definition that reaches its own operator; a function of another arity; a function that reads a module-level value (a capture, whether the value is a literal or the result of a call, and the refusal names the captured values: a definition library is encoded as the function graph alone) an effect in the definition of a pure operator; a generic function; a missing function; a library that does not compile; a library that does not exist."
 kind = "behavior"
-case = "../../../cases/definitions/check.cml"
+case = "../../../cases/modules/definitions/check.cml"
 args = ["${case}", "test::definitions"]
 
 expect_exit = 0
@@ -55,7 +55,7 @@ for (const l of [
 name = "test_pass_is_not_in_a_pipeline"
 desc = "test::definitions is a test-only pass: no pipeline adds it, so a run that names no pass prints no definition."
 kind = "behavior"
-case = "../../../cases/definitions/check.cml"
+case = "../../../cases/modules/definitions/check.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_output_not_contains = ["DEFINITION "]
@@ -66,7 +66,7 @@ desc = "The kernels of softmax and log_softmax (default, positive and negative a
 kind = "snapshot"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
-case = "../../../cases/definitions/kernels.cml"
+case = "../../../cases/modules/definitions/kernels.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -79,7 +79,7 @@ desc = "The same program after test::expand_definitions: every softmax, log_soft
 kind = "snapshot"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
-case = "../../../cases/definitions/kernels.cml"
+case = "../../../cases/modules/definitions/kernels.cml"
 args = ["${case}", "test::expand_definitions", "${backend}"]
 
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -92,7 +92,7 @@ name = "expanded_nodes"
 tier = "slow"
 desc = "test::expand_definitions reports on stderr what it expanded: 10 softmax, 8 log_softmax, 5 mean, 3 sigmoid and 2 relu nodes, none left."
 kind = "behavior"
-case = "../../../cases/definitions/kernels.cml"
+case = "../../../cases/modules/definitions/kernels.cml"
 args = ["${case}", "test::expand_definitions", "std::nvm"]
 
 expect_exit = 0
@@ -109,7 +109,7 @@ assert(!err.includes('NOT EXPANDED'), 'every node is expanded')
 name = "gradients"
 desc = "The gradient of each operator through its own derivative rule against the gradient autodiff takes through its definition (the library imported directly): different algorithms, so they agree within a relative 1e-5 (sum |g_op - g_def| / sum |g_op|), not bit for bit; mean and relu exactly."
 kind = "behavior"
-case = "../../../cases/definitions/grad.cml"
+case = "../../../cases/modules/definitions/grad.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 verify_script = """
@@ -125,7 +125,7 @@ assert(out.includes('mean ok 0.0\n') && out.includes('relu ok 0.0\n'), 'mean and
 name = "gradients_expanded"
 desc = "The same after test::expand_definitions (before std::macro): the operators are expanded, so autodiff goes through the definitions on both sides and the gradients are the same."
 kind = "behavior"
-case = "../../../cases/definitions/grad.cml"
+case = "../../../cases/modules/definitions/grad.cml"
 args = ["${case}", "test::expand_definitions", "std::macro"]
 
 expect_exit = 0
@@ -143,7 +143,7 @@ name = "declared_definitions"
 tier = "slow"
 desc = "`camel inspect --ops` shows each definition with how the operands bind it."
 kind = "behavior"
-case = "../../../cases/definitions/kernels.cml"
+case = "../../../cases/modules/definitions/kernels.cml"
 args = ["inspect", "--ops", "${case}"]
 expect_exit = 0
 verify_script = """
@@ -165,7 +165,7 @@ assert(!byUri.get('tensor:matmul').semantics.definition, 'matmul has none')
 name = "mean_empty_fault"
 desc = "mean of a tensor without elements faults like its definition (the sum and the division in f64, one rounding into the element type, a float division by zero): the kernel raises DivisionByZero with the same message the expanded definition gives (mean_empty_fault_expanded), located at the call; the fault kinds agree, not only the fact of a fault (design principles 7.1)."
 kind = "behavior"
-case = "../../../cases/definitions/mean_empty.cml"
+case = "../../../cases/modules/definitions/mean_empty.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -184,7 +184,7 @@ assert(err.includes('mean_empty.cml:9:13'), `located at the call: ${err}`)
 name = "mean_empty_fault_expanded"
 desc = "The same program after test::expand_definitions: the definition's division faults with DivisionByZero and the same message as the kernel (mean_empty_fault), located at the division in the definition."
 kind = "behavior"
-case = "../../../cases/definitions/mean_empty.cml"
+case = "../../../cases/modules/definitions/mean_empty.cml"
 args = ["${case}", "test::expand_definitions", "${backend}"]
 
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -205,7 +205,7 @@ assert(err.includes('tensor_definitions.cml:61:'), `located at the division of t
 name = "mean_empty_axis"
 desc = "The mean over a nonempty axis keeps its empty output. A zero-length reduction axis with a nonempty output instead faults."
 kind = "behavior"
-case = "../../../cases/definitions/mean_axis_empty.cml"
+case = "../../../cases/modules/definitions/mean_axis_empty.cml"
 args = ["--arg", "mode=0", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -220,7 +220,7 @@ expect_output_contains = ["a reduction over no elements"]
 name = "mean_empty_axis_and_output"
 desc = "A zero-length reduction axis faults even when another zero dimension leaves no output positions."
 kind = "behavior"
-case = "../../../cases/definitions/mean_axis_empty.cml"
+case = "../../../cases/modules/definitions/mean_axis_empty.cml"
 args = ["--arg", "mode=1", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -235,7 +235,7 @@ expect_output_contains = ["a reduction over no elements"]
 name = "gradients_numel_shape"
 desc = "An element count is a shape, not data whose gradient is dropped: differentiating the definition graph of `tensor_definitions::mean` (the sum and the division in f64, one rounding into the element type) uses `numel(x)` as a constant shape count, so the mean is 2.5 and the gradient of the mean is 1/n per element (sum 1.0). This is the definition-level form of the `tensor:numel` exemption (design principles 9.9, 5.4)."
 kind = "behavior"
-case = "../../../cases/definitions/numel_shape.cml"
+case = "../../../cases/modules/definitions/numel_shape.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 expect_stdout_exact = "2.5\n1.0\n"
@@ -244,9 +244,9 @@ timeout_ms = 20000
 
 [[tests]]
 name = "content_identity.two_bodies_written_alike_answer_two_hashes"
-desc = "What a content hash identifies, read rather than assumed. Three functions of the library `identity_definitions` (`test/cases/definitions/identity_definitions.cml`) are the same shape and take the operator's one operand: the first two are written alike, the third differs by one constant. `test::content_identity` asks the store for each function and prints `portableGraphHash` of the program it builds (`DefinitionGraph::contentHash` is the same hash): the two written alike answer two hashes, so the hash names the definition and not only the bytes it computes -- which is what makes it the cache key of a definition and not an identity of a body. The body-level identity that IS content-only is the block's: two bodies written at two places answer one `block:` name and one operator (`runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form`), and one constant changed answers another. The commit's `sameContent` side is pinned where it is observable, by `feat/opt/edges.plan.toml`'s `EDITONLY reused=0` over an edge-only edit."
+desc = "What a content hash identifies, read rather than assumed. Three functions of the library `identity_definitions` (`test/cases/modules/definitions/identity_definitions.cml`) are the same shape and take the operator's one operand: the first two are written alike, the third differs by one constant. `test::content_identity` asks the store for each function and prints `portableGraphHash` of the program it builds (`DefinitionGraph::contentHash` is the same hash): the two written alike answer two hashes, so the hash names the definition and not only the bytes it computes -- which is what makes it the cache key of a definition and not an identity of a body. The body-level identity that IS content-only is the block's: two bodies written at two places answer one `block:` name and one operator (`runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form`), and one constant changed answers another. The commit's `sameContent` side is pinned where it is observable, by `feat/opt/edges.plan.toml`'s `EDITONLY reused=0` over an edge-only edit."
 kind = "behavior"
-case = "../../../cases/definitions/identity.cml"
+case = "../../../cases/modules/definitions/identity.cml"
 args = ["${case}", "test::content_identity"]
 expect_exit = 0
 # The hashes themselves are not pinned: on this path two processes of the same commit do not answer

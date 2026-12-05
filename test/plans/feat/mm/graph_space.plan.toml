@@ -75,7 +75,7 @@ name = "graph_space.encoded_graph_is_released"
 tier = "slow"
 desc = "test::graph_release: a pass that encodes a graph version (what a specialization does) and no program binds it does not leave it in the graph space. The version is a root graph with 20000 nodes more (about 560 KB); a collection while the pass runs keeps it, because the session that made it is still open. When the pass is over and no program bound it, the settle that ends the pass lets the next collection free it: the space it took is given back, and what the collector frees is the version itself, not only its chunks."
 kind = "behavior"
-case = "../../../cases/facts/two_functions.cml"
+case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::graph_release", "std::nvm"]
 
 expect_exit = 0

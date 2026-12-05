@@ -33,7 +33,7 @@ name = "facts.arrangeable_conversion_pair"
 tier = "fast"
 desc = "`test::facts_compare` on a program whose two `:op/cast` nodes convert different pairs: `f32[...]` into `f32[2, 3]` checks the value's shape when it runs and may fault, `float[6]` into `f32[]` keeps every value it is given. The fact's row for the operator has one node answered freely arrangeable and one answered no, with no node unanswered: a conversion's fault term is a property of the pair of types it converts between, so a row read from the operator alone -- which says 'a cast may fault' about both -- cannot be what produced it. The two nodes are one row because they are one operator, and the row is split because they are two pairs."
 kind = "behavior"
-case = "../../../cases/facts/conversions.cml"
+case = "../../../cases/tools/facts/conversions.cml"
 args = ["${case}", "test::facts_compare"]
 
 expect_exit = 0

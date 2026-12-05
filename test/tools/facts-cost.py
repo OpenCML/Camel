@@ -20,14 +20,14 @@ It is a measuring instrument, not a test: nothing here has a threshold, and it i
 plan. Use it on the Linux host; on Windows ``getrusage(RUSAGE_CHILDREN)`` is not available.
 
 Example (Linux host, from the worktree root, with ``CAMEL_HOME`` set to the install to measure):
-the three pipelines of ``test/cases/facts/tensors_and_loops.cml`` that differ only in when the rules
+the three pipelines of ``test/cases/tools/facts/tensors_and_loops.cml`` that differ only in when the rules
 library is loaded -- ``control`` loads it before the seed, so the declaration epoch does not move
 under the measured pass; ``bump`` lets ``std::opt`` load it; ``fold`` loads nothing:
 
     python3 test/tools/facts-cost.py --reps 21 \
-      --case "bump=test/cases/facts/tensors_and_loops.cml test::facts_seed std::opt test::facts_check" \
-      --case "control=test/cases/facts/tensors_and_loops.cml test::facts_load_rules test::facts_seed std::opt test::facts_check" \
-      --case "fold=test/cases/facts/tensors_and_loops.cml test::facts_seed std::cxx::fold test::facts_check" \
+      --case "bump=test/cases/tools/facts/tensors_and_loops.cml test::facts_seed std::opt test::facts_check" \
+      --case "control=test/cases/tools/facts/tensors_and_loops.cml test::facts_load_rules test::facts_seed std::opt test::facts_check" \
+      --case "fold=test/cases/tools/facts/tensors_and_loops.cml test::facts_seed std::cxx::fold test::facts_check" \
       --baseline control --outdir /tmp/facts-cost
 
 The camel binary is ``$CAMEL_HOME/bin/camel`` unless ``--camel`` says otherwise; the working

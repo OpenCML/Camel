@@ -21,7 +21,7 @@ tags = ["feat", "tools", "facts", "kernel"]
 name = "facts.compare_effects"
 desc = "test::facts_compare reads the effect of every reachable graph through the fact layer (`fact::graphEffects`) and the effect of each of its nodes (`fact::nodeEffects`), and prints how often the graph's own answer agrees with the union of its nodes' answers. The program has a pure function, a branch, a loop and a call through a function value, so every level the walk visits is behind at least one graph of the case. A graph whose program runs outside a context has no store to read and is counted as no_context rather than answered; a graph with no nodes is counted as no_old. The run compares at least one graph, no graph's two answers differ, and no graph is answered by a store that does not exist."
 kind = "behavior"
-case = "../../../cases/facts/tensors_and_loops.cml"
+case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_compare"]
 
 expect_exit = 0

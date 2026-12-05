@@ -69,7 +69,7 @@
 // Usage:
 //   node test/tools/probe-facts-readers.mjs                      # the whole corpus
 //   node test/tools/probe-facts-readers.mjs --jobs 8             # wider
-//   node test/tools/probe-facts-readers.mjs --only cases/loops/  # a subset by path substring
+//   node test/tools/probe-facts-readers.mjs --only cases/linear/loops/  # a subset by path substring
 //   node test/tools/probe-facts-readers.mjs --limit 200          # the first 200, for a smoke run
 //   node test/tools/probe-facts-readers.mjs --camel <path>       # a binary other than $CAMEL_HOME's
 //
