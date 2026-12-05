@@ -773,8 +773,8 @@ self-test fails by name. Only the plans the project deliberately keeps out of an
 are exempt: `perf/**`, the GC-stress/`progen` plans on the self rule's `except` list, plans in the
 debug layer, and a sweep-only plan (`feat/mm/gc_poison_sweep`), which has no cases of its own. The
 rules that came out of that check name the plans a directory mirror cannot reach: the linear plans
-whose cases are under `test/cases/loops/` and `test/cases/macro/` (`hof_declared`,
-`loops_in_arms`, `loop_collect`), the JSON cases under `test/cases/modules/std/json/` (the three
+whose cases are under `test/cases/loops/` (`hof_declared`, `loops_in_arms`, `loop_collect`), the
+JSON cases under `test/cases/modules/std/json/` (the three
 JSON plans and the std facade), the unicode-path case (`feat/modules/unicode_paths`),
 `feat/consistency/print_formats`, the compiler benchmark (`feat/tools/compile_bench`), and the
 progen finding cases (`progen_simplify` with `capacity`). That last rule also stops those cases
@@ -782,7 +782,7 @@ from resolving, through the generic `test/cases/` rule, to `feat/opt/progen.plan
 random-program check an ordinary change must not run: a narrower directory rule for
 `test/cases/opt/progen/` comes first and selects no plan for the finding directory by itself.
 
-The graph-space gradient case in `test/cases/feat/mm/gc/` and the formatted-print case in
+The graph-space gradient case in `test/cases/mm/gc/` and the formatted-print case in
 `test/cases/trans/cpp/exec/` each resolve through their directory to a slow plan that does not run
 them, so a narrower directory rule comes first and the file rule names the plan that does.
 
