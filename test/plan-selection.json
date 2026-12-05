@@ -799,11 +799,6 @@
             "plans": ["feat/linear/loops.plan.toml", "feat/linear/hof_declared.plan.toml", "feat/linear/loops_in_arms.plan.toml", "feat/linear/loop_collect.plan.toml"]
         },
         {
-            "comment": "The macro cases: the definitions/facts/resources group below also covers them, plus the linear plan whose higher-order declaration cases live here.",
-            "paths": ["test/cases/macro/"],
-            "plans": ["feat/modules", "feat/tools", "feat/trans", "feat/linear/hof_declared.plan.toml"]
-        },
-        {
             "comment": "Case directories with no plan directory of their own: their cases are exercised by the module, tool and translation plans.",
             "paths": ["test/cases/definitions/", "test/cases/facts/", "test/cases/resources/"],
             "plans": ["feat/modules", "feat/tools", "feat/trans"]

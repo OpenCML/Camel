@@ -3166,6 +3166,7 @@ e1a32a7d363cbd16 ok test/cases/gpu/nofallback/two_refusals.cml
 cc11b109f58d84f9 ok test/cases/gpu/profile/device_region.cml
 48e97d0ea4654526 ok test/cases/gpu/profile/host_loop.cml
 be469d046a6280b0 ok test/cases/gpu/reading/device_reading.cml
+e7e62d5a7e158bdd ok test/cases/linear/hof_calls.cml
 76adf2e4a87fe8ac ok test/cases/linear/backend_agree/fault_in_callee.cml
 f8fdaf9cfbfa20b8 ok test/cases/linear/backend_agree/ordered_effects.cml
 4d06414222b3640b ok test/cases/linear/backend_agree/sort4.cml
@@ -3378,7 +3379,6 @@ f295c0690f1ed535 ok test/cases/loops/state_in_place_block.cml
 be2d3a6cbe068b2c ok test/cases/loops/tuple_destructure.cml
 06b7deea1c692963 ok test/cases/loops/without_state.cml
 efd773a64269d745 ok test/cases/loops/zero_leaf_state.cml
-e7e62d5a7e158bdd ok test/cases/macro/hof_calls.cml
 94bdd37b3e083e39 ok test/cases/modules/bytes_fault_from_array.cml
 381a92a32815a267 ok test/cases/modules/bytes_invalid_utf8.cml
 b9346aca9e36f775 ok test/cases/modules/bytes_text_reject.cml

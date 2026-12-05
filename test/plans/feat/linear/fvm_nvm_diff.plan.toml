@@ -607,7 +607,7 @@ case = "../../../cases/loops/zero_leaf_state.cml"
 [[tests]]
 name = "macro.hof_calls"
 desc = "The higher-order array operators called by a macro function (std::macro): they are native operators that call their function through the function-call service, which the macro evaluator provides (docs/technical/06_runtime_and_execution.md, the native operator..."
-case = "../../../cases/macro/hof_calls.cml"
+case = "../../../cases/linear/hof_calls.cml"
 
 # --- parse/syntax: 1 case ---
 
