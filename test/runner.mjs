@@ -68,7 +68,7 @@ const DEFAULT_TARGETS = ['smoke', ...MIRRORED_KINDS]
     .filter((directory) => fs.existsSync(directory))
 
 // Options that take a value: the value belongs to the option, not to the target list.
-const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends', '--approved-by'])
+const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends', '--approved-by', '--entry'])
 
 function resolvePlanPathFromSegments(segments) {
     if (segments.length === 0) return null

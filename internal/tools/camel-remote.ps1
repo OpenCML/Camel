@@ -423,6 +423,11 @@ param(
     # Run -NoBuild even when the install was built from different sources. The guard still prints
     # the mismatch and says it is continuing; this switch is never implied.
     [switch]$AllowStale,
+    # Push from a tree that has no push hook anyway. The push is then unguarded -- no arrival rule, no
+    # develop lock, no merge record, no trace check -- and the warning says so. This is never implied,
+    # and it exists because a machine that cannot install the hook must still be able to take a
+    # reading rather than be locked out of one.
+    [switch]$AllowNoHooks,
     # Drop this worktree's checkout on the host, build directory included, and stop. The branch
     # itself lives in the bare repository and locally; only the compiled output is lost.
     [switch]$Clean,
@@ -484,10 +489,11 @@ param(
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.
     [switch]$UpdateGolden,
-    # With -UpdateGolden: re-record only the entries named here (`<name>` or `<plan id>/<name>`, `*` is a
-    # wildcard, comma-separated). Each word reaches the runner as `--entry`, which starts only those
-    # entries, so no other entry's golden is rewritten. Without it, -UpdateGolden keeps its meaning of
-    # every entry of the named plans. A word that names no entry refuses the run.
+    # With -Plan: start only the entries named here (`<name>` or `<plan id>/<name>`, `*` is a wildcard,
+    # comma-separated). Each word reaches the runner as `--entry`. Under -UpdateGolden no other entry's
+    # golden is rewritten; in a checking run only the named entries are read, which is how a red case
+    # is read by name. Without it, both mean every entry of the named plans. A word that names no
+    # entry refuses the run, and -Changed and -AsMerge readings are never narrowed.
     [string[]]$Entry = @(),
     # Re-record the front-end AST snapshot instead of checking it: runs
     # `test/tools/parsecheck/check.py snapshot --update` on the host, after the build and before the
@@ -947,7 +953,18 @@ if ($AsMerge -and $asMergeReading) {
     # the plan stage asserts the host checkout's `HEAD^{tree}` against, and a reader who has only the
     # commit name has to go and resolve it to know which tree a transcript measured -- which is how
     # the branch tip got compared against a merge commit's tree twice.
-    $asMergeSha = if ($asMergeTree) { " as $($asMergeTree.Substring(0, 12))" } else { '' }
+    # The whole sha, and the record path beside it. A `Lane-Reading` line takes `camel-read/<sha>`, and
+    # `reading-record-check.mjs` matches that path exactly: a sha cut to twelve characters here is a line
+    # that names no record, and a reader who copies this line has no way to know. The short form read
+    # better; the long one is the only form that can be copied into a merge and stand.
+    # The branch-tip form has no merge tree of its own: the tree read is HEAD, so that is the sha the
+    # record is written under, and it is the one the line has to name.
+    $asMergeSha = if ($asMergeTree) {
+        " as $asMergeTree (record camel-read/$asMergeTree)"
+    } else {
+        $asMergeReadTree = (@(git -C $Path rev-parse HEAD 2>$null) | Select-Object -First 1)
+        if ($asMergeReadTree) { " (record camel-read/$asMergeReadTree)" } else { '' }
+    }
     $asMergeTreeSha = if ($asMergeTree) { " tree=$((git -C $Path rev-parse "$asMergeTree^{tree}").Trim())" } else { '' }
     Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha$asMergeTreeSha"
     # The selection the merge makes, on the same header: the tree is one thing and the layer is
@@ -998,8 +1015,9 @@ if ($Backends -and $Backends -notmatch '^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$') {
     Write-Host "[camel-remote] -Backends is a comma-separated list of back end names (letters, digits, underscore), got '$Backends'"
     exit 2
 }
-if ($Entry.Count -gt 0 -and -not $UpdateGolden) {
-    Write-Host '[camel-remote] -Entry narrows a -UpdateGolden recording; a checking run selects by -Plan'
+$entryRefusal = Get-CamelEntryRefusal -Entry $Entry -Plan $Plan -Changed ([bool]$Changed) -AsMerge ([bool]$AsMerge)
+if ($entryRefusal) {
+    Write-Host "[camel-remote] $entryRefusal"
     exit 2
 }
 if (@($Entry | Where-Object { $_.Contains("'") }).Count -gt 0) {
@@ -2252,6 +2270,42 @@ function Sync-StagingIntegration {
     Write-Host ("[camel-remote] the staging now has {0} at refs/heads/integration (it had {1})." -f $truthSha, $stagingShown)
 }
 
+# The hook a push from this tree would run. `core.hooksPath` is `.husky/_`, and a relative value is
+# resolved against the worktree that pushes, so the directory is the tree's own: a tree made by
+# `git worktree add` has none of it, and git reads a hooks directory that is not there as "there are
+# no hooks" -- the push succeeds, and the develop lock, the arrival rules, the merge record and the
+# trace check are all skipped with nothing said. This is the cheap half of the answer -- the files are
+# there and the hook is not an empty one -- asked before anything is transferred; the deep half runs
+# the hook, and `internal/tools/push-hooks-guard.ps1` is what making a worktree uses for it.
+function Get-PushHooksProblem([string]$Tree) {
+    $configured = "$(& git -C $Tree config --get core.hooksPath 2>$null)".Trim()
+    # A repository may configure no hooks path on purpose: git then runs the hooks directory of the
+    # repository itself, which a bare repository or a fixture may leave empty by design. Nothing is
+    # promised there, so nothing is refused.
+    if (-not $configured) { return '' }
+    $dir = "$(& git -C $Tree rev-parse --path-format=absolute --git-path hooks 2>$null)".Trim()
+    if (-not $dir) {
+        return "the tree at $Tree`: 'core.hooksPath' is '$configured', but git cannot say which directory that is, so whether this push would be checked cannot be answered."
+    }
+    $count = 0
+    if (Test-Path -LiteralPath $dir) {
+        $count = @(Get-ChildItem -LiteralPath $dir -Force -File -Recurse -ErrorAction SilentlyContinue).Count
+    }
+    $hook = Join-Path $dir 'pre-push'
+    $present = (Test-Path -LiteralPath $hook -PathType Leaf) -and ((Get-Item -LiteralPath $hook).Length -gt 0)
+    if ($count -gt 0 -and $present) { return '' }
+    return (@(
+            'the tree this run pushes from has no push hook:'
+            "  the tree             $Tree"
+            "  the hooks directory  $dir"
+            "  the hook git runs    $hook"
+            "  files in it          $count"
+            "  'core.hooksPath' is '$configured', which is relative, so it resolves against the tree that pushes, and this one has none."
+            '  Git reads a hooks directory that is not there as "there are no hooks": the push would run and every rule in it would be skipped, with nothing said.'
+            "  What installs it: cd '$Tree' ; npx husky     (internal/tools/new-worktree.ps1 does this when it makes a tree, and -VerifyOnly -Path <tree> asks again)"
+        ) -join "`n")
+}
+
 function Read-State([string]$statePath) {
     if (-not (Test-Path $statePath)) {
         return [pscustomobject]@{ updatedAt = $null; holder = $null; waiters = @(); recent = @() }
@@ -2794,6 +2848,20 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # same push. (Two call sites rather than a splatted argument list: PowerShell does not splat an
     # array into a native command's arguments, it passes the array's *characters* -- measured here,
     # and git answered with one `src refspec p does not match any` per letter.)
+    # The push below is the tree's own: its hook is what reads the arrival rules and the trace check,
+    # and a tree that has none of it pushes silently. Asked here, before anything is transferred.
+    $hooksProblem = Get-PushHooksProblem -Tree $Path
+    if ($hooksProblem) {
+        if ($AllowNoHooks) {
+            Write-Host "[camel-remote] WARNING: $($hooksProblem -replace "`r?`n", "`n[camel-remote] ")"
+            Write-Host '[camel-remote] -AllowNoHooks: continuing, and nothing this run pushes will be checked'
+        } else {
+            foreach ($line in @($hooksProblem -split "`r?`n")) { Write-Host "[camel-remote] $line" }
+            Write-Host '[camel-remote] refusing to run: a push whose hook cannot be shown to be there is not a guarded push. Nothing was measured.'
+            Write-Host "[camel-remote] $name exit 2 (the tree has no push hook)"
+            exit 2
+        }
+    }
     # The staging is the mirror the repository's integration reaches the bench through, and this is the
     # step that already talks to it: the mirror is brought forward before anything is measured.
     Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
@@ -3114,7 +3182,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
     } else {
         ':'
     }

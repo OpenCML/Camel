@@ -807,10 +807,11 @@ function guardScenario(tag, prepare) {
     const laneArgs = branches.flatMap((name, i) => ['--lane', `${name}=camel-read/${String(i + 1).repeat(40)}`]);
     return {
         seat: seatDir,
-        run: () => {
+        run: (extra = [], env = process.env) => {
             fs.rmSync(buildLog, { force: true });
-            const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], {
+            const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`, ...extra], {
                 encoding: 'utf8',
+                env,
             });
             return {
                 status: result.status ?? -1,
@@ -881,6 +882,35 @@ check(
     'with every path committed or gone, the seat reads as before',
     afterClean.status === 0 && !afterClean.out.includes('reads only committed trees'),
     afterClean.out,
+);
+
+// A push is checked by the seat's own hook -- `core.hooksPath` is relative, so it resolves to the
+// seat's `.husky/_`, and a seat made by `git worktree add` has none. Git reads a hooks directory
+// that is not there as "there are no hooks": the push runs, and the arrival rule, the develop lock,
+// the merge record and the trace check are all skipped with nothing said.
+const unhooked = guardScenario('unhooked', (work) => {
+    laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    return ['lane/adds'];
+});
+git(unhooked.seat, ['config', 'core.hooksPath', '.husky/_']);
+const noHook = unhooked.run(['--push']);
+check(
+    'a seat that would push with no hook is refused before the build, and the message names the tree and the count',
+    noHook.status === 2 &&
+        noHook.builds === 0 &&
+        noHook.out.includes('has no push hook') &&
+        noHook.out.includes('files in it') &&
+        noHook.out.includes(unhooked.seat) &&
+        noHook.out.includes('CAMEL_ALLOW_NO_HOOKS=1'),
+    noHook.out,
+);
+
+// The escape is explicit and says what it costs: the batch runs and its push is unchecked.
+const noHookAllowed = unhooked.run(['--push'], { ...process.env, CAMEL_ALLOW_NO_HOOKS: '1' });
+check(
+    'the switch is the only way past it, and it says the push it makes is unchecked',
+    noHookAllowed.out.includes('CAMEL_ALLOW_NO_HOOKS=1') && noHookAllowed.out.includes('nothing this batch pushes will be checked'),
+    noHookAllowed.out,
 );
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });

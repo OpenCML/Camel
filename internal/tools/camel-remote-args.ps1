@@ -49,12 +49,29 @@ function Get-AstOnlyArgs {
     (@($AstOnly | ForEach-Object { " --only '$_'" }) -join '')
 }
 
-# `--entry '<word>'` per element, for the runner's `--update-golden`: the words select the entries the
-# run starts, and an entry that is not started keeps its golden. Empty when no word was given, which
-# is the whole-plan meaning of `--update-golden`.
+# `--entry '<word>'` per element: the words select the entries the run starts. Under `--update-golden`
+# an entry that is not started keeps its golden; in a checking run only the named entries are read.
+# Empty when no word was given, which is the whole-plan meaning of both.
 function Get-EntryArgs {
     param([string[]]$Entry = @())
     (@($Entry | ForEach-Object { " --entry '$_'" }) -join '')
+}
+
+# Whether `-Entry` can narrow this run, as the one sentence that says why not, or nothing when it can.
+# It narrows a run of named plans: a `-UpdateGolden` recording, or a checking read -- the way a red
+# case is read by name on another tree to tell an old red from a new one, without reading the whole
+# plan. A `-Changed` or `-AsMerge` reading is what a merge reads and is never narrowed, and with no
+# `-Plan` there are no plans for the words to name entries of.
+function Get-CamelEntryRefusal {
+    param([string[]]$Entry = @(), [string[]]$Plan = @(), [bool]$Changed = $false, [bool]$AsMerge = $false)
+    if (@($Entry | Where-Object { $_ }).Count -eq 0) { return '' }
+    if ($Changed -or $AsMerge) {
+        return '-Entry narrows a run of named plans; a -Changed or -AsMerge reading is what a merge reads and is not narrowed.'
+    }
+    if (@($Plan | Where-Object { $_ }).Count -eq 0) {
+        return '-Entry names entries of the plans -Plan names; name those plans with -Plan.'
+    }
+    return ''
 }
 
 # The runner line of a `-UpdateGolden` run, as the host shell receives it. `$PlanArgs`, `$TierArg` and
@@ -463,7 +480,7 @@ function Get-CamelAsMergeArgRefusal {
         }
     }
     if ($UpdateGolden -or @($Entry).Count -gt 0) {
-        return '-AsMerge reads what a merge reads; -UpdateGolden and -Entry record goldens, which is not a reading of this tree.'
+        return '-AsMerge reads what a merge reads, on the tree and the layer the merge names; -UpdateGolden writes a golden and -Entry narrows a reading, and neither of them is part of this reading.'
     }
     if ($UpdateAstHashes -or @($AstOnly).Count -gt 0 -or @($AstDrop).Count -gt 0) {
         return '-AsMerge reads what a merge reads; -UpdateAstHashes, -AstOnly and -AstDrop rewrite a record of this tree, which a merge reading must not do.'
