@@ -16,7 +16,7 @@ func collatz_steps(n: int, steps: int) => int {
 }
 
 func checksum(xs: int[]) => int {
-    return (0 .. len(xs))->reduce<func (acc: int, i: int) => int {
+    return (0 .. len(xs))->fold<func (acc: int, i: int) => int {
         (acc * 31 + xs[i] * (i % 7 + 1)) % 1000000007
     }, 0>
 }

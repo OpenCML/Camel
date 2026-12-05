@@ -2359,6 +2359,22 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     if (camel::facts::nodeIsFreelyArrangeable(*this, user)) {
         return false;
     }
+    // A repetition's round is not the block around it. An EACH that waits for a value of one of its
+    // own rounds reads it as its body or condition -- the node is what runs the rounds, and the
+    // read rule exempts exactly that (`validateRuntimeBranchArms`) -- so the wait belongs on the
+    // EACH itself and no GATE beside it is needed: such a GATE would stand in the block and read a
+    // value of the round, which no node outside a round reads. What the round's value keeps being
+    // used by is the region's own result, not this wait.
+    if (header(user)->kind == GCNodeKind::Each) {
+        const uint32_t predRegion = nodeRegion(pred);
+        if (predRegion != nodeRegion(user)) {
+            const GCRegion &part = region(predRegion);
+            if ((part.kind == GCRegionKind::EachBody || part.kind == GCRegionKind::EachCond) &&
+                part.owner == user) {
+                return false;
+            }
+        }
+    }
     if (isChainStatement(*this, pred) &&
         controlRegionOf(*this, pred) == controlRegionOf(*this, user)) {
         const std::vector<gc_node_ref_t> norm(normInputsOf(user).begin(), normInputsOf(user).end());

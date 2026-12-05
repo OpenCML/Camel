@@ -377,78 +377,29 @@ node_ptr_t Builder::visitComprehension(const AST::node_ptr_t &ast) {
         setOriginFromAst(context_, node, at, camel::source::OriginKind::GctNode, what);
         return node;
     };
-    // The function `(x) => body`: what a lambda with an expression body is. Its parameter type
-    // is not written -- the signature stands `void` there and the pair's origin goes to the FUNC
-    // node, exactly as for a lambda a program writes as `func (x) { … }` (design principles 5.9:
-    // a lambda takes the type of a parameter it does not write from the function type of the
-    // position it stands in). Giving it a type variable of its own would be a second source of
-    // types beside that position, and 5.9's expectation -- the call's `(item: T) => U`, with `T`
-    // already solved from the source array -- could never reach it.
-    const auto elementFunction = [&](const AST::node_ptr_t &body) {
-        FunctionTypeFactory factory;
-        factory.addNormArg(nameRef.ident(), Type::Void(), false);
-        FunctionType *type  = factory.buildOpen(); // a function being defined: see openSignature_
-        node_ptr_t typeNode = place(tree_->makeType(type), body, "gct.func.type");
-        const ValueUseScope valueUseScope(*this);
-        valueUse_           = {};
-        node_ptr_t bodyNode = place(makeExec(false), body, "gct.block");
-        *bodyNode << visitData(body);
-        // The element function says so in its origin label: the compiler made it, it has no
-        // name, and its signature never wrote a clause about resources -- what a measurement
-        // found is not what it promised. `isElementFunction` reads this one label, so that
-        // "which function is a comprehension's element function" has one answer.
-        node_ptr_t funcNode = place(tree_->makeFunc(std::string()), body, "gct.func.element");
-        *funcNode << typeNode << bodyNode;
-        tree_->setUnwrittenParams(
-            funcNode, {Tree::UnwrittenParam{0, nameAst->load()->origin(), false}});
-        return funcNode;
+    // One EACH node: the space, then the condition (when the rounds are told apart), then the
+    // body, each of the last two an EXEC of its own, so each is a region of the graph and the
+    // element is its port.
+    const auto region = [&](const AST::node_ptr_t &expr, const char *what) {
+        return visitRepetitionRegion(expr, what);
     };
-    // `value->op<function>`.
-    const auto apply = [&](const std::string &op, const node_ptr_t &function, const node_ptr_t &value) {
-        node_ptr_t withNode = place(tree_->makeWith(1), ast, "gct.with");
-        *withNode << place(tree_->makeDRef(op), ast, "gct.dref") << function;
-        node_ptr_t linkNode = place(tree_->makeLink(1), ast, "gct.link");
-        *linkNode << withNode << value;
-        return linkNode;
-    };
-    // One EACH node, when that is how this build lowers comprehensions (`--comprehension each`):
-    // the space, then the condition (when the rounds are told apart), then the body, each of the
-    // last two an EXEC of its own, so each is a region of the graph and the element is its port.
-    // `calls` is the default, so this branch is the other lowering rather than the one a run gets
-    // unless it asks for it.
-    if (comprehensionIsEach()) {
-        const auto region = [&](const AST::node_ptr_t &expr, const char *what) {
-            return visitRepetitionRegion(expr, what);
-        };
-        // The shape is not decided here: whether this comprehension is one EACH or the two
-        // built-in calls depends on the type of its source, which only the graph builder knows.
-        // So the node says what the comprehension is and leaves the shape to it.
-        node_ptr_t eachNode = place(
-            tree_->makeComprehension(
-                {nameRef.ident()},
-                conditionAst != nullptr,
-                camel::core::RepetitionForm::Comprehension),
-            ast,
-            "gct.comprehension");
-        *eachNode << visitData(sourceAst);
-        if (conditionAst) {
-            *eachNode << region(conditionAst, "gct.each.cond");
-        }
-        *eachNode << region(elementAst, "gct.each.body");
-        LEAVE("Comprehension");
-        return eachNode;
-    }
-    node_ptr_t result = visitData(sourceAst);
+    // The shape is not decided here: a source that is not an array or a range is refused where the
+    // graph builder knows its type, so the node says what the comprehension is and leaves that to
+    // it.
+    node_ptr_t eachNode = place(
+        tree_->makeComprehension(
+            {nameRef.ident()},
+            conditionAst != nullptr,
+            camel::core::RepetitionForm::Comprehension),
+        ast,
+        "gct.comprehension");
+    *eachNode << visitData(sourceAst);
     if (conditionAst) {
-        result = apply(
-            camel::core::compilerNamedOperator("filter"), elementFunction(conditionAst), result);
+        *eachNode << region(conditionAst, "gct.each.cond");
     }
-    // The two operators themselves, not what the names `filter` and `map` stand for where
-    // the comprehension is written: a function of the program with one of those names must
-    // not change what a comprehension means (the GIR builder resolves the reserved prefix
-    // in the built-in module, visitDRefNode). Both names are made by
-    // `core::compilerNamedOperator`, the one place a compiler-made operator name is built.
-    return apply(camel::core::compilerNamedOperator("map"), elementFunction(elementAst), result);
+    *eachNode << region(elementAst, "gct.each.body");
+    LEAVE("Comprehension");
+    return eachNode;
 }
 
 namespace {

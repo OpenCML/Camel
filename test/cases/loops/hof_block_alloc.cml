@@ -15,7 +15,7 @@ func main() sync {
     }>
     let b2 = std::mem::blocks()
     
-    let total = xs->reduce<func (acc: int, p: (int, int)) => int {
+    let total = xs->fold<func (acc: int, p: (int, int)) => int {
         acc + p.0 + p.1
     }, 0>
     let b3 = std::mem::blocks()

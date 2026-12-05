@@ -39,7 +39,7 @@ func drain(
 }
 
 func total(m: Map<string, int[]>) => int {
-    return values(m)->reduce<func (acc: int, xs: int[]) => int {
+    return values(m)->fold<func (acc: int, xs: int[]) => int {
         acc + xs[0] + xs[1]
     }, 0>
 }

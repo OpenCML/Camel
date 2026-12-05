@@ -138,7 +138,7 @@ func max_of(a: int, b: int) => int {
 func main() sync {
     let xs = [3, 9, 4]
     println(max_of(3, 7))
-    println(xs->reduce<func (acc: int, x: int) => int { max_of(acc, x) }, xs[0]>)
+    println(xs->fold<func (acc: int, x: int) => int { max_of(acc, x) }, xs[0]>)
 }
 ```
 

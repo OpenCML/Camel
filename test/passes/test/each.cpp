@@ -5,8 +5,8 @@
  * The EACH node: the node and its body region, the execution of both of its joins, and the
  * condition region a comprehension's `if` becomes.
  *
- * A front end produces one when a list comprehension is lowered to it (`--comprehension=each`,
- * `ComprehensionLowering::Each`); this pass is the other producer and it drafts the node directly,
+ * A front end produces one when a list comprehension is lowered; this pass is the other producer
+ * and it drafts the node directly,
  * so the three documents can be read back without a program that lowers to it. It works in the two
  * steps a publisher would. It drafts two nodes over one array of four integers -- one that collects
  * the rounds' results by position (`map`'s rule: `[x * 2 for x in xs]`) and one that keeps the

@@ -9,8 +9,8 @@
 
 func f6(a7: (a0: string) => int) => string {
     let n9 = [1.0]
-    return [0]->reduce<func (p11: string, p12: int) => string {
-        let n15 = n9->reduce<func (p13: string, p14: float) => string {
+    return [0]->fold<func (p11: string, p12: int) => string {
+        let n15 = n9->fold<func (p13: string, p14: float) => string {
             ''
         }, ''>
         return ''

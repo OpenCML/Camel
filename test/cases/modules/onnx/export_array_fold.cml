@@ -1,7 +1,7 @@
 /**
- * A fold over an array is the loop it is. `xs->reduce<add, 0.0>` combines the elements from left to
+ * A fold over an array is the loop it is. `xs->fold<add, 0.0>` combines the elements from left to
  * right, and ONNX has that as `Loop` and no fold operator: the export rewrites the fold into the
- * loop of it (the rewrite is `reduceLoopOf`, `transforms/reduce_loop.h`, the one place a fold is
+ * loop of it (the rewrite is `foldLoopOf`, `transforms/fold_loop.h`, the one place a fold is
  * read as a loop, which `jvp` lifts too) and translates that loop. Before this, a forward pass that
  * folds was refused as an impure operator with no ONNX form, so a model whose body folds could not
  * be exported at all.
@@ -21,7 +21,7 @@ func add(acc: f32, x: f32) => f32 {
 }
 
 func total(xs: f32[4]) => f32 {
-    return xs->reduce<add, 0.0>
+    return xs->fold<add, 0.0>
 }
 
 func main() => string! sync {

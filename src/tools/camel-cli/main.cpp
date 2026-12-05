@@ -351,10 +351,7 @@ int runCommand(int argc, char *argv[]) {
                 .maxMacroDepth     = Run::maxMacroDepth,
                 .requireEntry      = !analyseOnly,
                 .maxMacroRounds    = Run::maxMacroRounds,
-                .comprehensionLowering = Run::comprehension == "each"
-                                             ? ComprehensionLowering::Each
-                                             : ComprehensionLowering::Calls,
-                .commitChecksAll       = Run::commitCheck == "all",
+                .commitChecksAll   = Run::commitCheck == "all",
             },
             compileDiagsConfig);
         // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:

@@ -14,12 +14,12 @@ add_camel_module(
     reinterp_walk.cpp
     remat_operator.cpp
     rule_expand.cpp
+    fold_loop.cpp
     split.cpp
     split_loop_cut.cpp
     split_operator.cpp
     split_reverse.cpp
     split_recursion.cpp
-    reduce_loop.cpp
     tail_loop.cpp
     transpose/walk.cpp
     transpose/cotangent.cpp

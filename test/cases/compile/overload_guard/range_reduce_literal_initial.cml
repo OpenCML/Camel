@@ -5,6 +5,6 @@
 func addf(acc: float, x: int) => float { return acc + float(x) }
 
 func main() sync {
-    let total = (0 .. 3)->reduce<addf, 0>
+    let total = (0 .. 3)->fold<addf, 0>
     println(total == 3.0)
 }

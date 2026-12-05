@@ -515,7 +515,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.boxed_position"
-desc = "A `T?` position does not make the call standing in it a `T?`: `let v: int? = xs->reduce<(a: int, b: int): int => a + b, 0>` is an `int` reduction with the form put on at the declaration, at the arm of an `if` under a declared `T?` return, at a struct field and at an `int?` parameter. A lambda with unwritten parameter types takes them at the call, and the accumulator is the position's payload (`f64` when the initial `0` takes it there). A `with` parameter of the concrete type `int?` and the literal `5` in an `int?` declaration still take the form. Before this every construct but the last two was `NoMatchingFunction` (`<(a: int, b: int) => int, int?> (int[])`)."
+desc = "A `T?` position does not make the call standing in it a `T?`: `let v: int? = xs->fold<(a: int, b: int): int => a + b, 0>` is an `int` reduction with the form put on at the declaration, at the arm of an `if` under a declared `T?` return, at a struct field and at an `int?` parameter. A lambda with unwritten parameter types takes them at the call, and the accumulator is the position's payload (`f64` when the initial `0` takes it there). A `with` parameter of the concrete type `int?` and the literal `5` in an `int?` declaration still take the form. Before this every construct but the last two was `NoMatchingFunction` (`<(a: int, b: int) => int, int?> (int[])`)."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_boxed_position.cml"
 args = ["${case}", "${backend}"]

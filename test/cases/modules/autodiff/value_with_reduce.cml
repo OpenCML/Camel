@@ -1,8 +1,7 @@
 /**
- * `reduce` takes its initial accumulator as a with parameter and that value is differentiable.
- * The operator survives to the backward pass, has no derivative rule, and the gate now refuses at
- * the call, naming the operator and the parameter, rather than returning 0.0 for a derivative of
- * 2.0 (the constant array sums to 3, so f(w) = (3 + w) * 2).
+ * `fold` takes its initial accumulator as a with parameter and that value is differentiable. The
+ * fold is a library function written as the loop it is, so the gradient goes through the loop like
+ * through any other: the constant array sums to 3, so f(w) = (3 + w) * 2 and the derivative is 2.0.
  */
 
 import { grad } from autodiff
@@ -10,7 +9,7 @@ import { grad } from autodiff
 with <w: float>
 func reduced() => float {
     let xs = [1.0, 2.0]
-    return xs->reduce<func (acc: float, item: float) {
+    return xs->fold<func (acc: float, item: float) {
         acc + item
     }, w>() * 2.0
 }

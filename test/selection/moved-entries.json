@@ -1470,6 +1470,12 @@
       "new": "probe.editview_regions/region_nodes_are_in_the_graph",
       "plan": "test/plans/probe/editview_regions.plan.toml",
       "split": false
+    },
+    {
+      "old": "consistency.comprehension/comprehension.conflicting_rounds.calls",
+      "new": "consistency.comprehension/comprehension.conflicting_rounds",
+      "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+      "split": false
     }
   ]
 }

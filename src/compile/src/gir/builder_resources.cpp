@@ -524,7 +524,7 @@ std::optional<Builder::FunctionValueAt> Builder::functionValueAt(
 
 Builder::OperandReach Builder::readFunctionOperandReach(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t id, const sem::ResourceBinding &where, sem::ElementShape shape) const {
+    draft_node_ref_t id, const sem::ResourceBinding &where) const {
     if (where.kind != sem::ResourceBinding::Kind::With) {
         // An operator that takes the function as an ordinary operand (`:mark/isolate`) puts its
         // other operands after it, so the callback's parameters do not line up with the node's
@@ -564,12 +564,6 @@ Builder::OperandReach Builder::readFunctionOperandReach(
                 return OperandReach::Placed;
             }
         }
-        return OperandReach::CannotPlace;
-    }
-    if (shape == sem::ElementShape::Fold) {
-        // A fold's accumulator is the initial value -- the `with` operand after the function --
-        // and not one of the callback's parameters, so reading the signature onto the operands
-        // would place it on the array: left as the walk found it.
         return OperandReach::CannotPlace;
     }
     // The value at the operand the declaration names, read the one way the builder reads one
@@ -944,13 +938,11 @@ bool Builder::reachOfOper(
         uri = std::string(table.uri(named));
     }
     sem::ResourceSpec spec;
-    sem::ElementCalls elementCalls;
     bool declared = false;
     if (const auto found = table.lookup(uri); found.has_value()) {
         if (const auto *facts = table.semantics(*found); facts != nullptr && facts->resources) {
-            spec         = *facts->resources;
-            elementCalls = facts->elementCalls.value_or(sem::ElementCalls{});
-            declared     = true;
+            spec     = *facts->resources;
+            declared = true;
         }
     }
     if (!declared) {
@@ -973,15 +965,12 @@ bool Builder::reachOfOper(
         // they are read off that value's type -- the same reading `reachOfCall` makes for a call
         // through a value, with the value standing where the call's value does. A value that is
         // not there, is not a function, or whose type writes no clause promises nothing and is
-        // read conservatively; a fold's accumulator is the initial value and not one of the
-        // callback's parameters, so that shape keeps the reading this walk had before rather than
-        // placing a use on the wrong operand.
+        // read conservatively.
         //
         // The operator's own accesses are read below as well: a node's effect is the union of the
         // two statements, and an operator that touches a driver itself *and* runs the function it
         // is handed reaches both (design principles 3.3).
-        switch (readFunctionOperandReach(walk, graph, transaction, id, *spec.functionOperand,
-                                         elementCalls.shape)) {
+        switch (readFunctionOperandReach(walk, graph, transaction, id, *spec.functionOperand)) {
         case OperandReach::Placed:
             break;
         case OperandReach::Unreadable:

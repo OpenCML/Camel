@@ -18,7 +18,7 @@ func main() sync {
     let results = (0 .. 64)->map<func (i: int) => int {
         native_callback(f, i)
     }>
-    println(results->reduce<func (a: int, b: int) => int {
+    println(results->fold<func (a: int, b: int) => int {
         a + b
     }, 0>)
 }

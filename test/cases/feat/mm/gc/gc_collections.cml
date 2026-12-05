@@ -17,7 +17,7 @@ func build(n: int, i: int, acc: Map<string, int[]>) => Map<string, int[]> {
 }
 
 func total(m: Map<string, int[]>) => int {
-    return values(m)->reduce<func (acc: int, xs: int[]) => int {
+    return values(m)->fold<func (acc: int, xs: int[]) => int {
         acc + xs[0] + xs[1] + xs[2]
     }, 0>
 }
@@ -52,7 +52,7 @@ func main() sync {
     let m = build(60, 0, [] as Map<string, int[]>)
     println(format<len(m), total(m)>('map entries={} total={}'))
     println(format<m['key-7'] ?? [0], m['key-59'] ?? [0], m->has<'key-60'>>('m[7]={} m[59]={} has60={}'))
-    let dropped = keys(m)->reduce<func (acc: Map<string, int[]>, k: string) => Map<string, int[]> {
+    let dropped = keys(m)->fold<func (acc: Map<string, int[]>, k: string) => Map<string, int[]> {
         if len(k) > 5 then acc->remove<k> else acc
     }, m>
     println(format<len(dropped), keys(dropped)>('after remove: {} {}'))

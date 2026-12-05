@@ -13,7 +13,7 @@ func sigmoid(x: float) => float {
 func dot(a: float[], b: float[]) => float {
     return zip(a, b)->map<func (e: (float, float)) {
         e.0 * e.1
-    }>->reduce<func (acc: float, cur: float) {
+    }>->fold<func (acc: float, cur: float) {
         acc + cur
     }, 0.0>
 }

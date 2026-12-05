@@ -7,7 +7,7 @@ func fib(n: int) => int {
 
 func main() sync {
     let results = each for i in 0 .. 64 do fib(21 + i % 4)
-    println(results->reduce<func (acc: int, cur: int) => int {
+    println(results->fold<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>)
 }

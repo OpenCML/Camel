@@ -1013,7 +1013,9 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
 const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
-assert(stats.specializations === 0, `unexpected specialization count: ${stats.specializations}`)
+// The one record comes from the library function `sum` calls: the same program with `sum` taken out
+// has none, and `grow` has no instance either way (the graph names below).
+assert(stats.specializations === 1, `unexpected specialization count: ${stats.specializations}`)
 assert(stats.graphs === 3, `unexpected graph count: ${stats.graphs}`)
 // The recursion's branch and the `??` of the environment read.
 assert(stats.branches === 2, `the recursion's branch is gone: ${stats.branches}`)

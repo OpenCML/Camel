@@ -2,6 +2,6 @@
 // rest: the position's second parameter has nothing to take its type from, and the call must say
 // so rather than invent one.
 func main() sync {
-    let total = (0 .. 4)->reduce<func (acc) { acc }, 0>
+    let total = (0 .. 4)->fold<func (acc) { acc }, 0>
     println(total)
 }

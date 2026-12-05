@@ -8,7 +8,7 @@
 
 #macro
 func total(n: int) => int {
-    return (0 .. n)->reduce<func (acc: int, x: int) => int {
+    return (0 .. n)->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }

@@ -4,7 +4,7 @@
 func sum_ints(words: string[]) => int {
     return words->map<func (s: string) => int {
         parse_int(s) !! 0
-    }>->reduce<func (acc: int, x: int) => int {
+    }>->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }

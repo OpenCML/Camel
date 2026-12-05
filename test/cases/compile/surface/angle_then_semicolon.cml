@@ -1,5 +1,5 @@
 func main() sync {
-    let total = [1, 2]->reduce<func (acc: int, x: int) => int {
+    let total = [1, 2]->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
     'total = {}'->format<total>->println

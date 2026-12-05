@@ -48,7 +48,7 @@ func node_count::<F>(f: F) => int {
     return view d = f { len(nodes(d)) }
 }
 func height_cost(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->reduce<max, 0.0>
+    return 1.0 + inputs->fold<max, 0.0>
 }
 with <ordered: bool>
 func report::<F>(f: F, rules: Rule[], label: string) => int sync {

@@ -10,7 +10,7 @@ func kept(n: int, k: int) => int[] {
 }
 
 func weigh(xs: int[]) => int {
-    return len(xs) * 1000000 + xs->reduce<func (acc: int, x: int) => int {
+    return len(xs) * 1000000 + xs->fold<func (acc: int, x: int) => int {
         acc + x
     }, 0>
 }

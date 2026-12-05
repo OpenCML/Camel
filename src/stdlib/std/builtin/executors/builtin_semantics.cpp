@@ -23,9 +23,6 @@
  * record's `panic` -- an operator declared to raise nothing states `panic = false` in the same
  * place, because the two are one item in two places (design principles 3.9).
  *
- * Beside them, `:mark/unordered_reduce_arr` declares its index semantics and its reduction law
- * (docs/design/op-semantics 6.6 and 7): an unordered reduction by the function it is given.
- *
  * The built-in operators that touch resources declare them (docs/design/op-semantics 8,
  * declareBuiltinOperatorResources): the variable operators and the assignments their cell,
  * the console and the profiler their ambient state. The rest declare an empty access list, which
@@ -154,95 +151,20 @@ NumericSemantics rounded(const NumericType &t, PermissionMask sensitiveTo, std::
 }
 
 /**
- * `unordered_reduce<f, initial>(xs)` (`:mark/unordered_reduce_arr`, module para; design 6.6):
- * one reduction over the elements of xs, combined by the function value f, starting once from
- * `initial`, in an order the operator leaves open. Its law is Custom and Unordered: calling it
- * is the program's own grant of reassociate for this one reduction (reorderFreedom), and grants
- * nothing inside f. Whether f is associative or commutative is not inferred: not claimed.
- *
- *   domain   i < n reduction        n = the length of xs (an extent the type does not fix)
- *   norm 0   (i)
- *   with 0   none                   the combining function
- *   with 1   none                   the initial value (the law's start)
- *   write    () combine
- *
- * Its numeric semantics are those of f: opaque here.
- */
-void declareUnorderedReduce() {
-    constexpr std::string_view uri = ":mark/unordered_reduce_arr";
-    ReductionLaw law{
-        .name            = "unordered_reduce",
-        .kind            = LawKind::Custom,
-        .init            = LawInit::Operand,
-        .initOperand     = 1,
-        .order           = LawOrder::Unordered,
-        .combinerOperand = 0,
-    };
-    auto indexing = [](const InstanceContext &cx) -> std::optional<IndexedInstance> {
-        if (cx.norm.size() != 1 || cx.with.size() != 2 || cx.norm[0]->code() != TypeCode::Array) {
-            return std::nullopt;
-        }
-        IndexedInstance inst;
-        ExprPool &x = inst.exprs;
-        inst.domain.params.push_back(
-            Param{.name = "n", .source = ParamSource::Extent, .operand = 0, .axis = 0});
-        inst.domain.dims.push_back({"i", x.param(0), DimRole::Reduction});
-        inst.norm   = {Access{.kind = AccessKind::Affine, .coords = {x.dim(0)}}};
-        inst.with   = {Access{.kind = AccessKind::None}, Access{.kind = AccessKind::None}};
-        inst.output = Write{.mode = WriteMode::Combine};
-        inst.law    = 0;
-        return inst;
-    };
-    // What the operator already has is kept and this declares the addition: its declared accesses
-    // and, on the second context that loads the module, the version the record
-    // already carries. A record declared again from a fixed key is refused as a lower version, so
-    // the key comes from the table the way `declareElementCalls` takes it.
-    OperatorSemantics record{
-        .key          = OperatorKey::of(uri),
-        .indexing     = indexing,
-        .laws         = {law},
-        .elementCalls = ElementCalls{.shape = ElementShape::Fold, .independent = true},
-    };
-    auto &table = OperatorTable::instance();
-    if (const auto id = table.lookup(uri); id && table.semantics(*id) != nullptr) {
-        record              = *table.semantics(*id);
-        record.indexing     = indexing;
-        record.laws         = {law};
-        record.elementCalls = ElementCalls{.shape = ElementShape::Fold, .independent = true};
-    }
-    table.declareSemantics(uri, std::move(record));
-}
-
-/**
- * How the higher-order operators call their function (design principles 3.6), the one place
- * a scheduler or a code generator learns it from. `map`, `apply` and `filter` leave the order of
- * their calls open: the function of one element does not depend on that of another, so they
- * may run at once; `foreach` and `reduce` run in order, their unordered forms do not.
- * `attempt` calls its function once and keeps its faults.
+ * How the higher-order operator calls its function (design principles 3.6), the one place a
+ * scheduler or a code generator learns it from. `attempt` calls its function once and keeps its
+ * faults; the library's `map`, `filter`, `fold` and `foreach` are written in Camel and are not
+ * operators.
  */
 void declareElementCalls() {
-    struct Row {
-        std::string_view uri;
-        ElementShape shape;
-        bool independent;
-    };
-    constexpr Row rows[] = {
-        {":mark/map_arr", ElementShape::Map, true},
-        {":mark/filter_arr", ElementShape::Filter, true},
-        {":mark/foreach_arr", ElementShape::Foreach, false},
-        {":mark/unordered_foreach_arr", ElementShape::Foreach, true},
-        {":mark/reduce_arr", ElementShape::Fold, false},
-        {":mark/isolate", ElementShape::Isolate, false},
-    };
-    auto &table = OperatorTable::instance();
-    for (const Row &row : rows) {
-        OperatorSemantics record{.key = OperatorKey::of(row.uri)};
-        if (const auto id = table.lookup(row.uri); id && table.semantics(*id) != nullptr) {
-            record = *table.semantics(*id);
-        }
-        record.elementCalls = ElementCalls{.shape = row.shape, .independent = row.independent};
-        table.declareSemantics(row.uri, std::move(record));
+    constexpr std::string_view uri = ":mark/isolate";
+    auto &table                    = OperatorTable::instance();
+    OperatorSemantics record{.key = OperatorKey::of(uri)};
+    if (const auto id = table.lookup(uri); id && table.semantics(*id) != nullptr) {
+        record = *table.semantics(*id);
     }
+    record.elementCalls = ElementCalls{.shape = ElementShape::Isolate};
+    table.declareSemantics(uri, std::move(record));
 }
 
 /// One operator the built-in module declares never to fault, as stated at the C++ entrance: the
@@ -604,7 +526,6 @@ void declareBuiltinOperatorSemantics() {
             none);
     }
     declareBuiltinOperatorFaults();
-    declareUnorderedReduce();
     declareElementCalls();
 }
 
@@ -707,40 +628,10 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // executor answers the null slot and the compiler makes no node of it
     // (src/compile/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function
     // values it never calls.
-    // The operators that run a function the program hands them (`map`, `filter`, `foreach` and the
-    // unordered loop of the same shape): what they touch is that function's, so the declaration
-    // names the operand the function arrives in and not a resource (design principles 3.3).
-    // It is the same rule a call through a function value already follows
-    // (`Builder::reachOfCall`): a reader that has the value reads its function type, and `map` over
-    // a pure function touches nothing at all -- itemizing "external" here made such a call enter
-    // compare) would make such a call enter the sync chain and lose its freedom. A reader that has
-    // only the table takes it as an effect outside the program that itemizes nothing, which is the
-    // conservative reading a type without a clause gets too. The function is the first `with`
-    // operand in all of them: src/builtin/operators/higher_order.cpp, `functionOf`, takes
-    // `with.get<Function *>(0)`. The result is a new array (or the null slot), so nothing is
-    // claimed about it either.
-    for (const char *uri :
-         {":mark/map_arr",
-          ":mark/filter_arr",
-          ":mark/foreach_arr",
-          ":mark/unordered_foreach_arr"}) {
-        table.declareResources(
-            uri,
-            ResourceSpec{.functionOperand = ResourceBinding{.kind = ResourceBinding::Kind::With}});
-    }
-    // The two that hand a value back out of the callback: `reduce` gives the accumulator it was
-    // given or the value the last call made, and the marked call of `attempt(f)` gives what the
-    // callee gave, which may be an object the callee holds. Nothing is known about either result,
-    // and that stays even though the accesses are the function's. `reduce`'s function is its first
-    // `with` operand too; `:mark/isolate`'s is its first ordinary one (operator_semantics.h,
-    // `ElementCalls`, and the resolver of the marked call in tagged.cpp).
-    for (const char *uri : {":mark/reduce_arr", ":mark/unordered_reduce_arr"}) {
-        table.declareResources(
-            uri,
-            ResourceSpec{
-                .result          = ResultAlias{.kind = ResultAlias::Kind::Unknown},
-                .functionOperand = ResourceBinding{.kind = ResourceBinding::Kind::With}});
-    }
+    // The marked call of `attempt(f)` gives what the callee gave, which may be an object the callee
+    // holds: nothing is known about the result, and the accesses are the function's. Its function
+    // is the first ordinary operand (operator_semantics.h, `ElementCalls`, and the resolver of the
+    // marked call in tagged.cpp).
     table.declareResources(
         ":mark/isolate",
         ResourceSpec{

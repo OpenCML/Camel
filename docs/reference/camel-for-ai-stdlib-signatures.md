@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 84 name(s)
+**`Built-in functions`** — no import — 86 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -125,13 +125,15 @@ access_key: <constas key: string> (x: T) => U
 range: (start: int, end: int, step: int) => int[] panic
 to_range: (start: int, stop: int, step: int) => Range panic
 to_array: (r: Range) => int[]
+range_count: (r: Range) => int
+range_nth: (r: Range, k: int) => int
 is_empty: (r: Range) => bool
-map: <f: (item: int) => U> (r: Range) => U[]
-filter: <f: (item: int) => bool> (r: Range) => int[]
-foreach: <f: (item: int) => void> (r: Range) => void
+map: <f: (item: int) => U> (r: Range) => U[] when !is_array::<Range>()
+filter: <f: (item: int) => bool> (r: R) => int[] when is_same::<R, Range>()
+foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: Range) => int?
-reduce: <f: (acc: U, item: int) => U, initial: U> (r: Range) => U
+fold: <f: (acc: U, item: int) => U, initial: U> (r: R) => U when is_same::<R, Range>()
 len: (r: Range) => int
 print: (r: Range) => void
 last: (xs: T[]) => T panic
@@ -143,11 +145,11 @@ contains: <value: T> (xs: T[]) => bool
 contains: <sub: string> (s: string) => bool
 zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
 append: <value: T> (xs: T[]) => T[]
-map: <f: (item: T) => U> (xs: T[]) => U[]
-filter: <f: (item: T) => bool> (xs: T[]) => T[]
-select: (c: bool[], a: T[], b: T[]) => T[]
-reduce: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U
-foreach: <f: (item: T) => void> (xs: T[]) => void
+map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
+filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
+fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]>()
+reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
+foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 fail: (kind: string, message: string = '') => never panic
 attempt: (f: F) => F!
 len: (x: C) => int when is_map::<C>() || is_set::<C>()
@@ -649,9 +651,9 @@ split: <pattern: string> (text: string) => string[]
 **`para`** — import { ... } from para — 3 name(s)
 
 ```text
-unordered_foreach: <f: (item: T) => void> (xs: T[]) => void
-unordered_foreach: <f: (item: int) => void> (r: Range) => void
-unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T
+unordered_foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
+unordered_foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
+unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T when is_array::<T[]>()
 ```
 
 **`test_support`** — import { ... } from test_support — 6 name(s)

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A left fold as a loop (`reduce_loop.h`). The new graph is written with the same copy `split` uses
- * for the halves of a cut (`Half`), the way `tail_loop.cpp` writes the loop form of a recursion: the
- * function's own nodes are copied with the fold's node standing for the loop, so everything around
- * the fold is the function's, not a second reading of it.
+ * A left fold as a loop (`fold_loop.h`). The new graph is written with the same copy `split` uses
+ * for the halves of a cut (`Half`), the way `tail_loop.cpp` writes the loop form of a recursion:
+ * the function's own nodes are copied with the fold's node standing for the loop, so everything
+ * around the fold is the function's, not a second reading of it.
  */
 
-#include "reduce_loop.h"
+#include "fold_loop.h"
 
 #include "split_internal.h"
 
@@ -16,17 +16,20 @@ namespace camel::transforms {
 
 namespace {
 
-ReduceLoop notRewritten(std::string why) {
-    ReduceLoop none;
+FoldLoop notRewritten(std::string why) {
+    FoldLoop none;
     none.why = std::move(why);
     return none;
 }
 
-constexpr const char *kReduceArray = ":mark/reduce_arr";
+// The library's `fold` over an array, as an instance the program made for its callback: the graph
+// the call names is `prelude::fold<...>`, and the call hands it the array, the function and the
+// first value.
+constexpr const char *kFoldInstancePrefix = "prelude::fold<";
 
 } // namespace
 
-ReduceLoop reduceLoopOf(
+FoldLoop foldLoopOf(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     const rt::GCGraph &function) {
     if (program == nullptr || function.funcType() == nullptr) {
@@ -36,11 +39,12 @@ ReduceLoop reduceLoopOf(
     gc_node_ref_t fold = rt::kInvalidNodeRef;
     for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
         const rt::GCNode *node = function.node(ref);
-        if (node == nullptr || node->kind != rt::GCNodeKind::Oper) {
+        if (node == nullptr || node->kind != rt::GCNodeKind::Func) {
             continue;
         }
-        const auto *oper = function.nodeBodyAs<rt::GCOperBody>(ref);
-        if (oper != nullptr && oper->uri() == kReduceArray) {
+        const GraphId calleeId   = function.calleeIdOf(ref);
+        const rt::GCGraph *named = rt::isValid(calleeId) ? program->graph(calleeId) : nullptr;
+        if (named != nullptr && named->name().rfind(kFoldInstancePrefix, 0) == 0) {
             fold = ref;
             break;
         }
@@ -76,19 +80,20 @@ ReduceLoop reduceLoopOf(
         return notRewritten("the fold's function is not a function value written there");
     }
     const auto *stepFunction = camel::core::rtdata::fromSlot<const ::Function *>(slots[at]);
-    if (stepFunction == nullptr || (stepFunction->tuple() != nullptr && stepFunction->tuple()->size() != 0)) {
+    if (stepFunction == nullptr ||
+        (stepFunction->tuple() != nullptr && stepFunction->tuple()->size() != 0)) {
         return notRewritten("the fold's function captures values");
     }
     const GraphId calleeId    = stepFunction->graphId();
     const rt::GCGraph *callee = rt::isValid(calleeId) ? program->graph(calleeId) : nullptr;
-    if (callee == nullptr || !callee->closureNodes().empty() ||
-        callee->normPorts().size() != 2 || !callee->view().ports(camel::graph::PortGroup::Context).empty()) {
+    if (callee == nullptr || !callee->closureNodes().empty() || callee->normPorts().size() != 2 ||
+        !callee->view().ports(camel::graph::PortGroup::Context).empty()) {
         return notRewritten("the fold's function does not take an accumulator and an element");
     }
     if (holdsAStatement(*callee)) {
         return notRewritten("the fold's function has an effect");
     }
-    Type *stateType = function.node(fold)->dataType();
+    Type *stateType    = function.node(fold)->dataType();
     Type *sequenceType = function.node(sequence)->dataType();
     if (stateType == nullptr || sequenceType == nullptr ||
         sequenceType->code() != camel::core::type::TypeCode::Array) {
@@ -99,7 +104,7 @@ ReduceLoop reduceLoopOf(
         return notRewritten("the fold's sequence has no element type");
     }
 
-    const camel::graph::GraphView &view = function.view();
+    const camel::graph::GraphView &view            = function.view();
     const std::span<const gc_node_ref_t> normPorts = function.normPorts();
     rt::GraphDraftGroup group(context, program);
     const std::string name = "fold_of_" + std::string(function.name());
@@ -145,8 +150,8 @@ ReduceLoop reduceLoopOf(
     const gc_node_ref_t statePort =
         draft.addPortNode(stateType, draft.allocateRuntimeSlot(stateType));
     // `f(state, element)` is the function's own body, copied into the round with its two parameters
-    // standing for the round's ports, so the round is plain nodes and not a call the cut would have to
-    // make a half of.
+    // standing for the round's ports, so the round is plain nodes and not a call the cut would have
+    // to make a half of.
     Half roundHalf(draft, callee, program, false);
     roundHalf.seed(callee->normPorts()[0], statePort);
     roundHalf.seed(callee->normPorts()[1], elementPort);
@@ -214,7 +219,7 @@ ReduceLoop reduceLoopOf(
     draft.setOutputNode(answer);
     draft.setReturnNode(answer, rt::GCReturnKind::Self);
     group.encode();
-    ReduceLoop made;
+    FoldLoop made;
     made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
     made.program = rt::ProgramHold(*context, group.program());
     return made;

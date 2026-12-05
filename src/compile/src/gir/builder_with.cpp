@@ -124,13 +124,21 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     // Whether the value bound here is the callee of the call being built (`withArgsOfCall_`).
     const bool inCall = std::exchange(withArgsOfCall_, false);
     // A callee with a signature of its own: the only kind whose with-parameter types the call
-    // itself completes. `reduce<(a, b) => a + b, 0>`: the element type comes from the array,
+    // itself completes. `fold<(a, b) => a + b, 0>`: the element type comes from the array,
     // and the type of the result of the reduction from the position the call stands at, so the
     // lambda and the literal take their types there. A name is not deferred: a generic function
     // or a set of overloads bound as a with-argument stays a name until the callee resolves it.
     vector<Argument> inputs;
     FunctionType *argumentSignature     = signatureForArgumentContext(targetNode, gct->size() - 1);
     const bool parameterTypesFollowCall = inCall && argumentSignature != nullptr;
+    // A callee that is several generic functions of one name has no one signature to take a
+    // lambda's types from; the entry the ordinary arguments select does, and the call reads it
+    // (`withParameterOfSelectedEntry`), so a lambda that leaves a parameter type unwritten waits
+    // for the call there too.
+    const bool overloadedGenericCallee = inCall && argumentSignature == nullptr &&
+                                         genericDrefs_.contains(targetNode) &&
+                                         genericDrefs_.at(targetNode).group() != nullptr &&
+                                         genericDrefs_.at(targetNode).group()->size() > 1;
     // A call of a rest function is expanded at the call (inlineRestCall), so a with-argument
     // that names a generic function or a set of overloads stays a compile-time callable: every
     // call of it in the body picks the instance for that call's arguments (`tree_map<twice>`,
@@ -236,7 +244,7 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
         if (!restCall) {
             const GCT::NodeKind kind = gct->at(i)->type();
             // A literal whose type the signature still leaves open takes its type from the
-            // position (`reduce<(a, b) => a + b, 0>`), and a lambda that writes no parameter
+            // position (`fold<(a, b) => a + b, 0>`), and a lambda that writes no parameter
             // type needs the completed signature for it; both are built at the call, after the
             // ordinary arguments are typed. A lambda that writes every type is built here, as
             // before: nothing about it waits for the call.
@@ -245,6 +253,10 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
                 const auto &lambda    = gct->at(i);
                 const auto *unwritten = GCT::Tree::of(lambda)->unwrittenParamsOf(lambda);
                 deferred              = unwritten == nullptr || !unwritten->empty();
+            }
+            if (overloadedGenericCallee && deferred && kind == GCT::NodeKind::FUNC) {
+                inputs.push_back({nullptr, gct->at(i), name});
+                continue;
             }
             if (parameterTypesFollowCall && deferred && wanted != nullptr &&
                 containsTypeVar(wanted)) {

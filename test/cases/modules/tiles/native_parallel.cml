@@ -9,7 +9,7 @@ func main() sync {
     let results = (0 .. 64)->map<func (i: int) => float {
         float(sum(chain(x)))
     }>
-    println(results->reduce<func (a: float, b: float) => float {
+    println(results->fold<func (a: float, b: float) => float {
         a + b
     }, 0.0>)
 }

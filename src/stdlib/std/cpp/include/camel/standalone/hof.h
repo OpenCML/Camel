@@ -2,15 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The operators that call function values (`map`, `filter`, `reduce`, `foreach` and the
- * fault boundary `attempt`) in the programs std::cpp writes, as the schedulers carry them out
- * (src/passes/sched/nodevm/nodevm.cpp, evalMarkedOperator_*).
- *
- * Each call of the element function is a call like any other: it counts as one more open call,
- * checked at the operator's site (core.h, call()). `map` and `filter` run the elements in order;
- * the language promises no order between them (design principles 3.6), so this is one of the
- * orders it allows, and a fault in an element is reported for the first element that faults,
- * as 3.6 asks of a parallel `map`.
+ * The fault boundary `attempt` in the programs std::cpp writes, as the schedulers carry it out
+ * (src/stdlib/std/nvm/nodevm.cpp, evalMarkedOperator_isolate). The call of the function is a call
+ * like any other: it counts as one more open call, checked at the operator's site (core.h, call()).
+ * `map`, `filter`, `fold` and `foreach` are library functions written in Camel and are written out
+ * as the functions and repetitions they are.
  */
 
 #pragma once
@@ -26,49 +22,6 @@
 #include <vector>
 
 namespace camel::standalone {
-
-/// `xs->map<f>` (:mark/map_arr).
-template <typename T, typename F>
-auto map(Depth depth, const Site &site, const Array<T> &xs, const F &f) {
-    using R = std::remove_cvref_t<decltype(f(depth, xs[0]))>;
-    Array<R> out;
-    out.reserve(xs.size());
-    for (const T &x : xs) {
-        out.push(f(call(depth, site), x));
-    }
-    return out;
-}
-
-/// `xs->filter<f>` (:mark/filter_arr): the elements for which `f` gives true, in order.
-template <typename T, typename F>
-Array<T> filter(Depth depth, const Site &site, const Array<T> &xs, const F &f) {
-    Array<T> out;
-    for (const T &x : xs) {
-        if (f(call(depth, site), x)) {
-            out.push(x);
-        }
-    }
-    return out;
-}
-
-/// `xs->reduce<f, init>` (:mark/reduce_arr): `f(f(f(init, x0), x1), ...)`. The generated code
-/// names A, the type of the result (`init` may be a literal of another C++ type).
-template <typename A, typename T, typename F>
-A reduce(Depth depth, const Site &site, const Array<T> &xs, const F &f,
-         std::type_identity_t<A> init) {
-    for (const T &x : xs) {
-        init = f(call(depth, site), std::move(init), x);
-    }
-    return init;
-}
-
-/// `xs->foreach<f>` (:mark/foreach_arr): `f` on each element, in order, for its effects.
-template <typename T, typename F>
-void foreach(Depth depth, const Site &site, const Array<T> &xs, const F &f) {
-    for (const T &x : xs) {
-        f(call(depth, site), x);
-    }
-}
 
 /// The marked call the value of `attempt(f)` holds (:mark/isolate, design principles 3.9): the
 /// call of `f` in which a fault becomes the failed value of the result, with the fault's kind,

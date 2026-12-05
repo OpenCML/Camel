@@ -24,7 +24,7 @@ func my_filter::<T>(xs: T[]) => T[] {
 
 with <f: (acc: U, x: T) => U, init: U>
 func my_fold::<U, T>(xs: T[]) => U {
-    return xs->reduce<f, init>
+    return xs->fold<f, init>
 }
 
 func adder::<T>(n: T) => (x: T) => T {

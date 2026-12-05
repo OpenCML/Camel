@@ -6,7 +6,7 @@
  */
 
 func main() sync {
-    let total = (0 .. 2000)->reduce<func (acc: int, cur: int) => int {
+    let total = (0 .. 2000)->fold<func (acc: int, cur: int) => int {
         (acc * 31 + cur) % 1000003
     }, 7>
     println(total)

@@ -36,7 +36,7 @@ func compose(f: IntFn, g: IntFn) => IntFn {
 
 // Applies every function of `steps` in turn.
 func pipeline(steps: IntFn[]) => IntFn {
-    return steps->reduce<compose, func (x: int) => int {
+    return steps->fold<compose, func (x: int) => int {
         x
     }>
 }
