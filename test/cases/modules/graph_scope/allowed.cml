@@ -13,7 +13,7 @@ func fan_in(n: Node) => int {
 }
 
 func total(d: Graph) => int {
-    return nodes(d)->map<fan_in>->reduce<func (a: int, b: int) => int {
+    return nodes(d)->map<fan_in>->fold<func (a: int, b: int) => int {
         a + b
     }, 0>
 }
