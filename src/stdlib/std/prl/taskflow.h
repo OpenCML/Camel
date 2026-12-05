@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <atomic>
 #include <exception>
+#include <future>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -366,7 +367,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     ///   run's wall time stealing from the core the serial part was on.
     static size_t workerCount(const ctx::context_ptr_t &ctx, size_t requested) {
         const size_t permitted = std::max<size_t>(1, ctx::hardwareThreadCount());
-        const size_t wanted    = requested != 0 ? requested : (ctx ? ctx->threadLimit() : permitted);
+        const size_t wanted = requested != 0 ? requested : (ctx ? ctx->threadLimit() : permitted);
         return std::min(std::max<size_t>(1, wanted), permitted);
     }
     /// Runs `flow` to completion on the pass's executor, from any thread.
@@ -529,9 +530,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // result reaches the tail merge only through forwarding GATEs and nested merges, with
         // nothing of its arm running after it (the rule NodeVM and FastVM use).
         std::vector<camel::runtime::gc_node_ref_t> tailCalls;
-        // Per node ref: where an operator reads its arguments. The function the operator resolves to
-        // is kept beside it, in this scheduler's own table for the graph version (`resolvedOpers`),
-        // once the node has run.
+        // Per node ref: where an operator reads its arguments. The function the operator resolves
+        // to is kept beside it, in this scheduler's own table for the graph version
+        // (`resolvedOpers`), once the node has run.
         std::vector<PreparedOper> opers;
         std::vector<camel::runtime::gc_data_idx_t> operArgs;
         /// Per topo index: what the linear walk does there. The walk meets the same nodes every
@@ -777,9 +778,44 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     void runScope(
         GraphPlan &plan, PlanScope &scope, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         TaskflowGcRegion &region, bool callerWaitsOnThisItem = false);
+    // `walkIsScopeItems`: the span is a scope's own item list, in the order the plan ordered it, so
+    // an item's `nextWaits` is about the item the walk reaches next. A chain's list is a
+    // subsequence of it and the answer would be about another item, so a chain walk hands nothing
+    // out.
     void runItems(
         GraphPlan &plan, std::span<const PlanItem> items, ctx::Frame *frame,
-        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region);
+        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false);
+    // A call the walk handed to a worker while the caller runs the item after it (design principles
+    // 3.6). One per walk: a second call is run by its caller, which is what keeps a thread from
+    // chaining one wait after another and, with it, from doing any work of its own -- the rule the
+    // hand-off this replaces kept, and the reason a step that is independent always has a sibling
+    // the walking thread runs while the activation is out.
+    struct PendingCall {
+        std::future<slot_t> value;
+        // The activation's frame: filled on the caller's thread, run on the worker's, and a GC root
+        // (through the pool's tracer) until the caller has copied the value out of its return slot.
+        ctx::Frame *callee = nullptr;
+        // The caller frame's slot the value belongs in, and the item it was handed out at.
+        camel::runtime::gc_slot_idx_t slot = 0;
+        size_t item                        = 0;
+        // The activation's frame is out and the call is counted open on the caller.
+        bool live = false;
+    };
+    // Hands the call `item` names to a worker and returns true when the caller has something else
+    // to run and a worker was free; false leaves everything as it was (the caller runs the call).
+    bool startPendingCall(
+        GraphPlan &plan, const PlanItem &item, ctx::Frame *frame, TaskflowGcRegion &region,
+        PendingCall &pending);
+    // Waits for the activation, stores its value in the caller's slot at the item's position (the
+    // rows of that position run here: a closure's give-back is laid at the call's position and must
+    // not run before the value exists), and gives the frame and the reservation back.
+    void joinPendingCall(
+        GraphPlan &plan, const PlanItem &item, ctx::Frame *frame, TaskflowGcRegion &region,
+        PendingCall &pending);
+    // The run is unwinding past a handed-out call: waits for it, drops its value, and gives the
+    // frame and the reservation back. A fault of the activation is not the fault that ends this
+    // run.
+    void abandonPendingCall(TaskflowGcRegion &region, PendingCall &pending);
     void runLinearBody(
         GraphPlan &plan, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         TaskflowGcRegion &region);

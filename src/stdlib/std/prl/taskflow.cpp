@@ -1970,7 +1970,7 @@ void TaskflowExecSchedPass::runScope(
     }
     const bool oneChain = scope.chains.size() <= 1;
     if (oneChain || nativeStackIsTight(region.thread())) {
-        runItems(plan, scope.items, frame, tailNode, region);
+        runItems(plan, scope.items, frame, tailNode, region, true);
         return;
     }
     const bool forced = fanOutAll_;
@@ -1982,7 +1982,7 @@ void TaskflowExecSchedPass::runScope(
             ++counts.grainAsked;
             ++counts.grainInPlace;
         }
-        runItems(plan, scope.items, frame, tailNode, region);
+        runItems(plan, scope.items, frame, tailNode, region, true);
         return;
     }
     const bool reserved = !forced && reserveFreeWorker();
@@ -2002,7 +2002,7 @@ void TaskflowExecSchedPass::runScope(
         }
     }
     if (!forced && !reserved) {
-        runItems(plan, scope.items, frame, tailNode, region);
+        runItems(plan, scope.items, frame, tailNode, region, true);
         return;
     }
     // The reservation is given back however this runs out -- the flow finishing, a failure in the
@@ -2081,17 +2081,36 @@ void TaskflowExecSchedPass::runScope(
 
 void TaskflowExecSchedPass::runItems(
     GraphPlan &plan, std::span<const PlanItem> items, Frame *frame, std::atomic<uint32_t> &tailNode,
-    TaskflowGcRegion &region) {
+    TaskflowGcRegion &region, bool walkIsScopeItems) {
     // The work one thread does for one chain of a scope: the stretch a scope task is counted by. A
     // chain run inside another stretch (the entry graph's own items, a nested call) counts nothing
     // here.
     const camel::profile::counters::BusyScope busy;
     auto *graph = plan.graph;
+    PendingCall pending;
+    size_t index = 0;
+    // The walk may be unwinding past a handed-out call: the wait still has to happen before the
+    // frame goes back to the pool, so it is the one thing this function does on every way out.
+    struct AbandonOnUnwind {
+        TaskflowExecSchedPass &pass;
+        PendingCall &pending;
+        TaskflowGcRegion &region;
+        ~AbandonOnUnwind() { pass.abandonPendingCall(region, pending); }
+    } abandonOnUnwind{*this, pending, region};
     for (const PlanItem &item : items) {
+        // The conservative shape of the one-waiting-call rule this walk follows (the hand-off
+        // it replaces kept one waiting call per thread, and so does this): the caller runs the
+        // item straight after the one it handed out -- the plan says that item does not wait
+        // for the call (`PlanItem::nextWaits`) -- and joins here, before the item after that,
+        // where the plan stops saying so. A walk therefore never carries two waits, and no step
+        // waits for a value that belongs to an item the walk has already passed.
+        if (pending.live && index > pending.item + 1) {
+            joinPendingCall(plan, items[pending.item], frame, region, pending);
+        }
         switch (item.kind) {
         case ItemKind::Leaf: {
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
-                continue;
+                break; // an item after the tail value: the walk counts it and runs nothing
             }
             region.enter();
             (void)executeLinearNode(graph, item.node, frame, &plan, &region);
@@ -2108,13 +2127,22 @@ void TaskflowExecSchedPass::runItems(
                 break;
             }
             // The step this item's caller runs next is the item after this one in the list it
-            // is run from, and the plan says whether it waits for this call (`PlanItem::nextWaits`,
-            // design principles 3.6): when it does, this call is not work the thread can hand out.
+            // is run from, and the plan says whether it waits for this call
+            // (`PlanItem::nextWaits`, design principles 3.6): when it does, this call is not
+            // work the thread can hand out. When it does not, the call is that independent
+            // work, and it is handed out whole -- the activation is the piece, not a scope of
+            // it -- so the caller runs the next item while the worker runs the call
+            // (startPendingCall; the join is the walk's, above).
+            if (walkIsScopeItems && !item.nextWaits && !pending.live &&
+                startPendingCall(plan, item, frame, region, pending)) {
+                pending.item = index;
+                break;
+            }
             (void)executeCallNodeWithRows(graph, item.node, frame, region, item.nextWaits);
             break;
         case ItemKind::NativeCall:
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
-                continue;
+                break; // an item after the tail value: the walk counts it and runs nothing
             }
             region.leave();
             (void)executePreparedOperator(graph, item.node, frame, &plan);
@@ -2150,6 +2178,11 @@ void TaskflowExecSchedPass::runItems(
             break;
         }
         }
+        ++index;
+    }
+    if (pending.live) {
+        // The last item's call: nothing after it in this list, so the walk is where it waits.
+        joinPendingCall(plan, items[pending.item], frame, region, pending);
     }
 }
 
@@ -3080,6 +3113,143 @@ slot_t TaskflowExecSchedPass::executeCallNodeWithRows(
         executeCallNode(graph, nodeRef, frame, region, callerWaitsOnCall);
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
     });
+}
+
+namespace {
+
+// The flow a handed-out activation runs in: a task submitted with `async` runs outside the flow of
+// the thread that submits it, so it is announced to the gate itself. `flowStarted`/`flowEnded` are
+// the gate's statistics only -- it does not decide by them (taskflow.h) -- so this is the safe side
+// of that count: not registering the activation would leave one root of the run uncounted, while
+// registering a root that is indeed running can only make the count larger.
+struct PendingCallFlow {
+    PendingCallFlow() { TaskflowGcGate::instance().flowStarted(); }
+    ~PendingCallFlow() { TaskflowGcGate::instance().flowEnded(); }
+    PendingCallFlow(const PendingCallFlow &)            = delete;
+    PendingCallFlow &operator=(const PendingCallFlow &) = delete;
+};
+
+} // namespace
+
+bool TaskflowExecSchedPass::startPendingCall(
+    GraphPlan &plan, const PlanItem &item, Frame *frame, TaskflowGcRegion &region,
+    PendingCall &pending) {
+    GCGraph *graph     = plan.graph;
+    const GCNode *node = requireNode(graph, item.node);
+    // The arguments move into the callee frame here, on the caller's thread, while the caller's
+    // frame is still stable: the thread that runs the activation fills its own frame and must not
+    // read the caller's while the caller goes on (the same split the hand-off this replaces made).
+    region.enter();
+    GCGraph *targetGraph = nullptr;
+    if (node->kind == GCNodeKind::Func) {
+        targetGraph = programs_.of(graph).calleeOf(*graph, item.node);
+    } else {
+        const auto withInputs = graph->withInputsOf(item.node);
+        GUARD(!withInputs.empty(), "Taskflow CALL node must have function input.");
+        Function *func = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
+        targetGraph    = func ? programs_.graphOf(func) : nullptr;
+    }
+    GUARD(targetGraph != nullptr, "Taskflow call target graph is null.");
+    requireCallRoom(region.thread(), graph, item.node);
+    // The plan of the callee is looked up before the reservation is taken: a failed lookup must not
+    // leave one behind.
+    GraphPlan *calleePlan = planFor(targetGraph);
+    targetGraph           = calleePlan->graph;
+    if (!reserveFreeWorker()) {
+        return false;
+    }
+    Frame *callee = framePool_.acquire(targetGraph->frameLayout());
+    if (node->kind == GCNodeKind::Func) {
+        camel::execute::fillFrameForDirectInvoke(frame, callee, graph, item.node);
+    } else {
+        camel::execute::fillFrameForIndirectCall(frame, callee, graph, item.node);
+    }
+    // The activation counts itself on top of the calls open here, so the recursion limit is reached
+    // at the same call whether it runs in place or on a worker (executeCallNode counts the same
+    // way). The caller keeps counting it while it is out: a call the caller makes next is one
+    // deeper than it would be without the wait.
+    const uint32_t depth        = region.thread().callDepth + 1;
+    TaskflowFaultDomain *domain = region.thread().faultDomain;
+    try {
+        pending.value =
+            executor_.async([this, targetGraph, calleePlan, callee, depth, domain]() -> slot_t {
+                const PendingCallFlow flow;
+                TaskflowGcRegion taskRegion;
+                const InheritedDepth inherited(taskRegion.thread(), depth, domain);
+                // The worker has nothing else to run: the activation's own entry scope is not
+                // independent work of the thread that runs it.
+                return evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
+            });
+    } catch (...) {
+        if (callee != nullptr) {
+            framePool_.release(callee);
+        }
+        taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
+        throw;
+    }
+    ++region.thread().callDepth;
+    pending.callee = callee;
+    pending.slot   = node->dataIndex;
+    pending.live   = true;
+    return true;
+}
+
+void TaskflowExecSchedPass::joinPendingCall(
+    GraphPlan &plan, const PlanItem &item, Frame *frame, TaskflowGcRegion &region,
+    PendingCall &pending) {
+    if (!pending.live) {
+        return;
+    }
+    pending.live   = false;
+    Frame *callee  = pending.callee;
+    pending.callee = nullptr;
+    --region.thread().callDepth;
+    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
+    slot_t value = NullSlot;
+    try {
+        value = pending.value.get();
+    } catch (...) {
+        if (callee != nullptr) {
+            framePool_.release(callee);
+        }
+        throw;
+    }
+    // The value is copied into the caller frame inside the region and the activation's frame is
+    // given back after it: until then the activation's return slot is the root that keeps the value
+    // alive while the caller walks on (a collection may run between the worker's last write and
+    // this join). The rows of the call's position run here, not at the hand-out: the give-back of a
+    // box a closure carries is laid where the closure is last read -- the call's position -- and
+    // must not run before the value exists.
+    (void)camel::execute::runNode(camel::execute::siteOfNode(plan.graph, *frame, item.node), [&] {
+        region.enter();
+        frame->set(pending.slot, value);
+        if (callee != nullptr) {
+            framePool_.release(callee);
+        }
+        return pending.slot == 0 ? NullSlot : frame->get<slot_t>(pending.slot);
+    });
+}
+
+void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, PendingCall &pending) {
+    if (!pending.live) {
+        return;
+    }
+    pending.live   = false;
+    Frame *callee  = pending.callee;
+    pending.callee = nullptr;
+    --region.thread().callDepth;
+    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
+    // The wait still happens: the child of a handed-out call is running on a frame this pool owns,
+    // and giving that frame back before the child is done would hand a frame another thread is
+    // still writing to the next activation. Only the outcome is dropped -- a fault of the child is
+    // not the fault that ends this run.
+    try {
+        (void)pending.value.get();
+    } catch (...) {
+    }
+    if (callee != nullptr) {
+        framePool_.release(callee);
+    }
 }
 
 template <typename Fill>
