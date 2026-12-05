@@ -152,7 +152,7 @@ It runs, in order:
    are a `check-doc-links` flag each, and two of those three were missing from this list while it
    was written from memory. `check-doc-links --questions-defaults` is still there to run as a
    self-check, but it is not one of the gate's checks: a pending page's default is the author's to
-   state, not a release condition (ruling A12, `internal/reviews/questions-2026-10-29.md`).
+ state, not a release condition.
    `check-wheel-tags` reads the wheels the last `npm run pypi:rollup` left in `dist/pypi/` and
    requires the two forms `cp310-abi3` (with the interop extension) and `py3-none` (without it),
    asserting through the same `scripts/check_wheel_tags.py --ruling` the build job runs; with no

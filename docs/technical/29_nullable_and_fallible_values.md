@@ -113,7 +113,7 @@ is `RuntimeDiag::NullSlotUnwrapped` — an internal error of the compiler, which
 by `attempt` — rather than the zero slot, because a zero slot is a value of the right shape and
 the reader could not tell a slot that was never written from one that holds zero (the ruling of
 2026-11-18, `96714f465`; the reasoning is
-`internal/reviews/2026-11-18-unwrapping-a-nullable-state-slot.cn.md`).
+the review record).
 
 **Putting a value into the form: a call of `:op/cast`.** `TupleType::castSlotFrom` allocates the box.
 Allowed conversions (`castSafetyFrom`): `T -> T?`, `T -> T!`, `U! -> T!` for the failed case (compiler-made only, the error arm

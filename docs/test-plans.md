@@ -224,7 +224,7 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   `feat/modules/random` and `feat/tools/lsp`, read at `1b7b986117`.
   **The layer stopped being "a few single entries" on 2026-11-24**: the first full-record inventory
   measured every case of the 2026-11-12 fast-layer run and found **261 cases over 2 s**
-  (`internal/reports/2026-11-24-test-suite-inventory.cn.md`, appendix B: child wall clock, because
+ (appendix B: child wall clock, because
   no record of that batch carried CPU time). **257 of them moved**, and they took the layer from
   164 declared entries to 559: 218 whole entries (396 started cases, because an entry with
   `backends` moves its back ends with it) and 17 plan files whose every case is over the line,
@@ -840,7 +840,7 @@ put it in:
 - `source:<dir>` -- a source directory mirrors the target (`src/kernel/**` -> `feat/trans`, ...).
   Without a coverage table this is the honest residue: the plan's cases, not a claim that each one
   executes the changed file. Its count is what still rides on a plan, and it is the reading the
-  coverage step (plan page `internal/plans/2026-11-24-precise-test-selection.cn.md`) is meant to
+ coverage step is meant to
   shrink.
 
 The layer applies to every case by its own declaration, including a plan the change named: a slow
@@ -1298,7 +1298,7 @@ everywhere is written once:
   - the refusal or the law in backticks: `` `skip=rule uri=tensor:sum reason=unbound` ``;
   - the file and the symbol that refuses: `lib/transforms/vmap.cpp#liftConstant`;
   - the page that decides the question:
-    `internal/reviews/2026-11-04-does-a-closure-members-cotangent-have-a-slot.cn.md`.
+ the review record.
 
   It is refused at load with the same refusal the owner gets, and three more shapes are refused with
   it: an empty value, a stock phrase (`待修`, `todo`, `known issue`, …) and a sentence that names no
@@ -1336,8 +1336,7 @@ everywhere is written once:
   snippet entries carried, and the reading exists to make somebody delete the entry.
 
   Prose is refused: a sentence is not something a run can disagree with, so it would be a promise
-  nobody re-reads. The ruling of 2026-11-24 (`internal/questions/
-  2026-11-24-deleting-known-fail-ends-when-would-unmake-11-marks.cn.md`) is why the field is
+ nobody re-reads. The ruling of 2026-11-24 is why the field is structured rather than deleted:
   structured rather than deleted: eleven marks carry it *instead of* `known_fail_msg`, so removing
   the field would make two plan files refuse to load. `test/tools/check-plan-fields.mjs` counts the
   marks that carry none (`mark-without-end-trigger`, ratcheted: it may not grow), refuses a value
@@ -1864,7 +1863,7 @@ those 215 plans and the milestone layer grows by one entry that day: no command 
 the `[tier]` line prints the total of whatever run somebody started, and `--tier-report` is how the
 split is asked for. Whether that multiplier should be unbounded belongs to the layer's owner rather
 than to the runner, and it is asked in
-`internal/reviews/2026-11-05-does-a-sweep-grow-with-every-test-that-is-added.cn.md`.
+the review record.
 
 ### The one sweep, and what it expands to
 
@@ -2242,8 +2241,7 @@ the absence. Deleting such a line is not a cleanup either: the inherited name co
 entry starts demanding a diagnostic it never wanted (`match.complete` in
 `consistency/match.plan.toml` was red that way when the line was deleted). Read it as "this entry
 inherits nothing here", and write the absence as `expect_no_diagnostics = true` -- the reasoning and
-the readings are in
-[`internal/reviews/2026-11-14-how-does-a-plan-say-no-diagnostic-at-all.cn.md`](../internal/reviews/2026-11-14-how-does-a-plan-say-no-diagnostic-at-all.cn.md).
+the readings are kept in the history.
 
 `test/tools/check-plan-fields.mjs` reads the plan tree against that table and reports every entry
 that writes a field its kind does not evaluate, naming the plan, the line and the entry:
