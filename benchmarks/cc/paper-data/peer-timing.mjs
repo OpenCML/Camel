@@ -130,7 +130,7 @@ const PEERS = {
         cpp: { kind: 'external', file: 'benchmarks/C++/src/permute.h', cxxClass: 'Permute' }
     },
     b1: {
-        cpython: { kind: 'external', file: 'benchmarks/Python/mandelbrot.py', entry: 'Mandelbrot().run', size: 'size' },
+        cpython: { kind: 'external', file: 'benchmarks/Python/mandelbrot.py', entry: 'Mandelbrot().inner_benchmark_loop(1)', size: 'size' },
         node: { kind: 'external', file: 'benchmarks/JavaScript/mandelbrot.js', entry: 'exports.newInstance().innerBenchmarkLoop(1)', size: 'size', nodeMode: 'module' },
         cpp: { kind: 'external', file: 'benchmarks/C++/src/mandelbrot.h', cxxClass: 'Mandelbrot' }
     },
@@ -156,9 +156,9 @@ const PEERS = {
         cpp: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/clbg/C++/spectralnorm-entry.cpp', entry: 'run_spectralnorm({n})' }
     },
     b4: {
-        cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().run', size: 'size' },
+        cpython: { kind: 'external', file: 'benchmarks/Python/sieve.py', entry: 'Sieve().inner_benchmark_loop({rounds})', size: 'size' },
         node: { kind: 'in-tree', file: 'benchmarks/rq1/crosslang/peers-awfy/benchmarks/JavaScript/sieve.js', entry: 'exports.newInstance().innerBenchmarkLoop({rounds})', size: 'size', nodeMode: 'module' },
-        cpp: { kind: 'external', file: 'benchmarks/C++/src/sieve.h', cxxClass: 'Sieve' }
+        cpp: { kind: 'external', file: 'benchmarks/C++/src/sieve.h', cxxClass: 'Sieve', rounds: '{rounds}' }
     },
     // The C rows are the scalar programs of `benchmarks/parallel` and `benchmarks/rq1/matrix`. Their
     // three peers are this repository's own single-threaded ports, one per language, beside A1's: the
@@ -401,7 +401,9 @@ console.log(JSON.stringify({ clock: 'hrtime.bigint', times_ns: times, framing: m
 // collection's own `innerBenchmarkLoop` so the "same work segment" is the object's body.
 function cppDriver(peer, id) {
     if (peer.cxxClass) {
-        return `#include <chrono>
+        return `#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -412,11 +414,11 @@ int main(int argc, char** argv) {
   const int reps = argc > 1 ? std::atoi(argv[1]) : 5;
   const int warmup = argc > 2 ? std::atoi(argv[2]) : 1;
   ${peer.cxxClass} peer;
-  for (int i = 0; i < warmup; i += 1) peer.inner_benchmark_loop(1);
+  for (int i = 0; i < warmup; i += 1) peer.inner_benchmark_loop(${peer.rounds ?? 1});
   std::vector<long long> times;
   for (int i = 0; i < reps; i += 1) {
     const auto started = std::chrono::steady_clock::now();
-    peer.inner_benchmark_loop(1);
+    peer.inner_benchmark_loop(${peer.rounds ?? 1});
     times.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count());
   }
   std::printf("{\\"clock\\":\\"steady_clock\\",\\"times_ns\\":[");
@@ -665,7 +667,7 @@ function main() {
             return { ...step, kind: 'run', argv: [process.execPath, drivers.node, peer.nodeMode, file, substitute(peer.entry, step.size), String(reps), String(warmup), ...scriptArgs], needs: peer.file }
         }
         const source = path.join(scratch, `${step.program}-${step.language}.cpp`)
-        fs.writeFileSync(source, cppDriver(peer, step.program), 'utf8')
+        fs.writeFileSync(source, cppDriver({ ...peer, rounds: peer.rounds ? substitute(peer.rounds, step.size) : undefined }, step.program), 'utf8')
         const binary = path.join(scratch, `${step.program}-${step.language}${process.platform === 'win32' ? '.exe' : ''}`)
         return {
             ...step,
