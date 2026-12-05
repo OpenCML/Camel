@@ -1220,3 +1220,62 @@ check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
 
 ⇒ **触发条件**：车改了 `internal/tools/host/camel-run.sh` 或 `internal/tools/host-tokens.sh` ⇒ **必须 install**；只改本地 `.ps1` / `.mjs` / 测试 ⇒ **不用 install**（但新脚本若要调用宿主侧不存在的新行为，就是“树新宿主旧”的错配，要先 install 再说）。
 `host-tokens.sh` 树里那份与已装那份不同时，工具会打一行提示——那行提示就是"该 install 了"的信号，不是噪音。
+
+## 读数前先确认 staging bare 有那个尖（2026-12-05，两次实测）
+
+宿主 checkout 的 `origin` 是 staging bare（`~/camel-work/Camel.git`），**它不自己跟着 GitHub 走**：合并位往 GitHub 推了 `integration` 之后，bare 里的 `refs/heads/integration` 可能还停在旧尖。于是 `-AsMerge` 会在 30 秒内 exit 2：
+
+```
+[ERROR] --as-merge: cannot read <尖>; fetch it and rebase onto it first, the selection is unknown so nothing is selected
+```
+
+**读数前一条命令对齐**（只快进 bare 的 integration，不动任何车道 ref）：
+
+```bash
+git -C ~/camel-work/Camel.git fetch git@github.com:OpenCML/Camel.git integration:integration
+```
+
+对齐后核 `git -C ~/camel-work/Camel.git rev-parse --short integration` 与你要读的尖一致，再起读数。**别把这条当成"对象没推上去"**：对象在 GitHub 上、bare 只是没取。
+
+### 两层都要对齐（2026-12-05 修正：先写的“bare 落后”不是主因）
+
+`--as-merge` 报 `cannot read <尖>` 时，查**两层**，别只查 bare：
+
+```bash
+# ① bare：它跟着 GitHub 走，但只在有人 fetch 时
+git -C ~/camel-work/Camel.git rev-parse --short integration
+git -C ~/camel-work/Camel.git fetch git@github.com:OpenCML/Camel.git integration:integration
+
+# ② 宿主 checkout：它的 origin 就是那个 bare，得单独对齐，否则对象在 bare 里、checkout 里没有
+git -C ~/camel-work/<your-checkout> fetch origin
+git -C ~/camel-work/<your-checkout> rev-parse --short origin/integration   # 必须等于要读的尖
+git -C ~/camel-work/<your-checkout> cat-file -t <尖>                       # 必须是 commit
+```
+
+实测（`lane-misc` 的 `int-tip`，2026-12-05）：bare 早就有 `6a7f58f0a8`，但 checkout 的 `origin/integration` 停在 `a0ea84eb44b1`、连对象都没有 ⇒ 两趟读数各 190 秒 exit 2。**手工 `fetch origin` 之后才跳过去**；`run.sh` 里那次 `git fetch -q origin` 在失败的两趟里没报错却也没更新——原因未查清，**当它是“不可靠、要自己核”**。
+
+## `-AsMerge` 可能读了错的树（2026-12-05，实测，判读读数前必核）
+
+读数头写 `reading tree = merge of <枝> onto <尖> as <合并提交>`，**不等于**宿主真跑了那棵树。旧工具会把合并提交推到 bare 的 `refs/heads/<枝名>`（`camel-remote.ps1:2828` `${commit}:refs/heads/$branch`），**但宿主 checkout 不会跟着 fetch/切到它**：
+
+- bare：`refs/heads/lane/release-0-3-0-hook-guard = 033f30aa`（对象在）✅
+- checkout：`HEAD = 5075995f857b`、`HEAD^{tree} = a04676d8`、`cat-file -t 033f30aa` = Not a valid object name ❌
+- 取回的 `summary.json > reading_record`：`tree=a04676d8`（不是 `035ff4ae`）
+
+⇒ **实际跑的是 checkout 的 HEAD 树，选面却按尖的 `--changed` 算**（这趟 `-Changed` 30 个文件、整树 10557 条）。读数看起来正常、`reading-record-check` 也 rc=0，**但它度量的树是错的**。
+
+**判读前必核三行**（任何 `-AsMerge` 读数）：
+
+```bash
+git -C ~/camel-work/<checkout> rev-parse --short HEAD^{tree}     # 应等于读数头那个合并树的 tree
+git -C ~/camel-work/<checkout> cat-file -t <合并提交>            # 必须是 commit
+grep -o '"tree":"[0-9a-f]*"' <取回的 summary.json> | head -1      # 与上面一致
+```
+
+修法在工具层（读数推送改到 `refs/camel-scratch/<run id>` 后由宿主按名 fetch + checkout，即 `lane/misc-scratch-ref` 那车）；在它落尖之前，**手工 `fetch origin` 再 `checkout --detach <合并提交>`** 是唯一可靠的绕法。
+
+**成因（换底车道定位到行，2026-12-05）**：
+
+- `camel-remote.ps1:2826-2828`：`-AsMerge` 的推送源是 `${commit}:refs/heads/$branch`（注释自己写着 *the branch's own tip is not the tree being read*）。
+- `camel-remote.ps1:3988-3992`：宿主脚本的 fastpath 用 `$headSha` 判“已经在位”（`checkout already at this commit, clean, with nothing to apply`），**但传给它的 `$headSha` 是分支尖，不是那个合并提交** ⇒ 跳过 `git fetch` + `git checkout -f -B …`（3985-4017 整段没走）⇒ 跑的是 checkout 里旧的树。
+- 验收对照（`lane/misc-scratch-ref` 落尖后必拿这三行证明修掉）：`HEAD^{tree}`、`cat-file -t <合并提交>`、`summary.reading_record.tree` **三者同时等于合并树**。
