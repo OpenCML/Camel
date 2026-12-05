@@ -13,6 +13,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/execute/node_step.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/block_programs.h"
 #include "camel/runtime/node_operator.h"
@@ -441,14 +442,12 @@ bool FunctionEmitter::nothingAfter(
         if (frame.consumed.contains(order[i])) {
             continue;
         }
-        switch (frame.graph->node(order[i])->kind) {
-        case GCNodeKind::Data:
-        case GCNodeKind::Port:
-        case GCNodeKind::Gate:
+        // A value, a port and a gate do no work of their own, so none of them is the last thing
+        // this sequence has to lower (`camel/execute/node_step.h`); any other kind is.
+        if (!camel::execute::nodeStepFactsOf(frame.graph->node(order[i])->kind).isStep) {
             continue;
-        default:
-            return false;
         }
+        return false;
     }
     return true;
 }
