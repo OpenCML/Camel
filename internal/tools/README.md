@@ -284,16 +284,19 @@ which the removal takes again.
 
 `host-tokens.sh` hands out the build host's budget per **process** rather than per run. A token is a
 `flock` on one of `$CAMEL_TOKEN_DIR/token-NN.lock` (default `/tmp/camel-tokens`, `$CAMEL_TOKENS` files,
-default 24), held on an inherited descriptor and returned by the kernel when the holder exits -- so a
-killed run cannot carry one away and there is no reclamation pass. `take N`, `take-up-to N -- CMD`,
-`run N -- CMD`, `show` and `self-test` are the whole interface.
+`nproc - 2` by default), held on an inherited descriptor and returned by the kernel when the holder
+exits -- so a killed run cannot carry one away and there is no reclamation pass. `take N`, `take-up-to N
+-- CMD`, `run N -- CMD`, `show` and `self-test` are the whole interface. The pool is a count of cores:
+`nproc` less two, left to git, ssh and the system, so a token is a core and the pool's size is the number
+of cores the machine may use. A request for a width larger than the pool is cut to the pool and says so
+on stderr (`[tokens] width N > pool M: using M`).
 
 Who takes one:
 
 | caller | how | what it holds |
 | --- | --- | --- |
 | a plan run | `camel-run plan` runs the plan with `CAMEL_JOBS` = `-Jobs` (at most 16) and prints `HOST_JOBS=` | nothing itself: the width is a ceiling, and the run is as wide as its cases' tokens allow from one moment to the next, so tokens that free up mid-run are used. The merge seat queues like every other run |
-| a test run | `test/tools/run-tests.mjs` with `CAMEL_TOKEN_DIR` set, through `host-tokens.sh serve` | **one lease for the whole run**: the first token (it waits for it), then as many more as it can take without waiting, up to the smaller of `--jobs`, the permits its remaining cases still need and its fair share of the pool (the pool's size over the processes that hold tokens or wait for them, at least one). The runner's parallel slots are the tokens held; a case takes none of its own and runs with `CAMEL_TOKENS_COVERED=1`. Once a second the lease reads the pool: it grows when tokens are free and nobody is queued, gives back what exceeds its share once somebody has been queued for two seconds (and not again within four), and gives back at once what the tail of the run cannot use. The tokens are locked by the helper process, so a killed runner returns all of them |
+| a test run | `test/tools/run-tests.mjs` with `CAMEL_TOKEN_DIR` set, through `host-tokens.sh serve` | **one lease for the whole run, taken whole**: `hold N` with N = `--jobs` in cores (a GPU job counts two, `CAMEL_TOKEN_CORES_PER_JOB`), cut at the permits its remaining cases still need. The pool serves all N at once or the run waits in the queue for all N -- a run is in the pool or in its queue, which is what makes the number of cores used the number of tokens held. The runner's parallel slots are the tokens held; a case takes none of its own and runs with `CAMEL_TOKENS_COVERED=1`. Once a second the lease looks at the cases left and gives back at once what the tail of the run cannot use. It never grows back into a width it gave back. The tokens are locked by the helper process, so a killed runner returns all of them |
 | a test case | `internal/tools/host-case.sh`, the one line of shell in front of every case on the host (`host-tokens.sh run-quiet`) | one token for the case's whole process tree, taken when the case starts and returned when it exits. The case then runs with `CAMEL_TOKENS_COVERED=1` and `CAMEL_TOKENS_HELD=1`: `take`/`take-up-to`/`run` below it take nothing and `take-up-to` reports width 1, so a sweep inside a case cannot wait on the pool while holding the case's token |
 | a build | the run's own `run.sh` -> `host-tokens.sh take-up-to N -- npm run build` | what is free at start, up to `N` (default 8) and never fewer than one; that count is `CMAKE_BUILD_PARALLEL_LEVEL`, so the width is the tokens it got |
 | the clang syntax sweep | `scripts/check-clang-syntax.mjs` -> `host-tokens.sh run N -- docker ...` | `min(--jobs, pool)` for the container's life, which is also its `-P` |
@@ -314,7 +317,12 @@ moves one class toward `build` and no further: `funnel` is a class a caller decl
 waiting, so a test ticket that waited an hour is still behind a seat that arrives now. A funnel ticket
 has that priority only while funnel-class holders hold fewer tokens than `CAMEL_TOKEN_FUNNEL_SHARE`
 (default two thirds of the pool, rounded down, and at least one); at or above it the ticket orders as `build`, so two seats
-that each ask for most of the pool cannot keep every other class out. The holder's class is the last
+that each ask for most of the pool cannot keep every other class out. While a funnel run is active or
+queued, the other classes together hold at most `CAMEL_TOKEN_NONFUNNEL_CORES` tokens (default: the pool
+less the seat's reserve): the limit is a number of cores, not of runs, because two runs of four cores fill
+the same machine as one of eight -- a rule counted in runs let two eight-wide runs and a build in while
+the seat waited. A taker over that limit gives back what it reserved, says on stderr that it is giving
+way, and looks again every `CAMEL_TOKEN_RECHECK_S` seconds. The holder's class is the last
 field of the record beside each token. The class also sets the `nice` value of the command (0, 0, 10, 19).
 `show` prints the session and the parent of each holder beside the token it holds, and whether the sweep
 before the next take would take that token back. A record written before the record carried those two fields
