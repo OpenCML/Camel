@@ -15,7 +15,16 @@
  *   1. it must build: a merge that lands on a tree the compiler refuses is not a step, and the
  *      script says so and stops (exit 7) rather than calling the plan red there;
  *   2. the plan must run on it: a step whose reading has no `[SUMMARY]` was never measured, and a
- *      measurement that did not happen is not evidence either way;
+ *      measurement that did not happen is not evidence either way. A line is a reading only when it
+ *      carries the three cells and they add up -- `total`, `pass` and `fail` are all there,
+ *      `total > 0`, and `pass + fail (+ skip)` is `total`. A line that fails that is `no reading`:
+ *      it is neither green nor red, the step is measured once more, and a second `no reading` stops
+ *      the series (exit 7) instead of being counted as green. Two such lines were taken for green
+ *      in one night by a driver that read the exit code alone: a run that ended
+ *      `state=build-not-made` (exit 4) because another run held the checkout -- it built nothing,
+ *      ran no plan, and printed the cells as zeros -- and a run whose checker failed before the
+ *      plan printed `total: 14, pass: 0, fail: 0, no token: 14`. Both look like "not red" and are
+ *      in fact "not measured", which is the one verdict a bisect step must never be given;
  *   3. a harmless unit (`--harmless`) must have no ancestor relation to the units after it. When it
  *      contains one, `git merge` answers "Already up to date", that unit is never applied, and the
  *      series reads green because nothing was asked -- refused before anything is built (exit 8).
@@ -59,7 +68,8 @@
  *   * exit 0: a culprit was found (or the tree answered "already green" / "already red, forward
  *     asks no question"); 3: a revert or merge conflicted and the series stops there; 4: the series
  *     finished without an answer; 5: a reading came from a tree that is not this one; 6: forward
- *     was asked of a red baseline.
+ *     was asked of a red baseline; 7: a step got no reading twice, so the series stops without
+ *     calling that step anything.
  */
 import { spawnSync } from 'child_process'
 import path from 'path'
@@ -201,6 +211,56 @@ function summaryOf(output) {
     return lines.length ? lines[lines.length - 1].trim() : '(no [SUMMARY])'
 }
 
+/// What one `[SUMMARY]` line says: `good`, `red`, or `no reading`.
+///
+/// The three cells have to be there and to add up -- that is the whole criterion, and it is the one
+/// place a step's verdict is decided. A line that does not pass it says the plan was
+/// not measured, and the two shapes that produced it in one night are named here rather than left
+/// to the reader: `[SUMMARY] total: 14, pass: 0, fail: 0, no token: 14` is a run whose checker
+/// failed before the plan (its exit code is the checker's, and a driver reading that as "not red"
+/// calls an unmeasured step green); `state=build-not-made` (exit 4) is a run that never started
+/// because another run held the checkout, and its cells are the same zeros.
+///
+/// `skip` arrives in two spellings -- `skip 3631` and `skip: 0` -- and it is optional: when the
+/// line carries no skip cell, `pass + fail` has to be `total`. A `no token` cell means the runner
+/// handed some cases no token, which is not a reading however the numbers add up.
+export function readingOf(summary) {
+    const line = summary.match(/^\[SUMMARY\] total: (\d+), pass: (\d+), fail: (\d+)/)
+    if (!line) {
+        return { verdict: 'no reading', why: 'no [SUMMARY] line, so the plan did not get far enough to be measured' }
+    }
+    const total = Number(line[1])
+    const pass = Number(line[2])
+    const fail = Number(line[3])
+    const skipCell = summary.match(/(?:^|[,\s])skip(?::|\s)\s*(\d+)/)
+    const skip = skipCell ? Number(skipCell[1]) : null
+    const tokenCell = summary.match(/(?:^|[,\s])no token(?::|\s)\s*(\d+)/)
+    const noToken = tokenCell ? Number(tokenCell[1]) : 0
+    if (total === 0) {
+        return { verdict: 'no reading', why: 'the plan listed no case, so nothing was measured', total, pass, fail }
+    }
+    if (noToken > 0) {
+        return {
+            verdict: 'no reading',
+            why: `${noToken} case(s) got no token, so the summary counts no measurement of them`,
+            total,
+            pass,
+            fail,
+        }
+    }
+    const counted = pass + fail + (skip ?? 0)
+    if (counted !== total) {
+        return {
+            verdict: 'no reading',
+            why: `the cells do not add up (pass ${pass} + fail ${fail}${skip === null ? '' : ` + skip ${skip}`} = ${counted}, total ${total})`,
+            total,
+            pass,
+            fail,
+        }
+    }
+    return { verdict: fail === 0 ? 'good' : 'red', why: '', total, pass, fail }
+}
+
 /// The sha the host built from: the reading is taken on the host, so this is the tree it came from.
 function hostHead(args) {
     const result = run(
@@ -251,7 +311,29 @@ function measure(args, tag, label) {
             console.log(`[bisect]   build: ${line.trim()}`)
         }
     }
-    return { green: result.code === 0, code: result.code, summary }
+    const reading = readingOf(summary)
+    // `green` is "the plan ran and said no failure", never "the exit code was zero": a run that
+    // measured nothing is not green, and `revert` treats a green step as the culprit -- an unread
+    // step there names the wrong merge.
+    return { green: result.code === 0 && reading.verdict === 'good', code: result.code, summary, reading }
+}
+
+/// One measurement, and one more when the first got no reading.
+///
+/// The two shapes of "no reading" are not the same event twice: a held checkout is released when
+/// the run holding it ends (the second run usually finds it free), and a checker that failed at a
+/// commit is a property of that commit -- so the retry either reads the plan or says the same thing
+/// about the same tree. A series that stopped on the first no-reading would report "not a step"
+/// about a tree nobody looked at, and a series that counted it green would move the answer to the
+/// other side of the step.
+function measureWithRetry(args, tag, label) {
+    const first = measure(args, tag, label)
+    if (first.refused || first.reading.verdict !== 'no reading') {
+        return first
+    }
+    console.log(`[bisect] no reading from this step: ${first.reading.why}`)
+    console.log('[bisect]   measuring it again, once')
+    return measure(args, `${tag} retry`, label)
 }
 
 /// The candidates the caller named, or the merges git knows about in the direction being asked.
@@ -368,16 +450,19 @@ function forward(args, baseline, steps) {
                 return 3
             }
         }
-        const result = measure(args, '[forward]', `step ${step}/${steps.length} apply ${label}`)
+        const result = measureWithRetry(args, '[forward]', `step ${step}/${steps.length} apply ${label}`)
         if (result.refused) {
             return 5
         }
-        if (result.summary === '(no [SUMMARY])') {
+        if (result.reading.verdict === 'no reading') {
             const head = git(['rev-parse', '--short', 'HEAD'], args.path).output.trim()
             console.log(
-                `[bisect] step ${step}/${steps.length} did not build (at ${head}): forward can only ` +
-                    'judge a state the plan ran on -- this unit needs more of its history before it ' +
-                    'is a unit, and `--group` is how the caller says so',
+                `[bisect] step ${step}/${steps.length} was not read (at ${head}): ${result.reading.why}`,
+            )
+            console.log(
+                '[bisect] the plan did not run on this unit, so it is neither green nor red: forward ' +
+                    'can only judge a state the plan ran on -- this unit needs more of its history ' +
+                    'before it is a unit, and `--group` is how the caller says so',
             )
             return 7
         }
@@ -428,9 +513,20 @@ function revert(args, baseline) {
             )
             return 3
         }
-        const result = measure(args, '[revert]', `step ${step}/${merges.length} revert ${merge}`)
+        const result = measureWithRetry(args, '[revert]', `step ${step}/${merges.length} revert ${merge}`)
         if (result.refused) {
             return 5
+        }
+        if (result.reading.verdict === 'no reading') {
+            const head = git(['rev-parse', '--short', 'HEAD'], args.path).output.trim()
+            console.log(
+                `[bisect] step ${step}/${merges.length} was not read (at ${head}): ${result.reading.why}`,
+            )
+            console.log(
+                '[bisect] a revert nobody read is not "still red" -- the series stops here rather ' +
+                    'than reverting the next merge on top of an unmeasured tree',
+            )
+            return 7
         }
         if (result.green) {
             const head = git(['rev-parse', '--short', 'HEAD'], args.path).output.trim()
@@ -483,11 +579,22 @@ function main() {
     if (planned?.refused) {
         return 8
     }
-    const baseline = measure(args, '[baseline]', start)
+    const baseline = measureWithRetry(args, '[baseline]', start)
     if (baseline.refused) {
         return 5
+    }
+    if (baseline.reading.verdict === 'no reading') {
+        // A baseline nobody read is not a red baseline: exit 6 would say forward was asked the wrong
+        // question, and the tree would be blamed for a run that measured nothing.
+        console.log(`[bisect] the baseline was not read: ${baseline.reading.why}`)
+        console.log('[bisect] nothing is concluded here: measure again before asking which unit turned it red')
+        return 7
     }
     return args.forward ? forward(args, baseline, planned.steps) : revert(args, baseline)
 }
 
-process.exitCode = main()
+// `main` runs only when this file is the program. A test imports `readingOf` from it, and a module
+// that measurement-ran on import would bisect the tree the test happens to sit in.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    process.exitCode = main()
+}
