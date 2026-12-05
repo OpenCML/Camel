@@ -104,8 +104,8 @@ class DebugCore final : public camel::execute::ExecutionObserver {
     void activationLeft() override;
     void beforeNode(
         const camel::graph::GraphView *graph, camel::core::context::Frame *frame,
-        camel::runtime::gc_node_ref_t node,
-        const camel::execute::FusionGroupSite *group) override;
+        camel::runtime::gc_node_ref_t node, const camel::execute::FusionGroupSite *group,
+        const camel::execute::NodeSite *site) override;
     void tailCall() override;
     void beforeInstruction(const camel::execute::InstructionSite &site) override;
     void faultRaised(const camel::core::error::RuntimeFault &fault, bool isolated) override;

@@ -544,7 +544,7 @@ DebugCore::ShadowFrame &DebugCore::replaceTop(
 
 void DebugCore::beforeNode(
     const camel::graph::GraphView *graph, Frame *frame, gc_node_ref_t node,
-    const camel::execute::FusionGroupSite *group) {
+    const camel::execute::FusionGroupSite *group, const camel::execute::NodeSite *site) {
     // A pass may run graphs of its own for its work (`std::opt`'s rules library, the function of
     // a macro). The program being debugged runs only in a scheduling pass; indexing or keeping
     // a frame of that other execution would describe the session as that program and report
@@ -574,6 +574,11 @@ void DebugCore::beforeNode(
         arrival.executes  = n.executes;
         f.pendingNode     = static_cast<int>(it->second);
     } else {
+        f.pendingNode = -1;
+    }
+    if (site != nullptr && site->branchHead) {
+        // The head of a branch writes no value of the branch: it is made once, at the merge, and
+        // this position must not take the branch's value as made. The line is still where it is.
         f.pendingNode = -1;
     }
     arrival.group = group;
@@ -648,6 +653,11 @@ void DebugCore::beforeInstruction(const camel::execute::InstructionSite &site) {
         arrival.node != nullptr && site.resultSlot != 0 && arrival.node->slot == site.resultSlot
             ? static_cast<int>(arrival.node - top.info->nodes.data())
             : -1;
+    if (site.branchHead) {
+        // A branch head makes no value of its own: the branch is read and written once, at the
+        // merge (the instruction of its merge position carries the value).
+        top.pendingNode = -1;
+    }
     top.lastEffect = site.effect;
     arrive(top, arrival);
 }
