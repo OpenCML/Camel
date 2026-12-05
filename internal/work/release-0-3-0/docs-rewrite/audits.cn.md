@@ -1202,3 +1202,127 @@ concurrency/README.cn.md：
 - `repetition/scheduling.cn.md:77` 写"来源上的读取是效应……不预取来源"。按原则 3.3 读文件是读（依赖，不是效应），按 3.4 它可以是可自由安排的；本组 `execution.cn.md` 第 3 节按谓词逐类写了，请让两处一致。
 - `transforms/training.cn.md:138` 的"由运行时预取"受第三部分第 8 条的限制。
 - 其余接口（`evaluation/README.cn.md:53`、`repetition/README.cn.md:58`、`arrays/README.cn.md:64`、`operators/permissions.cn.md:117`）与本组一致。
+
+## gpu/
+
+核对基线：`Camel-fsh-dev` 工作树 `a7794af4b7`。路径相对仓库根。
+
+### 一、与实现的差距
+
+按设计文档的顺序。每条：文件:行号，差在哪。
+
+**放置（placement）**
+
+1. 放置标签的位置。`#gpu`/`#cpu` 的 `on` 含 `Module`（`src/kernel/core/tags.cpp:251`、`:263`；位置定义 `src/kernel/include/camel/core/tags.h:76`），设计是函数、块、命名空间块，模块不是位置（原则 6.2）。命名空间块上的标签在标签系统里整体没有实现（`tags.h` 没有命名空间位置，解析器与建图器没有传播），这是原则 6.2 的通用欠账，`#gpu` 只是其中一个用户。
+2. 函数值调用的候选。tiles 用自己的 `ClosureTargets`（`src/stdlib/tiles/include/tiles/internal/closure_targets.h:28`，`src/stdlib/tiles/src/placement.cpp:457-512`）推候选；设计是读程序级事实、调用共用的去函数化（原则 9.1、9.11 与 12-05 两条裁定）。
+3. 导数图的放置。设计是变换产出的节点带被替换节点的放置事实；`transforms/` skeleton 第 3 节只写了"带数值许可"，库版求导（12-05 裁定后的 `reinterp`/`split`/`transpose`）是否带放置事实没有规定，也没有用例。今天靠 `calleeGraphOf` 把持有函数常量的调用算进作用域（`src/stdlib/tiles/src/placement.cpp`，`placement.h:87-90`）兜住"从作用域里调用"这一种。
+4. 编译结果随有没有设备而变。窄浮点（bf16/f16）的拒绝只在 `deviceInUse()` 时给（`src/stdlib/tiles/src/graph_regions.cpp:261-275`），没有卡时节点留在段外由主机算；设计是同一支持面、有没有卡编译结果一样（原则 13.3）。
+5. 缺前置遍的措辞。`GpuScopeMacroNotExpanded` 的消息是"no pass has expanded … put the pass '{2}' before this one"（`src/kernel/core/error/diagnostics/messages/runtime.cpp:404`）：遍不知道哪些遍跑过（原则 9.1，12-05 裁定）；应点名图里未展开的宏算子，提示 `std::macro` 能消掉它。
+6. `camel devices` 不存在（`src/tools/camel-cli` 里没有这个子命令）；它是 `pipeline/` 初稿提出的，本组只引用。
+
+**设备上的值（values）**
+
+7. 搬运与段的调用是效应。`upload`/`download` 声明 `uses var driver`（`src/stdlib/tiles/signatures/tiles.cml:32`、`:38`）；`tiles:retain_block`、`tiles:exec_block`、`tiles:download_block` 登记为 `.pure = false`（`src/stdlib/tiles/src/module.cpp:1047-1051`），资源表里都是 `externalEffect = true` 且读改写 `tiles:driver`（`module.cpp:1109-1135`）。设计：纯（原则 13.3 第三条）。后果：今天没人用的搬运不会被删、相同的段调用不能合并。
+8. `tiles::compile` 有效应且改写类型。声明 `uses var driver`（`src/stdlib/tiles.cml:85`）；改写之后 `settleDeclarations` 把 `driver` 写进被编函数的类型（`src/stdlib/tiles/src/region_outline.cpp:1452`，调用在 `src/stdlib/tiles/src/region_pass.cpp:169`）。设计：重写遍没有效应（原则 9.1），被编函数的类型不变。
+9. `Device<T>` 是另一种值。`Device<…>` 的叶子是 `ForeignResourceObject` 句柄（`src/stdlib/tiles/src/tree_transfer.cpp:97-108`）；`DeviceType::assignableFrom` 只接受另一个 `Device`（`src/stdlib/tiles/src/device.cpp:63-66`），普通值进不了 `Device<T>` 的形参。与此同时 `tiles:exec_block` 一路已经交回"数据块在显存里的普通数组"（`src/stdlib/tiles/src/resident_block.cpp:233`，`module.cpp:393`），两套表示并存。设计：一种表示，`T` 与 `Device<T>` 在叶子位置互相可赋值，遍插搬运。
+10. `Device<T>` 的按字段分配写在 C++（`device.cpp:85-107` 的 `distributeDevice`/`cloneWithParams`）。设计：`tiles` 的类型函数，按字段那部分用 Camel 写（`types/` structure 第 4 节、原则 5.6）。
+11. 主机读设备上的块是故障。`HostArrayAccess`（`src/kernel/core/rtdata/array.cpp:66-90`，消息"Download the array to the CPU before using its elements"）。设计：运行时下载、计一次同步（放置不可观察）。
+12. DLPack 只收发主机数组：导出（`src/kernel/core/array/dlpack.cpp:167-168`）与导入（`:261-262`）都拒绝非 CPU 设备。设计：带设备字段零拷贝（原则 10.5）。
+13. 异步只在一处。`executeRegionResident` 在段可能出故障时整段等完（`src/stdlib/tiles/src/cuda.cpp:1066`），只有 `exec_block` 一路不等；`run_preferred_resident`、`upload`、`download` 同步。设计：所有段提交即交回，可能出故障的段只让它的同步后继等。
+14. 显存池上限固定：`PoolPolicy device{64 MiB, 32}`（`src/stdlib/tiles/include/tiles/internal/cuda_backend.h:141`）。设计：随工作集高水位。
+15. 驻留报告写到标准输出且无条件：`TILES_PLACEMENT`、`TILES_RESIDENCY`（`region_pass.cpp:118`、`:124`），用例从 stdout 读（`test/plans/feat/modules/tiles.plan.toml:973`）。设计：`report=true` 时写到标准错误（原则 3.9）。
+16. `synchronize()`（`src/stdlib/tiles.cml:59-63`）：设计里没有它（异步不进语义，计时由 `time::timed` 等设备完成）。建议删。
+
+**`tiles::compile`（compile）**
+
+17. 段的调用是回调算子。段换成 `tiles:exec_block`（`callsGraphs`），主机一侧经 `execute::invokeFunction` 回调正在运行的后端执行段图（`module.cpp:556`），作用域本身也被包成"一组 exec 调用的外壳"再回调。设计：段是对段图的普通 `CALL`，设备程序是段图上的目标事实、由执行计划链接；没有算子回调后端（原则 3.6）。这是本组除第 18 条外最大的结构欠账，牵动执行计划（`graph-model/`、`backends/`）。
+18. 私有中间表示。`Program`（`src/stdlib/tiles/include/tiles/program.h:109`，节点的算子是字符串 `std::string op`，`:47`）与 `kernel_ir`（`include/tiles/internal/kernel_ir.h`），从段到 CUDA 源不是图到图；物理操作不是带语义声明的算子，没有 CPU 参考实现。设计：原则 13.2 的逐级图改写。
+19. 设备实现按名字登记在 tiles 自己的表里：`compiler.cpp` 的 `add("tensor:…")`（`src/stdlib/tiles/src/compiler.cpp:96-133`）。设计：按算子编号挂在记录上（原则 9.10、架构 2.4）。
+20. Adam 按名字拆：`decomposeAdam`（`region_pass.cpp:140`，名字在 `src/stdlib/tiles/src/adam_decomposition.cpp:35-38`）。设计：没有设备实现的 `#impl` 函数展开函数体，不按名字特殊处理。
+21. 不碰未标记程序这条没守住：`foldTypedOperators` 对整个程序无条件运行（`region_pass.cpp:138`），`specializePlacementCalls`、`decomposeAdam` 同样在改写前对整个程序调用（`:139-140`）。设计：只在作用域里做（原则 13.3）。
+22. 命名维度不编符号代码：每份设备程序是具体维度（`src/stdlib/tiles/README.md:38-39`）。设计：`n` 作内核参数编一次。
+23. 编译单位是段不是作用域：模板挂在每个抽出的段图上（`include/tiles/internal/compiled_scope.h` 的 `compileRegionTemplate`）。设计：一个作用域一份产物。
+24. 没有跨次运行的编译缓存：键明写"Process-local … not a persistent semantic fingerprint"（`src/stdlib/tiles/src/codegen_cache.cpp:169`）。
+25. `EACH` 在设备上没有降低：只在放置查询里认它的区域（`placement.cpp:93-95`），分段与编译不处理。设计见 `repetition/` scheduling 第 1 节。
+26. 归约除 `max` 外按输出串行、f64 累加（`src/stdlib/tiles/README.md:397-398`），没用默认授予的 `reassociate` 做树形归约；性能欠账，不影响正确。
+27. 没有 `tiles::cost`（原则 9.11），也不在作用域里拒绝多种写法的值。
+28. 观察工具的签名由 C++ 算：`signatures/tiles.cml` 七条（文件头 `:4-17`）。设计：泛型声明（架构核心抽象第 17 节的验收清单）。`regions` 读函数的图却不声明只读资源 `graph`（`module.cpp:1076`，原则 9.12）。
+29. 测试遍在模块里：`tiles::test_outline_*`（`src/stdlib/tiles/src/region_test_pass.cpp:619-651`）、`test_outline_compiled`（`src/stdlib/tiles.cml:103-105`）。架构第 8 节：测试遍移出 `src`。
+
+**调度与块级内核（kernels）**
+
+30. `#kernel`、`Tile`、`tiles<…>`/`untile` 未实现（标签表里没有 `kernel`，全树没有 `Tile<`）；`src/stdlib/tiles/notes/block-kernel-proposal.md` 仍是讨论稿。
+31. 调度文件、`schedule` 参数、调优记录未实现（`tiles.cml:83` 只有 `constant_budget`、`safe_fp`、`report_calls`；README `:587`、`:603` 写明是启发式、不是调优器）。
+
+**已核对、与设计一致**（便于取舍时不必再查）：放置查询的四步顺序（`include/tiles/internal/placement.h:4-9`）；作用域覆盖被调函数并对两种放置各出一份（`placement.cpp:457-512`、`:453`）；一个作用域一条拒绝诊断列全（`region_outline.cpp:706` 起）；段不跨控制区域、调用写在成员所在区域（`include/tiles/internal/regions.h` 的 `RegionNode::control`）；作用域里的主机效应执行并接回顺序；`--devices` 的三种写法、启动校验、落到主机警告一次（`src/stdlib/std/exec/include/camel/execute/devices.h:13-29`、`module.cpp:117-123`、`:695`）；标签没有读者的警告（`src/kernel/execute/pass.cpp:2959`）；驻留结论（`include/tiles/internal/residency.h`）；设备块作为普通数组的写入者已经有（`resident_block.cpp:152-178` 的 `adoptExternal(…, placement)`）；NVRTC 精度选项固定并进缓存键（README `:149-151`）；`reassociate` 下用库矩阵乘、`#strict`/`safe_fp` 用规范 FMA 链（`compiler.cpp:189-197`）；池的分级与 OOM 回收重试一次。
+
+### 二、旧文档里丢掉的
+
+`gpu/README.cn.md`
+- 第 1 节现状表、外部性能报告的读数（过程与现状）。
+- 第 5 节"性能所需的能力"清单（支持面、融合、多张量优化器、CPU 路径提速）：是工作清单，不是设计；其中"融合""优化器"由 compile 第 5 节（用 Camel 定义的函数按函数体编）吸收。
+- 第 6 节第 3 条"`@gpu`、`run`、`run_device` 删除"：已完成，新文档不提；"`run_preferred_resident` 保留为内部入口"不写——段的调用是普通 `CALL`，不再有这个入口。
+- 第 7 节 G0–G7 实施顺序；第 5 节第 7 条多卡 `#shard` + NCCL（已移到 0.4.0）。
+- 验收基准（与 PyTorch 对照的三个程序）：归 `testing/` 或评估，不是设计。
+
+`gpu/plan.cn.md`
+- S1–S10、G1-1…G3-4 的施工步骤、文件清单、门禁、验收脚本与命令、风险、"上一版在途"的合并顺序、读数与归因方法的段落。
+- 第 10 节五问：都已由原则回答（主机效应不拒绝、`--devices cpu` 同支持面、空作用域不警告、`Device<T>` 保留为断言、模块位置改为命名空间块），新文档直接写答案。
+- `autodiff::expand` 新遍（已撤回，`std::macro` 展开）。
+- 实现细节：`NodeTagSpec.attrKey`、`tiles.placement` 键名、`GpuRequired`/`Gpu` 两种设备答案、`tiles.compiled_region`→`compiled_scope`、`DeviceCompletion`/`Submission` 等类型名、`std::profile` 的字段名。
+- "公共 `upload`/`download`/`run_device` 保持同步"：被"搬运是纯的、异步不进语义"取代。
+- "不把同一值多种写法提升为图上的写法等价"：结论保留（values 第 1 节"两种存放而不是两种值"），理由段落不写。
+- 第 6.5 节支持面缺口表、"每个算子都在 GPU 上"的读数口径：前者是工作清单，后者以一句"用读数测"留在 values 第 8 节。
+
+`gpu/plan-modules.cn.md`：全部是施工顺序、主机状态、归属与测量纪律。M0（字面量取另一操作数的元素类型）属于原则 5.1，归 `types/`、`operators/`。
+
+`gpu/placement.cn.md`：C++ 查询签名；三个"S2 留给 S3 的决定"中，"全节点盖章、事实跟着节点走"保留（placement 第 2 节），"`#gpu`/`#cpu` 是核心标签"保留，"普通 `std::gir` 打印区域事实一行、不画簇"归 `graph-model/` 与工具，不写。
+
+`gpu/perf-report-2026-10-21.md`：外部报告，过程材料。
+
+`tiles-route/README.cn.md`
+- 第 1 节现状、第 7 节 T1–T6、第 10、11 节评审事项（已吸收的结论：逐位测试取代容差、只读核心接口、清单由声明生成、`#gpu` 标签、插入的搬运是纯的、没有原生实现的算子降低定义图、故障读核心声明、许可的统一判定、遍名用 `tiles::` 前缀）。
+- **第 4 节"结构化内核表示（Tiles 私有）"被原则 13.2 推翻**：新文档写逐级图改写。
+- 第 5 节的数值细则里"默认不重排""`unordered_reduce` 授予重排""`@numeric(...)`"：被原则 7.3 的默认放宽与标签写法取代。
+- 第 3.3 节 `:tiles/exec` 作为带 `callsGraphs` 的算子：改为普通 `CALL` 加执行计划链接（见下第四部分第 2 条）。
+- 第 3.6 节 `run_preferred_resident` 作为交互入口：不写。
+- 第 6.2 节例子里的 `Tensor<f32, const [constas n, 1024]>`、`TileRow`/`TileCol`、`a->block<k, BK>`：旧写法，改写成 `f32[n, 1024]`；矩阵乘的块级例子没有给出，只在文字里说跨块循环写成 `loop`。
+- 第 6.3 节 Triton 式写法"以后作为低层逃生口"：新文档写"不提供"，不留"以后"。
+- 第 9 节"最不放心"：两级缓存（符号形状一份 + 常见形状特化几份）没写进设计；需要时可以作为 compile 第 4 节的补充。
+- 第 11.1 节参数树视图的迁移清单（实现）。
+- 第 11 节第 8 条"遍参数是否也要有 `device`"：不设，卡只在 `--devices`（原则 13.4）。
+
+`tiles-targets/README.md`
+- "`#gpu` 之外不可用的 GPU 或不支持的计算可以在执行前选原 CPU 图"：原则 13.3 让 `tiles::compile` 不碰作用域之外，这条不再需要。
+- 目标描述与能力报告：保留并简化（compile 第 8 节）。
+- `DeviceStorage` 类型化、`retainHostValue`、x64 SSE 加法的细节（4096 条通道、选择条件、`TILES_HOST_KERNEL` 读数）、`outlineRegions` 的分工、`test_outline_*` 各条路径：实现细节，只留"主机目标对一部分段有编好的内核"。
+- "不在主机上重放已经执行的段"：保留（values 第 6 节）。
+
+`indexed-computation/README.md`
+- 三种表示：计算图保留（就是 Camel 的图与记录上的下标语义）；**调度图**（带修订号句柄、可检验义务的调度程序）不写——0.3.0 的调度是遍参数、调度文件、Camel 写的变换与块级内核；**资源图**（能力、原子、屏障、持久队列、协作执行、跨设备集合通信）不写——不规则写入只经带律的散射，原子只在 `nondeterministic` 下。
+- 模块定义的 `Domain`/`IndexMap`/`Predicate`/`SegmentDomain` 值，与 `tabulate`/`reindex`/`construct`/`contract`/`scatter_reduce`/`random_at` 一族算子：不设。它们由 `each`、库函数、`take`/散射、带键随机数表达，下标语义是记录上的事实（`operators/` properties 第 5 节）。
+- 数值策略 `source`/`reproducible`/`relaxed`：被原则第 7 节的许可取代。
+- 多输出 `construct` 的装配模式、按通道谓词的惰性子图：不写。
+- MLIR/Triton 作下游基础设施：不写；原则 13.2 只在最后一步打印目标代码。
+- 第 8 节的映射例子（注意力、embedding、直方图、紧缩）与第 12 节分阶段交付门槛：例子与过程。
+- 已被推翻的前提："每张图的容量上限仍在"（原则 2.4：没有上限）；"运行时的节点枚举还没有 `LOOP`"（过时）；"`sync` 与 `wait` 保持原义"（`wait` 已不存在）；"求导不穿过有效梯度路径上的 `var`"（原则 3.5 末条：`var` 化成 SSA，照常求导）。
+- 保留下来的：三种映射分开、掩码只管存储访问、尾部是"贡献不存在"、归约的次序与分组受律与许可约束、散射不等于原子、计数器式随机数、不投机会故障的计算、规模是域加体（indexed 第 2–7 节）。
+
+### 三、原则里的问题
+
+1. **13.3 内部不一致**：第一条"搬运是普通的有效应的操作"，第三条"`tiles::compile` 的上传、区域执行、下载是纯计算，设备内存是不可观察的分配"。10.5"值没有可观察的身份、内存管理不进语义"支持后者。本稿取"纯"（values 第 3 节）。`arrays/` memory 第 5.4 节照抄了第一条，需随之改。建议把 13.3 第一条改成"搬运是值上的恒等（纯），可以在代码中显式写，可以由变换插入，也可以由遍自动完成"。
+2. **13.3 的 `Device<T>` 缺两件事**：普通值与 `Device<T>` 的可赋值方向，`Device` 叶子是否进实例的键。本稿定：叶子位置上互相可赋值（不穿透数组、映射的元素类型，与 5.8 一致），进实例的键（values 第 2 节）。需要审定。
+3. **13.4 与 0.4.0 的边界**："用哪张卡、几张卡是运行时配置""需要时允许在源码里写具体设备（流水线并行的分段、为性能固定到某张卡）"、7.6 的"多卡数据并行中跨卡的梯度求和"，而 `#shard` 已移到 0.4.0（12-05 裁定）。本稿按"一次运行的设备计算落在列表的第一张卡"写，没有设计源码点名设备。若 0.3.0 要交付，建议写法 `#gpu(k)`，`k` 是 `--devices` 列表里的位置（不是物理序号），运行时配置因此能重排或替换。`transforms/` README 与 training 第 8 节写了"多卡梯度按固定顺序求和"指向 `gpu/`，本稿没有接住。
+4. **7.5 的例子是已删的入口**："后端的入口（如 `tiles::run`）不接受许可"——`tiles::run` 已删除；`operators/` permissions 第 3 节同句。建议改成"段的调用不接受许可"。
+5. **9.11 的"CPU、GPU、tiles 各给自己的"**：tiles 就是 GPU（及主机）目标的库，与"GPU"并列读来像两个目标。建议写"各目标库（如 `tiles`）给自己的"。
+6. **13.3"`--devices cpu` 用同一支持面编译"与 9.10"按算子编号登记各目标的实现"的关系没写**：支持面本来随目标变。本稿的读法：`#gpu` 作用域的支持面按设备目标定，编译时不看机器上有没有卡，主机执行同一段图（placement 第 5 节）。需要确认。
+7. **13.1 的 `Tile<T, [形状]>` 没说是独立类型还是数组别名**：本稿取 `tiles` 的命名类型（数组加有效长度），理由是尾块的有效长度要随值走，且 5.4 让库类型以命名类型建在核心数组上（kernels 第 3 节）。`src/stdlib/tiles/notes/block-kernel-proposal.md` 把它列为未决。需要审定。
+8. **标签随变换的传递**：原则 7.5 只规定数值许可随节点保留，9.4 允许库的标签被读完即去；放置事实在变换产出的节点上是否保留没有规定。本稿要求 `transforms/` 的变换带上被替换节点的放置事实（placement 第 3 节），否则"对 `#gpu` 函数求导、在主机上调用导数函数"时反向会落回主机。建议在 7.5 或 9.4 补一句"变换产出的节点带被替换节点的标签集合"，数值许可是其中一项。
+9. **13.2 与 9.6 的关系**：9.6 说新算子要有语义声明与定义图才可出现，13.2 说物理算子带语义声明、"能给出时"带 CPU 参考实现。本稿把降低的各级放在段图的目标事实里，程序的图上不出现物理算子，所以 9.6 不受影响；若以后允许物理算子出现在程序的图上（例如 `edit` 写出块级的图），需要定物理算子要不要定义图。
+
+### 四、与相邻主题初稿的出入
+
+1. `arrays/` memory 第 5.4 节"搬运是普通的有效应的操作"：与本稿 values 第 3 节相反（见第三部分第 1 条）。
+2. `backends/`（初稿）第 6 节写"`tiles::compile` 把作用域里的计算换成上传、执行编好内核的区域、下载……改写出来的是普通的算子：它执行的是遍编好的代码，不回调正在运行的后端"。本稿把段写成**对段图的普通调用**，设备程序是段图上的目标事实，由执行计划链接（compile 第 3 节）。理由：段必须能在没有卡时由主机执行同一张图（原则 13.3），算子形态要么回调后端（违反 3.6），要么 tiles 为每段另编一份主机代码；普通调用两者都不需要，也与 `#impl`"函数体是语义、编好的代码是实现"同形。若采纳，`#jit`（backends 第 6 节）宜按同一条规则写（"规则统一"）；若不采纳，需要说清没有卡时段由谁执行。
+3. `pipeline/`（初稿）引用的 `camel devices` 没有实现（第一部分第 6 条）。
+4. `transforms/` skeleton 第 3 节"规则产出的节点带被替换节点上的数值许可"：需扩到放置事实（第三部分第 8 条）。

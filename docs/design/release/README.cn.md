@@ -40,7 +40,7 @@
 | `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
 | `transforms/` 程序变换与训练（初稿，决策者审阅中） | program-transforms、training | — |
 | `backends/` 执行后端与 `std::cpp`（初稿，决策者审阅中） | cpp-standalone | — |
-| `gpu/` GPU 与 tiles | gpu、tiles-route、tiles-targets、indexed-computation | — |
+| `gpu/` GPU 与 tiles（初稿，决策者审阅中） | gpu、tiles-route、tiles-targets、indexed-computation | — |
 | `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
 | `pipeline/` 命令行与流水线（初稿，决策者审阅中） | cli | — |
 | `testing/` 检验与测试（初稿，决策者审阅中） | testing | — |
