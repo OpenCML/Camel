@@ -499,21 +499,73 @@ normalizers = ["normalize_newlines"]
 # timeout"), and the bound the runner wants is 4x the work, so 120 s fell under the margin.
 timeout_ms = 150000
 
-# Slow: about 70 s. The promotion job over a throwaway repository with stubbed layer, re-run, cleanup and
-# publish commands: the stubs sleep a few seconds and the stub layer starts a grandchild process whose pid is
-# read back, so what is checked is the processes and the files the job leaves, not its own report of them.
+# Slow: about 40 s of the file's 104 s: The sections are the file's own groups, and each entry names the group it runs, so a
+# reading names which of them was slow; the trace is turned on in the entry itself, so an entry that
+# ends in a timeout prints the check it stopped inside instead of ending in silence.
 [[tests]]
-name = "selfchecks.promote"
-desc = "`test/tools/promote.test.mjs`: `scripts/promote.mjs` `start` returns at once and leaves a running worker, `status` follows the phases to the verdict (a case the runner re-ran after a timeout is not red when the re-run passed and is when it timed out again, every status but pass, skip and known is red), a layer that was cut short or whose reading lacks a case of the previous reading fails without records or publish and names the cases, a child past its time limit ends the job in its phase with no process left, a process whose start time was never recorded is not killed, two contenders for a dead holder's lock leave exactly one holder, the records name the immediately previous promotion's table and a previous promotion with a record and no table is refused, `cancel` and a worker killed without warning leave no process of the job alive and free the lock, a silent worker is reported dead, and `--publish` hands the publish command exactly the measured sha."
+name = "selfchecks.promote.worker"
+desc = "`test/tools/promote.test.mjs --sections worker`: `scripts/promote.mjs` `start` returns at once and leaves a running worker, `status` follows the phases to the verdict (a case the runner re-ran after a timeout is not red when the re-run passed and is when it timed out again), a child past its time limit ends the job in its phase with no process left, a process whose start time was never recorded is not killed, the trees come from the tree-maker with the hooks only where something is pushed from, a start does not wait for a dead holder of the lock, a worker that stops beating is dead while its process is alive, and what a dead worker leaves is ended by the recorded pids."
 kind = "behavior"
 tier = "slow"
 tool = "node"
 case = "../../../../test/tools/promote.test.mjs"
-args = ["${case}"]
+args = ["${case}", "--sections", "worker"]
+envs = ["CAMEL_SELFCHECK_TRACE=1"]
 expect_exit = 0
-expect_stdout_contains = ["promote: ", " checks, 0 failed"]
+expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
 normalizers = ["normalize_newlines"]
-timeout_ms = 300000
+timeout_ms = 150000
+
+# Slow: about 32 s of the file's 104 s: The sections are the file's own groups, and each entry names the group it runs, so a
+# reading names which of them was slow; the trace is turned on in the entry itself, so an entry that
+# ends in a timeout prints the check it stopped inside instead of ending in silence.
+[[tests]]
+name = "selfchecks.promote.compare"
+desc = "`test/tools/promote.test.mjs --sections compare`: `scripts/promote.mjs` `status` reads a layer of rows: a timeout that fails again and a plain new red are red, every status but pass, skip and known is red, a layer that was cut short or whose reading lacks a case of the previous reading fails without records or publish and names the cases, a red line says why it is red and the table says what it is a part of, the records name the tier the summary says it measured and the immediately previous promotion's table, and the comparison is against that promotion."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "compare"]
+envs = ["CAMEL_SELFCHECK_TRACE=1"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+# Slow: about 33 s of the file's 104 s: The sections are the file's own groups, and each entry names the group it runs, so a
+# reading names which of them was slow; the trace is turned on in the entry itself, so an entry that
+# ends in a timeout prints the check it stopped inside instead of ending in silence.
+[[tests]]
+name = "selfchecks.promote.publish"
+desc = "`test/tools/promote.test.mjs --sections publish`: `scripts/promote.mjs` `--publish` with a new red publishes nothing and with none hands the publish command exactly the measured sha, `publish --job` publishes a finished job on the reading it already has, and `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "publish"]
+envs = ["CAMEL_SELFCHECK_TRACE=1"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 150000
+
+# Slow: about 13 s of the file's 104 s: The sections are the file's own groups, and each entry names the group it runs, so a
+# reading names which of them was slow; the trace is turned on in the entry itself, so an entry that
+# ends in a timeout prints the check it stopped inside instead of ending in silence.
+[[tests]]
+name = "selfchecks.promote.cancel"
+desc = "`test/tools/promote.test.mjs --sections cancel`: `scripts/promote.mjs` `cancel` leaves no process of the job alive and frees the lock, a start reads the layer itself on the tip and says so, and two contenders that both saw the same dead holder leave exactly one holder of the lock."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "cancel"]
+envs = ["CAMEL_SELFCHECK_TRACE=1"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 90000
 
 # Fast: well under a second. The arithmetic of the performance ratio gate over made-up rows: a case's ratio
 # to the anchor, the drift between the anchor's two readings, the verdicts against a baseline table.
