@@ -943,8 +943,13 @@ if ($AsMerge) {
 # Which tree the reading is taken on, said before anything travels: a merge reading is not the branch
 # tip, and a transcript that does not say so reads as if the branch as it stands had been measured.
 if ($AsMerge -and $asMergeReading) {
+    # The commit and its tree are printed together, because the two get compared: the tree is what
+    # the plan stage asserts the host checkout's `HEAD^{tree}` against, and a reader who has only the
+    # commit name has to go and resolve it to know which tree a transcript measured -- which is how
+    # the branch tip got compared against a merge commit's tree twice.
     $asMergeSha = if ($asMergeTree) { " as $($asMergeTree.Substring(0, 12))" } else { '' }
-    Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha"
+    $asMergeTreeSha = if ($asMergeTree) { " tree=$((git -C $Path rev-parse "$asMergeTree^{tree}").Trim())" } else { '' }
+    Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha$asMergeTreeSha"
     # The selection the merge makes, on the same header: the tree is one thing and the layer is
     # another, and a reader comparing this transcript with a `[SUMMARY]` needs both. `selection empty
     # → fast layer` is the one line that says the run was not the merge selection and that this is not
@@ -1645,6 +1650,10 @@ if ($fetchRelNormalized -match '^test/results/log/([^/]+)/') {
         exit 2
     }
 }
+# The ref this run stages its commit under, set beside the push below and empty until then: a name of
+# this run's own (`refs/camel-scratch/<run id>`), not a branch's, so nothing of another run's stands in
+# the way of a re-run and nothing has to be deleted by hand before one can start.
+$scratchRef = ''
 $branch = (git -C $Path rev-parse --abbrev-ref HEAD).Trim()
 # A detached HEAD is a real position to measure from, and the place it matters is the merge: the
 # merge is made in a throwaway checkout of the commit it lands on, and no branch may be created
@@ -1662,7 +1671,7 @@ if ($branch -eq 'HEAD') {
     }
     $branch = "camel-sha-$($commit.Substring(0, 12))"
     $detached = $true
-    Write-Host "[camel-remote] $name is a detached HEAD at $($commit.Substring(0, 12)); the run is recorded by that commit and staged as refs/heads/$branch"
+    Write-Host "[camel-remote] $name is a detached HEAD at $($commit.Substring(0, 12)); the run is recorded by that commit and staged under this run's own scratch ref"
 }
 # `-AstOnly` selects which lines a recording rewrites; with no recording there is no stage that could
 # read it, and a request nobody carries out must not look like one that ran.
@@ -2771,7 +2780,14 @@ try {
     # rest of the run -- the host checkout, the marker -- then reads that one name.
     # An `-AsMerge` run reads a merge made for it, and that commit is what the host must check out: the
 # branch's own tip is not the tree being read.
-$pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" } else { $branch }
+# The commit travels under a ref this run owns and nothing else uses: `refs/camel-scratch/<run id>`.
+# It used to travel under the branch's own name (`refs/heads/<branch>`), which is the namespace the
+# push hook protects with no-force-push: a run after a killed run stages a merge commit whose parents
+# are not the old ref's, that reads as a non-fast-forward, and the run died before it reached the
+# host with "refusing to push ... is not an ancestor of ..." and an instruction to delete the branch by
+# hand. A name per run cannot collide with a branch or with another run, so none of that is needed.
+$scratchRef = "refs/camel-scratch/$($run.runId)"
+$pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else { "${branch}:$scratchRef" }
     # -TracePhases asks git for its own pack statistics ("Writing objects: ... 1.20 MiB"), which is
     # the only place the size of what this push sent is written down. `--progress` forces those lines
     # without a terminal and `--quiet` still keeps everything else off, so the push itself is the
@@ -2797,55 +2813,13 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
         $pushExit = $LASTEXITCODE
         Write-Host "[camel-remote] could not push $branch to $sshHost`:$bare (git exit $pushExit)."
         foreach ($line in $pushOutput) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
-        # Two gates on one branch push the same ref, and the one that loses does not have a broken
-        # branch: the staging ref was being written while this push asked for it. Measured
-        # 2026-11-25 by running two gates on this branch at once -- git answers `! [remote rejected]
-        # ... (failed to update ref)`, and the block below then explains that as a stale scratch ref
-        # and tells the reader to delete a branch. That is the wrong next step for a busy ref, and
-        # it is not a code failure either: the push is named here and takes the class of a run that
-        # did not start (4) with its reason in the verdict line, not 2 ("no reading, look at the
-        # transfer").
-        $busyPush = @($pushOutput | Where-Object {
-            "$_" -match 'failed to update ref|cannot lock ref|unable to create .*\.lock|failed to lock' })
-        if ($busyPush.Count -gt 0) {
-            Write-Host ("[camel-remote] another run is using this branch: the staging ref refs/heads/{0} was locked or moved while this push asked for it (git: {1})." -f `
-                $branch, "$($busyPush[0])".Trim())
-            Write-Host '[camel-remote] nothing was measured, so nothing is red: a run that did not start is the'
-            Write-Host '[camel-remote] same class as one that found no host token. The branch and its ref are fine --'
-            Write-Host '[camel-remote] wait for the other run and re-run; do not delete anything.'
-            Write-Host ("[camel-remote] {0} exit 4 (another run is using this branch)" -f $name)
-            exit 4
-        }
-        # The usual cause is not the network: the staging bare repository keeps one branch per
-        # worktree name, and an earlier run may have left refs/heads/<branch> on a commit that is
-        # not an ancestor of the one being pushed (a reset branch, a rebased scratch tree, an A/B
-        # run). Name that ref and the two commits instead of sending the reader to the host.
-        # This script is not in a repository, so the comment beside a change is the only record of
-        # it: the forced push above is what removed this cause. The block below now reports a push
-        # that fails for some other reason.
-        $remoteRef = @(git -C $Path ls-remote "$sshHost`:$bare" "refs/heads/$branch" 2>$null)
-        $localSha = if ($detached -or $asMergeTree) { $commit } else { (git -C $Path rev-parse $branch).Trim() }
-        if ($remoteRef.Count -gt 0 -and $remoteRef[0]) {
-            $remoteSha = ($remoteRef[0] -split '\s+')[0]
-            git -C $Path cat-file -e "$remoteSha^{commit}" 2>$null
-            $remoteKnown = ($LASTEXITCODE -eq 0)
-            Write-Host "[camel-remote] staging ref refs/heads/$branch there is $($remoteSha.Substring(0, [Math]::Min(9, $remoteSha.Length))); local $branch is $($localSha.Substring(0, 9))."
-            if ($remoteKnown) {
-                git -C $Path merge-base --is-ancestor $remoteSha $localSha 2>$null
-                if ($LASTEXITCODE -ne 0) {
-                    Write-Host "[camel-remote] that is a non-fast-forward: the staging ref is not an ancestor of the local branch."
-                } else {
-                    Write-Host "[camel-remote] the staging ref is an ancestor of the local branch, so this is not a fast-forward problem."
-                }
-            } else {
-                Write-Host "[camel-remote] that commit is not in this checkout, so the staging ref cannot be compared (another clone pushed it)."
-            }
-            Write-Host "[camel-remote] refs/heads/$branch there is the helper's scratch branch, not develop. Delete it and re-run:"
-            Write-Host "[camel-remote]   ssh $sshHost `"git -C $bare branch -D $branch`""
-            Write-Host "[camel-remote] a branch this repository deletes goes with its staging ref: pwsh -NoProfile -File internal/tools/camel-remote-cleanup.ps1 -Branch $branch -Apply"
-        } else {
-            Write-Host "[camel-remote] the staging repository has no refs/heads/$branch; check that $sshHost is reachable and $bare is writable."
-        }
+        # The ref is this run's own (`$scratchRef`, one name per run id) and it lives in a namespace no
+        # branch lives in, so a failed push is no longer the stale-branch case earlier versions had to
+        # explain: nothing of another run's is in the way, and nothing has to be deleted before the
+        # next attempt. What is left is the host itself, and a name that could not be written -- run
+        # ids are a pid and a second, so two runs of one second are the only way that happens.
+        Write-Host "[camel-remote] the scratch ref $scratchRef belongs to this run alone; nothing of another run's stands in its way, and nothing has to be deleted before the next attempt."
+        Write-Host "[camel-remote] check that $sshHost is reachable and $bare is writable."
         exit 2
     }
 
@@ -2973,7 +2947,14 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:refs/heads/$branch" }
 
     # What the checkout should be at afterwards, and which host checkouts are still wanted. `-s` on
     # the patch and `-f` on the tar are the fast path's guard: a clean tree needs neither.
-    $headSha = (git -C $Path rev-parse HEAD).Trim()
+    #
+    # It is the commit this run reads, not `HEAD`: a merge reading reads a commit that is not the
+    # branch's tip, and comparing the tip let a host checkout left on the tip take the fast path,
+    # skip the fetch and the forced checkout, and run the tip's sources while the selection was made
+    # against the tip the reading names -- a run that looks whole and measured another tree. The tree
+    # of this commit is what the plan stage asserts below, so the two cannot drift apart again.
+    $headSha = $commit
+    $expectedTree = (git -C $Path rev-parse "$commit^{tree}").Trim()
     # Which host checkouts are still wanted. The old code here was
     #   try { git ... --porcelain 2>$null | ... } catch { $liveNames = @($name) }
     # whose comment said "keep every checkout rather than delete the wrong one" and whose body did
@@ -3838,6 +3819,50 @@ cleanup_host_checkouts() {
 #
 # `ok != 1` removes nothing at all: a branch list that could not be read is not a list of no
 # branches, and "delete every ref in the shared bare" is what acting on it would do.
+# --- this run's scratch refs: the run's own, and the ones a killed run left ---
+# A run stages its commit under `refs/camel-scratch/<run id>` and deletes that ref when it ends. A run
+# that is killed -- Ctrl-C, a dead connection, a cancelled job -- never reaches that line, so its ref
+# stays: it names no branch, nothing reads it after the host has checked its commit out, and it only
+# keeps that commit advertised in a bare every run talks to. They are swept here, by age, at the start
+# of every run: a day back, never the one this run is about to write, and never by name. A ref whose
+# age cannot be read is kept and named, because "could not tell" is not "old".
+cleanup_camel_scratch() {
+    local bare="$1"
+    local grace_minutes="${2:-1440}"
+    local own="$3"
+    local name loose age now cutoff kept=0 removed=0
+    now=$(date +%s)
+    cutoff=$((now - grace_minutes * 60))
+    for name in $(git -C "$bare" for-each-ref --format='%(refname:lstrip=2)' refs/camel-scratch/ 2>/dev/null); do
+        if [ "$name" = "$own" ]; then
+            kept=$((kept + 1))
+            continue
+        fi
+        loose="$bare/refs/camel-scratch/$name"
+        if [ -f "$loose" ]; then
+            age=$(stat -c %Y "$loose" 2>/dev/null)
+            if [ -z "$age" ]; then
+                echo "[camel-remote] keeping scratch ref refs/camel-scratch/$name: its age could not be read"
+                kept=$((kept + 1))
+                continue
+            fi
+            if [ "$age" -gt "$cutoff" ]; then
+                kept=$((kept + 1))
+                continue
+            fi
+        else
+            kept=$((kept + 1))
+            continue
+        fi
+        if git -C "$bare" update-ref -d "refs/camel-scratch/$name" 2>/dev/null; then
+            removed=$((removed + 1))
+            echo "[camel-remote] removed scratch ref refs/camel-scratch/$name: more than $((grace_minutes / 60)) h old, and no run of that id is running"
+        else
+            echo "[camel-remote] could not remove scratch ref refs/camel-scratch/$name"
+        fi
+    done
+    echo "[camel-remote] scratch refs: kept $kept, removed $removed"
+}
 cleanup_staging_refs() {
     local bare="$1"
     local keep="$2"
@@ -4052,6 +4077,7 @@ B=`$HOME/$($cfg.hostBenchEnv)
 $cleanupGuard
 cleanup_host_checkouts "`$HOME/$($cfg.hostWorkRoot)" '$($liveNames -join ' ')' '$liveTrustedFlag' '$bareLeaf'
 cleanup_staging_refs "`$HOME/$($cfg.hostBareRepo)" '$($stagingKeep -join ' ')' '$stagingKeepFlag' '360'
+cleanup_camel_scratch "`$HOME/$($cfg.hostBareRepo)" '1440' '$($run.runId)'
 phase_mark cleanup
 # Other runs' scratch directories in /tmp are not this run's to remove (rule 12): the run that left
 # one an hour ago may still be the tree a person is reading, and a directory older than a day is not
@@ -4132,20 +4158,24 @@ else
     # It is neither: nothing was built and nothing was planned. Git's own first line goes out first,
     # then one line saying what failed and that it is the checkout update, then git's rest verbatim;
     # the exit is 8, its own class (2 stays "the worktree, the push or the transfer failed").
-    if ! fetch_out=`$(git fetch -q origin 2>&1); then
+    if ! fetch_out=`$(git fetch -q origin 2>&1 && git fetch -q origin "+${scratchRef}:${scratchRef}" 2>&1); then
         echo "[camel-remote] `$(printf '%s\n' "`$fetch_out" | head -n 1)"
         echo "[camel-remote] the host checkout could not be updated: git fetch failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. A stale refs/remotes/origin entry (a branch renamed from tmp/<leaf> to tmp-<leaf>) is the usual cause: run -Clean and re-run"
         printf '%s\n' "`$fetch_out" | sed 's/^/[camel-remote]   /'
         exit 8
     fi
     phase_mark fetch
-    if ! checkout_out=`$(git checkout -q -f -B '$branch' 'origin/$branch' 2>&1); then
+    if ! checkout_out=`$(git checkout -q -f -B '$branch' '$scratchRef' 2>&1); then
         echo "[camel-remote] `$(printf '%s\n' "`$checkout_out" | head -n 1)"
         echo "[camel-remote] the host checkout could not be updated: the forced checkout of '$branch' failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. Run -Clean and re-run"
         printf '%s\n' "`$checkout_out" | sed 's/^/[camel-remote]   /'
         exit 8
     fi
     git reset -q --hard || true
+    # This checkout keeps the run's ref only while it is being put on it: the checkout is reused by
+    # every run of the branch this checkout is on, so a name per run would leave one local ref per run
+    # here for good.
+    git update-ref -d '$scratchRef' 2>/dev/null || true
     phase_mark checkout
     git clean -qfd -e build -e out || true
     phase_mark clean
@@ -4782,6 +4812,20 @@ $planMarker
 # why -- a red that says nothing, indistinguishable from a run that measured nothing. Do not remove
 # the `2>&1`: it is what puts the reason on the same stream as RUN_EXIT, in the order it happened.
 $goldenMark
+# The tree under test is the tree the reading names. The reading names a commit (a merge reading
+# names the merge commit, whose tree is not the branch tip's) and the selection the plan stage makes
+# is made against that same commit, so a checkout left on another commit would run another tree's
+# sources under that selection. Checked here, immediately before the plan stage: a refusal must
+# produce no [SUMMARY], because a summary is what makes a run a reading, and nothing downstream may
+# take this for one. Both trees and the commit are printed, because a refusal has to say what it saw.
+head_tree=`$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)
+if [ "`$head_tree" != '$expectedTree' ]; then
+    echo "[camel-remote] refusing to plan: the checkout's tree is not the tree this reading names"
+    echo "[camel-remote]   the reading names: commit $headSha tree $expectedTree"
+    echo "[camel-remote]   the checkout has: commit `$(git rev-parse HEAD 2>/dev/null || echo '?') tree `$head_tree"
+    echo 'TREE_STATE=wrong-tree'
+    exit 9
+fi
 $planRunStage
 echo "RUN_EXIT=`$code"
 # After the plan, because a test can write a tracked file too -- a golden re-recorded from the wrong
@@ -6358,15 +6402,20 @@ if ($FromThisRun -and $FetchFile -ne '') {
     }
     exit $code
 } finally {
-    # The staging ref is left in place. It used to be deleted here, on the argument that the ref was
-    # this run's own scratch and that never deleting them had produced a pile of stale lane-* refs.
-    # What that pile actually cost was a non-fast-forward push when a name was reused, and the push
-    # has been forced since; what the deletion costs is the one nearby "have" the bare would
-    # otherwise offer the next push of the same branch. Measured on one branch at one commit: with
-    # the ref present the push sends 11 objects in 0.9 s, with it gone 4 438 objects in 2.0 s --
-    # because the bare's nearest remaining ref sat on the far side of a merge. One ref per branch
-    # name, overwritten by a forced push, and it also removes the extra ssh this delete opened after
-    # every run's exit code had already been decided.
+    # The scratch ref this run staged under goes with the run. It names no branch, nothing reads it
+    # once the host has checked its commit out, and leaving it would leave one ref per run in a bare
+    # every run advertises -- the opposite of the old arrangement, where one ref per branch was
+    # overwritten by the next push and therefore cost the transfer one nearby "have". A name per run
+    # has no next push to give that to, so here the deletion is the cheaper side.
+    # A run that is killed cannot reach this line; what it leaves is reaped by the next run's start
+    # (`cleanup_camel_scratch`, a day back). Best-effort like every other write here: an unreachable
+    # host leaves one ref, which that sweep collects.
+    if ($scratchRef -ne '' -and $sshHost -ne '' -and $bare -ne '') {
+        try {
+            & $sshExe -o ConnectTimeout=10 $sshHost "git -C `"$bare`" update-ref -d `"$scratchRef`" 2>/dev/null" | Out-Null
+        } catch {
+        }
+    }
     # Whatever happened -- normal finish, exception, Ctrl-C -- no holder may keep claiming that this
     # run is still going. This is a no-op after the normal path already completed the run. The two
     # files are cleared independently: a failure on one must not skip the other.
