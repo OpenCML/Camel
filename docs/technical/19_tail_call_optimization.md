@@ -23,8 +23,8 @@
 - **`tailAnchorOk`**：尾值在执行顺序里最后一次出现的位置之后，只剩 `GATE`（`hasOnlyTrivialRuntimeTailSuffixAfter`）。之后还有别的节点，说明调用之后还有事要做，不是尾调。一个 `BRCH` 在顺序里出现两次，取它**合并**的那一次。
 - **`directCallTailEligible[i]`**：位置 `i` 上的 `FUNC` 就是尾值，并且 `tailAnchorOk`。
 - **`directCallFeedsTailBranch[i]`**：尾值是分支时，一条臂的结果经转发 `GATE`（和嵌套的分支）落在这个 `FUNC` 上，而且这条臂在产生该值之后不再做任何事（`collectRuntimeTailBranchArmValues`，臂内的 `runtimeArmEndsWithValue`）；在分支外面算出的值不算。
+- **`isTailCallAt(i)`**：上面两个位就是判据的两半（是图的尾值 / 结束尾分支的一条臂），后端只问这一处，不自己把两个位再组合一遍。
 - **`tailCalls` / `isTailCall(ref)`**：以上两类 `FUNC`，按节点号排序。
-- **`tailBranchValues`**：处在尾位置的分支节点。
 
 计划只算一次，所有后端用同一条规则。
 
@@ -32,7 +32,7 @@
 
 ## 3. NodeVM
 
-执行到 `FUNC` 时看 `directCallTailEligible[i]` 或 `directCallFeedsTailBranch[i]`（`lib/std/nvm/nodevm.cpp`）。是尾调、且当前递归深度大于 1 时：
+执行到 `FUNC` 时看 `isTailCallAt(i)`（`lib/std/nvm/nodevm.cpp`）。是尾调、且当前递归深度大于 1 时：
 
 1. 清掉分支状态（`tillPos`、`skipPos`、外围臂）；
 2. 被调图不是当前图时，换成被调图和它的计划；
@@ -47,10 +47,7 @@
 
 ## 4. FastVM
 
-编译字节码时（`lib/std/fvm/compile.cpp`，开关 `enableTailCallDetection`，默认开）：
-
-- 直接调用：`directCallTailEligible[i]` 为真，就发 `TAIL` 而不是 `FUNC`。
-- 尾位置的分支：臂里喂给分支值的 `FUNC` 先按 `FUNC` 发出，臂末尾的 `JUMP` 记在 `joinTargetMap` 里；到分支的**合并**位置回填跳转目标时，若这个分支在 `tailBranchValues` 里，就把跳转前那条 `FUNC` 改成 `TAIL`。
+编译字节码时（`lib/std/fvm/compile.cpp`，开关 `enableTailCallDetection`，默认开）：`isTailCallAt(i)` 为真的 `FUNC` 发 `TAIL` 而不是 `FUNC`。判定在发指令时一次做完；合并位置只回填跳转目标，不再回头改已经发出的指令。
 
 `BRCH` 字节码对应分支的头，`JOIN` 字节码对应合并（[08_fastvm_bytecode_semantics.md](08_fastvm_bytecode_semantics.md) 2.4）。
 

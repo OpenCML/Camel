@@ -290,11 +290,16 @@ class ExecPlan {
     /// The FUNC nodes in tail position (by node reference, sorted): the tail value itself and the
     /// calls that feed a tail merge.
     std::vector<gc_node_ref_t> tailCalls;
-    /// The nodes whose value is a branch's and that are in tail position: the tail value when it is
-    /// one, and every one whose value it yields through forwarding GATEs.
-    std::vector<gc_node_ref_t> tailBranchValues;
     bool isTailCall(gc_node_ref_t ref) const {
         return std::binary_search(tailCalls.begin(), tailCalls.end(), ref);
+    }
+    /// The call at `topo` index `topoIndex` is in tail position: `directCallTailEligible` and
+    /// `directCallFeedsTailBranch` are the two halves of the rule `tailAnchorOk` describes -- the
+    /// call is the graph's tail value, or it ends an arm of a tail branch -- and a back end asks
+    /// the rule here instead of combining the two fields itself. `tailCalls` is their union by node
+    /// reference, for the callers that hold a node rather than a position in `topo`.
+    bool isTailCallAt(size_t topoIndex) const {
+        return directCallTailEligible[topoIndex] != 0 || directCallFeedsTailBranch[topoIndex] != 0;
     }
     /// The data slots of the ports a caller binds, norm ports then with ports.
     std::vector<gc_data_idx_t> calleePortSlots;
