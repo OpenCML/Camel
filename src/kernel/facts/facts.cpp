@@ -1482,8 +1482,8 @@ Arrangeable termsOfOperNode(
 /// callee's body answers a question about *another graph* -- "may a pass arrange the nodes of that
 /// body anywhere?" -- which is not the question this kind asks ("may a pass arrange **this node**
 /// anywhere?"). The two answers were read as one and they disagreed with the predicate a pass
-/// asks: on `test/cases/facts/two_functions.cml` the node that calls `f` was answered 1111 (the
-/// body of `f` is pure, cannot fail and ends) while the predicate a pass asked answered 0,
+/// asks: on `test/cases/tools/facts/two_functions.cml` the node that calls `f` was answered 1111
+/// (the body of `f` is pure, cannot fail and ends) while the predicate a pass asked answered 0,
 /// because a call is an anchor that may be an effect and nothing in this graph says otherwise
 /// (`docs/design/effects/edges.cn.md` 4.6). That is the same reading `graph::is_chain_statement`
 /// takes on purpose -- "a call runs a graph: what it does is not in the operator table, and nothing

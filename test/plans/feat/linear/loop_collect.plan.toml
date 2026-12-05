@@ -8,7 +8,7 @@ desc = "The graph-level collection slots of a LOOP node (camel/runtime/loop.h): 
 name = "loops.collect.shapes"
 desc = "The four shapes with two slots, and a For, a While and a ForWhile that run no rounds: each printed loop value is (state, tape of next states, tape of next states + 1)."
 kind = "behavior"
-case = "../../../cases/loops/collection.cml"
+case = "../../../cases/linear/loops/collection.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
@@ -22,7 +22,7 @@ timeout_ms = 20000
 name = "loops.collect.in_place"
 desc = "A loop that both needs the tape and writes its array state in place: the two cannot hold (an in-place loop appends into one array, so every tape entry would be the same final array), so the collector falls back to the copying append instead of refusing a legal program as an internal error. The tape then holds one array per round, which the printed entry lengths show."
 kind = "behavior"
-case = "../../../cases/loops/collection_in_place.cml"
+case = "../../../cases/linear/loops/collection_in_place.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
@@ -36,7 +36,7 @@ timeout_ms = 20000
 name = "loops.collect.macro"
 desc = "std::macro evaluates a collecting loop ahead of time: a two-value state keeps its first component where the program reads it and the two tapes travel with it."
 kind = "behavior"
-case = "../../../cases/loops/macro.cml"
+case = "../../../cases/linear/loops/macro.cml"
 args = ["${case}", "test::loop_collect", "std::macro", "std::rgir", "std::nop"]
 
 expect_exit = 0
@@ -49,7 +49,7 @@ name = "loops.collect.large"
 tier = "slow"
 desc = "A hundred thousand rounds, and the two answers the summary form gives. The while loop's state is one value, so the pass summarizes it and the printed value is that state and the two tapes' lengths. The interval `for` pulls a stream, whose loop carries three values -- the stream, the flag that says it is done, and the state the program wrote -- so the summary form, which names one state value, does not apply to it, and the loop is left exactly as written. Where the optimization does not apply, the program's own answer is unchanged: it prints 100000, as it does with no pass at all."
 kind = "behavior"
-case = "../../../cases/loops/collection_large.cml"
+case = "../../../cases/linear/loops/collection_large.cml"
 args = ["${case}", "test::loop_collect_summary", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
@@ -64,7 +64,7 @@ name = "loops.collect.oom"
 tier = "slow"
 desc = "A tape that outgrows `--gc heap_limit_mb=` is a memory exhaustion at the loop: the diagnostic names the source loop, whichever executor collects."
 kind = "behavior"
-case = "../../../cases/loops/collection_oom.cml"
+case = "../../../cases/linear/loops/collection_oom.cml"
 args = ["--gc", "heap_limit_mb=16", "${case}", "test::loop_collect_summary", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 1

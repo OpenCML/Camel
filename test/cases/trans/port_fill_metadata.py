@@ -30,7 +30,7 @@ for export in ("rgir", "gir", "argir", "agir"):
     # rich dump wraps a long label over two lines inside the DOT string.
     assert any(row.get("label", "").replace("\\n", "") in (":op/access", ":op/access_key") and row.get("value_type") == "int" for row in rows), (export, "member read", "int")
     assert not any(row.get("type") in ("ARGS", "EXIT") and row.get("value_type") for row in rows), "synthetic boundaries must not claim a node value type"
-    loops = subprocess.run([EXE, str(ROOT / "test/cases/loops/captures.cml"), "std::" + export], capture_output=True, text=True, env=env, cwd=ROOT)
+    loops = subprocess.run([EXE, str(ROOT / "test/cases/linear/loops/captures.cml"), "std::" + export], capture_output=True, text=True, env=env, cwd=ROOT)
     assert loops.returncode == 0, loops.stderr
     loop_rows = [dict(re.findall(r'(\w+)="([^"]*)"', line)) for line in loops.stdout.splitlines()]
     assert {row["value_type"] for row in loop_rows if row.get("type") == "LOOP"} == {"int", "(int, int)"}, export

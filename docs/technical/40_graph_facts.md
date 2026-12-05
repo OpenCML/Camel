@@ -137,7 +137,7 @@ such as Tiles keeps its own compile cache, keyed as design 10.6 says.
   FACT {"kind":"core.permissions","version":1,"class":"content","anchors":[{"graph":"total","node":1}],"value":"reassociate","stamp":null}
   ```
 
-  (`test/cases/facts/tensors_and_loops.cml`.)
+  (`test/cases/tools/facts/tensors_and_loops.cml`.)
 - `test/plans/feat/modules/graph_facts.plan.toml`: the registry and store rules
   (`test::facts`), facts across `std::cxx::inline` and `std::opt` (`test::facts_seed`, `test::facts_check`), the persistence round trip (`test::facts_persist`),
   and `inspect --facts`. The check pass prints the declaration epoch and the graph revisions it

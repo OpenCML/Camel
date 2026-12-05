@@ -115,7 +115,7 @@ assert(capture.length === 0, "a captured value is not a cell: " + JSON.stringify
 name = "resources_effects"
 desc = "The resource plan's program, asked of both walks: a `var` parameter, a recursion through one, a closure writing a handle it captured and an ambient set all come out the same. One answer differs and it is pinned by name: the closure's captured handle, which the runtime calls `rmw handle state::Ref` and the builder still a variable capture port. `main` used to be the second: it read a cell it made itself, the runtime could not place a value read from a variable and added `rmw object (any)`; since a `var` holds a value that read is the value's, so the two walks agree there now."
 kind = "behavior"
-case = "../../../cases/resources/effects.cml"
+case = "../../../cases/modules/resources/effects.cml"
 args = ["${case}", "test::resource_transition"]
 expect_exit = 0
 verify_script = """

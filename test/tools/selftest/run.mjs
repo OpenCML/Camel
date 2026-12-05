@@ -1016,11 +1016,12 @@ for (const [file, expectedTarget] of [
         problems.push(`--changed: ${file} did not select ${expectedTarget}`)
     }
 }
-// test/cases/loops/ has no plan directory of its own: the file rule names the linear plan.
-const loopCase = plansForChanges(['test/cases/loops/onnx_exported.cml'])
+// test/cases/linear/loops/ mirrors loops.plan.toml; hof_declared, loops_in_arms and loop_collect
+// read cases there too, so a rule beside the mirror names them and this reading keeps it true.
+const loopCase = plansForChanges(['test/cases/linear/loops/onnx_exported.cml'])
 if (!hasPlan(loopCase, 'feat/linear/loops.plan.toml')) {
     problems.push(
-        `--changed: test/cases/loops/ selected ${loopCase ? loopCase.names.join(', ') : 'nothing'}`
+        `--changed: test/cases/linear/loops/ selected ${loopCase ? loopCase.names.join(', ') : 'nothing'}`
     )
 }
 const planFile = 'test/plans/smoke/core.plan.toml'

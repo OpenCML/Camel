@@ -19,7 +19,7 @@
 name = "arrangeable_families.loops_and_branches"
 desc = "The whole table at once, on the program that carries every family: 210 nodes, and the seven family rows that cover them. `brch` 11 with 5 kept is the branch whose arm carries an exit GATE -- the branch is then a statement on the chain its arm runs on, and a pass that moved it would move the order it holds (3.4). `loop` 11 with 7 free is the other side of the same principle: a bounded `for` over a body that cannot fault and reaches nothing is known to end, so 3.4 tells nothing a pass may not move about, while the 4 kept ones carry their order inside them. `oper_may_fault` 17 kept is the operator record read for what it states: a division may fault where it is written. `value` 132, `oper` 21, `call` 17 and `gate` 1 are the other families, and the rows add up to the total. The draft answers the same 210 nodes the same way, so this is a reading of the model and not of one representation of it."
 kind = "behavior"
-case = "../../../cases/loops/arm_loops.cml"
+case = "../../../cases/linear/loops/arm_loops.cml"
 args = ["${case}", "test::facts_compare"]
 
 expect_exit = 0
@@ -146,7 +146,7 @@ timeout_ms = 30000
 name = "arrangeable_families.gates"
 desc = "A function body whose exit GATE carries its order in the values it reads rather than in a wait edge (`a_body_exit_gate_reads_its_writes.cml`): the third of the three forms an order is written in, and the one a wait edge does not name. The gate family: one node, kept. Its four terms are all true and the fact still answers no, because the order a gate stands in is not a term a placement decision may ignore (3.4) -- and the value nodes beside it, computed from what they read, are free in the same run."
 kind = "behavior"
-case = "../../../cases/facts/a_body_exit_gate_reads_its_writes.cml"
+case = "../../../cases/tools/facts/a_body_exit_gate_reads_its_writes.cml"
 args = ["${case}", "test::facts_compare"]
 
 expect_exit = 0
@@ -204,7 +204,7 @@ timeout_ms = 30000
 name = "arrangeable_families.tensors_and_loops"
 desc = "The program `facts.plan.toml` reads: two loops (a `for` over a constant array, a `while`), a conversion, a reduction, an effect. It is the batch's control for the loop family: both loops carry their order inside them -- the `while` reads its condition again on every pass -- so both are kept, where `arm_loops` has seven bounded loops the same fact calls free. The two programs are the two directions of one term, on two programs rather than on two rows of one."
 kind = "behavior"
-case = "../../../cases/facts/tensors_and_loops.cml"
+case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_compare"]
 
 expect_exit = 0
@@ -231,7 +231,7 @@ timeout_ms = 30000
 name = "arrangeable_families.a_gradient_value"
 desc = "A program that makes a gradient value and keeps it (`a_gradient_value.cml`): `grad(square)` is not expanded, because this program names no `std::macro`, so the gradient is one operator node rather than an expanded body. The rows this case pins are the two sides of the operator record: `autodiff:grad` is registered from C++ with `pure`, `readsGraphs` and `macro` and states no fault table, and a registration that states none is read as *may fault* (`operator_semantics.h`: `mayFault()` is `!faults || !faults->empty()`), so its node is `oper_may_fault` and is kept; the exit GATE of the body is kept as well. The count is the reading: a gradient a pass flattened would answer free here, and 3.4 says it may not be moved until its body has been expanded."
 kind = "behavior"
-case = "../../../cases/facts/a_gradient_value.cml"
+case = "../../../cases/tools/facts/a_gradient_value.cml"
 args = ["${case}", "test::facts_compare"]
 
 expect_exit = 0

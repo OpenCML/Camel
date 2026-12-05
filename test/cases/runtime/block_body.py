@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "test" / "tools"))
 from camel_arg import camel_from_argv  # noqa: E402
 
 EXE, ARGV = camel_from_argv(ROOT)
-SOURCE = str(ROOT / "test/cases/loops/captures.cml")
+SOURCE = str(ROOT / "test/cases/linear/loops/captures.cml")
 BODY_PASS = "test::block_body"
 
 

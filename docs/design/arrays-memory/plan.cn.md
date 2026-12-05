@@ -372,7 +372,7 @@ P4 的终点：
 3. 本页第二节列出的每一处过渡依赖同时删除；
 4. `test/cases/compile/array_alias/bare_tensor.cml` 与
    `test/plans/feat/compile/array_alias.plan.toml` 的 `alias.bare_tensor` 一条改写成"裸 `Tensor` 形参
-   是编译错误"的负例；`test/cases/loops/iterate_tensor.cml` 的 `countRows(t: Tensor)` 同理改写成
+   是编译错误"的负例；`test/cases/linear/loops/iterate_tensor.cml` 的 `countRows(t: Tensor)` 同理改写成
    `countRows::<T>(t: Tensor<T>)` 或删掉。
 
 #### 依赖过渡类型的位置（删除步一并处理）

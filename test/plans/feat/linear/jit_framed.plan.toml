@@ -211,7 +211,7 @@ expect_output_contains = ["compiled & cached graph 'churn' as framed code", "com
 [[tests]]
 name = "framed.loops.regions.compiled"
 desc = "A loop of regions (LBEG/LTST/LEND) runs as framed code now instead of leaving the graph to the interpreter: the functions of this program (one state over an array, two states under a condition, `for ... while`, an empty array, a nested loop, a collecting loop, a loop in a called function, a body that calls a function, a `sync` body whose effects run every round, a block whose `return` ends it) are compiled, and each of them executes no bytecode in the interpreter; `std::jit stats=...` reports them `compiled`/`framed` with `executed` 0 and the LOOP runtime construct."
-case = "../../../cases/loops/compiled.cml"
+case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
@@ -233,7 +233,7 @@ desc = "Which rounds of a compiled loop are native code and which go through the
 # backend's own rule for a reason, so `at pc=<n>` in a reason is a red here rather than a rename
 # nobody notices. `expect_output_not_contains` below still forbids the other path -- `native` --
 # by name for every graph of the case.
-case = "../../../cases/loops/compiled.cml"
+case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
@@ -255,7 +255,7 @@ desc = "The same program after std::cxx::inline: every function is inlined into 
 # `..., helper: the round contains OPER at pc=291`, the position the reason carried before
 # 9e48ccfc0 dropped it, and a needle ending at `OPER` matched that line too. With the newline,
 # anything after the last reason is a red: a field on the reason's own text, and a fifth reason --
-# a copy of this case whose `main` (test/cases/loops/compiled.cml#main) took one more loop read
+# a copy of this case whose `main` (test/cases/linear/loops/compiled.cml#main) took one more loop read
 # `..., helper: the round contains OPER, helper: the state is a single value, ...`, which the entry
 # above passed. The comma needle below stays for the message it gives: `native rounds` is the only
 # reason of main's that repeats, so a comma at the end is a fifth reason and not a count of a
@@ -268,7 +268,7 @@ desc = "The same program after std::cxx::inline: every function is inlined into 
 # are laid out in decides which one it is, and a statement's place in its block's chain is what
 # that order comes from now (docs/design/effects/edges.cn.md 4.6). The needles below were recorded
 # from the run that changed it; nothing else on the line moved.
-case = "../../../cases/loops/compiled.cml"
+case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false

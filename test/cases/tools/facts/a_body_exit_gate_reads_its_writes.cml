@@ -13,7 +13,7 @@
 // `main` returns `0` and not the value it hands on: a program's exit status is `main`'s value, and
 // this case is read by a test that expects exit 0.
 //
-// Run: camel test/cases/facts/a_body_exit_gate_reads_its_writes.cml test::facts_compare
+// Run: camel test/cases/tools/facts/a_body_exit_gate_reads_its_writes.cml test::facts_compare
 func main() {
     println(1)
     0

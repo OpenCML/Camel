@@ -183,7 +183,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.loop_state"
-desc = "The state's first value takes the loop's own position: a declaration and a declared return type make `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes one type per element of the tuple position. A composite or empty-array state is not this rule and keeps its own shape (cases/loops/zero_leaf_state.cml, context.empty_array). Before this each of these was a `DeclaredTypeMismatch`/`ReturnTypeMismatch` for `float` where `f32` was declared."
+desc = "The state's first value takes the loop's own position: a declaration and a declared return type make `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes one type per element of the tuple position. A composite or empty-array state is not this rule and keeps its own shape (cases/linear/loops/zero_leaf_state.cml, context.empty_array). Before this each of these was a `DeclaredTypeMismatch`/`ReturnTypeMismatch` for `float` where `f32` was declared."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_loop_state.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

@@ -11,7 +11,7 @@
  * node of this operator is a computation 3.4 calls freely arrangeable and one that no pass may fold
  * -- the two are not the same question, and the difference is what `oper_unrecomputable` counts.
  *
- * Run: camel test/cases/facts/a_gradient_value.cml
+ * Run: camel test/cases/tools/facts/a_gradient_value.cml
  */
 import { grad } from autodiff
 

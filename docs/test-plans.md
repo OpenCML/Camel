@@ -773,7 +773,8 @@ self-test fails by name. Only the plans the project deliberately keeps out of an
 are exempt: `perf/**`, the GC-stress/`progen` plans on the self rule's `except` list, plans in the
 debug layer, and a sweep-only plan (`feat/mm/gc_poison_sweep`), which has no cases of its own. The
 rules that came out of that check name the plans a directory mirror cannot reach: the linear plans
-whose cases are under `test/cases/loops/` (`hof_declared`, `loops_in_arms`, `loop_collect`), the
+that read cases under `test/cases/linear/loops/` beside the mirrored `loops.plan.toml`
+(`hof_declared`, `loops_in_arms`, `loop_collect`), the
 JSON cases under `test/cases/modules/std/json/` (the three
 JSON plans and the std facade), the unicode-path case (`feat/modules/unicode_paths`),
 `feat/consistency/print_formats`, the compiler benchmark (`feat/tools/compile_bench`), and the
