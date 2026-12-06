@@ -41,10 +41,12 @@ import {
     releaseAll,
     roomOf,
     schedule,
+    standsAside,
     statusOf,
     Store,
     systemFor,
     UsageError,
+    wantOf,
 } from './pool.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -95,9 +97,10 @@ function reading(cfg, state, { now = T0, load1 = 0, legacy = 0, dead = new Set()
 }
 
 let nextPid = 1000
-function ticket(state, cls, want, { since = T0, pid = nextPid++ } = {}) {
+function ticket(state, cls, want, { since = T0, pid = nextPid++, whole = false } = {}) {
     const n = state.nextId++
     const t = { id: `t-${n}`, n, pid, start: 1, want, class: cls, verb: 'run', lane: 'test', who: String(pid), since }
+    if (whole) t.whole = true
     state.queue.push(t)
     return t
 }
@@ -368,7 +371,7 @@ function random(seed) {
  * every class arrive at random widths, the load swings the capacity between the floor and the pool.
  * After every advance the invariants are checked; when arrivals stop, every ticket must be served.
  */
-function simulate({ seed, steps, arrive, classes, size = 30, load = (r) => r() * 60, span = (r) => 1 + Math.floor(r() * 120) }) {
+function simulate({ seed, steps, arrive, classes, size = 30, whole = 0, load = (r) => r() * 60, span = (r) => 1 + Math.floor(r() * 120) }) {
     const r = random(seed)
     const cfg = config({ size, ageS: 300 })
     const s = emptyState()
@@ -387,8 +390,9 @@ function simulate({ seed, steps, arrive, classes, size = 30, load = (r) => r() *
             const roll = r()
             let acc = 0
             const cls = classes.find(([, p]) => (acc += p) >= roll)?.[0] ?? 'test'
-            const want = r() < 0.5 ? 1 : 1 + Math.floor(r() * 16)
-            const t = ticket(s, cls, want, { since: now })
+            const isWhole = r() < whole
+            const want = isWhole ? 1 + Math.floor(r() * 8) : r() < 0.5 ? 1 : 1 + Math.floor(r() * 16)
+            const t = ticket(s, cls, want, { since: now, whole: isWhole })
             asked.set(t.id, now)
         }
         const ctx = reading(cfg, s, { now, load1, dead })
@@ -396,6 +400,7 @@ function simulate({ seed, steps, arrive, classes, size = 30, load = (r) => r() *
         const grants = schedule(s, ctx)
         for (const g of grants) {
             assert.ok(g.granted >= 1 && g.granted <= g.ticket.want, `a grant of ${g.granted} for a want of ${g.ticket.want}`)
+            if (g.ticket.whole) assert.equal(g.granted, wantOf(g.ticket, ctx.lim), 'a whole-width ticket issued part of its width')
             assert.ok(g.heldBefore + g.granted <= ctx.capacity, `held ${g.heldBefore} + ${g.granted} past capacity ${ctx.capacity}`)
             if (g.ticket.class === 'build') assert.ok(g.granted <= ctx.lim.buildMax, 'a build grant past the build limit')
             ends.set(g.ticket.pid, now + span(r) * 1000)
@@ -409,8 +414,14 @@ function simulate({ seed, steps, arrive, classes, size = 30, load = (r) => r() *
         }
         if (grants.length > 0) assert.ok(heldOf(s) <= ctx.capacity, 'the pool past its capacity')
         if (s.queue.length > 0) {
-            const [{ t }] = orderOf(s, ctx)
-            assert.ok(roomOf(t.class, s, ctx).room < 1, `the head ${t.id} has room and was not served`)
+            // The head is the first ticket that does not stand aside; it has no room for what it is issued.
+            const t = orderOf(s, ctx)
+                .map(({ t: x }) => x)
+                .find((x) => !standsAside(x, ctx.lim))
+            if (t) {
+                const { room } = roomOf(t.class, s, ctx)
+                assert.ok(t.whole ? room < wantOf(t, ctx.lim) : room < 1, `the head ${t.id} has room and was not served`)
+            }
         }
         if (step >= steps && s.queue.length === 0) return { served, asked: asked.size, longest, left: 0 }
     }
@@ -424,6 +435,63 @@ await check('liveness: under random load and every class, every ticket is served
         assert.equal(out.served, out.asked)
     }
 })
+
+await check('liveness with whole-width tickets among them: each is issued its whole width, and every ticket is served', () => {
+    for (const seed of [6, 7, 8, 9, 10]) {
+        const out = simulate({ seed, steps: 1500, arrive: 0.25, whole: 0.2, classes: [['funnel', 0.15], ['build', 0.25], ['test', 0.5], ['batch', 0.1]] })
+        assert.equal(out.left, 0, `seed ${seed}: ${out.left} ticket(s) never served`)
+        assert.equal(out.served, out.asked)
+    }
+})
+
+await check('whole width: a ticket the capacity can carry holds the head while the room is short of its width', () => {
+    const cfg = config({ size: 10, reserve: 0 })
+    const s = emptyState()
+    holder(s, 'test', 4)
+    const w = ticket(s, 'test', 8, { whole: true })
+    const ctx = reading(cfg, s)
+    assert.equal(standsAside(w, ctx.lim), false)
+    assert.equal(schedule(s, ctx).length, 0, 'six free tokens are not issued as part of a width of eight')
+    assert.equal(s.queue[0].id, w.id)
+    assert.match(statusOf(s, ctx, cfg), /t-2 waits for its whole width of 8 \(room for 6\)/)
+})
+
+await check('whole width: while it holds the head, the tickets behind it are issued nothing, the small ones too', () => {
+    const cfg = config({ size: 10, reserve: 0 })
+    const s = emptyState()
+    holder(s, 'test', 4)
+    ticket(s, 'test', 8, { whole: true })
+    const small = ticket(s, 'test', 1)
+    assert.equal(schedule(s, reading(cfg, s)).length, 0)
+    assert.ok(s.queue.some((t) => t.id === small.id), 'the one-token ticket behind it is still waiting')
+})
+
+await check('whole width: once the room holds it, it is issued its whole width at once, then the queue goes on', () => {
+    const cfg = config({ size: 10, reserve: 0 })
+    const s = emptyState()
+    const h = holder(s, 'test', 4)
+    const w = ticket(s, 'test', 8, { whole: true })
+    const small = ticket(s, 'test', 4)
+    schedule(s, reading(cfg, s))
+    reap(s, (pid) => pid !== h.pid)
+    assert.equal(ids(schedule(s, reading(cfg, s))), `${w.id}:8 ${small.id}:2`)
+})
+
+await check('whole width: a width the capacity of the moment cannot carry stands aside, and the queue behind it is served', () => {
+    // Capacity 8 under a load of 50 on a pool of 30; a whole width of 12 cannot be carried, so it does not
+    // hold the queue. Once the load falls it is issued its twelve.
+    const cfg = config({ size: 30, reserve: 0 })
+    const s = emptyState()
+    const w = ticket(s, 'test', 12, { whole: true })
+    const small = ticket(s, 'test', 3)
+    const busy = reading(cfg, s, { load1: 50 })
+    assert.equal(busy.capacity, 8)
+    assert.equal(standsAside(w, busy.lim), true)
+    assert.equal(ids(schedule(s, busy)), `${small.id}:3`)
+    assert.match(statusOf(s, busy, cfg), /standing aside until the capacity can carry them: t-1 \(whole width 12\)/)
+    assert.equal(ids(schedule(s, reading(cfg, s, { load1: 0 }))), `${w.id}:12`)
+})
+
 
 await check('liveness: a merge seat that asks for more than the whole capacity, without end, does not starve a test ticket', () => {
     // Three funnel tickets a second, each holding a token for three seconds: nine cores of demand on a
@@ -926,6 +994,31 @@ if (!linux) {
         l.child.stdin.end()
         await l.child.done
     })
+
+    await check('whole width, end to end: at a capacity of 8 a lease that asks for 8 whole waits, then is issued all 8 at once', async () => {
+        const env = envOf(poolDir(), { CAMEL_TOKENS: '30', CAMEL_TOKEN_LOAD_NOW: '50', CAMEL_TOKEN_WAIT_S: '20' })
+        const h = begin(['run', '3', '--', 'sleep', '30'], env)
+        await heldIs(env, 3)
+        const l = leaseOf({ ...env, CAMEL_TOKEN_WHOLE: '1' })
+        await l.next()
+        l.child.stdin.write('hold 8\n')
+        await ticketsAre(env, 1)
+        const small = begin(['run', '1', '--', 'echo', 'small'], env)
+        await ticketsAre(env, 2)
+        const s = await show(env)
+        assert.match(s.text, /^capacity: 8 of 30 cores /m)
+        assert.match(s.text, /^ {2}ticket t-\d+ class=test .* verb=hold whole$/m)
+        assert.match(s.status, /waits for its whole width of 8 \(room for 5\), and the tickets behind it wait with it/)
+        assert.equal(s.alarm, 'none')
+        kill(h)
+        assert.match(await l.next(), /^held 8 0 \d+$/, 'all eight at once, never five')
+        assert.equal(peek(env).tickets, 1, 'the small run waits behind the whole width it arrived after')
+        l.child.stdin.end()
+        await l.child.done
+        assert.equal((await small.done).code, 0)
+        assert.match(small.out, /small/)
+    })
+
 
     await check('the alarm, end to end: a waiter stopped while its ticket could be served is named', async () => {
         const env = envOf(poolDir(), { CAMEL_TOKENS: '1', CAMEL_TOKEN_WAIT_S: '30', CAMEL_TOKEN_QUEUE_STALE_S: '1' })

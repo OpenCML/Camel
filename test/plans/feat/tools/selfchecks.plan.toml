@@ -927,7 +927,7 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.host_tokens"
 tier = "slow"
-desc = "`internal/tools/host-tokens.sh self-test` (`internal/tools/token-pool/pool.test.mjs`): every guarantee of the pool's specification -- the capacity from outside load with its floor, the class order, aging, the funnel share and reserve, the build limit, issuing what there is room for at a ticket's turn so nothing starves (the incident of 2026-12-06 among them), growth only while nobody waits, a dead holder or waiter taken back, the lease protocol, covering, the wait and its exit 6, an alarm only for a queue nobody serves, the interface callers read -- within 30 s whatever wait the environment names."
+desc = "`internal/tools/host-tokens.sh self-test` (`internal/tools/token-pool/pool.test.mjs`): every guarantee of the pool's specification -- the capacity from outside load with its floor, the class order, aging, the funnel share and reserve, the build limit, issuing what there is room for at a ticket's turn so nothing starves (the incident of 2026-12-06 among them), growth only while nobody waits, a whole-width ticket issued its width at once or standing aside when the capacity cannot carry it, a dead holder or waiter taken back, the lease protocol, covering, the wait and its exit 6, an alarm only for a queue nobody serves, the interface callers read -- within 30 s whatever wait the environment names."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/cases/tools/host_tokens/selftest.mjs"

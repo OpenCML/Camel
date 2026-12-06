@@ -386,6 +386,13 @@ share (`CAMEL_TOKEN_FUNNEL_SHARE`, half), and a build is issued at most `CAMEL_T
 all three are named for the full pool and scaled to the capacity of the moment. A width above the pool
 is cut to the pool and says so on stderr (`[tokens] width N > pool M: using M`).
 
+A timed reading whose width is part of what it measures asks for it whole: `camel-remote.ps1
+-WholeWidth` sets `CAMEL_TOKEN_WHOLE=1` on the plan step, and the run's lease is then issued all of its
+width at once or nothing. At the head of the queue such a ticket holds the queue until the room holds
+its width; a width the capacity of the moment cannot carry stands aside, so the queue behind it is
+served, and waits until the capacity can carry it or its wait runs out (exit 6). It is off by default,
+the merge seat's runs included.
+
 Who takes tokens:
 
 | caller | how | what it holds |

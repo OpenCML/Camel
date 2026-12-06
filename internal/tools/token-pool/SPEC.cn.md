@@ -72,6 +72,12 @@ C = clamp( S − round( max(0, L1 − P) ),  min(F, S),  S )
 - upto：队首只要有 1 张余量就开跑，后面的票在它之后照样按队拿；机器不会因为一张宽票而空着。代价是拥挤时一趟运行可能窄着跑；lease 用 `grow` 在没人排队时长回自己要的宽度（§8），所以窄只发生在确实有人在等的时候。
 - 机器空闲（`g ≥ 要的数`）时两者相同：整份发放。
 
+**例外：整宽票。** 设了 `CAMEL_TOKEN_WHOLE=1` 的请求要的是整宽：一次发整份 `W`（要的数，build 截到 `B′` 之后），否则不发。给计时且要互相比较的读数用——宽度本身是被测的条件；`camel-remote.ps1 -WholeWidth` 只给计划那一步（运行器的租约）打开它，构建宽度探测、检查器、逐编译令牌照旧。默认不开，funnel 也不默认。设 `M` 为这张票的类此刻最多能持有的数（funnel 为 `C`，其他类为 `C − R′`）：
+
+- **`W ≤ M`、但 `g < W`：占住队首。** 与「`g < 1` 就停」同样处理：排在后面的票都不发（队首被非 funnel 上限挡住时，后面的 funnel 票照样只能从预留里拿，那部分它用不到），等持有者走到 `g ≥ W` 时一次发整份。不需要把令牌扣着空等：池子代它发放，后面的票本来就越不过它。
+- **`W > M`：让出队首。** 此刻的容量装不下它，占着队首只会把整个队列堵住而它自己也拿不到；它保留排队位置继续等，后面的票照常发。容量回升到 `M ≥ W` 时它按自己的位置重新参与；等满 `CAMEL_TOKEN_WAIT_S` 仍未发放就撤票退出 6（运行记 notoken）。
+- 整宽的租约拿到的就是它要的宽度，之后不增长；尾部归还照旧。
+
 ## 7 有限时间内拿到令牌
 
 **前提**：（A1）每个持有者在有限时间内结束（命令跑完或进程不在；lease 见 §8 的三种结束）；（A2）每张票的等待者在等待期间每个轮询间隔推进一次状态（等待者自己就是这样做的，§10 的告警报告这一条不成立的情形）。
@@ -86,7 +92,12 @@ C = clamp( S − round( max(0, L1 − P) ),  min(F, S),  S )
 4. 它成为队首后，严格按队意味着没有新票再被发放在它之前（只从预留里给 funnel 的那部分不减少它的可给数），已有持有者按 A1 陆续结束，可给数最终 ≥ 1（`C ≥ min(F, S) ≥ 1`，且非 funnel 上限 `C − R′ ≥ 1`），于是发给它。
 5. 死掉的持有者与等待者按 §3 在下一次推进时移出，不构成阻塞。
 
-`pool.test.mjs` 用随机负载、随机到达与随机持有时长模拟各类混合，并在每一步检查「队首有余量却没被发放」从不出现、发放从不超出容量与上限、到达停止后每张票都被发放；另有「funnel 需求持续超过整个容量」时 test 票在两个老化步长内被发放的检查。
+**整宽票（§6 例外）**：
+
+- 对排在整宽票后面的票，保证不变：整宽票只在 `W ≤ M` 时占队首；占队首期间没有新票被发放在它前面，已有持有者按 A1 陆续结束，`g` 最终达到 `W`（`W ≤ M` 时容量能装下它），于是它被发放、队首让给下一张——或者容量先跌到 `M < W`，它立刻让出队首。两种情形下，它挡住后面的时间都以在场持有者的结束为界，加上它自己的等待上限。`W > M` 时它不挡任何票。
+- 对整宽票自己，保证换成：**容量在足够长的时间里装得下 `W` 时，它在有限时间内拿到整份；否则在等待上限处退出 6。** 外部负载持续把容量压在 `W` 以下时，整宽读数本来就无从比较，退出 6 是如实的回答。
+
+`pool.test.mjs` 用随机负载、随机到达与随机持有时长模拟各类混合（含两成整宽票），并在每一步检查「队首有余量却没被发放」从不出现、整宽票从不被发一部分、发放从不超出容量与上限、到达停止后每张票都被发放；另有「funnel 需求持续超过整个容量」时 test 票在两个老化步长内被发放的检查。
 
 ## 8 一趟运行：租约、宽度与覆盖
 
@@ -124,10 +135,10 @@ limits: classes other than funnel <C−R′> (<R′> kept for funnel), a build r
 funnel holders: <funnel 持有> of share <H′> (...)
   token NN held by pid <pid> (held <秒>s) record: <pid> <lane> <who> <发放时刻> <类> <记录号> <用途>   ← 每张令牌一行
 queue: (served in this order)
-  ticket <票号> class=<类> effective=<有效类> waited=<秒>s want=<N> pid=<pid> lane=<lane> verb=<用途>
+  ticket <票号> class=<类> effective=<有效类> waited=<秒>s want=<N> pid=<pid> lane=<lane> verb=<用途>[ whole[ (stands aside: ...)]]
 legacy: ...                ← 只在旧池仍有持有或旧 serve 仍在跑时出现
-status: <一句话：容量与外部负载、持有数、队首为什么在等>
-alarm: none | ALARM <原因>
+status: <一句话：容量与外部负载、持有数、队首为什么在等、哪些整宽票在让出>
+alarm: none | ALARM <原因>[ | ALARM <原因> ...]
 free=<S−持有> held=<持有> peak=<历史峰值>
 ```
 
@@ -136,7 +147,7 @@ free=<S−持有> held=<持有> peak=<历史峰值>
 - 某张票按当前容量与上限本可以被发放、它已等待 ≥ `CAMEL_TOKEN_QUEUE_STALE_S`（30 s），并且同样久没有任何等待者推进过状态（等待者每次推进都会更新 `poll.stamp`）——即等待者全部停住或卡死；或
 - 当前状态文件读不出来。
 
-不告警的情形：容量被持有满（不论是池自己的持有还是外部负载把容量压到下限）；池大小意义上的空闲令牌（`free=`）多于有效容量所能发的；等待者正在被服务。这些都由 `status:` 行说明。`show` 自己不更新 `poll.stamp`，所以反复查看不会掩盖告警；`show` 的推进会把可发的票发掉。
+同一时刻有几条就在 `alarm:` 一行里以 ` | ` 连接，队列的那条在前。不告警的情形：容量被持有满（不论是池自己的持有还是外部负载把容量压到下限）；池大小意义上的空闲令牌（`free=`）多于有效容量所能发的；等待者正在被服务；整宽票在等整份或在让出。这些都由 `status:` 行说明。`show` 自己不更新 `poll.stamp`，所以反复查看不会掩盖告警；`show` 的推进会把可发的票发掉。
 
 证据：`issue.log` 每次发放一行（`<时刻> <用途> want= granted= capacity= max= load1= outside= inuse= lane= class= pid= waited=`），每次回收一行（`reap holder|ticket ...: its process is gone`），lease 的每次增长、每次等待到上限（`granted=0`）各一行；`peak-<N>` 空文件记历史峰值；`CAMEL_TOKEN_REPORT` 给了时，每次拿到令牌追加 `<pid> <等待毫秒> <张数>`。
 
@@ -149,12 +160,12 @@ free=<S−持有> held=<持有> peak=<历史峰值>
 | `run N -- CMD` | 宽度、命令 | 命令环境 `CAMEL_TOKENS_HELD=K` | 命令自己的；6；2 | check-clang-syntax.mjs、host-tokens-probe.sh、lease-ramp.mjs、lease-timing.sh、camel-run.sh 自检 |
 | `take-up-to N -- CMD` | 宽度、命令 | stdout `host-tokens: running at K of N worker(s) ...` 与 `HOST_BUILD_JOBS=K`；命令环境 `CAMEL_TOKENS_HELD=K`、`CMAKE_BUILD_PARALLEL_LEVEL=K` | 命令自己的；6；2 | camel-remote.ps1（构建宽度）、camel-run.sh build |
 | `run-quiet -- CMD` | 命令 | 不说话；拿到后向 `CAMEL_CASE_READY_FD` 写一个字节并关闭；命令环境 `CAMEL_TOKENS_COVERED=1`、`CAMEL_TOKENS_HELD=1` | 命令自己的；6；2 | scripts/common.js（每个编译与链接）、camel-remote.ps1 与 camel-remote-checkers.ps1（生成检查、npm ci）、host-case.sh |
-| `lease` | — | §8 | 0；2 | test/tools/lease.mjs（run-tests.mjs） |
+| `lease` | — | §8 | 0；2 | test/tools/lease.mjs（run-tests.mjs；`camel-remote.ps1 -WholeWidth` 在计划那一步给它 `CAMEL_TOKEN_WHOLE=1`） |
 | `self-test` | — | `selftest: N checks, M failed` | 0；1 | test/cases/tools/host_tokens/selftest.mjs |
 | `serve` | — | 一行说明此池没有 serve | 0 | 旧池的 serve 自我升级时会执行它，随即退出 |
 | `install` | — | 指向 `camel-run.sh install` | 2 | — |
 
-读取的环境变量：`CAMEL_TOKEN_DIR`、`CAMEL_TOKENS`、`CAMEL_TOKEN_CLASS`、`CAMEL_TOKEN_WAIT_S`、`CAMEL_TOKEN_CAPACITY_FLOOR`、`CAMEL_TOKEN_FUNNEL_SHARE`、`CAMEL_TOKEN_FUNNEL_RESERVE`、`CAMEL_TOKEN_BUILD_MAX`、`CAMEL_TOKEN_AGE_S`、`CAMEL_TOKEN_POLL_MS`、`CAMEL_TOKEN_QUEUE_STALE_S`、`CAMEL_LEASE_SILENCE_S`、`CAMEL_LANE`（默认当前目录名）、`CAMEL_TOKEN_WHO`、`CAMEL_TOKEN_QUIET`、`CAMEL_TOKEN_NOTE_FILE`、`CAMEL_TOKEN_REPORT`、`CAMEL_TOKENS_COVERED`、`CAMEL_TOKENS_HELD`、`CAMEL_CASE_READY_FD`、`CAMEL_HOST_HOME`（只用来找旧 serve）、`CAMEL_NODE`；测试用的 `CAMEL_TOKEN_LOAD_NOW`、`CAMEL_TOKEN_LOAD_FILE` 代替 `/proc/loadavg`。数值变量不是整数或小于下界时拒绝（退出 2）。
+读取的环境变量：`CAMEL_TOKEN_DIR`、`CAMEL_TOKENS`、`CAMEL_TOKEN_CLASS`、`CAMEL_TOKEN_WAIT_S`、`CAMEL_TOKEN_CAPACITY_FLOOR`、`CAMEL_TOKEN_FUNNEL_SHARE`、`CAMEL_TOKEN_FUNNEL_RESERVE`、`CAMEL_TOKEN_BUILD_MAX`、`CAMEL_TOKEN_AGE_S`、`CAMEL_TOKEN_POLL_MS`、`CAMEL_TOKEN_QUEUE_STALE_S`、`CAMEL_LEASE_SILENCE_S`、`CAMEL_TOKEN_WHOLE`（`1` 整宽，`0` 或不设为默认；别的值拒绝）、`CAMEL_LANE`（默认当前目录名）、`CAMEL_TOKEN_WHO`、`CAMEL_TOKEN_QUIET`、`CAMEL_TOKEN_NOTE_FILE`、`CAMEL_TOKEN_REPORT`、`CAMEL_TOKENS_COVERED`、`CAMEL_TOKENS_HELD`、`CAMEL_CASE_READY_FD`、`CAMEL_HOST_HOME`（只用来找旧 serve）、`CAMEL_NODE`；测试用的 `CAMEL_TOKEN_LOAD_NOW`、`CAMEL_TOKEN_LOAD_FILE` 代替 `/proc/loadavg`。数值变量不是整数或小于下界时拒绝（退出 2）。
 
 不再读取：`CAMEL_TOKEN_LOAD_MAX`（负载只经 §4 的容量起作用）、`CAMEL_TOKEN_NONFUNNEL_CORES`（与预留是同一条规则）、`CAMEL_TOKEN_RECLAIM*`、`CAMEL_TOKEN_FUSER`（池不杀进程）、`CAMEL_TOKEN_RECHECK_S`、`CAMEL_TOKEN_POLL_S`、`CAMEL_TOKENS_SERVE_FROM_INSTALLED`、`CAMEL_INSTALL_HOST`（没有 serve，也没有第二个安装入口）。
 

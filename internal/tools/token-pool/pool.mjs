@@ -58,6 +58,8 @@ export function readConfig(env = process.env, facts = {}) {
     const third = Math.max(1, Math.floor(size / 3))
     const cls = env.CAMEL_TOKEN_CLASS || 'test'
     if (!Object.hasOwn(RANK, cls)) throw new UsageError(`CAMEL_TOKEN_CLASS is '${cls}', not one of ${CLASSES.join(', ')}`)
+    const wholeWidth = env.CAMEL_TOKEN_WHOLE ?? ''
+    if (!['', '0', '1'].includes(wholeWidth)) throw new UsageError(`CAMEL_TOKEN_WHOLE is '${wholeWidth}', not 1 (whole width or wait) or 0`)
     return {
         size,
         // The funnel reserve, the funnel share and the build limit are named in tokens of a pool at its
@@ -71,6 +73,7 @@ export function readConfig(env = process.env, facts = {}) {
         pollMs: whole('CAMEL_TOKEN_POLL_MS', 1000, 10),
         staleS: whole('CAMEL_TOKEN_QUEUE_STALE_S', 30, 1),
         silenceS: whole('CAMEL_LEASE_SILENCE_S', 60, 1),
+        whole: wholeWidth === '1',
         cls,
         dir: env.CAMEL_TOKEN_DIR || '/tmp/camel-tokens',
         lane: env.CAMEL_LANE || path.basename(process.cwd()),
@@ -160,7 +163,13 @@ export function roomOf(cls, state, ctx) {
     return others < total ? { room: others, by: 'reserve' } : { room: total, by: 'capacity' }
 }
 
-const wantOf = (ticket, lim) => (ticket.class === 'build' ? Math.min(ticket.want, lim.buildMax) : ticket.want)
+export const wantOf = (ticket, lim) => (ticket.class === 'build' ? Math.min(ticket.want, lim.buildMax) : ticket.want)
+
+/** The most a ticket of `cls` could ever be issued at this capacity: all of it for funnel, else less the reserve. */
+export const ceilingOf = (cls, lim) => (cls === 'funnel' ? lim.capacity : lim.nonFunnel)
+
+/** A whole-width ticket the capacity of the moment cannot carry: it stands aside rather than hold the queue. */
+export const standsAside = (ticket, lim) => Boolean(ticket.whole) && wantOf(ticket, lim) > ceilingOf(ticket.class, lim)
 
 function grantTicket(state, ticket, k, ctx) {
     state.queue = state.queue.filter((t) => t !== ticket)
@@ -178,6 +187,7 @@ function grantTicket(state, ticket, k, ctx) {
         grantedAt: ctx.now,
     }
     if (ticket.owner) holder.owner = ticket.owner
+    if (ticket.whole) holder.whole = true
     state.holders.push(holder)
     return holder
 }
@@ -187,6 +197,10 @@ function grantTicket(state, ticket, k, ctx) {
  * is room for, as soon as there is room for one; a ticket that cannot be issued anything stops the queue
  * behind it. The one ticket that may pass it is a funnel ticket behind a ticket the other classes' limit
  * holds back, and only from the funnel reserve, which that ticket could never have used.
+ *
+ * A whole-width ticket (`CAMEL_TOKEN_WHOLE=1`) is issued its width at once or nothing. At the head, with
+ * less room than its width, it holds the queue as a ticket with no room does; a width the capacity of the
+ * moment cannot carry at all stands aside instead, so the queue behind it is served while it waits.
  */
 export function schedule(state, ctx) {
     const grants = []
@@ -195,9 +209,12 @@ export function schedule(state, ctx) {
         let heldBack = false
         for (const { t } of orderOf(state, ctx)) {
             const { room, by } = roomOf(t.class, state, ctx)
+            const want = wantOf(t, ctx.lim)
             if (!heldBack) {
-                if (room >= 1) {
-                    picked = { t, k: Math.min(wantOf(t, ctx.lim), room) }
+                if (t.whole && room < want) {
+                    if (standsAside(t, ctx.lim)) continue
+                } else if (room >= 1) {
+                    picked = { t, k: Math.min(want, room) }
                     break
                 }
                 if (by !== 'reserve') break
@@ -205,8 +222,8 @@ export function schedule(state, ctx) {
                 continue
             }
             if (!isFunnel(t)) continue
-            const k = Math.min(wantOf(t, ctx.lim), room, ctx.lim.reserve - heldOf(state, isFunnel))
-            if (k >= 1) picked = { t, k }
+            const k = Math.min(want, room, ctx.lim.reserve - heldOf(state, isFunnel))
+            if (t.whole ? k >= want : k >= 1) picked = { t, k }
             break
         }
         if (!picked) break
@@ -321,7 +338,6 @@ export function alarmOf(stored, ctx, { quietMs, staleMs }) {
 }
 
 const fixed = (x) => (Number.isFinite(x) ? x.toFixed(2) : '?')
-
 /** One sentence that says why the pool is as it is. */
 export function statusOf(state, ctx, cfg) {
     const held = heldOf(state) + (ctx.legacy || 0)
@@ -331,15 +347,30 @@ export function statusOf(state, ctx, cfg) {
               (ctx.atFloor ? `, so the capacity is at its floor of ${Math.min(cfg.floor, cfg.size)})` : ')')
             : `capacity ${ctx.capacity} of ${cfg.size}`
     if (state.queue.length === 0) return `${outside}; ${held} held; nobody waits`
-    const [{ t: head }] = orderOf(state, ctx)
-    const { room, by } = roomOf(head.class, state, ctx)
+    const order = orderOf(state, ctx).map(({ t }) => t)
+    const aside = order.filter((t) => standsAside(t, ctx.lim))
+    const head = order.find((t) => !standsAside(t, ctx.lim))
     let why
-    if (room >= 1) why = `room for ${room} more`
-    else if (by === 'reserve') why = `the classes other than funnel hold their limit of ${ctx.lim.nonFunnel} (${ctx.lim.reserve} kept for funnel)`
-    else if (ctx.capacity < cfg.size) why = `${outside}, and all of it is held (${held})`
-    else why = `the pool is full (${held} of ${cfg.size} held)`
-    const waited = Math.round((ctx.now - head.since) / 1000)
-    return `${why}; ${state.queue.length} ticket(s) wait, first ${head.id} (class ${head.class}, want ${head.want}, waited ${waited} s)`
+    if (!head) why = `every waiting ticket asks for a whole width the capacity of ${ctx.capacity} cannot carry now`
+    else {
+        const { room, by } = roomOf(head.class, state, ctx)
+        const want = wantOf(head, ctx.lim)
+        if (head.whole && room >= 1 && room < want) why = `${head.id} waits for its whole width of ${want} (room for ${room}), and the tickets behind it wait with it`
+        else if (room >= 1) why = `room for ${room} more`
+        else if (by === 'reserve') why = `the classes other than funnel hold their limit of ${ctx.lim.nonFunnel} (${ctx.lim.reserve} kept for funnel)`
+        else if (ctx.capacity < cfg.size) why = `${outside}, and all of it is held (${held})`
+        else why = `the pool is full (${held} of ${cfg.size} held)`
+    }
+    const first = head ?? order[0]
+    const waited = Math.round((ctx.now - first.since) / 1000)
+    const asideText =
+        aside.length === 0
+            ? ''
+            : `; standing aside until the capacity can carry them: ${aside.map((t) => `${t.id} (whole width ${wantOf(t, ctx.lim)})`).join(', ')}`
+    return (
+        `${why}; ${state.queue.length} ticket(s) wait, first ${first.id} (class ${first.class}, want ${first.want}${first.whole ? ' whole' : ''}, waited ${waited} s)` +
+        asideText
+    )
 }
 
 // --- the machine -----------------------------------------------------------------------------------
@@ -823,6 +854,7 @@ function widthOf(cfg, raw) {
 function ticketFor(cfg, subject, verb, want, owner) {
     const t = { pid: subject.pid, start: subject.start, want, class: cfg.cls, verb, lane: cfg.lane, who: cfg.who || String(subject.pid) }
     if (owner) t.owner = owner
+    if (cfg.whole) t.whole = true
     return t
 }
 
@@ -975,7 +1007,8 @@ function verbShow(cfg, sys) {
     for (const { t, rank } of order) {
         out.push(
             `  ticket ${t.id} class=${t.class} effective=${RANK_NAMES[rank]} waited=${Math.round((ctx.now - t.since) / 1000)}s ` +
-                `want=${t.want} pid=${t.pid} lane=${t.lane} verb=${t.verb}`,
+                `want=${t.want} pid=${t.pid} lane=${t.lane} verb=${t.verb}` +
+                (t.whole ? (standsAside(t, ctx.lim) ? ' whole (stands aside: the capacity cannot carry it now)' : ' whole') : ''),
         )
     }
     if (order.length === 0) out.push('  (empty)')
@@ -987,9 +1020,12 @@ function verbShow(cfg, sys) {
         )
     }
     out.push(`status: ${statusOf(state, ctx, cfg)}`)
-    if (alarm) out.push(`alarm: ${alarm}`)
-    else if (r.problems.length > 0) out.push(`alarm: ALARM ${r.problems.join('; ')}`)
-    else out.push('alarm: none')
+    // Every alarm on one line, the queue's first: the oversight relays the line as it is.
+    const alarms = [
+        ...(alarm ? [alarm] : []),
+        ...(r.problems.length > 0 ? [`ALARM ${r.problems.join('; ')}`] : []),
+    ]
+    out.push(`alarm: ${alarms.length > 0 ? alarms.join(' | ') : 'none'}`)
     if (r.readOnly) out.push(`note: this process cannot write the pool (${r.readOnly}); what is shown was not committed`)
     const held = heldOf(state) + ctx.legacy
     out.push(`free=${Math.max(0, cfg.size - held)} held=${held} peak=${Math.max(Number(state.peak) || 0, held)}`)

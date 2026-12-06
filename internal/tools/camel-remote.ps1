@@ -701,6 +701,11 @@ param(
     # ordinary run, `batch` work nobody is waiting for. Every class runs at the same CPU priority: the
     # pool decides when a run starts, not how fast it runs.
     [ValidateSet('funnel', 'build', 'test', 'batch')][string]$TokenClass = 'test',
+    # Take the plan's width whole or wait for it (CAMEL_TOKEN_WHOLE=1 on the plan step only,
+    # internal/tools/token-pool/SPEC.cn.md section 6): the runner's lease is issued all of `-Jobs` at
+    # once, never a part to grow from. For timed readings that are compared, where the width is part of
+    # what is measured. Off by default, the merge seat's whole-layer runs included.
+    [switch]$WholeWidth,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
     # Two runs on one worktree cannot share it: the second one's build replaces `out/latest`
@@ -915,6 +920,9 @@ $runName = New-CamelRunName
 # run builds at `build` and tests at its own class; the merge seat and a promotion are `funnel` in both
 # stages, and work nobody waits for stays `batch` in both.
 $buildTokenClass = if ($TokenClass -eq 'test') { 'build' } else { $TokenClass }
+# `-WholeWidth` reaches the plan step alone, as a prefix assignment on its command: the build's width
+# probe, the checkers and the per-compile tokens take what there is room for, as always.
+$wholeWidthText = if ($WholeWidth) { "CAMEL_TOKEN_WHOLE='1' " } else { '' }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -3415,7 +3423,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
     # must be the runner (after any other assignments), or the runner names its own directory and the
     # fetch after the plan finds nothing. A plan command shaped otherwise is refused here, not there.
     if ($runPlan -ne ':') {
-        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $hostEnvText")
+        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $wholeWidthText$hostEnvText")
         if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
             throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
         }
