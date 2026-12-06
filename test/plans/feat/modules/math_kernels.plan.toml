@@ -47,6 +47,26 @@ expect_exit = 1
 expect_output_contains = ["Invalid argument of 'math.shr': the shift count -1 is not in 0..63 for a 64-bit integer"]
 
 [[tests]]
+name = "math_kernels.floor_pair"
+desc = "The two integer pairs of design principles 5.1: `/` and `%` truncate towards zero and their remainder carries the dividend's sign, `floor_div` and `floor_mod` round towards negative infinity and their remainder carries the divisor's sign, and the floor pair keeps `q * b + r == a`."
+kind = "behavior"
+case = "../../../cases/modules/math_calls/floor_pair.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3 -3 -3 3\n1 -1 1 -1\n3 -4 -4 3\n1 1 -1 -1\ntrue\n"
+
+[[tests]]
+name = "math_kernels.pow_negative_exponent"
+desc = "An integer power with a negative exponent is a fault of kind InvalidArgument: the power is a repeated product and no integer is the power of a negative one."
+kind = "negative"
+case = "../../../cases/modules/math_calls/err_pow_negative.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["Invalid argument of '**': the exponent -1 is negative"]
+
+[[tests]]
 name = "math_kernels.value_type_mismatch"
 desc = "A value declared without a right side whose type is not the one the module registers is NativeValueMismatch, as a body-less function with another signature than its operator's is an error."
 kind = "negative"

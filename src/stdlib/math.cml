@@ -655,3 +655,21 @@ export func shr::<T>(x: T) => T when is_same::<T, i32>()
 #op('math:shr_l')
 with <count: int>
 export func shr::<T>(x: T) => T when is_same::<T, int>()
+
+/// a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
+/// sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
+/// @fails fault `DivisionByZero` when b is zero
+/// @example floor_div(-7, 2)    // -4
+#op('math:floor_div_i')
+export func floor_div::<T>(a: T, b: T) => T when is_same::<T, i32>()
+#op('math:floor_div_l')
+export func floor_div::<T>(a: T, b: T) => T when is_same::<T, int>()
+
+/// The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so
+/// -7 floor_mod 2 is 1, while `%` carries the dividend's sign.
+/// @fails fault `DivisionByZero` when b is zero
+/// @example floor_mod(-7, 2)    // 1
+#op('math:floor_mod_i')
+export func floor_mod::<T>(a: T, b: T) => T when is_same::<T, i32>()
+#op('math:floor_mod_l')
+export func floor_mod::<T>(a: T, b: T) => T when is_same::<T, int>()

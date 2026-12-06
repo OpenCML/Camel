@@ -486,6 +486,16 @@ void declareIntegerFunctions() {
                 "x >> count, arithmetic (the sign bit is copied in); a count outside 0..width-1 is "
                 "a fault"));
     }
+    // The floor pair (design principles 5.1): the quotient rounded towards negative infinity and
+    // the remainder that goes with it, so the two keep `q * b + r == a` with `r` of `b`'s sign --
+    // the quotient and remainder `/` and `%` give truncate towards zero instead.
+    forIntegerWidths("floor_div", [] {
+        return exactInteger("x / y rounded towards negative infinity; a zero divisor is a fault");
+    });
+    forIntegerWidths("floor_mod", [] {
+        return exactInteger(
+            "x - floor_div(x, y) * y, carrying y's sign; a zero divisor is a fault");
+    });
 }
 
 } // namespace

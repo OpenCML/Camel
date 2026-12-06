@@ -1,0 +1,8 @@
+/**
+ * An integer power with a negative exponent (design principles 5.1): an integer power is a
+ * repeated product, so there is no integer for `2 ^ -1` -- a fault, not the 0 a rounded double
+ * answer would leave.
+ */
+func main() sync {
+    println(2 ^ -1)
+}

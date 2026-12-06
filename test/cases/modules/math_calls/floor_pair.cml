@@ -1,0 +1,18 @@
+/**
+ * The integer rules of design principles 5.1, written as a program writes them: `/` and `%`
+ * truncate towards zero and the remainder carries the dividend's sign, while `floor_div` and
+ * `floor_mod` round towards negative infinity and their remainder carries the divisor's sign. The
+ * two pairs agree when the operands have the same sign and differ otherwise, which is the whole
+ * point of having both.
+ */
+import { floor_div, floor_mod } from math
+
+func main() sync {
+    println(7 / 2, -7 / 2, 7 / -2, -7 / -2)
+    println(7 % 2, -7 % 2, 7 % -2, -7 % -2)
+    println(floor_div(7, 2), floor_div(-7, 2), floor_div(7, -2), floor_div(-7, -2))
+    println(floor_mod(7, 2), floor_mod(-7, 2), floor_mod(7, -2), floor_mod(-7, -2))
+    let a = -7
+    let b = 2
+    println(floor_div(a, b) * b + floor_mod(a, b) == a)
+}

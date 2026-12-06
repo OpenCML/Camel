@@ -2381,7 +2381,11 @@ class Compiler {
             const auto rank                       = static_cast<int64_t>(shape.size());
             const rt::DefinitionGraph *definition = nullptr;
             std::vector<Value> bound;
-            int64_t axis = -1;
+            // Both arms below write `axis` before it is read: the gradient form carries it as the
+            // last argument, the other form as the definition's second parameter. It is declared
+            // without a standing for "the last axis", because -1 here once was that sentinel and a
+            // reader cannot tell a sentinel from an axis that is out of range.
+            int64_t axis;
             if (gradient) {
                 if (args.size() > arity)
                     axis = integer(args.back());
