@@ -1,6 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include <sstream>
+
 #include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
@@ -166,6 +168,73 @@ namespace phase = camel::utils::phase;
 /// The whole of a `camel` command. main() is only the frame around it that the phase report
 /// (camel/utils/phase_timer.h) needs: the report is written when everything this function
 /// owns has been destroyed, so that the teardown of a run is a phase like the others.
+namespace {
+
+// `--diag-format json` writes one report per run. Each sink below has its own array to write --
+// the compiler's diagnostics, the module warnings and the warnings a pass raises -- so in this
+// format they write them into a buffer, and the guard joins those documents into the one array the
+// stream carries when the run ends. A report with nothing in it is `[]` and not an empty stream,
+// so a reader always parses a document. Text and short keep writing where they wrote.
+std::ostream *passWarningOut = nullptr;
+
+std::ostream &passWarningStream() {
+    return passWarningOut != nullptr ? *passWarningOut : std::cerr;
+}
+
+class JsonReports {
+  public:
+    bool enabled = false;
+    std::ostringstream buffer;
+
+    ~JsonReports() {
+        if (!enabled) {
+            return;
+        }
+        const std::string text = buffer.str();
+        std::string body;
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] != '[') {
+                continue;
+            }
+            size_t depth  = 0;
+            size_t j      = i;
+            bool inString = false;
+            for (; j < text.size(); ++j) {
+                const char c = text[j];
+                if (inString) {
+                    if (c == '\\') {
+                        ++j;
+                    } else if (c == '"') {
+                        inString = false;
+                    }
+                    continue;
+                }
+                if (c == '"') {
+                    inString = true;
+                } else if (c == '[') {
+                    ++depth;
+                } else if (c == ']' && --depth == 0) {
+                    break;
+                }
+            }
+            std::string inner  = text.substr(i + 1, j - i - 1);
+            const size_t first = inner.find_first_not_of(" \t\r\n");
+            if (first != std::string::npos) {
+                const size_t last = inner.find_last_not_of(" \t\r\n");
+                inner             = inner.substr(first, last - first + 1);
+                if (!body.empty()) {
+                    body += ",\n";
+                }
+                body += inner;
+            }
+            i = j;
+        }
+        std::cerr << (body.empty() ? "[]" : "[\n" + body + "\n]") << std::endl;
+    }
+};
+
+} // namespace
+
 int runCommand(int argc, char *argv[]) {
     std::optional<phase::Scope> startupPhase(std::in_place, "startup");
     camel::ScopedRuntime camelRuntime;
@@ -218,14 +287,18 @@ int runCommand(int argc, char *argv[]) {
     diagnostics->setConfig(compileDiagsConfig);
 
     bool useJsonFormat = (errorFormat == "json");
+    JsonReports jsonReports;
+    jsonReports.enabled = useJsonFormat;
+    // A pass warning is written by a handler that takes no context, so where it goes is named here.
+    passWarningOut = useJsonFormat ? &jsonReports.buffer : nullptr;
     // Where a diagnostic is written: standard error, in every format. Standard output holds what
     // the program wrote and nothing else, so a tool that reads the JSON array reads it from the
     // stream no other output shares (`2>` and nothing else), and the two formats differ in their
     // shape only, and the array is not on the stream the program writes to.
-    std::ostream &diagOut = std::cerr;
+    std::ostream &diagOut = useJsonFormat ? jsonReports.buffer : std::cerr;
 
     if (selectedCommand == Command::Check && (Check::lexical || Check::syntaxOnly)) {
-        return checkFrontend(*input, diagnostics, Check::lexical, useJsonFormat, std::cerr);
+        return checkFrontend(*input, diagnostics, Check::lexical, useJsonFormat, diagOut);
     }
 
     // Initialize memory management subsystems before any run-mode graph work.
@@ -817,7 +890,7 @@ int runCommand(int argc, char *argv[]) {
                 }
             }
         }
-        ctx->dumpModuleWarnings(std::cerr, useJsonFormat, commandLineWarnings);
+        ctx->dumpModuleWarnings(diagOut, useJsonFormat, commandLineWarnings);
         for (const Diagnostic &warning : commandLineWarnings) {
             if (warning.severity == Severity::Error) {
                 // -Werror made a command-line warning an error: it was reported above with
@@ -937,19 +1010,21 @@ int runCommand(int argc, char *argv[]) {
                             }
                             const bool rich = diagnosticFormat() == DiagFormat::Rich;
                             if (passWarningsAsJson) {
-                                std::cerr << "[\n";
+                                passWarningStream() << "[\n";
                             }
                             for (size_t i = 0; i < warnings.size(); ++i) {
                                 const bool last = i + 1 == warnings.size();
-                                std::cerr << (passWarningsAsJson ? warnings[i]->toJson()
-                                                                 : warnings[i]->toText(std::cerr))
-                                          << (passWarningsAsJson ? (last ? "\n" : ",\n")
-                                                                 : (rich ? "\n\n" : "\n"));
+                                passWarningStream()
+                                    << (passWarningsAsJson
+                                            ? warnings[i]->toJson()
+                                            : warnings[i]->toText(passWarningStream()))
+                                    << (passWarningsAsJson ? (last ? "\n" : ",\n")
+                                                           : (rich ? "\n\n" : "\n"));
                             }
                             if (passWarningsAsJson) {
-                                std::cerr << "]\n";
+                                passWarningStream() << "]\n";
                             }
-                            std::cerr << std::flush;
+                            passWarningStream() << std::flush;
                         },
                         nullptr);
                     auto result = applyPassesDetailed(program, Run::resolvedPassList, ctx, os);

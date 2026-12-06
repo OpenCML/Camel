@@ -64,7 +64,7 @@ function run(name, files, entry) {
     let diagnostics = []
     // A run that compiles prints the diagnostics array; one that also runs the program prints
     // what the program prints, and an accepted program that prints nothing prints nothing.
-    const text = proc.stdout.trim()
+    const text = proc.stderr.trim()
     if (text.length > 0 && text.startsWith('[')) {
         try {
             diagnostics = JSON.parse(text)
