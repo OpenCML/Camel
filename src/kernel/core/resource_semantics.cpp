@@ -579,8 +579,20 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
             break;
         }
     }
+    // One order for every signature, and it is the one `ResourceSignature::params` documents
+    // (`resource_semantics.h`): a signature's identity is a memberwise comparison -- what a type's
+    // intern key and its mangled form read -- so two spellings of one signature have to be one
+    // sequence, and a parameter that carries more than one resource needs an answer for the entries
+    // it shares an index with. Sorting by the index alone left their order to the sort, which is
+    // not stable.
     std::sort(sig.params.begin(), sig.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
     });
     std::sort(sig.ambient.begin(), sig.ambient.end(), [](const auto &a, const auto &b) {
         return a.name < b.name;
