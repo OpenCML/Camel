@@ -556,7 +556,7 @@ function killTree(child) {
 /**
  * One run, under the wrapper the plan runner uses for every test (`test/tools/child-cpu.mjs`): the
  * wrapper reaps exactly one command, so the CPU figure it reports on the fourth pipe is that
- * command's own -- the reading a plan's `cpu_budget_ms` is judged against, and the one this tool
+ * command's own -- the reading the timeout margin is judged against, and the one this tool
  * reports instead of a wall clock.
  */
 function runOnce(command, args, { cwd, env, timeoutMs }) {

@@ -1018,16 +1018,13 @@ function parseRedTable(text) {
 /**
  * Why a red case is red, read from the fields its summary row already holds and nothing else, so
  * that environment and code can be told apart at a glance. The first line that holds decides:
- * the child was ended at its limit (`timeout`); the case used more CPU than its declared budget
- * (`budget`); a signal took the child away (`signal`; the row carries one only where the runner
+ * the child was ended at its limit (`timeout`); a signal took the child away (`signal`; the row
+ * carries one only where the runner
  * records it); a verify script ran and the case failed (`assertion`); any other failure (`exit`).
  * `evidence` names the field and its value.
  */
 function redClass(row) {
     if (row.timed_out === true) return { cls: 'timeout', evidence: 'timed_out=true' }
-    if (typeof row.cpu_budget_ms === 'number' && typeof row.cpu_ms === 'number' && row.cpu_ms > row.cpu_budget_ms) {
-        return { cls: 'budget', evidence: `cpu_ms=${row.cpu_ms} > cpu_budget_ms=${row.cpu_budget_ms}` }
-    }
     if (row.signal !== undefined && row.signal !== null && row.signal !== '') return { cls: 'signal', evidence: `signal=${row.signal}` }
     if (typeof row.verify_ms === 'number' && row.verify_ms > 0) return { cls: 'assertion', evidence: `verify_ms=${row.verify_ms}, status=${row.status}` }
     return { cls: 'exit', evidence: `status=${row.status}` }

@@ -633,7 +633,6 @@ if (want('compare')) {
         ...BASE_ROWS.slice(0, 4),
         row('q', 'slow', 'pass'),
         row('r', 'late', 'fail', { timed_out: true }),
-        row('r', 'costly', 'fail', { cpu_ms: 900, cpu_budget_ms: 500 }),
         row('r', 'killed', 'fail', { signal: 'SIGSEGV' }),
         row('r', 'asserted', 'fail', { verify_ms: 12 }),
         row('r', 'plain', 'fail'),
@@ -643,9 +642,9 @@ if (want('compare')) {
     const { job } = await until(s, ended)
     const files = reportsOf(job)
     const table = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8').split('\n') : []
-    const wanted = ['p\told_red\texit\tstatus=fail', 'r\tasserted\tassertion\tverify_ms=12, status=fail', 'r\tcostly\tbudget\tcpu_ms=900 > cpu_budget_ms=500', 'r\tkilled\tsignal\tsignal=SIGSEGV', 'r\tlate\ttimeout\ttimed_out=true', 'r\tplain\texit\tstatus=fail']
+    const wanted = ['p\told_red\texit\tstatus=fail', 'r\tasserted\tassertion\tverify_ms=12, status=fail', 'r\tkilled\tsignal\tsignal=SIGSEGV', 'r\tlate\ttimeout\ttimed_out=true', 'r\tplain\texit\tstatus=fail']
     check('each red line carries its class and the field the class was read from', wanted.every((line, i) => table[i + 2] === line), JSON.stringify(table))
-    check('the table opens with the denominator: failed in the layer, taken in as known, left', table[0] === '# 7 failed in this layer; 1 taken in as known; 6 left in this table', table[0])
+    check('the table opens with the denominator: failed in the layer, taken in as known, left', table[0] === '# 6 failed in this layer; 1 taken in as known; 5 left in this table', table[0])
 }
 
 }

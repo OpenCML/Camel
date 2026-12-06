@@ -41,9 +41,9 @@ const TOOLS_ROOT = path.dirname(__filename)
 const TEST_ROOT = path.dirname(TOOLS_ROOT)
 const PLANS_ROOT = path.join(TEST_ROOT, 'plans')
 const VARS_PATH = path.join(TEST_ROOT, 'vars.toml')
-// The wrapper a `cpu_budget_ms` test runs under: it reaps exactly that test's process tree and
-// reports the CPU time the kernel charged it on file descriptor 3 (its header has the why; the
-// rule it implements is quoted where the reading is judged, in runOneTest).
+// The wrapper a test runs under where the kernel reports CPU time: it reaps exactly that test's
+// process tree and reports the CPU time the kernel charged it on file descriptor 3 (its header
+// has the why; the rule it implements is quoted where the reading is judged, in runOneTest).
 const CHILD_CPU_TOOL = path.join(TOOLS_ROOT, 'child-cpu.mjs')
 // Which run owns the `[TREE]` verdict, read once at load so that marking the children below cannot
 // be mistaken for this run's own role (test/tools/tree-guard.mjs#treeGuardRole): the outermost run
@@ -129,7 +129,7 @@ const PLAN_FIELDS = new Set([
     'build',
 ])
 const TEST_FIELDS = new Set([
-    'name', 'desc', 'kind', 'case', 'args', 'envs', 'tool', 'timeout_ms', 'cpu_budget_ms', 'verify_timeout_ms',
+    'name', 'desc', 'kind', 'case', 'args', 'envs', 'tool', 'timeout_ms', 'verify_timeout_ms',
     'skip_unless', 'skip_unless_timeout_ms', 'require_artifacts', 'parallel', 'tier', 'sweep', 'cuda_devices',
     'cuda_free_device',
     'cores',
@@ -712,7 +712,6 @@ function validatePlanSchema(doc, planPath) {
         checkFieldType(planPath, entry, 'perf_budget_platform', where, 'string')
         checkFieldType(planPath, entry, 'cuda_devices', where, 'boolean')
         checkFieldType(planPath, entry, 'cuda_free_device', where, 'boolean')
-        checkFieldType(planPath, entry, 'cpu_budget_ms', where, 'number')
         // How many cores the case keeps busy at once -- the threads of a parallel scheduler, the
         // programs a driver starts together: the case holds that many of the run's slots, so `--jobs`
         // and the host's tokens count cores, not cases. `${cores}` in its args is the number it holds,
@@ -720,16 +719,6 @@ function validatePlanSchema(doc, planPath) {
         if (entry.cores !== undefined && !(Number.isInteger(entry.cores) && entry.cores >= 1)) {
             throw new PlanSchemaError(
                 `${planLabel(planPath)}: ${where}: cores must be a whole number of at least 1, the cores the case keeps busy at once`
-            )
-        }
-        // A CPU budget is the test's cost bound and the timeout is only its liveness bound, so the
-        // two are declared together: a test that states a budget and leaves the timeout at the
-        // runner's 10 s default would be killed long before its own work could cross it, and the
-        // plan would be asserting a bound nothing reaches.
-        if (typeof entry.cpu_budget_ms === 'number' && typeof entry.timeout_ms !== 'number') {
-            throw new PlanSchemaError(
-                `${planLabel(planPath)}: ${where}: cpu_budget_ms needs timeout_ms: the budget is the ` +
-                    `cost bound and the timeout is the liveness bound (a hang, not a slow run)`
             )
         }
         // `expect_signal` names the signal that must have killed the test's process. The shape is
@@ -939,10 +928,7 @@ const DEBUG_BUILD_TIMEOUT_SCALE = 4
 // and twice in two agents' gates -- while every run inside it was green,
 // because a passing test's wall clock on a busy host is the neighbours' scheduling. Four machines'
 // worth of headroom is what keeps a bound a bound. A test that needs more time states it in a
-// comment next to the number (docs/test-plans.md). A test that declares `cpu_budget_ms` is judged
-// on that budget instead and does not read the wall clock as a bound at all: its timeout is a
-// liveness bound (see the rule quoted where the reading is judged), so this rule has nothing to
-// say about it.
+// comment next to the number (docs/test-plans.md).
 const TIMEOUT_MARGIN = 4
 
 // What a timed-out case's second attempt is given: twice the bound the first attempt had. The
@@ -1040,11 +1026,6 @@ export function cpuReadingRecord({ cpuMs, cpuReason, canReadCpu }) {
 // How many tests this run left unjudged that way, for the line it prints at the end.
 let marginSkippedTests = 0
 
-// How many `cpu_budget_ms` bounds this run never judged, for the same reason and by the same rule:
-// a host that reports no CPU figure is not a test that crossed its budget. Counted and printed
-// apart from `pass`, so "not read" is never read as "held".
-let budgetSkippedTests = 0
-
 /**
  * The timeout-margin rule's verdict for one test that passed everything else. `canReadCpu` is
  * whether this host reports a process tree's CPU time at all (CAN_READ_CHILD_CPU), and `load` is
@@ -1129,9 +1110,7 @@ export function timeoutMarginVerdict({
  * function records it; a record that moved it to make a margin read bigger would erase the very
  * measurement it exists for.
  *
- *   * `cpu_budget_ms`, when the test declares one: the test is judged on that figure, and
- *     `timeout_ms` is only its liveness bound;
- *   * otherwise `timeout_ms / TIMEOUT_MARGIN`: the figure `timeoutMarginVerdict` compares the
+ *   * `timeout_ms / TIMEOUT_MARGIN`: the figure `timeoutMarginVerdict` compares the
  *     reading against, since that rule fails a test whose own CPU time used more than a quarter of
  *     its timeout.
  *
@@ -1141,9 +1120,9 @@ export function timeoutMarginVerdict({
  * below the kernel's 10 ms tick, so the ratio is not a number. The line and the reading are
  * recorded in both cases, so the room is still there to be read even when it cannot be divided.
  */
-function costRecord({ cpuMs, timeoutMs, cpuBudgetMs }) {
-    const basis = cpuBudgetMs === null ? 'timeout_margin' : 'cpu_budget_ms'
-    const lineMs = cpuBudgetMs === null ? timeoutMs / TIMEOUT_MARGIN : cpuBudgetMs
+function costRecord({ cpuMs, timeoutMs }) {
+    const basis = 'timeout_margin'
+    const lineMs = timeoutMs / TIMEOUT_MARGIN
     const marginX = Number.isFinite(cpuMs) && cpuMs > 0
         ? Math.round((lineMs / cpuMs) * 1000) / 1000
         : null
@@ -1822,9 +1801,9 @@ function benchmarkSampleCount(benchmark) {
 }
 
 /**
- * The CPU reading of a test that declared `cpu_budget_ms`: the last JSON line
- * test/tools/child-cpu.mjs wrote on file descriptor 3. A missing or unreadable reading is a reason
- * the caller turns into a failure -- a budget the runner cannot read has examined nothing.
+ * The CPU reading of a test: the last JSON line test/tools/child-cpu.mjs wrote on file descriptor
+ * 3. A missing or unreadable reading is a reason the caller turns into a failed margin -- a margin
+ * the runner cannot read has examined nothing.
  */
 function readCpuReport(text) {
     const line = String(text || '')
@@ -1923,16 +1902,6 @@ function expectedSignalNumber(value, prefix = '') {
 }
 
 function formatMetric(result) {
-    // A test judged on its own CPU time prints the CPU figure it was judged on, with the budget it
-    // was read against and the wall clock beside it as information: on this host the wall figure is
-    // the neighbours' scheduling, and a reader who wants it should not have to open meta.json.
-    if (typeof result.cpuBudgetMs === 'number') {
-        const reading = Number.isFinite(result.cpuMs)
-            ? formatDurationMs(result.cpuMs)
-            : 'no reading'
-        return `${reading} cpu of ${formatDurationMs(result.cpuBudgetMs)} budget, ` +
-            `${formatDurationMs(result.wallMs)} wall`
-    }
     // A failed `--timeit` iteration reports the diagnosis, not a mean: the failure is the
     // test's result, so the status line carries no number.
     if (result.benchmark && Number.isFinite(result.benchmark.mean_ms)) {
@@ -3257,13 +3226,9 @@ async function runVerification(test, result) {
         diagnostics: result.diagnostics,
         benchmark: result.benchmark,
         // The CPU cost reading, for every test: the figure the test's own process tree was charged,
-        // the declared budget if it has one, the line its cost verdict was read against, and the
-        // room left under that line. `cpu_ms` used to be the budget's figure only (`null` for every
-        // other test), so a script could not see the margin of a test judged by the timeout rule
-        // even though the runner had measured it; the three fields beside it are the same ones
-        // meta.json records (see `costRecord`).
+        // the line its cost verdict was read against, and the room left under that line. The three
+        // fields after `cpu_ms` are the same ones meta.json records (see `costRecord`).
         cpu_ms: result.cpuMs ?? null,
-        cpu_budget_ms: result.cpuBudgetMs ?? null,
         // The sentence that goes with `cpu_ms`: where the figure was read, or why this platform
         // cannot supply one. A script that reports a case's cost reads this before it divides.
         cpu_reading: result.cpuReading ?? null,
@@ -3931,19 +3896,15 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const timeoutMs = logContext.rerun ? attemptTimeoutMs * RERUN_TIMEOUT_FACTOR : attemptTimeoutMs
     // Every test on a host whose kernel reports CPU time runs under the wrapper that reports its
     // own: the command and its environment are unchanged, the wrapper reaps this test's tree and
-    // puts the kernel's figure on a fourth pipe (test/tools/child-cpu.mjs). A test that declares
-    // `cpu_budget_ms` needs the figure wherever it runs -- it is judged on it -- so it keeps the
-    // wrapper on a host that cannot read one, where the reading comes back as the reason and the
-    // test fails for it. The cost of the wrapper for the whole fast layer, measured on the host at
-    // -Jobs 8: 2.80 min for smoke + feat against 2.60 min for the same 5,890 tests unwrapped.
-    const cpuBudgetMs = typeof test.cpu_budget_ms === 'number' ? test.cpu_budget_ms : null
+    // puts the kernel's figure on a fourth pipe (test/tools/child-cpu.mjs). The cost of the
+    // wrapper for the whole fast layer, measured on the host at -Jobs 8: 2.80 min for smoke + feat
+    // against 2.60 min for the same 5,890 tests unwrapped.
     // A `camel` case reports its own CPU time on the fourth pipe (`CAMEL_CPU_REPORT_FD`, see
     // src/tools/camel-cli/cpu_report.cpp), so it starts directly instead of under a second node process,
     // which cost about as much as the small cases themselves. A program that ends on a signal reports
-    // nothing; such a case has no CPU figure and its timeout margin is not judged. A case that declares
-    // a `cpu_budget_ms` keeps the wrapper: a bound is judged on a figure that is always there.
-    const reportsItself = CAN_READ_CHILD_CPU && cpuBudgetMs === null && toolName === 'camel'
-    const wrapForCpu = (CAN_READ_CHILD_CPU && !reportsItself) || cpuBudgetMs !== null
+    // nothing; such a case has no CPU figure and its timeout margin is not judged.
+    const reportsItself = CAN_READ_CHILD_CPU && toolName === 'camel'
+    const wrapForCpu = CAN_READ_CHILD_CPU && !reportsItself
     if (reportsItself) env.CAMEL_CPU_REPORT_FD = '3'
     // The compiler's thread count is a command-line option, not an environment variable
     // (`src/tools/camel-cli/config.cpp`: `-t/--threads`, `Run::maxThreads`), so a plan that wants
@@ -4000,9 +3961,9 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     if (typeof logContext.releaseSlot === 'function') logContext.releaseSlot()
     const cpuReading = wrapForCpu || reportsItself
         ? readCpuReport(proc.cpuReport)
-        // Nothing was wrapped, because this host has no reading to take and the test declared no
-        // budget: the reason is still recorded, so that `cpu_ms: null` never has to be read as `0`
-        // by whoever opens the record later.
+        // Nothing was wrapped, because this host has no reading to take: the reason is still
+        // recorded, so that `cpu_ms: null` never has to be read as `0` by whoever opens the record
+        // later.
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
@@ -4025,7 +3986,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         output: applyNormalizers(raw.output, test.normalizers, { installRoot }),
     }
 
-    const costFields = costRecord({ cpuMs: cpuReading.cpuMs, timeoutMs, cpuBudgetMs })
+    const costFields = costRecord({ cpuMs: cpuReading.cpuMs, timeoutMs })
 
     const result = {
         ...raw,
@@ -4040,11 +4001,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         // script that normalizes a source path out of its output needs it.
         casePath,
         // The CPU cost reading, for every test: the figure the wrapper reported (null where this
-        // host reports none), the declared budget if there is one, the line the cost verdict was
-        // read against and the room left under it (see `costRecord`). meta.json and the verify
-        // payload carry all four, so "how far from red" is in the record and not only inferable
-        // from a bound somebody has to know to divide by four.
-        cpuBudgetMs,
+        // host reports none), the line the cost verdict was read against and the room left under it
+        // (see `costRecord`). meta.json and the verify payload carry all of it, so "how far from
+        // red" is in the record and not only inferable from a bound somebody has to know to divide
+        // by four.
         // `cpuMs` and the sentence that goes with it: the figure the wrapper reported, or the
         // reason this platform has none (`cpuReadingRecord`). meta.json, the verify payload and the
         // per-case timing record all carry the pair, so a null figure always travels with its why.
@@ -4094,54 +4054,12 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
                       ((result.output.match(/^error\[[^\n]*/m) || [''])[0] ||
                           describeExit(result)),
               ]
-        : await validateTest(test, result, { ...logContext, scope })    // The cost judgement of a test that declares `cpu_budget_ms`, in the unit
-    // the rule asks for:
-    //
-    //   "改量 CPU 时间，不量墙钟。共享主机上的墙钟随负载漂移 ... 进程的 CPU 时间（用户态 + 内核态）
-    //    基本不随负载变"
-    //
-    // So the figure judged here is the CPU time (user + system) the kernel charged the test's own
-    // process tree, and a crossed budget is the test's work growing -- never "the host was busy".
-    // `timeout_ms` stays, and is what it is for such a test: a liveness bound. A program that stops
-    // working crosses the timeout while its CPU budget stands still, and a program that works
-    // harder crosses the budget while the wall clock may say anything at all. The reading is in
-    // 10 ms ticks (USER_HZ), which is a thousandth of the budget these plans declare.
-    if (!noToken && !logContext.options.compileOnly && cpuBudgetMs !== null && result.timedOut) {
-        failures.push(
-            `killed at its ${formatDurationMs(timeoutMs)} liveness bound after ` +
-                `${formatDurationMs(result.wallMs)}: a cpu_budget_ms test's timeout catches a program ` +
-                `that stopped working, and the CPU budget is what catches one that works harder`
-        )
-    } else if (!noToken && !logContext.options.compileOnly && cpuBudgetMs !== null) {
-        if (result.cpuMs === null && !CAN_READ_CHILD_CPU) {
-            // The host reports no CPU figure at all, so this is a fact about the host and not a
-            // reading of the test: the same split `timeoutMarginVerdict` makes a few lines below,
-            // for the same reason. Before this, a `cpu_budget_ms` entry on such a host was `fail`
-            // with no way to become green -- "the runner cannot read a bound" printed as "the test
-            // crossed one", which is the two readings a gate must not merge. The test keeps its
-            // other verdicts (what it printed, its exit code, its diagnostics); what it loses is
-            // the cost judgement, and the run says at the end how many it never judged.
-            result.budgetSkipped = NO_CPU_TIME_SKIP
-            budgetSkippedTests++
-        } else if (result.cpuMs === null) {
-            failures.push(
-                `cpu_budget_ms ${cpuBudgetMs.toFixed(0)} ms has no CPU reading: ${result.cpuReason} ` +
-                    `(a budget the runner cannot read is not a bound; test/tools/child-cpu.mjs reads ` +
-                    `a child's CPU from /proc/self/stat and needs Linux)`
-            )
-        } else if (result.cpuMs > cpuBudgetMs) {
-            failures.push(
-                `used ${formatDurationMs(result.cpuMs)} of CPU against a cpu_budget_ms of ` +
-                    `${formatDurationMs(cpuBudgetMs)}: the test's own work grew (its wall clock read ` +
-                    `${formatDurationMs(result.wallMs)}, which is not the bound on this host)`
-            )
-        }
-    }
+        : await validateTest(test, result, { ...logContext, scope })
     // A timeout is a pass condition, so it is only a real bound when the test finishes with room to
     // spare. The room is measured in the work's own currency -- the CPU time the kernel charged this
     // test's process tree -- and not in the wall clock, which on a shared host belongs to whoever
-    // else is running. This is the same reading, from the same wrapper, that `cpu_budget_ms` is
-    // judged against, and the reason the wrapper runs for every test.
+        // else is running. This is the reading the margin rule is judged on, and the reason the wrapper
+    // runs for every test.
     //
     // What the rule cannot read it does not guess, and it does not borrow the wall clock: on a host
     // with no /proc/self/stat there is no CPU figure for any test, so the margin is skipped there
@@ -4150,8 +4068,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // test's reading did not arrive, the test fails rather than passing on a bound whose room
     // nothing examined: a margin that cannot be read is not a margin. A test whose own CPU exceeds
     // its wall clock is multi-threaded work: the reading sums its threads, so this rule reads the
-    // work, not the schedule, and such a test states its cost as a `cpu_budget_ms` if its total work
-    // is what it wants bounded. Measured over the whole fast layer: 21 of 5,873 tests
+    // work, not the schedule. Measured over the whole fast layer: 21 of 5,873 tests
     // used more CPU than their wall clock (all ONNX-runtime, dlpack and fuzz cases), and every test
     // in the layer had at least four times its own CPU time of room under its timeout, so no bound
     // in the layer is read differently in a green run than it was before this rule.
@@ -4161,7 +4078,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // (`loadClassOf`, `readLoadInputs`).
     const load = readLoadInputs()
     const loadRecord = loadClassOf(load)
-    if (failures.length === 0 && cpuBudgetMs === null) {
+    if (failures.length === 0) {
         const margin = timeoutMarginVerdict({
             cpuMs: cpuReading.cpuMs,
             cpuReason: cpuReading.reason,
@@ -4257,21 +4174,18 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 // and a field with two meanings is not a record.
                 rerun: result.rerun ?? null,
                 // The CPU reading every test records: the figure the kernel charged its own process
-                // tree, and the budget it declares if it declares one. The wall clock above is
-                // provenance, not the bound.
+                // tree. The wall clock above is provenance, not the bound.
                 cpu_ms: result.cpuMs ?? null,
-                cpu_budget_ms: result.cpuBudgetMs ?? null,
                 // Where that figure came from, or the sentence saying why this platform has none.
                 // Beside `cpu_ms` so that a null is never read as "this case cost nothing": the
                 // record answers "nobody can measure it here" in words.
                 cpu_reading: result.cpuReading ?? null,
                 // The same reading every test now records, with the line it was judged against and
-                // how many times it fits under that line: `cpu_limit_ms` is the test's
-                // `cpu_budget_ms` when it declares one and `timeout_ms / 4` otherwise (the timeout
-                // margin's line), `cpu_margin_basis` says which of the two it is, and
-                // `cpu_margin_x` is `cpu_limit_ms / cpu_ms` (1.0 is the line, null where there is
-                // no reading or the reading is 0 ms). Read together they answer "how far from red"
-                // for a green test, which is what the record could not answer before.
+                // how many times it fits under that line: `cpu_limit_ms` is `timeout_ms / 4` (the
+                // timeout margin's line), `cpu_margin_basis` names that rule, and `cpu_margin_x`
+                // is `cpu_limit_ms / cpu_ms` (1.0 is the line, null where there is no reading or the
+                // reading is 0 ms). Read together they answer "how far from red" for a green test,
+                // which is what the record could not answer before.
                 cpu_limit_ms: result.cpuLimitMs ?? null,
                 cpu_margin_x: result.cpuMarginX ?? null,
                 cpu_margin_basis: result.cpuMarginBasis ?? null,
@@ -5650,7 +5564,6 @@ function runnerErrorResult(casePath, message) {
         testTmp: null,
         testTmpRelative: null,
         verification: null,
-        cpuBudgetMs: null,
         cpuMs: null,
         cpuReason: null,
         // Nothing ran, so there is no reading and no line to read it against; the keys are present
@@ -5790,16 +5703,15 @@ function slotTiming(entry, clock, marks, windows) {
         // The child was ended at its limit: what separates a case that is slow from one that is wrong.
         timed_out: result ? result.timedOut === true : false,
         serial: clock.serial === true,
-// This test's own CPU time (user + system, the whole process tree), the figure its
-        // `cpu_budget_ms` and the timeout margin are judged against -- and `cpu_reason` where this
-        // host reported none, so a null here is a stated absence and not a zero. `cpu_reading` says
-        // the same to a reader of `meta.json`, and a case that was skipped says it did not run
-        // instead of quoting a cost of zero.
+        // This test's own CPU time (user + system, the whole process tree), the figure the timeout
+        // margin is judged against -- and `cpu_reason` where this host reported none, so a null here
+        // is a stated absence and not a zero. `cpu_reading` says the same to a reader of
+        // `meta.json`, and a case that was skipped says it did not run instead of quoting a cost of
+        // zero.
         cpu_ms: skipped ? null : reading.cpuMs,
         cpu_reading: skipped
             ? 'not run: the case was skipped, so this run charged it no CPU'
             : reading.cpuReading,
-        cpu_budget_ms: result && typeof result.cpuBudgetMs === 'number' ? roundMs(result.cpuBudgetMs) : null,
         cpu_reason: result ? result.cpuReason ?? null : null,
         // How many of the run's slot permits this test held: a `parallel = false` test and a
         // benchmark ask for all of them, so it is the one case where a held slot is not one
@@ -5972,17 +5884,11 @@ function startLoopMonitor() {
 function summarizeCpuReadings(records) {
     const reasons = new Map()
     let withReading = 0
-    let budgeted = 0
-    let budgetWithReading = 0
     for (const record of records) {
         if (Number.isFinite(record.cpu_ms)) withReading += 1
         else {
             const reason = record.cpu_reason || NO_CPU_TIME_SKIP
             reasons.set(reason, (reasons.get(reason) || 0) + 1)
-        }
-        if (typeof record.cpu_budget_ms === 'number') {
-            budgeted += 1
-            if (Number.isFinite(record.cpu_ms)) budgetWithReading += 1
         }
     }
     return {
@@ -5991,8 +5897,6 @@ function summarizeCpuReadings(records) {
         tests: records.length,
         with_reading: withReading,
         without_reading: records.length - withReading,
-        cpu_budget_tests: budgeted,
-        cpu_budget_with_reading: budgetWithReading,
         reasons: [...reasons.entries()]
             .sort((lhs, rhs) => rhs[1] - lhs[1] || lhs[0].localeCompare(rhs[0]))
             .map(([reason, count]) => ({ reason, count })),
@@ -7443,15 +7347,6 @@ async function main() {
         console.log(
             `${COLORS.cyan}[INFO]${COLORS.reset} timeout margin ${NO_CPU_TIME_SKIP} on ` +
                 `${marginSkippedTests} test(s): this host's wall clock is not a reading of a test's work`
-        )
-    }
-    if (budgetSkippedTests > 0) {
-        // The other half of the same reading: a `cpu_budget_ms` entry whose budget this host cannot
-        // read at all. Printed apart from the pass count, because a bound nobody read is not a bound
-        // that held.
-        console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} cpu_budget_ms ${NO_CPU_TIME_SKIP} on ` +
-                `${budgetSkippedTests} test(s): a cost bound this host cannot read is not a bound it crossed`
         )
     }
     // One line for the flow, with the whole accounting behind it in summary.json: the ratio the

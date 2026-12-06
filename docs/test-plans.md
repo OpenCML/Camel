@@ -29,12 +29,12 @@ this section is the filing rules the tree is held to.
 
 The rules, each one enforced where it is cheap to:
 
-- **A verdict that depends on time is a performance test.** An entry with `cpu_budget_ms`, with
-  `kind = "benchmark"`, or with an assertion that compares durations belongs under `perf/`. A
-  functional or regression entry may carry `timeout_ms`, but only as a hang guard, generous enough
-  not to fire when the host is loaded. An entry that also checks a result is two entries: the
-  functional one keeps the result and has no budget; the performance one is the same program with
-  the budget. A count (operator calls, allocated blocks, nodes executed) is the same on every machine
+- **A verdict that depends on time is a performance test.** An entry with `kind = "benchmark"` or
+  with an assertion that compares durations belongs under `perf/`. A functional or regression
+  entry may carry `timeout_ms`, but only as a hang guard, generous enough not to fire when the
+  host is loaded. An entry that also checks a result is two entries: the functional one keeps the
+  result and has no timing verdict; the performance one is the same program with a benchmark
+  entry, or with a ratio in the table the gate reads. A count (operator calls, allocated blocks, nodes executed) is the same on every machine
   and is not a performance verdict: it is judged like any other output, in `feat/` or `regress/`.
 - **A stress plan is not a performance plan and not a functional gate.** It is judged like a
   functional plan (the program must print what it prints, the checks must hold), but it costs so much
@@ -1230,8 +1230,8 @@ Every `[[tests]]` entry may use these common fields:
   case with no reason for a special bound uses the runner default (`10000`): a 4 s bound is a speed
   assertion, and it is rejected as soon as the case takes a quarter of it in its own CPU time. A
   test whose own CPU time exceeds its wall clock is multi-threaded work: the reading sums its
-  threads, so a bound on its total work belongs in `cpu_budget_ms` (measured over the whole fast
-  layer on 2026-10-24: 21 tests, all ONNX-runtime, dlpack and fuzz cases).
+  threads, so the margin reads the work and not the schedule (measured over the whole fast layer on
+  2026-10-24: 21 tests, all ONNX-runtime, dlpack and fuzz cases).
   Every test's `meta.json` records the reading, the line it was judged against and the room left
   under it — `cpu_ms`, `cpu_limit_ms` and `cpu_margin_x` (`cpu_limit_ms / cpu_ms`, 1.0 at the line),
   with `cpu_margin_basis` naming the rule the line belongs to — so a green run says how far from red
@@ -1241,7 +1241,7 @@ Every `[[tests]]` entry may use these common fields:
   Where the host reports no CPU time at all, the null is not left to be read as a zero: each
   `meta.json` and each `test_timings[]` row carries `cpu_reason` (why no figure was read), and
   `summary.json` carries one `cpu_readings` block -- whether any test had a reading, how many did,
-  how many declared a budget, and the reasons counted. Before that block the only statement a run
+  and the reasons counted. Before that block the only statement a run
   made about a host with no `/proc/self/stat` was one `[WARN]` line on the console, so a record read
   a week later could not tell "this host has no figure" from "the runner stopped measuring".
   **Whether the reading was taken on a comparable host is a third answer, not a red**: the rule
@@ -1257,19 +1257,6 @@ Every `[[tests]]` entry may use these common fields:
   load or no core count is not called busy, and the run says which figure it could not read.
   Any red reached some other way (a real timeout, a failed assertion) stays red: this only
   withholds the margin verdict.
-- `cpu_budget_ms`
-  Optional. The test's cost bound in milliseconds of **CPU time** (user + system) of the test's own
-  process tree, read by `test/tools/child-cpu.mjs`, which the runner runs the command under. A test
-  that declares it is judged on that figure and not on the wall clock: `timeout_ms` then states the
-  liveness bound (a hang, not a slow run), the `TIMEOUT_MARGIN` rule above is not applied to it, and
-  a reading that cannot be made is a failure, never a pass. The unit is CPU time: the
-  wall clock on this shared host drifts with who else is running, while a process's own CPU time
-  barely moves, so a crossed CPU budget is the test's work growing and never "the host was busy". The
-  budget is declared together with a timeout (the runner refuses `cpu_budget_ms` without
-  `timeout_ms`), and, like `timeout_ms`, it states the measurement its number came from in a comment
-  next to the value.
-  Only plans under `test/plans/perf/` declare it (see "Four Kinds Of Plan"); `node test/tools/plan-kinds.mjs`
-  reports it in a functional or regression plan.
 - `normalizers`
   Optional string array applied to captured output before assertions.
 - `envs`
@@ -1825,15 +1812,13 @@ Important payload fields:
 - `input.normalized.output`
 - `input.diagnostics`
 - `input.benchmark`
-- `input.cpu_ms`, `input.cpu_budget_ms`, `input.cpu_limit_ms`, `input.cpu_margin_x`,
-  `input.cpu_margin_basis` — the test's own CPU time (user + system; `null` where this host reports
-  none), the `cpu_budget_ms` it declares (`null` for a test that declares none), the line its cost
-  verdict was read against, how many times the reading fits under that line, and which rule that line
-  belongs to: `cpu_budget_ms` for a test that declares a budget, `timeout_margin` for one judged by
-  the timeout rule (whose line is `timeout_ms / 4`). `cpu_margin_x` is `cpu_limit_ms / cpu_ms`, so
+- `input.cpu_ms`, `input.cpu_limit_ms`, `input.cpu_margin_x`, `input.cpu_margin_basis` — the test's
+  own CPU time (user + system; `null` where this host reports none), the line its cost verdict was
+  read against, how many times the reading fits under that line, and which rule that line belongs
+  to (`timeout_margin`, whose line is `timeout_ms / 4`). `cpu_margin_x` is `cpu_limit_ms / cpu_ms`, so
   1.0 is the line itself and 39 is a reading with thirty-nine times the room it needs; it is `null`
   where there is no reading, and where the reading is 0 ms (below the kernel's tick, so the ratio is
-  not a number) the line and the reading are still there. The same five fields are in the test's
+  not a number) the line and the reading are still there. The same four fields are in the test's
   `meta.json`.
 - `input.case_path` — the resolved absolute path of the case: the plan's `case` resolved against
   the plan's directory, which is what the tool was invoked with. The output may repeat it (a
@@ -2245,8 +2230,8 @@ It is configured with *what compares to what*, and it reads three things:
   `compareGirDotIsomorphic` (`test/tools/gir-dot.mjs`, the same comparison
   `snapshot_compare = "gir_dot_isomorphic"` uses). A dump that differs only in the drawing is
   reported as `isomorphic`: the same shape, so not a difference and not a silence either.
-- **time** -- CPU milliseconds per run, from `test/tools/child-cpu.mjs`, the reading `cpu_budget_ms`
-  is judged against. **Reported and never judged**: this tool has no timing verdict.
+- **time** -- CPU milliseconds per run, from `test/tools/child-cpu.mjs`, the reading the timeout
+  margin is judged against. **Reported and never judged**: this tool has no timing verdict.
 
 Two configurations ship in `test/tools/diff-compare/`:
 
@@ -2444,18 +2429,18 @@ reading taken on another machine is not "a little slower": `loadClassOf` calls i
 the reason `'host'`, and `perf-run.mjs` refuses to judge or write a table for a round it cannot read.
 The
 performance notes have the cost of each plan and the evidence for the
-split. The plans left out keep the measurement they already have: `perf.startup` carries its own
-CPU-time ceilings and `declaration.cost`'s per-declaration ceiling, absolute CPU total and
-structural assertion (the 30% compile-work share retired with the rule), `perf.gc`
+split. The plans left out keep the measurement they already have: `perf.startup` keeps
+`declaration.cost`'s per-declaration figure and structural assertion (its absolute CPU ceiling
+retired with the field, and the 30% compile-work share with the rule), `perf.gc`
 asserts what must not grow with the length of the run, the showcases compare against PyTorch, and
 `docs/performance/graph-store-baseline.md` is a separate manual baseline of the graph store.
 
-A plan in any layer may carry the same unit on one test: `cpu_budget_ms` (above) makes the runner
-read the test's own CPU time through `test/tools/child-cpu.mjs` and fail the test when that figure
-crosses the budget, with `timeout_ms` left as the liveness bound. That is the form for a test whose
-wall clock is the host's, not the test's: `modules.autodiff/benchmark_gradients_vs_torch` reads
-943-979 s of its own CPU against 127-211 s of wall clock, and it used to be red on the runner's
-`TIMEOUT_MARGIN` for that reason alone.
+A plan in any layer may carry the same unit on one test: the runner reads the test's own CPU time
+through `test/tools/child-cpu.mjs` and fails the test when that figure used more than a quarter of
+its `timeout_ms` (`TIMEOUT_MARGIN` above), with `timeout_ms` left as the liveness bound. That is the
+form for a test whose wall clock is the host's, not the test's: `modules.autodiff/benchmark_gradients_vs_torch`
+reads 943-979 s of its own CPU against 127-211 s of wall clock, and it used to be red on the
+runner's `TIMEOUT_MARGIN` for that reason alone.
 
 ### A Quiet Window For A Startup Comparison
 
