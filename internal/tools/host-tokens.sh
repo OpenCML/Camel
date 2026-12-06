@@ -75,7 +75,7 @@
 # Waiting is not failing, and running out of the wait is not a red reading:
 #
 #   a token arrives in time   -> the caller runs
-#   the wait runs out (CAMEL_TOKEN_WAIT_S, default 1800) -> exit 6, naming who held the pool
+#   the wait runs out (CAMEL_TOKEN_WAIT_S, default 300) -> exit 6, naming who held the pool
 #
 # Exit 6 rather than 2 (`2` is this tool being asked something it cannot do, e.g. take more tokens
 # than the pool has) and rather than 1 (a run that measured something and it was red). A run that
@@ -549,7 +549,10 @@ die_wait() {
     exit 6
 }
 
-WAIT_S="${CAMEL_TOKEN_WAIT_S:-1800}"
+# The wait is the one number `-SlotWaitSeconds` of `camel-remote.ps1` hands a run, and this is the
+# default it carries when nothing hands it one: 300 s, not 0 -- a wait that defaults to nothing is not a
+# default, and the caller that forgets the number must still be waiting when the pool is busy.
+WAIT_S="${CAMEL_TOKEN_WAIT_S:-300}"
 case "$WAIT_S" in
     ''|*[!0-9]*) die "CAMEL_TOKEN_WAIT_S is not a number of seconds: '$WAIT_S'" ;;
 esac

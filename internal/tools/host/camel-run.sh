@@ -40,7 +40,7 @@
 #     (not red; the run exits 2).
 #
 # A build waits for its tokens and says who holds what while it waits; the wait limit is
-# `CAMEL_TOKEN_WAIT_S` (1800 s).
+# `CAMEL_TOKEN_WAIT_S` (300 s).
 #
 # Exit codes, because a run that measured nothing must not look like one that measured a red:
 #   0  the command ran; its own code is what the caller sees
@@ -273,8 +273,8 @@ load_line() {
 # `POOL_WAIT_S` is how long it actually waited: a reading that says the wait was 0 s has to be a
 # reading of a pool that had a free token at once, never of a wire that dropped the number.
 wait_for_free_token() {
-    local taker=$1 waited=0 wait_s="${CAMEL_TOKEN_WAIT_S:-1800}" shown size held free
-    case "$wait_s" in ''|*[!0-9]*) wait_s=1800 ;; esac
+    local taker=$1 waited=0 wait_s="${CAMEL_TOKEN_WAIT_S:-300}" shown size held free
+    case "$wait_s" in ''|*[!0-9]*) wait_s=300 ;; esac
     POOL_WAIT_S=0
     while :; do
         shown=$(bash "$taker" show 2>/dev/null)

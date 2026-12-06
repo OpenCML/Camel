@@ -3,6 +3,7 @@
 
 #include "operator_rules.h"
 
+#include "builtin/operators/struct.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
@@ -1580,18 +1581,46 @@ Rules buildRules() {
         [](OperatorCall &c) -> std::optional<std::string> {
             // The range as its own value (design principles 4.2, 5.4): a record of the three
             // numbers, made by the one helper that writes the record's shape (record.h). The array
-            // of the same integers is `:struct/range` right below, and it is another value.
+            // of the same integers is `to_array`, which walks the range in Camel and writes the
+            // loop the way any other walk of a range writes it. A step written out may be 0, and
+            // then there is no walk to name: the helper faults at the site the array form does,
+            // and a step of one (`a..b`) carries no site at all.
+            if (c.normCount() > 2) {
+                return std::format(
+                    "rt::makeRange<{}>({}, {}, {}, {})",
+                    c.cppType(c.resultType()),
+                    c.norm(0).text,
+                    c.norm(1).text,
+                    c.norm(2).text,
+                    c.site(RuntimeDiag::InvalidArgument, marks(2)));
+            }
             return std::format(
-                "rt::makeRange<{}>({}, {}, {})",
+                "rt::makeRange<{}>({}, {}, 1)",
                 c.cppType(c.resultType()),
                 c.norm(0).text,
-                c.norm(1).text,
-                c.normCount() > 2 ? c.norm(2).text : std::string("1"));
+                c.norm(1).text);
         },
         false,
     };
     r[":struct/range"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
+            // `range(a, b, s)`: the same record `:range/to_range` makes, with the step written out
+            // (`range(a, b, s)` and `to_range(a, b, s)` are one value, design principles 4.2, 5.4).
+            return std::format(
+                "rt::makeRange<{}>({}, {}, {}, {})",
+                c.cppType(c.resultType()),
+                c.norm(0).text,
+                c.norm(1).text,
+                c.normCount() > 2 ? c.norm(2).text : std::string("1"),
+                c.site(RuntimeDiag::InvalidArgument, marks(2)));
+        },
+        false,
+    };
+    r[kRangeIntsUri] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            // The integers a step names, as an array: the form the compiler builds where it needs
+            // them as an array (the reverse walk of a transposed loop), never a name a program
+            // writes -- `to_array` is the program's conversion.
             return std::format(
                 "rt::range({}, {}, {}, {})",
                 c.norm(0).text,

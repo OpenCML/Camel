@@ -1065,6 +1065,72 @@ if (want('reading')) {
 }
 
 }
+if (want('twice')) {
+    const logOf = (s, job) => {
+        const file = job?.id ? path.join(s.state, 'promotion', job.id, 'worker.log') : null
+        return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+    }
+    // Two promotions excused the same case as "not comparable", and this reading excuses it again.
+    // It is not a red (a window nobody could find is not a red), but a third silent exemption is
+    // what this rule exists to prevent: the record names it and the run says it out loud.
+    const excused = 'p\texcused\tnotcomparable\t2\t2\n'
+    write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-durations.tsv'), '# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\n' + excused)
+    write(path.join(repo, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), 'p\told_red\n')
+    write(path.join(repo, 'internal/reports/2026-11-25-promotion-5-durations.tsv'), '# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\n' + excused)
+    write(path.join(repo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip, tier: 'fast' }))
+    const reportsTip = commitAll(repo, 'reports of promotion 5')
+    const rows = [...BASE_ROWS, row('p', 'excused', 'notcomparable')]
+    const s = scenario({ rows })
+    const begun = promote('start', [...s.args, '--publish', '--reports-ref', reportsTip])
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : {}
+    const log = logOf(s, job)
+    check(
+        'a case excused twice and excused again is written into the record, with the promotions it was excused in',
+        record.not_judgeable_twice?.count === 1 &&
+            record.not_judgeable_twice.names.includes('p excused') &&
+            record.not_judgeable_twice.excused_in.join(',') === '4,5' &&
+            record.comparison?.not_judged_twice === 1,
+        JSON.stringify(record.not_judgeable_twice || null) + ' / ' + JSON.stringify(record.comparison || null) + ' phase=' + job.phase + ' err=' + String(job.error ?? '').slice(0,120) + ' files=' + Object.keys(files).join(','),
+    )
+    check(
+        'the run says it out loud instead of excusing it a third time in silence',
+        /\[not-judgeable-twice\] 1 case\(s\) excused as not comparable in promotions 4 and 5/.test(begun.out + log),
+        (begun.out + log).split('\n').filter((line) => line.includes('not-judgeable')).join(' / '),
+    )
+    // The same reading with a named re-read: the window is comparable, the case is judged there, and
+    // the record has nothing to say about it because nothing was left unjudged.
+    write(
+        path.join(stubs, 'reread.mjs'),
+        `import fs from 'node:fs'
+const [worktree] = process.argv.slice(2)
+fs.mkdirSync(worktree + '/test/results/fetched/20261201_000000_2_reread', { recursive: true })
+fs.writeFileSync(
+    worktree + '/test/results/fetched/20261201_000000_2_reread/summary.json',
+    JSON.stringify({ tier: 'fast', build: 'release', test_timings: [{ plan: 'p', plan_path: 'test/plans/p.plan.toml', test: 'excused', tier: 'fast', status: 'pass', red: false, child_ms: 2, slot_ms: 2 }] }),
+)
+`,
+    )
+    const s2 = scenario({ rows })
+    const rereadArgs = ['--reread-command', `node "${slash(path.join(stubs, 'reread.mjs'))}" "{worktree}"`]
+    promote('start', [...s2.args, ...rereadArgs, '--reports-ref', reportsTip])
+    const { job: job2 } = await until(s2, ended)
+    const files2 = reportsOf(job2)
+    const record2 = files2['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files2['promotion-6.record.json'], 'utf8')) : {}
+    const log2 = logOf(s2, job2)
+    check(
+        'the named re-read judges the case, and the record keeps no backlog',
+        record2.not_judgeable_twice === undefined && record2.comparison?.not_judged_twice === 0,
+        JSON.stringify(record2.not_judgeable_twice || null) + ' / ' + JSON.stringify(record2.comparison || null),
+    )
+    check(
+        'the re-read is said with what it read',
+        /\[not-judgeable\] re-read: p\/excused pass/.test(log2),
+        log2.split('\n').filter((line) => line.includes('not-judgeable')).join(' / '),
+    )
+}
+
 const failed = checks.filter((c) => !c.holds)
 for (const c of checks) console.log(`${c.holds ? 'ok  ' : 'FAIL'} ${c.name}${c.holds ? '' : `  [${c.detail}]`}`)
 console.log(`promote: ${checks.length} checks, ${failed.length} failed`)

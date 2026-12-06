@@ -640,6 +640,22 @@ expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
 normalizers = ["normalize_newlines"]
 timeout_ms = 150000
 
+# Slow: two promotions excused the same case as "not comparable" and this reading excuses it again:
+# the record names it, the run says it out loud, and a named re-read of that case clears the backlog.
+# A third silent exemption is what the entry is for: with the re-read removed, two of its checks fail.
+[[tests]]
+name = "selfchecks.promote.twice"
+desc = "`test/tools/promote.test.mjs --sections twice`: `scripts/promote.mjs` writes a case excused as not comparable by the last two promotions into `not_judgeable_twice` and says the sentence, a named re-read judges it and clears the backlog, and neither blocks the publish."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "twice"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Slow: about 13 s of the file's 104 s: The sections are the file's own groups, and each entry names the group it runs, so a
 # reading names which of them was slow; the trace is turned on in the entry itself, so an entry that
 # ends in a timeout prints the check it stopped inside instead of ending in silence.
