@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-355 diagnostics: 332 errors, 23 warnings. 15 carry a machine-applicable edit, 340 say why they carry none.
+357 diagnostics: 334 errors, 23 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -299,9 +299,11 @@ prints one entry.
 | `0x0300022B` | [SemanticDiag::AtomicUnlistedExclusive](#atomicunlistedexclusive) | Error | no |
 | `0x0300022C` | [SemanticDiag::AtomicUnknownFootprint](#atomicunknownfootprint) | Error | no |
 | `0x0300022D` | [SemanticDiag::AtomicEntryNotAResource](#atomicentrynotaresource) | Error | no |
+| `0x0300022E` | [SemanticDiag::TopLevelValueHasEffect](#toplevelvaluehaseffect) | Error | no |
 | `0x03000230` | [SemanticDiag::HandleLeavesBlock](#handleleavesblock) | Error | no |
 | `0x03000231` | [SemanticDiag::HandleOutsideBlock](#handleoutsideblock) | Error | no |
 | `0x03000232` | [SemanticDiag::EditNeedsEditBlock](#editneedseditblock) | Error | no |
+| `0x03000233` | [SemanticDiag::ExportedFunctionNeedsResultType](#exportedfunctionneedsresulttype) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x031000C1` | [SemanticDiag::EachFallbackToOrderedLoop](#eachfallbacktoorderedloop) | Warn | no |
@@ -9797,6 +9799,41 @@ The list after `atomic` names the resources the block locks: a resource declared
 
 *No example: no test small enough to show raises it.*
 
+### TopLevelValueHasEffect
+
+`0x0300022E` · Error · `SemanticDiag::TopLevelValueHasEffect`
+
+**Fix**
+
+None: choice: which function the call moves to is the writer's
+
+**Message**
+
+```text
+A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside.
+```
+
+**Help**
+
+```text
+A module's top level is evaluated once, when the module is loaded, so printing or writing a file there would happen before `main` runs -- in every program that imports the module, whether or not it reads the value (design principles 205: a write is a root of the region it is written in, and an import runs no code). A value the top level computes from its own declarations is a constant; a call that reaches outside -- a `sync` function, or an operator that writes a resource -- belongs in a function, which `main` or a function it calls runs.
+```
+
+**Example** (`test/cases/compile/module_root/top_level_effect_refused.cml`, run as `camel --diag-format short test/cases/compile/module_root/top_level_effect_refused.cml`)
+
+```camel
+export let unit = make_unit()
+
+func make_unit() => (float, float) sync {
+    println('making the unit vector')
+    return (1.0, 0.0)
+}
+
+func main() sync {
+    println(unit.0)
+}
+```
+
 ### HandleLeavesBlock
 
 `0x03000230` · Error · `SemanticDiag::HandleLeavesBlock`
@@ -9904,6 +9941,38 @@ func main() sync {
         let n = nodes(d)[0]
         replace(n, inputs(n)[0])
     }
+}
+```
+
+### ExportedFunctionNeedsResultType
+
+`0x03000233` · Error · `SemanticDiag::ExportedFunctionNeedsResultType`
+
+**Fix**
+
+None: choice: the result type the function gives is the writer's
+
+**Message**
+
+```text
+The exported function '{0}' writes no return type.
+```
+
+**Help**
+
+```text
+A module that imports an exported function reads its declaration and never its body (design principles 4.4), and a function that is not generic has no head parameter the result could depend on, so what it gives is written after `=>`. A private function may leave the return type out and have it inferred from the body, and a generic one may leave it out and have it inferred for each instance. Write `=> T` after the parameter list.
+```
+
+**Example** (`test/cases/compile/module_root/exported_result_refused.cml`, run as `camel --diag-format short test/cases/compile/module_root/exported_result_refused.cml`)
+
+```camel
+export func double(x: int) {
+    return x * 2
+}
+
+func main() sync {
+    println(double(2))
 }
 ```
 

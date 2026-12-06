@@ -1,0 +1,17 @@
+/**
+ * A private function may leave its return type out and have it inferred from the body, and a
+ * generic function may leave it out and have each instance infer its own (design principles
+ * 4.4). Only what a module exports is read from its declaration alone.
+ */
+
+func double(x: int) {
+    return x * 2
+}
+
+export func first::<T>(xs: T[]) {
+    return xs[0]
+}
+
+func main() sync {
+    println(double(2), first([7, 8]))
+}
