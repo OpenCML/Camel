@@ -237,7 +237,12 @@ function New-CamelSaveReadingsCommand {
         # `-Clean`).
         [Parameter(Mandatory = $true)][string]$LogRoot,
         # The same kind of expression for the readings root (`"$HOME/camel-work/.readings"`).
-        [Parameter(Mandatory = $true)][string]$ReadingsRoot
+        [Parameter(Mandatory = $true)][string]$ReadingsRoot,
+        # A shell expression for the stamp this run touched before its plan started. A run directory
+        # older than the stamp belongs to an earlier run the checkout still holds, and copying it here
+        # is how one reading's directory came to carry hundreds of earlier ones. Empty for `-Clean`,
+        # where the whole checkout is going and every reading still in it is worth saving.
+        [string]$Newer = ''
     )
     if ([string]::IsNullOrWhiteSpace($LogRoot) -or [string]::IsNullOrWhiteSpace($ReadingsRoot)) {
         throw 'camel-remote: the readings save point needs a log root and a readings root'
@@ -248,13 +253,19 @@ if [ -d LOGROOT ]; then
         [ -d "$camel_run_dir" ] || continue
         camel_run=$(basename "$camel_run_dir")
         case "$camel_run" in .*|*/*) continue ;; esac
+        # An empty stamp means "every directory" (the -Clean caller); otherwise only a directory this
+        # run wrote is newer than the stamp, and everything older is history the checkout still holds.
+        case 'NEWER' in
+        '') : ;;
+        *) [ "$camel_run_dir" -nt 'NEWER' ] || continue ;;
+        esac
         mkdir -p READINGS/"$camel_run/late"
         cp -a -n "$camel_run_dir/." READINGS/"$camel_run/late/" 2>/dev/null || true
         echo "[camel-remote] readings: saved run $camel_run from the checkout; its plan and late stages stay readable"
     done
 fi
 '@
-    return $text.Replace('LOGROOT', $LogRoot).Replace('READINGS', $ReadingsRoot)
+    return $text.Replace('LOGROOT', $LogRoot).Replace('READINGS', $ReadingsRoot).Replace('NEWER', $Newer)
 }
 
 # The runs a promotion job record names: its layer run (`layer.run`, written by `promote.mjs` from

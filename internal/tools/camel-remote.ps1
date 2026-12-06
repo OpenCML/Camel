@@ -3495,7 +3495,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
 
     # Markers delimit the phases for the state writer; they are consumed locally and not printed.
     # The plan marker is only emitted when a plan will actually run.
-    $planMarker = if ($planArgs -or $Changed) { "echo '__CAMEL_REMOTE_PLAN_START__'" } else { ':' }
+    # The stamp the reading's save point compares a run directory against: everything this run writes
+    # is newer than it, and every run directory an earlier run left in the checkout is older, so the
+    # save copies this run's reading and not the history that happened to still be there.
+    $stampLine = 'touch "$R/.readings-newer-than" 2>/dev/null || true'
+    $planMarker = if ($planArgs -or $Changed) { "$stampLine; echo '__CAMEL_REMOTE_PLAN_START__'" } else { $stampLine }
 
     # --- the plan stage, and the rows when they were asked for -------------------
     # `-ListKnown` makes the plan stage carry one line per case back to this side, and the block
@@ -4623,10 +4627,11 @@ backfill_records() {
     # and runs it. `orphan_dir` is set by the line before it in the remote script.
 
     # The reading's escape copy, from one function for both callers (see
-    # `camel-remote-fetch.ps1#New-CamelSaveReadingsCommand`): every run directory the checkout holds is
-    # saved beside it, so a reading is still there after the scratch and the checkout are gone.
+    # `camel-remote-fetch.ps1#New-CamelSaveReadingsCommand`): the run directories this run wrote are
+    # saved beside the checkout, so a reading is still there after the scratch and the checkout are
+    # gone -- and the ones an earlier run left in `test/results/log` are not copied along with them.
     # Inserted as a variable, so the bash it carries is exactly as that function wrote it.
-    $saveReadings = New-CamelSaveReadingsCommand -LogRoot '"$R/test/results/log"' -ReadingsRoot '"$readings"'
+    $saveReadings = New-CamelSaveReadingsCommand -LogRoot '"$R/test/results/log"' -ReadingsRoot '"$readings"' -Newer '"$R/.readings-newer-than"'
 
     $remoteScript = @"
 set -u
