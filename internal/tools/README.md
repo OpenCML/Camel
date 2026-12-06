@@ -259,13 +259,23 @@ check=gpu-plans-comparability {"comparable":false,"reason":"device busy",...} or
 ```
 
 The cards are the ones `test/plans/gpu` names in `--devices` -- a card this run never touched being
-busy says nothing about its reading. When that verdict is not comparable, the sweep still runs and
-its reds are still written into the reading, but nothing is compared with the recorded set, the row
-reads `status=not-comparable` with `severity=none` and `decides=false`, and the run's exit code does
-not come from the layer. A window this code cannot read (no `nvidia-smi`, no load figure) is "not
-read", never "idle": the same rule as elsewhere -- a host the tools cannot read must not silently
-excuse the reds it reports. When the window *is* comparable, a red is a red and the ratchet below
-still decides.
+busy says nothing about its reading. What that verdict speaks about is **time**, not truth: a window
+with a co-tenant makes a *timing* from it unreadable, and a functional assertion that failed in it
+failed just the same. So the line is printed beside the reading, and the ratchet below judges every
+functional failure in every window. Two things are kept apart because they are different claims:
+
+* a case the machine **refused** -- CUDA out of memory, the device not there, the driver saying the
+  resource is busy (the host's refusal table: `RuntimeDiag::DeviceUnavailable`, `cudaError*`,
+  `CUDA_ERROR_*`, "out of memory", "insufficient memory", "device busy") -- did not run. It is
+  neither red nor green: it is out of the red set, printed as `check=gpu-plans-refused [name|原句]`,
+  named in the row's excerpt with the driver's own words, and it never reaches the ratchet or the
+  exit code. A refusal is a claim about the machine and gets rerun; a red is a claim about the code
+  and gets fixed;
+* everything else that failed is red, in a quiet window and a busy one. That is what keeps the layer
+  from becoming "never judged" on a host that always has co-tenants.
+
+A window this code cannot read (no `nvidia-smi`, no load figure) is "not read", never "idle": the same
+rule as elsewhere -- a host the tools cannot read must not silently excuse the reds it reports.
 
 A report-only reading with no ratchet is a list nobody has to act on, so the red set is compared with
 `internal/tools/gpu-plans.exceptions.txt` (one case name per line, `#` for provenance). A red the file

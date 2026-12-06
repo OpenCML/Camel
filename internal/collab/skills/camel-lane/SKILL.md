@@ -176,7 +176,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
 · **几份小计划合成一条命令**：`-Plan 'a.plan.toml,b.plan.toml'` 用逗号连起来，一次排队量完。
   宿主拥挤时这条能省掉几次 1800 s 的排队（2026-11-27 一条车道要量的两格计划合成一条命令，省了一次排队）。
   `camel-build.ps1` 的参数是 `-Parallel`，不是 `-Jobs` —— 混用会被当成没写。
-· GPU 观测没有开关：宿主有没有 CUDA 设备由**宿主自己答**（同一条跑里先问 `test/tools/have-cuda-device.mjs`），没有就写 `state=not-applicable`（`checks` 里那行 `status=skipped severity=none decides=false`）、不扫、不改退出码。旧的那个"关掉观测"的开关已经删了，再带它会报参数错误。**有卡也不等于可读**：扫之前宿主会先按 `loadClassOf` 判这趟窗口（负载对核数、卡对 `nvidia-smi` 的占用），不可比就写 `status=not-comparable severity=none decides=false`、不比对、不改退出码；可比时红照旧是红。
+· GPU 观测没有开关：宿主有没有 CUDA 设备由**宿主自己答**（同一条跑里先问 `test/tools/have-cuda-device.mjs`），没有就写 `state=not-applicable`（`checks` 里那行 `status=skipped severity=none decides=false`）、不扫、不改退出码。旧的那个"关掉观测"的开关已经删了，再带它会报参数错误。**有卡也不等于可读**：扫之前宿主会先按 `loadClassOf` 判这趟窗口（负载对核数、卡对 `nvidia-smi` 的占用）并打一行 `check=gpu-plans-comparability`。**那判词只管计时，不管对错**：卡被占着时那个窗口的计时不可比，而功能断言照判（红就是红，每趟都判）；**被机器拒绝**的用例（CUDA OOM／设备不在／驱动说资源忙）既不是红也不是绿，从红集里剔出去、单独打 `check=gpu-plans-refused [名字|原句]`、不进棘轮也不改退出码。
 · 退出码：0 绿／1 红／**4 没跑起来**／**7 读数齐了但没拿到退出码**。4 与 7 都不是绿。
 · **只跑一两份小计划的车道，传 `-SlotWaitSeconds 300`**（默认 1800）。宿主忙碌、令牌池被占满时构造桶会一直
   排队等令牌，等到上限才 `no token`（计划里的用例是 `notoken`，整次退出码 2；构建在登记里是 `state=noslot`）：2026-11-26 一条车道两次各等 **1804 s**、换到 **0 个读数**。
@@ -1217,14 +1217,11 @@ check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
 check=gpu-plans-comparability {"comparable":false,"reason":"device busy",...} ordinals=0
 ```
 
-不可比时（负载超过核数，或卡被别人的进程占着）**照扫、照写读数，但不比对、不判红、不改退出码**：
+**这判词管的是时间，不是真假。** 卡被占着时，那个窗口里的**计时**读数不可比（和"负载超过核数"同一条），而**功能断言**（结果对不对、交出什么）跟谁在隔壁用卡无关——红就是红，每趟都判。所以那行只打在读数旁边，`checks[]` 那行照旧是 `pass`/`fail`，棘轮照旧比。三层要分清：
 
-```
-[camel-remote]   gpu-plans not comparable this run (device busy): ...
-[camel-remote] gpu-plans: nothing was compared with internal/tools/gpu-plans.exceptions.txt, and this run's exit code does not come from the gpu layer
-```
-
-`checks[]` 里那行是 `status=not-comparable severity=none decides=false`。**可比时红就是红**（那才是闸），所以别把"不可比"读成"这层没问题"。宿主演的读不出来（没有 `nvidia-smi`、没有 loadavg）算"没读"，不算"空闲"——和负载那条规则一样。
+- **被机器拒绝的用例**（CUDA OOM、设备不在、驱动说资源忙；宿主侧的小表：`RuntimeDiag::DeviceUnavailable`、`cudaError*`、`CUDA_ERROR_*`、"out of memory"、"insufficient memory"、"device busy"）**没跑**：既不是红也不是绿，从红集里剔出去，单独打一行 `check=gpu-plans-refused [名字|驱动原句]`，行里也带一句"not run, the machine refused its resources"，不进棘轮、不改退出码。拒绝是关于机器的说法，等它重跑；红是关于代码的说法，等它修。
+- **其余失败照旧是红**，静的窗口和忙的窗口一样。这条是防止"卡老被占 ⇒ 这层永远不判"的。
+- 宿主演的读不出来（没有 `nvidia-smi`、没有 loadavg）算"没读"，不算"空闲"——和负载那条规则一样，别让读不了的宿主豁免自己的红。
 
 **宿主没有 CUDA 设备的**情况仍然存在（本机不是：88zjwei 有 8 张卡），那种宿主要先问一次 `test/tools/have-cuda-device.mjs`：答"无设备"就只打一行
 

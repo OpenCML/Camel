@@ -312,20 +312,29 @@
 # ratchet over it would put the machine's noise in front of the code's.
 #
 # --- a device that is there is not always a device to read --------------------
-# A CUDA card is shared hardware. Another process holding memory on it, or running kernels on it,
-# makes what a case on it states a reading of the machine as well as of the code -- the same reason a
-# timing taken above the host's core count is not a timing, and judged by the same function: before
-# sweeping, the host prints one line with `loadClassOf`'s verdict for the window the sweep is about to
-# run in, `test/tools/load-comparable.mjs --ordinals <the cards test/plans/gpu names in --devices>`.
-# Only the cards the cases ask for are judged: a card this run never touched being busy says nothing
-# about its reading. When the verdict is not comparable -- the host carrying more work than it has
-# cores, or a card busy -- the sweep still runs and its reds are still written into the reading, but
-# nothing is compared with the baseline, no red becomes news, the row reads `status: not-comparable`
-# with `severity: none` and `decides: false`, and the exit code does not come from the layer. A window
-# this code cannot read (no `nvidia-smi`, no load figure) is "not read", never "idle": the rule that a
-# host the tools cannot read must not silently excuse its reds is the same rule here. When the window
-# is comparable, a red is a red and the ratchet below still decides -- that is the half that keeps
-# this from becoming "the layer is never judged".
+# A CUDA card is shared hardware, and a *timing* taken on it while another process holds memory or
+# runs kernels on it is a reading of the machine as well as of the code -- the same reason a timing
+# taken above the host's core count is not a timing, and judged by the same function
+# (`test/tools/load-comparable.mjs`, whose `device` half reads the cards the gpu plans name in
+# `--devices`; only those are judged, because a card this run never touched being busy says nothing
+# about its reading). So the host prints one `check=<name>-comparability` line before it sweeps, and
+# the local side prints it beside the reading: it says what a timing from that window is worth.
+#
+# It does not stop a *functional* result being judged. Whether a case's output is right, and what it
+# hands back, does not change because somebody else is using the card, so a functional failure is red
+# in a quiet window and in a busy one. Two things follow, and they are the whole of this rule:
+#
+#   * a case the machine *refused* -- CUDA out of memory, the device not there, the driver saying the
+#     resource is busy (`camel-remote-checkers.ps1`, `Get-CamelGpuOutcome`, and the host's refusal
+#     table) -- did not run. It is neither red nor green: it is `refused`, named with the driver's own
+#     words, and it never reaches the ratchet or the exit code. Calling it red would spend a person's
+#     afternoon on a co-tenant; calling it green would hide a case that never ran;
+#   * everything else that failed is a red, compared with the baseline and decided by the ratchet
+#     below -- in every window. That is what keeps this from becoming "the layer is never judged" on
+#     a host that is always busy.
+#
+# A window this code cannot read (no `nvidia-smi`, no load figure) is "not read", never "idle": a host
+# the tools cannot read must not silently excuse its reds, and the comparability line says so.
 #
 # --- and the ratchet is what keeps it from being background noise -------------
 # A report-only reading with no ratchet is a reading nobody has to act on: the layer could grow a new
@@ -350,10 +359,10 @@
 #   * a sweep that was never taken (`state=noslot`) decides nothing and says so; a sweep whose runner
 #     printed no summary (`state=nosummary`) is a fault in this observation, printed as one, and it
 #     decides nothing either -- the exit code is for a gpu case that turned red, not for a host that
-#     was busy or a tool that broke; and a host with no CUDA device (`state=not-applicable`) or a
-#     window this repository calls not comparable (`state=read` with the comparability line's
-#     `comparable: false`) was not judged: nothing to ratchet, and that run's exit code is the
-#     build's or the plan's.
+#     was busy or a tool that broke; and a host with no CUDA device (`state=not-applicable`) was not
+#     swept at all, so there is nothing to ratchet and that run's exit code is the build's or the
+#     plan's. Cases the machine refused are already out of the red set before this comparison, so
+#     they are not names in it and cannot become news.
 #
 # **This does not stand in for the fix, and it does not guard the layer.** The line makes a red gpu
 # case visible, the ratchet makes the *next* one visible without a person watching, and nothing here
@@ -2697,6 +2706,10 @@ $gpuComparabilityText = ''
 # Why each red is red, by case name: the `-evidence` line that follows the reading. Empty when the
 # host printed none (an older host script), which reads as "no reason recorded for any case".
 $gpuEvidence = @{}
+# The cases the machine refused -- no memory on the card, the device not there, the driver saying the
+# resource is busy -- as `<name>|<the driver's own words>`. They did not run: neither red nor green,
+# and taken out of the red set on the host, so the ratchet never sees them.
+$gpuRefused = @()
 # The AST snapshot's own exit (`-UpdateAstHashes`) and the file it sent back. The record is written to
 # this tree only after the host says it made one, so a failed stage leaves the tree as it was.
 $astExit = $null
@@ -3866,6 +3879,15 @@ else
         # language's own name for the diagnostic and it does not drift with the wording -- and the
         # assertion's own words otherwise. `-` says the reading carried neither.
         gpu_evidence=''
+        # A case the machine refused -- no memory on the card, the device not there, the driver saying
+        # the resource is busy -- did not run. It is not a red and not a pass, and the difference
+        # matters: a red is a claim about the code and gets fixed, while a refusal is a claim about
+        # the machine and gets rerun. The table is the driver's and the language's own names for that
+        # refusal, and the case's own words travel with it, because "refused" alone does not say what
+        # to free up. A case that merely mentions one of these words in a message it printed stays a
+        # red only if nothing in its three files is the driver saying it.
+        gpu_refused=''
+        gpu_refused_names=''
         for gpu_dir in `$(printf '%s\n' "`$gpu_clean" | sed -nE 's/^[[:space:]]*\[INFO\] full output: (\S+).*/\1/p'); do
             gpu_case=`$(basename "`$gpu_dir")
             # The three files are all written for a failing case and a diagnostic may land in any of
@@ -3899,7 +3921,29 @@ else
             fi
             [ -z "`$gpu_why" ] && gpu_why=-
             gpu_evidence="`$gpu_evidence`$gpu_case|`$gpu_why;"
+            # The refusal, if these three files carry one. `head -n 1` keeps the first thing the
+            # driver said, which names the resource; the rest of its message is the same sentence.
+            gpu_refusal=`$(grep -ohE 'RuntimeDiag::DeviceUnavailable|cudaError[A-Za-z]+|CUDA_ERROR_[A-Z_]+|out of memory|insufficient memory|device busy' "`$gpu_dir/output.txt" "`$gpu_dir/stdout.txt" "`$gpu_dir/stderr.txt" 2>/dev/null | head -n 1)
+            if [ -n "`$gpu_refusal" ]; then
+                gpu_refused="`$gpu_refused`$gpu_case|`$gpu_refusal;"
+                gpu_refused_names="`$gpu_refused_names`$gpu_case,"
+            fi
         done
+        # What is left of the red set after the refusals are taken out is what gets judged and
+        # ratcheted. `fail=` stays the runner's own count -- the cases that failed -- so a reader can
+        # see both numbers and tell "eleven failed" from "eleven were judged red".
+        gpu_refused_count=0
+        if [ -n "`$gpu_refused_names" ]; then
+            gpu_refused_count=`$(printf '%s' "`$gpu_refused_names" | tr ',' '\n' | grep -c . || true)
+            gpu_kept=''
+            for gpu_name in `$(printf '%s' "`$gpu_red" | tr ',' '\n'); do
+                case ",`$gpu_refused_names" in
+                    *",`$gpu_name,"*) ;;
+                    *) gpu_kept="`$gpu_kept`$gpu_name," ;;
+                esac
+            done
+            gpu_red=`$(printf '%s' "`$gpu_kept" | sed 's/,$//')
+        fi
         gpu_state=read
         if [ "`${gpu_nfail:-0}" -gt 0 ]; then
             printf '%s\n' "`$gpu_clean" | awk '/^\[FAIL\]/ {p=1} p && /^\[/ && !/^\[FAIL\]/ {p=0} p'
@@ -3912,18 +3956,25 @@ else
         gpu_total=unknown; gpu_pass=unknown; gpu_fail=unknown; gpu_skip=unknown
         gpu_red=unknown; gpu_more=0; gpu_state=nosummary
         gpu_skipped=''
+        gpu_refused=''
+        gpu_refused_count=0
         # No reading, so no reasons either; set, because the evidence line below reads it under set -u.
         gpu_evidence=''
     fi
     rm -f '$gpuReadingFile'
     # `state` is what the local side ratchets on: `read` is a reading, the other two are "the layer
     # was not read" (a busy host, a runner that said nothing), which is never turned into a red.
-    echo "check=$($gpuObservationName) total=`${gpu_total:-unknown} pass=`${gpu_pass:-unknown} fail=`${gpu_fail:-unknown} skip=`${gpu_skip:-unknown} red=[`${gpu_red}] red_more=`${gpu_more:-0} seconds=`${gpu_seconds:-0} state=`${gpu_state:-read} mode=report"
+    echo "check=$($gpuObservationName) total=`${gpu_total:-unknown} pass=`${gpu_pass:-unknown} fail=`${gpu_fail:-unknown} skip=`${gpu_skip:-unknown} refused=`${gpu_refused_count:-0} red=[`${gpu_red}] red_more=`${gpu_more:-0} seconds=`${gpu_seconds:-0} state=`${gpu_state:-read} mode=report"
     # The reading says which cases are red; this line says why each one is. It is a second line on
     # purpose: the shape of the `check=` line above is what every lane and the tools' own tests read,
     # and a recorded entry can be checked against its reason without changing that shape.
     if [ -n "`$gpu_evidence" ]; then
         echo "check=$($gpuObservationName)-evidence [`${gpu_evidence%;}]"
+    fi
+    # The cases the machine refused, with the driver's or the language's own words: neither red nor
+    # green, and named here so "eleven failed" does not read as "eleven were judged red".
+    if [ -n "`$gpu_refused" ]; then
+        echo "check=$($gpuObservationName)-refused [`${gpu_refused%;}]"
     fi
     echo "check=$($gpuObservationName)-skipped [`${gpu_skipped}]"
     echo "[camel-remote] --- $($gpuObservationName): exit `$gpu_code ---"
@@ -5769,19 +5820,26 @@ exit `$code
             # because it is not one of them, and kept at all because its `red=[...]` is what the
             # ratchet below compares with the recorded red set. The line still falls through to the
             # tail below, because it is one of the lines a lane reads.
-            if ($cleanLine -match '^check=([A-Za-z0-9._-]+) total=(\S+) pass=(\S+) fail=(\S+) skip=(\S+) red=\[([^\]]*)\] red_more=(\d+) seconds=(\S+) state=(\S+) mode=report$') {
+            if ($cleanLine -match '^check=([A-Za-z0-9._-]+) total=(\S+) pass=(\S+) fail=(\S+) skip=(\S+) refused=(\d+) red=\[([^\]]*)\] red_more=(\d+) seconds=(\S+) state=(\S+) mode=report$') {
                 if ($Matches[1] -eq $gpuObservationName) {
                     $gpuReading = [pscustomobject]@{
                         total   = $Matches[2]
                         pass    = $Matches[3]
                         fail    = $Matches[4]
                         skip    = $Matches[5]
-                        red     = @($Matches[6] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-                        redMore = [int]$Matches[7]
-                        seconds = $Matches[8]
-                        state   = $Matches[9]
+                        refused = [int]$Matches[6]
+                        red     = @($Matches[7] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                        redMore = [int]$Matches[8]
+                        seconds = $Matches[9]
+                        state   = $Matches[10]
                     }
                 }
+            }
+            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-refused \[([^\]]*)\]$')) {
+                $gpuRefused = @($Matches[1] -split ';' | Where-Object { $_.Trim() } | ForEach-Object {
+                        $parts = $_.Split('|', 2)
+                        [pscustomobject]@{ name = $parts[0].Trim(); why = if ($parts.Count -eq 2) { $parts[1].Trim() } else { '' } }
+                    })
             }
             if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-skipped \[([^\]]*)\]$')) {
                 $gpuSkipped = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -6570,27 +6628,20 @@ if ($FromThisRun -and $FetchFile -ne '') {
         }
     }
     foreach ($result in $gpuObserved) {
-        # Three shapes, and the row says which one this run is: not applicable (no device to observe),
-        # not comparable (observed, but the window carried somebody else's work), or a reading this
-        # run judges. The row is built by the module that writes readings, so the shapes are one
-        # place and not two.
-        $gpuKind = if (-not $gpuApplicable) {
-            'not-applicable'
-        } elseif ($null -ne $gpuReading -and $gpuReading.state -eq 'read' -and -not $gpuComparable) {
-            'not-comparable'
-        } else {
-            'judged'
-        }
+        # Two shapes: not applicable (no device to observe) or a reading this run judges. The window's
+        # comparability is printed beside it, not on it: whether the cards were somebody else's while
+        # the sweep ran says what a *timing* taken in that window is worth, and says nothing about
+        # whether a functional assertion failed.
+        $gpuOutcomeForRow = Get-CamelGpuOutcome -Reading $gpuReading
+        $gpuKind = if ($gpuOutcomeForRow.Kind -eq 'not-applicable') { 'not-applicable' } else { 'judged' }
         $gpuRowReason = if ($gpuKind -eq 'not-applicable') {
             $why = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
             "not applicable on this host (no CUDA device): $why"
-        } elseif ($gpuKind -eq 'not-comparable') {
-            if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "this window is not comparable ($($gpuComparabilityReason))" }
         } else {
             ''
         }
         $checkEntries += Get-CamelGpuCheckEntry -Name $gpuObservationName -Exit ([int]$result.exit) `
-            -Kind $gpuKind -Reds @($gpuReading.red) -Reason $gpuRowReason -Result $result
+            -Kind $gpuKind -Reds @($gpuReading.red) -Reason $gpuRowReason -Refused $gpuRefused -Result $result
     }
     if ($checkEntries.Count -gt 0) {
         # The one place a check result becomes a reading. It writes the entries and their reds into
@@ -6650,16 +6701,23 @@ if ($FromThisRun -and $FetchFile -ne '') {
             $notApplicableWhy = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
             Write-Host ("[camel-remote]   {0} not applicable on this host (no CUDA device): {1}" -f `
                 $result.name, $notApplicableWhy)
-        } elseif ($null -ne $gpuReading -and $gpuReading.state -eq 'read' -and -not $gpuComparable) {
-            # The layer was read, but in a window whose host or cards were carrying somebody else's
-            # work: the reds are real readings of the machine, and they are not this run's verdict.
-            $comparabilityWhy = if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "not comparable ($($gpuComparabilityReason))" }
-            Write-Host ("[camel-remote]   {0} not comparable this run ({1}): {2}" -f `
-                $result.name, $gpuComparabilityReason, $comparabilityWhy)
         } else {
             Write-Host ("[camel-remote]   {0} exit {1} (report only: does not decide the run, and is not one of the checks counted above)" -f `
                 $result.name, $result.exit)
         }
+    }
+    # The window the sweep ran in, said beside the reading and not on it: `comparable: false` here is a
+    # statement about a *timing* taken in this window (a card another process held is as unreadable as
+    # a host above its core count), and a functional assertion that failed in it failed just the same.
+    if ($null -ne $gpuVerdict -and $gpuReading -and $gpuReading.state -eq 'read') {
+        $windowWhy = if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "not comparable ($($gpuComparabilityReason))" }
+        Write-Host ("[camel-remote] gpu-plans: the window this sweep ran in: {0} (timing readings in it are not comparable; functional results are judged as usual)" -f $windowWhy)
+    }
+    # The cases the machine refused: neither red nor green. Named here, with the driver's own words,
+    # because a count of failures that nobody can act on is the thing this observation exists not to be.
+    foreach ($refusal in $gpuRefused) {
+        Write-Host ("[camel-remote] gpu-plans: {0} did not run, the machine refused its resources: {1} (not red, not green)" -f `
+            $refusal.name, $(if ($refusal.why) { $refusal.why } else { 'the refusal printed no code' }))
     }
 
     # --- the gpu ratchet -----------------------------------------------------
@@ -6695,29 +6753,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 }
             }
         }
-        if ($gpuReading.state -eq 'not-applicable') {
+        # The answers come from the one function that says what a gpu reading changes; the branches below
+        # only print what it found and never decide a second time.
+        $gpuOutcome = Get-CamelGpuOutcome -Reading $gpuReading `
+            -Baseline $gpuBaseline -Reasons $gpuReason -Evidence $gpuEvidence -Skipped $gpuSkipped
+        if ($gpuOutcome.Kind -eq 'not-applicable') {
             # The host has no CUDA device. Nothing was swept, so there is nothing to compare, and the
             # run says which of the two it is: not "the layer was not read" (that would be a busy host
             # or a broken runner, both of which can hide a reading) but "there is no layer to read
             # here". The probe's sentence is the reason a reader needs, and no exit code comes of it.
             $notApplicableWhy = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
             Write-Host "[camel-remote] gpu-plans: not applicable on this host (no CUDA device): $notApplicableWhy"
-            Write-Host "[camel-remote] gpu-plans: nothing was compared with $gpuBaselineRel, and this run's exit code does not come from the gpu layer"
-        } elseif ($gpuReading.state -eq 'read' -and -not $gpuComparable) {
-            # The layer was read, but in a window `loadClassOf` calls not comparable: the host was
-            # carrying more work than it has cores, or a card the sweep's cases ran on was in another
-            # process's hands. The reds it found are real readings of that machine and they are not a
-            # verdict on this code -- calling them news would make every co-tenant a blocker, and
-            # calling them fine would hide a red. So they are not compared, not recorded as news, and
-            # this run's exit code does not come from them; the reading keeps them for whoever runs the
-            # same sweep again on a quiet host.
-            $comparabilityWhy = if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "not comparable ($($gpuComparabilityReason))" }
-            $foundReds = @($gpuReading.red)
-            Write-Host "[camel-remote] gpu-plans: not comparable this run ($($gpuComparabilityReason)): $comparabilityWhy"
-            if ($foundReds.Count -gt 0) {
-                Write-Host ("[camel-remote] gpu-plans: {0} case(s) printed red in that window and none of them is compared or counted as news: {1}" -f `
-                    $foundReds.Count, (($foundReds | Select-Object -First 12) -join ', '))
-            }
             Write-Host "[camel-remote] gpu-plans: nothing was compared with $gpuBaselineRel, and this run's exit code does not come from the gpu layer"
         } elseif ($gpuReading.state -ne 'read') {
             $why = if ($gpuReading.state -eq 'noslot') {

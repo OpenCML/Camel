@@ -32,14 +32,19 @@
  * refuses to judge or record a ratio taken in a window it calls not comparable.
  *
  * **The devices a reading's cases ran on are a fourth half.** A CUDA card is shared hardware: when
- * another process holds memory on it or is running kernels on it, a gpu case's result states what the
- * co-tenant did to the card as well as what the case did -- a bit-exactness assertion against a card
- * somebody else is using is a reading of the machine, not of the code. The caller says which cards its
- * cases asked for (`device`), so this function judges only the cards that were actually used; the
- * figures come from `nvidia-smi` (`readDeviceInputs`), which is the same source a person looking at
- * the host reads. A card is busy when a compute process other than this run's holds memory on it, or
- * when its utilization is above a floor (`DEVICE_UTIL_BUSY_PCT`); both figures travel in the sentence,
- * because "busy" alone does not say whether to wait for a co-tenant or to look elsewhere.
+ * another process holds memory on it or is running kernels on it, a *timing* taken on it states what
+ * the co-tenant did to the card as well as what the code did -- the same rule as a timing taken above
+ * the host's core count. The caller says which cards its cases asked for (`device`), so this function
+ * judges only the cards that were actually used; the figures come from `nvidia-smi`
+ * (`readDeviceInputs`), which is the same source a person looking at the host reads. A card is busy
+ * when a compute process other than this run's holds memory on it, or when its utilization is above a
+ * floor (`DEVICE_UTIL_BUSY_PCT`); both figures travel in the sentence, because "busy" alone does not
+ * say whether to wait for a co-tenant or to look elsewhere.
+ *
+ * This half is about time, not truth, and a caller that judges a *functional* result must not pass
+ * `device` at all: whether an output is right does not change because somebody else is using the
+ * card. The three CPU-side halves stay in force for every caller -- a host above its core count can
+ * make a case time out, which is a fact about the run, not about the card.
  */
 import fs from 'node:fs'
 import os from 'node:os'

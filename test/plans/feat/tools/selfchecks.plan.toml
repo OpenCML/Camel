@@ -278,7 +278,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.camel_remote_gpu_applicability"
 tier = "slow"
-desc = "`internal/tools/camel-remote-gpu-applicability.test.ps1`: the gpu observation's three answers are exercised without a host -- the block is rendered from `camel-remote.ps1`'s here-string and run under bash against stub `camel-run` and `node`, so a host that says it has no CUDA device prints `state=not-applicable` with the probe's own sentence and sweeps nothing, a probe that never ran prints `state=noslot` and is not read as the same thing, a window whose card another process holds still sweeps but carries its comparability verdict, and the rows those answers become are skipped/none/decides=false or not-comparable/none/decides=false with no red entering the ratchet and no exit code assigned."
+desc = "`internal/tools/camel-remote-gpu-applicability.test.ps1`: the gpu observation's answers are exercised without a host -- the block is rendered from `camel-remote.ps1`'s here-string and run under bash against stub `camel-run` and `node`, so a host that says it has no CUDA device prints `state=not-applicable` with the probe's own sentence and sweeps nothing, a probe that never ran prints `state=noslot` and is not read as the same thing, a window whose card another process holds still sweeps and still judges its functional reds while carrying its comparability verdict, and a case the machine refused is taken out of the red set with the driver's own words in `check=gpu-plans-refused`. The exit code is asked of `Get-CamelGpuOutcome` as well: a reading whose failures were all refused contributes none, a functional red nobody recorded is news."
 kind = "behavior"
 tool = "node"
 case = "../../../../internal/tools/camel-remote-gpu-applicability.test.ps1"

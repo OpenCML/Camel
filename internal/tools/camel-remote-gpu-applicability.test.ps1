@@ -2,12 +2,15 @@
 #
 # The generated block is taken from `camel-remote.ps1`'s own here-string and run under Git for
 # Windows' bash with stubs for the two programs it starts (`camel-run`, whose two answers are the
-# probe's and the sweep's, and `node`, which supplies the comparability line). So the three answers
-# the local side parses are stated by this test instead of waited for on a machine that has them:
+# probe's and the sweep's, and `node`, which supplies the comparability line). So the answers the
+# local side parses are stated by this test instead of waited for on a machine that has them:
 #
 #   * the host says it has no CUDA device          -> `state=not-applicable`, one marker line, no sweep;
 #   * the probe never ran                          -> `state=noslot`, no marker, no sweep;
-#   * the window is not comparable (device busy)   -> the line says so and the sweep still ran.
+#   * the window is not comparable (device busy)   -> the line says so and the sweep still ran, and
+#                                                     its functional reds are still judged red;
+#   * a case the machine refused                   -> `refused=1`, out of the red set, named with the
+#                                                     driver's own words and never counted as a red.
 #
 # This is a stand-in for a host without a card and for one whose cards another process holds: the
 # build host has eight cards, so the first of those cannot be produced there at all, and the second
@@ -181,11 +184,14 @@ try {
     Check 'a probe that never ran prints no not-applicable marker' (-not ($out -match '__CAMEL_REMOTE_GPU_NOT_APPLICABLE__')) $out
     Check 'a probe that never ran sweeps nothing either' (-not ($out -match 'scripts/test\.js test/plans/gpu')) $out
 
-    # --- 3. the device is there and the window is comparable ---------------------------
+    # --- 3. the device is there and the window is not comparable ----------------------
+    # A busy card makes a *timing* from that window worthless; it does not make a functional assertion
+    # true or false. So the sweep still runs, and the red it prints is still the run's red.
     $busyJson = '{"comparable":false,"reason":"device busy","sentence":"load 3.00 of 8 cores, but card 0 (20000/24576 MiB in use, pid 12345 holding 19000 MiB, 78% utilization): another process was using the card(s) these cases ran on","device":{"asked":true,"cards":[{"ordinal":0,"utilPct":78,"foreign":[{"pid":12345,"usedMiB":19000}]}],"busy":[0]}}'
     $run = Invoke-GpuBlock -Env @{ ProbeCode = 0; ProbeText = 'true'; SweepCode = 0 } -SweepText $sweepText -ComparabilityJson $busyJson
     $out = $run.Lines -join "`n"
     Check 'a device that is there is swept as before' ($out -match 'state=read' -and $out -match 'red=\[case_a\]') $out
+    Check 'a busy card does not take a functional red out of the red set' ($out -match 'refused=0 red=\[case_a\]') $out
     Check 'the comparability line carries the verdict and the cards it judged' `
         ($out -match 'check=gpu-plans-comparability \{"comparable":false,"reason":"device busy".*"busy":\[0\]\}\} ordinals=0') $out
     Check 'the sweep ran under a token, as the observation always did' ($out -match 'node scripts/test\.js test/plans/gpu') $out
@@ -195,6 +201,31 @@ try {
     $out = $run.Lines -join "`n"
     Check 'an unread comparability answers "not read", never "busy"' `
         ($out -match 'check=gpu-plans-comparability \{"comparable":true.*not read \(load-comparable\.mjs exit 1\)') $out
+
+    # --- 5. the machine refused a case --------------------------------------------------
+    # `explicit_device_synchronization`'s own failure text: the device the case names is not there in
+    # the environment the case was given. That is a refusal, and it must come out of the red set and
+    # keep the driver's words -- "eleven failed" and "eleven were judged red" are different readings.
+    $refusedDir = Join-Path $work 'results/case_ok'
+    New-Item -ItemType Directory -Path $refusedDir -Force | Out-Null
+    & $lf (Join-Path $refusedDir 'output.txt') ''
+    & $lf (Join-Path $refusedDir 'stderr.txt') @'
+AssertionError: error[RuntimeDiag::DeviceUnavailable]: CUDA device 0 was named by --devices but is not available: this machine has no CUDA device.
+'@
+    & $lf (Join-Path $refusedDir 'stdout.txt') ''
+    $refusedPosix = $refusedDir.Replace('\', '/')
+    $refusalSweep = @"
+[camel-remote] running 4 cases
+[SUMMARY] total: 4, pass: 2, fail: 2
+[FAIL] case_ok [0.20s]
+    [INFO] full output: $refusedPosix/ (stdout.txt, stderr.txt, output.txt, meta.json)
+[FAIL] case_b [0.30s]
+"@
+    $run = Invoke-GpuBlock -Env @{ ProbeCode = 0; ProbeText = 'true'; SweepCode = 1 } -SweepText $refusalSweep -ComparabilityJson $noDeviceJson
+    $out = $run.Lines -join "`n"
+    Check 'a case the machine refused is counted as refused, not as a red' ($out -match 'refused=1 red=\[case_b\]') $out
+    Check 'the refusal keeps the driver own words' ($out -match 'check=gpu-plans-refused \[case_ok\|RuntimeDiag::DeviceUnavailable\]') $out
+    Check 'the failed count still says how many cases failed' ($out -match 'fail=2 ') $out
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     $env:PATH = $savedPath
@@ -217,12 +248,33 @@ Check 'no device writes skipped / none / decides=false, and the probe sentence i
     ($noDevice.status -eq 'skipped' -and $noDevice.severity -eq 'none' -and $noDevice.decides -eq $false -and
         ($noDevice.excerpt -join ' ') -match 'tiles:available\(\) is false')
 
-$notComparable = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 0 -Kind 'not-comparable' -Reason 'card 0 held by pid 12345, 78% utilization'
-Check 'a window that is not comparable writes not-comparable / none / decides=false, and never red' `
-    ($notComparable.status -eq 'not-comparable' -and $notComparable.severity -eq 'none' -and
-        $notComparable.decides -eq $false -and ($notComparable.excerpt -join ' ') -match 'pid 12345')
+# A refusal is in the row as a sentence, not as a red: the cases the machine refused did not run, and
+# a reader of the reading must be able to tell that from "ran and passed" without the console.
+$withRefusal = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 0 -Kind 'judged' -Reds @() `
+    -Refused @([pscustomobject]@{ name = 'case_ok'; why = 'RuntimeDiag::DeviceUnavailable' }) `
+    -Result ([pscustomobject]@{ excerpt = @('ok'); lines = 1; truncated = $false })
+Check 'a refused case is named in the row and is not counted as a red' `
+    ($withRefusal.status -eq 'pass' -and $withRefusal.severity -eq 'green' -and
+        ($withRefusal.excerpt -join ' ') -match 'not run, the machine refused its resources: case_ok: RuntimeDiag::DeviceUnavailable')
 
-# --- the exit code and the ratchet are not reached on those answers --------------------
+# The exit code, asked of the function instead of read out of a branch: a reading whose failures were
+# all refused carries no red set at all, so it is the same as a run without the gpu layer, while a
+# functional red that nobody recorded is exit 5. This is the executing half; the branch checks below
+# are the structural half that says nobody assigns the code along the other path.
+$readGreen = [pscustomobject]@{ state = 'read'; red = @(); redMore = 0 }
+$outcomeQuiet = Get-CamelGpuOutcome -Reading $readGreen -Baseline @('case_recorded')
+Check 'a reading whose failures were all refused contributes no exit code' `
+    ($outcomeQuiet.ExitCode -eq 0 -and @($outcomeQuiet.New).Count -eq 0 -and @($outcomeQuiet.Reds).Count -eq 0)
+$readNews = [pscustomobject]@{ state = 'read'; red = @('case_b'); redMore = 0 }
+$outcomeNews = Get-CamelGpuOutcome -Reading $readNews -Baseline @()
+Check 'a functional red the machine did not refuse is news' `
+    ($outcomeNews.ExitCode -eq 5 -and @($outcomeNews.New) -contains 'case_b')
+$outcomeKnown = Get-CamelGpuOutcome -Reading $readNews -Baseline @('case_b')
+Check 'a recorded red the same window printed is not news' ($outcomeKnown.ExitCode -eq 0)
+$outcomeAbsent = Get-CamelGpuOutcome -Reading $null
+Check 'no observation at all contributes nothing' ($outcomeAbsent.ExitCode -eq 0 -and $outcomeAbsent.Kind -eq 'absent')
+
+# --- the not-applicable branch stays print-only ---------------------------------------
 $toolText = [System.IO.File]::ReadAllText($toolPath)
 $ratchetStart = $toolText.IndexOf("if (`$null -ne `$gpuReading) {")
 Check 'the gpu ratchet block is found' ($ratchetStart -ge 0)
@@ -234,21 +286,15 @@ function Get-BranchBody([string]$source, [string]$header, [string]$nextHeader) {
     if ($stop -lt 0) { $stop = $source.Length }
     return $source.Substring($start, $stop - $start)
 }
-$notApplicableBody = Get-BranchBody $ratchet "if (`$gpuReading.state -eq 'not-applicable') {" "} elseif (`$gpuReading.state -eq 'read'"
-$notComparableBody = Get-BranchBody $ratchet "} elseif (`$gpuReading.state -eq 'read' -and -not `$gpuComparable) {" "} elseif (`$gpuReading.state -ne 'read') {"
+$notApplicableBody = Get-BranchBody $ratchet "if (`$gpuOutcome.Kind -eq 'not-applicable') {" "} elseif (`$gpuReading.state -ne 'read') {"
 Check 'a host without a device has a branch of its own in the ratchet' ($notApplicableBody -ne '')
-Check 'a window that is not comparable has a branch of its own in the ratchet' ($notComparableBody -ne '')
-
-foreach ($pair in @(
-        @{ label = 'not-applicable'; body = $notApplicableBody }
-        @{ label = 'not-comparable'; body = $notComparableBody }
-    )) {
-    # The two answers are print-only on purpose: a red the machine's state explains must not become
-    # this run's exit code, and a red nobody may act on must not enter the set the ratchet compares.
-    Check "the $($pair.label) branch does not assign the exit code" (-not ($pair.body -match '\$code\s*=')) $pair.body
-    Check "the $($pair.label) branch does not compare a red set" (-not ($pair.body -match '\$gpuNew|\$gpuBaseline\b')) $pair.body
-    Check "the $($pair.label) branch says what it did not do" ($pair.body -match 'nothing was compared') $pair.body
-}
+Check 'the not-applicable branch does not assign the exit code' (-not ($notApplicableBody -match '\$code\s*=')) $notApplicableBody
+Check 'the not-applicable branch does not compare a red set' (-not ($notApplicableBody -match '\$gpuNew|\$gpuBaseline\b')) $notApplicableBody
+Check 'the not-applicable branch says what it did not do' ($notApplicableBody -match 'nothing was compared') $notApplicableBody
+# The window's verdict is printed beside the reading and is not a second decision: the ratchet must not
+# branch on `$gpuComparable` any more, because a busy card does not stop a functional failure being red.
+Check 'the ratchet does not branch on the window comparability' `
+    (-not ($ratchet -match "elseif \(\`$gpuReading\.state -eq 'read' -and -not \`$gpuComparable\)")) $ratchet.Substring(0, [Math]::Min(400, $ratchet.Length))
 
 # `red_more` is the one field that says a reading named only part of its reds; on these two answers
 # there is no reading to name, so the line the host prints for them must say `red=[]`.
