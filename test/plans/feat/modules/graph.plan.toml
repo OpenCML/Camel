@@ -1046,3 +1046,17 @@ expect_exit = 0
 expect_stdout_contains = ["Invalid argument of 'graph.id'", "a draft has no canonical number", "creation_id", "reading `id` of a draft's node is refused, and the refusal says why: PASS", "reading `id` after the commit is the position in `nodes`: PASS"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "view_node_count_builds"
+desc = "Counting a view's nodes must build: `probe` is never called, yet every function the program declares is built, and a body that takes `nodes(d)->count()` leaves a runtime graph the edge-invariant check refuses (`src/kernel/runtime/graph_edges.cpp`). The same nodes taken through `join` build, so the missing edge is the count's."
+kind = "behavior"
+case = "../../../cases/modules/graph_view_node_count.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["view_count_ok"]
+known_fail = true
+known_fail_owner = "the work on the edge a view's count() needs at graph build"
+known_fail_reason = "`src/kernel/runtime/graph_edges.cpp` refuses the runtime graph a `view` builds when its node list is taken through `count()`: `Runtime graph '__g_243__' breaks its edge invariants (1 violation(s))`. The function is never called, so the missing edge is registered while the body is built, not when it runs."
+known_fail_msg = "camel: internal error: Runtime graph '__g_243__' breaks its edge invariants (1 violation(s)):"
+known_fail_ends_when = { prints = "view_count_ok" }
