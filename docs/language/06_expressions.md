@@ -835,7 +835,7 @@ func main() sync {
 
 ```cml
 func main() sync {
-    let xs = [1, 2, 3, 4, 5]
+    let xs = 1..6
     println(xs->map<func (x) { x * x }>)
     println(xs->filter<func (x) { x % 2 == 0 }>)
     println(xs->fold<func (acc: int, x: int) => int { acc + x }, 0>)
