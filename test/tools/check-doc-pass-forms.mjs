@@ -175,6 +175,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isRunnerOutput } from './runner-output.mjs'
 import { takeCamel } from './camel-arg.mjs'
+import { declarationFile } from '../../scripts/stdlib-declarations.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -462,9 +463,12 @@ const PASS_NAMES = new Set()
     // declared names above are the whole vocabulary a page may teach.
 }
 
-// A module's Camel passes: the declarations of `<module>.cml` at the root of `src/stdlib/` (the file
-// sat inside the module's directory before the move, `lib/<module>/<module>.cml`, and in
-// one flat `stdlib/` before the layout move), and the names the module registers (the loop below).
+// A module's Camel passes: the declarations of its `.cml` file -- `declarationFile`'s answer, the one
+// place that knows which layout the file sits in -- and the names the module registers (the loop
+// below). The module files are the ones at the library root, not the modules a program imports: a
+// page may teach the pass of a module nothing imports by default (`opt`, `rules`, `vjp`), and reading
+// an import list here would take those names out of the vocabulary and report the pages that teach
+// them.
 //
 // What a pass is, and why the shape is tested rather than the head alone: a pass is a function of
 // the graph, so its declaration takes the graph function as its value and says so —
@@ -485,7 +489,7 @@ const PASS_NAMES = new Set()
         if (!entry.endsWith('.cml')) continue
         const module = entry.slice(0, -'.cml'.length)
         if (module === 'std' || module === 'prelude') continue
-        for (const match of read(`src/stdlib/${entry}`).matchAll(
+        for (const match of read(relative(declarationFile(module))).matchAll(
             /^\s*export\s+func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<([A-Za-z_][A-Za-z0-9_]*)>\s*\([^\n]*when\s+is_function::<\2>\(\)/gm
         )) {
             PASS_NAMES.add(`${module}::${match[1]}`)

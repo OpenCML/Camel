@@ -571,7 +571,8 @@ function signatureFiles() {
 /// beside their modules -- or, in the two layouts before the move, `lib/<name>/<name>.cml`
 /// with the ones in `lib/std/`, and the same set flat in `stdlib/` before the layout move. The audit's
 /// "no module of the table reads this file" half is only worth reading if it walks the library the
-/// install is built from.
+/// install is built from. Narrowing this walk to the modules a program imports would hide exactly the
+/// files this half exists to find.
 function libraryFiles() {
     const out = new Set()
     const push = (dir) => {
