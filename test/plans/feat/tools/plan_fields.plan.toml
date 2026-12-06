@@ -4,7 +4,7 @@ tier = "slow"
 tags = ["feat", "tools"]
 desc = "A plan field the runner never reads is not a test: the guard that reads every plan entry against what its kind evaluates runs here, and its ratchet over the accepted findings may only go down"
 
-# `test/tools/check-plan-fields.mjs` reads all 389 plan files against the truth table of what
+# `test/tools/check-plan-fields.mjs` reads all 555 plan files against the truth table of what
 # `validateTest` evaluates for each kind, and fails when the number of entries that carry a field
 # their kind never reads grows past `test/tools/plan-fields-baseline.json`. A plan schema check can
 # refuse a misspelled key; it cannot refuse a correctly spelled field under a kind that does not
