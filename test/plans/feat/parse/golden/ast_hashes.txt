@@ -2203,7 +2203,7 @@ bdff9e3f246ee57b ok test/cases/compile/tagged/err_plain_use.cml
 9e35560f1b0b74d4 ok test/cases/compile/tagged/err_two_layer_error.cml
 23297d7b3dd84bc3 ok test/cases/compile/tagged/err_two_layer_null.cml
 dab4304f6253ea7d ok test/cases/compile/tagged/err_wrong_form.cml
-5add54495e70d825 no test/cases/compile/tagged/error_case_without_a_name.cml
+9077e6007d881034 ok test/cases/compile/tagged/error_case_without_a_name.cml
 702c064e1a22ecdf ok test/cases/compile/tagged/error_position_pipeline.cml
 3b03d31fd016f45d ok test/cases/compile/tagged/fallible.cml
 8b666300b7bec27f ok test/cases/compile/tagged/generic.cml
@@ -2216,7 +2216,7 @@ dab4304f6253ea7d ok test/cases/compile/tagged/err_wrong_form.cml
 27532ebba56dab7f ok test/cases/compile/tagged/pass_nullable.cml
 283f2578b5a138a1 ok test/cases/compile/tagged/pipelines.cml
 7de24b95955ac58e ok test/cases/compile/tagged/stdlib.cml
-53df796574449d2f no test/cases/compile/tagged/try_block_value.cml
+6a16ea1e94c80f52 ok test/cases/compile/tagged/try_block_value.cml
 d9ea45a3009c6b11 ok test/cases/compile/tagged/two_layer.cml
 6aada493e57f6d03 ok test/cases/compile/tagged/unwrap_null.cml
 373120ad66936384 ok test/cases/compile/tagged/unwrap_null_attempt.cml
