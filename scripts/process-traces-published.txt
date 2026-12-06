@@ -1,0 +1,10 @@
+# Commits that are already published, whose messages carry a trace that cannot be edited without
+# rewriting public history. The exemption is for the message and nothing else: the lines the commit
+# added are read by the same checker as any other commit's, so a published commit cannot be used to
+# carry a new trace in a comment.
+#
+# One line per commit: the full object name, then the reason it is here. A name that is not a commit of
+# this repository is an error rather than a line to skip -- a ledger that may name anything is a place
+# to hide a trace, and it would say nothing about a commit that never existed.
+#
+2a036bf14ee6348e23097dce4f5d5744c906afce  published on the development branch before this rule; its message names a role, and rewriting a published message would mean a forced push, which is not done

@@ -96,6 +96,20 @@ const args = process.argv.slice(2);
 // A listing is not a verdict, so the flag is read before anything is scanned and never changes what
 // is scanned.
 const listOnly = args.includes('--list');
+// A message that is already published is read by the person who looks up why a line changed, and an
+// edit to it is a forced push, which this repository does not do. So a caller may name commits whose
+// MESSAGE is exempt -- and only their message: the lines such a commit added are read exactly like any
+// other commit's, and the count of what was waived is printed rather than left to the summary. The flag
+// repeats; the ledger that feeds it lives beside the walk (see check-process-traces-commits.mjs).
+const exemptMessages = new Set();
+for (let at = args.indexOf('--exempt-message'); at >= 0; at = args.indexOf('--exempt-message', at + 1)) {
+  const value = args[at + 1];
+  if (value === undefined || value.startsWith('--')) {
+    console.log(`check-process-traces: --exempt-message wants a commit, and got ${value === undefined ? 'nothing' : `'${value}'`}.`);
+    process.exit(2);
+  }
+  exemptMessages.add(value.trim());
+}
 const rootAt = args.indexOf('--root');
 const root = rootAt >= 0 ? args[rootAt + 1] : '';
 if (!root || root.startsWith('--')) {
@@ -374,6 +388,7 @@ const hits = [];
 // which of the two it found: a reader fixing one has to know whether the sentence is in a file or in
 // the history.
 const messageHits = [];
+const messageExempted = [];
 // Lines whose comment text holds a token that may be a bare commit hash; they are judged once the
 // repository has said which tokens name a commit.
 const candidates = [];
@@ -446,6 +461,10 @@ function isScanned(name) {
 // says the commit has two parents, which is what makes its subject the name of what was merged.
 function scanMessage(sha, message, merge) {
   commitsRead += 1;
+  if (exemptMessages.has(sha)) {
+    messageExempted.push(sha);
+    return;
+  }
   const lines = message.split('\n');
   for (const [index, raw] of lines.entries()) {
     const line = raw.replace(/\s+$/, '');
@@ -619,6 +638,11 @@ const scope = ranged ? ` in the lines added by ${rangeArg}` : '';
 const messageScope = ranged ? ` in the commits of ${rangeArg}` : ' in the tip commit';
 const counts = `scanned ${filesRead} files, ${commentLines} comment lines`;
 const messageCounts = `scanned ${commitsRead} commit message(s)`;
+if (messageExempted.length) {
+  console.log(
+    `process traces in commit messages: ${messageExempted.length} message(s) exempt as published (their added lines were still read)`,
+  );
+}
 if (hits.length || messageHits.length) {
   if (listOnly) {
     // The same lines a refusal prints, and the line that says which of the two this is: a reader who
