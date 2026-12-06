@@ -113,3 +113,17 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 - 只剩两件：①普通参数的 `constas` 默认值（小卡，已派前端车道原地换活）；②类型函数收编译期值参数（名字在类型体与 `when` 里可见，按（函数，类型实参，值实参）缓存，值按实例键的相等比；中卡，接在①后，同一条车道）。
 - 两件合并后，才把 `grad`/`with_grad` 合成一个声明；在那之前 `signatures/autodiff.cml` 一行不动。
 - 卡 ① 交接（树 `front-end-small-b @ 9556c43ecd`，枝 `lane/release-0-3-0-frontend-small-b`，树干净未提交）：①`src/parse/src/syntax/parser.cpp:1497-1500` 去掉 `angled &&`（普通参数列表 `angled == false`），并改 `:1437` 语法注释与 `:1442`“written first”一句；②`src/compile/src/gct/builder_type.cpp:638` 已为每个参数压了 `defaults.norm` 空槽，`:639-665` 的普通参数 `constas` 分支照 `with` 侧 `:594-610`/`:616-617` 补“求默认表达式填进 `defaults.norm.back()` + `:627-630` 的次序检查”；③`src/compile/src/gir/builder_generics.cpp:1162`/`:1747` 的 `ConstasArgumentMissing` 要让“声明里有默认值”豁免，并确认普通参数的默认值填充路径是否覆盖 `constas` 形参（下一轮先读这段 60 行）；④`builder_type.cpp` 的默认值登记牵连 `defaults.norm` 索引语义（`:637` 注释），必须整段读完再改。
+## 并行底座读数（`D-1207-42` 的规格基线，12-07）
+
+现尖 `4ac4b9fe4f` 上同一构建、同一窗口，每档 1 热 + 2 轮取 min、三数同源（工作机非净场，`[load]` 2–30%，绝对值标注“不可比”，比值照报；两轮比值差 ≤ 2%）：
+
+| 程序 | `fvm` | `prl -t1` | `prl -t16` | `T_1/T_S` | `T_S/T_P` |
+|---|---|---|---|---|---|
+| `merge_sort`（叶子为 `array::sort`） | 1,919 | 9,555 | 8,405 | 4.98 | 0.23 |
+| `fib(30)` | 146 | 1,074 | 1,305 | 7.33 | 0.11 |
+| `map_heavy` | 254 | 2,088 | 1,636 | 8.21 | 0.16 |
+
+- 回归前同一套量具（不同窗口，不混算）：`T_1/T_S` = 1.03 / 1.02 / 1.03。
+- 取不到的：每任务成本、锁等待——需 profile 构建，留空不编数。
+- 观察：任务今天已建起（`fib`/`merge_sort`/`range_count` 各 3/5/12 个），速度不变；`-t16` 时 CPU 膨胀而墙钟不降，收益被单节点成本吃掉。
+- 判据（规格验收用）：`prl -t1` 对 `fvm` 不超过 1.1 倍；`fib(30)`、`map_heavy` 在 `-t16` 上有可报的加速。
