@@ -845,3 +845,40 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 - 2026-12-05 20:12（协调者） **插件点名“本事项开发两小时无新提交（20h）”**：属实，但本事项 `owner = "decision-maker"`，元层活按 `铁律 18` 归他那边；**协调者不派新车道、不改元层工具行为**。名下今天在动的是**车道交回的元层改动**：`lane/release-0-3-0-hook-guard @ cda48add05`（5 笔：`-Entry` 收窄、`--as-merge` 拒绝措辞、`test/runner.mjs`；两个自测 `as-merge-args 26/26`、`merge-batch 51/51` 已绿），**排在 `cases-layout` 与 docs 合并之后进车**，落尖后本事项即有一笔新提交。**不催决策者**：这条插件的处置是“把在办的事写清”，不是“催 owner”。
 - 2026-12-06 04:35（协调者） **插件报“本事项开发超两小时还没有分支（已 3d17h）”，逐条改判如下**：本事项装的是**工具与元层卡**（今夜新增 `C-1204-178`…`C-1204-187`：验收目录、`-Entry` 键形、`check-operator-uri-literals` 基线、`cleanup.log`、池锁文件、计划文本陈旧、`-Werror=switch`、点名读数 rc 被后置检查决定…），**元层行为归决策者（`铁律 18`）**，所以“没有分支”不是停滞，**是这条的活不该由车道分支承载**。协调者今夜自己落的（`docs/` 与工具侧的例外：注释级、判据文字、过时读数）：`integration` 上 `2042e79aacb0` 那笔（`internal` 记录收容、插件三条假警报在产出处修好、卡表）——**之后这批卡逐条按“卡”推进，不新开车道**；需要构建机读数的交合并位测给决策者。
 - 2026-12-06 06:45（协调者） **插件的“没有分支”再核：本事项名下今天在动的是两条车道枝**：`lane/camel-remote-build-kind @ 0c35676ffd`（`--layer` 模板继承 + `binaryBuild` 拒收，9 文件 +373/−19，已排合并位）与 `lane/release-0-3-0-install-taker @ a386911ced37`（install 按提交取字节并核、`version_check` 重算、serve 版本；`serve`/`lease` 拆子命令与单例锁在写）。**卡在窗口**：宿主 `load 36–44`、`runners` 2–4，装与读都在等空闲。
+
+## 2026-12-06 08:55 协调者：诊断 JSON 是“永远一份可解析的报告”
+
+渲染已定为**永远一份可解析的报告**：零诊断 ⇒ `[]`（一份空报告）；空串 ⇒ “没有报告”，是另一个事件。因此 `diag_json` 里断言“零诊断时 `stderr` 为空”的两条（`:214`/`:228`）**期望必须跟着改成 `[]`**——这是让期望与它测的行为一致，不是放宽。若条目名里带 `stderr_empty` 而断言已不是空串，名字同时改，并在 `test/selection/moved-entries.json` 记一行旧名→新名（铁律 24）。
+
+同轮另两件：① 本枝落后尖 31 笔时工具**拒绝测量**（`refusing to run: a reading taken through a mirror that is not the tip`）——换底到现尖再量；② 三条 `-Entry` 点名跑没有 `[SUMMARY]` ⇒ 工具判“空跑、不是绿也不当读数”，先单独跑一条查清它有没有起 plan stage，结论交 `task-751`（未知名字与选择回显那条）。
+
+## 2026-12-06 09:20 协调者：票池工具三笔在飞 + 一个误杀缺陷
+
+同一枝（`lane/release-0-3-0-install-taker`）上已落两笔：读数只比**字节**（`sha256(已装 camel-run)`/`sha256(已装 taker)` 对记录第 2/3 栏，删掉“树读不到记录提交就拒绝运行”）、**注释原样落地**（原缺陷：PS here-string 里注释的 `` `nproc `` 被当成 “`` `n `` = 换行”，注释被拆成两行、剩下的 `proc` 落到行首当命令；修法是注释里反引号写两个、`$` 写成 `` `$ ``，让展开后与写下的逐字节相同；测试改为**按展开测量**）。第三笔（无票专用退出码，`D-1206-43`）在做。
+
+宿主已按新尖装好并**真 serve 在发牌**（`serve: pid 765884 version 1865623aaaea`，`take-up-to 1` 拿到票），三行 sha256 全等。
+
+新缺陷（`C-1204-223`）：`host-tokens.sh` 的 `install` 换旧 serve 时**按命令行子串扫进程**，把执行安装的那层 shell 也杀了（`stopped … tail -8 started by unknown`，ssh exit 1）——修法：只认 `serve.lock` 的 pid、核 `/proc/<pid>/cmdline` 逐参数；记录缺失/pid 已死就不扫不杀。顺带：从已装那份跑 `install` 会“自己拷自己”（`cp: … are the same file`），报错应指出“install 要从检出跑”。
+
+流程事实：`camel-run.sh install` **不替没有 serve 的池起 serve**；起 serve 的正解是从检出跑 `CAMEL_INSTALL_HOST=<host> bash internal/tools/host-tokens.sh install`。
+
+## 2026-12-06 09:45 协调者：“没有 `[SUMMARY]`”的五个成因
+
+一条车道连续被读数推翻四个假设（tier 过滤 → 那棵树里没有条目 → 旧运行器 → 选择器），最后站住的是最不体面的那个：**它根本没跑**——宿主 checkout 被一条已死运行（`run=51064-…`，pid 早已不存在）的记录锁着，`camel-remote` 报 `this checkout is busy … HOST_NOSLOT=checkout`、`state=noslot: the host did not start this run`、`exit 4`；锁收掉后原样一跑即 `[PASS] 118.56 ms` + `[SUMMARY] total: 1`。
+
+由此“没有 `[SUMMARY]`”至少有五类成因，读数头必须能分辨：① 未知 `-Entry`/`-Plan` 名；② 名字对但被 `-Tier` 过滤（工具其实会说：`[INFO] named plan target(s) read at --tier fast: 1 entry of 1 plan file(s) started; the entries of the other layers need --tier all`）；③ 选中 0 条；④ 根本没跑（`state=noslot`/`exit 4`，死锁或别人的跑）；⑤ 要票没拿到（`exit 9` + “未运行”一行）。其中 ④ 的教训是：**`exit 4` 是读数，但它量的是死锁，不是被测的东西**。
+
+同轮另证：`check=gpu-plans total=187 pass=159 fail=12` 是 report-only 的既有宿主红（无 CUDA、负载相关，上一趟 10 条这一趟 12 条），按基线红记、不背账。
+
+## 2026-12-06 09:50 协调者：装后五项验收（读数只比字节 + 无票退出码 + 不误杀）
+
+装上的是 `~/camel-work/bin/camel-run`（无 `.sh`）`sha256 b5d168db4bc1bae27ac863fb95b3b1aeda1049d6a930948f5ba69f85569c1698` 与 `~/camel-work/bin/host-tokens.sh` `sha256 d22fbba8a4a715912e7376c7141c83728ab83a3192330082ba157f9399c183e7`；记录 `camel-run.sha` 原文 `e7b371363 b5d168db4bc1… d22fbba8a4a7…`（第 1 栏来源提交、第 2 栏脚本、第 3 栏 taker）；serve `pid 1838983 version d22fbba8a4a7`；装时 `2 file(s) replaced`。
+
+五项：
+1. **落后树探针**（`~/camel-work/tree`，HEAD `30879c57d4`，读不到装它的提交）照跑：头 `[camel-run] CAMEL_RUN b5d168db4bc1` + `installedFrom: e7b371363`，`PROBE-COMMAND-RAN`、`exit=0`，无 `RUN_EXIT=3`。
+2. **三条 `prl_handoff_functional`**：`four_threads_shapes` 89.23 ms、`nested_depth_three` 30.97 ms 绿；`gc_stress_generational`/`gc_stress_major` 仍 `gave_up=3`（`in_flow=0 empty=0 capped=567/717 wait_ms=1500 max_wait=500`）——与 142 登记的已知尖红同形。该趟 `camel-remote` 退出 1 是计划之后的 `check-doc-links` 13 条未验证引用（既有红），与批次无关。
+3. **字节反例**：给已装 `camel-run` 追加一行 ⇒ `installed bytes differ from the install record: expected b5d168db…, found 7aad2469…`、`exit=3`；改回 `exit=0`。
+4. **两行 sha256** 与记录两栏对号；装前的 64 位读不回来（记录单行覆盖写，且它命名的旧提交两处都不是可读对象），只有 12 位前缀可引——但"记录里的 64 位就是已装文件的字节"由第 3 项机械证明。
+5. **无票探针跑已装那份**（私池 2 票被两个独立 `flock` 占满、`CAMEL_TOKEN_WAIT_S=1`）：`未运行：等待 1 秒未得票 -- pool size=2 inUse=2 free=0, load …, cores 32`、`tokensPeak: 0`、`exit=9`、无 `[SUMMARY]`、命令未启动。
+
+边界（它自己写明）：第 5 项 gate 射程是"池一张没空"；"有票没人去取"（`mine=0` 那类）不在射程内——那是 `plan` 按设计不持票的预期读数，真症状归"起了 0 个 case"。

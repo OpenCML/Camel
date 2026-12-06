@@ -419,3 +419,31 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 - **20 个物理核**：8 个性能核（`EfficiencyClass=1`，每核成对 SMT：逻辑 0/1、2/3、4/5、6/7、8/9、10/11、12/13、14/15）+ 12 个能效核（`EfficiencyClass=0`，单线程，逻辑 16…27，每个一位）。
 - **每核取一个逻辑处理器的掩码 = `0x0FFF5555`**（`0x5555` = 8 个性能核各取偶数号；`0x0FFF0000` = 12 个能效核），掩码内物理核数正好 20。`0xFFFF5555` 的 28–31 位指向不存在的处理器，Windows 会拒。
 - **由此作废两批**：`0xffff`（逻辑 0–15 = **8 个物理核**）上跑的 16 线程读数、`0xfffff`（逻辑 0–19 = **12 个物理核**）上跑的 20 线程读数，都是超订 ⇒ 全部按 `0x0FFF5555` 重取（Lang 两侧线程 20、PyTorch `set_num_threads(20)` + `set_num_interop_threads(1)`，先小样再 3 轮）。
+## 2026-12-06 09:20 协调者：快层逐名比与三条“旧红自愈”的真相
+
+`test-tiers-thin` rebase 到尖后（父 = 当时的尖）跑快层：改前 `[SUMMARY] total: 8946, pass: 5213, fail: 37`、改后 `8961 / 5215 / 34`；逐名比 `only in base: 0`、`only in lane: 15`（全是新 build-skip，entry 5347→5362 与 `skipped by build 78→93` 一一对上）、`verdict differs: 4`。
+
+4 条判词变化里：1 条是新 `NOTCOMPARABLE`（`loadClassOf` 判的环境，不是绿转红）；另外 3 条（`frontend.ast_record_changed`、`headerweight.draft_graph_builder`、`registry.verify_ops`）在 base 上红、lane 上绿，**复跑后确认不是“变绿”也不是 flaky，是 base 那侧读数不成立**：base 对照树没有 origin 引用（`--changed` 退化成读整份记录 ⇒ `1 stale (1 missing)`）、没有编译数据库（`no compile database at …/build/compile_commands.json`）、`out` 软链把 lane 的安装指给了 base（`refusing to measure an install that is not this tree's build`）。因此 `37 → 34` 应读作“改前 37 里有 3 条根本没被读”。
+
+判据：改前 37 里那 3 条要在 `064dcbd815` 上真构建一次、用该树自己的安装重跑，才能与 lane 同口径相减。**两条读数不是一对，就不能相减。**
+
+## 2026-12-06 09:35 协调者：同口径下 34 对 34——那 3 条从来没红过
+
+`test-tiers-thin` 换底到尖后（tip 只比基线多一份重生成的覆盖表），把 base 侧补成同口径：`/tmp/base-20` 加 `origin` 远端并 fetch、删掉指向本枝的 `out` 软链、**真构建**（`npm run build` 857 步；`npm run profile` 的 collect-out 因工具链 `libstdc++` 缺 `GLIBCXX_3.4.36` 失败，把那份放进 `out/latest/libs` 再 `collect-out` 才成，并写出 `build-info.json`）、安装是自己的构建。三条结果全绿：`frontend.ast_record_changed` 150.10 ms、`headerweight.draft_graph_builder` 2.00 s、`registry.verify_ops` 666.05 ms。
+
+三处此前的红各自的原因随之消失：无 `origin` 引用（`--changed` 退化成读整份记录）、无 `build/compile_commands.json`、安装不是该树的构建（先报 `refusing to measure an install that is not this tree's build`，后报 `out/latest has no build-info.json`）。
+
+结论：`fail 37` 里那 3 条是**“没读”**，同口径下是 **34 对 34**——车道两笔既没修红也没造红；15 条新 build-skip 与 entry 5347→5362 一一对上，1 条新 `NOTCOMPARABLE` 是 `loadClassOf` 判的环境。
+
+判据（写死）：**两条读数不是一对，就不能相减**——同构建（含工具链那份 `libstdc++` 的补法）、同安装（`out` 不许软链别人的树）、同 `origin` 可读。
+
+## 2026-12-06 09:55 协调者：性能闸门只留一个判据（交回三分之二）
+
+枝 `lane/release-0-3-0-perf-budget @ 2860b4207a`（基 `6ceb6bf391`，12 文件 +237/−684）。已落：
+- **旧基线判红整条链删掉**：`perf-gate.mjs` 1214→920 行，`DEFAULT_BASELINE`/`BASELINE_SCHEMA`/`readBaseline`/`writeBaseline`/`compare`/`--update`/`--baseline`/`--threshold` 与判红段全去，只测不判（0 测得 / 2 用法或拒绝 / 3 测量失败）；`test/perf-baseline.json` 删除；引用面 8 处改净（`check-plan-fields.mjs`、`selftest/run.mjs`、`coverage-table.mjs`、`docs/test-plans.md` 等）；`coverage-table` 重生成后 `--check` 一致。
+- **一份判据**：`loadClassOf({load1,nproc,availableCores,anchorDrift})` 同时判宿主负载与锚漂移，返回 `reason: 'load' | 'anchorDrift' | null`（都坏按固定次序取 `'load'`）；`perf-ratio.mjs` 新增 `windowOf(loadBlock,{drift,limit})`、`judge(ratios, table, window)` 改问它；`perf-run.mjs` 删掉自己的 drift 判断，不可比原文 `[perf-run] NOT COMPARABLE (load|anchorDrift): …`、`exit 3` 不变；表头记 hostname / load / 读数树 sha。自检 `perf-ratio: 18 checks, 0 failed`、`load-comparable.test.mjs 13 pass`（新增静+稳 / 静+漂 / 忙+两者都坏 / 读不到+漂 四种输入）。
+- 被删判红点三条各一句："原来靠什么判、现在靠什么"（基线中位数+spread → 比值表 `limits.ratio`；`perf-run` 本地 drift 算式 → `windowOf`→`loadClassOf` 的 `reason`；`--threshold` 默认 15% → 没有阈值开关）。
+
+未做两件（等条件）：① `cpu_budget_ms` 退休 46 文件，主线 `test/tools/run-tests.mjs` 须等 `task-751` 落尖——**删字段与删判法必须同一口气落**，半边状态是没人验证的中间态；② 首代 `test/selection/perf-ratios.json` 需宿主安静窗（`load1 < 32`，当时 103.8），表为比值、表头记 hostname/load/读数树 sha，演示用未提交的演示表（不碰用例）。
+
+另：`node scripts/perf-gate.mjs --list` 在尖上本就 rc=2——`test/plans/perf/` 有 10 个计划未进 `PLANS` 分类（`docs_links`、`gc_tools`、`gemm_library_status`、`instruction_counts`、`instruction_counts_load`、`merge_sort_pure`、`reduce_layout_counts`、`rq2_c1`、`showcase_c3`、`showcase_d4`），已报决策者（元层）。

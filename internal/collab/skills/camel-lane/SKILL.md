@@ -418,6 +418,11 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   （`--root` **必填、不吃 cwd**；只用 node、秒级），红了就当场把那行改成"只讲事实与理由"的说法
   （例：把 `(lane/block-identity-by-content), not this cut: here the shape is refused by name` 改成
   `this cut does not shape it: the shape is refused by name`）**再交**，别等合并车退回来。
+  **公共树（`scripts/`、`src/` 这些树内工具与代码）的注释里不写 `internal/reports/`、`internal/plans/`、
+  `internal/reviews/`、`internal/questions/`、`internal/archive/` 这类交接目录路径**：`check-process-traces` 的
+  `handoverAlternative` 把这些路径当成"从公共树指向交接目录的指针"，写它就是痕迹（2026-12-06 实测：一条车道在
+  `scripts/promote.mjs` 头注释里写"写进 `internal/reports`"，那笔被拒；改成"the reports directory"就过）。
+  **提交钩子绿 ≠ ranged 检查绿**：钩子只看这一次推送的那一笔，`--range` 看整段；改完注释要**按 ranged 复跑一遍**再交。
 · **只改文字，怎么证明没改行为**（注释与 `desc` 也是判据的一部分：它决定下一个人重不重推一遍，所以改它要能证明"只改了话"）：
   ① `git diff --numstat` **逐行全是注释/文字行**（`#`、`//`、`/* */`、`desc = "…"`），没有一行代码；
   ② 受影响的选择器/解析器各跑一次**改前、改后**，报**条目数 + 名单逐名 0 差异**（不是只报条数）；
