@@ -503,7 +503,7 @@ node_ptr_t Builder::visitTryExpr(const AST::node_ptr_t &ast) {
     node_ptr_t funcNode = tree_->makeFunc("");
     // The mark the graph builder reads: this body is a `try` block's, so its graph's exit
     // behaviour is the one that turns the faults arising in it into error values.
-    tree_->setTryBlock(funcNode.get());
+    tree_->setTryBlock(funcNode);
     *funcNode << typeNode << execNode;
     setOriginFromAst(context_, typeNode, ast, camel::source::OriginKind::GctNode, "gct.try.type");
     setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.try.func");
@@ -2030,15 +2030,18 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
         } else if (
             caseLoadType == AST::LoadType::Data &&
             aCaseNode->front()->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
-            // `case v` / `case error e`: the fixed patterns over a `T?` / `T!` (design
-            // principles 3.8). The graph builder, which knows the scrutinee's type, binds
-            // the name in the arm or reports the pattern.
-            const auto &pattern    = aCaseNode->front();
-            const bool isError     = pattern->size() > 0;
-            const std::string name = (isError ? pattern->front() : pattern)
-                                         ->loadAs<AST::RefDataLoad>()
-                                         ->ref()
-                                         .toString();
+            // `case v` / `case error` / `case error e`: the fixed patterns over a `T?` / `T!`
+            // (design principles 3.8). `error` at the start of a pattern is a keyword, not a name:
+            // the pattern's own reference is that word, and the child, if any, is the name the
+            // error is bound to. So `case error` matches the error and binds nothing, and `case
+            // error e` binds it under `e`. The graph builder, which knows the scrutinee's type,
+            // binds the name in the arm or reports the pattern.
+            const auto &pattern   = aCaseNode->front();
+            const auto refPattern = pattern->loadAs<AST::RefDataLoad>();
+            const bool isError    = refPattern->ref().toString() == "error";
+            const std::string name =
+                pattern->size() > 0 ? pattern->front()->loadAs<AST::RefDataLoad>()->ref().toString()
+                                    : (isError ? std::string() : refPattern->ref().toString());
             gCaseNode = tree_->makeCase(isError ? CaseType::Error : CaseType::Bind, name);
             enterArmOf(ast, valueUnused);
             node_ptr_t caseExprNode = visitStmtBlock(aCaseNode->atAs<AST::StmtBlockLoad>(1));

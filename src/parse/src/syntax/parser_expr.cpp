@@ -1477,7 +1477,7 @@ void ParserImpl::parseMatchCase() {
     close(m, NK::MatchCase);
 }
 
-/// pattern : 'error' identDef
+/// pattern : 'error' identDef?
 ///         | identRef (enumTuplePattern | enumStructPattern)?
 ///         | literal
 ///         | '_'
@@ -1489,12 +1489,13 @@ void ParserImpl::parseMatchCase() {
 /// (`case Shape::Circle(Shape::Square(x))`) is refused where it is written: what a nested pattern
 /// would bind has no meaning in the language, and the reading is not kept for a message.
 /// The only pattern of two words is `error e`, the second word of which is the name the error is
-/// bound to (design principles 3.8). `when` is not a keyword of the lexer but the guard of a
-/// `match` case (and the condition of a declaration), and it is written after the pattern:
-/// reading it as the second word here would swallow the guard, so `case error e when c` keeps its
-/// condition.
-/// A formatted string is not among the literals a pattern takes: an interpolation is not a
-/// constant, so `` case `...` `` is refused here, by the same rule that keeps a pattern a constant.
+/// bound to (design principles 3.8). `error` is a keyword at the start of a pattern, so `case
+/// error` is the case that matches the error and binds nothing, and the name it binds is written
+/// after it. `when` is not a keyword of the lexer but the guard of a `match` case (and the
+/// condition of a declaration), and it is written after the pattern: reading it as the second word
+/// here would swallow the guard, so `case error e when c` keeps its condition. A formatted string
+/// is not among the literals a pattern takes: an interpolation is not a constant, so `` case `...`
+/// `` is refused here, by the same rule that keeps a pattern a constant.
 void ParserImpl::parsePattern(bool fieldPosition) {
     const size_t m = mark();
     if (fieldPosition) {
@@ -1517,7 +1518,16 @@ void ParserImpl::parsePattern(bool fieldPosition) {
         } else if (cur_ == TK::LBrace) {
             parseEnumStructPattern();
         } else if (isError && cur_ == TK::Identifier && !atWord(0, "when")) {
-            parseIdentDef();
+            // The second word of `case error e` is the name the error is bound to, and it is a
+            // name like any other: `error` is the keyword here, so writing it again asks for a
+            // name that is the keyword (`case error error`), which is refused as such. The
+            // pattern keeps the shape of the two-word form without the name, so that the case is
+            // still read as the error case and one report says what is wrong.
+            if (atWord(0, "error")) {
+                error(SyntaxError::Kind::KeywordAsName, {e(TK::Identifier)}, pos_);
+            } else {
+                parseIdentDef();
+            }
         }
         break;
     }

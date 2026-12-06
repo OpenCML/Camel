@@ -1,0 +1,32 @@
+/**
+ * `error` at the start of a pattern is a keyword (design principles 3.8): `case error` matches the
+ * error of a failed `T!` and binds nothing, and the two-word form `case error e` binds the error
+ * under `e`. A case that binds nothing has no name to read in its body, so the body writes the
+ * word, and the case still takes the side that failed.
+ */
+
+func maybe(x: int) => int! {
+    if x > 0 {
+        return x
+    }
+    return error('Negative', 'not positive')
+}
+
+func main() sync {
+    let ok = maybe(5)
+    match ok {
+        case error => println('failed')
+        case v => println(v)
+    }
+    let bad = maybe(-5)
+    match bad {
+        case error => println('failed too')
+        case v => println(v)
+    }
+    // The name is written only where the pattern writes one.
+    let named = maybe(-6)
+    match named {
+        case error e => println(e.kind)
+        case v => println(v)
+    }
+}

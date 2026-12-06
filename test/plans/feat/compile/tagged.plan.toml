@@ -1574,3 +1574,26 @@ expect_output_contains = ["No matching function found for argument types", "shap
 expect_output_not_contains = ["a true", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+[[tests]]
+name = "try_block_value"
+desc = "`try { ... }` is a block expression whose value is the block's value with `!` appended (design principles 3.9). The block is its own graph: a fault raised in it becomes the error of the value the expression gives, so the program goes on; a block whose value is already `int!` gives `int!` and not `int!!`, because a boundary adds no second `!`."
+kind = "behavior"
+case = "../../../cases/compile/tagged/try_block_value.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "Negative\n4\n7\n"
+expect_output_not_contains = ["[Error]", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "error_case_without_a_name"
+desc = "`error` at the start of a pattern is a keyword (design principles 3.8): `case error` matches the error of a failed `T!` and binds nothing, while `case error e` binds the error under `e`. A case that binds nothing runs a body that reads no name, and it is still the case that takes the side that failed."
+kind = "behavior"
+case = "../../../cases/compile/tagged/error_case_without_a_name.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "5\nfailed too\nNegative\n"
+expect_output_not_contains = ["[Error]", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

@@ -1294,7 +1294,7 @@ Builder::visitTaggedMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, T
     const GCT::node_ptr_t taggedCase = openingCase(taggedSide);
     const GCT::node_ptr_t restCase   = openingCase(restSide);
     if (taggedCase == nullptr) {
-        malformed(type->isNullable() ? "'case null' is missing" : "'case error e' is missing");
+        malformed(type->isNullable() ? "'case null' is missing" : "'case error' is missing");
     }
     if (restCase == nullptr) {
         malformed("the case for the value is missing ('case v' or 'case _')");
@@ -1331,7 +1331,9 @@ Builder::visitTaggedMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, T
             }
             caseStep.bind = [&, caseNode, onTagged, isNull, caseType] {
                 if (onTagged) {
-                    if (type->isFallible()) {
+                    // `case error` matches the error and binds nothing; the name is bound only
+                    // where the pattern wrote one (`case error e`).
+                    if (type->isFallible() && !caseNode->binding().empty()) {
                         insertNode(
                             caseNode->binding(),
                             applyTagOperator(camel::core::oper::TagErrorInfo, name, caseNode));
@@ -1356,7 +1358,9 @@ Builder::visitTaggedMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, T
     const GCT::node_ptr_t restExec   = restCase->at(0);
     std::vector<arm_ptr_t> arms(2);
     arms[0] = buildArm(taggedExec, [&] {
-        if (type->isFallible()) {
+        // `case error` matches the error and binds nothing; the name is bound only where the
+        // pattern wrote one (`case error e`).
+        if (type->isFallible() && !taggedCase->binding().empty()) {
             insertNode(
                 taggedCase->binding(),
                 applyTagOperator(camel::core::oper::TagErrorInfo, name, taggedCase));

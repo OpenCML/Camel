@@ -213,7 +213,7 @@ staticLoopHeader   : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr | dataExpr)
 typeCasePattern    : 'struct' | 'tuple' | 'func' | '#' 'leaf' | '_' | typeExpr
 matchCase          : 'case' pattern ('|' pattern)* whenClause? '=>' blockExpr
-pattern            : 'error' identDef
+pattern            : 'error' identDef?
                      | identRef (enumTuplePattern | enumStructPattern)?
                      | literal
                      | '_'
