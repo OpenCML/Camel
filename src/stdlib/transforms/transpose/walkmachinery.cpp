@@ -1238,7 +1238,7 @@ gc_node_ref_t componentReadOf(
 std::string describeNodeValue(const WalkContext &ctx, gc_node_ref_t value) {
     const camel::runtime::GCNode *node = ctx.function->node(value);
     return std::to_string(value) + ':' +
-           (node != nullptr ? std::string(camel::runtime::nodeKindName(node->kind))
+           (node != nullptr ? std::string(camel::runtime::storedKindName(node->kind))
                             : std::string("-"));
 }
 

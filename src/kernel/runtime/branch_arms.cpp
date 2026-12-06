@@ -52,10 +52,10 @@ std::string describe(const Program &program, const GCGraph *graph, gc_node_ref_t
     if (!node) {
         return std::format("node {}", ref);
     }
-    // The kinds are named once (`camel/runtime/oper_shape.h#nodeKindName`), which is also where a kind
-    // that stands for one of the four operators is named by the operator. "node" -- what this dump
-    // prints for a ref that is not one -- is this dump's own word for the unnamed case.
-    const std::string_view kind = camel::runtime::nodeKindName(node->kind);
+    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`), which is also where a
+    // kind that stands for one of the four operators is named by the operator. "node" -- what this
+    // dump prints for a ref that is not one -- is this dump's own word for the unnamed case.
+    const std::string_view kind = camel::runtime::storedKindName(node->kind);
     std::string text = std::format("{} {}", kind.empty() ? "node" : kind, ref);
     if (node->kind == GCNodeKind::Oper) {
         text += std::format(" ({})", graph->nodeBodyAs<GCOperBody>(ref)->uri());
