@@ -367,6 +367,19 @@ exits -- so a killed run cannot carry one away and there is no reclamation pass.
 of cores the machine may use. A request for a width larger than the pool is cut to the pool and says so
 on stderr (`[tokens] width N > pool M: using M`).
 
+The host's serve is the **installed** copy, and `install` is what puts it there: it copies this script to
+`~/camel-work/bin` and starts that copy's serve. It runs on the build host only, and refuses anywhere else
+until `CAMEL_INSTALL_HOST` names that host:
+
+```
+host-tokens: refusing to install: set CAMEL_INSTALL_HOST=<host> to confirm the expected host; this host is 'tangshan88'
+```
+
+That serve follows the bytes it was installed as: each pass of its loop it compares the version it started
+from with the one on disk, and when a new copy is installed it waits for the pool to be quiet (no holder,
+no ticket) and then replaces itself -- same lock, same pool, no token cleared -- saying
+`serve upgraded <old> -> <new>` in its log. A holder or a waiter is a reason to wait, not to interrupt it.
+
 Who takes one:
 
 | caller | how | what it holds |
