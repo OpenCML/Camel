@@ -1158,6 +1158,38 @@ auto Builder::whenPredicateNamed(
                                  "at compile time";
                 return RowAnswer<generic_ref_t>::nothing();
             }
+            case NameRow::BlockHead: {
+                // The body of a headed block reads the module its head names, and this row answers
+                // from that module's exports alone, the innermost head first and only while the
+                // body is being built -- the same row `names.cpp` answers for a value, asked here
+                // for a predicate (design 4.4, 15.1). A block head cuts no scope around its body:
+                // what its module does not export is left to the module's own names, the imports
+                // and the prelude, which the rows above and below this one ask.
+                if (exports_ == nullptr) {
+                    return RowAnswer<generic_ref_t>::absent();
+                }
+                for (auto head = blockHeadModules_.rbegin(); head != blockHeadModules_.rend();
+                     ++head) {
+                    if (*head == nullptr) {
+                        continue;
+                    }
+                    const auto found = exports_->exportedEntity(**head, Reference(written));
+                    if (!found.has_value() || found->isTag()) {
+                        continue;
+                    }
+                    if (const generic_template_ptr_t tmpl = templateOf(*found); tmpl != nullptr) {
+                        return RowAnswer<generic_ref_t>::has(generic_ref_t(tmpl));
+                    }
+                    problem.outcome = WhenOutcome::NotCompileTime;
+                    problem.subject = written;
+                    problem.detail  = std::format(
+                        "module '{}' brings it, and it is not a generic function answered at "
+                        "compile time",
+                        (*head)->name());
+                    return RowAnswer<generic_ref_t>::nothing();
+                }
+                return RowAnswer<generic_ref_t>::absent();
+            }
             case NameRow::Prelude:
                 // The prelude's own export table: a condition reaches those names through the
                 // ambient bindings above, which is the row this chain has always used.

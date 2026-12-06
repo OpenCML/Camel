@@ -49,6 +49,10 @@ json attrValueJson(camel::core::attr::AttrValueId id) {
     }
     case attr::ValueKind::Int:
         return v.integer;
+    case attr::ValueKind::Float:
+        // The number, as JSON carries it: a NaN has no spelling here, and the bit pattern two NaNs
+        // differ by is the text form's (node_attrs.cpp, the attribute's own printer).
+        return v.real;
     case attr::ValueKind::Symbol:
         return v.text;
     case attr::ValueKind::Graph:

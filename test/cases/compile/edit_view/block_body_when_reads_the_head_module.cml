@@ -1,0 +1,28 @@
+/**
+ * A `when` written inside a headed block's body reads the module the head names, as a name written
+ * in the body does (design 4.4, 15.1): `nodes` is that module's, so the condition's report names the
+ * module and says what the name is -- a function a condition cannot call. A chain that does not read
+ * that layer calls the name unknown instead, and the two sentences are the two readings.
+ *
+ * The case holds the row's answer, not an error: the head module exports no compile-time predicate
+ * today, so the reading a program can reach is that sentence. The day a head module exports one, a
+ * `when` naming it is answered as a predicate and this program compiles, and this case becomes the
+ * positive one without being rewritten -- the answer moves with the row.
+ */
+
+import { edit, exit } from graph
+
+func f(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let g = edit d = f {
+        func g2::<T>(z: T) => T when nodes::<T>() {
+            return z
+        }
+        println('in block')
+        exit(d)
+    }
+    println('done')
+}

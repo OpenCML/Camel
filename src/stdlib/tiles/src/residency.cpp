@@ -63,6 +63,10 @@ const char *regionClassName(GCRegionKind kind) {
         return "loop-condition";
     case GCRegionKind::LoopBody:
         return "loop-body";
+    case GCRegionKind::EachBody:
+        return "each-body";
+    case GCRegionKind::EachCond:
+        return "each-cond";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:

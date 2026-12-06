@@ -99,6 +99,25 @@ case Value::Kind::IntArray: {
                     "an array that came back through the bridge was passed to an operator that "
                     "takes one, which the bridge does not do yet");
             }
+            case Value::Kind::Foreign: {
+                // A handle the program got back from the runtime and hands on to another operator:
+                // the slot holds the object the handle names, and the type is the handle's own, the
+                // way the interpreter passes one. The count is not moved -- the call borrows the
+                // object, and the handle the program holds keeps it alive. No rule of this back end
+                // passes a handle yet (no C++ type it writes names one), so this is the shape for
+                // the day one does rather than a path a program takes today.
+                const auto *root = static_cast<const camel::core::mm::RootHandle *>(v.foreign);
+                if (root == nullptr || root->type() == nullptr) {
+                    throw camel::core::error::RuntimeFault::make(
+                        camel::core::error::RuntimeDiag::PassInternalError,
+                        "std::cpp",
+                        "a handle with no object was passed to an operator, and the bridge cannot "
+                        "name the type of what the handle names");
+                }
+                slots_.push_back(toSlot<camel::core::rtdata::Object *>(root->get()));
+                types_.push_back(const_cast<Type *>(root->type()));
+                break;
+            }
             case Value::Kind::Void:
                 slots_.push_back(NullSlot);
                 types_.push_back(Type::Void());

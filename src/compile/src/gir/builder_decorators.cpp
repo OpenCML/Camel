@@ -222,10 +222,13 @@ std::optional<camel::core::attr::AttrSetId> Builder::staticGrantOf(const GCT::no
                     }
                     case NameRow::Local:
                     case NameRow::Module:
+                    case NameRow::BlockHead:
                     case NameRow::EveryImport:
                     case NameRow::Prelude:
-                        // The scopes and the module's own names are asked above (programName), and
-                        // this probe reads no operator's merged set and no prelude export.
+                        // The scopes, a headed block's module and the module's own names are not
+                        // what this probe reads, and the walk starts at the named imports: the
+                        // rows above that one are named here so the switch writes every row out,
+                        // and they are never asked.
                         return EntityAnswer::absent();
                     }
                     return EntityAnswer::absent();

@@ -45,9 +45,9 @@
  *                                                        an ACCS (`graph/gc_graph_view.h`),
  * answered from the operation the node performs
  *   --                     `value`, `call`, `brch`,      the answer is not an operator record's: a
- *                          `loop`, `gate`                value is computed from what it reads, a
- *                                                        call and a gate are anchors, a branch and
- * a loop stand for what runs inside them
+ *                          `loop`, `gate`, `each`        value is computed from what it reads, a
+ *                                                        call and a gate are anchors, a branch, a
+ * loop and an each stand for what runs inside them
  *
  * `oper_not_free` is one row for three of the four terms on purpose. A row per term would be four
  * tables where the reader's question is one -- may a pass move this node -- and a node kept for a
