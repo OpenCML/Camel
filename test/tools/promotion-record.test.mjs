@@ -88,9 +88,13 @@ function write(dir, rel, text) {
 
 // A repository whose scripts are this tree's scripts: the hook resolves `$top/scripts/promotion-record.mjs`
 // and the script under test is the shipped one, copied so that the fixture's own tree carries it.
-function buildFixture(record) {
+function buildFixture(record, options = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promotion-record-'));
-    write(dir, 'scripts/promotion-record.mjs', fs.readFileSync(recordScript, 'utf8'));
+    // A check that reads the sentence a refusal states would fail on a reworded one; a fixture that
+    // rewords the sentence therefore says whether the check reads the words or the answer.
+    let script = fs.readFileSync(recordScript, 'utf8');
+    for (const [from, to] of options.reword ?? []) script = script.split(from).join(to);
+    write(dir, 'scripts/promotion-record.mjs', script);
     write(dir, 'scripts/hooks/pre-push', fs.readFileSync(hookScript, 'utf8'));
     write(dir, 'internal/tools/camel-gate.local.json', JSON.stringify({ mergeWorktree: dir }, null, 2));
     write(dir, 'src/clean.c', '// The program reads nothing and answers zero.\nint main(void) { return 0; }\n');
@@ -111,6 +115,23 @@ function verifyPromotion(dir, sha) {
         encoding: 'utf8',
     });
     return { status: run.status ?? -1, out: `${run.stdout ?? ''}${run.stderr ?? ''}` };
+}
+
+// The answer as a caller reads it: the one machine-readable line the script ends with. A test that
+// reads this cannot be moved by a reworded sentence, and the sentence a person reads is then free to
+// say the same thing better.
+const STATE = 'PROMOTION_RECORD_STATE ';
+function stateOf(out) {
+    const line = out
+        .split('\n')
+        .filter((one) => one.startsWith(STATE))
+        .pop();
+    if (!line) return null;
+    try {
+        return JSON.parse(line.slice(STATE.length));
+    } catch {
+        return null;
+    }
 }
 
 // --- the shell git would start a hook with -----------------------------------
@@ -170,41 +191,87 @@ const good = buildFixture(promotionRecord);
 const held = verifyPromotion(good.dir, good.tip);
 check(
     'a tip whose record sits one commit above it is accepted',
-    held.status === 0 && held.out.includes('has a promotion record') && held.out.includes('promotion 9'),
+    held.status === 0 && stateOf(held.out)?.status === 'accepted',
     held.out,
 );
 
 const absent = verifyPromotion(good.dir, good.above);
 check(
-    'a tip with no record naming it is refused, in the words that name the missing reading',
-    absent.status === 1 && absent.out.includes('缺晋级记录'),
+    'a tip with no record naming it is refused, with the reason that names the missing reading',
+    absent.status === 1 && stateOf(absent.out)?.refusals?.[0]?.reason === 'no-record',
     absent.out,
 );
 
 // The record below names a tip this checkout does not have: the guard is `--is-ancestor`, and it is
 // exit 2 because a checkout that cannot see a commit has answered nothing about it.
 const stranger = verifyPromotion(good.dir, absentTip);
+const strangerState = stateOf(stranger.out);
 check(
     'a tip this checkout does not carry is undecided (2), not a red',
-    stranger.status === 2 && stranger.out.includes('not on this checkout'),
+    stranger.status === 2 &&
+        strangerState?.status === 'undecided' &&
+        strangerState?.refusals?.[0]?.reason === 'tip-not-on-history',
     stranger.out,
 );
 
-function refusedBy(mutate, expects, name) {
-    const fixture = buildFixture((tip) => promotionRecord(tip, mutate));
+// A refusal is read as fields: `status`, then the `reason` of the refusal, then -- where a count
+// decided it -- the counts by name. No sentence of the output is compared here.
+function refusedBy(mutate, reason, name, options = {}) {
+    const { fields = {}, reword = null, says = null } = options;
+    const fixture = buildFixture((tip) => promotionRecord(tip, mutate), { reword });
     const run = verifyPromotion(fixture.dir, fixture.tip);
-    check(name, run.status === 1 && expects.every((word) => run.out.includes(word)), run.out);
+    const state = stateOf(run.out);
+    const refusal = state?.refusals?.find((one) => one.reason === reason);
+    const sameFields = refusal && Object.entries(fields).every(([key, value]) => refusal[key] === value);
+    // The sentence a person reads is asked for only where the fixture reworded it, and then the
+    // check is that the reworded sentence -- not the shipped one -- is what the output carries.
+    const reworded = says === null || (run.out.includes(says) && !run.out.includes(reword[0][0]));
+    check(name, run.status === 1 && state?.status === 'refused' && Boolean(refusal) && sameFields && reworded, run.out);
 }
 
-refusedBy({ comparison: { new_reds: 0, vanished_reds: 0 } }, ['comparison.against'], 'a record that was compared with nothing is refused');
-refusedBy({ comparison: { against: 'promotion-8', new_reds: 2, vanished_reds: 0 } }, ['new reds'], 'a record with new reds is not a basis to publish');
+refusedBy({ comparison: { new_reds: 0, vanished_reds: 0 } }, 'comparison-missing', 'a record that was compared with nothing is refused');
+refusedBy(
+    {
+        comparison: {
+            against: 'promotion-8',
+            new_reds: 2,
+            attributed_reds: 0,
+            unattributed_reds: ['feat.opt.one', 'feat.opt.two'],
+            vanished_reds: 0,
+        },
+    },
+    'new-reds-unattributed',
+    'a record with new reds is not a basis to publish',
+    { fields: { new_reds: 2, attributed: 0, unattributed: 2 } },
+);
+// The same refusal, in a copy of the script whose sentence says it differently: the reason and its
+// counts are what the check reads, so the words are free.
+const reword = [
+    [': comparison.new_reds is ', ': the new reds number '],
+    [' of them name no lane that owns them', ' of those have no owning lane named'],
+];
+refusedBy(
+    {
+        comparison: {
+            against: 'promotion-8',
+            new_reds: 2,
+            attributed_reds: 0,
+            unattributed_reds: ['feat.opt.one', 'feat.opt.two'],
+            vanished_reds: 0,
+        },
+    },
+    'new-reds-unattributed',
+    'the same refusal reads the same reason when its sentence is worded differently',
+    { fields: { new_reds: 2, attributed: 0, unattributed: 2 }, reword, says: 'of those have no owning lane named' },
+);
 refusedBy(
     { timeouts_rerun: { count: 2, run_alone: true, green: ['a.b'], still_red_not_timeout: [] } },
-    ['account for'],
+    'timeouts-unaccounted',
     'a record that accounts for only some of its timeouts is refused',
+    { fields: { count: 2, green: 1, still_red: 0 } },
 );
-refusedBy({ readings: { total: 100, pass: 90, fail: 9 } }, ['readings.total/pass/fail/skip'], 'a record with missing layer cells is refused');
-refusedBy({ tier: '' }, ['which layer'], 'a record that does not say which layer it measured is refused');
+refusedBy({ readings: { total: 100, pass: 90, fail: 9 } }, 'readings-not-counts', 'a record with missing layer cells is refused');
+refusedBy({ tier: '' }, 'tier-missing', 'a record that does not say which layer it measured is refused');
 
 // --- the hook, over a real develop push --------------------------------------
 const shell = hookShell();
