@@ -26,6 +26,7 @@
  *   `--list` takes the same walk and prints the same report, and exits 0: it asks for the reading and
  *   not for the verdict.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -56,8 +57,54 @@ if (!root) {
     );
     process.exit(2);
 }
+const ledgerAt = valueOf('--ledger', path.join(here, 'process-traces-published.txt'));
 const base = valueOf('--base', 'origin/integration');
 const tip = valueOf('--tip', 'HEAD');
+
+// The published ledger: commits whose MESSAGE cannot be read because it is already public, and whose
+// lines are still read. Each name must be a commit of this repository -- a name that resolves to
+// nothing, or to something that is not a commit, is a refusal and not a line to skip, because a ledger
+// that may name anything is a place to hide a trace.
+function readLedger(file) {
+    let text;
+    try {
+        text = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+        if (error.code === 'ENOENT') return new Map();
+        console.log(`check-process-traces-commits: the ledger ${file} could not be read: ${error.message}`);
+        process.exit(2);
+    }
+    const published = new Map();
+    for (const [index, raw] of text.split('\n').entries()) {
+        const line = raw.replace(/\s+$/, '');
+        if (!line.trim() || line.trimStart().startsWith('#')) continue;
+        const name = line.trim().split(/\s+/)[0];
+        if (!/^[0-9a-f]{40}$/.test(name)) {
+            console.log(`check-process-traces-commits: ${file}:${index + 1}: '${name}' is not a full commit object name.`);
+            process.exit(2);
+        }
+        // The name is checked in the repository the ledger lives in, which is the one whose history it
+        // describes -- a caller may read another tree (a fixture, a checkout of an older commit) and the
+        // ledger is still about the history it was written for.
+        let kind = '';
+        try {
+            kind = execFileSync('git', ['-C', path.dirname(file), 'cat-file', '-t', name], {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe'],
+            }).trim();
+        } catch {
+            kind = '';
+        }
+        if (kind !== 'commit') {
+            console.log(`check-process-traces-commits: ${file}:${index + 1}: '${name}' is not a commit of this repository (it reads as '${kind || 'missing'}').`);
+            process.exit(2);
+        }
+        published.set(name, line.trim().slice(name.length).trim());
+    }
+    return published;
+}
+
+const published = readLedger(ledgerAt);
 
 function git(...gitArgs) {
     return execFileSync('git', ['-C', root, '-c', 'core.quotepath=false', ...gitArgs], {
@@ -89,6 +136,7 @@ for (const line of walk.split('\n')) {
 
 const traced = [];
 let merges = 0;
+let exempted = 0;
 for (const commit of commits) {
     if (commit.parents.length > 1) {
         merges += 1;
@@ -99,7 +147,11 @@ for (const commit of commits) {
     let output = '';
     let clean = true;
     try {
-        output = execFileSync(process.execPath, [checker, '--root', root, '--range', how], {
+        const asked = [checker, '--root', root, '--range', how];
+        // The message of a published commit is the one line of a commit that cannot be repaired;
+        // its added lines are asked exactly as before, because a new trace in a comment is still new.
+        if (published.has(commit.sha)) asked.push('--exempt-message', commit.sha);
+        output = execFileSync(process.execPath, asked, {
             encoding: 'utf8',
             maxBuffer: 1 << 28,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -113,6 +165,7 @@ for (const commit of commits) {
             process.exit(2);
         }
     }
+    if (published.has(commit.sha)) exempted += 1;
     if (clean) continue;
     const subject = safeSubject(commit.sha);
     traced.push({ sha: commit.sha, subject, ranges: how, lines: output.split('\n').filter((one) => one.trim()) });
@@ -133,7 +186,7 @@ for (const commit of traced) {
 const read = commits.length - merges;
 const summary =
     `check-process-traces-commits: ${commits.length} commit(s) in ${base}..${tip}, ${read} read, ` +
-    `${merges} merge(s) not read, ${traced.length} with traces`;
+    `${merges} merge(s) not read, ${traced.length} with traces, ${exempted} message(s) exempt as published`;
 console.log(summary);
 if (listOnly) process.exit(0);
 process.exit(traced.length ? 1 : 0);
