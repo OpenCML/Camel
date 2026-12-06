@@ -1,0 +1,22 @@
+// `range(a, b, s)` is the value of the library's named type `Range`, the same value `a..b` is with
+// the step written out (design principles 4.2, 5.4): it builds no array, and the array of the
+// integers it names is `to_array`'s. So the call sits where a `Range` is expected, prints as the
+// three numbers it is, and answers `is_empty` as the value it is.
+
+func main() sync {
+    // The value itself: the three numbers, as the interval `a..b` writes them down.
+    println(range(0, 10, 3))
+    println(range(10, 0, -3))
+
+    // Bound where `Range` is the declared type -- the call is that type, not an array.
+    let r: Range = range(0, 10, 3)
+    println(r->to_array())
+
+    // The same value `to_range(a, b, s)` is: two spellings, one type.
+    println(r == to_range(0, 10, 3))
+    println(to_range(0, 10, 3)->to_array())
+
+    // The value's own questions answer for the integers it names, without building them.
+    println(range(3, 3, 1)->is_empty())
+    println(range(0, 9, 3)->len())
+}

@@ -493,12 +493,55 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step"
-desc = "`range(a, b, step)` is the integers `a`, `a + step`, ... below `b`, and above `b` when the step is negative: the array of a step, empty when the step carries the start to the side it does not go. With a step of 1 it is the array of the interval's integers, and `a..b` itself is the range value those integers name (design principles 5.4). The step may be an expression."
+desc = "`range(a, b, step)` names the integers `a`, `a + step`, ... below `b`, and above `b` when the step is negative: the range value of that step, empty when the step carries the start to the side it does not go, and `to_array` is the conversion that reads those integers (design principles 4.2, 5.4). The step may be an expression."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_step.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "[0, 3, 6, 9]\n[0, 3, 6]\n[1]\n[10, 7, 4, 1]\n[10, 7, 4]\n[]\n[]\n[]\n[]\n[0, 4, 8, 12, 16]\n[20, 16, 12, 8, 4]\n[0, 1, 2, 3, 4]\n[2, 4, 6, 8]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.range_step_value"
+desc = "`range(a, b, s)` is the value of the type `Range`, the same value `a..b` is with its step written out (design principles 4.2, 5.4): it builds no array, prints as the three numbers it is, binds where `Range` is the declared type, answers the value's own questions, and `to_array` is the one conversion to the integers it names."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_step_value.cml"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.range_step_value.gir"
+desc = "The type of the call is read off the graph: the node `range(0, 5, 2)` is the operator `:struct/range` and its output type is `Range`, not `int[]` (design principles 4.2, 5.4). A reader of the graph sees the same type the compiler's binder sees."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_step_value.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const nodes = doc.graphs.flatMap((g) => g.nodes)
+const calls = nodes.filter((n) => n.label === ':struct/range')
+assert(calls.length >= 2, `no :struct/range node among ${JSON.stringify(nodes.map((n) => n.label).slice(0, 24))}`)
+for (const call of calls) {
+    assert(call.outputType === 'Range', `${call.label} at origin ${call.origin} is ${call.outputType}`)
+}
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.range_step_consumed"
+desc = "A `range(a, b, s)` call is consumed as a range value (design principles 4.2, 5.4): `for` walks it through its own `__iter__` one round per integer the step names, and `map` and `filter` over it give the array of results -- the same consumptions `a..b` answers, with the step written out."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_step_consumed.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "18\n10\n7\n4\n1\n4\n0\n[0, 1, 4, 9, 16]\n[2, 4]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -521,7 +564,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step_runtime"
-desc = "A step the compiler does not know is the run's: `range(0, 10, k)` with `k` 3 and -3 is the sequence it names, and with `k` 0 the fault the array form raises, RuntimeDiag::InvalidArgument, at the call ."
+desc = "A step the compiler does not know is the run's: `range(0, 10, k)` with `k` 3 and -3 is the sequence it names, and with `k` 0 the fault building the range raises, RuntimeDiag::InvalidArgument, at the call ."
 kind = "negative"
 case = "../../../cases/compile/stream/range_step_runtime.cml"
 args = ["${case}"]

@@ -1,36 +1,36 @@
-// `range(a, b, step)` is the integers `a`, `a + step`, ... below `b`, and above `b` when the step
-// is negative (design principles 4.2; the rule on
-// the rule). It is the array of a step: `a..b` is the range *value* of the unit step (design
-// principles 5.4) and `to_array` is where the two are the same integers.
+// `range(a, b, step)` names the integers `a`, `a + step`, ... below `b`, and above `b` when the
+// step is negative (design principles 4.2). It is the range *value* of that step -- the same value
+// `a..b` is, with a step of 1 (design principles 5.4) -- and `to_array` is the one conversion from
+// a range to the array of the integers it names, so it is where these numbers are read.
 
 func main() sync {
     // A positive step: a, a + step, ... below b, and the last element is the last one below b.
-    println(range(0, 10, 3))
-    println(range(0, 9, 3))
-    println(range(1, 2, 5))
+    println(range(0, 10, 3)->to_array())
+    println(range(0, 9, 3)->to_array())
+    println(range(1, 2, 5)->to_array())
     
     // A negative step: a, a + step, ... above b.
-    println(range(10, 0, -3))
-    println(range(10, 1, -3))
+    println(range(10, 0, -3)->to_array())
+    println(range(10, 1, -3)->to_array())
     
     // No element at all: the step has carried the start past the end, or the end is on the side
     // the step does not go to.
-    println(range(0, 10, -1))
-    println(range(10, 0, 1))
-    println(range(3, 3, 1))
-    println(range(3, 3, -1))
+    println(range(0, 10, -1)->to_array())
+    println(range(10, 0, 1)->to_array())
+    println(range(3, 3, 1)->to_array())
+    println(range(3, 3, -1)->to_array())
     
     // The step is an expression, and it is the run's step: the same call with a step the compiler
-    // does not know builds the same array.
+    // does not know names the same integers.
     let k = 4
-    println(range(0, 20, k))
-    println(range(20, 0, -k))
+    println(range(0, 20, k)->to_array())
+    println(range(20, 0, -k)->to_array())
     
-    // With no step this call is the array `a..b` names; the interval itself is the range value
-    // (design principles 5.4) and `to_array` is the call that makes the same array of it.
-    println(range(0, 5, 1))
+    // With a step of 1 the call names the integers `a..b` names, and `to_array` is the call that
+    // makes the array of them.
+    println(range(0, 5, 1)->to_array())
     
     // The bounds are the call's own arguments, so an expression is written as it is anywhere.
     let n = 3
-    println(range(n - 1, n + 7, 2))
+    println(range(n - 1, n + 7, 2)->to_array())
 }
