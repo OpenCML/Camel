@@ -2356,6 +2356,24 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
         node >= plan.dataIndexByRef.size()) {
         return std::nullopt;
     }
+    const camel::runtime::GCNode *self = graph->node(node);
+    if (self == nullptr) {
+        return std::nullopt;
+    }
+    // A node hands a failure on only where its own result is of the same shape: a failed `T!` is
+    // written into a slot of a type that has a failed form. A node whose result is an ordinary
+    // value is not skipped -- it *consumes* the failed `T!` (a call whose callee matches on it, a
+    // `!!`, a `case error` arm), and running it is what turns the failure into the value the
+    // program asked for. Skipping those and writing the pair into their slot would put a `T!` in a
+    // slot declared for another type: measured, the print of that slot aborts on the type of the
+    // value it was handed.
+    const camel::core::type::Type *selfType = self->dataType();
+    if (selfType == nullptr || selfType->code() != camel::core::type::TypeCode::Tuple ||
+        !tt::as_ptr<const camel::core::type::TupleType>(
+             const_cast<camel::core::type::Type *>(selfType))
+             ->isFallible()) {
+        return std::nullopt;
+    }
     const auto failedInput = [&](std::span<const camel::runtime::gc_node_ref_t> inputs)
         -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
         for (const camel::runtime::gc_node_ref_t input : inputs) {
@@ -2394,7 +2412,6 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
     // An operator written to see a failed input and decide for it runs: reading which arm a value
     // is belongs to it. The declaration is asked only now, so a node whose inputs all hold values
     // pays for no lookup and no lock.
-    const camel::runtime::GCNode *self = graph->node(node);
     if (self != nullptr && self->kind == camel::runtime::GCNodeKind::Oper) {
         const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
         if (body != nullptr && camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
