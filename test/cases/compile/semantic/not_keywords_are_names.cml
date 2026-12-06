@@ -5,7 +5,7 @@
  * is an ordinary syntax error rather than a dedicated diagnostic.
  * `try` is not among them any more: it opens a block whose value is fallible
  * (design principles 3.9), so it is a keyword and a name written `try` is refused
- * (`err.try_is_not_a_name` in the plan reads that refusal).
+ * (`parse.core/syntax.try_is_not_a_name` in the plan reads that refusal).
  */
 
 func raise(x: int) => int {
