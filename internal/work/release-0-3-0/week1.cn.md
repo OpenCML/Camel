@@ -1,0 +1,81 @@
+# 第 1 周（12-07 至 12-13）进度表
+
+一行一项。每个合批之后更新“状态”“交回 sha”“验收读数”三列；到 12-13 按排期页的“周末判据”对表验收。
+
+状态取值：未开 / 在做 / 交回待合 / 已落尖 / 顺延 / 不适用。
+
+## 稳定
+
+| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
+|---|---|---|---|---|
+| develop 前进（崩溃族清零） | seat-merge-2 | 在做 | — | 147：`new red` 51，崩溃 10 条；revert 落尖后点名 10→8 待出 |
+| 令牌池切重写版 | seat-merge-1 | 在做 | — | 尖已含重写版，install 与 `show` 首两行待报 |
+| 过时卡清账（常驻） | lane-misc | 在做 | — | AST 重录 `0 stale`（`dc9eee2ba4` 待合）；小残留三项待开 |
+
+## 落地
+
+| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
+|---|---|---|---|---|
+| `try` 语法 | — | 已落尖 | — | 随 `try-syntax` 车进尖 |
+| 故障是值 | lane-witness | 在做 | — | `attempt.kinds/nested` 2/2；`lowest_index` 四后端 4/4；换底重跑六条待出 |
+| 时钟到达 | lane-kinds-oper | 已落尖 | — | `clock-arrival@f1413af728` 进 `8b633677007f` |
+
+## 小项成批
+
+| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
+|---|---|---|---|---|
+| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | — | 先做前端半（`T[...]`→`T` 取元素 + 端口检查） |
+| `constas` 写在任何参数上与 `has_aux` | lane-enter-shape | 未开 | — | — |
+| 编译期值的封闭集合 | lane-enter-shape | 未开 | — | — |
+| 循环状态的类型与标注 | lane-kinds-oper（改派） | 在做 | — | 见 small-items-b 四项之一 |
+| 整数细则与 `floor_div`/`floor_mod` | lane-kinds-oper（改派） | 在做 | — | 同上 |
+| 广播的编译期错误 | lane-kinds-oper（改派） | 在做 | — | 同上 |
+| 轴不收负数 | lane-kinds-oper（改派） | 在做 | — | 同上 |
+| `race` 按 `null` 不算赢 | lane-editview-a | 在做 | — | — |
+| `each` 遍历字符串与映射 | lane-editview-a | 未开 | — | — |
+| 定长数组 `append` | lane-editview-a | 未开 | — | — |
+| `fold`/`scan`/`pairwise_*` 改名 | lane-editview-a | 未开 | — | — |
+| `#leaf` 改标签模式 | lane-block-hash | 在做 | — | 按 `D-144`：通用标签模式 + `tree.cml` 三臂 |
+| `#impl` 重叠检查 | lane-block-hash | 已实现 | — | `builder_modules.cpp:775-817` + 三条用例，读数待出 |
+| `#nondeterministic` 标签 | lane-block-hash | 在做 | — | 按 `D-144`：登表 + 按授予选实现 + 无确定版即诊断 |
+| 删 `#reads` | lane-block-hash | 在做 | — | 按 L930 一笔做全三样（形态 + `read_by` + 警告） |
+| 只留 `#kernel` | lane-block-hash | 未开 | — | — |
+| 核心算子 URI 改 `std:op/` | lane-block-hash | 未开 | — | 最宽，动手前报字面面 |
+| 规则判决“已抽样” | lane-parked-rebase | 未开 | — | — |
+| 环境变量台账 | lane-parked-rebase | 未开 | — | — |
+| 秩零规则收进一处 | lane-stdlib-reds | 在做 | — | 判据按 `D-142`：`T[...]` 进 `T` 一律真取元素 + 端口类型检查 |
+| 遍形参认 `Rule[]` 与 `opt::optimize` 的 `rules` 参数 | lane-witness | 在做 | — | 排在规则引擎地基之前 |
+| 小残留（`collect()`、内部编号、`std::macro` 常量按性质） | lane-misc | 未开 | — | 排在 AST 收尾之后 |
+
+## 中项
+
+| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
+|---|---|---|---|---|
+| 资源纳入类型（区③） | lane-oper-shape-guard | 在做 | — | 枝 `lane/release-0-3-0-resource-in-type`，计划已交 |
+| 计时改库函数（接资源纳入类型） | lane-oper-shape-guard | 未开 | — | 周末接上 |
+| 被动的调试观察 | lane-misc | 未开 | — | 先交三五行计划 |
+
+## 三条大线
+
+| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
+|---|---|---|---|---|
+| 核心层：旧枝摘取 | lane-editview-commit | 在做 | — | 先报摘取清单（不动 `no-publish-2`/`program-tables`） |
+| 核心层：SSA 尾巴 | lane-ssa-residue | 在做 | — | 清单四块已报；先跑点名取今日真红集 |
+| 核心层：图视图读者迁移（内核区） | lane-ssa-residue | 未开 | — | SSA 尾巴之后 |
+| 规则引擎地基 | lane-witness | 未开 | — | 索引→收齐匹配→`matches`→选参→`apply`→`rewrite` |
+| 流的核心 | lane-backend-speed | 未开 | — | 等施工规格 |
+| `.cmc` 读回与两处链接层上行依赖 | lane-editview-commit | 未开 | — | 摘取之后 |
+| 重构瘦身：删已被设计取代的 | lane-parked-rebase | 在做 | — | `Device`/旧流编码本周不动（结论进风险清单）；做死代码与去重 |
+| `C-1206-518`（stream 元组判据） | lane-backend-speed | 交回待合 | — | 9/9 绿（含 `k+carried=2` 加测）；待交回 |
+| `C-1206-520`（秩零，walk 半） | lane-stdlib-reds | 在做 | — | `sum_stated` 插桩 + 类型织入 |
+| `C-1206-520`（前端半 + 端口检查） | lane-enter-shape | 在做 | — | 先开关后拦截 |
+
+## 周末判据（12-13）
+
+- 小项全部落地：上表“小项成批”一栏没有“未开/在做”。
+- `try` 与故障是值全后端。
+- develop 每天前进一次。
+
+## 本周预估计不完（周初已向决策者报过）
+
+规则引擎地基多半只到“索引 + 收齐匹配 + `matches` + 选参”；`.cmc` 读回只到骨架；图视图迁移只能完成内核区半；计时改库函数顺延到第 2 周初；`循环状态类型`/`整数细则`/`广播编译期错误`/`轴不收负数` 四项大概率顺延。
