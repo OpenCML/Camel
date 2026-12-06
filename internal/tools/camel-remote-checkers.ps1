@@ -101,7 +101,7 @@ function Get-CamelGpuCheckEntry {
     param(
         [Parameter(Mandatory)][string]$Name,
         [int]$Exit = 0,
-        [ValidateSet('judged', 'not-applicable')][string]$Kind = 'judged',
+        [ValidateSet('judged', 'not-applicable', 'not-run')][string]$Kind = 'judged',
         [string[]]$Reds = @(),
         [string]$Reason = '',
         [object]$Refused = @(),
@@ -110,7 +110,9 @@ function Get-CamelGpuCheckEntry {
         [object]$Reading = $null,
         [object]$Result = $null
     )
-    if ($Kind -eq 'not-applicable') {
+    if ($Kind -eq 'not-applicable' -or $Kind -eq 'not-run') {
+        # `not-run`: the observation got no slot or printed no summary (`state=noslot` / `nosummary`) or
+        # never ran. It is not a reading, so the row is neither red nor green and carries no counts.
         $lines = if ($Reason) { 1 } else { 0 }
         $excerpt = if ($Reason) { @($Reason) } else { @() }
         return [pscustomobject]@{
@@ -146,7 +148,8 @@ function Get-CamelGpuCheckEntry {
     # sweep's own output, which the console carried whole.
     $captured = if ($null -ne $Result) { @($Result.excerpt) } else { @() }
     $excerpt = @($readingLines) + $windowLines + $refusalLines + $incomparableLines + $redLines + $captured
-    $failures = if ($null -ne $Reading) { [int]$Reading.fail } else { 0 }
+    $failures = 0
+    if ($null -ne $Reading -and $null -ne $Reading.fail) { $failures = [int]$Reading.fail }
     $green = $reds.Count -eq 0 -and $failures -eq 0 -and $Exit -eq 0
     $status = if ($reds.Count -gt 0) { 'fail' } elseif ($green) { 'pass' } else { 'skipped' }
     return [pscustomobject]@{

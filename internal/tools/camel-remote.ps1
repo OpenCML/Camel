@@ -5921,13 +5921,17 @@ exit `$code
                     # `state=read` reached the comparison as "the sweep printed no summary".
                     $reading = @{}
                     foreach ($group in 2..10) { $reading[$group] = $Matches[$group] }
+                    # `unknown` is "no value": a run that was never read prints it for every count and
+                    # for the red list, and it is parsed to $null and to no names -- never to 0 and
+                    # never to a case called `unknown`.
+                    $gpuCount = { param($word) if ($word -eq 'unknown') { $null } else { $word } }
                     $gpuReading = [pscustomobject]@{
-                        total   = $reading[2]
-                        pass    = $reading[3]
-                        fail    = $reading[4]
-                        skip    = $reading[5]
-                        refused = if ($reading[6] -match '^\d+$') { [int]$reading[6] } else { $reading[6] }
-                        red     = @($reading[7] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                        total   = & $gpuCount $reading[2]
+                        pass    = & $gpuCount $reading[3]
+                        fail    = & $gpuCount $reading[4]
+                        skip    = & $gpuCount $reading[5]
+                        refused = if ($reading[6] -match '^\d+$') { [int]$reading[6] } else { & $gpuCount $reading[6] }
+                        red     = @($reading[7] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ne 'unknown' })
                         redMore = [int]$reading[8]
                         seconds = $reading[9]
                         state   = $reading[10]
@@ -6741,10 +6745,19 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # the sweep ran says what a *timing* taken in that window is worth, and says nothing about
         # whether a functional assertion failed.
         $gpuOutcomeForRow = Get-CamelGpuOutcome -Reading $gpuReading
-        $gpuKind = if ($gpuOutcomeForRow.Kind -eq 'not-applicable') { 'not-applicable' } else { 'judged' }
+        # Only a read sweep is a judged reading. A sweep that got no slot, printed no summary, or never
+        # ran is not a reading at all: its row says "not run" with the state, and has no counts.
+        $gpuKind = switch ($gpuOutcomeForRow.Kind) {
+            'not-applicable' { 'not-applicable' }
+            'judged' { 'judged' }
+            default { 'not-run' }
+        }
         $gpuRowReason = if ($gpuKind -eq 'not-applicable') {
             $why = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
             "not applicable on this host (no CUDA device): $why"
+        } elseif ($gpuKind -eq 'not-run') {
+            $gpuRowState = if ($gpuReading -and $gpuReading.state) { $gpuReading.state } else { 'absent' }
+            "not run (state=$gpuRowState)"
         } else {
             ''
         }
