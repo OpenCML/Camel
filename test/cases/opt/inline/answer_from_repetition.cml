@@ -1,0 +1,9 @@
+// The same rule in its smallest shape: the answer printed is a repetition's value, and inlining
+// must hand it out through the EACH that owns it. Before that rule `std::cxx::inline` refused its
+// own graph here -- "GATE … runs in the body (region 0) and reads GATE …, which lies in the body of
+// EACH …" -- in one second.
+// Expected output: 6.
+func main() sync {
+    let ys = (0 .. 8)->map<func (i: int) => int { i * 2 }>
+    println(ys[3])
+}

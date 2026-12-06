@@ -1392,10 +1392,38 @@ gc_node_ref_t resolveValueCandidate(
     return resolved;
 }
 
+/// The value a nested control region hands to the region around it: the region's owner -- the EACH,
+/// LOOP or BRCH node, which runs there and reads its own parts' results (`branch_arms.cpp`, the
+/// exemption that lets a control region's owner read what it owns). A callee whose answer is
+/// computed inside a repetition answers that repetition's value; handing the node inside it to a
+/// reader in the region around it would make code that runs only while the repetition does look
+/// like something the caller always has, and the commit refuses the graph by that name.
+///
+/// A value already in `intoControl` (or in the body, when that is what was asked for) is returned
+/// unchanged. A region whose owner is gone is a value this cannot place, and answers nothing.
+gc_node_ref_t exitThroughNestedControlRegions(
+    const GraphDraft &draft, gc_node_ref_t value, uint32_t intoControl) {
+    gc_node_ref_t current = value;
+    // The regions a graph can nest are finite, so the walk ends: the guard is the cost of a
+    // malformed region table, not a licence to loop.
+    for (size_t steps = 0; current != kInvalidNodeRef && steps < 64; ++steps) {
+        const uint32_t here = controlRegionOf(draft, current);
+        if (here == intoControl) {
+            return current;
+        }
+        const GCRegion &region = draft.region(here);
+        if (!isControlRegionKind(region.kind) || region.owner == kInvalidNodeRef) {
+            return kInvalidNodeRef;
+        }
+        current = region.owner;
+    }
+    return kInvalidNodeRef;
+}
+
 gc_node_ref_t resolveInlineValueExit(
     const GraphTransaction &transaction, const DraftGraphCloneResult &cloned,
     const GCGraph *calleeGraph, const GraphTransaction *calleeTransaction,
-    std::span<const gc_node_ref_t> boundActualInputs) {
+    std::span<const gc_node_ref_t> boundActualInputs, uint32_t intoControl) {
     std::array<gc_node_ref_t, 3> candidates{
         cloned.returnNode,
         cloned.outputNode,
@@ -1411,10 +1439,14 @@ gc_node_ref_t resolveInlineValueExit(
             calleeGraph,
             calleeTransaction,
             boundActualInputs);
-        if (const gc_node_ref_t resolved =
-                resolveValueCandidate(transaction, current, boundActualInputs);
+        if (gc_node_ref_t resolved = resolveValueCandidate(transaction, current, boundActualInputs);
             resolved != kInvalidNodeRef) {
-            return resolved;
+            // The answer is the caller's, so it is read where the caller is: a value the callee
+            // computed inside a repetition leaves through that repetition's owner.
+            resolved = exitThroughNestedControlRegions(transaction.graph(), resolved, intoControl);
+            if (resolved != kInvalidNodeRef) {
+                return resolved;
+            }
         }
     }
     return kInvalidNodeRef;
@@ -1423,7 +1455,7 @@ gc_node_ref_t resolveInlineValueExit(
 gc_node_ref_t resolveInlineCtrlExit(
     const GraphTransaction &transaction, const DraftGraphCloneResult &cloned,
     const GCGraph *calleeGraph, const GraphTransaction *calleeTransaction,
-    std::span<const gc_node_ref_t> boundActualInputs) {
+    std::span<const gc_node_ref_t> boundActualInputs, uint32_t intoControl) {
     const auto &draft     = transaction.graph();
     gc_node_ref_t current = cloned.exitNode != kInvalidNodeRef     ? cloned.exitNode
                             : cloned.returnNode != kInvalidNodeRef ? cloned.returnNode
@@ -1435,7 +1467,13 @@ gc_node_ref_t resolveInlineCtrlExit(
             calleeGraph,
             calleeTransaction,
             boundActualInputs);
-        return draft.alive(current) ? current : kInvalidNodeRef;
+        if (!draft.alive(current)) {
+            return kInvalidNodeRef;
+        }
+        // The completion the caller waits on is the caller's as well: a body that finishes inside a
+        // repetition finishes when that repetition does, and the node the region around it waits on
+        // is the repetition's owner.
+        return exitThroughNestedControlRegions(draft, current, intoControl);
     }
     return kInvalidNodeRef;
 }
@@ -2380,6 +2418,9 @@ DraftInlineResult inlineCallableInDraft(
     if (cloned.returnNode != kInvalidNodeRef) {
         draft.setRegionResult(inlineRegion, cloned.returnNode);
     }
+    // The first id the splice itself made: everything below it is the callee's body, cloned into
+    // the regions its own regions became.
+    const size_t slotsAfterClone = draft.nodeSlotCount();
     CAMEL_LOG_INFO_S(
         "DraftInline",
         "Inline splice node {} cloned {} nodes from callee.",
@@ -2571,7 +2612,8 @@ DraftInlineResult inlineCallableInDraft(
         cloned,
         calleeGraph,
         calleeTransaction,
-        boundActualInputs);
+        boundActualInputs,
+        callBlockRegion);
     if (result.valueExit == kInvalidNodeRef) {
         return DraftInlineResult{};
     }
@@ -2592,7 +2634,8 @@ DraftInlineResult inlineCallableInDraft(
         cloned,
         calleeGraph,
         calleeTransaction,
-        boundActualInputs);
+        boundActualInputs,
+        callBlockRegion);
     if (result.ctrlExit == kInvalidNodeRef) {
         result.ctrlExit = result.valueExit;
     }
@@ -2627,6 +2670,7 @@ DraftInlineResult inlineCallableInDraft(
             .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
         };
         const gc_node_ref_t bridgeGate = draft.addNode(gateInit);
+        draft.setNodeRegion(bridgeGate, callBlockRegion);
         for (gc_node_ref_t wait : gateWaits) {
             (void)appendWait(transaction, wait, bridgeGate);
         }
@@ -2653,6 +2697,7 @@ DraftInlineResult inlineCallableInDraft(
                 .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
             };
             const gc_node_ref_t bridgeGate = draft.addNode(gateInit);
+            draft.setNodeRegion(bridgeGate, callBlockRegion);
             (void)appendWait(transaction, result.ctrlExit, bridgeGate);
             result.valueExit               = bridgeGate;
             result.ctrlExit                = bridgeGate;
@@ -2662,13 +2707,26 @@ DraftInlineResult inlineCallableInDraft(
         result.ctrlEntry = result.ctrlExit;
     }
     // What the splice added around the body (the gates of the arguments, the bridge gate of the
-    // result) is where the body is: in the arm, or where the call was.
+    // result) is where the body is: in the arm, or where the call was. A gate made beside a value
+    // that came out of a repetition is the caller's -- the value it reads left through the
+    // repetition's owner, so the gate stands in the region around it, where a reader finds both
+    // whenever it runs. The nodes the clone made are left where `adoptRegions` put them: a part of
+    // a repetition stays in the part.
     const uint32_t spliceRegion = intoArm ? inlineRegion : draft.nodeRegion(funcNodeId);
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
-        if (spliceRegion != 0 && draft.alive(id) &&
-            !draft.regionWithin(draft.nodeRegion(id), spliceRegion)) {
+        if (!draft.alive(id)) {
+            continue;
+        }
+        if (spliceRegion != 0 && !draft.regionWithin(draft.nodeRegion(id), spliceRegion)) {
             draft.setNodeRegion(id, spliceRegion);
+            continue;
+        }
+        if (id >= static_cast<gc_node_ref_t>(slotsAfterClone)) {
+            const uint32_t here = controlRegionOf(draft, id);
+            if (here != callBlockRegion && draft.regionWithin(callBlockRegion, here)) {
+                draft.setNodeRegion(id, callBlockRegion);
+            }
         }
     }
     draft.setRegionResult(inlineRegion, result.valueExit);

@@ -1039,3 +1039,54 @@ expect_exit = 1
 expect_output_contains = ["test::interleave_loop_range: graph 'f8': a node of one loop is put inside the other loop's range", "Pass 'test::interleave_loop_range' failed with an internal error: Runtime graph 'f8' has a loop whose nodes are not one contiguous range in the execution order", "loop #0", "name=RuntimeDiag::PassInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+[[tests]]
+name = "arm_answer_from_repetition.inline.commits"
+desc = "A helper whose answer is computed inside a `map` is called in the arm of a branch. Inlining it leaves a graph the commit check accepts: the value the repetition yields leaves through the EACH that owns it, so the arm reads the repetition's value and not a node that runs only while the repetition does (the branch-arm invariant, docs/technical/17_graph_rewrite_api_contracts.md 4.1). `std::nop` keeps the spliced graph and runs nothing, which is exactly what the check is asked of it."
+kind = "behavior"
+case = "../../../cases/opt/inline/arm_answer_from_repetition.cml"
+args = ["${case}", "std::cxx::inline", "std::nop"]
+expect_exit = 0
+expect_output_not_contains = ["breaks the branch-arm invariant"]
+timeout_ms = 10000
+
+[[tests]]
+name = "arm_answer_from_repetition.inline.runs"
+desc = "Every back end inlines the helper called in the arm of a branch and prints the same two values: the answer the repetition computed where the arm was taken, and the other arm's value where it was not."
+kind = "behavior"
+case = "../../../cases/opt/inline/arm_answer_from_repetition.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "6\n0\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "answer_from_repetition.inline.commits"
+desc = "The smallest shape of the rule: the value a program prints is a repetition's, and inlining accepts the graph it splices -- the repetition's value leaves through the EACH that owns it. `std::nop` keeps that graph and runs nothing, so what the entry reads is the commit check alone."
+kind = "behavior"
+case = "../../../cases/opt/inline/answer_from_repetition.cml"
+args = ["${case}", "std::cxx::inline", "std::nop"]
+expect_exit = 0
+expect_output_not_contains = ["breaks the branch-arm invariant"]
+timeout_ms = 10000
+
+[[tests]]
+name = "answer_from_repetition.inline.runs"
+desc = "Every back end inlines the repetition and prints its value: 6, the element the map made from 3."
+kind = "behavior"
+case = "../../../cases/opt/inline/answer_from_repetition.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "6\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "b4_sieve.inline.commits"
+desc = "The matrix's sieve program -- branches, loops and a repetition of its own -- inlines, and the graph the splices leave is one the commit check accepts: no part of a repetition is handed to a reader outside it. Before this rule the same program's inline failed with a branch-arm invariant refusal (`GATE … in the body of LOOP … reads GATE … in the body of EACH …`), which is why the lane that first met it was not merged."
+kind = "behavior"
+case = "../../../../benchmarks/rq1/matrix/b4_sieve.cml"
+args = ["${case}", "std::cxx::inline", "std::opt", "std::nop"]
+expect_exit = 0
+expect_output_not_contains = ["breaks the branch-arm invariant"]
+timeout_ms = 60000
