@@ -51,7 +51,7 @@ function identity(dir) {
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
 const RECORD = 'internal/reports/2026-12-06-cards.tsv'
 
-function scenario(tag, arrivalFile) {
+function scenario(tag, arrivalFile, withHook = false) {
     const root = path.join(top, tag)
     const remote = path.join(root, 'remote.git')
     const maker = path.join(root, 'maker')
@@ -105,6 +105,18 @@ function scenario(tag, arrivalFile) {
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat])
     identity(seat)
     git(seat, ['fetch', '--quiet', 'origin', 'lane/x:lane/x'])
+    if (withHook) {
+        // The pre-push hook's message half: the same checker, asked about what the push would add.
+        const hook = path.join(seat, '.git', 'hooks', 'pre-push')
+        fs.mkdirSync(path.dirname(hook), { recursive: true })
+        fs.writeFileSync(hook, `#!/bin/sh
+while read lref lsha rref rsha; do
+  [ "$lsha" = 0000000000000000000000000000000000000000 ] && continue
+  node "${checkerFile.replace(/\\/g, '/')}" --root "${seat.replace(/\\/g, '/')}" --range "$rsha..$lsha" || exit 1
+done
+exit 0
+`, { mode: 0o755 })
+    }
     const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', '--build', `node "${buildStub}"`], { encoding: 'utf8' })
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
     const arrived = git(maker, ['rev-parse', 'HEAD'])
@@ -125,6 +137,12 @@ check('the process-trace checker finds no trace in those messages', !/process tr
 const red = scenario('red', 'docs/arrival-bad.md')
 check('a red arrival: nothing is pushed', red.status !== 0 && git(red.remote, ['rev-parse', 'integration']) === red.arrived, red.out)
 check('the seat is left on a commit that holds the arrival', isAncestor(red.seat, red.arrived, 'HEAD'), `${git(red.seat, ['status', '-sb']).split('\n')[0]}\n${red.out}`)
+
+const hooked = scenario('hooked', 'docs/arrival.md', true)
+const remoteTip = git(hooked.remote, ['rev-parse', 'integration'])
+check('with the push hook on: the batch lands over the arrival', hooked.status === 0 && isAncestor(hooked.remote, hooked.arrived, 'integration') && remoteTip !== hooked.arrived, hooked.out)
+const behindNote = `${git(hooked.seat, ['status', '-sb']).split('\n')[0]}\n${hooked.out}`
+check('with the push hook on: the seat holds the arrival and is not behind', isAncestor(hooked.seat, hooked.arrived, 'HEAD'), behindNote)
 
 fs.rmSync(top, { recursive: true, force: true })
 const failed = checks.filter((one) => !one.holds)
