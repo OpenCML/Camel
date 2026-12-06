@@ -16,6 +16,12 @@
       "merged": true
     },
     {
+      "old": "compile.diag_json/warnings_none_stderr_empty",
+      "new": "compile.diag_json/warnings_none_an_empty_report",
+      "split": false,
+      "derived": true
+    },
+    {
       "old": "compile.stream/stream.interval_loop_not_materialised",
       "new": "perf.compile.stream/stream.interval_loop_not_materialised",
       "plan": "test/plans/perf/compile/stream.plan.toml",

@@ -211,21 +211,21 @@ args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '11\n', 'stdout is the program output only: ' + JSON.stringify(input.normalized.stdout))
-assert(input.stderr === '', 'no diagnostics array for a program with none: ' + JSON.stringify(input.stderr))
+assert(input.stderr === '[]\n' || input.stderr === '[]', 'a program with nothing to report still gets one report, and it is empty: ' + JSON.stringify(input.stderr))
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 6000
 
 [[tests]]
-name = "warnings_none_stderr_empty"
+name = "warnings_none_an_empty_report"
 build = ["release"]
-desc = "A program without warnings prints nothing on stderr, in text and in JSON mode alike (no empty array)."
+desc = "A program without diagnostics in JSON mode gets one report and it is empty (`[]`): an empty string would say there is no report at all, and the form promises one a reader can parse."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
 verify_script = """
-assert(input.stderr === '', 'stderr is empty: ' + JSON.stringify(input.stderr))
+assert(input.stderr === '[]\n' || input.stderr === '[]', 'a program without diagnostics gets an empty report, not no report: ' + JSON.stringify(input.stderr))
 assert(input.normalized.stdout === '2\n2011\n', 'stdout is the program output only')
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
