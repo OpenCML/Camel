@@ -3718,3 +3718,36 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 
 - 读数：`team_task_create` 返回 **`Team task limit 256 reached`**；`status=completed` 过滤为空、`pending` 仍可读。
 - 处置：`D-1206-98` 那张卡的规格留在派单消息与 `internal/work/release-0-3-0/history.md`，**板子腾出后补号**；派工不因板满而阻塞。
+
+### 12-06 17:33 `C-1206-501`：`state` 的 get/set/ref 按句柄资源声明，去掉“为拿定序边而 not-pure”（`D-1206-99`）
+
+- 读数：`src/stdlib/state/module.cpp:195-202` 把 `{"ref",false},{"get",false},{"set",false}` 全声明 not-pure，理由写在 `:181-194`：“**the reason is the edge rather than the promise**”——即纯度声明被当作买定序边的手段。
+- 判词（原则 **3.3**）：`Ref` 是句柄资源；`get(r)` 是对 `r` 的**读**、`set(r, v)` 是对 `r` 的**写**、`ref(v)` 是**造一个新句柄、不访问任何已有资源**；**定序由同一资源上的冲突访问给出，不靠声明纯度买边**。
+- 处置：① 按句柄资源的读/写/新建重声明（`accesses` 填对 mode、`allocates` 只在 `ref`），删掉“为定序 not-pure”的理由与写法；② 顶层检查只问“**是否写了外部资源或已有句柄**”（原则 10.1），新建句柄与只读**自然通过**，**不许加 “Handle+Fresh 放过” 的例外**。
+- 判据：42 条逐名转绿；顶层真写（打印、写文件、`set` 已有句柄）三条最小反例仍拒并给诊断原文；**所有用到 `Ref` 的定序用例红绿不变**（逐名）；`rev-list`、`porcelain 0`、`check-process-traces`。② 先落、① 紧随其后。
+
+### 12-06 17:33 `C-1206-502`：`reportTopLevelValueEffect` 用 `sem::writesForTheRegion` 判定（同一张卡的落地尺子）
+
+- 读数：加宽点在 `src/compile/src/gir/program.cpp:829-856`（把顶层值初始化的每个节点都问 `isEffectNode`）；杠杆是 `builder_diagnostics.cpp:100-103`（`Effectful || Undeclared` 都算 effect）。
+- 落点：`src/kernel/core/resource_semantics.cpp:735` 的 `sem::writesForTheRegion(signature)`（判 `accesses` 的写 mode、资源 `reachesOutside`/`Handle`、ambient 写、未声明算子的保守读法；**`allocates` 不参与**）⇒ 顶层 `state::ref::<int>(0)` 判否、`get` 判否、`set` 已有句柄判是。
+- 判据：42 条逐名转绿、顶层真写仍拒、`feat/compile`/`feat/modules`/`smoke` 新增红 0；高阶算子（`map` 之类）按 `builder_diagnostics.cpp:82-95` 读函数值 clause 后用同一把尺子。
+
+### 12-06 17:40 `C-1206-503`：合并批要核“合进去的 sha = 车道交回时报的 sha”（`D-1206-100` 的根因卡）
+
+- 读数：`2886778f82 Merge lane/release-0-3-0-lease-width into integration` 的 parents 只有 `70455175e3` + `e7e59ead2c`，**车道交回的第三笔 `7438373dcb`（读数头修复）没进**；`git merge-base --is-ancestor 7438373dcb origin/integration` 为 no。后果是尖上 `test/tools/run-tests.mjs` 的 `[TOKEN]` 行引用作用域外的 `slots` ⇒ **任何带票池的跑都是“计划全绿、整趟 fail”**。
+- 判词：合并的输入必须是“车道交回时点名的那一支的尖端”，不是“该枝上较早的一笔”；**不等的就停下说明，不悄悄合旧尖**。
+- 判据：合并批的 `record` 里逐枝写“合进去的 sha / 交回报的 sha”，两者不等即为缺陷；下一批起效。
+
+### 12-06 17:40 `C-1206-504`：读数头在 `main()` 里引用执行器作用域的名字，把一趟 7/7 绿记成失败
+
+- 读数：`lease-width` 的上一趟 `phase=fail`，但它的计划是 `[SUMMARY] total: 7, pass: 7, fail: 0`；真因是 `[TOKEN]` 行写 `peak-held=${TOKEN_POOL ? slots.peak : 0}`，`slots` 只存在于计划执行器作用域 ⇒ `ReferenceError: slots is not defined`（`run-tests.mjs:7469`）。
+- 修法：峰值改从租约自带的信号量读（`leaseOfRun !== null ? leaseOfRun.slots.peak : 0`）。
+- 避免：① 读数头的每个名字先问“它在这个函数作用域里存在吗”，不在就顺对象链取；② `node --check` 只验语法、验不出作用域，写法上宁可用“已被本函数引用过的对象”作根；③ 打印类改动若在 `main()`，本地用 `--list-cases` 这类轻入口走一遍。
+- 后记：该修复在 `2886778f82` 那次合并里**没被合进去**（见 `C-1206-503`），由协调者按一行级例外补合为 `34523a1b39`；修复后 2 宽小读数 `7/7`、`lease width=2 peak-held=2`、无 `ReferenceError`。
+
+### 12-06 17:40 `C-1206-505`：`C-1206-491` 的判读点改到“反循环的标量逃逸累加器”
+
+- 读数（12/04 的 `03020b0b80` 安装 + 工作树用例，只跑程序）：`_diag_unrolled.cml`（无循环）`fd_agrees true`；`_diag_interval.cml`（循环头 `for i in 0..n`）`library (2.187, 2.03e-311) engine (2.187, -7.29)` ⇒ `fd_agrees false`；该安装**不含** range 值那笔 `775876f7d0`、**含**原修 `38b4835256`。
+- 判词：denormal 不是 range 值那笔造出来的；那笔只是把**数组形式**也引到同一条坏路径（`fbe638fcdb` 绿、`dcb417fed9` 红 的二分一致）。坏点在**两种循环形式共用**的地方：`src/stdlib/transforms/transpose/members/loop.cpp:956-979` 的逃逸累加器（不受 `intervalForm`/`iterates` 影响）。
+- 候选（只读，按代码顺序）：① seed 位错（`accPort` 第 1 轮初值是数组零 ⇒ 第 2 轮 `:op/add_d` 把指针当 double 读，正合 1e-311 级、每次变）；② `newPorts` 与 `componentTypes` 错序；③ `sumOfCotangents` 按 `space`（float）选 `:op/add_d` 而值不是 float。下一趟用 `stateCount`/`carriedCount`/`stateComponent[]`/`caught.size()` 与 `loopNorm.size()`/`newPorts.size()` 四数定位。
+- 边界：“147 上还有红”**撤掉**——那台安装不是尖；改判需在尖上用 `std::fvm` 复现并贴两个 `fd_agrees`。

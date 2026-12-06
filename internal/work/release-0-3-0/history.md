@@ -495,3 +495,13 @@ enamed = 0、真缺 0。
 **同轮另一条**：`ordered_operators_inline.prl` 在基上 PASS（147 里 51.13 ms）、在车道树上 FAIL（断言 `2 task graph(s) ran`）⇒ **该断言是调度时序敏感的**（断言的是“恰好 0 个 task graph”这个实现细节，`history` 里 12-05 也记过同条 `4 task graph(s) ran`）。决策者 `D-1206-98`：**改断言，但比含义不比数字**——断言“有序算子的各步按序执行、不重叠，从执行记录读每步起止先后来判”，删掉 `task_graphs=0`；改完用车道那笔（已换底为 `21695ab3e8`）跑一遍：记录显示重叠 ⇒ 车道真缺陷、退车道修；不重叠 ⇒ 原断言过严。派 `lane-arrangeable` 在新枝 `lane/release-0-3-0-ordered-steps-record` 上做，**不动 prl**。
 
 **另记**：任务板 `team_task_create` 返回 **`Team task limit 256 reached`**，`D-1206-98` 那张卡因此**没有板 id**，规格在派单消息里，待板子腾出补号。
+
+## 2026-12-06 17:36 协调者：尖上的读数头是坏的——一行级例外推 `34523a1b39`；合并要核“合进去的 sha = 交回时报的 sha”
+
+**症状**：`origin/integration @ 35215f9533` 的 `test/tools/run-tests.mjs` 里 `[TOKEN]` 行写成 `peak-held=${TOKEN_POOL ? slots.peak : 0}`，而 `slots` 在执行器作用域 ⇒ `main()` 求值时 `ReferenceError: slots is not defined` ⇒ **任何带票池的跑都是“计划全绿、整趟 fail”**（与 16:53 那趟 `lease-width` 的 `phase=fail` 同一个崩溃）。
+
+**根因（决策者 `D-1206-100` 点名归他记卡）**：`2886778f82` 合 `lease-width` 时**合的是车道较早的尖**——`git merge-base --is-ancestor 7438373dcb origin/integration` 为 no，`2886778f82` 的 parents 只有 `70455175e3` + `e7e59ead2c`，**交回的第三笔（读数头修复）没进**。规则：**合并时核“合进去的 sha = 车道交回时报的 sha”，不等就停下说明，不悄悄合旧尖。**
+
+**处置**：`D-1206-100` 授权按“元层一行级明显错误”的例外由协调者推：在临时工作树 `D:\Temp\tip-fix-lease`（`origin/integration` 的 detach）上 `git merge --no-ff 7438373dcb`，得 `34523a1b39`（只 `test/tools/run-tests.mjs` 3+/1−、合并形状、`porcelain` 空），推 `integration`。尖上现为 `peak-held=${leaseOfRun !== null ? leaseOfRun.slots.peak : 0}`。随后起一趟带票池的小读数（`lease-width` 探针计划 `-Jobs 2`）证明绿。
+
+**踩到的一处坑（记下）**：临时工作树没有 `.husky/_`（`core.hooksPath = .husky/_` 相对路径 ⇒ 解析到该树自己），`camel-remote` 以“a push whose hook cannot be shown to be there is not a guarded push”拒绝量任何东西（exit 2）；从主检出 `Copy-Item` 一份 `.husky\_` 进去即恢复。这正是铁律 34 说的“老树/新树都要带当前钩子”。
