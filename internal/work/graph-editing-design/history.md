@@ -98,3 +98,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-06T23:45+08:00 负责人：裁定
 
 `edit` 与规则的衔接（第 3 项）：要 `apply<r>(n)`；`rewrite<…, at: …>` 语义上是它的简写、实现走原生批量；不设 `edit f { 规则… }`。下一项：调度标签。
+
+## 2026-12-06T23:55+08:00 负责人：裁定
+
+调度标签（第 4 项）：收 `#unroll`、`#tile`、`#fuse`、`#inline`/`#noinline`、`#columns`；不收 `#parallel`；`#specialize` 暂缓；各归读它的库。下一项：去函数化的外来函数值。
