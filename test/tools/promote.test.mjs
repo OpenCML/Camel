@@ -9,8 +9,11 @@
  * Read from the result: `start` returns at once while the worker goes on; `status` moves through
  * the phases to the verdict; a case the runner re-ran after a timeout is not red when the re-run
  * passed and is when it timed out again; a layer that was cut short, or whose reading lacks a case
- * of the previous reading, publishes nothing and names the cases; a child past its limit ends the
- * job in its phase; the records name promotion 4's table; `cancel` and a worker killed without a chance to
+ * of the previous reading, publishes nothing and names the cases; the layer's reading is the run the
+ * job's own log names and not the newest file in the fetched directory -- a post-stage run's summary
+ * beside it is not read in its place, a reading that was not sent back is reported as that, and a run
+ * directory swept away after the run is found and named; a child past its limit ends the job in its
+ * phase; the records name promotion 4's table; `cancel` and a worker killed without a chance to
  * clean up both leave no process of the job alive (the stub starts a grandchild whose pid is read
  * back) and free the lock; the publish command is handed exactly the measured sha.
  *
@@ -150,10 +153,27 @@ if (!fs.existsSync(worktree + '/internal/tools/camel-gate.local.json')) {
 }
 const grand = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore' })
 fs.appendFileSync(scenario.pids, JSON.stringify({ stub: process.pid, grandchild: grand.pid }) + '\\n')
+// The name this run is called, printed before the work exactly as \`camel-remote\` prints it: the
+// promotion reads the reading by this name, not by which file was written last.
+const runName = scenario.runName ?? '20261129_000000_1_test'
+if (!scenario.noRunName) console.log('[camel-remote] run name: ' + runName)
 await new Promise((resolve) => setTimeout(resolve, scenario.layerMs))
 grand.kill()
-fs.mkdirSync(worktree + '/test/results/fetched/20261129_000000_1_test', { recursive: true })
-fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ tier: scenario.tier ?? 'fast', build: scenario.build ?? 'release', test_timings: scenario.rows }))
+const fetched = worktree + '/test/results/fetched'
+const summary = (name, rows) => {
+    fs.mkdirSync(fetched + '/' + name, { recursive: true })
+    fs.writeFileSync(fetched + '/' + name + '/summary.json', JSON.stringify({ tier: scenario.tier ?? 'fast', build: scenario.build ?? 'release', test_timings: rows }))
+}
+if (!scenario.noSummary) summary(runName, scenario.rows)
+// A later, shorter run in the same tree (a post-stage runner does exactly this): it writes its own
+// directory after ours, so "the newest file" and "this run's file" are different answers. The pause
+// is there so the later file's write time is strictly newer on every file system.
+if (scenario.extraRun) {
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    summary(scenario.extraRun.name, scenario.extraRun.rows)
+}
+// A run directory that was swept away after the run wrote it: its reading is gone from the tree.
+if (scenario.dropNamed) fs.rmSync(fetched + '/' + runName, { recursive: true, force: true })
 process.exit(scenario.layerExit ?? (scenario.rows.some((row) => row.status === 'fail') ? 1 : 0))
 `,
 )
@@ -989,6 +1009,58 @@ if (want('durations')) {
         job2.phase === 'done' &&
             /\[durations\] promotion 4's per-case times are not in no-times and it has no record branch that could be found: the cases it measured are not compared/.test(log2),
         `${job2.phase} ${job2.error ?? ''} ${log2.split('\n').filter((line) => line.includes('[durations]')).join(' / ')}`,
+    )
+}
+
+}
+// ---- reading: the layer's reading is this run's, by the name the tool printed ---------------
+// A promotion's layer is one run of the plan runner in a tree, and the tree keeps one fetched
+// directory per run. "The newest file there" is not "this job's reading": a post-stage runner in
+// the same tree writes a later, shorter one, and a run directory can be swept away. So the job
+// reads the run its own log names, says so when that reading is not there, and never replaces it
+// with another run's file.
+if (want('reading')) {
+{
+    // Two runs in the tree; the one this job started is the older of the two and is the one with
+    // the new red. If the newest file were taken, the verdict would be "no new red".
+    const named = '20261129_000000_1_named'
+    const s = scenario({ runName: named, rows: TWICE, extraRun: { name: '20261129_000500_2_later', rows: BASE_ROWS } })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check(
+        'two runs in one tree: the layer reading is the run this job named, not the newest file',
+        job.phase === 'done' && job.verdict === 'new red' && (job.newReds || []).includes('q slow'),
+        `${job.phase} ${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`,
+    )
+    check(
+        'and the job record names that run, so a sweep of the fetched directory can keep it',
+        job.layer && job.layer.run === named,
+        JSON.stringify(job.layer),
+    )
+    // The run printed its name and the tree has no summary under it, while a newer run's file is
+    // right there: the job must stop and say "this run's reading was not sent back".
+    const missing = scenario({ runName: '20261129_000000_3_missing', rows: TWICE, noSummary: true, extraRun: { name: '20261129_000600_4_later', rows: TWICE } })
+    promote('start', missing.args)
+    const m = await until(missing, ended)
+    check(
+        "a reading that was not sent back is reported as that, not as a missing record",
+        m.job.phase === 'failed' && /was not sent back/.test(m.job.error || '') && /20261129_000000_3_missing/.test(m.job.error || ''),
+        `${m.job.phase} ${m.job.failedPhase} ${m.job.error}`,
+    )
+    check(
+        "and another run's reading in the same tree is not used in its place",
+        !/no readable summary\.json/.test(m.job.error || '') && !fs.existsSync(missing.file('published.json')) && m.job.verdict === undefined,
+        `${m.job.verdict} ${m.job.error} ${fs.existsSync(missing.file('published.json'))}`,
+    )
+    // The run wrote its directory and a later stage took it away: the same failure, and it names
+    // the run whose reading is gone rather than the directory a person could not guess.
+    const swept = scenario({ runName: '20261129_000000_5_swept', rows: TWICE, dropNamed: true, extraRun: { name: '20261129_000700_6_later', rows: TWICE } })
+    promote('start', swept.args)
+    const w = await until(swept, ended)
+    check(
+        'a run directory swept away after the run is found, and the failure names the run',
+        w.job.phase === 'failed' && /was not sent back/.test(w.job.error || '') && /20261129_000000_5_swept/.test(w.job.error || '') && !fs.existsSync(swept.file('published.json')),
+        `${w.job.phase} ${w.job.failedPhase} ${w.job.error}`,
     )
 }
 
