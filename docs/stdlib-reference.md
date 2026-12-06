@@ -50,6 +50,7 @@ Not in this reference: the profiler (`perf`).
 | [str](#str) | `import { ... } from str` | C++ |
 | [bytes](#bytes) | `import { ... } from bytes` | C++ |
 | [ckpt](#ckpt) | `import { ... } from ckpt` | C++ |
+| [debug](#debug) | `import { ... } from debug` | C++ |
 | [tree](#tree) | `import { ... } from tree` | Camel |
 | [transforms](#transforms) | `import { ... } from transforms` | C++ |
 | [vjp](#vjp) | `import { ... } from vjp` | Camel |
@@ -92,6 +93,7 @@ Not in this reference: the profiler (`perf`).
 | [str](#str) | `import { ... } from str` |  |
 | [bytes](#bytes) | `import { ... } from bytes` |  |
 | [ckpt](#ckpt) | `import { ... } from ckpt` |  |
+| [debug](#debug) | `import { ... } from debug` |  |
 | [tree](#tree) | `import { ... } from tree` |  |
 | [transforms](#transforms) | `import { ... } from transforms` |  |
 | [vjp](#vjp) | `import { ... } from vjp` |  |
@@ -1701,6 +1703,39 @@ result. When a save was interrupted after moving the old directory aside, the co
 
 - Failure: error value `NotFound` when there is no checkpoint at the path; error value `CheckpointError` when the directory does not hold a tree of the type T, or a file is missing or does not match its recorded sum.
 - Example: `'out/ckpt'->load_tree::<{ w: float, step: int }> !! { w: 0.0, step: 0 }`
+
+<a id="debug"></a>
+
+## `debug`: the observation channel
+
+The observation channel: watching a value on its way through a pipeline, apart from the
+program's own output.
+
+`debug::print(x)` writes `x` to the standard error after the place the call was written
+(`[file:line]`) and gives `x` back, so it can stand in the middle of an expression
+(`x->debug::print->f`) and be written inside a pure function without changing the function's
+type (design principles 3.1). The program's own output is `print` and `println` in the prelude:
+they write the console and give back nothing, because output is an effect and not a value.
+
+The write names the resource `channel`, declared `observed`: only written, and in the semantics
+the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
+differential test compares nothing of it -- while in the build it is the output the debugger
+asked for, so a pass may move it but must not delete it or merge two of them into one
+(docs/design/effects/README.cn.md, "调试观察").
+
+#### `print`
+
+```camel
+print: <fmt: string> (x: T, place: string = '') => T panic
+print: (x: T, place: string = '') => T panic
+```
+
+Writes the value to the standard error with the place of the call in front of it, and gives
+the value back, so the observation can be written in the middle of an expression. The second
+position is where the call was written: the compiler fills it with the place of the call, so a
+program writes `debug::print(x)` and never the place itself.
+
+- Example: `debug::print(1)` gives `writes 1, and where the call was written, to the standard error`
 
 <a id="tree"></a>
 
