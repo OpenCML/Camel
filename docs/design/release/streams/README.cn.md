@@ -44,12 +44,19 @@
 // 生成器
 func squares(n: int) => int.. { loop for i in 0..n do yield i * i }
 
-// map / filter：有序的 loop 加 yield，任何序列（数组、范围、流）都能作迭代空间
+// map / filter：有序的 loop 加 yield；输出跟着输入走，各有两个重载：流进流出，数组进数组出
 func map::<T, U>(xs: T.., with f: (x: T) => U) => U.. { loop for x in xs do yield f(x) }
+func map::<T, U>(xs: T[], with f: (x: T) => U) => U[] { (loop for x in xs do yield f(x))->collect }
 func filter::<T>(xs: T.., with p: (x: T) => bool) => T.. { loop for x in xs do if p(x) then yield x }
+func filter::<T>(xs: T[], with p: (x: T) => bool) => T[] { (loop for x in xs do if p(x) then yield x)->collect }
 
-let ys: int[] = xs->map<f>      // 要数组的地方按期望类型收成数组（与范围 a .. b 今天的做法相同），或写 ->collect
-let s = xs->map<f>->filter<p>->sum    // 融合后是一个循环，中间不产生任何数组
+// 对数组走惰性的流处理：前面 ->stream，要值时后面 ->collect
+func stream::<T>(xs: T[]) => T.. { loop for x in xs do yield x }
+
+let ys = xs->map<f>                       // xs 是数组：选数组版，ys 是数组
+let s = xs->map<f>->filter<p>->sum        // 一路选数组版；融合后是一个循环，中间数组被消掉
+let zs = xs->stream->map<f>->take<10>->collect   // 一路选流版：f 只对被要到的前 10 个元素做
+let ws = lines->map<f>->collect           // lines 是流：结果要当值用，显式 collect；println(lines->map<f>) 是编译错误
 
 // merge：库函数；each 的两轮各转发一条源流，出口是流，按到达交错
 func merge::<T>(a: T.., b: T..) => T.. {
@@ -63,7 +70,10 @@ let pairs = loop for (x, y) in (a, b) do yield (x, y)
 let summaries = loop for (w, xs) in readings->segments<window_of> do yield summarize(w, xs)
 ```
 
-- **`map`、`filter` 改为流的实现**（`map`、`filter` 不用 `each` 写）：只写一份；效率反而更高（链式调用融合后不产生中间数组）；并行不丢——体是纯的、各轮无状态传递时满足"可自由安排"，执行器照样并行算、按原顺序交出，GPU 也认得出这种循环。`reduce`、`scan` 按层用 `loop`、层内用 `each` 不变。
+- **`map`、`filter` 是流的实现**（不用 `each` 写）：体只写一份 `loop` 加 `yield`；效率反而更高（链式调用融合后不产生中间数组）；并行不丢——体是纯的、各轮无状态传递时满足"可自由安排"，执行器照样并行算、按原顺序交出，GPU 也认得出这种循环。`reduce`、`scan` 按层用 `loop`、层内用 `each` 不变。
+- **输出跟着输入走**：对序列的库函数各有两个重载，数组进数组出（数组版在出口处显式 `->collect`），流进流出，传数组时选数组版；链式调用一路选数组版，中间数组由融合消掉。两条路的结果只在 `f` 带效应或提前结束（如 `take`）时不同，数组版就是"对每个元素做 `f`"的字面意思。
+- **数组可以进入流的位置，流不能进入值的位置**：数组（与有限的范围）放在要流的位置时自动接受，单向安全——数组是算好的值，遍历它不执行计算、没有效应，遍历几次都只是读；图上流形参只是迭代空间，接数组照样遍历。流进入值的位置（包括类型参数 `T` 与各种值类型）是编译错误，诊断提示写 `->collect` 或用 `loop`；不做自动收集，它会藏起消费、效应与重复执行（`let s = lines->map<f>` 之后 `println(s)` 与 `sum(s)` 各跑一遍）。
+- **前 `stream`、后 `collect`**：对数组要惰性的流处理，前面写 `->stream`，之后一路选流版；要值时后面写 `->collect`。只收流的函数（如 `segments`）出现在链中间时，数组在那里被接受为流，之后是流。
 - **`EACH` 保留给真正需要"不定先后"的地方**：带效应的并行、`merge`、按键分组、按完成先后交出的并行处理（另给一个无序版本的库函数）。
 - **结构里放流**：元组、结构体里的位置是静态的，可以放流（如 `zip` 的 `(a, b)`）；数组、映射、集合的个数是动态的，不能放——需要动态个数时用按键分组。
 

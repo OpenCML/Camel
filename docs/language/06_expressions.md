@@ -24,7 +24,7 @@ func (x: int) => int { x + 1 }   // lambda，见 6.9
 
 - 数组字面量的元素类型必须相同。元素是**有期望类型的位置**（[3.3.1](03_data_model.md#331-数组)）：有上下文时每个元素取那个类型，`let xs: float[] = [1, 2.0]` 的元素都是 `float`；没有上下文时，同一个数组里的数字字面量取最宽的一种（整数 < 小数），所以 `[1, 2.0]` 是 `float[]`（与 Go 的无类型常量相同）。空数组 `[]` 的元素类型来自上下文：`let xs: int[] = []`、`[] as Map<string, int>`。
 - 结构体字面量的键是标识符。字段同样是有期望类型的位置：`let p: P = { a: 1, b: 2.0 }`（`P = { a: float, b: float }`）里 `1` 是 `float`。字段的值写成名字时是变量，不转换，类型不符就是 `SemanticDiag::DeclaredTypeMismatch`。
-- **列表推导** `[e for x in xs if c]`：`x` 的类型是 `xs` 的元素类型，`if c` 可以省略，结果是各轮 `e` 的值按下标排成的数组（写了 `if c` 时只留下条件成立的那几轮）。它是按下标顺序收集的循环：图上是一个 `LOOP`，各轮的值、效应与故障都按下标顺序，所以**结果总是确定的**。各轮的访问互不冲突时，优化遍可以把它改写成 `EACH` 并行执行，值与故障不变，所以写推导式不用想各轮独不独立；要放弃不同轮之间的先后，写 `each`（[6.8.7](#687-eachfind-与-race)）。`xs->map<f>`、`xs->filter<p>` 是同样有序的 `loop` 加 `yield`，交出流，要数组的地方收成数组（[6.10](#610-高阶算子)）。可以嵌套，也可以出现在任何需要表达式的位置。`xs` 不是数组是 `SemanticDiag::ComprehensionSourceRefused`。
+- **列表推导** `[e for x in xs if c]`：`x` 的类型是 `xs` 的元素类型，`if c` 可以省略，结果是各轮 `e` 的值按下标排成的数组（写了 `if c` 时只留下条件成立的那几轮）。它是按下标顺序收集的循环：图上是一个 `LOOP`，各轮的值、效应与故障都按下标顺序，所以**结果总是确定的**。各轮的访问互不冲突时，优化遍可以把它改写成 `EACH` 并行执行，值与故障不变，所以写推导式不用想各轮独不独立；要放弃不同轮之间的先后，写 `each`（[6.8.7](#687-eachfind-与-race)）。`xs->map<f>`、`xs->filter<p>` 是同样有序的循环：数组进数组出，流进流出（[6.10](#610-高阶算子)）。可以嵌套，也可以出现在任何需要表达式的位置。`xs` 不是数组是 `SemanticDiag::ComprehensionSourceRefused`。
 - **展开不在语言里**：写在字面量里的 `...xs` 是普通语法错误（`...` 只出现在相对模块名 `import ...模块` 里）。要合并数组写 `concat(xs, ys)`。
 
 ### 6.2.1 格式化字符串
@@ -828,18 +828,16 @@ func main() sync {
 
 | 写法 | 结果 | 顺序 |
 |---|---|---|
-| `xs->map<f>` | 每个元素经 `f` 得到的值组成的流；要数组的地方按期望类型收成数组 | 按元素顺序；`f` 带效应时，效应按元素的先后发生 |
-| `xs->filter<p>` | `p` 为真的元素组成的流；要数组的地方同样收成数组 | 同上 |
+| `xs->map<f>` | 每个元素经 `f` 得到的值：`xs` 是数组时是数组，是流时是流 | 按元素顺序；`f` 带效应时，效应按元素的先后发生 |
+| `xs->filter<p>` | `p` 为真的元素：`xs` 是数组时是数组，是流时是流 | 同上 |
 | `xs->fold<f, init>` | 从左到右用 `f` 合并全部元素，每一步用上一步的结果；空数组得 `init` | 按元素顺序 |
 | `xs->foreach<f>` | 无；对每个元素调用 `f` | 按元素顺序 |
 
 ```cml
 func main() sync {
-    let xs = 1..6
-    let squares: int[] = xs->map<func (x) { x * x }>
-    let evens: int[] = xs->filter<func (x) { x % 2 == 0 }>
-    println(squares)
-    println(evens)
+    let xs = [1, 2, 3, 4, 5]
+    println(xs->map<func (x) { x * x }>)
+    println(xs->filter<func (x) { x % 2 == 0 }>)
     println(xs->fold<func (acc: int, x: int) => int { acc + x }, 0>)
     xs->filter<func (x) { x > 3 }>->foreach<func (x) sync { println('item', x) }>
 }
@@ -853,7 +851,7 @@ item 4
 item 5
 ```
 
-`map`、`filter` 是有序的 `loop` 加 `yield`：`xs->map<f>` 就是 `loop for x in xs do yield f(x)`，`xs->filter<p>` 就是 `loop for x in xs do if p(x) then yield x`。数组、范围、流都能作迭代空间；出口是流（[7.3.2](07_statements.md#732-流)），要数组时给出期望类型（`let ys: int[] = xs->map<f>`，与范围收成数组的写法相同），或写 `->collect`。链式调用融合后是一个循环，不产生中间数组：`xs->map<f>->filter<p>->sum` 就是一个循环。元素函数不要求纯；并行来自纯度，不来自写法：元素函数纯、各轮之间不传状态时，执行器照样并行计算、按原来的顺序交出。
+`map`、`filter` 是有序的 `loop` 加 `yield`：流版的 `xs->map<f>` 就是 `loop for x in xs do yield f(x)`，`xs->filter<p>` 就是 `loop for x in xs do if p(x) then yield x`。**输出跟着输入走**：它们各有两个重载，数组进数组出（同一个循环在出口处 `->collect`），流进流出（[7.3.2](07_statements.md#732-流)），传数组时选数组版，所以上例的结果都是数组。链式调用一路选数组版，融合后是一个循环，中间数组被消掉：`xs->map<f>->filter<p>->sum` 就是一个循环。两条路的结果只在 `f` 带效应或提前结束（如 `take`）时不同：数组版就是"对每个元素做 `f`"；要对数组走惰性的流处理，前面写 `->stream`，之后一路是流版，要值时后面写 `->collect`（`xs->stream->map<f>->take<10>->collect` 只对被要到的前 10 个元素做 `f`）。元素函数不要求纯；并行来自纯度，不来自写法：元素函数纯、各轮之间不传状态时，执行器照样并行计算、按原来的顺序交出。
 
 这些算子都用 `loop` 写成，顺序与并行的规则见 [4.8](04_execution_model.md#48-高阶算子的顺序)。`foreach` 按下标顺序调用 `f`，`f` 里的效应照常执行（函数体是一个区域，[4.3.2](04_execution_model.md#432-函数的行为由它自己决定)）；`f` 里不同资源上的效应也要按书写顺序时，把函数体写成同步块（`=> sync { ... }`）。带 `var` 形参的函数不能交给这些算子。
 
