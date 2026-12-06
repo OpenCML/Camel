@@ -424,3 +424,53 @@ test('a trailer line that names the tree the lane was read on passes, and the sa
     assert.ok(commentRefused.stdout.includes('four.h'), `the refusal should name the file: ${commentRefused.stdout}`);
     fixture.clean();
 });
+
+// --- the published ledger on the path the push hook takes -------------------------------------
+// The hook calls this walk and passes no flag, so the exemption has to come from the ledger the walk
+// reads itself. These cases plant a commit whose message carries a trace, name it in a ledger, and check
+// that only the message is exempt: the lines it added and every comment are read as they always were.
+test('a message the ledger names is exempt, and what the commit added is still read', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('The tree starts here.', { 'src/base.h': '// base\n' });
+    const published = fixture.commit('The ruling of 2026-11-15 stopped asking it.', { 'src/one.h': '// one\n' });
+    const ledger = path.join(fixture.root, 'published.txt');
+    fs.writeFileSync(ledger, `${published}  published before the rule\n`, 'utf8');
+
+    const exempt = run(fixture.root, ['--ledger', ledger, '--range', `${first}..${published}`]);
+    assert.equal(exempt.status, 0, `a message the ledger names must be exempt: ${exempt.stdout}`);
+    assert.match(exempt.stdout, /1 message\(s\) exempt as published/, exempt.stdout);
+
+    // The same exemption, with a trace in a line the commit added: the message is skipped, the line is not.
+    const added = fixture.commit('Add the case the record names.', {
+        'src/two.h': '// The ruling of 2026-11-15 stopped it.\n',
+    });
+    fs.appendFileSync(ledger, `${added}  published before the rule\n`, 'utf8');
+    const lines = run(fixture.root, ['--ledger', ledger, '--range', `${published}..${added}`]);
+    assert.equal(lines.status, 1, `a trace in an added line is refused even when the message is exempt: ${lines.stdout}`);
+    fixture.clean();
+});
+
+test('a message the ledger does not name is still refused', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('The tree starts here.', { 'src/base.h': '// base\n' });
+    const second = fixture.commit('The ruling of 2026-11-15 stopped asking it.', { 'src/one.h': '// one\n' });
+    const ledger = path.join(fixture.root, 'published.txt');
+    fs.writeFileSync(ledger, '', 'utf8');
+    const { status, stdout } = run(fixture.root, ['--ledger', ledger, '--range', `${first}..${second}`]);
+    assert.equal(status, 1, `a message the ledger does not name must be refused: ${stdout}`);
+    fixture.clean();
+});
+
+test('a ledger entry exempts the message and never a comment', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('The tree starts here.', { 'src/base.h': '// base\n' });
+    const published = fixture.commit('Measured at commit 0123456789abcdef0123456789abcdef01234567.', {
+        'src/one.h': '// The ruling of 2026-11-15 stopped it.\n',
+    });
+    const ledger = path.join(fixture.root, 'published.txt');
+    fs.writeFileSync(ledger, `${published}  published before the rule\n`, 'utf8');
+    const { status, stdout } = run(fixture.root, ['--ledger', ledger, '--range', `${first}..${published}`]);
+    assert.equal(status, 1, `a comment is refused even in a commit whose message is exempt: ${stdout}`);
+    assert.match(stdout, /process traces in comments: 1/, stdout);
+    fixture.clean();
+});

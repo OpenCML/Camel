@@ -91,6 +91,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { readPublished } from './process-traces-published.mjs';
 
 const args = process.argv.slice(2);
 // A listing is not a verdict, so the flag is read before anything is scanned and never changes what
@@ -110,6 +111,18 @@ for (let at = args.indexOf('--exempt-message'); at >= 0; at = args.indexOf('--ex
   }
   exemptMessages.add(value.trim());
 }
+// The ledger beside this walk is read by default. The push hook calls this script and can pass no flag,
+// so a commit whose message is already published has to be exempt on the way in, not on a caller's
+// memory: the ledger is the one record of that, and reading it here is what makes the exemption real.
+// `--ledger` names another file (the cases do), and `--exempt-message` stays for a caller holding one
+// commit. The ledger reader is `process-traces-published.mjs`, shared with the range tool.
+const ledgerAt = (() => {
+  const at = args.indexOf('--ledger');
+  return at >= 0 && args[at + 1] && !args[at + 1].startsWith('--')
+    ? args[at + 1]
+    : path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '')), 'process-traces-published.txt');
+})();
+for (const sha of readPublished(ledgerAt, 'check-process-traces').keys()) exemptMessages.add(sha);
 const rootAt = args.indexOf('--root');
 const root = rootAt >= 0 ? args[rootAt + 1] : '';
 if (!root || root.startsWith('--')) {
