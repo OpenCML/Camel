@@ -187,7 +187,18 @@ const EXCERPTS = [
 // snippets wait and for what: the list is a debt whose balance is printed, not an exemption that
 // stays in force. `--no-pending` reads the list as empty, which is how the plan pins that line's
 // zero (see below).
-const PENDING_ALL = []
+const PENDING_ALL = [
+    {
+        file: 'docs/language/06_expressions.md',
+        key: 'dcab66adddce3ac3',
+        reason: 'the `try { ... }` block expression (a fault in the block becomes an error value) is not parsed yet',
+    },
+    {
+        file: 'docs/language/en/06_expressions.md',
+        key: 'dcab66adddce3ac3',
+        reason: 'the `try { ... }` block expression (a fault in the block becomes an error value) is not parsed yet',
+    },
+]
 
 // `--no-pending` reads the list as empty. It is the way to run the one case that pins the zero
 // reading, and the only honest way to see what a run says when nothing waits: a screen that shows

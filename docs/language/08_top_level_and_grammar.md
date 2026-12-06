@@ -62,8 +62,9 @@ negPower   : ('-' | '!' | '~') negPower | link ('^' negPower)?
 link       : anno ('->' anno)*
 anno       : primary ( '.'字段 | '[' 下标 ']' | '(' 实参 ')' | '<' with 实参 '>' )*
 primary    : 名字 | 字面量 | '[' 元素, ... ']' | '{' 键: 值, ... '}' | '(' 表达式, ... ')' | lambda
+           | try stmtBlock                     // 6.6.1
 lambda     : 'func' ('<' 形参 '>')? '(' 形参 ')' ('=>' 类型)? 修饰符* blockExpr
-pattern    : 字面量 | '_' | null | error 名字 | 名字
+pattern    : 字面量 | '_' | null | error 名字? | 名字
 ```
 
 下标、实参与 `with` 实参必须紧贴它前面的表达式。`(e)` 是括号表达式，`(e,)` 是单元素元组。

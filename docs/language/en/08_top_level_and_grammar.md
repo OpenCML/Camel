@@ -62,8 +62,9 @@ negPower   : ('-' | '!' | '~') negPower | link ('^' negPower)?
 link       : anno ('->' anno)*
 anno       : primary ( '.'field | '[' subscript ']' | '(' arguments ')' | '<' with arguments '>' )*
 primary    : name | literal | '[' element, ... ']' | '{' key: value, ... '}' | '(' expression, ... ')' | lambda
+           | try stmtBlock                     // 6.6.1
 lambda     : modifier* ('<' parameters '>')? '(' parameters ')' (':' type)? '=>' blockExpr
-pattern    : literal | '_' | null | error name | name
+pattern    : literal | '_' | null | error name? | name
 ```
 
 Subscripts, arguments and `with` arguments must directly follow the expression before them. `(e)` is a parenthesised expression, `(e,)` a one-element tuple.

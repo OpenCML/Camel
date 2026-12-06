@@ -12,7 +12,7 @@
   - 圆括号、方括号、尖括号实参表、结构体字面量的花括号还没有闭合；
   - 行尾是二元运算符、`,`、`=`、`=>`、`->`、`:`、`then`、`else`、`return` 这类“后面必须还有东西”的记号；
   - 下一行以**只能是二元**的运算符开头：`->` `.` `..` `?..` `??` `!!` `*` `/` `%` `^` `&` `|` `&&` `||` `==` `!=` `===` `!==` `<` `>` `<=` `>=` `as` `is`，以及赋值运算符；类型里还有 `\`。**有两种身份的符号（`+`、`-`、`@`）出现在行首时，取开始新东西的那种身份**：`-x` 是一条新语句，`@name` 是一个注解。续行时把它留在上一行末尾（矩阵乘 `a @` 换行 `b`）。
-  - 下一行是同一个构造的后续部分：`else`、`then`、`catch`、`finally`、`=>`、`from`。
+  - 下一行是同一个构造的后续部分：`else`、`then`、`=>`、`from`。
 
   下一行以 `-`、`+`、`!`、`~`、`@`、`(`、`[`、`{`、名字、字面量或语句关键字开头时，它是一条**新语句**。所以要把一个加减法写成两行，把运算符留在上一行的末尾（`a +` 换行 `b`）；以 `+` 开头的一行不是语句，得到 `SyntaxDiag::LineStartsWithOperator`。
 - 分号仍可用来在一行里分隔多条语句。同一行上的两条语句之间也可以什么都不写（前一条在它的表达式无法继续的地方结束），但写 `;` 更清楚。
@@ -46,11 +46,11 @@ let c = a + b
 | 类别 | 关键字 |
 |---|---|
 | 声明 | `let` `var` `func` `type` `with` `import` `export` `from` `namespace` `using` |
-| 控制 | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `loop` `while` `do` `for` `in` `static` |
+| 控制 | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `try` `loop` `while` `do` `for` `in` `static` |
 | 类型与转换 | `as` `const` `constas` `enum` `typeof` |
 | 字面量 | `null` `true` `false` |
 
-`is`、`of`、`keyof`、`throw`、`try`、`catch`、`finally` 不是关键字：它们是普通的名字，写了就是普通的名字或语法错误（设计原则 3.9）。
+`is`、`of`、`keyof`、`throw`、`catch`、`finally`、`raise` 不是关键字：它们是普通的名字，写了就是普通的名字或语法错误。Camel 没有抛出与捕获：错误值是普通的值，`try` 块只把块里的故障变成错误值（[6.6.1](06_expressions.md#661-try-块)，设计原则 3.9）。
 
 
 形如 `__x__`（前后各两个下划线）的名字是编译器自己用的：运算符就是这样命名的函数（`a + b` 是 `__add__(a, b)`）。变量、形参、函数都不能取这样的名字（`SemanticDiag::ReservedIdentifier`）。程序要给自己的类型定义运算符，写 `func operator +(a: V, b: V): V`（[7.4.5](07_statements.md#745-运算符重载)）；`operator` 不是关键字，只有紧跟在 `func` 之后、后面是一个运算符时才是这种写法。

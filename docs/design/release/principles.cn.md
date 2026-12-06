@@ -185,7 +185,7 @@ func main() => int sync {
 - **计时就是让这次求值成为时钟上的一次访问**：按 as-if，纯计算没有时间；要量一次计算花了多久，这次求值就必须是能被观察的事件，观察它的是时钟。`time::timed` 是普通库函数，没有特殊算子：
 
   ```camel
-  func timed<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float) {
+  func timed::<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float) {
       let t0 = now()
       let r = f(x)
       let t1 = now()

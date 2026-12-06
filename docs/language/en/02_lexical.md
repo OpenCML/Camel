@@ -12,7 +12,7 @@ This chapter describes the lexical structure of source code. The token table is 
   - a round bracket, a square bracket, an angle-bracket argument list or the braces of a struct literal are still open;
   - the line ends with a binary operator, `,`, `=`, `=>`, `->`, `:`, `then`, `else`, `return` or another token that must be followed by something;
   - the next line starts with an operator that **can only be binary**: `->` `.` `..` `?..` `??` `!!` `*` `/` `%` `^` `&` `|` `&&` `||` `==` `!=` `===` `!==` `<` `>` `<=` `>=` `as` `is` and the assignment operators; in a type also `\`. **A symbol of two roles (`+`, `-`, `@`) that starts a line has the role that starts something new**: `-x` is a new statement, `@name` an annotation. To continue a line, leave it at the end of the line before (a matrix product: `a @`, line break, `b`);
-  - the next line is the next part of the same construct: `else`, `then`, `catch`, `finally`, `=>`, `from`.
+  - the next line is the next part of the same construct: `else`, `then`, `=>`, `from`.
 
   A next line that starts with `-`, `+`, `!`, `~`, `@`, `(`, `[`, `{`, a name, a literal or a statement keyword is a **new statement**. To write an addition or a subtraction on two lines, leave the operator at the end of the first (`a +`, then `b`); a line that starts with `+` is not a statement and gives `SyntaxDiag::LineStartsWithOperator`.
 - A `;` still separates statements on one line. Two statements on one line may also have nothing between them (the first ends where its expression cannot go on), but `;` is clearer.
@@ -46,11 +46,11 @@ The following words are reserved and cannot be used as names (using one gives `S
 | Category | Keywords |
 |---|---|
 | Declarations | `let` `var` `func` `type` `with` `import` `export` `from` `namespace` `using` |
-| Control | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `loop` `while` `do` `for` `in` `static` |
+| Control | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `try` `loop` `while` `do` `for` `in` `static` |
 | Types and conversion | `as` `const` `constas` `enum` `typeof` |
 | Literals | `null` `true` `false` |
 
-`is`, `of`, `keyof`, `throw`, `try`, `catch` and `finally` are not keywords: they are ordinary names, and writing one is an ordinary name or a syntax error (design principles 3.9).
+`is`, `of`, `keyof`, `throw`, `catch`, `finally` and `raise` are not keywords: they are ordinary names, and writing one is an ordinary name or a syntax error. Camel has no throwing and no catching: an error value is an ordinary value, and a `try` block only turns the faults in the block into error values ([6.6.1](06_expressions.md#661-try-blocks), design principles 3.9).
 
 
 Names of the form `__x__` (two underscores on each side) are the compiler's own: the operators are functions of such names (`a + b` is `__add__(a, b)`). A variable, a parameter or a function cannot take one (`SemanticDiag::ReservedIdentifier`). To define an operator for a type of the program, write `func operator +(a: V, b: V): V` ([7.4.5](07_statements.md#745-operator-overloading)); `operator` is not a keyword, and is read this way only right after `func` and before an operator.

@@ -14,6 +14,7 @@ A Camel program is a graph. This chapter explains how this graph is evaluated: e
 | `var x = v`, a read, an assignment | No node: the name is bound to a value, an assignment makes the name name a new value, and a read takes the latest binding (turned into SSA) |
 | `var` parameter | The callee hands back one more value (the parameter's final value), which the call site writes back |
 | `if`, `match`, `??`, `!!`, `->` over a `T?` / `T!` | A branch node; each arm is a subgraph |
+| `try { ... }` | The block becomes a subgraph of its own, which the enclosing graph calls with an ordinary call; the exit of that subgraph turns a fault that arose in the block into an error value |
 | `#macro` function | An ordinary subgraph; the `std::macro` pass can evaluate it ahead of time and materialise the result as a constant in the graph |
 
 ---
@@ -90,6 +91,8 @@ func main() sync {
 hello from greet
 1
 ```
+
+**Cancelling is being no longer used.** A node runs because its result is used; the losing rounds of a `race` once a winner is found, the rounds of a `find` above its hit, and the later rounds of a stream its consumer no longer wants ([7.3.2](07_statements.md#732-streams)) are no longer used, so they do not start. There is no cancellation signal and no "cancellable" declaration. A node on the graph is atomic, with no "half run": the node running now runs to its end and nobody uses its result; a long computation that has to be stoppable midway is written as a loop, and stops between rounds. Waiting for an outside event (the clock, the network) is not running but an input that has not arrived yet, and a wait no longer used is simply dropped. Effects already made are not rolled back.
 
 **Program output and debug observation are apart.** `print` and `println` write `console`: they are the program's output, and they return `void`. To look at a value inside a data flow, use `debug::print(x)`: it returns `x`, so `x->debug::print->f` works. Written in a pure function it does not change the function's type: the resource it writes, `debug::channel`, is `observed` -- it is only written, and in the semantics a write to it equals doing nothing, so it is not in the function's resource set and is not ordered, yet no pass may delete or merge it, and no program may read it.
 
@@ -188,14 +191,14 @@ Both `f` and `g` print: a body without `sync` means only that the statements in 
 
 To make a function body execute in order, write the `sync` in the function body position; the body of a lambda is a block, and the `sync` is written before it: `(x: int) => sync { ... }`. A lambda head has no modifier (`sync (x: int) => ...` is a syntax error), and neither has a function type: `sync` is a property of a block, not of a type.
 
-### 4.3.4 `atomic` blocks
+### 4.3.4 `do atomic`
 
 Ordinary code has no data races: conflicting accesses to one resource are put in order by the resource system ([design principles 3.3](../../design-principles.en.md#33-resources-uses-and-pure)). A race happens only where the program itself declares one, in the family `each`, `find` and `race` ([6.8.7](06_expressions.md#687-each-find-and-race)): they give up the order between rounds, and accesses to one resource from different rounds may interleave. The tools for consistency there, from weakest to strongest:
 
 - **Every single access is atomic**, always: one `println` writes a whole line, one `get` reads a whole value.
 - **A resource whose writes commute with each other**: for a resource declared `unordered`, the order of the writes does not matter (a summary log, a counter).
 - **The atomic operations that take values only**, `fetch_add`, `set_if_null` and `compare_and_set`: they read and write in one access. They take values, not functions: taking a function to run inside the atomic step would be the runtime running a function on the program's behalf.
-- **The `atomic` block**: when several accesses must hold together as one. The accesses in the block do not interleave with the other rounds' accesses to the same resources.
+- **`do atomic`**: when several accesses must hold together as one, write the body of the `each` as `do atomic`: on the resources the body touches the rounds do not interleave, and behave as if run one round after another in some order.
 
 <!-- camel-snippet: fragment: xs, orders and account are the surrounding program's values -->
 
@@ -204,19 +207,42 @@ let count = ref(0)
 each for x in xs do set(count, get(count) + 1)    // loses counts: two rounds may both read 0 and both write back 1
 each for x in xs do fetch_add(count, 1)           // loses none: the read and the write are one access
 
-each for order in orders do {
-    atomic {
-        let balance = get(account)
-        if balance >= order.amount then set(account, balance - order.amount)
-    }
+each for order in orders do atomic {
+    let balance = get(account)
+    if balance >= order.amount then set(account, balance - order.amount)
 }
 ```
 
-- **What it locks**: without a list, the block's whole footprint, that is every resource the block touches; with a list (`atomic (account) { ... }`), only the resources listed, which narrows the lock.
-- **No deadlock**: on entry it takes every resource it locks at once, in the canonical order, and on exit it releases them all; an `atomic` cannot be written inside an `atomic` block.
-- **A fault releases it too, and nothing is rolled back**: when the block faults, the locks are released all the same, and the accesses already made are not undone.
-- **`exclusive` resources**: a resource declared with the modifier `exclusive` cannot be used interleaved across rounds (a session such as a TCP connection); in the body of this family such a resource must be used inside an `atomic` block.
-- There are no lock objects, and no `lock()` or `unlock()`: `atomic` is a kind of block, taken at its start and released at its end. It is not called `lock` because it names a property of the block (indivisible), not an action.
+- **Which resources**: without a list, the body's whole footprint, that is every resource the body touches; with a list (`do atomic (account) { ... }`), only the resources listed, which narrows it.
+- **No deadlock**: while a round runs it cannot enter `do atomic` again -- written in the body or entered through a call, this is a compile error when the compiler can see it, and entered through a function value it is a fault on entry. How the runtime does it (taking everything at once in the canonical order, retrying on a conflict) is the implementation's business.
+- **A fault releases it too, and nothing is rolled back**: when the round faults, the resources are released all the same, and the accesses already made are not undone.
+- **`exclusive` resources**: a resource declared with the modifier `exclusive` cannot be used interleaved across rounds (a session such as a TCP connection); in the body of this family such a resource must be among the resources of `do atomic`.
+- There are no lock objects, and no `lock()` or `unlock()`: `atomic` is a property of `each` that speaks of how the rounds relate (they do not interleave); it is not an action, and not a kind of block. Only `each`, `find` and `race` have concurrent rounds, so only they need it.
+
+### 4.3.5 Timing and waiting
+
+Time is the outside resource `clock`. `now()` reads the clock; by the rule for outside resources, reading the clock counts as a write, as reading standard input does ([design principles 3.3](../../design-principles.en.md#33-resources-uses-and-pure)), so two `now()` calls are never merged, and in one function body they happen in the order written.
+
+**Timing.** Under the as-if rule a pure computation has no time: two `now()` calls around a pure call do not measure it, because the compiler may compute the pure call earlier, move it, or merge it with another. To measure how long one computation takes, that evaluation itself has to be an access to the clock. `time::timed` is an ordinary library function, with no special operator:
+
+<!-- camel-snippet: fragment: the declaration of time::timed, quoted from the standard library -->
+
+```cml
+func timed::<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float) {
+    let t0 = now()
+    let r = f(x)
+    let t1 = now()
+    (r, t1 - t0)
+}
+```
+
+The type of the parameter `f` says `uses var clock`. **A call through a function value takes its resources from the type of the position it goes through**: a position that writes a resource clause gives the call those resources, and only one that writes none is filled in by the instantiation. So a call through this parameter is a write to the clock even when a pure function is passed in, on the same resource as the two clock reads around it, in the order written. It is an effect, so it is not computed earlier, not moved, not merged with another and not folded; the access completing is the computation really done, on a device too. A pass that replaces the callee with a known function, or inlines it, keeps the resources of that call. Repeated measurements and their statistics are `perf::timeit`, built on it.
+
+**Waiting is the arrival of the clock.** The functions that wait are in the `time` module. The value of the primitive `until(t)` arrives when the clock reaches `t`: no earlier than `t`, and how much later depends on the schedule. The runtime holds the wait, and it takes no unit of execution; no access is in progress while waiting, the access happens only at the moment of arrival, so the waits of different rounds may overlap. `sleep(d)` is `until(now() + d)`, `ticks(d)` is a stream of the clock, and `with_timeout` is written with `race`; they are all library functions of the `time` module.
+
+- What comes after a wait is ordered after it by the dependencies that already exist: use the value that arrived, write it in a `sync` block (`sync { sleep(0.5); println('later') }`), or write a `loop` over a stream of the clock (something periodic).
+- A wait that nothing uses does not run, and the compiler warns.
+- Under test the runtime may hold these arrivals on a virtual clock: a test that waits takes no real time, and its result is determinate.
 
 ## 4.4 `var` and the order of writes
 
@@ -279,9 +305,9 @@ func main() sync {
 
 ## 4.6 Faults, exit and resource limits
 
-A **fault** is a situation in which the program cannot continue: a zero divisor, an out-of-range subscript, a `match` with no matching case, too deep a recursion, number text that cannot be converted, and so on. A fault terminates the program with a source location and exit code 1; output produced before it is written out as usual. A fault is not an error value, and `!!` cannot catch it.
+A **fault** is a situation in which the program cannot continue: a zero divisor, an out-of-range subscript, a `match` with no matching case, too deep a recursion, number text that cannot be converted, and so on. A fault terminates the program with a source location and exit code 1; output produced before it is written out as usual. A fault is not an error value, and `!!` cannot catch it; a fault written in a `try` block becomes an error value at the exit of the block (see below).
 
-A fault propagates along dependencies: a computation that faults gives no value, the computations that depend on it do not run, and those that do not depend on it run as usual, external accesses included, so which effects ran is determinate, whatever the scheduler. When several faults occur, the first in the canonical order is reported; a repetition whose rounds have no order among them (a parallel `map`, an `each`) reports the one at the lowest index ([4.8](#48-order-in-higher-order-operators)).
+A fault propagates along dependencies: a computation that faults gives no value, the computations that depend on it do not run, and those that do not depend on it run as usual, external accesses included, so which effects ran is determinate, whatever the scheduler. When several faults occur, the first in the canonical order is reported; a repetition whose rounds have no order among them (an `each`) reports the one at the lowest index ([4.8](#48-order-in-higher-order-operators)).
 
 <!-- camel-snippet: counter-example: the index is deliberately past the end and the program is written to stop there; a wrong program like this is not a program a graph pass can finish -->
 
@@ -306,7 +332,7 @@ help: Ensure the index is within the valid range of the collection.
 
 The path in the location line is the one written on the command line: `camel fault.cml` prints `fault.cml:4:15`, `.\fault.cml` prints `.\fault.cml:4:15`, and an absolute path is printed as an absolute path. The compiler does not rewrite it, so the same source gives the same diagnostic on any machine.
 
-The operator that isolates a fault at a subgraph boundary is `attempt` ([6.10.1](06_expressions.md#6101-fault-isolation-attempt)).
+**A `try` block turns faults into error values** (see [6.6.1](06_expressions.md#661-try-blocks)): the block of `try { … }` becomes a subgraph of its own when the graph is built, which the enclosing graph calls once; a fault made in the block becomes an error value at the exit of that subgraph, and the value's type is `T!`. The exit of a subgraph has three behaviours for a fault and no others: an ordinary function and an ordinary block hand it outwards, the root function of the whole program terminates with a location, and the subgraph of a `try` block turns a fault that arose in the block into an error value. A resource limit such as too deep a recursion or running out of memory is not turned, and still terminates the program.
 
 **`exit(n)`** ends the program immediately with exit code `n`; earlier output is written out as usual.
 
@@ -366,8 +392,9 @@ A program is processed by the sequence of passes on the command line: `camel fil
 
 Repetition comes in two kinds: one whose rounds use the previous round's result, or produce effects in order, is a `loop` ([6.8.6](06_expressions.md#686-loop)); one whose rounds have no order among them is an `each` ([6.8.7](06_expressions.md#687-each-find-and-race)). The higher-order operators of the library are written with these two and ordinary recursion. Whether rounds may run out of order, and whether they may run in parallel, is decided by properties -- the element function is pure, the rounds' effects do not conflict, the merge tree is fixed -- or written out by the program with `each`, never by a function's name, so the library has no `unordered_` names.
 
-- `map` and `filter` require a `pure` element function: it may read variables, but not write them, and it may not access outside resources; passing a function with effects is a compile-time error. So the elements do not affect one another. Parallel scheduling (`std::prl`) may execute them concurrently, the results are arranged by element position, and the result is determinate; a sync block does not affect the order inside them. `map(xs, f)` is the comprehension `[f(x) for x in xs]`, and `filter(xs, p)` is `[x for x in xs if p(x)]`.
+- `map` and `filter` are an ordered `loop` with `yield`: `xs->map<f>` is `loop for x in xs do yield f(x)`, and `xs->filter<p>` is `loop for x in xs do if p(x) then yield x`. The exit is a stream, collected into an array by the expected type where an array is expected; a chain of calls fuses into one loop and builds no intermediate array. The element function need not be pure, and its effects happen in the order of the elements. Parallelism comes from purity, not from the way it is written: when the element function can be placed freely (pure, reading no resource this program writes, unable to fault, known to terminate) and no state passes between rounds, parallel scheduling (`std::prl`) still computes them concurrently and hands them out in the original order, and the result is determinate.
+- `fold(xs, f, init)` is `loop acc = init for x in xs do f(acc, x)`: from left to right, each step using the previous step's result.
 - `foreach(xs, f)` is `loop for x in xs do f(x)` and runs the effects in index order. When the rounds' footprints do not conflict the order is not observable, and an optimisation pass may rewrite it as an `EACH`; with a conflict it may not, since only the program itself, with `each`, gives up the order between conflicting accesses.
-- `reduce` is a binary recursion: the two halves are each reduced, then merged with the merge function, and an empty array gives the initial value. The recursion tree is fixed by the number of elements alone, so the result is the same bits on every back end, floating point included; a merge function that is not associative still gives a determinate result, only no longer the left-to-right fold. The two halves do not depend on each other, and the parallel scheduler runs them concurrently as usual.
-- **A race happens only where the program declares one.** In ordinary code, conflicting accesses to one resource are put in order by the resource system, and there is no data race; only `each`, `find` and `race` give up the order between rounds. Writing one accepts the nondeterminism that comes with it; to keep rounds consistent with each other, use an atomic operation or an `atomic` block ([4.3.4](#434-atomic-blocks)).
-- **Faults**: when an element of a parallel `map` faults, the elements already started run to their end; the elements not yet started whose index is above the lowest known fault do not start, and those below it still do; the fault at the lowest index is reported. The result of `find` is the hit at the lowest index, together with the faults met before it.
+- `reduce` merges pairwise, level by level: a `loop` goes up one level at a time, and on each level an `each` merges every two neighbours into one with the merge function, the last one waiting for the next level when the count is odd, until one is left; an empty array gives the identity element. The merge tree is given by this code and fixed by the number of elements alone, so the result is the same bits on every back end, floating point included; a merge function that is not associative still gives a determinate result, only no longer the left-to-right fold -- for that, use `fold`. The pairs of one level do not depend on each other, and the parallel scheduler runs them concurrently as usual.
+- **A race happens only where the program declares one.** In ordinary code, conflicting accesses to one resource are put in order by the resource system, and there is no data race; only `each`, `find` and `race` give up the order between rounds. Writing one accepts the nondeterminism that comes with it; to keep rounds consistent with each other, use an atomic operation or `do atomic` ([4.3.4](#434-do-atomic)).
+- **Faults**: when a round of an `each` faults, the rounds already started run to their end; the rounds not yet started whose index is above the lowest known fault may not start, and those below it still do; the fault at the lowest index is reported. The result of `find` is the hit at the lowest index, together with the faults met before it. `map` and `filter` are ordered loops: when element k faults, the stream they hand out ends at position k with that fault ([7.3.2](07_statements.md#732-streams)).
