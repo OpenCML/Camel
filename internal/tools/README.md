@@ -216,6 +216,15 @@ measured nothing is not a red; `2` also when a test case of the plan got no toke
 case is `notoken`, not red, and the run is incomplete); `3` when the host is short of disk; `2` when
 the worktree, the push, the transfer or a `-Check` name was wrong.
 
+The checkers are rows of a reading, not gates of their own. Each one becomes an entry of the run's
+`summary.json` under `checks` -- its `name`, its `status`, its `severity`, its `exit`, its `plan`, and
+the tail of what it printed -- and a red one is appended to `reading_record.reds`, the same list the
+plan's reds are in, so a comparison of readings finds both without knowing which field to look in. The
+console's `checks: N run, M failed` is those entries counted: `N` is the `check` rows, `M` is the reds
+that decide, and a report-only red is counted in a clause of its own rather than hidden or dropped. A
+red checker does not set this run's exit code: a reading that came back is a reading, and the row that
+is red says so by name.
+
 Reading the host's locks: `fuser -v` lists the processes that have a file **open**, which is not the
 same as holding the lock. A run that opened the descriptor and never took the lock still appears; a
 descriptor inherited by a child appears under the child's pid; a process that has released the lock
