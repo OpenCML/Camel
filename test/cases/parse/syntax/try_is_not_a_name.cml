@@ -1,0 +1,10 @@
+/**
+ * `try` opens a block whose value is fallible (design principles 3.9), so it is a keyword: a
+ * program may not bind it as a name. The refusal is the ordinary keyword-as-a-name one, at the
+ * word written where a name must stand.
+ */
+
+func main() sync {
+    let try = 1
+    println(try)
+}

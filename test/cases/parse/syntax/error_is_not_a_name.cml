@@ -1,0 +1,17 @@
+/**
+ * `error` at the start of a pattern is a keyword (design principles 3.8): the name an error is
+ * bound to is written after it (`case error e`), and the keyword itself is not a name a pattern
+ * may bind, so `case error error` is refused at the second word.
+ */
+
+func maybe(x: int) => int! {
+    return x
+}
+
+func main() sync {
+    let r = maybe(1)
+    match r {
+        case error error => println('failed')
+        case v => println(v)
+    }
+}

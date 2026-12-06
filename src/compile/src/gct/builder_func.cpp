@@ -1356,41 +1356,52 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
                                     }
                                 }
                             } else if (isRefPattern) {
-                                // `case v` binds the payload of a `T?` / `T!`; `case error e` binds
-                                // the error of a `T!`, and that one is not the payload. Every
-                                // fallible value carries the one `Error` structure (design
-                                // principles 3.9), and the prelude declares that type under the
-                                // name `Error`, so the cell a `case error e` binds is typed by
-                                // reading the declaration, the way a written annotation would.
-                                const bool isError     = pattern->size() > 0;
-                                const std::string name = (isError ? pattern->front() : pattern)
-                                                             ->loadAs<AST::RefDataLoad>()
-                                                             ->ref()
-                                                             .toString();
-                                const std::string holder =
-                                    "__gen_match_bind_" + std::to_string(idIndex_++);
-                                patternBindings.push_back(holder);
-                                cellWrites.emplace_back(name, holder);
-                                if (!isCell(name)) {
-                                    Type *cellType = nullptr;
-                                    if (isError) {
-                                        // The error of a `T!` is not the payload the tagged value
-                                        // holds, so `typeof` the value does not give it. What does
-                                        // give it is the one `Error` structure every fallible
-                                        // value carries (design principles 3.9) -- the same object
-                                        // the graph builder compares a failing value against, so
-                                        // the cell is typed by the language's own fact and not by
-                                        // one the builder picks.
-                                        cellType = errorType();
-                                    } else {
-                                        // `PayloadOf<T?>` is the `U` of `U?`, and of `U!` too.
-                                        std::vector<Type *> payloadArgument = {
-                                            typeOfPlaceholder(readCell(subjectCell))};
-                                        cellType =
-                                            TypeCallType::create("PayloadOf", payloadArgument);
+                                // `case v` binds the payload of a `T?` / `T!`; `case error` takes
+                                // the side that failed and binds nothing; `case error e` binds the
+                                // error of a `T!` under that name, and that one is not the payload.
+                                // `error` at the start of a pattern is the keyword (design
+                                // principles 3.8): the pattern's own reference says so, and the
+                                // child, if any, is the name.
+                                const auto refPattern = pattern->loadAs<AST::RefDataLoad>();
+                                const bool isError    = refPattern->ref().toString() == "error";
+                                const std::string name =
+                                    isError
+                                        ? (pattern->size() > 0 ? pattern->front()
+                                                                     ->loadAs<AST::RefDataLoad>()
+                                                                     ->ref()
+                                                                     .toString()
+                                                               : std::string())
+                                        : refPattern->ref().toString();
+                                if (name.empty()) {
+                                    // The case binds nothing: the arm has no name for the error,
+                                    // and no cell holds one.
+                                    patternBindings.push_back(std::string());
+                                } else {
+                                    const std::string holder =
+                                        "__gen_match_bind_" + std::to_string(idIndex_++);
+                                    patternBindings.push_back(holder);
+                                    cellWrites.emplace_back(name, holder);
+                                    if (!isCell(name)) {
+                                        Type *cellType = nullptr;
+                                        if (isError) {
+                                            // The error of a `T!` is not the payload the tagged
+                                            // value holds, so `typeof` the value does not give it.
+                                            // What does give it is the one `Error` structure every
+                                            // fallible value carries (design principles 3.9) -- the
+                                            // same object the graph builder compares a failing
+                                            // value against, so the cell is typed by the
+                                            // language's own fact and not by one the builder picks.
+                                            cellType = errorType();
+                                        } else {
+                                            // `PayloadOf<T?>` is the `U` of `U?`, and of `U!` too.
+                                            std::vector<Type *> payloadArgument = {
+                                                typeOfPlaceholder(readCell(subjectCell))};
+                                            cellType =
+                                                TypeCallType::create("PayloadOf", payloadArgument);
+                                        }
+                                        addCellOfType(name, cellType, caseNode);
+                                        cells.push_back({name, nullptr});
                                     }
-                                    addCellOfType(name, cellType, caseNode);
-                                    cells.push_back({name, nullptr});
                                 }
                             }
                             const int armPc = newArm();
@@ -1427,10 +1438,14 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
                                 continue;
                             }
                             if (isRefPattern) {
-                                // `case v` takes the value side of a `T?` / `T!`; `case error e`
-                                // takes the side that failed (design principles 3.8).
+                                // `case v` takes the value side of a `T?` / `T!`; `case error` and
+                                // `case error e` take the side that failed (design principles 3.8),
+                                // and only the second binds the error under a name.
+                                const bool isError =
+                                    pattern->loadAs<AST::RefDataLoad>()->ref().toString() ==
+                                    "error";
                                 node_ptr_t gCase = tree_->makeCase(
-                                    pattern->size() > 0 ? CaseType::Error : CaseType::Bind,
+                                    isError ? CaseType::Error : CaseType::Bind,
                                     patternBindings[0]);
                                 *gCase << entry;
                                 *brch << gCase;

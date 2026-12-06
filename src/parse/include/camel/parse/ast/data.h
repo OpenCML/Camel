@@ -43,7 +43,9 @@ enum class DataType {
     SpreadArg,
     // `edit d = f { … }` and `view d = f { … }`: the same shape, two blocks; see BlockHeadLoad.
     EditExpr,
-    ViewExpr
+    ViewExpr,
+    // `try { … }`: the block's value with its own faults turned into error values; see TryExprLoad.
+    TryExpr
 };
 
 /// What a `match type` case selects (design principles 5.5, R3): the shape of a type
@@ -449,6 +451,21 @@ class BlockHeadLoad : public DataLoad {
 
   private:
     Reference root_;
+};
+
+/// `try { 语句 }` (design principles 3.9): the block's value with the faults that arise in it
+/// turned into error values. The value of the expression is `T!` where the block's value is `T`,
+/// and a block whose value already is `U!` keeps `U!`: there is no `U!!`, because the error the
+/// block hands out is the error it produced, not a second failure on top of it.
+///   [0] StmtBlock the body, one block whether the source wrote statements or one expression.
+/// The block is the boundary: at graph-building time it becomes a subgraph of its own and this
+/// expression is the one call of it (design principles 3.9, "边界是块"). The source writes no type.
+class TryExprLoad : public DataLoad {
+  public:
+    TryExprLoad() : DataLoad(DataType::TryExpr) {}
+
+    const std::string toString() const override;
+    const std::string geneCode() const override;
 };
 
 class LiteralLoad : public DataLoad {

@@ -136,6 +136,13 @@ class Tree {
     void setBlockValue(const Node *value);
     /// Whether `value` is a headed block's value (setBlockValue).
     bool isBlockValue(const Node *value) const;
+    /// Says that the body of function node `func` is a `try` block's. The block is the boundary
+    /// (design principles 3.9): its graph carries the exit behaviour `FaultsBecomeErrors`, so the
+    /// faults that arise in it become error values at its exit, and the value of the expression is
+    /// `T!` where the block's value is `T` (`U!` stays `U!`).
+    void setTryBlock(const Node *func);
+    /// Whether the body of `func` is a `try` block's (setTryBlock).
+    bool isTryBlock(const Node *func) const;
 
     // One function per kind of node. A new node has no children, no origin and no parent.
     // A name is the written reference (`a::b`); one that is empty or ends in `::` is not a
@@ -481,6 +488,9 @@ class Tree {
     // The values that are a headed block's own value (setBlockValue): the node a position states
     // its type on, instead of converting the value to it.
     std::unordered_set<const Node *> blockValues_;
+    // The bodies that are a `try` block's (setTryBlock): their graphs carry the exit behaviour
+    // that turns the faults arising in them into error values.
+    std::unordered_set<const Node *> tryBlocks_;
     std::unordered_map<const Node *, node_ptr_t> caseGuards_;
     std::unordered_map<const Node *, std::vector<std::string>> headTypeParams_;
     std::unordered_map<const Node *, ParameterDefaults> parameterDefaults_;

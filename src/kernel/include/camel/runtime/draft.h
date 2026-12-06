@@ -494,6 +494,23 @@ class GraphDraft : public camel::graph::Graph {
         ++mutations_;
         flags_ = flags;
     }
+    /// What this graph does with a fault that reaches its exit (design principles 3.9,
+    /// GraphExitBehavior). Kept in the draft's flags beside kGraphFlagHasWritings and
+    /// kGraphFlagImplBody, so the encoder carries it to the frozen graph and the decoder reads it
+    /// back; a draft of a new graph starts at PassOn, like every graph that writes nothing.
+    GraphExitBehavior exitBehavior() const {
+        return static_cast<GraphExitBehavior>(
+            (flags_ & camel::runtime::kGraphFlagExitBehaviorMask) >>
+            camel::runtime::kGraphFlagExitBehaviorShift);
+    }
+    void setExitBehavior(GraphExitBehavior behavior) {
+        noteGraphWideEdit();
+        ++mutations_;
+        flags_ = static_cast<uint8_t>(
+            (flags_ & static_cast<uint8_t>(~camel::runtime::kGraphFlagExitBehaviorMask)) |
+            ((static_cast<uint8_t>(behavior) << camel::runtime::kGraphFlagExitBehaviorShift) &
+             camel::runtime::kGraphFlagExitBehaviorMask));
+    }
     /// The kernel the semantic body of an `#impl` function implements (kGraphFlagImplBody):
     /// the operator URI its direct calls are compiled to, or empty for every other graph. The
     /// builder sets it when it tags the body (design principles 10.4); it is the link a

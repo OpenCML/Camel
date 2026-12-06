@@ -343,6 +343,8 @@ class Walker {
         case NK::EditExpr:
         case NK::ViewExpr:
             return blockHeadedExpr(node);
+        case NK::TryExpr:
+            return tryExpr(node);
         case NK::AnnoExpr:
             return annoExpr(cst::AnnoExpr(node));
         case NK::AccessExpr:
@@ -757,6 +759,22 @@ class Walker {
         if (auto ident = ctx.get<cst::IdentDef>(); ident && nameOf(ident)) {
             declare(DeclKind::Binding, nameOf(ident), whole, rangeOf(ident));
         }
+        const syn::Child body = ctx.lastChild();
+        if (body.isNode()) {
+            if (body.node().is(NK::StmtBlock)) {
+                walkBlockBody(cst::StmtBlock(body.node()));
+            } else {
+                walk(body.node());
+            }
+        }
+        popScope();
+    }
+
+    /// try { body }: one block, and a scope of its own -- the keyword writes no name, so nothing
+    /// is declared at the head and the body's names are the block's.
+    void tryExpr(syn::Node ctx) {
+        const Range whole = rangeOf(ctx);
+        pushScope(ScopeKind::Arm, whole);
         const syn::Child body = ctx.lastChild();
         if (body.isNode()) {
             if (body.node().is(NK::StmtBlock)) {
