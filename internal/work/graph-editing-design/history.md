@@ -86,3 +86,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 6. "同样出故障"是否要求同一个故障。
 7. 循环变换合法性做到多细（排期）。
 之后按已定各条把 `designs/proposal.cn.md` 与 `c-r2.cn.md` 合成最终方案，交负责人审，再写进 `docs/design/release/`。
+
+## 2026-12-06T23:20+08:00 负责人：裁定
+
+全局决策（7 项待议的第 1 项）：甲（`rewrite` 挑选参数）、乙（`view` 里 `matches` 取匹配、普通代码挑选、`rewrite<…, at: …>` 施加）、丙（饱和加提取）三条都要。推翻 12-05"不另设 `matches`"。见 `open-questions.cn.md`"已定"。下一项：换表示（E5）。
