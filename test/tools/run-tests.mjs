@@ -34,6 +34,7 @@ import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mj
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
 import { judgeTranscript, openTranscript, transcriptRefusal } from './transcript.mjs'
+import { loadClassOf, readLoadInputs } from './load-comparable.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const TOOLS_ROOT = path.dirname(__filename)
@@ -942,7 +943,13 @@ export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 // `capped` is the case the test-time cap (`TEST_CAP_MINUTES`) kept from starting or cut short: it
 // measured nothing, so it is neither red nor a pass; the run lists it apart and decides from the cases
 // that did run.
-const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken', 'capped'])
+//
+// `notcomparable` is the case the host's own scheduling made unreadable: its CPU time left less than
+// the `TIMEOUT_MARGIN` room under its timeout while the host was carrying more work than it has cores
+// (`loadClassOf`). The figure states the scheduling the case got, not the work it did, so
+// it is not red -- nothing was seen going wrong -- and it is not a pass either: nothing was seen going
+// right. Its own summary field, its own roster, and the next quiet reading judges the case.
+const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken', 'capped', 'notcomparable'])
 
 // The most pure test time one run may use. The clock starts when the first case holds a slot -- the
 // build, the merge and the queue before it do not count -- and at the cap the runner starts no new
@@ -1009,10 +1016,17 @@ let budgetSkippedTests = 0
 
 /**
  * The timeout-margin rule's verdict for one test that passed everything else. `canReadCpu` is
- * whether this host reports a process tree's CPU time at all (CAN_READ_CHILD_CPU).
+ * whether this host reports a process tree's CPU time at all (CAN_READ_CHILD_CPU), and `load` is
+ * the host's figures at the moment the reading is judged (`readLoadInputs`), or null where the
+ * caller has none.
  *
  *   * a figure to read: the test fails when its own CPU time used more than a quarter of its
  *     timeout, and passes otherwise;
+ *   * the same figure taken while the host was carrying more work than it has cores: **not
+ *     comparable** -- `loadClassOf` says the figure states the scheduling the case
+ *     got, so it is neither a red nor a pass (`notcomparable`), and the sentence carries the two
+ *     figures. The verdict is judged by one function shared with the gate and the perf line;
+ *     this rule only says when to ask it, never what "busy" means;
  *   * no figure although the host can report one (the wrapper said nothing): the test fails --
  *     a margin that cannot be read is not a margin, and it is not a pass either;
  *   * a host that can report no figure: the margin is skipped, with NO_CPU_TIME_SKIP as its
@@ -1021,9 +1035,23 @@ let budgetSkippedTests = 0
  * It never decides whether a test ran too long; that is the runner's own kill at `timeout_ms`,
  * whose verdict is a timeout on any platform.
  */
-export function timeoutMarginVerdict({ cpuMs, cpuReason, wallMs, timeoutMs, canReadCpu, endedUnreported = false }) {
+export function timeoutMarginVerdict({
+    cpuMs,
+    cpuReason,
+    wallMs,
+    timeoutMs,
+    canReadCpu,
+    endedUnreported = false,
+    load = null,
+}) {
+    const loadClass = loadClassOf(load || {})
+    const recorded = { notComparable: null, load: loadClass }
     if (cpuMs !== null) {
         if (cpuMs * TIMEOUT_MARGIN > timeoutMs) {
+            // The room under the bound is short. Whether the shortfall is the case's work or the
+            // host's scheduling is the one question `loadClassOf` answers: past the line the reading
+            // says how the case was scheduled, so it is kept, stated and counted apart.
+            if (!loadClass.comparable) return { failure: null, skipped: null, ...recorded, notComparable: loadClass.sentence }
             return {
                 failure:
                     `used ${cpuMs.toFixed(0)} ms of CPU against a ${timeoutMs.toFixed(0)} ms timeout, ` +
@@ -1031,20 +1059,27 @@ export function timeoutMarginVerdict({ cpuMs, cpuReason, wallMs, timeoutMs, canR
                     `(raise it with a stated reason, or make the test do less). The wall clock read ` +
                     `${wallMs.toFixed(0)} ms, which on a shared host is the neighbours'`,
                 skipped: null,
+                ...recorded,
             }
         }
-        return { failure: null, skipped: null }
+        return { failure: null, skipped: null, ...recorded }
     }
-    if (!canReadCpu) return { failure: null, skipped: NO_CPU_TIME_SKIP }
+    if (!canReadCpu) return { failure: null, skipped: NO_CPU_TIME_SKIP, ...recorded }
     // A program that reports its own CPU time writes nothing when it dies on a signal or leaves
     // without running its exit handlers: there is no figure, and the margin is not judged.
-    if (endedUnreported) return { failure: null, skipped: 'the program ended without reporting its CPU time (a signal or a hard exit)' }
+    if (endedUnreported)
+        return {
+            failure: null,
+            skipped: 'the program ended without reporting its CPU time (a signal or a hard exit)',
+            ...recorded,
+        }
     return {
         failure:
             `no CPU reading to judge the margin of its ${timeoutMs.toFixed(0)} ms timeout by: ` +
             `${cpuReason || 'the wrapper reported nothing'}. A bound whose margin nobody ` +
             `can read is not a bound, and it is not a pass either`,
         skipped: null,
+        ...recorded,
     }
 }
 
@@ -1984,6 +2019,13 @@ function printStatusLine(status, name, metric = '') {
                     ? `${COLORS.yellow}[FLAKY]${COLORS.reset}`
                     : status === 'capped'
                         ? `${COLORS.yellow}[CAPPED]${COLORS.reset}`
+                    : status === 'notcomparable'
+                        // Yellow, with a tag of its own: the case was neither seen going wrong nor
+                        // seen going right, and a reader who greps `[PASS]` must not find it -- nor
+                        // one who greps `[FAIL]`. The sentence under the line says what was read and
+                        // under what load (`printDetailLines`), and the tag is in `transcript.mjs`'s
+                        // `CASE_LINE` so the transcript's own count holds it.
+                        ? `${COLORS.yellow}[NOTCOMPARABLE]${COLORS.reset}`
                     : status === 'notoken'
                         // Red text and a tag of its own: the case did not run, so it is not a pass, and
                         // it is not counted as a red either (`isRedStatus`).
@@ -2412,7 +2454,16 @@ function listedName(plan, test) {
  * two different sums.
  */
 function summaryTotal(summary) {
-    return summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky + summary.notoken + (summary.capped || 0)
+    return (
+        summary.pass +
+        summary.fail +
+        summary.skip +
+        summary.xfail +
+        summary.flaky +
+        summary.notoken +
+        (summary.capped || 0) +
+        (summary.notcomparable || 0)
+    )
 }
 
 /**
@@ -2510,6 +2561,12 @@ function printRunSummary(summary, transcript, knownCounts = null) {
     // `pass`, because a promotion that cannot see them is a promotion reading a green it did not get
     // first time. The roster under the summary names them, so the count is followable.
     const flaky = summary.flaky > 0 ? `, flaky: ${summary.flaky}` : ''
+    // The third answer, and its own field: a case whose reading the host's scheduling made unreadable
+    // (a margin below four times the work while the host carried more work than it has cores,
+    // `loadClassOf`). Printed only when there are some, so a green run's summary keeps its shape --
+    // and never inside `pass` or `fail`: this case was neither seen going right nor seen going wrong.
+    // Its names are a roster under the summary (`printNotComparableRoster`), not part of this line.
+    const notComparable = summary.notcomparable > 0 ? `, not comparable: ${summary.notcomparable}` : ''
     // The two ways a failing run ends without an exit code, counted apart. They are printed only
     // when one happened, so a green run's summary keeps its shape -- and a red one says which of
     // the two it was without the reader having to look at the individual failures.
@@ -2535,7 +2592,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
         : ''
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
-        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${flaky}${notComparable}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -2610,6 +2667,26 @@ function printNoTokenRoster(summary) {
             `${COLORS.cyan}[INFO]${COLORS.reset} no token: ${name} did not run within CAMEL_TOKEN_WAIT_S, ` +
                 'so this case has no reading (not a pass, not a red)'
         )
+    }
+}
+
+/**
+ * The names the host's scheduling left unread, one line each, with the figures that decided it.
+ *
+ * `not comparable: 3` in the summary says three cases were neither green nor red and nothing about
+ * which: the next quiet reading has to know which names to judge, and a count alone would send it
+ * over the whole layer. `[INFO]` and not a status tag, for the same reason `printFlakyRoster` uses
+ * it -- the case's own verdict line above the summary carries the tag, and a second line starting
+ * with one would be a second verdict for one case to every `^\[(PASS|FAIL|...)\]` reader.
+ */
+function printNotComparableRoster(summary) {
+    for (const row of summary.notComparableRows || []) {
+        const window =
+            row.load1 === null || row.nproc === null
+                ? 'the host reported no load figure or no core count'
+                : `load ${Number(row.load1).toFixed(2)} of ${row.nproc} cores` +
+                  (row.availableCores === null ? '' : `, ${row.availableCores} available to this run`)
+        console.log(`${COLORS.cyan}[INFO]${COLORS.reset} not comparable: ${row.name} (${window}) -- not a pass, not a red`)
     }
 }
 
@@ -4098,6 +4175,12 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // used more CPU than their wall clock (all ONNX-runtime, dlpack and fuzz cases), and every test
     // in the layer had at least four times its own CPU time of room under its timeout, so no bound
     // in the layer is read differently in a green run than it was before this rule.
+    let notComparable = null
+    // The host figures are read where the reading is judged, and recorded with it: a verdict
+    // quoted months later without the load it was taken under is a number without its window
+    // (`loadClassOf`, `readLoadInputs`).
+    const load = readLoadInputs()
+    const loadRecord = loadClassOf(load)
     if (failures.length === 0 && cpuBudgetMs === null) {
         const margin = timeoutMarginVerdict({
             cpuMs: cpuReading.cpuMs,
@@ -4106,8 +4189,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             timeoutMs,
             canReadCpu: CAN_READ_CHILD_CPU,
             endedUnreported: reportsItself && (raw.signal !== null || raw.timedOut || raw.exitCode !== 0),
+            load,
         })
         if (margin.failure) failures.push(margin.failure)
+        if (margin.notComparable) notComparable = margin.notComparable
         if (margin.skipped) {
             // Recorded on the test, so a reader of this run's records sees that its bound was never
             // judged rather than that it passed a judgement.
@@ -4115,8 +4200,11 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             marginSkippedTests++
         }
     }
-    const status = noToken ? 'notoken' : failures.length === 0 ? 'pass' : 'fail'
-    return { ...result, failures, status }
+    // `notcomparable` is a third answer, not a shade of `pass`: the case went neither wrong nor
+    // right, its own field counts it, and `isRedStatus` does not. A real failure still wins -- the
+    // margin verdict only reaches here when nothing else failed.
+    const status = noToken ? 'notoken' : failures.length === 0 ? (notComparable ? 'notcomparable' : 'pass') : 'fail'
+    return { ...result, failures, status, notComparable, load: loadRecord }
 }
 
 /**
@@ -5987,6 +6075,11 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // tree would name entries that did not run here. `flaky` never counts as `pass` (see the
         // re-run block), so this is the only place the reading is kept.
         flaky: 0, flakyRows: [],
+        // The cases the host's own scheduling left unreadable, and with each one the figures that
+        // decided it (`loadClassOf`): neither `pass` nor `fail`, its own count and its own roster
+        // (`printNotComparableRoster`), and the next quiet reading judges the case. The figures travel
+        // with the name so the roster can state the window a reader would otherwise have to ask for.
+        notcomparable: 0, notComparableRows: [],
     }
     // Results by test name, as a serial run had them: a differential test and a back end after
     // the first read the result of the test they compare against.
@@ -6084,6 +6177,17 @@ async function executePlans(plans, options, sharedVars, logDir) {
         }
         summary[outcome.status]++
         if (outcome.status === 'notoken') summary.noTokenRows.push(listedName(plan, test))
+        // The third answer's own row, with the figures that decided it: the count says how many
+        // cases the host left unread, and the roster has to say which, in which window.
+        if (outcome.status === 'notcomparable') {
+            summary.notComparableRows.push({
+                name: listedName(plan, test),
+                sentence: outcome.notComparable,
+                load1: outcome.load ? outcome.load.load1 : null,
+                nproc: outcome.load ? outcome.load.nproc : null,
+                availableCores: outcome.load ? outcome.load.availableCores : null,
+            })
+        }
         // The known failure's own row for the closing roster: the name the red printed, and the
         // sentence the plan says would end it. Pushed here rather than derived from the plan tree
         // afterwards, so the roster is a reading of the run -- exactly the marks that fired in it.
@@ -6098,6 +6202,12 @@ async function executePlans(plans, options, sharedVars, logDir) {
             else if (outcome.result.signal) summary.crashed++
         }
         transcript.caseLine(printStatusLine(outcome.status, test.name, outcome.metric))
+        // The third answer's sentence, under its line: the case was neither seen going wrong nor
+        // seen going right, and the two figures that decided it are the reason the reading was
+        // withheld -- a reader who sees only the tag would have to go looking for the window.
+        if (outcome.status === 'notcomparable' && outcome.notComparable) {
+            printDetailLines([outcome.notComparable])
+        }
         // The file this red belongs to, printed beside the red: the verdict line and the header
         // above it name the sweeper that ran the copy, and a reader who opens the sweeper finds
         // no such test. See `sweepSourceLine`.
@@ -6390,6 +6500,13 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     result,
                     metric: formatMetric(result),
                     failures: result.failures,
+                    // The third answer's own two fields: the sentence a reader is shown in place of a
+                    // verdict, and the window it was withheld for. Carried on the outcome because the
+                    // roster under the summary is printed from the outcomes, not from the run's
+                    // figures -- a roster that re-read the host there would state a load the case did
+                    // not see (the run may be hours long, and the case's window is its own).
+                    notComparable: result.notComparable || null,
+                    load: result.load || null,
                 }
             } finally {
                 active.delete(entry)
@@ -7082,6 +7199,13 @@ async function main() {
                 // only when this does not cover what the merge reads. The same fields are written
                 // to `<git common dir>/camel-read/<sha>.lane` on the machine that ran the plans.
                 reading_record: readingRecord,
+                // The host the readings above were taken on, at the moment this record was closed:
+                // the 1-minute load average, the core count, and the width the invoice step handed
+                // this run. `comparable` is `loadClassOf`'s own verdict on
+                // those two figures, so a reader of this file and a reader of the `[SUMMARY]` line are
+                // reading the same judgement, and a ratio taken in an incomparable window can be
+                // refused by name instead of by inspection.
+                load: loadClassOf(readLoadInputs()),
             },
             null,
             2
@@ -7099,16 +7223,19 @@ async function main() {
     // this on purpose: a change whose plans hold no case in this layer. Refusing to call that a pass
     // is the point -- a run that proves nothing is not a run that found nothing wrong.
     //
-    // The count is the summary's own five fields, the same sum `printRunSummary` prints as `total`:
+    // The count is the summary's own six fields, the same sum `printRunSummary` prints as `total`:
     // the summary has no `total` field, and reading one would have made this condition always false
     // -- the run would have exited 0 while these words said 2.
+    // `notcomparable` is one of them: a case that started and whose verdict was withheld is not a
+    // run that measured nothing, and exit 2 would say it was -- a run whose every case the host's
+    // scheduling left unread then reports `not comparable: N` (the gate's own reading) and exit 0.
     // A run the test-time cap ended before any case completed started cases and measured what it
     // could: its unrun cases count as green, so it is never the exit-2 "nothing measured" (2 stays
     // for refusals and argument errors).
     const nothingStarted =
         outcome.summary.capReached !== true &&
         outcome.summary.pass + outcome.summary.fail + outcome.summary.skip + outcome.summary.xfail +
-            outcome.summary.flaky === 0
+            outcome.summary.flaky + outcome.summary.notcomparable === 0
     if (nothingStarted) {
         // Before the `[provenance]` line, which has to stay right before `[SUMMARY]`
         // (test/cases/tools/provenance.mjs pins the pair): the sentence explains the numbers that
@@ -7143,6 +7270,7 @@ async function main() {
     printTreeVerdict(treeVerdict)
     printKnownRoster(outcome.summary)
     printFlakyRoster(outcome.summary)
+    printNotComparableRoster(outcome.summary)
     printNoTokenRoster(outcome.summary)
     printCapRoster(outcome.summary)
     if (marginSkippedTests > 0) {

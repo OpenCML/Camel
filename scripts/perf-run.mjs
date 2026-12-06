@@ -34,6 +34,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { anchorDrift, anchorOf, anchorReading, judge, ratiosOf, tableFrom } from './lib/perf-ratio.mjs'
+import { loadClassOf } from '../test/tools/load-comparable.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ANCHOR_SOURCE = path.join(ROOT, 'test', 'tools', 'perf-ratio', 'anchor.c')
@@ -125,6 +126,22 @@ function main() {
     const summaryPath = path.join(results, 'log', runName, 'summary.json')
     if (!fs.existsSync(summaryPath)) usage(`the runner left no summary at ${summaryPath} (exit ${runner.status}); nothing was measured`)
     const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'))
+    // The window this round was measured in, judged by the same one function the runner and the
+    // release gate use. The runner records it in the summary's `load` block; a round with no
+    // recorded window (an older record) is judged on what it has -- `loadClassOf` calls an unreadable
+    // host comparable, and says which figure it could not read.
+    const loadClass = loadClassOf(summary.load || {})
+    console.log(`[perf-run] load: ${loadClass.sentence}`)
+    if (!loadClass.comparable) {
+        // A ratio taken while the host carried more work than it has cores is a ratio of the
+        // scheduling each case got, and a baseline written from it would be a number the next quiet
+        // round has to unlearn. Nothing is judged and nothing is written: the round is retaken.
+        console.log(
+            `[perf-run] NOT COMPARABLE: ${loadClass.sentence}; ` +
+                `${options.update ? 'the baseline was not written' : 'no case is judged'}`
+        )
+        return 3
+    }
     const drift = anchorDrift(startMs, endMs)
     const anchorMs = anchorOf(startMs, endMs)
     const { ratios, unread } = ratiosOf(summary.test_timings || [], anchorMs, options.metric)
