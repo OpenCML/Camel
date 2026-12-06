@@ -188,14 +188,14 @@ g
 
 要按顺序执行一个函数体，就把 `sync` 写在函数体位置；lambda 的函数体是块，`sync` 写在块前：`(x: int) => sync { ... }`。lambda 头上没有修饰符（`sync (x: int) => ...` 是语法错误），函数类型也没有：`sync` 是块的性质，不是类型的性质。
 
-### 4.3.4 `atomic` 块
+### 4.3.4 `do atomic`
 
 普通代码里没有数据竞争：对同一资源的冲突访问由资源系统排好先后（[设计原则 3.3](../design-principles.cn.md#33-资源uses-与-pure)）。竞争只出现在程序自己声明的地方，也就是 `each`、`find`、`race` 这一族（[6.8.7](06_expressions.md#687-eachfind-与-race)）：它们放弃了不同轮之间的先后，对同一资源的访问可以交错。那里的一致性工具由弱到强：
 
 - **每一次访问是原子的**，总是成立：一次 `println` 打出完整的一行，一次 `get` 读到一个完整的值。
 - **写与写可交换的资源**：声明为 `unordered` 的资源，写的先后无所谓（汇总日志、计数器）。
 - **只收值的原子操作** `fetch_add`、`set_if_null`、`compare_and_set`：在一次访问里完成读与写。它们只收值，不收函数：收一个函数在原子区里执行它，就是让运行时替程序执行函数。
-- **`atomic` 块**：好几次访问必须连成一个整体时用它。块里的访问与别的轮对同一资源的访问不交错。
+- **`do atomic`**：好几次访问必须连成一个整体时，把 `each` 的体写成 `do atomic`：在体碰到的资源上各轮不交错，表现得像按某个顺序逐轮执行。
 
 <!-- camel-snippet: fragment: xs, orders and account are the surrounding program's values -->
 
@@ -204,19 +204,17 @@ let count = ref(0)
 each for x in xs do set(count, get(count) + 1)    // 会丢：两轮可能都读到 0，各写回 1
 each for x in xs do fetch_add(count, 1)           // 不会丢：读与写是一次访问
 
-each for order in orders do {
-    atomic {
-        let balance = get(account)
-        if balance >= order.amount then set(account, balance - order.amount)
-    }
+each for order in orders do atomic {
+    let balance = get(account)
+    if balance >= order.amount then set(account, balance - order.amount)
 }
 ```
 
-- **锁哪些资源**：不写列表时锁住块的整个足迹，也就是块里碰到的所有资源；写列表（`atomic (account) { ... }`）时只锁列出的那几个，用来缩小锁的范围。
-- **不会死锁**：进入时把要锁的资源按规范顺序一次拿全，离开时全部放掉；块里不能再写 `atomic`。
-- **出故障也释放，不回滚**：块里出了故障，锁照样放掉，已经做过的访问不撤销。
-- **`exclusive` 资源**：资源用修饰词 `exclusive` 声明它不能在不同轮之间交错地用（TCP 连接这类会话）；这样的资源在这一族的体里必须写在 `atomic` 块里。
-- 没有锁对象，也没有 `lock()`、`unlock()`：`atomic` 是一种块，开头拿、结尾放。它不叫 `lock`，因为它说的是块的性质（不可分），不是一个动作。
+- **锁哪些资源**：不写列表时管体的整个足迹，也就是体里碰到的所有资源；写列表（`do atomic (account) { ... }`）时只管列出的那几个，用来缩小锁的范围。
+- **不会死锁**：进入时把要锁的资源按规范顺序一次拿全，离开时全部放掉；这一轮里不能再进 `do atomic`。
+- **出故障也释放，不回滚**：这一轮出了故障，锁照样放掉，已经做过的访问不撤销。
+- **`exclusive` 资源**：资源用修饰词 `exclusive` 声明它不能在不同轮之间交错地用（TCP 连接这类会话）；这样的资源在这一族的体里必须在 `do atomic` 的资源里。
+- 没有锁对象，也没有 `lock()`、`unlock()`：`atomic` 是 `each` 的一个属性，说的是各轮之间的关系（不交错），不是一个动作，也不是一种块；只有 `each`、`find`、`race` 有并发的轮，所以只有它们需要它。
 
 ## 4.4 `var` 与写入的顺序
 
@@ -370,5 +368,5 @@ error[RuntimeDiag::MaxRecursionDepthExceeded]: Maximum recursion depth (1000) ex
 - `map`、`filter` 要求元素函数是 `pure`：可以读变量，不能写变量，不能访问外部资源，传入带效应的函数是编译错误。所以各个元素之间互不影响。并行调度（`std::prl`）可以并发执行它们，结果按元素位置排列，结果确定；同步块不影响它们内部的执行顺序。`map(xs, f)` 就是推导式 `[f(x) for x in xs]`，`filter(xs, p)` 就是 `[x for x in xs if p(x)]`。
 - `foreach(xs, f)` 是 `loop for x in xs do f(x)`，按下标顺序执行效应。各轮足迹互不冲突时顺序看不出来，优化遍可以把它改写成 `EACH`；有冲突时不能改，冲突访问之间的先后只有程序自己用 `each` 才能放弃。
 - `reduce` 是二分递归：左右两半各自归约，再用合并函数合并，空数组得初值。这棵递归树由元素个数唯一决定，所以结果在所有后端上逐位相同，浮点也是；合并函数不满足结合律时结果照样确定，只是不再等于从左到右折叠。左右两半互不依赖，并行调度器照常并发执行。
-- **竞争只会出现在程序声明的地方。** 普通代码里对同一资源的冲突访问由资源系统排好先后，没有数据竞争；只有 `each`、`find`、`race` 放弃了不同轮之间的先后。写下它们，就接受由此而来的不确定；要在不同轮之间保持一致，用原子操作或 `atomic` 块（[4.3.4](#434-atomic-块)）。
+- **竞争只会出现在程序声明的地方。** 普通代码里对同一资源的冲突访问由资源系统排好先后，没有数据竞争；只有 `each`、`find`、`race` 放弃了不同轮之间的先后。写下它们，就接受由此而来的不确定；要在不同轮之间保持一致，用原子操作或 `do atomic`（[4.3.4](#434-do-atomic)）。
 - **故障**：并行的 `map` 中一个元素出了故障时，已经开始的元素跑完；下标大于已知最小故障、还没开始的元素不再开始，下标更小的仍会开始；报下标最小的故障。`find` 的结果是下标最小的命中，以及在它之前碰到的故障。
