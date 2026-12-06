@@ -144,6 +144,12 @@ class CamelPassApplier final : public GraphIRPass {
                 // function value. The PassArgs keeps it rooted across the call.
                 withArgs.push_back(args_.getFunction(param.name).value);
                 break;
+            case TypeCode::Array:
+                // `Rule[]`: the value the pipeline called the default's function for, not a name.
+                // The PassArgs keeps the array rooted across the call, and the frame that takes
+                // the value is the tool graph's root frame, as for a string.
+                withArgs.push_back(args_.getRuleSet(param.name).value);
+                break;
             default:
                 ASSERT(false, "A pass parameter was checked when the pass was registered.");
             }
